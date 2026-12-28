@@ -5,6 +5,7 @@ import type { WorkerLineage } from '../../runtime/orchestration/db/dispatch-cont
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { linkedWorkerWrites } from '../../runtime/orchestration/db/worker-status-notice'
 import type { WorkerRead } from './bot-items-link-join-deadline'
 import { LinkedWorkerPhases } from './bot-item-worker-links'
 import { readWorkers } from '../work/bot-work-workers-read'
@@ -55,7 +56,8 @@ export class LinkedWorkerStates {
   private writes = 0
   /** Counts deletions or unscoped notices; attributed writes to unrelated dispatches never abort caching. */
   private unscopedWrites = 0
-  private readonly dispatchWrites = new DispatchWriteSequenceTracker()
+  private readonly noticeWrites = new DispatchWriteSequenceTracker()
+  private dispatchWrites = new DispatchWriteSequenceTracker()
   /** Finished workers reads found, kept a slice per turn once their callers replied. */
   private readonly keepQueue: LinkedWorkerKeepQueue
 
@@ -65,7 +67,27 @@ export class LinkedWorkerStates {
       barrierOf: (db) => this.barrierOf(db),
       stampOf: (db) => this.stampOf(db),
       hasWriteSince: (ids, sinceSeq) => this.dispatchWrites.hasWriteSince(ids, sinceSeq),
-      keptKeys: () => new Set(this.kept.keys()),
+      alreadyKept: ({ item, readStartSeq }) => {
+        const kept = this.kept.get(item.ref)
+        if (
+          kept?.bodyOmitted &&
+          !item.bodyOmitted &&
+          item.report &&
+          kept.dispatchId === item.latestId &&
+          kept.resourceId === (item.resource?.id ?? null) &&
+          kept.report?.subject === item.report.subject &&
+          !this.dispatchWrites.hasWriteSince(kept.notedBy, readStartSeq)
+        ) {
+          const chars = reportLength(item.report)
+          if (this.keptChars + chars - kept.chars <= KEPT_REPORT_MAX_CHARS) {
+            this.keptChars += chars - kept.chars
+            kept.chars = chars
+            kept.report = structuredClone(item.report)
+            kept.bodyOmitted = false
+          }
+        }
+        return !!kept
+      },
       getKeptChars: () => this.keptChars,
       onKeep: (ref, kept) => this.keep(ref, kept),
       limits: {
@@ -92,6 +114,7 @@ export class LinkedWorkerStates {
       for (const ref of this.refsOf.get(dispatchId) ?? []) {
         this.forget(ref)
       }
+      this.noticeWrites.record(dispatchId)
       this.dispatchWrites.record(dispatchId)
     }
   }
@@ -101,20 +124,24 @@ export class LinkedWorkerStates {
   async readStates(
     unique: readonly string[],
     includeReports = true,
-    includeReportBody = true
+    includeReportBody = true,
+    signal?: AbortSignal
   ): Promise<{
     states: Map<string, LinkedWorkerState | null>
-    keep: () => void
-    stale: () => Promise<boolean>
-    publish: (reads: Map<string, WorkerRead>) => boolean
+    keep: () => void | Promise<void>
+    stale: (signal?: AbortSignal) => Promise<boolean>
+    publish: (reads: Map<string, WorkerRead>, install?: boolean) => boolean
   }> {
     const db = this.workRuntime.getOrchestrationDb()
     if (db !== this.source) {
       this.forgetAll()
       this.source = db
+      this.dispatchWrites = linkedWorkerWrites.get(db.db) ?? new DispatchWriteSequenceTracker()
+      linkedWorkerWrites.set(db.db, this.dispatchWrites)
     }
     const stamp = this.syncStamp(db)
     const barrier = this.barrierOf(db)
+    const noticeStartSeq = this.noticeWrites.current()
     const readStartSeq = this.dispatchWrites.current()
     const unscoped = this.unscopedWrites
     const publish = this.phases.begin()
@@ -125,8 +152,10 @@ export class LinkedWorkerStates {
     const candidateRefs = new Set(candidates.map(([ref]) => ref))
     const prints = await readLinkedWorkerPrintsOffThread(
       db,
-      candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept]))
+      candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept])),
+      signal
     )
+    signal?.throwIfAborted()
     const missing = unique.filter((ref) => !candidateRefs.has(ref))
     const hits: [string, Kept][] = []
     for (const [ref, kept] of candidates) {
@@ -151,20 +180,26 @@ export class LinkedWorkerStates {
     }
     const lineageOf = new Map<string, WorkerLineage>()
     const workers =
-      missing.length > 0 ? await readWorkers(this.workRuntime, missing, lineageOf) : new Map()
+      missing.length > 0
+        ? await readWorkers(this.workRuntime, missing, lineageOf, signal)
+        : new Map()
+    signal?.throwIfAborted()
     let used = hits
-    const [changedRefs, checked] = await this.changedSince(db, stamp, hits)
+    const [changedRefs, checked] = await this.changedSince(db, stamp, hits, signal)
+    signal?.throwIfAborted()
     if (changedRefs.size > 0) {
       const partitioned = partitionChangedHits(hits, changedRefs, workers, lineageOf)
       used = partitioned.used
       for (const [ref, worker] of await readWorkers(
         this.workRuntime,
         partitioned.rereadRefs,
-        lineageOf
+        lineageOf,
+        signal
       )) {
         workers.set(ref, worker)
       }
     }
+    signal?.throwIfAborted()
     const vals = includeReports ? [...workers.values()] : []
     const needsReport = (kept: Kept) =>
       kept.report === undefined || (includeReportBody && kept.bodyOmitted)
@@ -178,8 +213,11 @@ export class LinkedWorkerStates {
     const { reports, reasons } = await readLinkedWorkerReportsAndReasonsOffThread(
       db,
       reportDispatchIds,
-      ids
+      ids,
+      includeReportBody,
+      signal
     )
+    signal?.throwIfAborted()
     if (reports.size > 0) {
       for (const [ref, kept] of used) {
         if (!needsReport(kept) || this.kept.get(ref) !== kept) {
@@ -191,7 +229,8 @@ export class LinkedWorkerStates {
         }
         const remaining = KEPT_REPORT_MAX_CHARS - this.keptChars + kept.chars
         const omitBody =
-          report?.body != null && (!includeReportBody || reportLength(report) > remaining)
+          report !== null &&
+          (!includeReportBody || (report.body !== null && reportLength(report) > remaining))
         const candidate = omitBody ? { subject: report.subject, body: null } : report
         const chars = reportLength(candidate)
         if (chars <= remaining) {
@@ -222,22 +261,24 @@ export class LinkedWorkerStates {
             (item) => !this.dispatchWrites.hasWriteSince(finishedDispatchIds(item), readStartSeq)
           )
           if (untouched.length > 0) {
-            this.keepQueue.enqueue(db, barrier, untouched, readStartSeq)
+            return this.keepQueue.enqueue(db, barrier, untouched, readStartSeq)
           }
         }
+        return undefined
       },
-      publish: (reads) =>
+      publish: (reads, install) =>
         publish(
           reads,
           (ref, latest) =>
             db !== this.source ||
             unscoped !== this.unscopedWrites ||
-            this.dispatchWrites.hasWriteSince(latest ? [ref, latest] : [ref], readStartSeq)
+            this.noticeWrites.hasWriteSince(latest ? [ref, latest] : [ref], noticeStartSeq),
+          install
         ),
-      stale: async () =>
-        (await this.changedSince(db, checked, used))[0].size > 0 ||
-        this.dispatchWrites.hasWriteSince(missing, readStartSeq) ||
-        this.dispatchWrites.hasWriteSince(ids, readStartSeq)
+      stale: async (signal) =>
+        (await this.changedSince(db, checked, used, signal))[0].size > 0 ||
+        this.noticeWrites.hasWriteSince(missing, noticeStartSeq) ||
+        this.noticeWrites.hasWriteSince(ids, noticeStartSeq)
     }
   }
 
@@ -245,7 +286,8 @@ export class LinkedWorkerStates {
   private async changedSince(
     db: OrchestrationDb,
     stamp: string | null,
-    hits: readonly (readonly [string, Kept])[]
+    hits: readonly (readonly [string, Kept])[],
+    signal?: AbortSignal
   ): Promise<[Set<string>, string | null]> {
     const now = this.syncStamp(db)
     if (now === stamp || hits.length === 0) {
@@ -253,8 +295,10 @@ export class LinkedWorkerStates {
     }
     const prints = await readLinkedWorkerPrintsOffThread(
       db,
-      hits.map(([, kept]) => kept)
+      hits.map(([, kept]) => kept),
+      signal
     )
+    signal?.throwIfAborted()
     const changed = new Set<string>()
     for (const [ref, kept] of hits) {
       const print = prints.get(printKey(kept))
@@ -285,7 +329,7 @@ export class LinkedWorkerStates {
   }
 
   private barrierOf(db: OrchestrationDb, version = linkedWorkerRevision(db)): string | null {
-    return version === null ? null : `${this.unscopedWrites}:${version}:${dockRevision(db)}`
+    return version === null || db !== this.source ? null : `${this.unscopedWrites}:${version}`
   }
 
   private keep(ref: string, kept: Kept): void {

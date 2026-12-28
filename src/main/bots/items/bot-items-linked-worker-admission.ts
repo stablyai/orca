@@ -250,7 +250,7 @@ export function collectReadStatesAndFinished(args: {
     const reason = args.reasons.get(worker.dispatchId) ?? null
     states.set(ref, { worker, report: project(read) ?? null, reason })
     const fits = (size: number) => args.keptChars + pendingChars + size <= args.maxReportChars
-    const omitBody = read?.body != null && (compact || !fits(reportLength(read)))
+    const omitBody = read != null && (compact || (read.body != null && !fits(reportLength(read))))
     const candidate = omitBody ? { subject: read.subject, body: null } : read
     const kept = !omitReport && fits(reportLength(candidate)) ? candidate : undefined
     const item =
@@ -288,8 +288,8 @@ export function prepareKeepSlice(
   db: OrchestrationDb,
   pendingItems: Map<string, PendingFinished>,
   hasWriteSince: (ids: readonly string[], sinceSeq: number) => boolean,
-  alreadyKept: ReadonlySet<string>,
-  keptChars: number,
+  alreadyKept: (entry: PendingFinished) => boolean,
+  getKeptChars: () => number,
   limits: { sliceSize: number; maxWorkerChars: number; maxReportChars: number }
 ): [string, KeptWorkerEntry, number][] {
   const slice: [string, KeptWorkerEntry, number][] = []
@@ -300,7 +300,7 @@ export function prepareKeepSlice(
     if (hasWriteSince(finishedDispatchIds(item), readStartSeq)) {
       continue
     }
-    const chain = alreadyKept.has(item.ref) ? null : plainChain(db, item)
+    const chain = alreadyKept(entry) ? null : plainChain(db, item)
     if (
       !chain ||
       hasWriteSince(chain, readStartSeq) ||
@@ -308,7 +308,7 @@ export function prepareKeepSlice(
     ) {
       continue
     }
-    const fits = keptChars + sliceChars + reportLength(item.report) <= limits.maxReportChars
+    const fits = getKeptChars() + sliceChars + reportLength(item.report) <= limits.maxReportChars
     const chars = fits ? reportLength(item.report) : 0
     sliceChars += chars
     slice.push([

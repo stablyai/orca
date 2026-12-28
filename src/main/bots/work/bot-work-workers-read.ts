@@ -14,17 +14,23 @@ export async function readWorkers(
   runtime: BotWorkRuntime,
   dispatchIds: readonly string[],
   /** Filled with each read Dispatch's lineage (its newest Dispatch and resource). */
-  lineageOf?: Map<string, WorkerLineage>
+  lineageOf?: Map<string, WorkerLineage>,
+  signal?: AbortSignal
 ): Promise<Map<string, BotWorkWorker | null>> {
+  signal?.throwIfAborted()
   if (dispatchIds.length === 0) {
     return new Map()
   }
   const db = runtime.getOrchestrationDb()
   // Every lineage and its Tasks/WorkerDispatches/FederatedDispatches in one batch on the reader thread:
   // no per-dispatch N+1 queries, and none of them on the runtime's thread.
-  const { lineages, rows: prefetched } = await orchestrationReader().read(db, 'workerLineageRows', {
-    dispatchIds
-  })
+  const { lineages, rows: prefetched } = await orchestrationReader().read(
+    db,
+    'workerLineageRows',
+    { dispatchIds },
+    signal
+  )
+  signal?.throwIfAborted()
   for (const [id, lineage] of lineages) {
     lineageOf?.set(id, lineage)
   }
@@ -37,10 +43,13 @@ export async function readWorkers(
   const readable = [...new Set([...latestOf.values()].flatMap((latest) => latest?.id ?? []))]
   const { readDispatchWorkers } =
     await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
+  signal?.throwIfAborted()
   const workerReads = await readDispatchWorkers(runtime, readable, {
     lostTerminalsEnded: true,
-    prefetched
+    prefetched,
+    signal
   })
+  signal?.throwIfAborted()
   function linkedPhaseKey(read: (typeof workerReads)[number] | undefined): string | undefined {
     if (!lineageOf || read?.state !== 'working' || read.host !== 'local') {
       return undefined
@@ -97,7 +106,7 @@ export async function readWorkers(
     })
   }
   if (remoteCandidateIds.length > 0) {
-    const remoteWorkers = await readServerOwnedWorkers(runtime, remoteCandidateIds).catch(
+    const remoteWorkers = await readServerOwnedWorkers(runtime, remoteCandidateIds, signal).catch(
       () => undefined
     )
     if (remoteWorkers) {

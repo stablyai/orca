@@ -1,10 +1,20 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { batchReadDispatchResults } from '../../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
+import { encodeTurnFailureResult } from '../../runtime/orchestration/db/dispatch-context/dispatch-worker-result'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import {
+  closeOrchestrationReader as closeReaderEntry,
+  handleOrchestrationRead
+} from '../../runtime/orchestration/db/reader-worker/orchestration-reader-entry'
 import type { BotItemLinkView } from '../../../shared/bots/items/bot-items'
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import { ownerStatusShouldWake, readOwnerCloseInactiveWorkLinks } from './bot-item-passive-wake'
+import { batchDispatchReports, taskReport } from './bot-items-linked-worker-print-reads'
 import { LinkedWorkerStates } from './bot-items-linked-worker-states'
 import { botItemWorkerRow } from '#shared/bots/items/bot-item-link-rows'
 import { BotItemSchema } from '#shared/bots/items/bot-item-schema'
@@ -136,16 +146,17 @@ describe('item worker links', () => {
 
   function failedWorker(
     error: string,
-    startOptions: { agent?: string } = { agent: 'codex' }
+    startOptions: { agent?: string } = { agent: 'codex' },
+    database = db
   ): string {
-    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Polish the strip' })
-    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+    const task = database.tasks.createTask({ runId: 'run_legacy_local', spec: 'Polish the strip' })
+    const { dispatch } = database.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: 10,
       taskId: task.id,
       startOptions
     })
-    db.dispatchCompletion.failDispatch(dispatch.id, error, { workerProcessExited: true })
+    database.dispatchCompletion.failDispatch(dispatch.id, error, { workerProcessExited: true })
     return dispatch.id
   }
 
@@ -636,5 +647,109 @@ describe('item worker links', () => {
     const reads = await join.readLinkedWorkers(refs)
     expect(peak).toBe(12)
     expect(reads.size).toBe(12)
+  })
+
+  it('projects compact report subjects at SQLite source, omitting megabyte bodies while keeping full reads intact', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-compact-reports-'))
+    const filePath = join(dir, 'orchestration.sqlite')
+    const fileDb = new OrchestrationDb(filePath)
+    try {
+      const largeBody = 'B'.repeat(1_048_576)
+      const makeWorker = (taskResult: string | null, dispatchFailure?: string): string => {
+        const id = failedWorker(dispatchFailure ?? 'exit', undefined, fileDb)
+        if (taskResult !== null) {
+          const task = fileDb.dispatches.getDispatchContextById(id)!.task_id
+          fileDb.db.prepare('UPDATE tasks SET result = ? WHERE id = ?').run(taskResult, task)
+        }
+        return id
+      }
+      const structured = (subject: unknown) => JSON.stringify({ subject, body: largeBody })
+      const cases = [
+        structured('Shipped PR'),
+        '{"subject":"a","subject":"b"}',
+        '{"sub\\u006aect":"escaped"}',
+        '{"subject":"\\ud800"}',
+        '  Plain text report  ',
+        '  \n\t ',
+        null,
+        '{"subject": "broken',
+        '{"body":"only-body"}',
+        ...[null, true, false, 0, 3.14, [1, 'a'], { k: 1 }].map(structured)
+      ].map((raw) => ({ id: makeWorker(raw), raw }))
+      const override = structured('Explicit task result')
+      const stale = encodeTurnFailureResult({ subject: 'Stale task failure', body: largeBody })
+      const failure = encodeTurnFailureResult({ subject: 'Dispatch turn failure', body: largeBody })
+      cases.push(
+        { id: makeWorker(override, failure), raw: override },
+        { id: makeWorker(stale, failure), raw: failure }
+      )
+      const deep = makeWorker(
+        `{"subject":"ok","body":"${'x'.repeat(10000)}","extra":${'['.repeat(1001)}0${']'.repeat(1001)}}`
+      )
+      const ids = cases.map((c) => c.id)
+      const direct = batchDispatchReports(fileDb, [ids[0]!, deep], false)
+      expect(direct.get(ids[0]!)?.subject).toBe('Shipped PR')
+      expect(direct.get(deep)).toEqual({ subject: 'ok', body: null })
+      for (const [raw, subject] of [
+        ['{"subject":1234567890123456789}', '1234567890123456800'],
+        ['{"subject":"a","subject":"b"}', 'b'],
+        ['{"subject":"\\ud800"}', '\ud800']
+      ] as const) {
+        const id = failedWorker('exit')
+        db.taskStatus.updateTaskStatus(
+          db.dispatches.getDispatchContextById(id)!.task_id,
+          'failed',
+          raw
+        )
+        let cached = newJoin()
+        const compact = async () =>
+          (await cached.readLinkedWorkers([id], { ownerList: true })).get(id)?.report?.subject
+        expect(await compact()).toBe(subject)
+        expect((await itemLinkKept(id, cached)).report?.subject).toBe(subject)
+        expect(await compact()).toBe(subject)
+        cached = newJoin()
+        expect((await itemLinkKept(id, cached)).report?.subject).toBe(subject)
+        expect(await compact()).toBe(subject)
+      }
+      const size = (rows: ReadonlyMap<string, unknown>) => JSON.stringify([...rows.values()]).length
+      expect(size(batchReadDispatchResults(fileDb, ids, true))).toBeLessThan(4096)
+      expect(size(batchReadDispatchResults(fileDb, ids))).toBeGreaterThan(5 * 1_048_576)
+      function readReports(reportDispatchIds: string[], includeReportBody: boolean) {
+        const result = handleOrchestrationRead({
+          id: 1,
+          path: filePath,
+          read: 'linkedWorkerReportsAndReasons',
+          args: { reportDispatchIds, reasonDispatchIds: [], includeReportBody }
+        })
+        if (!result.ok) {
+          throw new Error(result.error)
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this operation returns reports and reasons.
+        return (result.value as { reports: ReturnType<typeof batchDispatchReports> }).reports
+      }
+      const workerCompactReports = readReports(ids, false)
+      expect(size(workerCompactReports)).toBeLessThan(4096)
+      expect(readReports([ids[0]!], true).get(ids[0]!)).toEqual({
+        subject: 'Shipped PR',
+        body: largeBody
+      })
+      for (const entry of cases) {
+        const expectedFull = taskReport(entry.raw)
+        const expectedCompact = expectedFull ? { subject: expectedFull.subject, body: null } : null
+        expect(workerCompactReports.get(entry.id), entry.id).toEqual(expectedCompact)
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulate an unreadable connection.
+      expect(batchDispatchReports({} as never, ids, false).size).toBe(0)
+      const absent = failedWorker('exit')
+      const join = newJoin()
+      expect(
+        (await join.readLinkedWorkers([absent], { ownerList: true })).get(absent)?.report
+      ).toBeNull()
+      expect((await itemLink(absent, join)).report).toBeNull()
+    } finally {
+      closeReaderEntry()
+      fileDb.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

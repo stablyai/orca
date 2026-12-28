@@ -1,7 +1,7 @@
 // Joining item reads: Closed pages onto the list, the changed items a notice named onto it, and newer
 // Activity pages onto an open item's.
 import { reuseEqualJson } from '../../reuse-equal-json'
-import { BOT_ITEM_LIMITS, type BotItem, type BotItemEvent } from './bot-items'
+import { BOT_ITEM_LIMITS, type BotItem, type BotItemEvent, type BotItemLinkView } from './bot-items'
 import type { BotItemsListRead } from './bot-item-schema'
 
 /** Each item once: a later read's copy (a reopened item) over a loaded page's. */
@@ -140,4 +140,67 @@ export function botItemReaches(item: BotItem, place: { at: number; number: numbe
 
 function isClosedItem(item: BotItem): boolean {
   return item.status === 'done' || item.status === 'canceled'
+}
+
+type DispatchLinkView = Extract<BotItemLinkView, { kind: 'dispatch' }>
+
+// Drain healthy pages newest first only on timeout. Partial pages update the index as they merge.
+export function reconcileBotItemPages(...sources: (Iterable<BotItem> | undefined)[]) {
+  sources.reverse()
+  const index = new Map<string, DispatchLinkView>()
+  return (reply: BotItemsListRead): BotItemsListRead => {
+    if (!reply.workersTimedOut && !reply.unresolvedWorkerRefs && !reply.unresolvedPrRefs) {
+      sources.push(reply.items)
+      return reply
+    }
+    const { workersTimedOut, unresolvedWorkerRefs, unresolvedPrRefs, ...page } = reply
+    if (!workersTimedOut || (!unresolvedWorkerRefs?.length && !unresolvedPrRefs?.length)) {
+      sources.push(page.items)
+      return page
+    }
+    if (sources.length) {
+      const refs = new Set<string>()
+      const seen = new Set<string>()
+      sources.reverse()
+      for (const source of new Set(sources)) {
+        for (const item of source ?? []) {
+          if (seen.has(item.uid)) {
+            continue
+          }
+          seen.add(item.uid)
+          for (const link of item.links) {
+            if (link.kind === 'dispatch' && !refs.has(link.ref)) {
+              refs.add(link.ref)
+              index.set(link.ref, link)
+            }
+          }
+        }
+      }
+      sources.length = 0
+    }
+    const workers = new Set(unresolvedWorkerRefs)
+    const prs = new Set(unresolvedPrRefs)
+    page.items = page.items.map((item) => {
+      let changed = false
+      const links = item.links.map((link) => {
+        if (link.kind !== 'dispatch') {
+          return link
+        }
+        const old = index.get(link.ref)
+        if (workers.has(link.ref)) {
+          changed ||= !!old
+          return old ?? link
+        }
+        const same = old && link.state !== 'missing' && link.latest === old.latest
+        if (same && prs.has(link.ref) && !link.pr && old.pr) {
+          changed = true
+          link = { ...link, pr: old.pr }
+        }
+        index.set(link.ref, link)
+        return link
+      })
+      return changed ? { ...item, links } : item
+    })
+    return page
+  }
 }

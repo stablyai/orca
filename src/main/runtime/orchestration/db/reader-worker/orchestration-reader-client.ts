@@ -87,7 +87,7 @@ const IN_PLACE: {
     readWorkerAttentionInputs(connection, args.dispatchIds),
   linkedWorkerPrints: (connection, args) => readPrints(connection, args.kept),
   linkedWorkerReportsAndReasons: (connection, args) => ({
-    reports: batchDispatchReports(connection, args.reportDispatchIds),
+    reports: batchDispatchReports(connection, args.reportDispatchIds, args.includeReportBody),
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
   botItemCommentMail: () => {

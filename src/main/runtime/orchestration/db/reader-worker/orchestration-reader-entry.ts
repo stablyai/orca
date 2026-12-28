@@ -135,7 +135,11 @@ function runRead(
       return readPrints(connection, request.args.kept)
     case 'linkedWorkerReportsAndReasons':
       return {
-        reports: batchDispatchReports(connection, request.args.reportDispatchIds),
+        reports: batchDispatchReports(
+          connection,
+          request.args.reportDispatchIds,
+          request.args.includeReportBody
+        ),
         reasons: readWorkerDockReasons(connection, request.args.reasonDispatchIds)
       }
     case 'botItemCommentMail': {

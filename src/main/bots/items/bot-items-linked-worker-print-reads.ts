@@ -110,13 +110,15 @@ function hashText(text: string): number {
 /** Batch-read task reports for a set of tasks in one query; unreadable DB leaves entries undefined. */
 export function batchDispatchReports(
   db: OrchestrationDbConnection,
-  dispatchIds: readonly string[]
+  dispatchIds: readonly string[],
+  includeReportBody = true
 ): Map<string, LinkedWorkerState['report']> {
   const out = new Map<string, LinkedWorkerState['report']>()
   try {
-    const results = batchReadDispatchResults(db, dispatchIds)
+    const results = batchReadDispatchResults(db, dispatchIds, !includeReportBody)
     for (const id of dispatchIds) {
-      out.set(id, taskReport(results.get(id) ?? null))
+      const report = taskReport(results.get(id) ?? null)
+      out.set(id, includeReportBody || !report ? report : { subject: report.subject, body: null })
     }
   } catch {
     // Unreadable tasks stay absent so finishedOf does not cache incomplete reads.

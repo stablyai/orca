@@ -11,7 +11,7 @@ import { botItemQuestionView } from '../../../shared/bots/items/bot-item-questio
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrchestrationReaderClient } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readBotItemCommentMail } from './bot-item-comment-mail'
-import type { BotItemLinkJoin } from './bot-items-link-join'
+import type { BotItemLinkJoin, ReadLinkedWorkersOptions } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemOwnerShowQuery } from './bot-items-reads'
 import { eventViewOf } from './bot-items-rows'
@@ -35,7 +35,7 @@ export async function botItemViewsFromRows(
   rows: Awaited<ReturnType<BotItemsRemote['viewRows']>>,
   summary: boolean,
   includeDescriptionSnippet = false,
-  workerOptions?: { ownerDetail: true; onDeadlineExpired?: () => void }
+  workerOptions?: ReadLinkedWorkersOptions
 ): Promise<BotItem[]> {
   const links = Object.values(rows.links).flat()
   const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))

@@ -9,7 +9,8 @@ import {
   botItemReaches,
   botItemsClosedDepth,
   botItemsClosedLoaded,
-  mergeNamedBotItems
+  mergeNamedBotItems,
+  reconcileBotItemPages
 } from './bot-item-merge'
 import { reuseEqualJson } from '../../reuse-equal-json'
 import { BOT_ITEMS_WORKER_LINKED } from './bot-items-notice-parts'
@@ -41,11 +42,13 @@ export type BotItemsListLoadOptions = {
 const unread = new WeakMap<BotItemsListRead, string>()
 
 export async function loadBotItemsList(
-  call: BotItemsListCall,
+  read: BotItemsListCall,
   previous: BotItemsListRead | null,
   ask: BotItemsListAsk,
   options: BotItemsListLoadOptions = {}
 ): Promise<BotItemsListRead> {
+  const reconcile = reconcileBotItemPages(previous?.items)
+  const call: BotItemsListCall = async (params) => reconcile(await read(params))
   const from = previous && !ask.whole ? unread.get(previous) : undefined
   // Named reads beyond a whole read's calls (one per loaded page) read every loaded page instead:
   // each call costs the host a read of its workers, however few rows it answers.

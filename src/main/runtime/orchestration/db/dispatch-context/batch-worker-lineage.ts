@@ -93,6 +93,16 @@ const DISPATCH_RESULTS_BY_ID_SQL = `SELECT d.id, ${DISPATCH_WORKER_RESULT_SQL} A
   FROM dispatch_contexts d LEFT JOIN tasks t ON t.id = d.task_id
   WHERE d.id IN (SELECT value FROM json_each(?))`
 
+// Keep the JSON token intact for JS number and escape handling. SQLite picks the first duplicate key.
+const COMPACT_DISPATCH_RESULTS_BY_ID_SQL = `WITH resolved AS (${DISPATCH_RESULTS_BY_ID_SQL})
+  SELECT id, CASE WHEN json_valid(result) THEN
+    CASE WHEN json_type(result) = 'object'
+      AND (SELECT count(*) FROM json_each(result) WHERE key = 'subject') = 1
+      THEN '{"subject":' || (result -> '$.subject') || '}'
+      ELSE result END
+    ELSE result END AS result
+  FROM resolved`
+
 /**
  * Batch-resolves worker lineages for many Dispatches using a recursive CTE for follow-up chains
  * plus batched owned/formerly-owned resource lookups, then feeds the exact `resolveWorkerLineageFacts`.
@@ -307,15 +317,17 @@ export function batchReadDispatchWorkerRows(
 
 export function batchReadDispatchResults(
   connection: OrchestrationDbConnection,
-  dispatchIds: readonly string[]
+  dispatchIds: readonly string[],
+  compact = false
 ): Map<string, string | null> {
   const unique = [...new Set(dispatchIds)]
   const results = new Map<string, string | null>()
   if (unique.length === 0) {
     return results
   }
+  const sql = compact ? COMPACT_DISPATCH_RESULTS_BY_ID_SQL : DISPATCH_RESULTS_BY_ID_SQL
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: id and both result source columns are TEXT.
-  const rows = connection.db.prepare(DISPATCH_RESULTS_BY_ID_SQL).all(JSON.stringify(unique)) as {
+  const rows = connection.db.prepare(sql).all(JSON.stringify(unique)) as {
     id: string
     result: string | null
   }[]

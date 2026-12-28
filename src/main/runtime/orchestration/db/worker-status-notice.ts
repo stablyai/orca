@@ -1,6 +1,10 @@
+import type { DispatchWriteSequenceTracker } from '../../../bots/items/bot-items-linked-worker-prints'
 import type Database from '../../../sqlite/sync-database'
 import { sessionIdFromStructuredWorkerIncarnation } from '../terminal-authority/structured-sessions/structured-worker-incarnation'
 import { sharedTaskResultSql } from './dispatch-context/dispatch-worker-result'
+
+// Capture changes even when presentation notices are suppressed, only for databases caching workers.
+export const linkedWorkerWrites = new WeakMap<Database.Database, DispatchWriteSequenceTracker>()
 
 const NOTICE_FUNCTION = 'orca_worker_status_changed'
 const DELETE_NOTICE_FUNCTION = 'orca_worker_status_deleted'
@@ -37,6 +41,9 @@ export function installWorkerStatusNotice(
     workerSessionId?: string | null
   ) => {
     try {
+      if (typeof dispatchId === 'string') {
+        linkedWorkerWrites.get(db)?.record(dispatchId)
+      }
       notice(typeof dispatchId === 'string' ? dispatchId : null, change, workerSessionId)
     } catch (error) {
       // A throw here would fail the write that fired it.
@@ -44,6 +51,12 @@ export function installWorkerStatusNotice(
     }
     return null
   }
+  db.function('orca_worker_follow_up', (parent) => {
+    if (typeof parent === 'string') {
+      linkedWorkerWrites.get(db)?.record(parent)
+    }
+    return null
+  })
   db.function(NOTICE_FUNCTION, (dispatchId: unknown, change: unknown) =>
     tell(dispatchId, change === 'inserted' ? change : 'written')
   )
@@ -65,7 +78,10 @@ export function installWorkerStatusNotice(
   db.exec(`
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_insert_notice
     AFTER INSERT ON main.dispatch_contexts
-    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.id, 'inserted'); END;
+    BEGIN
+      SELECT orca_worker_follow_up(NEW.follow_up_of_dispatch_id) WHERE NEW.follow_up_of_dispatch_id IS NOT NULL;
+      SELECT ${NOTICE_FUNCTION}(NEW.id, 'inserted');
+    END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_update_notice
     AFTER UPDATE ON main.dispatch_contexts
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.id, 'written'); END;
