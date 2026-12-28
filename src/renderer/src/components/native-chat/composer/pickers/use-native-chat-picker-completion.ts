@@ -5,6 +5,7 @@ import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/
 import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
 import {
   isNativeChatCommandPosition,
+  isNativeChatLeadingSkillPosition,
   isNativeChatPickedSkillDraft
 } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
 import { emitNativeChatPickerItemAccepted } from '@/lib/agent-session/telemetry/native-chat-telemetry'
@@ -64,6 +65,8 @@ export function useNativeChatPickerCompletion(args: {
   onSkillOriginChange?: (skillOrigin: string | null) => void
   textareaRef: RefObject<NativeChatComposerInput | null>
   isComposing: () => boolean
+  skillsOnlyAtStart: boolean
+  interactionModeAgent: string | undefined
   mentionNameMatches?: (query: string) => boolean
   setDraft: (value: string) => void
   setCaret: Dispatch<SetStateAction<number>>
@@ -84,6 +87,8 @@ export function useNativeChatPickerCompletion(args: {
     onSkillOriginChange,
     textareaRef,
     isComposing,
+    skillsOnlyAtStart,
+    interactionModeAgent,
     mentionNameMatches,
     setDraft,
     setCaret,
@@ -103,6 +108,15 @@ export function useNativeChatPickerCompletion(args: {
       const [text, at] = readLiveDraft(textareaRef, draft, caret)
       const result = applyPickerSuggestion(text, at, item)
       const from = result.caret - result.insertedToken.length - 1
+      // The live caret can move after a leading suggestion rendered.
+      if (
+        item.kind === 'skill' &&
+        skillsOnlyAtStart &&
+        (!result.insertedToken ||
+          !isNativeChatLeadingSkillPosition(result.draft, from, interactionModeAgent))
+      ) {
+        return
+      }
       if (item.kind === 'skill' && textareaRef.current?.insertSkill) {
         textareaRef.current.insertSkill(from, result.replacedEnd, result.insertedToken, item.path)
       }
@@ -135,11 +149,13 @@ export function useNativeChatPickerCompletion(args: {
       clearDismissed,
       disabledRef,
       draft,
+      interactionModeAgent,
       isComposing,
       setActiveSuggestion,
       setCaret,
       setDraft,
       skillOriginRef,
+      skillsOnlyAtStart,
       onSkillOriginChange,
       textareaRef
     ]

@@ -2,6 +2,7 @@ import type { DiscoveredSkill } from '../../../skills/discovery/skills'
 import { formatNativeChatFileReference } from './agent-image-paste'
 import { skillDirectoryName } from './native-chat-reported-skill'
 import type { NativeChatAgentProfile } from '../commands/native-chat-agent-profiles'
+import { isNativeChatLeadingSkillPosition } from '../commands/native-chat-side-chat-command'
 import type {
   NativeChatSessionSkill,
   SlashCommandSuggestion
@@ -36,7 +37,8 @@ type PickerAutocomplete = {
 }
 
 export type ComposerAutocomplete =
-  | { mode: 'none' }
+  /** `triggerKey` names a live token whose menu has no row to show. */
+  | { mode: 'none'; triggerKey?: string }
   | ({ mode: 'slash' } & PickerAutocomplete)
   | { mode: 'mention'; query: string; triggerKey: string }
 
@@ -67,7 +69,9 @@ export function deriveComposerAutocomplete(
   dismissedTriggerKey: string | null = null,
   sessionSkills?: readonly NativeChatSessionSkill[],
   commandAvailable?: (name: string) => boolean,
-  mentionNameMatches?: (query: string) => boolean
+  mentionNameMatches?: (query: string) => boolean,
+  skillsOnlyAtStart = false,
+  interactionModeAgent?: string
 ): ComposerAutocomplete {
   const before = draft.slice(0, caret)
   const leadingMatch = before.match(LEADING_SLASH_TRIGGER)
@@ -76,6 +80,7 @@ export function deriveComposerAutocomplete(
       '/',
       leadingMatch[1],
       0,
+      true,
       agentCommands,
       profile,
       discovery,
@@ -100,6 +105,8 @@ export function deriveComposerAutocomplete(
           midPrefix,
           midQuery,
           midPosition,
+          !skillsOnlyAtStart ||
+            isNativeChatLeadingSkillPosition(before, midPosition, interactionModeAgent),
           midPrefix === '$' ? [] : agentCommands,
           profile,
           discovery,
@@ -133,6 +140,7 @@ function deriveSlashAutocomplete(
   prefix: '/' | '$',
   query: string,
   triggerPosition: number,
+  skillsRunHere: boolean,
   agentCommands: readonly SlashCommandSuggestion[],
   profile: NativeChatAgentProfile | null,
   discovery: NativeChatSkillDiscoverySnapshot,
@@ -145,8 +153,8 @@ function deriveSlashAutocomplete(
     return { mode: 'none' }
   }
   // Native reports establish availability independently of optional disk scanning.
-  const skillsEnabled = profile !== null || (sessionSkills?.length ?? 0) > 0
-  const items = buildNativeChatPickerItems(
+  const skillsEnabled = skillsRunHere && (profile !== null || (sessionSkills?.length ?? 0) > 0)
+  const listed = buildNativeChatPickerItems(
     agentCommands,
     nativeChatPickerScannedSkills(profile, discovery.skills),
     query,
@@ -156,6 +164,12 @@ function deriveSlashAutocomplete(
     prefix,
     commandAvailable
   )
+  // Filtered after the build, which also drops the command rows that are really skills.
+  const items = skillsRunHere ? listed : listed.filter((item) => item.kind !== 'skill')
+  if (!skillsRunHere && items.length === 0) {
+    return { mode: 'none', triggerKey }
+  }
+  const scansSkills = skillsRunHere && profile !== null && sessionSkills === undefined
   return {
     mode: 'slash',
     query,
@@ -166,15 +180,12 @@ function deriveSlashAutocomplete(
     commandsEnabled: agentCommands.length > 0,
     skillsEnabled,
     items,
-    skillStatus:
-      profile !== null && sessionSkills === undefined
-        ? discovery.status === 'idle'
-          ? 'loading'
-          : discovery.status
-        : 'ready',
-    ...(profile !== null && sessionSkills === undefined && discovery.errorKind
-      ? { skillErrorKind: discovery.errorKind }
-      : {})
+    skillStatus: !scansSkills
+      ? 'ready'
+      : discovery.status === 'idle'
+        ? 'loading'
+        : discovery.status,
+    ...(scansSkills && discovery.errorKind ? { skillErrorKind: discovery.errorKind } : {})
   }
 }
 

@@ -43,6 +43,8 @@ import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal
 
 export type NativeChatPickerState = {
   autocomplete: ComposerAutocomplete
+  skillsOnlyAtStart: boolean
+  interactionModeAgent: string | undefined
   listboxId: string
   retrySkills: () => void
   classifySend: (draft: string) => NativeChatSendClassification
@@ -73,6 +75,10 @@ export function useNativeChatPickerState(args: {
   /** A message recalled from history is resent or walked past, not completed, until it is edited. */
   recalledFromHistory: boolean
   disabled: boolean
+  /** Send gives this draft to the agent as its prompt; a group post or bot comment is wrapped first. */
+  chatPrompt?: boolean
+  /** Set when Send takes this agent's `/plan` or `/default` off the prompt. */
+  interactionModeAgent?: string
   isComposing: () => boolean
   /** Skill names the running session reports; undefined keeps the host disk scan. */
   commandAvailable?: (name: string) => boolean
@@ -100,6 +106,8 @@ export function useNativeChatPickerState(args: {
     agentCommands,
     recalledFromHistory,
     disabled,
+    chatPrompt = false,
+    interactionModeAgent,
     isComposing,
     sessionSkills,
     commandAvailable,
@@ -114,6 +122,7 @@ export function useNativeChatPickerState(args: {
     setActiveSuggestion
   } = args
   const profile = useMemo(() => getNativeChatAgentProfile(agent), [agent])
+  const skillsOnlyAtStart = chatPrompt && profile?.skillsOnlyAtStart === true
   const disabledRef = useRef(disabled)
   useLayoutEffect(() => {
     disabledRef.current = disabled
@@ -142,36 +151,43 @@ export function useNativeChatPickerState(args: {
     skillOriginRef.current = null
   })
   const lastOpenKeyRef = useRef<string | null>(null)
+  const deriveAutocomplete = useCallback(
+    (text: string, at: number, dismissedTriggerKey: string | null) =>
+      deriveComposerAutocomplete(
+        text,
+        at,
+        pickerCommands,
+        discovery.skills,
+        profile,
+        discovery,
+        dismissedTriggerKey,
+        sessionSkills,
+        commandAvailable,
+        mentionNameMatches,
+        skillsOnlyAtStart,
+        interactionModeAgent
+      ),
+    [
+      commandAvailable,
+      discovery,
+      interactionModeAgent,
+      mentionNameMatches,
+      pickerCommands,
+      profile,
+      sessionSkills,
+      skillsOnlyAtStart
+    ]
+  )
   const derivedAutocomplete = useMemo<ComposerAutocomplete>(
     () =>
       recalledFromHistory || disabled
         ? { mode: 'none' }
-        : deriveComposerAutocomplete(
+        : deriveAutocomplete(
             draft,
             caret,
-            pickerCommands,
-            discovery.skills,
-            profile,
-            discovery,
-            dismissed?.context === dismissalContext ? dismissed.triggerKey : null,
-            sessionSkills,
-            commandAvailable,
-            mentionNameMatches
+            dismissed?.context === dismissalContext ? dismissed.triggerKey : null
           ),
-    [
-      caret,
-      commandAvailable,
-      disabled,
-      discovery,
-      dismissalContext,
-      dismissed,
-      draft,
-      mentionNameMatches,
-      pickerCommands,
-      profile,
-      recalledFromHistory,
-      sessionSkills
-    ]
+    [caret, deriveAutocomplete, disabled, dismissalContext, dismissed, draft, recalledFromHistory]
   )
   const autocomplete = useMemo(
     () =>
@@ -225,6 +241,8 @@ export function useNativeChatPickerState(args: {
     onSkillOriginChange,
     textareaRef,
     isComposing,
+    skillsOnlyAtStart,
+    interactionModeAgent,
     mentionNameMatches,
     setDraft,
     setCaret,
@@ -251,35 +269,19 @@ export function useNativeChatPickerState(args: {
         clearDismissed()
         return
       }
-      const next = deriveComposerAutocomplete(
-        value,
-        nextCaret,
-        pickerCommands,
-        discovery.skills,
-        profile,
-        discovery,
-        null,
-        sessionSkills,
-        commandAvailable,
-        mentionNameMatches
-      )
-      if (next.mode === 'none' || next.triggerKey !== dismissed.triggerKey) {
+      const next = deriveAutocomplete(value, nextCaret, null)
+      if (next.triggerKey !== dismissed.triggerKey) {
         clearDismissed()
       }
     },
     [
       clearDismissed,
-      commandAvailable,
-      discovery,
+      deriveAutocomplete,
       dismissalContext,
       dismissed,
       draft,
       draftScopeKey,
-      handleMentionChange,
-      mentionNameMatches,
-      pickerCommands,
-      profile,
-      sessionSkills
+      handleMentionChange
     ]
   )
 
@@ -303,6 +305,8 @@ export function useNativeChatPickerState(args: {
   )
   return {
     autocomplete,
+    skillsOnlyAtStart,
+    interactionModeAgent,
     listboxId,
     retrySkills: discovery.retry,
     classifySend,

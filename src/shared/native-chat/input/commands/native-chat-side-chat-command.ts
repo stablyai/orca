@@ -1,5 +1,6 @@
 // `/side` and its alias `/btw`: ask a side question in a fork beside the chat, shared by desktop and phone.
 
+import { agentSessionInteractionCommand } from '../../../agent-session/options/permissions/agent-session-interaction-mode'
 import type { SlashCommandSuggestion } from './native-chat-slash-commands'
 import {
   afterLineBreak,
@@ -89,6 +90,32 @@ export function isNativeChatCommandPosition(draft: string, offset: number): bool
     false
   )
   return scan.cmdStart === offset && matchSideCommandTokenAt(draft, scan.cmdStart) !== -1
+}
+
+/** Whether a skill at `offset` leads the prompt its agent gets: first in the draft, or first after an
+ *  unquoted `/btw` or `/side`, whose question opens the fork. `interactionModeAgent` is set when Send
+ *  takes that agent's `/plan` or `/default` off the prompt, so a skill right after one leads too. */
+export function isNativeChatLeadingSkillPosition(
+  draft: string,
+  offset: number,
+  interactionModeAgent?: string
+): boolean {
+  if (offset <= skipLeadingWhitespace(draft).index) {
+    return true
+  }
+  if (
+    interactionModeAgent !== undefined &&
+    isWhitespaceAt(draft, offset - 1) &&
+    agentSessionInteractionCommand(interactionModeAgent, draft.slice(0, offset)) !== null
+  ) {
+    return true
+  }
+  const command = matchSideChatCommand(draft)
+  return (
+    command?.quoteStart === -1 &&
+    command.tokenEnd < offset &&
+    draft.slice(command.tokenEnd, offset).trim() === ''
+  )
 }
 
 /** True while a picked skill token still occupies the command position (leading, or below quotes across separator edits). */

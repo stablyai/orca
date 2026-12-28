@@ -81,8 +81,7 @@ export function useMobileNativeChatComposerMenu(input: {
   stripFieldEdit?: (before: string, after: string) => string
   focusField: () => void
 }) {
-  const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions, skillDiscovery } =
-    input
+  const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions } = input
   const field = useBotMentionField(value, input.attached?.images, input.attached?.draft)
   const { cursor, place: placeCaret } = field
   const [menuKind, setMenuKind] = useState<MenuKind | null>(null)
@@ -90,7 +89,7 @@ export function useMobileNativeChatComposerMenu(input: {
   const { catalog, commandAvailable } = useMobileNativeChatComposerCatalog({
     agent,
     structuredCatalog,
-    skillDiscovery,
+    skillDiscovery: input.skillDiscovery,
     editing: input.editing,
     interactionModeSupported: input.interactionModeSupported,
     hostSetsGoals: input.goalMode?.hostSetsGoals
@@ -105,8 +104,7 @@ export function useMobileNativeChatComposerMenu(input: {
   }
   const onFieldChange = (typed: string): void => {
     // Phones have no paste event, so every field edit is read for what it put in.
-    const shown = input.stripFieldEdit?.(field.display.text, typed) ?? typed
-    const edit = field.edit(shown)
+    const edit = field.edit(input.stripFieldEdit?.(field.display.text, typed) ?? typed)
     // Return continues a list or keeps a code line's indent, as Shift+Enter does on desktop.
     const markdown = markdownReturnEdit(value, edit.draft, cursor)
     if (markdown) {
@@ -138,7 +136,9 @@ export function useMobileNativeChatComposerMenu(input: {
         null,
         catalog.sessionSkills,
         commandAvailable,
-        fileOnlyActive ? undefined : botMenu.nameMatches
+        fileOnlyActive ? undefined : botMenu.nameMatches,
+        !input.skillsOnly && catalog.profile?.skillsOnlyAtStart === true,
+        catalog.interactionModeAgent
       ),
     [beforeCaret, catalog, commandAvailable, input.skillsOnly, fileOnlyActive, botMenu.nameMatches]
   )

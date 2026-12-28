@@ -57,6 +57,8 @@ export type MobileComposerCatalog = {
   discovery: NativeChatSkillDiscoverySnapshot
   /** Undefined keeps the host disk scan, as on desktop. */
   sessionSkills: readonly NativeChatSessionSkill[] | undefined
+  /** Set when Send takes this agent's `/plan` or `/default` off the prompt. */
+  interactionModeAgent?: string
 }
 
 const NO_DISCOVERY: NativeChatSkillDiscoverySnapshot = { status: 'ready', skills: [] }
@@ -106,7 +108,8 @@ export function mobileComposerCatalog({
     profile: getNativeChatAgentProfile(agent),
     commands,
     discovery,
-    sessionSkills: nativeChatSessionSkills(agent, reported)
+    sessionSkills: nativeChatSessionSkills(agent, reported),
+    interactionModeAgent: interactionModeSupported ? agent : undefined
   }
 }
 
