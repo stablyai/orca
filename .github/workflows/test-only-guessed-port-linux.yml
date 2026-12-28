@@ -93,9 +93,17 @@ jobs:
         run: |
           tar -C "$RUNNER_TEMP/server" -xf "$RUNNER_TEMP/server/template.tar"
           node qa-branch/qa/guessed-port-linux/check-template.mjs "$RUNNER_TEMP/server/orcad-template"
+      - name: The pinned Node for the second Orca
+        run: |
+          V=$(sed -n "s/^ *version: '\([0-9.]*\)',$/\1/p" src/shared/node-runtime/node-runtime-pin.ts | head -1)
+          mkdir -p "$RUNNER_TEMP/pinned"
+          curl -fsSL --retry 3 "https://nodejs.org/dist/v$V/node-v$V-linux-x64.tar.xz" | tar -xJ -C "$RUNNER_TEMP/pinned" --strip-components=1
+      - name: Users for the host and the second Orca
+        run: sudo useradd -m -s /bin/bash remote; sudo useradd -m -s /bin/bash other
+      - name: Dry run without a desktop, the second Orca answers and 6768 switches to it
+        run: timeout -k 10 400 node qa-branch/qa/guessed-port-linux/dry-run.mjs "$RUNNER_TEMP/server/orcad-template" "$RUNNER_TEMP/pinned/bin/node" < /dev/null
       - name: An SSH host on this machine
         run: |
-          sudo useradd -m -s /bin/bash remote; sudo useradd -m -s /bin/bash other
           ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/key"
           sudo install -d -m 700 -o remote /home/remote/.ssh
           sudo install -m 600 -o remote "$RUNNER_TEMP/key.pub" /home/remote/.ssh/authorized_keys
@@ -103,6 +111,6 @@ jobs:
           ssh -i "$RUNNER_TEMP/key" -o StrictHostKeyChecking=accept-new remote@127.0.0.1 'id -un'
       - name: The tunnel guesses 6768, another Orca answers there later
         run: |
-          QA_KEY="$RUNNER_TEMP/key" xvfb-run --auto-servernum timeout -k 10 1500 node qa-branch/qa/guessed-port-linux/probe.mjs "$PWD" "$RUNNER_TEMP/server/orcad-template" ${{ matrix.label }} ${{ matrix.mode }} < /dev/null
+          QA_KEY="$RUNNER_TEMP/key" xvfb-run --auto-servernum timeout -k 10 1500 node qa-branch/qa/guessed-port-linux/probe.mjs "$PWD" "$RUNNER_TEMP/server/orcad-template" "$RUNNER_TEMP/pinned/bin/node" ${{ matrix.label }} ${{ matrix.mode }} < /dev/null
       - if: always()
         run: grep -aiE "ssh|managed|runtime-env|orcad" desktop-*.log | cut -c1-300 | tail -80 || true
