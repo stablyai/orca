@@ -108,7 +108,8 @@ async function recipientTakingOver(
   const takesOver =
     recipient.sessionId !== owed.chatId ||
     owed.changes.some(({ event }) => event.kind === 'reassigned')
-  if (!items || !takesOver) {
+  // A question review carries no files and must not transfer earlier uploads.
+  if (!items || !takesOver || owed.changes.some(({ event }) => isQuestionCheckBack(event))) {
     return { ...recipient, takenOver: [] }
   }
   const uids = owed.changes.map(({ item }) => item.uid)
@@ -178,13 +179,10 @@ function leadActor(botId: string, changes: BotItemMail['changes']): BotItemActor
 function pendingItemMail(runtime: OrcaRuntimeService, batch: BotItemMail): BotItemMail | null {
   const db = runtime.getOrchestrationDb()
   const first = db.inbox.getMessageById(botItemMailId(batch.id))
-  const regrouped = batch.changes.some(
-    ({ event, item }) => isQuestionCheckBack(event) && item.lastEventId > event.id
-  )
-  if (!regrouped) {
+  if (!batch.changes.some(({ event }) => isQuestionCheckBack(event))) {
     return first ? null : batch
   }
-  // A snooze may have excluded even the first item. Check each possible lead on replay.
+  // A changed stale window can split a batch without writing any item event.
   const delivered = new Set<string>()
   for (const { event, item } of batch.changes) {
     if (delivered.has(item.uid)) {
@@ -207,7 +205,7 @@ async function reviewMail(runtime: OrcaRuntimeService, owed: BotItemMail, sessio
   )
   const views = await runtime.botItems.views(reviews, true)
   const questions = new Map(views.map((item) => [item.uid, item]))
-  // Read authoritative rows after routing, attachment claims and the asynchronous link joins.
+  // Read authoritative rows after routing and the asynchronous link joins.
   const rows = await runtime.botItems
     .openedStore()
     ?.viewRows([...questions.keys()], false, undefined, false)

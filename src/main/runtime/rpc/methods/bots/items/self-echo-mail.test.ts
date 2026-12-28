@@ -353,9 +353,9 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     expect((await deliverLatest()).label).toBe('another agent')
   })
 
-  it('delivers the missing review after a crash between inbox insert and outbox acknowledgement', async () => {
+  async function queueReviews(titles: string[]) {
     const rig = await createRig()
-    for (const title of ['Answered', 'Release', 'Review']) {
+    for (const [index, title] of titles.entries()) {
       const { uid } = rig.items.add(
         {
           ownerBotId: BOT_ID,
@@ -367,19 +367,41 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
         },
         HOME_ACTOR
       )
-      rig.items.set(uid, { status: 'needs_you', comment: 'Proceed?' }, HOME_ACTOR, 100)
+      rig.items.set(
+        uid,
+        { status: 'needs_you', comment: 'Proceed?' },
+        HOME_ACTOR,
+        100 + index * 86400000
+      )
     }
-    rig.items.waitingCheckBacks(432000100, [BOT_ID], [], { [BOT_ID]: 5 })
+    rig.items.waitingCheckBacks(432000100, [BOT_ID], [], { [BOT_ID]: 3 })
+    return rig
+  }
+
+  it('recovers the younger question when a longer review window split the batch before a crash', async () => {
+    const rig = await queueReviews(['Release', 'Review'])
+    vi.useFakeTimers({ toFake: ['Date'], now: 432000101 })
+    await sendBotItemMail(rig.runtime, rig.items.owedMail(0).mails[0])
+    await rig.restart()
+    vi.setSystemTime(518400101)
+    await sendBotItemMail(rig.runtime, rig.items.owedMail(0).mails[0])
+    expect(deliveredItems(rig)).toEqual([[2], [1]])
+  })
+
+  it('delivers the missing review after a crash between inbox insert and outbox acknowledgement', async () => {
+    const rig = await queueReviews(['Answered', 'Release', 'Review'])
     const original = rig.items.owedMail(0).mails[0]
-    const [answered, active, later] = original.changes
+    const [answered, active, later] = original.changes.toSorted(
+      (a, b) => a.item.number - b.item.number
+    )
     rig.items.set(
       answered.item.uid,
       { status: 'working', comment: 'Already decided.' },
       HOME_ACTOR,
       432000101
     )
-    vi.useFakeTimers({ toFake: ['Date'], now: 432000101 })
-    const until = 500000000
+    vi.useFakeTimers({ toFake: ['Date'], now: 691200101 })
+    const until = 800000000
     const snooze = (item: typeof later.item, end: number | null) =>
       rig.items.ownerSnooze(
         { items: [{ uid: item.uid, othersLastEventId: item.lastEventId }], until: end },
@@ -402,13 +424,16 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
       }
     )
     expect(rig.items.owedMail(0).mails).toEqual([])
-    const delivered = rig.mail.inbox.getAllMessages(`orca_session_id:${HOME}`)
-    expect(
-      delivered.map((row) =>
+    expect(deliveredItems(rig)).toEqual([[3], [2]])
+  })
+
+  function deliveredItems(rig: Awaited<ReturnType<typeof createRig>>) {
+    return rig.mail.inbox
+      .getAllMessages(`orca_session_id:${HOME}`)
+      .map((row) =>
         JSON.parse(row.payload!).botItems.map((item: { number: number }) => item.number)
       )
-    ).toEqual([[3], [2]])
-  })
+  }
 
   it('stays idempotent across retries and host restarts without duplicating passive ask notes', async () => {
     const rig = await createRig()

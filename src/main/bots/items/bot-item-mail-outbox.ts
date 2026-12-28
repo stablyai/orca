@@ -1,6 +1,7 @@
 // Mail item events still owe their chats: what to send, what was sent, and the uploads it needs meanwhile.
 import type SyncDatabase from '../../sqlite/sync-database'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
+import { isQuestionCheckBack } from './bot-item-waiting-check-back'
 import { askingSiblingChat } from './bot-item-chat-questions'
 import { commentUploads, type CommentUpload } from './bot-item-comment-attachment-body'
 import { eventRecordOf } from './bot-items-rows'
@@ -26,7 +27,7 @@ export class BotItemMailOutbox {
   ) {}
 
   /** Mail the host still owes, a page of writes after `afterAction`, oldest first: one per write
-   *  and chat. `through` is the page's last write, or null when none are left. */
+   *  and chat, with deferrable question reviews separate. `through` is the page's last write, or null when none are left. */
   owedMail(afterAction: number): { mails: BotItemMail[]; through: number | null } {
     const columns = this.canMutateSchema ? `${this.tables.columns.event}, action` : '*'
     const rows = this.db
@@ -50,7 +51,7 @@ export class BotItemMailOutbox {
       through = Math.max(through ?? 0, Number(row.action))
       if (item) {
         const { ownerBotId, chatId } = item
-        const key = `${String(row.action)} ${ownerBotId} ${chatId}`
+        const key = `${String(row.action)} ${isQuestionCheckBack(event) ? 'review' : 'item'} ${ownerBotId} ${chatId}`
         const mail = mails.get(key)
         if (mail) {
           mail.changes.push({ event, item })
