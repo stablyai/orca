@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { orphanProjectActionHostId } from './orphan-project-action-host'
 
 describe('orphanProjectActionHostId', () => {

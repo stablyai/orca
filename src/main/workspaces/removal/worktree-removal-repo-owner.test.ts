@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { repo } from '../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import { assertWorktreeRemovalProjectStillOrphaned } from './worktree-removal-repo-owner'
 

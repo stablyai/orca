@@ -1,5 +1,5 @@
 import type { AppStoreGet, AppStoreSet } from '../types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { runEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { worktreeBelongsToHost } from './repo-host-identity'
 import {

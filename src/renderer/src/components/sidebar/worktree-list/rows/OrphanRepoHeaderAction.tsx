@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Ellipsis, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -20,11 +20,8 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type {
-  GroupHeaderRow,
-  WorktreeGroupBy
-} from '../../../../../../shared/sidebar-list/row-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GroupHeaderRow, WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   handleRepoHeaderActionPointerDown,
