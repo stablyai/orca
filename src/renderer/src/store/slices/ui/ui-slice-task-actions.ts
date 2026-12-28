@@ -3,6 +3,7 @@ import { taskPageShownSource } from '@/lib/work-items/task-page-shown-source'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
+import type { TaskPageData } from './ui-slice-contract-core'
 import { findPrevLiveNonTaskStackHistoryIndex } from './workspace-navigation-history'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import {
@@ -21,6 +22,12 @@ import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/tas
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
+
+function hasOpenTaskItem(data: TaskPageData): boolean {
+  return Boolean(
+    data.openGitHubWorkItem || data.openGitLabWorkItem || data.openLinearIssue || data.openJiraIssue
+  )
+}
 
 export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
@@ -89,13 +96,20 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
         routeAppViewToMainWindow({ view: 'tasks', taskTarget: requested })
         return
       }
+      // Returning to the still-mounted page with no request resumes the item it had open.
+      const { activeView, taskPageData } = get()
+      const resumesOpenItem =
+        activeView !== 'tasks' &&
+        Object.keys(requested).length === 0 &&
+        hasOpenTaskItem(taskPageData)
       // Every open of a GitHub item is the user's act, even of the item already shown.
-      const data = requested.openGitHubWorkItem
+      const requestedData = requested.openGitHubWorkItem
         ? {
             ...requested,
             openGitHubOpenAct: nextGitHubItemOpenAct(requested.openGitHubWorkItem)
           }
         : requested
+      const data = resumesOpenItem ? taskPageData : requestedData
       if (options.recordTasksInteraction !== false) {
         const wasTasksPreviouslyInteracted = hasFeatureInteraction(
           get().featureInteractions,
@@ -259,8 +273,10 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
         }
         return {
           activeView: state.previousViewBeforeTasks,
-          taskPageData: {},
-          githubTaskDrawerWorkItem: null,
+          // Esc and Close only reach here from the list; with an item open, the app rail is leaving and will return.
+          ...(hasOpenTaskItem(state.taskPageData)
+            ? {}
+            : { taskPageData: {}, githubTaskDrawerWorkItem: null }),
           worktreeNavHistoryIndex: nextHistoryIndex
         }
       })

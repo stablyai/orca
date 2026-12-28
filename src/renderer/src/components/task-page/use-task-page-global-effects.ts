@@ -4,7 +4,9 @@ import { useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTaskPagePreflightRetry } from './use-task-page-preflight-retry'
+import { useDismissTaskPageOverlaysWhenHidden } from '../use-dismiss-task-page-overlays'
 
 function isTextEntryTarget(target: HTMLElement): boolean {
   return (
@@ -40,6 +42,8 @@ export function useTaskPageGlobalEffects(
     | 'linearDetail'
     | 'newLinearIssue'
     | 'newJiraIssue'
+    | 'newLinearProject'
+    | 'connectDialogs'
     | 'githubListing'
   >
 ) {
@@ -56,21 +60,37 @@ export function useTaskPageGlobalEffects(
   const { taskSource } = groups.sourceState
   const { tasksRefreshing, tasksFiltering } = groups.githubLoad
   const { dialogWorkItem } = groups.codeHostDetail
-  const { newIssueOpen } = groups.newGitHubIssue
+  const { newIssueOpen, setNewIssueOpen } = groups.newGitHubIssue
   const { selectedJiraIssue } = groups.jiraDetail
   const { closeTaskDetailPage } = groups.detailPage
   const { selectedLinearIssue } = groups.linearDetail
-  const { newLinearIssueOpen } = groups.newLinearIssue
-  const { newJiraIssueOpen } = groups.newJiraIssue
+  const { newLinearIssueOpen, setNewLinearIssueOpen } = groups.newLinearIssue
+  const { newJiraIssueOpen, setNewJiraIssueOpen, setNewJiraIssueProjectComboboxOpen } =
+    groups.newJiraIssue
+  const { setNewLinearProjectOpen } = groups.newLinearProject
+  const { setLinearConnectOpen, setJiraConnectOpen } = groups.connectDialogs
   const { githubListPending } = groups.githubListing
   const { closeTaskPage, checkLinearConnection, refreshPreflightStatus, checkJiraConnection } =
     appStoreActions
+  const isTasksActive = useAppStoreKey('activeView') === 'tasks'
   const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
   // GitHub and Linear details replace the list in-page; the Jira detail is a Sheet that owns Esc.
   const detailPageOpen =
     (taskSource === 'github' && Boolean(dialogWorkItem)) ||
     (taskSource === 'linear' && Boolean(selectedLinearIssue))
+  useDismissTaskPageOverlaysWhenHidden({
+    setNewIssueOpen,
+    setNewLinearIssueOpen,
+    setNewLinearProjectOpen,
+    setNewJiraIssueOpen,
+    setNewJiraIssueProjectComboboxOpen,
+    setLinearConnectOpen,
+    setJiraConnectOpen
+  })
   useEffect(() => {
+    if (!isTasksActive) {
+      return
+    }
     // Why: when a modal is open, let it own Esc dismissal.
     if (
       selectedJiraIssue ||
@@ -138,23 +158,30 @@ export function useTaskPageGlobalEffects(
     closeTaskDetailPage,
     closeTaskPage,
     detailPageOpen,
+    isTasksActive,
     newIssueOpen,
     newLinearIssueOpen,
     newJiraIssueOpen,
     selectedJiraIssue
   ])
   useEffect(() => {
+    if (!isTasksActive) {
+      return
+    }
     // The host owns freshness. Reopening Tasks can pick up an external install or sign-in.
     void refreshPreflightStatus()
-  }, [expectedPreflightContextKey, refreshPreflightStatus])
+  }, [expectedPreflightContextKey, isTasksActive, refreshPreflightStatus])
   useTaskPagePreflightRetry(
-    groups.sourceHosts.taskSourceHostAvailability,
-    groups.taskHosts.runtimeTaskSourceHostIds,
+    isTasksActive ? groups.sourceHosts.taskSourceHostAvailability : [],
+    isTasksActive ? groups.taskHosts.runtimeTaskSourceHostIds : [],
     preflightStatusLoading,
     refreshPreflightStatus,
     groups.taskHosts.retryRuntimePreflight
   )
   useEffect(() => {
+    if (!isTasksActive) {
+      return
+    }
     if (!linearStatusReady) {
       void checkLinearConnection()
     }
@@ -168,6 +195,7 @@ export function useTaskPageGlobalEffects(
     jiraStatusReady,
     linearStatusContextKey,
     linearStatusReady,
+    isTasksActive,
     providerRuntimeContextKey
   ])
 

@@ -1,3 +1,4 @@
+import { useTaskPageReentryRepoRequest } from './use-task-page-reentry-repo-request'
 import { recomputeOn } from '@/lib/recompute-on'
 import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
@@ -65,6 +66,7 @@ export function useTaskPageRepoSelection(
     [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection]
   )
   const [repoSelection, setRepoSelection] = useState<ReadonlySet<string>>(resolvedInitialSelection)
+  useTaskPageReentryRepoRequest(pageData, resolvedInitialSelection, setRepoSelection)
   const taskPickerGroups = useMemo(
     () => getTaskProjectPickerGroups(eligibleRepos, repoSelection),
     [eligibleRepos, repoSelection]

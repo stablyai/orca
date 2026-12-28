@@ -276,6 +276,8 @@ function useTaskPageGroups(): TaskPageGroups {
     detailPage,
     linearDetail,
     newLinearIssue,
+    newLinearProject,
+    connectDialogs,
     newJiraIssue,
     githubListing
   })

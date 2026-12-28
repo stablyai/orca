@@ -3,7 +3,6 @@ import { Portal } from 'radix-ui/portal'
 import { cva } from 'class-variance-authority'
 import { CheckIcon, ChevronRightIcon, CircleIcon, MinusIcon } from 'lucide-react'
 import * as DropdownMenuPrimitive from 'radix-ui/dropdown-menu'
-import { useControllableState } from 'radix-ui/internal'
 
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
@@ -12,6 +11,7 @@ import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-sco
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { keepItemFromStealingFocus } from './menu-item-focus-guard'
 import { useMenuPointerHighlight } from './menu-pointer-highlight'
+import { useGatedOverlayState } from '@/lib/overlay-allowed-context'
 import {
   MENU_SURFACE_CLASS,
   TRANSLUCENT_MENU_SURFACE,
@@ -45,12 +45,7 @@ function DropdownMenu({
   onOpenChange,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  const [open, setOpen] = useControllableState({
-    prop: controlledOpen,
-    defaultProp: defaultOpen ?? false,
-    onChange: onOpenChange,
-    caller: 'DropdownMenu'
-  })
+  const [open, setOpen] = useGatedOverlayState(controlledOpen, defaultOpen, onOpenChange)
   const close = React.useCallback(() => setOpen(false), [setOpen])
   return (
     <DropdownMenuCloseContext value={close}>
