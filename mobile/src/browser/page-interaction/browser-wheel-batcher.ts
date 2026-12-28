@@ -127,7 +127,7 @@ export function createBrowserWheelBatcher(emit: BrowserWheelEmitter): BrowserWhe
       drag.flush(now)
       const velocity = singleTouch ? browserTouchReleaseVelocity(touchSamples, now) : null
       if (velocity) {
-        // Glide ticks are already 24ms apart, so they skip the drag throttle; the queue keeps sub-pixels.
+        // Glide ticks are already paced, so they skip the drag throttle.
         cancelGlide = startBrowserTouchFling(
           velocity,
           (dx, dy) => emit(point, dx, dy, gestureId, true),

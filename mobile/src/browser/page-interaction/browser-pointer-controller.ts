@@ -269,11 +269,7 @@ export function createBrowserPointerController(
       return
     }
     const released = up && !gestureCancelled && !rightClickSent
-    if (
-      released &&
-      tracked.pointerType === 'touch' &&
-      (scrolling || (start && distance(up, start) > TAP_SLOP))
-    ) {
+    if (released && tracked.pointerType === 'touch' && (scrolling || start)) {
       drag({ x: up.x, y: up.y }, up.now, true)
     }
     if (released) {
