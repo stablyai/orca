@@ -17,7 +17,8 @@ import {
 } from './MarkdownPreviewAnnotationComposer'
 import {
   getMarkdownPreviewAnnotationQuote,
-  getMarkdownPreviewBlockRange
+  getMarkdownPreviewBlockRange,
+  type MarkdownPreviewAnnotationQuote
 } from './markdown-preview-block-model'
 import { getMarkdownAnnotationSelectedText } from './markdown-preview-annotation-shortcut'
 import type {
@@ -67,7 +68,7 @@ export function useMarkdownPreviewAnnotationRenderers({
     (
       range: MarkdownPreviewBlockRange,
       blockKey: string,
-      annotationQuote?: string
+      annotationQuote?: MarkdownPreviewAnnotationQuote
     ): React.ReactNode => {
       if (!commentOwner || !sourceWorktree || sourceRelativePath === null) {
         return null
@@ -86,7 +87,7 @@ export function useMarkdownPreviewAnnotationRenderers({
 
       const handleSubmit = async (body: string): Promise<boolean> => {
         // A complete quote stays rendered text, which the rich editor needs to highlight the note.
-        const completeQuote = annotationQuote?.endsWith('...') ? undefined : annotationQuote
+        const completeQuote = annotationQuote?.isCut ? undefined : annotationQuote?.cardText
         const selectedText = activeSelectedText ?? completeQuote ?? getBlockText()
         const result = await addDiffComment(commentOwner, {
           worktreeId: sourceWorktree.id,
@@ -139,7 +140,7 @@ export function useMarkdownPreviewAnnotationRenderers({
               startLine={startLine}
               quote={
                 formatMarkdownReviewCardQuote(activeSelectedText) ??
-                annotationQuote ??
+                annotationQuote?.cardText ??
                 getMarkdownReviewCardQuote(content, { startLine, lineNumber: range.endLine })
               }
               onCancel={() => setActiveAnnotationBlockKey(null)}
@@ -161,9 +162,9 @@ export function useMarkdownPreviewAnnotationRenderers({
                   startLine={comment.startLine}
                   label={null}
                   quote={
-                    (comment.selectedText === blockText ? annotationQuote : undefined) ??
+                    (comment.selectedText === blockText ? annotationQuote?.cardText : undefined) ??
                     formatMarkdownReviewCardQuote(comment.selectedText) ??
-                    annotationQuote ??
+                    annotationQuote?.cardText ??
                     getMarkdownReviewCardQuote(content, comment)
                   }
                   body={comment.body}
