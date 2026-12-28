@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -30,3 +31,26 @@ it('stamps the rewind start with the filesystem clock, not Date.now()', async ()
   await expect(backup.moveOutPath(workspace, 'before.txt')).resolves.toBe('moved')
   await expect(backup.moveOutPath(workspace, 'after.txt')).resolves.toBe('changed')
 })
+
+// Creating a symlink on Windows needs extra permissions.
+it.skipIf(process.platform === 'win32')(
+  'does not delete a file through a symlinked folder when a rewind is rolled back',
+  async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
+    roots.push(root)
+    const workspace = path.join(root, 'workspace')
+    const moved = path.join(workspace, 'manual', 'guide.txt')
+    await mkdir(path.dirname(moved), { recursive: true })
+    await writeFile(moved, 'guide\n')
+    await symlink('manual', path.join(workspace, 'docs'))
+    execFileSync('git', ['init', '--quiet'], { cwd: workspace })
+    // The blob of 'guide\n': the moved file still has the checkpoint's content.
+    const blobOid = execFileSync('git', ['hash-object', moved], { encoding: 'utf8' }).trim()
+
+    const backup = await RawWorkspaceBackup.create(path.join(root, 'backups'), 'op')
+    await backup.capturePath(workspace, 'docs/guide.txt', null, blobOid)
+
+    await expect(backup.rollback()).resolves.toEqual({ failed: 0, errors: [] })
+    expect(await readFile(moved, 'utf8')).toBe('guide\n')
+  }
+)
