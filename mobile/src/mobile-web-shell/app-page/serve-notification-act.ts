@@ -22,7 +22,7 @@ type NotificationAction = Extract<
 >
 
 // One test runs at a time; the page that started it may leave before it ends.
-let testing: AbortController | null = null
+let testing: { readonly run: string; readonly stop: AbortController } | null = null
 
 export function isNotificationAction(act: BridgeAppAction): act is NotificationAction {
   return NOTIFICATION_ACTIONS.some((action) => action === act.action)
@@ -51,7 +51,9 @@ export async function serveNotificationAct(
       }
       return { done: true, value: await loadNotificationDeliveryPreferences() }
     case 'stop-notification-test':
-      testing?.abort()
+      if (testing?.run === act.run) {
+        testing.stop.abort()
+      }
       return { done: true }
     case 'open-system-settings':
       await nativeNotificationSettingsOperations.openSettings()
@@ -64,9 +66,9 @@ export async function serveNotificationAct(
           ? [{ hostId, client }]
           : []
       })
-      testing?.abort()
+      testing?.stop.abort()
       const running = new AbortController()
-      testing = running
+      testing = { run: act.run, stop: running }
       const { message, outdatedHostIds } = await runNotificationDisplayTest({
         paired: hostIds.length,
         connected,
