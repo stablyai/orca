@@ -1,8 +1,8 @@
 import { executePtySpawn } from './spawn-execute'
 import { prepareSavedPtyResume } from './spawn-resume'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { listOfPty } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import type {
   PtySpawnOperationState,

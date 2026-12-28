@@ -7,7 +7,7 @@ import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-wo
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
 import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
-import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
+import { getHeaderCreateWorkspaceTarget } from '@/lib/workspace/creation/header-create-workspace-target'
 import {
   buildComposerHosts,
   resolveComposerHostScope
@@ -20,11 +20,13 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { ComposerDecisions } from '../composer-decisions'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { appStoreActions } from '@/store/actions'
+
+/** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
+export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
 
 export type ComposerStateInput = {
   initialRepoId?: string
@@ -32,19 +34,16 @@ export type ComposerStateInput = {
   initialProjectGroupId?: string
   initialName?: string
   initialNote?: string
-  initialPrompt?: string
   initialLinkedWorkItem?: LinkedWorkItemSummary | null
   initialGitHubWorkItem?: GitHubWorkItem | null
   initialTaskSourceContext?: TaskSourceContext | null
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialWorkspaceStatus?: WorkspaceStatus
   initialBaseBranch?: string
+  initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
-  persistDraft: boolean
   onCreated?: () => void
   isSubmissionCancelled?: () => boolean
-  repoIdOverride?: string
-  onRepoIdOverrideChange?: (value: string) => void
   telemetrySource?: WorkspaceCreateTelemetrySource
   enableIssueAutomation?: boolean
 }
@@ -52,25 +51,20 @@ export type ComposerStateInput = {
 const NEVER_CANCEL_COMPOSER_SUBMIT = (): boolean => false
 
 const COMPOSER_TARGET_ACTIONS = {
-  setNewWorkspaceDraft: appStoreActions.setNewWorkspaceDraft,
-  clearNewWorkspaceDraft: appStoreActions.clearNewWorkspaceDraft,
-  updateRepo: appStoreActions.updateRepo,
   createFolderWorkspace: appStoreActions.createFolderWorkspace,
   closeModal: appStoreActions.closeModal,
   openSettingsPage: appStoreActions.openSettingsPage,
   openSettingsTarget: appStoreActions.openSettingsTarget,
   setActiveRuntimeEnvironmentPreference: appStoreActions.setActiveRuntimeEnvironmentPreference,
   prefetchWorktreeCreateBase: appStoreActions.prefetchWorktreeCreateBase,
-  prefetchWorkItems: appStoreActions.prefetchWorkItems,
-  fetchSparsePresets: appStoreActions.fetchSparsePresets
+  prefetchWorkItems: appStoreActions.prefetchWorkItems
 }
 
-export function useComposerTargetStore(options: ComposerStateInput, decisions: ComposerDecisions) {
+export function useComposerTargetStore(options: ComposerStateInput) {
   const {
     initialRepoId,
     initialEphemeralVmRecipeId,
     initialName = '',
-    initialPrompt = '',
     initialNote = '',
     initialLinkedWorkItem = null,
     initialGitHubWorkItem = null,
@@ -78,32 +72,14 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialWorkspaceTarget = null,
     initialWorkspaceStatus,
     initialBaseBranch,
+    initialBaseBranchStartPoint,
     initialParentWorktreeId,
-    persistDraft,
     onCreated,
     isSubmissionCancelled = NEVER_CANCEL_COMPOSER_SUBMIT,
-    repoIdOverride,
-    onRepoIdOverrideChange,
     telemetrySource,
     enableIssueAutomation = true,
     initialProjectGroupId
   } = options
-
-  const actions = COMPOSER_TARGET_ACTIONS
-
-  const {
-    setNewWorkspaceDraft,
-    clearNewWorkspaceDraft,
-    updateRepo,
-    createFolderWorkspace,
-    closeModal,
-    openSettingsPage,
-    openSettingsTarget,
-    setActiveRuntimeEnvironmentPreference,
-    prefetchWorktreeCreateBase,
-    prefetchWorkItems,
-    fetchSparsePresets
-  } = actions
 
   const repos = useAppStoreKey('repos')
 
@@ -121,11 +97,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
 
   const rawDefaultWorktreeHostId = normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId)
 
-  const newWorkspaceDraft = useAppStoreKey('newWorkspaceDraft')
-
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-
-  const sparsePresetsByRepo = useAppStoreKey('sparsePresetsByRepo')
 
   // Every paired host's columns too, so a host-only lane's + keeps its status; submit scopes it to the target.
   const workspaceStatuses = useAppStore(useShallow(selectAllKnownWorkspaceStatuses))
@@ -204,7 +176,6 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialRepoId,
     initialEphemeralVmRecipeId,
     initialName,
-    initialPrompt,
     initialNote,
     initialLinkedWorkItem,
     initialGitHubWorkItem,
@@ -212,28 +183,14 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialWorkspaceTarget: resolvedInitialWorkspaceTarget,
     initialWorkspaceStatus,
     initialBaseBranch,
+    initialBaseBranchStartPoint,
     initialParentWorktreeId,
-    persistDraft,
     onCreated,
     isSubmissionCancelled,
-    repoIdOverride,
-    onRepoIdOverrideChange,
     telemetrySource,
     enableIssueAutomation,
     initialProjectGroupId,
-    decisions,
-    actions,
-    setNewWorkspaceDraft,
-    clearNewWorkspaceDraft,
-    updateRepo,
-    createFolderWorkspace,
-    closeModal,
-    openSettingsPage,
-    openSettingsTarget,
-    setActiveRuntimeEnvironmentPreference,
-    prefetchWorktreeCreateBase,
-    prefetchWorkItems,
-    fetchSparsePresets,
+    ...COMPOSER_TARGET_ACTIONS,
     repos,
     projects,
     projectGroups,
@@ -242,15 +199,10 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     activeWorkspaceExecutionHostId,
     defaultWorktreeHostId,
     settings,
-    newWorkspaceDraft,
     worktreesByRepo,
-    sparsePresetsByRepo,
     workspaceStatuses,
     sshConnectionStates,
-    sshTargetLabels,
     sshConnectedGeneration,
-    runtimeEnvironments,
-    runtimeStatusByEnvironmentId,
     workspaceHostScope,
     eligibleRepos,
     hostOptions,

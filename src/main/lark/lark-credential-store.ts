@@ -10,15 +10,16 @@ import {
   type LarkRegion
 } from '../../shared/connector-bot-lark-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { connectorStateFolder } from '../bots/profile-state-root'
+import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
-import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
+import { credentialFileIsAbsent, inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
   restrictCredentialFileToOwner,
   writeEncryptedCredential
 } from '../credentials/integration-credential-file'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const LarkAppCredentialSchema = lazyZodSchema(() =>
   z.object({
@@ -72,10 +73,6 @@ export type LarkAppCredentialPatch = Partial<Omit<LarkAppCredential, 'appId' | '
 
 export function defaultLarkCredentialStorePath(userDataPath?: string): string {
   return join(connectorStateFolder('lark', userDataPath), 'apps.enc')
-}
-
-function isEnoentError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
 export class LarkCredentialStore {
@@ -204,7 +201,7 @@ export class LarkCredentialStore {
   }
 
   private async readMap(): Promise<Record<string, LarkAppCredential>> {
-    if (!(await credentialFileExists(this.filePath))) {
+    if (await credentialFileIsAbsent(this.filePath)) {
       return {}
     }
     const raw = await readFile(this.filePath)
@@ -230,7 +227,7 @@ export class LarkCredentialStore {
       try {
         await unlink(this.filePath)
       } catch (error) {
-        if (!isEnoentError(error)) {
+        if (!isFileMissing(error)) {
           throw error
         }
       }

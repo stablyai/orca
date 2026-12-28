@@ -65,13 +65,10 @@ export function TerminalWindowSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.46d99ef4bb', fallback: 'opacity' },
-            {
-              key: 'auto.components.settings.terminal.search.4f7f8f28ca',
-              fallback: 'transparency'
-            },
-            { key: 'auto.components.settings.terminal.search.f6dd9ff606', fallback: 'background' },
-            { key: 'auto.components.settings.terminal.search.7db59c4738', fallback: 'alpha' }
+            ['auto.components.settings.terminal.search.46d99ef4bb', 'opacity'],
+            ['auto.components.settings.terminal.search.4f7f8f28ca', 'transparency'],
+            ['auto.components.settings.terminal.search.f6dd9ff606', 'background'],
+            ['auto.components.settings.terminal.search.7db59c4738', 'alpha']
           ],
           t
         )}
@@ -106,18 +103,12 @@ export function TerminalWindowSection({
           )}
           keywords={searchKeywords(
             [
-              { key: 'auto.components.settings.terminal.search.0838b3717b', fallback: 'window' },
-              { key: 'auto.components.settings.terminal.search.71eb45e293', fallback: 'blur' },
-              {
-                key: 'auto.components.settings.terminal.search.f6dd9ff606',
-                fallback: 'background'
-              },
-              {
-                key: 'auto.components.settings.terminal.search.4f7f8f28ca',
-                fallback: 'transparency'
-              },
-              { key: 'auto.components.settings.terminal.search.6c2f9f05c8', fallback: 'vibrancy' },
-              { key: 'settings.windowMaterial.keywords.acrylic', fallback: 'acrylic' }
+              ['auto.components.settings.terminal.search.0838b3717b', 'window'],
+              ['auto.components.settings.terminal.search.71eb45e293', 'blur'],
+              ['auto.components.settings.terminal.search.f6dd9ff606', 'background'],
+              ['auto.components.settings.terminal.search.4f7f8f28ca', 'transparency'],
+              ['auto.components.settings.terminal.search.6c2f9f05c8', 'vibrancy'],
+              ['settings.windowMaterial.keywords.acrylic', 'acrylic']
             ],
             t
           )}
@@ -135,10 +126,10 @@ export function TerminalWindowSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.e8baf0d12c', fallback: 'padding' },
-            { key: 'auto.components.settings.terminal.search.54a9b3725b', fallback: 'horizontal' },
-            { key: 'auto.components.settings.terminal.search.b2f52cb96c', fallback: 'spacing' },
-            { key: 'auto.components.settings.terminal.search.f25d948664', fallback: 'margin' }
+            ['auto.components.settings.terminal.search.e8baf0d12c', 'padding'],
+            ['auto.components.settings.terminal.search.54a9b3725b', 'horizontal'],
+            ['auto.components.settings.terminal.search.b2f52cb96c', 'spacing'],
+            ['auto.components.settings.terminal.search.f25d948664', 'margin']
           ],
           t
         )}
@@ -167,10 +158,10 @@ export function TerminalWindowSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.e8baf0d12c', fallback: 'padding' },
-            { key: 'auto.components.settings.terminal.search.18ce996647', fallback: 'vertical' },
-            { key: 'auto.components.settings.terminal.search.b2f52cb96c', fallback: 'spacing' },
-            { key: 'auto.components.settings.terminal.search.f25d948664', fallback: 'margin' }
+            ['auto.components.settings.terminal.search.e8baf0d12c', 'padding'],
+            ['auto.components.settings.terminal.search.18ce996647', 'vertical'],
+            ['auto.components.settings.terminal.search.b2f52cb96c', 'spacing'],
+            ['auto.components.settings.terminal.search.f25d948664', 'margin']
           ],
           t
         )}
@@ -199,10 +190,10 @@ export function TerminalWindowSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.ea364ce6e4', fallback: 'mouse' },
-            { key: 'auto.components.settings.terminal.search.ee611ae238', fallback: 'hide' },
-            { key: 'auto.components.settings.terminal.search.34fe1af39d', fallback: 'typing' },
-            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' }
+            ['auto.components.settings.terminal.search.ea364ce6e4', 'mouse'],
+            ['auto.components.settings.terminal.search.ee611ae238', 'hide'],
+            ['auto.components.settings.terminal.search.34fe1af39d', 'typing'],
+            ['auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor']
           ],
           t
         )}
@@ -238,11 +229,11 @@ export function TerminalWindowSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.674b7c8436', fallback: 'color' },
-            { key: 'auto.components.settings.terminal.search.d8bd6182b8', fallback: 'override' },
-            { key: 'auto.components.settings.terminal.search.11fd3fbcf2', fallback: 'ansi' },
-            { key: 'auto.components.settings.terminal.search.4ba8623632', fallback: 'palette' },
-            { key: 'auto.components.settings.terminal.search.0ce176909a', fallback: 'theme' }
+            ['auto.components.settings.terminal.search.674b7c8436', 'color'],
+            ['auto.components.settings.terminal.search.d8bd6182b8', 'override'],
+            ['auto.components.settings.terminal.search.11fd3fbcf2', 'ansi'],
+            ['auto.components.settings.terminal.search.4ba8623632', 'palette'],
+            ['auto.components.settings.terminal.search.0ce176909a', 'theme']
           ],
           t
         )}
@@ -262,6 +253,8 @@ export function TerminalWindowSection({
             />
           </button>
           <div
+            aria-hidden={!colorOverridesExpanded}
+            inert={!colorOverridesExpanded}
             className={`grid overflow-hidden transition-all duration-300 ease-out ${
               colorOverridesExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
             }`}

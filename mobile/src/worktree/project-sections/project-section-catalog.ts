@@ -5,14 +5,33 @@ import {
 } from '../../../../src/shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import { filterProjectGroupsForVisibleHosts } from '../../../../src/shared/sidebar-list/hosts/host-filtering'
+import type { ProjectSectionModel } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
 import { getLogicalRepoOrderRankById } from '../../../../src/shared/sidebar-list/sections/project-section-order'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { ServedProjectSections } from '../../../../src/shared/sidebar-list/catalog/project-section-catalog-schema'
-import {
-  NO_PROJECT_SECTION_CATALOG,
-  type ProjectSectionCatalog
-} from '../workspace-list/workspace-list-sections'
 import type { SectionRepo } from '../workspace-list/workspace-list-types'
+
+export type ProjectSectionCatalog = {
+  /** Catalog repos of the hosts the list shows; each without rows gets an empty section. */
+  repos: readonly SectionRepo[]
+  /** Null until the desktop's catalog answers; rows then group by repo, as the desktop's would. */
+  grouping: ProjectSectionModel | null
+  /** The desktop's project groups on the shown hosts; projects nest under them as in its sidebar. */
+  projectGroups: readonly ProjectGroup[]
+  /** Manual header rank; undefined keeps first-row order. */
+  repoOrder: ReadonlyMap<string, number> | undefined
+  projectOrderBy: ProjectOrderBy
+  /** Servers whose rows list under the phone's own pairing; a project only they carry opens no empty section. */
+  unlistedHostIds?: readonly string[]
+}
+
+export const NO_PROJECT_SECTION_CATALOG: ProjectSectionCatalog = {
+  repos: [],
+  grouping: null,
+  projectGroups: [],
+  repoOrder: undefined,
+  projectOrderBy: 'manual'
+}
 
 // Use served all-host project grouping; older desktops fall back to repo grouping.
 // Only visible hosts’ repos open empty sections, and only their project groups list.

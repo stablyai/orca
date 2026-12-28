@@ -1,7 +1,7 @@
 import {
   collectDescendantsFromIndex,
   getProcessTableIndex
-} from '../../../../shared/process-observation/tables/process-table-index'
+} from '#shared/process-observation/tables/process-table-index'
 import {
   readWindowsProcessIdentityTableFresh,
   readWindowsProcessTable,
@@ -72,13 +72,6 @@ function projectProcessRows(native: readonly NativeWindowsProcessRow[]): Windows
 /** Ancestry only needs identity rows; requesting unused command lines costs one OpenProcess per row. */
 export async function queryWindowsProcessLinksFresh(): Promise<WindowsProcessIdentityRow[]> {
   return readWindowsProcessIdentityTableFresh()
-}
-
-export async function queryWindowsProcessDescendants(
-  rootPid: number,
-  options: { fresh?: boolean } = {}
-): Promise<WindowsProcessCandidate[] | null> {
-  return (await queryWindowsPaneProcessInventory(rootPid, options))?.candidates ?? null
 }
 
 export type WindowsPaneProcessInventory = {

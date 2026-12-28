@@ -1,21 +1,6 @@
 const DEFAULT_MAX_PENDING_BYTES = 2 * 1024 * 1024
 const EMPTY = Buffer.alloc(0)
 
-export type MjpegFrameParseResult = {
-  frames: Buffer<ArrayBufferLike>[]
-  pending: Buffer<ArrayBufferLike>
-}
-
-export function extractJpegFrames(
-  pending: Buffer<ArrayBufferLike>,
-  chunk: Buffer<ArrayBufferLike>,
-  maxPendingBytes = DEFAULT_MAX_PENDING_BYTES
-): MjpegFrameParseResult {
-  const stream = new MjpegFrameAccumulator(maxPendingBytes)
-  const frames = stream.push(pending.length ? Buffer.concat([pending, chunk]) : chunk)
-  return { frames, pending: stream.pendingBytes() }
-}
-
 export class MjpegFrameAccumulator {
   private frame = EMPTY
   private size = 0

@@ -25,14 +25,14 @@ import {
   type BotItem,
   type BotItemEvent,
   type BotItemStatus
-} from '../../../../../shared/bots/bot-items'
-import { formatBotItemCopyText } from '../../../../../shared/bots/bot-item-copy-text'
-import { BotItemLinkChips } from './BotItemLinkChips'
-import { BotItemStatusIcon } from './BotItemStatusIcon'
-import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
-import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import { botItemPickName, botItemStatusName } from './bot-item-status-name'
-import { botHostTakes } from '../bot-host-capability'
+} from '../../../../../shared/bots/items/bot-items'
+import { formatBotItemCopyText } from '../../../../../shared/bots/items/bot-item-copy-text'
+import { BotItemLinkChips } from './links/BotItemLinkChips'
+import { BotItemStatusIcon } from './status/BotItemStatusIcon'
+import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './status/BotItemSnooze'
+import { formatBotItemSnoozeTime } from './status/bot-item-snooze-time'
+import { botItemPickName, botItemStatusName } from './status/bot-item-status-name'
+import { botHostTakes } from '../hosts/bot-host-capability'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { cn } from '@/lib/class-names'
@@ -82,6 +82,7 @@ export function BotItemHeader({
     >
       <div>
         <h2
+          data-bot-item-title=""
           title={item.title}
           className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
         >
@@ -90,7 +91,7 @@ export function BotItemHeader({
           </span>{' '}
           {item.title}
         </h2>
-        <div className="mt-1 flex min-w-0 items-center gap-2">
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2">
           <StatusMenu
             item={item}
             waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
@@ -187,7 +188,7 @@ function StatusMenu({
             }}
           >
             <span className="flex w-4 justify-center">
-              <BotItemStatusIcon status={status} />
+              <BotItemStatusIcon status={status} size="menu" />
             </span>
             <span className="flex-1">{botItemPickName(status, t)}</span>
             {status === item.status ? <Check className="size-3" /> : null}

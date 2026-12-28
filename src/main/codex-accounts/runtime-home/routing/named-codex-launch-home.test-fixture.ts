@@ -15,13 +15,6 @@ import {
   testState
 } from '../runtime-home-service-test-harness'
 
-// Run hook effects under the fixture's homedir instead of the worker's inherited home.
-vi.mock('../../../codex/trust/project-trust/codex-project-trust-worker-spawn', async () => ({
-  spawnCodexProjectTrustWorker: (
-    await import('../../../codex/trust/project-trust/codex-project-trust-worker.test-fixture')
-  ).codexProjectTrustTestWorker.factory
-}))
-
 vi.mock('electron', () => ({ app: { getPath: () => testState.userDataDir } }))
 vi.mock(import('node:os'), async (original) => ({
   ...(await original()),

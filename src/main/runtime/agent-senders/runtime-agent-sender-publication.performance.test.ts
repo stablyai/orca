@@ -2,9 +2,9 @@
 // scope eagerly on every publish even when only a few worktrees were observed/framed. Guards lazy
 // scope materialization and stable revisions for unchanged observed scopes via the public API.
 import { afterEach, describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { AgentSenderAssociation } from '../../../shared/orchestration/mailbox/agent-sender-associations'
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { AgentSenderAssociation } from '#shared/orchestration/mailbox/agent-sender-associations'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordReader } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
@@ -258,8 +258,9 @@ describe('RuntimeAgentSenderAssociations unchanged-frame refresh budget', () => 
     expect(afterWarm.leafVisits).toBe(50)
     expect(afterWarm.ptyVisits).toBe(50)
 
-    // 200 consecutive unchanged status-frame passes must do zero SQLite or pane-walk work.
+    // 200 consecutive frame passes, each after a graph restating the same terminals, must do zero SQLite or pane-walk work.
     for (let i = 0; i < 200; i++) {
+      identity.advanceGraphSequence()
       await senders.withPreparedPublication(() => senders.buildForFramePass()('repo::/wt-0'))
     }
     const afterStorm = senders.workForTest()

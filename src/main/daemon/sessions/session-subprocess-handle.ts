@@ -83,7 +83,7 @@ export type SubprocessHandle = {
   /** True once writes can no longer reach the PTY while the child may still be running. */
   isInputClosed?(): boolean
   /** Fires once when input closes for a reason other than child exit. */
-  onInputClosed?(cb: (reason: string) => void): void
+  onInputClosed?(cb: (reason: string, error?: unknown) => void): void
   resize(cols: number, rows: number, cell?: PtyCellSize): void
   /** WinPTY scrapes the console and redraws it itself on a resize, so no repaint there is the program's. */
   resizeRedrawsOwnScreen?: true

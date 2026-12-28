@@ -1,11 +1,10 @@
 // `orca slack`: Slack registration on the shared chat-app CLI engine, keeping Slack extras local.
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
-import { CORE_CHAT_VERBS, refSourceOf } from '../../shared/connectors/chat-app-registry'
+import { CORE_CHAT_VERBS, refSourceOf } from '#shared/connectors/chat-app-registry'
 import {
   callChatAct,
   createChatAppHandlers,
-  refuseWrongSource,
   type ActResponse,
   type ChatActParams
 } from '../chat-apps/chat-app-cli'
@@ -16,10 +15,6 @@ import { slackReadRefusal } from './slack-read-refusal'
 
 const FIND_FORMS =
   "Look a channel or person up with `orca slack find <#channel, link or @name>`, or search messages with `orca slack find --search '<words>' [--workspace <name>]`."
-
-export function refuseOtherSource(input: string | undefined): void {
-  refuseWrongSource('slack', input)
-}
 
 /** A search runs in a workspace, named by --workspace when no place is given; with neither, the host
  *  searches the workspace of the conversation the run answers. */

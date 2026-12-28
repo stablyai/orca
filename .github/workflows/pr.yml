@@ -1,5 +1,5 @@
 name: PR Checks
-run-name: "PR ${{ github.event.pull_request.number }} | source ${{ github.sha }} | workflow ${{ github.workflow_sha }} | unit ${{ github.event.pull_request.draft && vars.ORCA_UNIT_SELECTION_MODE == 'selected' && 'selected' || 'full' }}"
+run-name: 'PR ${{ github.event.pull_request.number }} | source ${{ github.sha }} | workflow ${{ github.workflow_sha }}'
 
 on:
   pull_request:
@@ -51,12 +51,12 @@ jobs:
       mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
       windows_titlebar: ${{ steps.filter.outputs.windows_titlebar }}
       mobile_web_app: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_web_app }}
+      mobile_web_builder: ${{ steps.filter.outputs.mobile_web_builder }}
       static_analysis: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.static_analysis }}
+      main_bundle: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.main_bundle }}
       typecheck: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.typecheck }}
-      xterm_patch_sync: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.xterm_patch_sync }}
+      xterm_build: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.xterm_build }}
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
-      relay_integration: ${{ steps.filter.outputs.relay_integration }}
-      orcad_browser: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.orcad_browser }}
       cross-version-wire: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.cross-version-wire }}
       managed_hook_node18: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.managed_hook_node18 }}
       package: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.package }}
@@ -71,19 +71,24 @@ jobs:
       e2e_layout_cache_oracle: ${{ steps.e2e_filter.outputs.layout_cache_oracle }}
       wsl_source_changed: ${{ steps.e2e_filter.outputs.wsl_source_changed }}
       unit_shards: ${{ steps.unit_matrix.outputs.shards }}
-      unit_shard_count: ${{ steps.unit_matrix.outputs.count }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          # Fetch 50 commits for merge HEAD^1 diffs instead of all 8127 refs (~20s); sparse ~7-file blob:none checkout avoids materialization/refetch (9.5s→1.6s).
-          fetch-depth: 50
+          # The PR merge and its first parent supply every diff in this job.
+          fetch-depth: 2
           filter: blob:none
           sparse-checkout: |
             /config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs
             /package.json
             /README.md
             /docs/readme/
+            /docs/ARCHITECTURE.md
+            /docs/GLOSSARY.md
+            /config/scripts/static-analysis/README.md
+            /mobile/README.md
+            /src/shared/settings/README.md
+            /.github/CONTRIBUTING.md
             /.github/scripts/check-root-directory-entries.mjs
             /.github/scripts/check-required-pr-context.mjs
             /.github/scripts/check-pull-request-job-timeouts.mjs
@@ -93,8 +98,8 @@ jobs:
             /config/scripts/release/check-bun-aot-policy.mjs
             /src/shared/runtime/bun-aot-rollout-policy.ts
             /config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
+            /config/scripts/static-analysis/ratchet-runner/ratchet-script-name.mjs
             /config/scripts/workflow/source-routing/pr-code-change-scope.mjs
-            /config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs
             /config/scripts/workflow/source-routing/pr-added-package-imports.mjs
             /.oxfmtrc.json
             /config/scripts/workflow/source-routing/pr-package-test-paths.mjs
@@ -105,6 +110,8 @@ jobs:
           persist-credentials: false
 
       - name: Reject new root-level files and folders
+        id: root-entries
+        background: true
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -112,14 +119,43 @@ jobs:
           node .github/scripts/check-root-directory-entries.mjs "$DIFF_BASE" HEAD
 
       # The full Git index retains link targets outside the sparse working tree.
-      - name: Check README local links
+      - name: Check README links and paths named in code guides
+        id: readme-links
+        background: true
         run: node config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs
+
+      - name: Classify changed paths
+        id: filter
+        background: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # PR merge HEAD’s first parent is the base; --merge-base would require the payload SHA/full history.
+          DIFF_BASE="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$BASE_SHA")"
+          # --no-renames retains code-side deletions when files move into docs.
+          CHANGED="$(git diff --name-only --no-renames --diff-filter=ACDMR "$DIFF_BASE" HEAD)"
+          echo "Changed paths:"
+          printf '%s\n' "$CHANGED"
+          if grep -Eq \
+            -e '^src/(main/window/|preload/api/window-ui/|shared/app-lifecycle/windows/)' \
+            -e '^src/renderer/src/(App\.tsx|app-shell/(chrome/|appearance/|AppWorkspaceShell\.tsx)|assets/main\.css|components/tab-bar/)' \
+            -e '^(tests/windows-titlebar/|\.github/actions/check-windows-titlebar/|\.github/workflows/(pr|release-javascript)\.yml)' <<< "$CHANGED"; then
+            echo 'windows_titlebar=true' >> "$GITHUB_OUTPUT"
+          fi
+          SCOPE_ARGS=()
+          if git diff --quiet --no-renames --diff-filter=ACDRTUXB "$DIFF_BASE" HEAD; then
+            SCOPE_ARGS=(--daemon-init-test-support)
+          fi
+          printf '%s\n' "$CHANGED" | node config/scripts/workflow/source-routing/pr-code-change-scope.mjs "${SCOPE_ARGS[@]}" --diff-base "$DIFF_BASE" | tee -a "$GITHUB_OUTPUT"
 
       - name: Set up Bun for required workflow validation
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: config/.bun-version
           no-cache: true
+
+      - wait: [root-entries, readme-links, filter]
 
       - name: Check required PR context ownership
         run: bun .github/scripts/check-required-pr-context.mjs
@@ -142,30 +178,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_CHECK_WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: node config/scripts/workflow/pr-admission/pr-ready-check-reuse.mjs
-
-      - name: Classify changed paths
-        id: filter
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          # PR merge HEAD’s first parent is the base; --merge-base would require the payload SHA/full history.
-          DIFF_BASE="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$BASE_SHA")"
-          # --no-renames retains code-side deletions when files move into docs.
-          CHANGED="$(git diff --name-only --no-renames --diff-filter=ACDMR "$DIFF_BASE" HEAD)"
-          echo "Changed paths:"
-          printf '%s\n' "$CHANGED"
-          if grep -Eq \
-            -e '^src/(main/window/|preload/api/window-ui/|shared/app-lifecycle/windows/)' \
-            -e '^src/renderer/src/(App\.tsx|app-shell/(chrome/|appearance/|AppWorkspaceShell\.tsx)|assets/main\.css|components/tab-bar/)' \
-            -e '^(tests/windows-titlebar/|\.github/actions/check-windows-titlebar/|\.github/workflows/(pr|release-javascript)\.yml)' <<< "$CHANGED"; then
-            echo 'windows_titlebar=true' >> "$GITHUB_OUTPUT"
-          fi
-          SCOPE_ARGS=()
-          if git diff --quiet --no-renames --diff-filter=ACDRTUXB "$DIFF_BASE" HEAD; then
-            SCOPE_ARGS=(--daemon-init-test-support)
-          fi
-          printf '%s\n' "$CHANGED" | node config/scripts/workflow/source-routing/pr-code-change-scope.mjs "${SCOPE_ARGS[@]}" --diff-base "$DIFF_BASE" | tee -a "$GITHUB_OUTPUT"
 
       # Reuse the path-detector checkout instead of queuing another runner.
       - name: Filter changed E2E specs
@@ -207,13 +219,12 @@ jobs:
             echo "No specs requiring the reusable E2E workflow"
           fi
 
-      # Emit full unit matrix inline on non-draft PRs to avoid a serial runner hop before shards queue.
+      # Emit the unit matrix inline to avoid a serial runner hop before shards queue.
       - name: Emit full unit shard matrix
         id: unit_matrix
         if: >-
           steps.readiness.outputs.reused != 'true' &&
-          steps.filter.outputs.test == 'true' &&
-          !(vars.ORCA_UNIT_SELECTION_MODE == 'selected' && github.event.pull_request.draft == true)
+          steps.filter.outputs.test == 'true'
         env:
           # Approved fork runs can lack both shard-count settings.
           ORCA_UNIT_FULL_SHARD_COUNT: >-
@@ -284,8 +295,22 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
-      # Bun 1.4.3 introduces the compiler used by this job.
-      - name: Set up Bun for preflight checks
+      # Expose only Bun from the install, without shadowing other tools on PATH.
+      - &find_preflight_bun
+        name: Find installed Bun
+        id: installed-bun
+        run: |
+          if [ -x node_modules/.bin/bun ] && bun=$(node_modules/.bin/bun -p 'process.execPath') &&
+            version=$("$bun" --version) && [ -n "$version" ] && [ "$version" = "$(cat config/.bun-version)" ]; then
+            bin="$(mktemp -d "$RUNNER_TEMP/orca-bun.XXXXXXXX")"
+            ln -s "$bun" "$bin/bun"
+            echo "$bin" >> "$GITHUB_PATH"
+            echo 'found=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - &setup_preflight_bun
+        name: Set up Bun for preflight checks
+        if: steps.installed-bun.outputs.found != 'true'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: config/.bun-version
@@ -294,6 +319,12 @@ jobs:
       - wait: full-source
 
       # Run gate scripts directly to avoid repeated package-manager startup.
+      - name: Start shipped WSL helpers and verify account settings
+        if: needs.code_paths.outputs.should_run == 'true'
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/smoke-wsl-accounts.mjs
+
       - name: Check process-host imports
         if: '!cancelled()'
         id: process-host-imports
@@ -338,7 +369,7 @@ jobs:
           PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
         run: |
           if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
-          node node_modules/oxlint/bin/oxlint --config config/oxlint-js-plugins.json --format github src config tests mobile native .github
+          node node_modules/oxlint/bin/oxlint --config config/oxlint-js-plugins.json --format github src config tests mobile native cloud .github
 
       - name: Enforce ast-grep rules
         if: needs.code_paths.outputs.static_analysis == 'true'
@@ -416,29 +447,6 @@ jobs:
           test -n "$NODE18_EXECUTABLE"
           "$NODE18_EXECUTABLE" config/scripts/desktop-distribution/runtime-verification/smoke-process-host-node18.mjs
 
-      # Reuse this checkout and install for the advisory comparison after all shards finish.
-      - name: Plan shadow unit selection
-        id: shadow-plan
-        if: needs.code_paths.outputs.unit_shards != ''
-        continue-on-error: true
-        timeout-minutes: 2
-        env:
-          ORCA_UNIT_SELECTION_MODE: shadow
-          ORCA_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          ORCA_UNIT_FULL_SHARD_COUNT: ${{ needs.code_paths.outputs.unit_shard_count || vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
-        run: node config/scripts/ci/unit-selection/ci-unit-plan.mjs
-
-      - name: Share shadow unit selection
-        if: steps.shadow-plan.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: actions/upload-artifact@v7
-        with:
-          name: unit-shadow-plan-attempt-${{ github.run_attempt }}
-          path: ci-shards/unit-selection.json
-          retention-days: 1
-          if-no-files-found: error
-
   preflight_quality:
     name: code quality
     needs: [code_paths]
@@ -464,7 +472,7 @@ jobs:
           PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
         run: |
           if [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
-          node node_modules/oxlint/bin/oxlint --config config/oxlint-code-quality-native-plugins.json src config tests mobile --deny-warnings
+          node node_modules/oxlint/bin/oxlint --config config/oxlint-code-quality-native-plugins.json src config tests mobile cloud --deny-warnings
 
       - name: Enforce type-aware code-quality baseline
         run: node node_modules/oxlint/bin/oxlint --type-aware --config config/oxlint-code-quality-type-aware.json src config tests --deny-warnings
@@ -486,10 +494,21 @@ jobs:
           if [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
           node config/scripts/preflight/changed-checks/check-changed-code-quality.mjs "${{ github.event.pull_request.base.sha }}"
 
+      # The label is read from the event payload, so push again after applying it.
+      - name: Keep the CI jobs of moved files
+        env:
+          ORCA_ALLOW_LOST_CI_JOBS: ${{ contains(github.event.pull_request.labels.*.name, 'allow-lost-ci-jobs') }}
+        run: node config/scripts/preflight/changed-checks/check-moved-file-ci-jobs.mjs "${{ github.event.pull_request.base.sha }}"
+
       - name: Enforce React Doctor on changed lines
         run: node config/scripts/static-analysis/react-doctor/check-react-doctor-changed.mjs "${{ github.event.pull_request.base.sha }}"
 
       - wait: changed-code-quality
+
+      # package and e2e skip ordinary PRs, so nothing else builds the Electron main bundle.
+      - name: Build Electron main and preload bundles
+        if: "!cancelled() && needs.code_paths.outputs.main_bundle != 'false'"
+        run: node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=main,preload
 
   typecheck:
     name: typecheck
@@ -500,8 +519,23 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - *preflight_checkout
-      - *preflight_full_source
+      # Typecheck and the orcad smoke only need the PR merge and its parents.
+      - &merge_checkout
+        name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+
+      - &merge_full_source
+        name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh 2
 
       - *root_install
       - *root_mobile_install
@@ -538,12 +572,8 @@ jobs:
       - *root_install
       - *root_mobile_install
 
-      # Bun 1.4.3 introduces the compiler used by this job.
-      - name: Set up Bun for preflight checks
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: config/.bun-version
-          no-cache: true
+      - *find_preflight_bun
+      - *setup_preflight_bun
 
       - wait: full-source
 
@@ -578,6 +608,9 @@ jobs:
         run: node config/scripts/ci/unit-selection/check-test-file-runners.mjs
 
       - name: Verify the generated RPC params catalog
+        # This runner loads the registry once. Skip the on-disk transpiler cache.
+        env:
+          BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0'
         run: node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs --check
 
       - name: Verify the generated ACP protocol schema
@@ -625,11 +658,8 @@ jobs:
           native-runtime: node
           node-version: '24'
 
-      - name: Set up Bun for preflight checks
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: config/.bun-version
-          no-cache: true
+      - *find_preflight_bun
+      - *setup_preflight_bun
 
       - wait: full-source
 
@@ -648,8 +678,8 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - *preflight_checkout
-      - *preflight_full_source
+      - *merge_checkout
+      - *merge_full_source
 
       - *root_install
       - *root_mobile_install
@@ -672,56 +702,58 @@ jobs:
           fi
 
       # orcad refuses to build without the page phones load.
-      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: ./.github/actions/install-mobile-dependencies
         if: steps.orcad-smoke-scope.outputs.run == 'true'
+
+      - name: Build the app bundle
+        if: steps.orcad-smoke-scope.outputs.run == 'true'
+        run: &build_mobile_web node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+
+      # The verifier rebuilds in scratch while orcad reads the finished bundle.
+      - name: Verify the app bundle
+        if: steps.orcad-smoke-scope.outputs.run == 'true'
+        id: verify-mobile-bundle
+        background: true
+        run: &verify_mobile_web node config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle.mjs
 
       # Pair import-graph electron exclusion with built-Node boot/pair/worktree/PTY smoke; graph purity alone does not prove runtime operation.
       - name: Boot orcad and round-trip a terminal
         if: steps.orcad-smoke-scope.outputs.run == 'true'
         env:
           ORCA_BACKGROUND_LAUNCH: '1'
-        run: pnpm run smoke:orcad-terminal
+        run: |
+          pnpm run smoke:orcad-terminal
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/packaged-main/smoke-helper-entries.mjs
 
-  xterm_patch_sync:
-    name: xterm patch sync
+      - wait: verify-mobile-bundle
+
+  xterm_build:
+    name: vendored xterm
     needs: [code_paths]
-    if: needs.code_paths.outputs.xterm_patch_sync == 'true'
-    # Use ARM for four-package pristine/patched rebuild byte comparison: output generated on Linux x64 reproduces on darwin-arm64.
+    if: needs.code_paths.outputs.xterm_build == 'true'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 180
+    timeout-minutes: 20
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
 
     steps:
-      - name: Checkout
+      # The install paths already include the entire xterm workspace and its tests.
+      - &shallow_checkout
+        name: Checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
 
-      # The generator uses Node built-ins and installs its own upstream toolchain.
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: package.json
-          check-latest: true
-          package-manager-cache: false
+      - uses: ./.github/actions/install-node-dependencies
 
-      # Rebuild both pristine and patched bundles; reuse only the pinned toolchain.
-      - uses: ./.github/actions/prepare-xterm-dependencies
+      # The unmodified upstream source must build to the exact files xterm published.
+      - name: Compare our build of upstream with the published packages
+        run: pnpm --dir src/packages/xterm/ run check:upstream-build
 
-      - name: Verify xterm patches match the pinned upstream build
-        env:
-          WORK_DIR: ${{ runner.temp }}/xterm-patch-build
-        run: node config/scripts/terminal-dependencies/xterm-patches/regenerate-xterm-patches.mjs --check --work-dir="$WORK_DIR"
-
-  # Full runs compute the matrix inline in code_paths; only selected-draft PRs need the planning runner.
-  unit_plan:
-    needs: [code_paths]
-    if: >-
-      needs.code_paths.outputs.test == 'true' &&
-      vars.ORCA_UNIT_SELECTION_MODE == 'selected' &&
-      github.event.pull_request.draft == true
-    uses: ./.github/workflows/unit-plan.yml
-    with:
-      selection_mode: ${{ vars.ORCA_UNIT_SELECTION_MODE || 'shadow' }}
-      defer_shadow: false
+      - name: Run xterm's unit tests
+        run: pnpm --dir src/packages/xterm/ run test
 
   fish_test:
     name: fish integration test
@@ -730,13 +762,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
-      - &shallow_checkout
-        name: Checkout
-        uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+      - *shallow_checkout
 
       - &shallow_full_source
         name: Complete checkout during dependency setup
@@ -764,30 +790,15 @@ jobs:
         run: node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts src/main/pty/shell-startup/fish-cli-path-restore.live-shell.test.ts
 
   test:
-    needs: [code_paths, unit_plan]
-    if: >-
-      !cancelled() &&
-      needs.code_paths.result == 'success' &&
-      needs.code_paths.outputs.test == 'true' &&
-      (needs.unit_plan.result == 'success' ||
-      (needs.unit_plan.result == 'skipped' && needs.code_paths.outputs.unit_shards != ''))
+    needs: [code_paths]
+    if: needs.code_paths.outputs.test == 'true'
     uses: ./.github/workflows/unit-tests.yml
     with:
       node_versions: '["24"]'
       runner: ubuntu-24.04-arm
       module_cache: shared
       phase_diagnostics: true
-      shards: ${{ needs.unit_plan.outputs.shards || needs.code_paths.outputs.unit_shards }}
-      download_selection_plan: ${{ needs.unit_plan.outputs.selection_planned == 'true' }}
-
-  # Keep advisory evidence sibling to tests and outside verify.needs; reusable-workflow dependency otherwise added ~36s after last shard.
-  unit_selection_evidence:
-    needs: [code_paths, unit_plan, test, preflight]
-    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'failure') }}
-    uses: ./.github/workflows/unit-selection-evidence.yml
-    with:
-      rebuild_plan: ${{ needs.unit_plan.outputs.selection_planned != 'true' }}
-      full_shard_count: ${{ needs.code_paths.outputs.unit_shard_count }}
+      shards: ${{ needs.code_paths.outputs.unit_shards }}
 
   # Build and verify the shipped mobile web bundle.
   mobile_web_app:
@@ -796,30 +807,44 @@ jobs:
     if: needs.code_paths.outputs.mobile_web_app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    env:
+      MOBILE_WEB_SOURCES: |
+        /mobile/
+        /src/shared/
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
-          # Include the root pnpm workspaces, shared browser sources and both install actions.
+          sparse-checkout-cone-mode: false
           sparse-checkout: |
-            .github
-            config
-            mobile
-            native
-            src/packages
-            src/shared
+            ${{ env.ORCA_INSTALL_PATHS }}
+            /.github/
+            ${{ github.event.repository.private && env.MOBILE_WEB_SOURCES || '' }}
 
-      # Why no native-runtime: the builder is esbuild; nothing in this job loads node-pty.
+      # The root install only reads the mobile lockfile. Private checkouts need credentials up front.
+      - name: Fetch mobile and shared sources
+        id: mobile-sources
+        if: ${{ !github.event.repository.private }}
+        background: true
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '30'
+        run: |
+          git sparse-checkout add --stdin <<< "$MOBILE_WEB_SOURCES" ||
+            git sparse-checkout add --stdin <<< "$MOBILE_WEB_SOURCES"
+
+      # Why no native-runtime: the page builder is plain Node; nothing in this job loads node-pty.
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: none
+          defer-workspace-build: 'true'
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
-      # Overlap WebKit apt/browser install (~45s) with mobile deps and bundle build (~55s).
+      # Playwright is ready before the workspace packages build.
       - name: Install WebKit
         id: webkit-install
         background: true
@@ -829,11 +854,20 @@ jobs:
           max_attempts: 3
           command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
 
+      - name: Build internal packages
+        id: workspace-packages
+        background: true
+        run: pnpm run build:packages
+
+      - wait: mobile-sources
+
       # The entry lives in mobile/ so one React resolves; without this every RN import is nothing.
       - uses: ./.github/actions/install-mobile-dependencies
 
+      - wait: workspace-packages
+
       - name: Build the app bundle
-        run: node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+        run: *build_mobile_web
 
       # This job normally finishes its export a minute before the desktop packaging jobs need it.
       - name: Share mobile web bundle with desktop packages
@@ -852,7 +886,7 @@ jobs:
       - name: Verify the app bundle
         id: verify-mobile-bundle
         background: true
-        run: node config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle.mjs
+        run: *verify_mobile_web
 
       - wait: webkit-install
 
@@ -871,18 +905,24 @@ jobs:
     timeout-minutes: 180
 
     steps:
-      # Fetch tags/full history for newest-release skew; shallow unit shards cannot supply it.
+      # The launcher check needs the merge parents. Compatibility reads tagged snapshots, never their history.
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          # Requested historical snapshots acquire their blobs before timed extraction.
-          fetch-depth: 0
+          fetch-depth: 2
+          fetch-tags: true
           filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
           persist-credentials: false
+
+      - *merge_full_source
 
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
+
+      - wait: full-source
 
       # R1: an upgrade from the newest release must adopt its live terminal daemon.
       - name: Daemon protocol crossing against newest release
@@ -1185,14 +1225,50 @@ jobs:
       - *shallow_checkout
       - *shallow_full_source
 
-      # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
-      - uses: ./.github/actions/prepare-windows-package-rust
-        id: windows-rust
+      # A background composite rewrites the Windows runner's event.json during other actions.
+      - &windows_toolchain
+        name: Prepare pinned Rust toolchain
+        id: windows-toolchain
         background: true
+        shell: bash
+        run: node config/scripts/native-build/windows/windows-rust-build-scope.mjs >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/install-node-dependencies
+        id: deps
+        with:
+          defer-workspace-build: 'true'
+
+      - &windows_packages
+        name: Build internal packages
+        id: workspace-packages
+        background: true
+        shell: bash
+        run: pnpm run build:packages
+
+      - wait: windows-toolchain
+
+      - &windows_restore
+        uses: ./.github/actions/prepare-windows-package-rust
+        with:
+          restore-only: 'true'
+          toolchain: ${{ steps.windows-toolchain.outputs.toolchain }}
+          app-version: ${{ steps.windows-toolchain.outputs.app-version }}
+
+      - &windows_helpers
+        name: Build Windows helpers and test the agent hook
+        id: windows-rust
+        background: true
+        shell: bash
+        run: bash .github/actions/prepare-windows-package-rust/build.sh
+
+      - wait: workspace-packages
+
+      # Packaging later replaces the Node binaries with the Electron ABI.
+      - &windows_node_runtime
+        uses: ./.github/actions/prepare-native-runtime
         with:
           native-runtime: node
+          node-version: ${{ steps.deps.outputs.node-version }}
           persist-native-cache: 'false'
 
       - wait: [windows-rust, full-source]
@@ -1226,10 +1302,7 @@ jobs:
       - *shallow_checkout
       - *shallow_full_source
 
-      # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
-      - uses: ./.github/actions/prepare-windows-package-rust
-        id: windows-rust
-        background: true
+      - *windows_toolchain
 
       # Electron and builder releases fix what this downloads; the lockfile churns far more often.
       - name: Resolve electron-builder download versions
@@ -1248,22 +1321,28 @@ jobs:
           restore-keys: |
             electron-builder-win-electron
 
-      # Do not save Node cache post-job: later Electron rebuild mutates the same paths to another ABI.
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
-          native-runtime: node
-          persist-native-cache: 'false'
+          defer-workspace-build: 'true'
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
+      - *windows_packages
+      - wait: windows-toolchain
+      - *windows_restore
+      - *windows_helpers
+      - wait: workspace-packages
+      - *windows_node_runtime
+
       - wait: full-source
 
-      # Without a producer or on a rerun, start a local export early.
+      # Without a producer, on a rerun, or when the page's builder changed, start a local export early.
+      # A builder change can break on Windows alone, which the Linux-built page would hide.
       - name: Install mobile dependencies and build the mobile web bundle
         id: windows-mobile-bundle
-        if: (needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package != 'true') || github.run_attempt != 1
+        if: needs.code_paths.outputs.mobile_web_builder == 'true' || (needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package != 'true') || github.run_attempt != 1
         background: true
         shell: bash
         run: *package_mobile_bundle
@@ -1276,13 +1355,21 @@ jobs:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
         run: pnpm run verify:computer-native
 
+      # The install already built the workspace packages. The guest writes only to out/relay.
+      - name: Build WSL guest
+        id: windows-wsl
+        background: true
+        env:
+          ORCA_CI_MAIN_SOURCEMAPS: '0'
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs
+
       # The CLI emits main entries that electron-vite replaces.
-      - name: Build WSL guest and CLI
+      - name: Build CLI
         id: windows-cli
         background: true
         env:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
-        run: pnpm run build:wsl-guest && pnpm run build:cli
+        run: node config/scripts/cli-build/build-cli.mjs && pnpm run prepare:cli-output
 
       - wait: windows-rust
 
@@ -1290,18 +1377,21 @@ jobs:
       - uses: ./.github/actions/desktop-rust-cache
         continue-on-error: true
 
-      - wait: windows-cli
+      - wait: [windows-wsl, windows-cli]
 
       - name: Build app package inputs
         env:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
-        run: pnpm run build:native && pnpm run build:electron-vite:parallel && pnpm run verify:built-skills-cli && pnpm run build:web-from-renderer
+        run: >-
+          pnpm run build:native &&
+          node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs &&
+          pnpm run verify:built-skills-cli && pnpm run build:web-from-renderer
 
       - wait: [windows-mobile-bundle, windows-providers]
 
       - name: Download the mobile web bundle
         id: shared-mobile
-        if: (needs.code_paths.outputs.mobile_web_app == 'true' || needs.code_paths.outputs.package == 'true') && github.run_attempt == 1
+        if: needs.code_paths.outputs.mobile_web_builder != 'true' && (needs.code_paths.outputs.mobile_web_app == 'true' || needs.code_paths.outputs.package == 'true') && github.run_attempt == 1
         uses: actions/download-artifact@v8
         continue-on-error: true
         with: *package_mobile_download
@@ -1429,7 +1519,7 @@ jobs:
       - preflight_generated
       - preflight_ratchets
       - orcad_terminal_smoke
-      - xterm_patch_sync
+      - xterm_build
       - fish_test
       - test
       - mobile_web_app
@@ -1457,8 +1547,8 @@ jobs:
           STATIC_ANALYSIS_SHOULD_RUN: ${{ needs.code_paths.outputs.static_analysis }}
           TYPECHECK_SHOULD_RUN: ${{ needs.code_paths.outputs.typecheck }}
           PREFLIGHT_SHOULD_RUN: ${{ needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.managed_hook_node18 == 'true' }}
-          XTERM_PATCH_SYNC: ${{ needs.xterm_patch_sync.result }}
-          XTERM_PATCH_SYNC_SHOULD_RUN: ${{ needs.code_paths.outputs.xterm_patch_sync }}
+          XTERM_BUILD: ${{ needs.xterm_build.result }}
+          XTERM_BUILD_SHOULD_RUN: ${{ needs.code_paths.outputs.xterm_build }}
           FISH_TEST: ${{ needs.fish_test.result }}
           TEST: ${{ needs.test.result }}
           TEST_SHOULD_RUN: ${{ needs.code_paths.outputs.test }}
@@ -1512,7 +1602,7 @@ jobs:
           check_job preflight_generated "$PREFLIGHT_GENERATED" "$STATIC_ANALYSIS_SHOULD_RUN"
           check_job preflight_ratchets "$PREFLIGHT_RATCHETS" "$STATIC_ANALYSIS_SHOULD_RUN"
           check_job orcad_terminal_smoke "$ORCAD_TERMINAL_SMOKE" "$STATIC_ANALYSIS_SHOULD_RUN"
-          check_job xterm_patch_sync "$XTERM_PATCH_SYNC" "$XTERM_PATCH_SYNC_SHOULD_RUN"
+          check_job xterm_build "$XTERM_BUILD" "$XTERM_BUILD_SHOULD_RUN"
           check_job fish_test "$FISH_TEST" "$TEST_SHOULD_RUN"
           check_job test "$TEST" "$TEST_SHOULD_RUN"
           check_job mobile_web_app "$MOBILE_WEB_APP" "$MOBILE_WEB_APP_SHOULD_RUN"

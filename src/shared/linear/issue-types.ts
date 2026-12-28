@@ -32,6 +32,8 @@ export type LinearIssue = {
   estimate?: number | null
   priority: number
   dueDate?: string | null
+  /** Older hosts omit it. */
+  createdAt?: string
   updatedAt: string
 }
 

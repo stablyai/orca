@@ -51,8 +51,9 @@ export function createBridgeInitFrame(args: {
   host: BridgeInitHost
   storage: Readonly<Record<string, string>>
   refreshTerminalShortcuts?: boolean
-  /** The allowlisted keys whose app-side value is over the page's cap, so `storage` has none
-   *  (ruling 33.6). The page refuses its own writes to these rather than replacing the device's.
+  storageWriteId?: number
+  /** The allowlisted keys whose app-side value is over the page's cap, so `storage` has none.
+   *  The page refuses its own writes to these rather than replacing the device's.
    *  Absent and empty are the same answer: nothing of the app's was left out. */
   storageOversize?: readonly string[]
   ownsHostArea?: boolean
@@ -112,6 +113,7 @@ export function createBridgeInitFrame(args: {
     host: args.host,
     // Copy storage too; held shell state must not be reachable through emitted frames.
     storage: { ...args.storage },
+    ...(args.storageWriteId === undefined ? {} : { storageWriteId: args.storageWriteId }),
     // Omit empty additive fields to preserve previously recorded wire frames.
     ...(args.storageOversize === undefined || args.storageOversize.length === 0
       ? {}

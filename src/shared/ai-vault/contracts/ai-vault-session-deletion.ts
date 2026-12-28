@@ -29,6 +29,7 @@ export const AI_VAULT_FILE_DELETABLE_AGENTS = [
   'droid',
   'pi',
   'omp',
+  'muse',
   'claude',
   'codebuddy',
   'rovo',

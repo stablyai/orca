@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
-import type { TerminalSlice, TerminalStoreGet } from './terminal-state'
+import type { AppState, AppStoreGet } from '../types'
+import type { TerminalSlice } from './terminal-state'
 
 import { createTerminalEphemeralActions } from './terminal-ephemeral-state'
 import { createTerminalTabCreationActions } from './tabs/creation/terminal-tab-creation'
@@ -28,12 +28,11 @@ import { recordTerminalTabRename } from '@/lib/agent-session/history/session-nam
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { getTerminalTabOwnerWorktreeIds } from './ownership/terminal-tab-owner-index'
 
-export const createTerminalSlice: (
-  ...args: [
-    ...Parameters<StateCreator<AppState, [], [], TerminalSlice>>,
-    isClaudeAgent?: Parameters<typeof createTerminalEphemeralActions>[2]
-  ]
-) => TerminalSlice = (set, get, api, isClaudeAgent = undefined) => ({
+export const createTerminalSlice: StateCreator<AppState, [], [], TerminalSlice> = (
+  set,
+  get,
+  api
+) => ({
   tabsByWorktree: {},
   activeTabId: null,
   activeTabIdByWorktree: {},
@@ -83,7 +82,7 @@ export const createTerminalSlice: (
   cacheTimerByKey: {},
   lastTerminalInputAtByPaneKey: {},
   recentQuickCommandIdByGroup: {},
-  ...createTerminalEphemeralActions(set, get, isClaudeAgent, api),
+  ...createTerminalEphemeralActions(set, get, api),
   ...createTerminalTabCreationActions(set, get),
   ...createTerminalTabAgentLaunchPaneActions(set),
   ...createActiveWorkspaceTerminalActions(set, get),
@@ -116,14 +115,14 @@ export const createTerminalSlice: (
 /** A terminal tab's own changes go to main first, from every caller. */
 function withLayoutOwnerTerminalTabChanges<
   T extends Parameters<typeof routeTerminalTabChangesThroughLayoutOwner>[0]
->(actions: T, get: TerminalStoreGet): T {
+>(actions: T, get: AppStoreGet): T {
   return { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
 }
 
 /** CloseTab on an in-flight main-first create routes to main once created. */
 function withLayoutOwnerPendingTerminalTabClose<T extends Pick<TerminalSlice, 'closeTab'>>(
   actions: T,
-  get: TerminalStoreGet
+  get: AppStoreGet
 ): T {
   return {
     ...actions,
@@ -140,7 +139,7 @@ function withLayoutOwnerPendingTerminalTabClose<T extends Pick<TerminalSlice, 'c
  *  after keeps the name in Session History. */
 export function withTerminalSessionNameRecording<
   T extends Pick<TerminalSlice, 'setTabCustomTitle'>
->(actions: T, get: TerminalStoreGet): T {
+>(actions: T, get: AppStoreGet): T {
   return {
     ...actions,
     setTabCustomTitle: (tabId, title, opts) => {

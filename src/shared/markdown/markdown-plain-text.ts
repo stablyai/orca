@@ -1,5 +1,12 @@
-import { createMarkdownFenceTracker } from './markdown-fence-scanner'
-import { indexCodeSpans } from './markdown-plain-delimiters'
+import { createHtmlBlockTracker } from './markdown-html-block'
+import { INDENTED_CODE } from './markdown-code-span-scanner'
+import {
+  createMarkdownFenceTracker,
+  getMarkdownFenceRanges,
+  skipMarkdownLineBreak
+} from './markdown-fence-scanner'
+import { createMarkdownIndentedCodeCursor } from './markdown-indented-code-cursor'
+import { findHtmlCommentEnd, indexCodeSpans } from './markdown-plain-delimiters'
 import { stripInlineMarkdown } from './markdown-plain-inline'
 
 const THEMATIC_BREAK = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
@@ -66,14 +73,29 @@ export function markdownPlainText(markdown: string): string {
 
 function collectBlockLines(markdown: string): BlockLine[] {
   const rawLines = markdown.split(/\r?\n|\r/)
+  const lastCommentLine =
+    rawLines.length > 1 && markdown.includes('<!--')
+      ? rawLines.findLastIndex((raw) => raw.includes('-->'))
+      : -1
   let fence = createMarkdownFenceTracker()
   const blocks: BlockLine[] = []
   let quoteDepth = 0
   let fenceQuoteDepth = 0
-  for (const rawLine of rawLines) {
-    let line = rawLine
+  let inHtmlComment = false
+  let commentQuoteDepth = 0
+  const html = createHtmlBlockTracker()
+  let isIndentedCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
+  let nextLineStart = 0
+  for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
+    let line = rawLines[lineIndex]
+    const lineStart = nextLineStart
+    nextLineStart = skipMarkdownLineBreak(markdown, lineStart + line.length)
     let depth = 0
-    const maxDepth = fence.insideFence ? fenceQuoteDepth : Infinity
+    const maxDepth = fence.insideFence
+      ? fenceQuoteDepth
+      : inHtmlComment
+        ? commentQuoteDepth
+        : Infinity
     while (depth < maxDepth) {
       const m = /^[ ]{0,3}>(?:[ \t]|(?=>|$))/.exec(line)
       if (!m) {
@@ -86,6 +108,22 @@ function collectBlockLines(markdown: string): BlockLine[] {
       fence = createMarkdownFenceTracker()
       fenceQuoteDepth = 0
       blocks.push({ text: '', isCode: false })
+    }
+    if (inHtmlComment && depth !== commentQuoteDepth) {
+      inHtmlComment = false
+    }
+    // Indented lines inside a raw HTML block are not code.
+    const isHtmlBlock = html.consume(rawLines[lineIndex], !fence.insideFence && !inHtmlComment)
+    if (inHtmlComment) {
+      const close = line.indexOf('-->')
+      if (close === -1) {
+        continue
+      }
+      inHtmlComment = false
+      line = line.slice(close + 3)
+      if (!line.trim()) {
+        continue
+      }
     }
     const wasInside = fence.insideFence
     if (wasInside || rawLines.length > 1 || BARE_FENCE_OPENER.test(line)) {
@@ -101,11 +139,32 @@ function collectBlockLines(markdown: string): BlockLine[] {
       blocks.push({ text: line.trim(), isCode: true })
       continue
     }
+    if (depth === 0 && !isHtmlBlock && line.trim() && INDENTED_CODE.test(line)) {
+      isIndentedCode ??= createMarkdownIndentedCodeCursor(
+        markdown,
+        getMarkdownFenceRanges(markdown)
+      )
+      if (isIndentedCode(lineStart)) {
+        blocks.push({ text: line.trim(), isCode: true })
+        continue
+      }
+    }
     if (depth !== quoteDepth) {
       blocks.push({ text: '', isCode: false })
       quoteDepth = depth
     }
     const unquoted = line.trim()
+    const commentStart = unquoted.replace(/^(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?/, '')
+    if (
+      lineIndex < lastCommentLine &&
+      commentStart.startsWith('<!--') &&
+      findHtmlCommentEnd(commentStart, 0, commentStart.lastIndexOf('-->')) === -1
+    ) {
+      inHtmlComment = true
+      commentQuoteDepth = depth
+      blocks.push({ text: '', isCode: false })
+      continue
+    }
     for (const item of expandFlattenedTableLine(unquoted) ?? [{ text: unquoted, isCode: false }]) {
       blocks.push(item)
     }
@@ -206,7 +265,7 @@ function canBeTableContentRow(line: BlockLine): boolean {
   )
 }
 
-function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trimmed)): string[] {
+export function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trimmed)): string[] {
   const raw: string[] = []
   let s = 0
   for (const pipe of pipes) {

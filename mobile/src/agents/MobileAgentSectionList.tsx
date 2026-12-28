@@ -1,4 +1,4 @@
-import { WifiOff } from 'lucide-react-native'
+import { ChevronDown, WifiOff } from 'lucide-react-native'
 import { useCallback, useMemo, type ReactElement } from 'react'
 import {
   Animated,
@@ -12,15 +12,18 @@ import {
   type ViewStyle
 } from 'react-native'
 import { useSharedNowSnapshot } from '../hooks/use-now'
+import { FoldFooter, FoldRow, useSectionFolds } from '../components/list/section-fold'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
 import { MobileHomeSectionHeading } from '../home/MobileHomeSectionHeading'
 import type { MobileHomeTabTitleState } from '../home/tabs/MobileHomeTabHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
+import { LIST_LEADING_SLOT } from '../components/list/ListRow'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors, useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import type { AgentListGroupBy } from './agent-list-model'
 import {
@@ -38,6 +41,12 @@ import {
 } from './presentation/agent-spinner-visibility'
 
 const sameNow = (now: number) => now
+const foldKeyOf = (section: AgentListWindowSection) => section.key
+const isClosed = (section: AgentListWindowSection) => !section.open
+const withData = (
+  section: AgentListWindowSection,
+  data: readonly AgentListWindowItem[]
+): AgentListWindowSection => ({ ...section, data })
 type ItemInfo = SectionListRenderItemInfo<AgentListWindowItem, AgentListWindowSection>
 
 export type AgentSectionListActions = Readonly<{
@@ -73,40 +82,54 @@ export function MobileAgentSectionList(props: {
   const viewability = useAgentListViewability(Platform.OS !== 'web')
   const { actions, handlers, window: listWindow } = props
   const hostById = useMemo(() => new Map(props.hosts.map((host) => [host.id, host])), [props.hosts])
+  const reduced = useReduceMotion()
+  const folds = useSectionFolds<AgentListWindowItem, AgentListWindowSection>({
+    sections: listWindow.sections,
+    foldKeyOf,
+    isClosed,
+    withData,
+    reduced
+  })
+  const { begin: beginFold, phaseOf } = folds
   const results = listWindow.sections[0]
   const searching = results?.section.kind === 'search'
 
   const renderItem = useCallback(
-    ({ item, section }: ItemInfo) => {
+    ({ item, index, section }: ItemInfo) => {
       const edges = styles.cell
+      const phase = phaseOf(section, index)
       if (item.kind === 'workers-more') {
         return (
-          <View style={edges}>
-            <MorePager
-              remaining={item.remaining}
-              inset={HOME_ROW_TEXT_INSET + WORKER_INDENT}
-              onPress={() => actions.onShowMoreWorkers(item.coordinator)}
-            />
-          </View>
+          <FoldRow phase={phase} reduced={reduced}>
+            <View style={edges}>
+              <MorePager
+                remaining={item.remaining}
+                inset={HOME_ROW_TEXT_INSET + WORKER_INDENT}
+                onPress={() => actions.onShowMoreWorkers(item.coordinator)}
+              />
+            </View>
+          </FoldRow>
         )
       }
       return (
-        <View style={edges}>
-          <MobileAgentListRow
-            row={item.row}
-            host={hostById.get(item.row.hostId) ?? null}
-            footer={section.section.footer}
-            nameDesktop={section.section.nameDesktop}
-            workersOpen={item.workersOpen}
-            onToggleWorkers={actions.onToggle}
-            handlers={handlers}
-            visibilityKey={item.key}
-            simple
-          />
-        </View>
+        <FoldRow phase={phase} reduced={reduced}>
+          <View style={edges}>
+            <MobileAgentListRow
+              row={item.row}
+              host={hostById.get(item.row.hostId) ?? null}
+              footer={section.section.footer}
+              nameDesktop={section.section.nameDesktop}
+              workersOpen={item.workersOpen}
+              onToggleWorkers={actions.onToggle}
+              handlers={handlers}
+              visibilityKey={item.key}
+              simple
+            />
+          </View>
+        </FoldRow>
       )
     },
-    [actions, handlers, hostById, styles]
+    [actions, handlers, hostById, styles, phaseOf, reduced]
   )
 
   const renderSectionHeader = useCallback(
@@ -117,11 +140,18 @@ export function MobileAgentSectionList(props: {
           host={section.section.hostId ? (hostById.get(section.section.hostId) ?? null) : null}
           nameDesktop={props.nameDesktop}
           first={section.key === listWindow.sections[0]?.key}
-          onToggle={section.disclosureKey ? () => actions.onToggleSection(section) : undefined}
+          onToggle={
+            section.disclosureKey
+              ? () => {
+                  beginFold(section.key)
+                  actions.onToggleSection(section)
+                }
+              : undefined
+          }
         />
       </View>
     ),
-    [actions, hostById, listWindow.sections, props.nameDesktop, styles]
+    [actions, beginFold, hostById, listWindow.sections, props.nameDesktop, styles]
   )
 
   const { onClearDone } = props
@@ -129,30 +159,33 @@ export function MobileAgentSectionList(props: {
     ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) => {
       // Done's Clear ends the section, away from the heading's fold chevron.
       const clear = onClearDone && section.section.kind === 'done' && section.data.length > 0
-      if (section.remaining === 0 && !clear) {
-        return null
-      }
+      const footer =
+        section.remaining === 0 && !clear ? null : (
+          <View style={styles.cell}>
+            {section.remaining > 0 ? (
+              <MorePager
+                remaining={section.remaining}
+                inset={HOME_ROW_TEXT_INSET}
+                onPress={() => actions.onShowMore(section.key, section.total - section.remaining)}
+              />
+            ) : null}
+            {clear ? (
+              <MorePager
+                remaining={0}
+                inset={HOME_ROW_TEXT_INSET}
+                label={t('agents.sections.clearAll', 'Clear all')}
+                onPress={onClearDone}
+              />
+            ) : null}
+          </View>
+        )
       return (
-        <View style={styles.cell}>
-          {section.remaining > 0 ? (
-            <MorePager
-              remaining={section.remaining}
-              inset={HOME_ROW_TEXT_INSET}
-              onPress={() => actions.onShowMore(section.key, section.total - section.remaining)}
-            />
-          ) : null}
-          {clear ? (
-            <MorePager
-              remaining={0}
-              inset={HOME_ROW_TEXT_INSET}
-              label={t('agents.sections.clearAll', 'Clear all')}
-              onPress={onClearDone}
-            />
-          ) : null}
-        </View>
+        <FoldFooter phase={phaseOf(section, 0)} reduced={reduced}>
+          {footer}
+        </FoldFooter>
       )
     },
-    [actions, styles, onClearDone, t]
+    [actions, styles, onClearDone, t, phaseOf, reduced]
   )
 
   const groupsShown = Math.min(GROUPS_PER_PAGE, listWindow.groupsRemaining)
@@ -191,7 +224,7 @@ export function MobileAgentSectionList(props: {
       <Animated.SectionList<AgentListWindowItem, AgentListWindowSection>
         {...props.tabTitle.scrollProps}
         {...viewability.listProps}
-        sections={listWindow.sections}
+        sections={folds.sections}
         extraData={colorScheme}
         keyExtractor={(item) => item.key}
         renderItem={renderItem}
@@ -234,6 +267,7 @@ function MorePager(props: {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const homeListStyles = useThemedStyles(homeListStylesSheet)
+  const colors = useMobileColors()
   const shown = props.shown ?? Math.min(AGENT_LIST_PAGE, props.remaining)
   const label = props.label ?? t('agents.list.showMore', 'Show {{shown}} more', { shown })
   const left =
@@ -247,10 +281,13 @@ function MorePager(props: {
       onPress={props.onPress}
       style={({ pressed }) => [
         styles.pager,
-        { paddingLeft: props.inset },
+        { paddingLeft: props.inset - HOME_ROW_TEXT_INSET + spacing.lg },
         pressed && homeListStyles.rowPressed
       ]}
     >
+      <View style={styles.pagerLane}>
+        {props.remaining > 0 ? <ChevronDown size={16} color={colors.textMuted} /> : null}
+      </View>
       <Text style={styles.pagerLabel}>{label}</Text>
       {left ? <Text style={styles.pagerRemaining}>{left}</Text> : null}
     </Pressable>
@@ -323,11 +360,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pager: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+    gap: spacing.md,
     minHeight: 44,
     paddingRight: spacing.lg
   },
-  pagerLabel: { fontSize: 15, fontWeight: '500', color: colors.accentBlue },
-  pagerRemaining: { fontSize: 13, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+  pagerLane: { width: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
+  pagerLabel: { ...type.rowSubtitle, flex: 1, color: colors.textSecondary },
+  pagerRemaining: { ...type.meta, color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

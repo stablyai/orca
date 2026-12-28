@@ -1,15 +1,15 @@
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type {
   JournalWorkRead,
   JournalWorkAnswer
-} from '../../agent-session-journal/journal-work-read'
+} from '../../agent-session-journal/current-work/journal-work-read'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import type { StructuredAgentSessionCurrentWorkHost } from './structured-agent-session-host-current-work'
 import { structuredAgentSessionHandoverAuthority } from '../delivery/structured-agent-session-handing-over'
-import type { JournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
+import type { JournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 
 type WorkSession = Omit<
   NonNullable<ReturnType<StructuredAgentSessionCurrentWorkHost['sessions']['get']>>,

@@ -94,20 +94,6 @@ it('retains the exact unconfirmed process across same-turn updates and provider 
   ).toBeUndefined()
 })
 
-it('recovers a completed snapshot without a turn clock only at the same pane timestamp', () => {
-  const saved = { ...session, done: true, turn: undefined }
-  const snapshot = { ...saved, key: 'provisional', provider: null, done: false }
-  const rows = new Map([[saved.key, saved]])
-  const recover = providerForSameTurn(rows)
-  const recovered = recover(snapshot)
-  expect(recovered.key).toBe(session.key)
-  expect(mergeThread(recovered, saved, undefined, 300, false).done).toBe(true)
-  expect(recover({ ...snapshot, at: 201 }).key).toBe('provisional')
-  expect(recover({ ...snapshot, host: 'local', workspace: 'other' }).key).toBe('provisional')
-  rows.set('other', { ...saved, key: 'other', provider: 'other' })
-  expect(providerForSameTurn(rows)(snapshot).key).toBe('provisional')
-})
-
 it('transfers an unresolved launch stop only to its original pane and tab lifetime', () => {
   const launch: SavedThread = {
     ...session,

@@ -1,12 +1,11 @@
 /**
- * IPC for converting UNC Windows-drive projects to their drive paths (D1c), and what the last
+ * IPC for converting UNC Windows-drive projects to their drive paths, and what the last
  * startup did with a journaled conversion. Refused off Windows and while the internal WSL hosts
  * gate is closed, before anything is read.
  */
 import { randomUUID } from 'node:crypto'
 import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { WslDriveUncConversionResult } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
-import { relaunchAppIfPossible } from '../../startup/quit/app-relaunch'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
@@ -15,8 +14,8 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WSL_DRIVE_UNC_CONVERSION_CHANNELS } from './lazy-wsl-drive-project-handlers'
 import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
+import { wslMoveResumeWhen } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-run-end'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { quitProcess } from '../../startup/quit/process-quit-request'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
 import { wslHostsGateOpen, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
@@ -25,13 +24,17 @@ import {
   listPendingWslDriveUncRendererRewrites,
   recordWslDriveUncRendererStoreRewritten
 } from '../../wsl/filesystem/wsl-drive-unc-conversion-renderer'
+import {
+  listPendingDistroWorktreeWindowStores,
+  recordDistroWorktreeWindowStore
+} from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-window-stores'
 import { WSL_DRIVE_UNC_MAIN_STORE_IDS } from '../../wsl/filesystem/wsl-drive-unc-conversion-stores'
 import type { WslDriveUncPendingRendererRewrite } from '../../../shared/wsl-move/wsl-drive-unc-renderer-store-keys'
 import type { WslMoveRecordStoreRewrittenResult } from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
 import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mounts'
+import { restartToFinishMove } from './restart-to-finish-move'
 import { parseWslDriveUncConversionRequest } from './wsl-drive-unc-conversion-request'
-
-export { WSL_DRIVE_UNC_CONVERSION_CHANNELS }
+import { noteDriveConversionResult } from './wsl-drive-conversion-refused-hold'
 
 export function registerWslDriveUncConversionHandlers(
   store: Store,
@@ -53,7 +56,9 @@ export function registerWslDriveUncConversionHandlers(
       const request = parseWslDriveUncConversionRequest(args)
       const userDataPath = app.getPath('userData')
       const { activeProfileId } = getOrcaProfileListState()
-      return startWslDriveUncConversion(
+      const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
+      let restarting = false
+      const result = await startWslDriveUncConversion(
         {
           userDataPath,
           profileId: activeProfileId,
@@ -62,38 +67,35 @@ export function registerWslDriveUncConversionHandlers(
             await store.flushPendingOrThrowAsync()
             return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath()).state
           },
-          pause: (scope) =>
-            pauseWslMoveScope(createWslMoveDriverDeps(store, runtime, 'user'), scope),
+          pause: (scope) => pauseWslMoveScope(pauseDeps, scope),
           // Host Git on purpose: Git for Windows must be able to own the converted project.
           runWindowsGit: async (gitArgs, cwd) =>
             (await gitExecFileAsync(gitArgs, { cwd, hostGit: true })).stdout,
           restart: () => {
-            if (!event.sender.isDestroyed()) {
-              event.sender.send('app:restart-committed')
-            }
-            // Quit, not exit: the window and the store flush the slept panes on the way out.
-            setTimeout(() => {
-              relaunchAppIfPossible('wsl-drive-conversion')
-              quitProcess()
-            }, 150)
+            restarting = true
+            restartToFinishMove(event, 'wsl-drive-conversion')
           },
           newMigrationId: () => randomUUID(),
           now: () => new Date()
         },
         request
-      )
+      ).finally(async () => {
+        if (!restarting) {
+          pauseDeps.resumePausedWorkspaces(await wslMoveResumeWhen(request.distro))
+        }
+      })
+      noteDriveConversionResult(request, result, store)
+      return result
     }
   )
-  // The rest follow the journal, which only Windows writes, so they answer on any platform.
-  ipc.handle('wslDriveUnc:listPendingRendererRewrites', (): WslDriveUncPendingRendererRewrite[] =>
-    wslHostsGateOpen() ? listPendingWslDriveUncRendererRewrites(app.getPath('userData')) : []
-  )
+  // The rest follow the journal, whatever the gate or platform: those paths have already changed.
+  ipc.handle('wslDriveUnc:listPendingRendererRewrites', (): WslDriveUncPendingRendererRewrite[] => [
+    ...listPendingWslDriveUncRendererRewrites(app.getPath('userData')),
+    ...listPendingDistroWorktreeWindowStores(app.getPath('userData'))
+  ])
   ipc.handle(
     'wslDriveUnc:recordStoreRewritten',
     (event: IpcMainInvokeEvent, args: unknown): WslMoveRecordStoreRewrittenResult => {
-      if (!wslHostsGateOpen()) {
-        return { recorded: false, reason: 'gated-off' }
-      }
       // The stores live in the main window's storage; another window's copy is not them.
       if (mainWindowWebContents()?.id !== event.sender.id) {
         return { recorded: false, reason: 'not-main-window' }
@@ -104,11 +106,14 @@ export function registerWslDriveUncConversionHandlers(
       if (typeof migrationId !== 'string' || typeof storeId !== 'string') {
         return { recorded: false, reason: 'unknown-store' }
       }
-      return recordWslDriveUncRendererStoreRewritten(
+      const recorded = recordWslDriveUncRendererStoreRewritten(
         app.getPath('userData'),
         { migrationId, storeId },
         WSL_DRIVE_UNC_MAIN_STORE_IDS
       )
+      return !recorded.recorded && recorded.reason === 'not-pending'
+        ? recordDistroWorktreeWindowStore(app.getPath('userData'), { migrationId, storeId })
+        : recorded
     }
   )
 }

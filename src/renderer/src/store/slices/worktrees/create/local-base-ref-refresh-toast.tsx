@@ -1,9 +1,7 @@
-import { Info } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { getKeepLocalMainUpToDateTitle } from '@/components/settings/source-control/keep-local-main-up-to-date-setting'
+import { getKeepLocalMainUpToDateTitle } from '@/store/slices/worktrees/create/keep-local-main-up-to-date-setting'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   LocalBaseRefCardDetailText,
   LocalBaseRefNotUpdatedCard,
@@ -15,16 +13,16 @@ import {
   shortRemoteBranch,
   showLocalOnlyCommitsToast
 } from './local-base-ref-local-only-toast'
-import { notUpdatedTitle } from './local-base-ref-local-only-copy'
+import { notUpdatedTitle, stopCheckingLabel } from './local-base-ref-local-only-copy'
 import {
   dismissLocalBaseRefToast,
+  hasOpenLocalBaseRefToast,
   isLocalBaseRefToastShowing,
   openLocalBaseRefToastId,
   renderLocalBaseRefToast,
   rerenderLocalBaseRefToast,
   retireLocalBaseRefToast
 } from './local-base-ref-toast-lifecycle'
-import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -89,18 +87,22 @@ function runnableUnshallowCommand(result: LocalBaseRefRefreshResult): string | u
     : undefined
 }
 
-function refreshFailureTitle(result: LocalBaseRefRefreshResult): string {
-  if (result.shallowHistory) {
-    return translate(
-      'auto.store.slices.worktrees.localBaseRefShallowHistoryTitle',
-      'Local {{value0}} not updated: shallow clone',
-      { value0: result.localBranch }
-    )
-  }
-  return notUpdatedTitle(result.localBranch)
+function shallowTitle(branch: string): string {
+  return translate(
+    'auto.store.slices.worktrees.localBaseRefShallowTitle',
+    "Couldn't update local {{value0}}",
+    { value0: branch }
+  )
 }
 
 function refreshFailureReason(result: LocalBaseRefRefreshResult): string {
+  if (result.shallowHistory) {
+    return translate(
+      'auto.store.slices.worktrees.localBaseRefShallowReason',
+      "Only part of this repo's history was downloaded. Download the rest so Orca can keep {{value0}} up to date.",
+      { value0: result.localBranch }
+    )
+  }
   switch (result.status) {
     case 'skipped_dirty_worktree':
       return translate(
@@ -120,28 +122,32 @@ function refreshFailureReason(result: LocalBaseRefRefreshResult): string {
   }
 }
 
-function shallowHistoryDescription(
-  result: LocalBaseRefRefreshResult,
-  worktreeName: string
-): React.ReactNode {
-  const explanation = worktreeName
-    ? translate(
-        'auto.store.slices.worktrees.localBaseRefShallowHistoryNamed',
-        '"{{value0}}" was created from {{value1}} and is unaffected. Orca could not also update your local {{value2}} branch because this clone only has recent history, so Git cannot confirm local {{value2}} is just behind. To fix this for every new workspace, run once:',
-        { value0: worktreeName, value1: result.baseRef, value2: result.localBranch }
-      )
-    : translate(
-        'auto.store.slices.worktrees.localBaseRefShallowHistory',
-        'Your workspace was created from {{value0}} and is unaffected. Orca could not also update your local {{value1}} branch because this clone only has recent history, so Git cannot confirm local {{value1}} is just behind. To fix this for every new workspace, run once:',
-        { value0: result.baseRef, value1: result.localBranch }
-      )
+function ShallowHistoryDetails({
+  result,
+  onStopChecking
+}: {
+  result: LocalBaseRefRefreshResult
+  onStopChecking: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
   return (
-    <p className="text-sm leading-5 text-popover-foreground/80">
-      {explanation}{' '}
-      <code className="rounded bg-accent px-1 py-px font-mono [overflow-wrap:anywhere]">
-        {unshallowCommand(result)}
-      </code>
-    </p>
+    <>
+      <p className="mt-1 text-popover-foreground/80 [overflow-wrap:anywhere]">
+        {t(
+          'auto.store.slices.worktrees.localBaseRefShallowDetail',
+          "Your new workspace isn't affected. The download runs in a terminal and can take a while for large repos. Orca will try updating {{value0}} again the next time you create a workspace.",
+          { value0: result.localBranch }
+        )}
+      </p>
+      <LocalBaseRefCardDetailText text={unshallowCommand(result)} />
+      <button
+        type="button"
+        className="mt-1 rounded-sm text-left text-popover-foreground/80 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        onClick={onStopChecking}
+      >
+        {stopCheckingLabel(result.localBranch, t)}
+      </button>
+    </>
   )
 }
 
@@ -220,7 +226,7 @@ function runUnshallowInNewTerminalTab(
   // Why lazy: the terminal launchers import the store, which imports this slice.
   void Promise.all([
     import('@/lib/workspace/activation/worktree-activation'),
-    import('@/components/terminal/tab-lifecycle/terminal-tab-create')
+    import('@/lib/workspace/tabs/terminal-tab-create')
   ]).then(
     ([{ activateAndRevealWorktree }, { createNewTerminalTab }]) => {
       if (
@@ -235,31 +241,35 @@ function runUnshallowInNewTerminalTab(
   )
 }
 
-// Why: sonner's public options omit these, but an in-place variant switch must clear them.
-const CLEAR_INFO_TOAST_FIELDS: Record<string, undefined> = { type: undefined }
-const CLEAR_CUSTOM_TOAST_FIELDS: Record<string, undefined> = { jsx: undefined }
-
 export function showLocalBaseRefRefreshToast(
   result: LocalBaseRefRefreshResult | undefined,
-  createdWorktree: Pick<Worktree, 'id' | 'repoId' | 'displayName' | 'branch' | 'path'> | undefined,
+  createdWorktree: Pick<Worktree, 'id' | 'repoId'> | undefined,
   deps: {
     updateSettings: AppState['updateSettings']
     executionHostId?: ExecutionHostId
     /** Where the create ran; Sync runs its Git there. */
     runtimeTarget?: RuntimeClientTarget
+    /** The create also shows a failed-fetch card. */
+    baseFetchFailed?: boolean
   }
 ): void {
-  const { updateSettings, executionHostId, runtimeTarget } = deps
+  const { updateSettings, executionHostId, runtimeTarget, baseFetchFailed } = deps
   if (!result || result.status === 'updated') {
     return
   }
 
-  const worktreeName = createdWorktree ? resolveWorktreeDisplayName(createdWorktree).trim() : ''
   // Why: one toast per host, repo and branch because creates toward one target share a run, so its result is one fact, not one per create.
   const host = runtimeTarget?.kind === 'environment' ? runtimeTarget.environmentId : 'local'
   const target = `local-base-ref-refresh-failed:${host}:${createdWorktree?.repoId ?? 'unknown'}:${result.localBranch}`
   // A card running Sync or Undo, or reporting the branch it made, stays until the user closes it.
   if (isLocalOnlyCardPinned(target)) {
+    return
+  }
+  // Why: downloading history needs the remote that just failed; the next create reports it again.
+  if (result.shallowHistory && baseFetchFailed) {
+    if (hasOpenLocalBaseRefToast(target)) {
+      dismissLocalBaseRefToast(target, openLocalBaseRefToastId(target))
+    }
     return
   }
   if (
@@ -293,40 +303,20 @@ export function showLocalBaseRefRefreshToast(
   }
   const runnableCommand = result.shallowHistory ? runnableUnshallowCommand(result) : undefined
 
-  const actions = (
-    <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label={translate(
-              'auto.store.slices.worktrees.localBaseRefRefreshTurnOffHelp',
-              'What Disable Check does'
-            )}
-            className="rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <Info className="size-3.5" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={6} className="max-w-72">
-          {translate(
-            'auto.store.slices.worktrees.localBaseRefRefreshTurnOffTooltip',
-            'Turns off the Orca setting {{value0}}. Orca will stop updating local {{value1}} when you create a workspace, and this warning will stop appearing. New workspaces are unaffected. Turn it back on anytime in Settings › Git.',
-            { value0: getKeepLocalMainUpToDateTitle(), value1: result.localBranch }
-          )}
-        </TooltipContent>
-      </Tooltip>
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => stopRefreshingLocalBaseRef(closeToast, result.localBranch, updateSettings)}
-      >
-        {translate('auto.store.slices.worktrees.localBaseRefRefreshTurnOff', 'Disable Check')}
-      </Button>
-      {result.shallowHistory && createdWorktree && runnableCommand ? (
-        <Button
-          size="sm"
-          onClick={() =>
+  const stopChecking = (): void =>
+    stopRefreshingLocalBaseRef(closeToast, result.localBranch, updateSettings)
+  const titleFormat = result.shallowHistory ? shallowTitle : notUpdatedTitle
+  const reasonText = refreshFailureReason(result)
+  const unshallowAction =
+    createdWorktree && runnableCommand
+      ? {
+          label: translate('auto.store.slices.worktrees.localBaseRefUnshallow', 'Download'),
+          tooltip: translate(
+            'auto.store.slices.worktrees.localBaseRefUnshallowTooltip',
+            'Runs {{value0}} in a terminal',
+            { value0: runnableCommand }
+          ),
+          onClick: () =>
             runUnshallowInNewTerminalTab(
               target,
               closeLaunchingResult,
@@ -334,76 +324,61 @@ export function showLocalBaseRefRefreshToast(
               executionHostId,
               runnableCommand
             )
-          }
-        >
-          {translate('auto.store.slices.worktrees.localBaseRefUnshallow', 'Unshallow')}
-        </Button>
-      ) : null}
-    </>
-  )
+        }
+      : undefined
+  // Why info: the workspace was created fine; only the optional local-branch refresh was skipped.
+  const variant = result.shallowHistory
+    ? {
+        tone: 'info' as const,
+        reason: <span className="min-w-0 [overflow-wrap:anywhere]">{reasonText}</span>,
+        details: <ShallowHistoryDetails result={result} onStopChecking={stopChecking} />,
+        // Without a button, the command to run by hand must be in view.
+        defaultOpen: !unshallowAction,
+        action: unshallowAction
+      }
+    : {
+        reason: <TruncatedLine text={reasonText} />,
+        details: <LocalBaseRefCardDetailText text={localBaseRefRefreshFailureDetail(result)} />,
+        action: {
+          label: translate('auto.store.slices.worktrees.localBaseRefRefreshDisable', 'Disable'),
+          tooltip: translate(
+            'auto.store.slices.worktrees.localBaseRefRefreshDisableTooltip',
+            'Stop checking {{value0}}',
+            { value0: result.localBranch }
+          ),
+          onClick: stopChecking
+        }
+      }
 
   // Why re-shown on resize: Details grows the card and sonner only measures on show. It re-renders the
   // latest result, so a resize queued by an older result's card can't republish that result.
   const onResize = (): void => rerenderLocalBaseRefToast(target, id)
-  // Why an arrow: a hoisted function declaration would lose the `result` narrowing.
   const show = (): void => {
-    if (!result.shallowHistory) {
-      // Why custom: the close and Disable share the card's right edge, which sonner's floating close can't.
-      // Infinity so create-time failures aren't buried; the opt-out lives here since the setting is opt-in.
-      toast.custom(
-        () => (
-          <LocalBaseRefNotUpdatedCard
-            title={<TextAroundName format={notUpdatedTitle} name={result.localBranch} />}
-            titleText={refreshFailureTitle(result)}
-            reason={<TruncatedLine text={refreshFailureReason(result)} />}
-            reasonText={refreshFailureReason(result)}
-            details={<LocalBaseRefCardDetailText text={localBaseRefRefreshFailureDetail(result)} />}
-            action={{
-              label: translate('auto.store.slices.worktrees.localBaseRefRefreshDisable', 'Disable'),
-              tooltip: translate(
-                'auto.store.slices.worktrees.localBaseRefRefreshDisableTooltip',
-                'Stop checking {{value0}}',
-                { value0: result.localBranch }
-              ),
-              onClick: () =>
-                stopRefreshingLocalBaseRef(closeToast, result.localBranch, updateSettings)
-            }}
-            closeLabel={translate('auto.store.slices.worktrees.localBaseRefClose', 'Close')}
-            onClose={closeToast}
-            onResize={onResize}
-          />
-        ),
-        // Why a width on the toast: sonner sizes only styled toasts on wide screens; its narrow-screen width still wins.
-        // Why every field: an open toast switches variant in place, and sonner merges updates into it.
-        {
-          id,
-          className: 'w-[var(--width)]',
-          description: undefined,
-          duration: Infinity,
-          closeButton: false,
-          dismissible: true,
-          onDismiss,
-          ...CLEAR_INFO_TOAST_FIELDS
-        }
-      )
-      return
-    }
-    // Why info, not warning: the workspace was created fine; only the optional local-branch refresh was skipped.
-    toast.info(refreshFailureTitle(result), {
-      id,
-      description: (
-        <div className="flex w-full flex-col gap-3">
-          {shallowHistoryDescription(result, worktreeName)}
-          <div className="flex items-center justify-end gap-2">{actions}</div>
-        </div>
+    // Why custom: the close and the action share the card's right edge, which sonner's floating close can't.
+    // Infinity so create-time failures aren't buried; the opt-out lives here since the setting is opt-in.
+    toast.custom(
+      () => (
+        <LocalBaseRefNotUpdatedCard
+          key={result.shallowHistory ? 'shallow' : 'refresh'}
+          title={<TextAroundName format={titleFormat} name={result.localBranch} />}
+          titleText={titleFormat(result.localBranch)}
+          reasonText={reasonText}
+          {...variant}
+          closeLabel={translate('auto.store.slices.worktrees.localBaseRefClose', 'Close')}
+          onClose={closeToast}
+          onResize={onResize}
+        />
       ),
-      className: undefined,
-      closeButton: undefined,
-      duration: Infinity,
-      dismissible: true,
-      onDismiss,
-      ...CLEAR_CUSTOM_TOAST_FIELDS
-    })
+      // Why a width on the toast: sonner sizes only styled toasts on wide screens; its narrow-screen width still wins.
+      {
+        id,
+        className: 'w-[var(--width)]',
+        duration: Infinity,
+        closeButton: false,
+        dismissible: true,
+        onDismiss
+      }
+    )
   }
   renderLocalBaseRefToast(target, id, show)
 }

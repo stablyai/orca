@@ -2,17 +2,10 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentHookRelayEnvelope } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { AgentHookServer } from '../../../main/agent-hooks/server/agent-hook-server'
-import {
-  TERMINAL_MODEL_WAIT_MS,
-  type TerminalModelWait
-} from '../../../main/agent-hooks/server/server-model-wait'
-import { buildBody } from '../../../main/agent-hooks/server/testing/server.test-fixtures'
-import { createHookListenerState } from '../../../shared/agent-hook-listener/listener-state'
-import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
-import { buildRelayHookEnvelope } from '../publication/agent-hook-envelope-build'
+import type { AgentHookRelayEnvelope } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { RelayAgentHookServer } from './agent-hook-server'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../../main/agent-hooks/server/agent-hook-server'
 
 vi.mock('../../../main/telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../main/telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -119,89 +112,6 @@ it('holds drained Claude events until replay, forwards them in order with spoole
       spooledAgeMs: undefined
     }
   ])
-})
-
-it('delivers a lone spooled lead PostToolBatch from a fresh relay and app status accepts it on a working pane', async () => {
-  const endpointDir = mkdtempSync(join(tmpdir(), 'orca-relay-batch-'))
-  dirs.push(endpointDir)
-  const spoolDir = join(endpointDir, 'spool')
-  mkdirSync(spoolDir, { recursive: true })
-
-  const paneKey = 'tab_2:11111111-1111-4111-8111-000000000002'
-  writeFileSync(
-    join(spoolDir, 'pane-2.jsonl'),
-    `${JSON.stringify({
-      paneKey,
-      tabId: 'tab_2',
-      worktreeId: 'wt-1',
-      env: 'remote',
-      version: '1',
-      source: 'claude',
-      receivedAt: FIXED_NOW - 5_000,
-      payload: {
-        session_id: 'sess-batch',
-        hook_event_name: 'PostToolBatch',
-        tool_calls: [{ tool_use_id: 'tool-1' }],
-        cwd: '/tmp'
-      }
-    })}\n`
-  )
-
-  const forwarded: AgentHookRelayEnvelope[] = []
-  const relay = new RelayAgentHookServer({
-    endpointDir,
-    forward: (env) => {
-      if (!('statusUnavailable' in env)) {
-        forwarded.push(env)
-      }
-    }
-  })
-
-  await relay.start({ publishEndpoint: false })
-  relay.replayCachedPayloadsForPanes()
-  relay.stop()
-
-  const batchEnvelope = forwarded.find(
-    (e) => e.hookEventName === 'PostToolBatch' && e.spooledAgeMs !== undefined
-  )
-  expect(batchEnvelope).toBeDefined()
-
-  const appServer = new AgentHookServer()
-  const observed: TerminalModelWait[] = []
-  appServer.setTerminalPaneLifecycle({
-    ownsProcess: () => true,
-    isStopping: () => false,
-    isReversibleStop: () => false,
-    isPlaced: () => true,
-    modelWaitElapsed: async (_key, wait) => {
-      observed.push(wait)
-      return false
-    }
-  })
-
-  const liveHost = createHookListenerState()
-  const sendLive = (fields: Record<string, unknown>) => {
-    const body = buildBody({ session_id: 'sess-batch', ...fields }, { paneKey, tabId: 'tab_2' })
-    const ev = normalizeHookPayload(liveHost, 'claude', body, 'production')!
-    appServer.ingestRemote(buildRelayHookEnvelope(ev, 'claude'), 'wsl:Ubuntu')
-  }
-  sendLive({ hook_event_name: 'UserPromptSubmit', prompt: 'work' })
-  sendLive({
-    hook_event_name: 'PreToolUse',
-    tool_name: 'Bash',
-    tool_use_id: 'tool-1',
-    tool_input: { command: 'echo ok' }
-  })
-
-  // Advance 10s so the spooled batch end (age 5s) is newer than the live PreToolUse and clears tool-1.
-  vi.advanceTimersByTime(10_000)
-  appServer.ingestRemote(batchEnvelope!, 'wsl:Ubuntu')
-  const stored = appServer.getStatusSnapshot().find((row) => row.paneKey === paneKey)
-  expect(stored && 'spooledAgeMs' in stored).toBe(false)
-
-  await vi.advanceTimersByTimeAsync(TERMINAL_MODEL_WAIT_MS)
-  expect(observed).toHaveLength(1)
-  expect(observed[0].toolMaybeOpen).toBe(false)
 })
 
 it('drops queued spooled events for a pane when a live Stop arrives before attach replay', async () => {

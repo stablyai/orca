@@ -18,7 +18,7 @@ describe('background command redaction', () => {
     const claudeCommand = (command: string): string | undefined =>
       readClaudeBackgroundAgentTasks({
         background_tasks: [{ id: 'b1', type: 'local_bash', status: 'running', command }]
-      }).runningNonAgentTaskCommands[0]
+      }).runningNonAgentTasks[0]?.command
     const chatCommand = (input: string): string | undefined =>
       childWorkBackgroundCommands([
         {

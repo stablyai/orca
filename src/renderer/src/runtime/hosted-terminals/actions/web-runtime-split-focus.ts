@@ -3,6 +3,7 @@ import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-draw
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { useAppStore } from '../../../store/index'
 import { waitForLayoutFrame } from '../../browser/creation/web-runtime-browser-frame-drawn-create'
+import { clearPendingFrameDrawnFollow } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { matchesWebSessionIntentOwner } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
@@ -80,6 +81,7 @@ export function beginWebRuntimeSplitFocusRequest(
   owner: WebSessionIntentOwner,
   worktreeId: string
 ): WebRuntimeSplitFocusRequest {
+  clearPendingFrameDrawnFollow(worktreeId)
   const request = {
     key: `${webSessionIntentOwnerKey(owner)}\0${worktreeId}`,
     id: ++nextWebRuntimeSplitFocusRequestId

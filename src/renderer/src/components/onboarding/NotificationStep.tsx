@@ -86,15 +86,13 @@ export function NotificationStep({
       force: true,
       volume: getCustomSoundVolume()
     })
-    if (!result.played) {
-      if (mountedRef.current) {
-        toast.error(
-          t(
-            'auto.components.onboarding.NotificationStep.b6a994e36e',
-            'Notification sound could not be played'
-          )
+    if (!result.played && mountedRef.current) {
+      toast.error(
+        t(
+          'auto.components.onboarding.NotificationStep.b6a994e36e',
+          'Notification sound could not be played'
         )
-      }
+      )
     }
   }
 
