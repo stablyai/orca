@@ -236,7 +236,6 @@ export async function sendBotItemMail(
     return true
   }
   const db = runtime.getOrchestrationDb()
-  const id = botItemMailId(owed.id)
   if (notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
@@ -259,6 +258,8 @@ export async function sendBotItemMail(
   if (!mail || !bot) {
     return true
   }
+  // A stale leading question may have been filtered out of the delivered batch.
+  const id = botItemMailId(owed.changes[0].event.id)
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
   // Before the recipient is chosen: a retried send settles again (skips only move forward), and no
   // await falls between the recipient check and the insert.

@@ -355,7 +355,7 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
 
   it('delivers the missing review after a crash between inbox insert and outbox acknowledgement', async () => {
     const rig = await createRig()
-    for (const title of ['Release', 'Review']) {
+    for (const title of ['Answered', 'Release', 'Review']) {
       const { uid } = rig.items.add(
         {
           ownerBotId: BOT_ID,
@@ -370,9 +370,18 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
       rig.items.set(uid, { status: 'needs_you', comment: 'Proceed?' }, HOME_ACTOR, 100)
     }
     rig.items.waitingCheckBacks(432000100, [BOT_ID], [], { [BOT_ID]: 5 })
-    const second = rig.items.owedMail(0).mails[0].changes[1].item
+    const [answered, , later] = rig.items.owedMail(0).mails[0].changes
+    rig.items.set(
+      answered.item.uid,
+      { status: 'working', comment: 'Already decided.' },
+      HOME_ACTOR,
+      432000101
+    )
     rig.items.ownerSnooze(
-      { items: [{ uid: second.uid, othersLastEventId: second.lastEventId }], until: 500000000 },
+      {
+        items: [{ uid: later.item.uid, othersLastEventId: later.item.lastEventId }],
+        until: 500000000
+      },
       OWNER_ACTOR,
       432000101
     )
@@ -384,7 +393,7 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
       delivered.map((row) =>
         JSON.parse(row.payload!).botItems.map((item: { number: number }) => item.number)
       )
-    ).toEqual([[2], [1]])
+    ).toEqual([[3], [2]])
   })
 
   it('stays idempotent across retries and host restarts without duplicating passive ask notes', async () => {
