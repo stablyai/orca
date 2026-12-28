@@ -8,6 +8,7 @@ import {
   ORCAD_COMMONJS_MODULE_OPTIONS,
   orcadChildOutputFilename
 } from './orcad-entry-build.mjs'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import {
   chmodSync,
@@ -16,6 +17,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -47,6 +49,7 @@ import {
   ORCAD_PARCEL_WATCHER_ENTRY,
   ORCAD_PARCEL_WATCHER_NATIVE,
   ORCAD_PROCESS_QUERY_FILENAME,
+  ORCAD_PROCESS_QUERY_SHA256_FILENAME,
   ORCAD_PROCESS_QUERY_SLOT_FILE,
   ORCAD_PROVIDER_EXEC_FILENAME,
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
@@ -212,6 +215,10 @@ function stagePrebuildSlot(target) {
     mkdirSync(dirname(destination), { recursive: true })
     copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
     chmodSync(destination, 0o755)
+    writeFileSync(
+      join(OUT_DIR, ...ORCAD_PROCESS_QUERY_SHA256_FILENAME.split('/')),
+      `${createHash('sha256').update(readFileSync(destination)).digest('hex')}\n`
+    )
   }
 }
 

@@ -8,6 +8,7 @@ import {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION,
   orcadArtifactFilenames,
+  orcadIdentityFilenames,
   orcadMobileWebAssetFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
@@ -95,5 +96,5 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
   if (await pathExists(browser)) {
     filenames.push(browser)
   }
-  return filenames
+  return orcadIdentityFilenames(filenames)
 }
