@@ -1,371 +1,414 @@
-import { randomBytes } from 'node:crypto'
+// Finds new models in the makers' public lists and prepares updates of Orca's published model list.
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parseArgs } from 'node:util'
+import { build } from 'esbuild'
 
-const FILE = 'src/main/agent-cli-update/agent-cli-model-requirements.json'
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
-const ID_RE = /^[A-Za-z0-9._-]{1,128}$/
-const NAME_RE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,100}$/u
-const VER_RE = /^\d+\.\d+\.\d+$/
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
+const LIST = 'src/main/agent-cli-update/agent-cli-model-requirements'
+const SHARED = `
+export { setMainHttpClient } from '../network/http-client'
+export * from '../../shared/agent-session/options/model-catalog/legacy-agent-models'
+export { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+export { readFetchResponseBytesWithinLimit } from '../../shared/network/fetch-response-body'`
+
+/** The app's own list reader and name rules, from this checkout or as released under `tag`. */
+async function appCode(tag) {
+  const source = tag
+    ? execFileSync('git', ['show', `${tag}:${LIST}.ts`], { cwd: ROOT, encoding: 'utf8' })
+    : await readFile(join(ROOT, `${LIST}.ts`), 'utf8')
+  const contents = `${source}\nexport { fetchList }${SHARED}`
+  const { outputFiles } = await build({
+    stdin: { contents, loader: 'ts', resolveDir: dirname(join(ROOT, LIST)) },
+    absWorkingDir: ROOT,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    logLevel: 'silent',
+    write: false,
+    banner: {
+      js: `import{createRequire}from'node:module';const require=createRequire(${JSON.stringify(join(ROOT, 'package.json'))});`
+    }
+  })
+  return import(
+    `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`
+  )
+}
+const {
+  claudeModelVersion,
+  classifyAgentModels,
+  compareAppVersions,
+  readFetchResponseBytesWithinLimit
+} = await appCode()
+
 const MIB = 1024 * 1024
 export const SOURCES = {
-  anthropic: { url: 'https://downloads.claude.ai/model-catalog/v1/catalog.json', limit: 4 * MIB },
+  anthropic: ['https://downloads.claude.ai/model-catalog/v1/catalog.json', 4 * MIB],
+  openai: [
+    'https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json',
+    4 * MIB
+  ],
+  modelsdev: ['https://models.dev/api.json', 16 * MIB]
+}
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+const VERSION = /^\d{1,4}(\.\d{1,5}){2}$/
+const UNRELEASED = /preview|alpha|beta|experimental|latest|internal|test/i
+const NEW = 'New models'
+const KNOWN = 'Changes to known models'
+const SKIPPED = 'Not used this time, our rows stay'
+const WITHHELD = ['hidden', 'restricted', 'preview', 'beta', 'internal', 'deprecated', 'disabled']
+
+/** A reason that is safe to print: it never quotes what a source sent. */
+class Refused extends Error {}
+const need = (ok, reason) => {
+  if (!ok) {
+    throw new Refused(reason)
+  }
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const show = (value) => [value ?? 'none'].flat().join(' ')
+const sha = (text) => createHash('sha256').update(text).digest('hex')
+const words = (text) =>
+  text
+    .toLowerCase()
+    .replace(/^claude /, '')
+    .split(/[ -]+/)
+    .toSorted()
+    .join(' ')
+
+/** One name per release, whatever the spelling; null when the id names no release. */
+function releaseOf(agent, id) {
+  if (agent === 'claude') {
+    const own = claudeModelVersion(id)
+    return own && `${own.family}-${own.version.join('.').replace(/\.0$/, '')}`
+  }
+  const name = id
+    .toLowerCase()
+    .replace(/-(\d{8}|\d{4}-\d\d-\d\d|\d{3})$/, '')
+    .replace(/-(\d+)-(\d{1,2})(?=-|$)/, '-$1.$2')
+    .replace(/\.0(?=-|$)/, '')
+  return (agent === 'codex' ? /^gpt-\d/ : /^gemini-/).test(name) ? name : null
+}
+
+// How each maker's rows are found and read. `set` holds the fields that go into Orca's list.
+const MAKERS = {
+  anthropic: {
+    agent: 'claude',
+    source: 'anthropic',
+    rows(doc, memory) {
+      need(doc.schema_version === 1 && Number.isInteger(doc.version), 'changed form')
+      need(doc.version >= memory.version, 'older than the version read before')
+      need(Date.parse(doc.expires_at) > Date.now(), 'out of date')
+      return doc.surfaces.cc.model_selector_config.find((entry) => entry.id === 'cc').models
+    },
+    read({ id, name, offered_on: on, section, runtime, thinking, ...row }) {
+      const { family, effort_levels: levels } = runtime
+      need(on === undefined || Array.isArray(on), 'unclear where it is offered')
+      need(section === 'main' || section === 'overflow', 'unknown place')
+      need(levels ? Array.isArray(levels) : thinking?.type !== 'effort', 'unclear efforts')
+      need(family === (claudeModelVersion(id)?.family ?? family), 'family contradicts the id')
+      const efforts = levels && EFFORTS.filter((level) => levels.includes(level))
+      const set = { runsFrom: row.min_claude_code_version ?? null, family, section, efforts }
+      return { name, offered: !on || on.includes('first_party'), set }
+    }
+  },
   openai: {
-    url: 'https://raw.githubusercontent.com/openai/codex/main/codex-rs/models-manager/models.json',
-    limit: 4 * MIB
+    agent: 'codex',
+    source: 'openai',
+    rows: (doc) => doc.models,
+    read({ display_name: name, visibility, priority, upgrade, minimal_client_version: runsFrom }) {
+      need(visibility === 'list' || visibility === 'hide', 'unknown visibility')
+      need(Number.isInteger(priority), 'unreadable rank')
+      need(upgrade === null || typeof upgrade?.model === 'string', 'unreadable successor')
+      need(runsFrom, 'no minimum version')
+      const rank = upgrade ? Infinity : priority
+      return { name, offered: visibility === 'list', rank, set: { runsFrom } }
+    }
   },
-  modelsdev: { url: 'https://models.dev/api.json', limit: 16 * MIB }
-}
-const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
-const isStr = (v, re) => typeof v === 'string' && re.test(v)
-const fail = (m) => {
-  throw new Error(m)
-}
-const cmp = (a, b) => (a[0] ?? 0) - (b[0] ?? 0) || (a[1] ?? 0) - (b[1] ?? 0)
-const minText = (a, v) => (v ? `requires ${a} below version ${v}` : 'no published minimum')
-const claudeVer = (id) => {
-  const n = id.replace(/^claude-(\d+(?:-\d+)?)-([a-z]+)(?=-\d{8}|\[|$)/, 'claude-$2-$1')
-  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(n)
-  return m ? { family: m[1], version: [Number(m[2]), Number(m[3] ?? 0)] } : null
+  google: {
+    agent: 'google',
+    source: 'modelsdev',
+    rows: (doc) =>
+      Object.entries(doc.google.models)
+        .filter(([key]) => key.startsWith('gemini-'))
+        .map(([key, row]) => ({ ...row, key })),
+    read({ id, key, name, status, tool_call: tools }) {
+      need(id === key, 'two different ids')
+      need(typeof tools === 'boolean', 'unclear tool use')
+      return { name, offered: tools && status === undefined, set: {} }
+    }
+  }
 }
 
-async function fetchText(url, limit, signal, fetchFn = fetch) {
-  const res = await fetchFn(url, { credentials: 'omit', redirect: 'error', signal })
-  if (!res.ok) {
-    await res.body?.cancel().catch(() => undefined)
-    fail(`HTTP ${res.status}`)
-  }
-  const len = Number(res.headers?.get?.('content-length'))
-  const chunks = Number.isFinite(len) && len > limit ? fail(`exceeds ${limit} bytes`) : []
-  let total = 0
-  for await (const c of res.body ?? [Buffer.from(await res.arrayBuffer())]) {
-    total += c.byteLength
-    chunks.push(total > limit ? fail(`exceeds ${limit} bytes`) : Buffer.from(c))
-  }
-  return Buffer.concat(chunks, total).toString('utf8')
-}
-
-const PARSERS = {
-  anthropic(text) {
-    const d = JSON.parse(text)
-    const cc = d?.surfaces?.cc?.model_selector_config?.find?.((e) => e?.id === 'cc')
-    const [models, warnings] =
-      isObj(d) && Array.isArray(cc?.models) ? [[], []] : fail('bad Anthropic')
-    for (const r of cc.models) {
-      const p = isObj(r) && isStr(r.id, ID_RE) ? claudeVer(r.id) : null
-      const [min, on, sec] = [r?.min_claude_code_version, r?.offered_on, r?.section]
-      const ok = p && isStr(r.name, NAME_RE) && (sec === 'main' || sec === 'overflow')
-      const meta = r?.runtime?.family === p?.family && (on === undefined || Array.isArray(on))
-      if (!ok || !meta || (min != null && !isStr(min, VER_RE))) {
-        warnings.push(`anthropic: skipped ${typeof r?.id === 'string' ? r.id : 'row'}`)
-      } else if (!Array.isArray(on) || on.includes('first_party')) {
-        const lv = r.runtime?.effort_levels
-        const eff = Array.isArray(lv) ? EFFORTS.filter((e) => lv.includes(e)) : []
-        const m = { id: r.id, name: r.name, runsFrom: min ?? null, family: p.family }
-        models.push({ ...m, section: sec, efforts: eff, version: p.version })
+/** Every release a maker lists, once. An odd or contradictory row keeps only its number and a reason. */
+function judge({ agent, read }, raws, newestKnown) {
+  need(Array.isArray(raws) && raws.length > 0, 'changed form')
+  const rows = raws.map((raw) => {
+    const id = raw?.slug ?? raw?.id
+    const release = typeof id === 'string' ? releaseOf(agent, id) : null
+    try {
+      const row = { ...read(raw), id, release }
+      const min = row.set.runsFrom ?? newestKnown
+      need(!min || VERSION.test(min), 'unreadable minimum version')
+      const jumps = newestKnown && min.split('.')[0] !== newestKnown.split('.')[0]
+      need(!jumps, 'implausible minimum version')
+      row.offered &&= !UNRELEASED.test(`${id} ${row.name}`) && !WITHHELD.some((flag) => raw[flag])
+      if (row.offered) {
+        need(release && /^[\w.-]{1,64}$/.test(id), 'not a release id')
+        need(/^[A-Za-z][A-Za-z0-9 .-]{0,63}$/.test(row.name), 'unusual name')
+        need(words(row.name) === words(release), 'name contradicts the id')
       }
+      return row
+    } catch (error) {
+      return { release, reason: error instanceof Refused ? error.message : 'unreadable' }
     }
-    const ver = Number.isInteger(d.version) ? d.version : null
-    return models.length ? { version: ver, models, warnings } : fail('empty Anthropic')
-  },
-  openai(text) {
-    const d = JSON.parse(text)
-    const [models, warnings] = Array.isArray(d?.models) ? [[], []] : fail('bad OpenAI')
-    for (const r of d.models) {
-      const min = r?.minimal_client_version
-      const ok =
-        isStr(r?.display_name, NAME_RE) && Number.isFinite(r?.priority) && isStr(min, VER_RE)
-      if (!isObj(r) || !isStr(r.slug, ID_RE) || (r.visibility === 'list' && !ok)) {
-        warnings.push(`openai: skipped ${typeof r?.slug === 'string' ? r.slug : 'row'}`)
-      } else if (r.visibility === 'list') {
-        const m = { id: r.slug, name: r.display_name, runsFrom: min, priority: r.priority }
-        models.push({ ...m, up: r.upgrade != null })
-      }
-    }
-    const top = models.filter((m) => !m.up).toSorted((a, b) => a.priority - b.priority)
-    return models.length ? { models, topFive: top.slice(0, 5), warnings } : fail('empty OpenAI')
-  },
-  modelsdev(text) {
-    const d = JSON.parse(text)
-    const [a, o, g] = ['anthropic', 'openai', 'google'].map((p) => d?.[p]?.models)
-    const [google, warnings] = isObj(a) && isObj(o) && isObj(g) ? [[], []] : fail('bad models.dev')
-    for (const [id, m] of Object.entries(g)) {
-      const keep = id.startsWith('gemini-') && !id.endsWith('-latest') && !id.includes('preview')
-      if (!isObj(m) || !isStr(id, ID_RE) || !isStr(m.name, NAME_RE)) {
-        warnings.push(`modelsdev: skipped ${id.slice(0, 40)}`)
-      } else if (keep && m.tool_call === true && m.status !== 'deprecated' && m.status !== 'beta') {
-        google.push({ id, name: m.name })
-      }
-    }
-    return { anthropic: new Set(Object.keys(a)), openai: new Set(Object.keys(o)), google, warnings }
-  }
-}
-
-const fmt = (doc) => {
-  const flat = (m) => m.replace(/\s+/g, ' ').replace('[ ', '[').replace(' ]', ']')
-  return `${JSON.stringify(doc, null, 2).replace(/"efforts": \[[\s\S]*?\]/g, flat)}\n`
-}
-
-const validCatalog = (doc, base) => {
-  const rowOk = (r) => {
-    const a =
-      isObj(r) && typeof r.agent === 'string' && isStr(r.id, ID_RE) && isStr(r.name, NAME_RE)
-    const b = isStr(r?.minVersion, VER_RE) && (r.runsFrom === null || isStr(r.runsFrom, VER_RE))
-    return a && b && (r.listedFrom === undefined || isStr(r.listedFrom, VER_RE))
-  }
-  const usable = (r) =>
-    r.agent === 'claude'
-      ? claudeVer(r.id)?.family === r.family
-      : r.agent === 'codex' && Boolean(r.runsFrom)
-  const ids = new Set((doc?.models ?? []).map((r) => `${r.agent}:${r.id}`))
-  const gOk =
-    !doc?.google || (Array.isArray(doc.google) && doc.google.every((g) => isStr(g, ID_RE)))
-  const ok =
-    isObj(doc) && Array.isArray(doc.models) && doc.models.every(rowOk) && doc.models.some(usable)
-  return ok && gOk && base.models.every((r) => ids.has(`${r.agent}:${r.id}`))
-    ? doc
-    : fail('invalid catalog')
-}
-
-export function buildCatalog(base, parsed) {
-  const warnings = Object.values(parsed).flatMap((s) => s?.warnings ?? [])
-  const [disc, newest, seen] = [new Map(), new Map(), new Set()]
-  const note = (mk, id, name, status, min) => {
-    const key = `${mk}:${id}`
-    if (!disc.has(key)) {
-      const md = mk !== 'google' && parsed.modelsdev?.[mk]?.has(id) ? ['opencode', 'omp', 'pi'] : []
-      const baseAg = mk === 'anthropic' ? ['claude', ...md] : ['codex', ...md]
-      const agents =
-        mk === 'google' ? ['opencode', 'omp', 'pi', 'antigravity: not known yet'] : baseAg
-      const url = SOURCES[mk === 'google' ? 'modelsdev' : mk].url
-      disc.set(key, { key, id, name, url, agents, status, min })
-    }
-  }
-  const anth = new Map((parsed.anthropic?.models ?? []).map((m) => [m.id, m]))
-  const oai = new Map((parsed.openai?.models ?? []).map((m) => [m.id, m]))
-  const cf = (m) => {
-    const b = { runsFrom: m.runsFrom, family: m.family, section: m.section }
-    return m.efforts.length ? { ...b, efforts: m.efforts } : b
-  }
-  const updated = base.models.map((row) => {
-    seen.add(`${row.agent}:${row.id}`)
-    const isCl = row.agent === 'claude'
-    const v = isCl ? claudeVer(row.id) : null
-    if (v && cmp(v.version, newest.get(v.family) ?? []) > 0) {
-      newest.set(v.family, v.version)
-    }
-    const [src, map, mk] = isCl
-      ? [parsed.anthropic, anth, 'anthropic']
-      : [parsed.openai, oai, 'openai']
-    const live = (isCl || row.agent === 'codex') && src ? map.get(row.id) : undefined
-    if (!live) {
-      return { ...row }
-    }
-    if (row.runsFrom !== live.runsFrom) {
-      note(mk, row.id, row.name, 'update runsFrom', minText(row.agent, live.runsFrom))
-    }
-    return isCl ? { ...row, ...cf(live) } : { ...row, runsFrom: live.runsFrom }
   })
-  const addedCl = (parsed.anthropic?.models ?? []).flatMap((m) => {
-    const cur = newest.get(m.family)
-    if (
-      seen.has(`claude:${m.id}`) ||
-      (m.section !== 'main' && (!cur || cmp(m.version, cur) <= 0))
-    ) {
-      return []
+  const releases = new Map()
+  for (const [release, twins] of Map.groupBy(rows, (row) => row.release)) {
+    const facts = twins.map((row) => (row.reason ? '' : JSON.stringify([row.offered, row.set])))
+    if (release && twins.length > 1 && (facts.includes('') || new Set(facts).size > 1)) {
+      twins.forEach((row) => (row.reason ??= 'contradicts another row of the same release'))
     }
-    note(
-      'anthropic',
-      m.id,
-      m.name,
-      'missing (listedFrom unknown, omitted)',
-      minText('claude', m.runsFrom)
-    )
-    const r = { agent: 'claude', id: m.id, name: m.name, minVersion: m.runsFrom ?? '0.0.0' }
-    return [{ ...r, ...cf(m) }]
-  })
-  const addedOx = (parsed.openai?.topFive ?? []).flatMap((m) => {
-    if (seen.has(`codex:${m.id}`)) {
-      return []
-    }
-    note('openai', m.id, m.name, 'missing from picker file', minText('codex', m.runsFrom))
-    return [
-      { agent: 'codex', id: m.id, name: m.name, minVersion: m.runsFrom, runsFrom: m.runsFrom }
-    ]
-  })
-  const idx = updated.findIndex((r) => r.agent === 'codex')
-  const at = idx === -1 ? updated.length : idx
-  const nextModels = [...updated.slice(0, at), ...addedCl, ...updated.slice(at), ...addedOx]
-  const nextGoogle = [...(Array.isArray(base.google) ? base.google : [])]
-  for (const m of parsed.modelsdev?.google ?? []) {
-    if (!nextGoogle.includes(m.id)) {
-      nextGoogle.push(m.id)
-      note('google', m.id, m.name, 'known outside models[]', 'unknown')
-    }
+    // The undated spelling is the shortest; between word orders the family-first one sorts last.
+    const order = (a, b) => a.id?.length - b.id?.length || (a.id < b.id ? 1 : -1)
+    const row = twins.toSorted(order)[0]
+    releases.set(release, row.reason ? {} : row)
   }
-  const doc = nextGoogle.length
-    ? { models: nextModels, google: nextGoogle }
-    : { models: nextModels }
-  return { nextCatalog: validCatalog(doc, base), discoveries: [...disc.values()], warnings }
+  releases.delete(null)
+  const refused = rows.flatMap((row, i) => (row.reason ? [`row ${i + 1}: ${row.reason}`] : []))
+  need(refused.length * 2 <= rows.length, 'changed form')
+  return { releases, refused }
 }
 
-async function writeAtomic(path, data) {
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-  const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
-  await writeFile(tmp, data, { mode: 0o600 })
-  await rename(tmp, path)
-}
-
-async function runAck(statePath, out) {
-  const st = statePath
-    ? JSON.parse(await readFile(statePath, 'utf8'))
-    : fail('usage: ack --state <path>')
-  const p = isObj(st?.pending) ? st.pending : fail('nothing pending')
-  const reported = [...new Set([...(st.reported ?? []), ...(p.models ?? [])])]
-  const failures = { ...st.failures }
-  for (const s of p.incidents ?? []) {
-    failures[s] = { streak: failures[s]?.streak ?? 3, reported: true }
-  }
-  const next = { ...st, reported, failures, pending: null }
-  await writeAtomic(statePath, `${JSON.stringify(next, null, 2)}\n`)
-  out('Acknowledged.')
-  return 0
-}
-
-async function readState(statePath) {
-  if (!statePath) {
-    return { st: null, broken: false }
-  }
-  try {
-    const raw = JSON.parse(await readFile(statePath, 'utf8'))
-    if (isObj(raw) && Array.isArray(raw.reported) && isObj(raw.failures)) {
-      return { st: raw, broken: false }
+/** The one list of changes: shown, remembered and applied from here. */
+function changesFrom(maker, { releases, refused }, listed, alsoIn) {
+  const { agent } = MAKERS[maker]
+  const known = new Map(listed.map((row) => [releaseOf(agent, row.id), row]))
+  need([...known.keys()].filter((r) => releases.has(r)).length * 2 >= known.size, 'half an answer')
+  const changes = []
+  const change = (title, id, what, edit) =>
+    changes.push({ title, key: `${id}: ${what}`, text: `${id}: ${what}`, id, ...edit })
+  for (const [release, { id, ...ours }] of known) {
+    const live = releases.get(release)
+    if (live?.offered === false || (!live && refused.length === 0)) {
+      change(KNOWN, id, 'hidden, restricted or gone from its maker; our row stays')
     }
-    return { st: null, broken: true }
-  } catch (e) {
-    return { st: null, broken: e?.code !== 'ENOENT' }
-  }
-}
-
-function trackFailures(prev, errors) {
-  const [failures, incidents] = [{ ...prev }, []]
-  for (const k of Object.keys(SOURCES)) {
-    if (errors.has(k)) {
-      const cur = failures[k] ?? { streak: 0, reported: false }
-      failures[k] = { streak: cur.streak + 1, reported: cur.reported }
-      if (cur.streak + 1 >= 3 && !cur.reported) {
-        incidents.push(k)
+    for (const [field, value] of live?.offered ? Object.entries(live.set) : []) {
+      if (!same(value, ours[field])) {
+        const what = `${field} ${show(ours[field])} -> ${show(value)}`
+        change(KNOWN, id, what, { set: { [field]: value } })
       }
-    } else if (failures[k]?.streak) {
-      failures[k] = { streak: 0, reported: false }
     }
   }
-  return { failures, incidents }
+  const offered = [...releases.values()].filter((row) => row.offered)
+  // A refused row may be one of the first five, so it keeps its place.
+  const firstFive = offered
+    .filter((row) => row.rank < Infinity)
+    .toSorted((a, b) => a.rank - b.rank)
+    .slice(0, Math.max(0, 5 - refused.length))
+  for (const row of offered) {
+    const { id, name, release, set } = row
+    const old = classifyAgentModels(agent, [...listed, { id }]).legacy.has(id)
+    if (known.has(release) || (set.section === 'overflow' && old)) {
+      continue
+    }
+    const minimum = `${agent} from ${set.runsFrom ?? 'any version'}`
+    const own = agent === 'google' ? 'antigravity not known yet' : minimum
+    const others = `opencode, omp, pi ${alsoIn[maker].has(release) ? 'yes' : 'not known yet'}`
+    const text = `${name} (${id}): ${own}; ${others}`
+    changes.push({ title: NEW, key: `new ${agent} ${release}`, text })
+    if (agent === 'claude' || firstFive.includes(row)) {
+      const added = { agent, id, name, minVersion: set.runsFrom ?? '0.0.0', ...set }
+      const fields = Object.entries(added).map(([field, value]) => `${field} ${show(value)}`)
+      const listedFrom = agent === 'claude' ? ', listedFrom not known' : ''
+      change('Added to the picker list', id, fields.join(', ') + listedFrom, { row: added })
+    }
+  }
+  return changes
 }
 
-async function runWrite({ argv, filePath, baseText, nextText, summary, notes, errors, out }) {
-  const errLines = [...errors].map(([k, v]) => `source-error: ${String(k)}: ${String(v)}`)
-  const head = baseText === nextText ? ['Already up to date.'] : summary
-  ;[...head, ...notes, ...errLines].forEach((l) => out(l))
-  if (argv.includes('--apply') && baseText !== nextText) {
-    await writeAtomic(filePath, nextText)
-    out(`Wrote ${filePath}.`)
-  } else if (baseText !== nextText) {
-    out('Dry run only. Pass --apply to write.')
+const oneLine = (list) => list.replace(/\s+/g, ' ').replace('[ ', '[').replace(' ]', ']')
+const format = (doc) => `${JSON.stringify(doc, null, 2).replace(/\[\s+"[^\]]*\]/g, oneLine)}\n`
+
+/** The new list as text, once the readers of this checkout and of the released app accept it. */
+async function buildList(baseText, changes, readers) {
+  const doc = JSON.parse(baseText)
+  need(format(doc) === baseText, 'the list file is not in its usual form')
+  for (const { id, set, row } of changes) {
+    if (row) {
+      const last = doc.models.findLastIndex((entry) => entry.agent === row.agent)
+      doc.models.splice(last + 1 || doc.models.length, 0, row)
+    }
+    const target = doc.models.find((entry) => entry.id === id)
+    Object.assign(target ?? {}, set)
   }
-  return 0
+  const text = format(doc)
+  const ids = (list) =>
+    list?.models
+      .filter((row) => row.agent === 'claude' || row.agent === 'codex')
+      .map((row) => row.id)
+  for (const tag of text === baseText ? [] : readers) {
+    const reader = await appCode(tag)
+    reader.setMainHttpClient({ fetch: async () => new Response(text) })
+    const read = await reader.fetchList().catch(() => null)
+    need(same(ids(read), ids(JSON.parse(text))), 'our app cannot read the new list')
+  }
+  return text
 }
 
-export async function run(argv, deps = {}) {
-  const [fetchFn, cwd] = [deps.fetch ?? fetch, deps.cwd ?? process.cwd()]
-  const out = deps.stdout ?? ((s) => process.stdout.write(`${s}\n`))
-  const [cmd, flag] = [
-    argv[0],
-    (k) => (argv.includes(k) ? (argv[argv.indexOf(k) + 1] ?? null) : null)
-  ]
-  const [filePath, statePath] = [flag('--file') ?? join(cwd, FILE), flag('--state')]
-  if (cmd === 'ack') {
-    return runAck(statePath, out)
-  }
-  if (cmd !== 'check' && cmd !== 'write') {
-    fail('usage: model-catalog.mjs <check|ack|write>')
-  }
+/** Missing or damaged: start again, quietly. Any other trouble with the file stops the run. */
+async function readMemory(path) {
+  const file = await readFile(path, 'utf8').catch((error) => {
+    need(error.code === 'ENOENT', 'the memory file cannot be opened')
+    return ''
+  })
+  const [seal, text] = file.split('\n')
+  return text && seal === sha(text)
+    ? JSON.parse(text)
+    : { version: 0, keys: [], failing: {}, batches: [] }
+}
 
-  const baseText = await readFile(filePath, 'utf8')
-  const baseline = JSON.parse(baseText)
-  const signal = AbortSignal.timeout(deps.deadlineMs ?? 45_000)
-  const [parsed, errors] = [{}, new Map()]
-  await Promise.all(
-    Object.keys(SOURCES).map(async (k) => {
-      try {
-        parsed[k] = PARSERS[k](await fetchText(SOURCES[k].url, SOURCES[k].limit, signal, fetchFn))
-      } catch (e) {
-        errors.set(k, e instanceof Error ? e.message : String(e))
+async function replaceFile(path, text, mode) {
+  await writeFile(`${path}.tmp`, text, { mode })
+  await rename(`${path}.tmp`, path)
+}
+
+async function check(baseText, memory, fetchFn, readers) {
+  const failed = new Map()
+  const attempt = (key, work) =>
+    Promise.resolve()
+      .then(work)
+      .catch((error) => {
+        failed.set(key, error instanceof Refused ? error.message : 'could not be read')
+      })
+  const docs = {}
+  const signal = AbortSignal.timeout(45_000)
+  const read = async (source, [url, limit]) => {
+    const response = await fetchFn(url, { credentials: 'omit', redirect: 'error', signal })
+    if (response.status !== 200) {
+      await response.body?.cancel()
+      need(false, `answered ${response.status}`)
+    }
+    const bytes = await readFetchResponseBytesWithinLimit(response, limit)
+    docs[source] = JSON.parse(Buffer.from(bytes).toString('utf8'))
+  }
+  await Promise.all(Object.entries(SOURCES).map(([key, at]) => attempt(key, () => read(key, at))))
+
+  const alsoIn = {}
+  const changes = []
+  const reported = new Set(memory.keys)
+  for (const [maker, rules] of Object.entries(MAKERS)) {
+    const { agent, source, rows } = rules
+    const ids = Object.keys(docs.modelsdev?.[maker]?.models ?? {})
+    alsoIn[maker] = new Set(ids.map((id) => releaseOf(agent, id)))
+    const listed = JSON.parse(baseText).models.filter((row) => row.agent === agent)
+    const newestKnown = listed
+      .map((row) => row.minVersion)
+      .toSorted(compareAppVersions)
+      .at(-1)
+    const compare = () => {
+      const judged = judge(rules, rows(docs[source], memory), newestKnown)
+      const found = changesFrom(maker, judged, listed, alsoIn)
+      const added = found.filter(({ title, key }) => title === NEW && !reported.has(key))
+      need(added.length <= 20, 'too many new models at once')
+      changes.push(...found)
+      // The first good read only remembers what is there.
+      if (!reported.has(`read ${maker}`)) {
+        ;[`read ${maker}`, ...found.map(({ key }) => key)].forEach((key) => reported.add(key))
       }
+      memory.version = maker === 'anthropic' ? docs.anthropic.version : memory.version
+      if (judged.refused.length > 0) {
+        failed.set(`${maker} rows`, judged.refused.slice(0, 10).join('; '))
+      }
+    }
+    await (docs[source] && attempt(source, compare))
+  }
+  const next = (await attempt('list', () => buildList(baseText, changes, readers))) ?? baseText
+  memory.failing = Object.fromEntries(
+    [...failed].map(([key]) => [key, (memory.failing[key] ?? 0) + 1])
+  )
+  const usable = failed.has('list') ? [] : [...changes]
+  for (const [key, why] of failed) {
+    const lasting = memory.failing[key] >= 3
+    usable.push({
+      title: lasting ? 'Failed three times in a row' : SKIPPED,
+      key: `failed ${key}`,
+      text: `${key}: ${why}`
     })
+  }
+  // A source that recovered is reported again if it fails again.
+  memory.keys = [...reported].filter(
+    (key) => !key.startsWith('failed ') || failed.has(key.slice(7))
   )
-
-  const { st, broken } = cmd === 'check' ? await readState(statePath) : { st: null, broken: false }
-  const anthVer = parsed.anthropic?.version ?? null
-  if (Number.isInteger(st?.anthropicVersion) && anthVer !== null && anthVer < st.anthropicVersion) {
-    delete parsed.anthropic
-    errors.set('anthropic', `version rollback ${anthVer} < ${st.anthropicVersion}`)
+  const fresh = usable.filter(({ title, key }) => title !== SKIPPED && !memory.keys.includes(key))
+  if (fresh.length === 0) {
+    return null
   }
-  const built =
-    Object.keys(parsed).length || cmd === 'check'
-      ? buildCatalog(baseline, parsed)
-      : fail('all sources failed')
-  const nextText = fmt(built.nextCatalog)
-  const notes = built.warnings.map((w) => `warning: ${w}`)
-  const summary = built.discoveries.map((d) => `${d.key}: ${d.status} (${d.min})`)
-
-  if (cmd === 'write') {
-    return runWrite({ argv, filePath, baseText, nextText, summary, notes, errors, out })
-  }
-
-  const baseKeys = [
-    ...baseline.models.map((r) => `${r.agent === 'claude' ? 'anthropic' : 'openai'}:${r.id}`),
-    ...(baseline.google ?? []).map((g) => `google:${g}`)
-  ]
-  const reported = new Set([...(st?.reported ?? []), ...baseKeys])
-  const newModels = built.discoveries.filter((d) => !reported.has(d.key))
-  const { failures, incidents } = trackFailures(st?.failures, errors)
-  if (statePath) {
-    const anthropicVersion = parsed.anthropic?.version ?? st?.anthropicVersion ?? null
-    const keys = newModels.map((m) => m.key)
-    const pending = keys.length || incidents.length ? { models: keys, incidents } : null
-    const next = broken
-      ? { anthropicVersion, reported: [...reported, ...keys], failures: {}, pending: null }
-      : { anthropicVersion, reported: [...reported], failures, pending }
-    await writeAtomic(statePath, `${JSON.stringify(next, null, 2)}\n`)
-    if (broken) {
-      return 1
-    }
-  }
-  if (!newModels.length && !incidents.length) {
-    return 1
-  }
-  const blocks = newModels.map(
-    (d) =>
-      `${d.key} (${d.name})\n  source: ${d.url}\n  agents: ${d.agents.join(', ')}\n  picker: ${d.status}\n  minimum: ${d.min}`
+  const before = usable.filter((change) => !fresh.includes(change) && (change.row || change.set))
+  const sections = Map.groupBy(fresh, ({ title }) => title)
+  sections.set('Known before, still part of this batch', before)
+  sections.set(
+    SKIPPED,
+    usable.filter(({ title }) => title === SKIPPED)
   )
-  const incLines = incidents.map(
-    (s) => `source-incident: ${String(s)} failed 3 consecutive checks (${String(errors.get(s))})`
-  )
-  const addedM = built.nextCatalog.models.length - baseline.models.length
-  const addedG = (built.nextCatalog.google?.length ?? 0) - (baseline.google?.length ?? 0)
-  const changes =
-    baseText !== nextText
-      ? [`write would change: models[] ${addedM >= 0 ? `+${addedM}` : addedM}, google[] +${addedG}`]
-      : []
-  ;[...blocks, ...incLines, ...notes, ...changes].forEach((l) => out(l))
-  return 0
+  const text = [...sections]
+    .filter(([, items]) => items.length > 0)
+    .map(([title, items]) => [title, ...items.map((item) => `- ${item.text}`)].join('\n'))
+    .concat(
+      `The list file ${next === baseText ? 'stays as it is' : 'changes when this batch is written'}.`
+    )
+    .join('\n\n')
+  const keys = fresh.map(({ key }) => key)
+  const batch = { base: sha(baseText), next, text, keys }
+  const id = sha(JSON.stringify(batch)).slice(0, 12)
+  memory.batches = [...memory.batches.filter((old) => old.id !== id), { id, ...batch }].slice(-10)
+  return `Batch ${id}\n\n${text}`
+}
+
+/** `check` finds and remembers a batch, `ack` marks it as reported, `write` puts its exact bytes in the file. */
+// check | ack <batch> | write <batch>, each with --state <memory file> and maybe --file <list>
+export async function run(
+  argv,
+  { fetch: fetchFn = fetch, readers = ['', 'v1.4.324'], out = console.log } = {}
+) {
+  const options = { state: { type: 'string' }, file: { type: 'string' } }
+  const { positionals, values } = parseArgs({ args: argv, options, allowPositionals: true })
+  const [command, id] = positionals
+  const { state, file = join(ROOT, `${LIST}.json`) } = values
+  need(state && ['check', 'ack', 'write'].includes(command), 'usage: see the comment above run')
+  const memory = await readMemory(state)
+  const batch = memory.batches.find((entry) => entry.id === id)
+  need(command === 'check' || batch, 'no such batch; run check again')
+  if (command === 'write') {
+    need(
+      sha(await readFile(file)) === batch.base,
+      'the list changed since this batch; run check again'
+    )
+    await replaceFile(file, batch.next, 0o644)
+    out(batch.text)
+    return 0
+  }
+  let report = null
+  if (command === 'check') {
+    report = await check(await readFile(file, 'utf8'), memory, fetchFn, readers)
+  } else {
+    memory.keys = [...new Set([...memory.keys, ...batch.keys])]
+  }
+  await mkdir(dirname(state), { recursive: true, mode: 0o700 })
+  const text = JSON.stringify(memory)
+  await replaceFile(state, `${sha(text)}\n${text}`, 0o600)
+  if (report) {
+    out(report)
+  }
+  return report || command === 'ack' ? 0 : 1
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = await run(process.argv.slice(2)).catch((e) => {
-    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`)
+  process.exitCode = await run(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Refused ? error.message : `stopped: ${error.code ?? error.name}`)
     return 1
   })
 }

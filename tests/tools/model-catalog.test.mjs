@@ -1,103 +1,121 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { SOURCES, run } from '../../.github/scripts/model-catalog.mjs'
 
-const dirs = []
-afterEach(() => Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true }))))
-
-const cl = (id, name, family, min = null) =>
-  JSON.parse(
-    `{"id":"${id}","name":"${name}","section":"main","min_claude_code_version":${JSON.stringify(min)},"runtime":{"family":"${family}","effort_levels":["low","high"]}}`
-  )
-const ox = (slug, name, min) =>
-  JSON.parse(
-    `{"slug":"${slug}","display_name":"${name}","visibility":"list","priority":1,"minimal_client_version":"${min}","upgrade":null}`
-  )
-const anth = (m) =>
-  JSON.stringify({
-    version: 10,
-    surfaces: { cc: { model_selector_config: [{ id: 'cc', models: m }] } }
-  })
-const oai = (models) => JSON.stringify({ models })
-const md = (a = {}, o = {}, g = {}) =>
-  JSON.stringify({ anthropic: { models: a }, openai: { models: o }, google: { models: g } })
-const mockFetch = (map) => async (url) => {
-  if (map[url] instanceof Error) {
-    throw map[url]
-  }
-  return new Response(map[url], { status: map[url] ? 200 : 500 })
-}
-const BASE =
-  '{"models":[{"agent":"claude","id":"claude-opus-5-6","name":"Opus 5.6","minVersion":"2.1.354","runsFrom":null,"listedFrom":"2.1.354","family":"opus","section":"main","efforts":["low","high"]},{"agent":"codex","id":"gpt-6.3-astra","name":"GPT-6.3 Astra","minVersion":"0.177.3","runsFrom":"0.177.0"}]}\n'
-async function setup() {
-  const dir = await mkdtemp(join(tmpdir(), 'mc-test-'))
-  dirs.push(dir)
-  const [file, state] = [join(dir, 'catalog.json'), join(dir, 'state.json')]
-  await writeFile(file, BASE)
-  return { file, state }
-}
-
-it('skips a broken row beside a good one and preserves existing data', async () => {
-  const { file } = await setup()
-  const out = []
-  const m = [
-    cl('claude-opus-5-6', 'Opus 5.6', 'opus'),
-    cl('claude-opus-5-7', 'Opus 5.7', 'opus', 'bad'),
-    cl('claude-sonnet-5-7', 'Sonnet 5.7', 'sonnet', '2.1.400')
+const claude = (id, name, min) => ({
+  id,
+  name,
+  section: 'main',
+  offered_on: ['first_party'],
+  runtime: { family: 'opus', effort_levels: ['low', 'high'] },
+  ...(min && { min_claude_code_version: min })
+})
+const LIST = `{
+  "models": [
+    {
+      "agent": "claude",
+      "id": "claude-opus-5-6",
+      "name": "Opus 5.6",
+      "minVersion": "2.1.354",
+      "runsFrom": "2.1.290",
+      "family": "opus",
+      "section": "main",
+      "efforts": ["low", "high"]
+    }
   ]
-  const fetch = mockFetch({
-    [SOURCES.anthropic.url]: anth(m),
-    [SOURCES.openai.url]: oai([ox('gpt-6.3-astra', 'GPT-6.3 Astra', '0.177.0')]),
-    [SOURCES.modelsdev.url]: md()
-  })
-  expect(
-    await run(['write', '--file', file, '--apply'], { fetch, stdout: (s) => out.push(s) })
-  ).toBe(0)
-  const ids = JSON.parse(await readFile(file, 'utf8')).models.map((r) => r.id)
-  expect(ids).toEqual(['claude-opus-5-6', 'claude-sonnet-5-7', 'gpt-6.3-astra'])
-  expect(out.join('\n')).toContain('anthropic: skipped claude-opus-5-7')
+}
+`
+const KNOWN = claude('claude-opus-5-6', 'Opus 5.6', '2.1.290')
+let dir
+let file
+let answers
+let printed
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'model-catalog-'))
+  file = join(dir, 'list.json')
+  await writeFile(file, LIST)
+  answers = { version: 7, rows: [KNOWN] }
+  await go('check')
+})
+afterEach(() => rm(dir, { recursive: true, force: true }))
+
+async function go(...command) {
+  printed = ''
+  const cc = { model_selector_config: [{ id: 'cc', models: answers.rows }] }
+  const head = { schema_version: 1, version: answers.version, expires_at: '2999-01-01T00:00:00Z' }
+  const sol = { slug: 'gpt-6-sol', display_name: 'GPT-6 Sol', visibility: 'hide', priority: 1 }
+  const neon = { id: 'gemini-4-neon', name: 'Gemini 4 Neon', tool_call: true }
+  const docs = {
+    anthropic: { ...head, surfaces: { cc } },
+    openai: { models: [{ ...sol, upgrade: null, minimal_client_version: '0.155.0' }] },
+    modelsdev: { google: { models: { 'gemini-4-neon': neon } } }
+  }
+  const source = (url) => Object.keys(SOURCES).find((key) => SOURCES[key][0] === url)
+  const fetch = async (url) => Response.json(docs[source(url)])
+  const out = (text) => (printed += text)
+  const args = [...command, '--state', join(dir, 'memory'), '--file', file]
+  return run(args, { fetch, out, readers: [''] })
+}
+const listed = async () => JSON.parse(await readFile(file, 'utf8')).models.map((row) => row.id)
+const batch = () => /^Batch (\w+)/.exec(printed)[1]
+
+it('changes nothing when a source answers with an older version', async () => {
+  answers = { version: 6, rows: [claude('claude-opus-5-6', 'Opus 5.6', '2.1.300')] }
+  expect(await go('check')).toBe(1)
+  expect(await go('check')).toBe(1)
+  answers.version = '8'
+  expect(await go('check')).toBe(0)
+  expect(printed).toMatch(
+    /Failed three times in a row\n- anthropic: changed form\n\nThe list file stays/
+  )
+  answers.version = 8
+  expect(await go('check')).toBe(0)
+  expect(printed).toContain('claude-opus-5-6: runsFrom 2.1.290 -> 2.1.300')
 })
 
-it('preserves data on source failure, alerts once at 3 failures, and resets broken state quietly', async () => {
-  const { file, state } = await setup()
-  const out = []
-  const down = {
-    [SOURCES.anthropic.url]: anth([cl('claude-opus-5-6', 'Opus 5.6', 'opus')]),
-    [SOURCES.openai.url]: new Error('down'),
-    [SOURCES.modelsdev.url]: md()
-  }
-  const go = (args) => run(args, { fetch: mockFetch(down), stdout: (s) => out.push(s) })
-  expect(await go(['check', '--file', file, '--state', state])).toBe(1)
-  expect(await go(['check', '--file', file, '--state', state])).toBe(1)
-  expect(await go(['check', '--file', file, '--state', state])).toBe(0)
-  expect(out.join('\n')).toContain('source-incident: openai')
-  expect(await go(['ack', '--state', state])).toBe(0)
-  expect(await go(['check', '--file', file, '--state', state])).toBe(1)
-  await writeFile(state, '{broken')
-  expect(await go(['check', '--file', file, '--state', state])).toBe(1)
+it('writes the exact batch that was shown, and only over the list it was made from', async () => {
+  answers.rows = [KNOWN, claude('claude-opus-5-7', 'Opus 5.7')]
+  await go('check')
+  const shown = batch()
+  answers.rows = [KNOWN, claude('claude-opus-5-8', 'Opus 5.8')]
+  await go('check')
+  await go('ack', shown)
+  expect(await go('check')).toBe(0)
+
+  await writeFile(file, `${LIST}\n`)
+  await expect(go('write', shown)).rejects.toThrow('run check again')
+  expect(await readFile(file, 'utf8')).toBe(`${LIST}\n`)
+
+  await writeFile(file, LIST)
+  await go('write', shown)
+  expect(await listed()).toEqual(['claude-opus-5-6', 'claude-opus-5-7'])
 })
 
-it('announces a model present in two sources once and stays quiet after ack', async () => {
-  const { file, state } = await setup()
-  const out = []
-  const m = [cl('claude-opus-5-6', 'Opus 5.6', 'opus'), cl('claude-opus-5-7', 'Opus 5.7', 'opus')]
-  const map = {
-    [SOURCES.anthropic.url]: anth(m),
-    [SOURCES.openai.url]: oai([ox('gpt-6.3-astra', 'GPT-6.3 Astra', '0.177.0')]),
-    [SOURCES.modelsdev.url]: md(
-      { 'claude-opus-5-7': { name: 'Claude Opus 5.7' } },
-      {},
-      { 'gemini-5-pro': { name: 'Gemini 5 Pro', tool_call: true } }
-    )
-  }
-  const go = (args) => run(args, { fetch: mockFetch(map), stdout: (s) => out.push(s) })
-  expect(await go(['check', '--file', file, '--state', state])).toBe(0)
-  expect(out.join('\n').match(/anthropic:claude-opus-5-7/g)?.length).toBe(1)
-  expect(out.join('\n')).toContain('claude, opencode, omp, pi')
-  expect(out.join('\n')).toContain('google:gemini-5-pro')
-  expect(out.join('\n')).toContain('antigravity: not known yet')
-  expect(await go(['ack', '--state', state])).toBe(0)
-  expect(await go(['check', '--file', file, '--state', state])).toBe(1)
+it('offers one release once, whatever its spelling', async () => {
+  const spellings = ['claude-opus-5-7-20261201', 'claude-5-7-opus', 'claude-opus-5-7']
+  answers.rows = [KNOWN, ...spellings.map((id) => claude(id, 'Opus 5.7'))]
+  await go('check')
+  const shown = batch()
+  await go('write', shown)
+  await go('ack', shown)
+  expect(await listed()).toEqual(['claude-opus-5-6', 'claude-opus-5-7'])
+  answers.rows = [KNOWN, claude(spellings[1], 'Opus 5.7')]
+  expect(await go('check')).toBe(1)
+})
+
+it('keeps a broken row out, and its text out of the report, beside good ones', async () => {
+  const broken = [
+    claude('claude-opus-5-8\n\u001B[0m', 'Opus 5.8'),
+    claude('claude-opus-5-9', '[Opus 5.9](https://example.invalid)'),
+    claude('claude-opus-6', 'Opus 6', '99.99.99')
+  ]
+  answers.rows = [KNOWN, ...broken, claude('claude-opus-5-7', 'Opus 5.7'), KNOWN]
+  expect(await go('check')).toBe(0)
+  await go('write', batch())
+  expect(printed).toContain('row 2: not a release id; row 3: unusual name; row 4: implausible')
+  expect(printed).not.toMatch(/\[0m|example|99\.99/)
+  expect(await listed()).toEqual(['claude-opus-5-6', 'claude-opus-5-7'])
 })
