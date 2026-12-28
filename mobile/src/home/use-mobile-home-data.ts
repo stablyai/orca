@@ -1,4 +1,4 @@
-import { useRouter, useFocusEffect } from 'expo-router'
+import { useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   replaceEqualDeep,
@@ -31,7 +31,8 @@ import { loadHostCatalog } from '../host-catalog/host-store'
 import { phoneComputers } from '../account/computers/phone-computers'
 import {
   useAccountComputersRefresh,
-  useHomeComputers
+  useHomeComputers,
+  useReadOnFocus
 } from '../account/computers/use-account-computers'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { hostObserverOptions, type HostQuery } from '../query/host-query'
@@ -161,7 +162,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     void hydrateHomeTabHosts()
   }, [])
 
-  useFocusEffect(
+  useReadOnFocus(
     useCallback(() => {
       let stale = false
       // Revalidate cached bot items on Home focus so unseen relayed count changes refresh on return.
