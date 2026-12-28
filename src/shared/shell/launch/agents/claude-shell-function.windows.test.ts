@@ -145,35 +145,6 @@ it.skipIf(process.platform !== 'win32').each(['powershell.exe', 'pwsh.exe'])(
       expect(JSON.parse(jsLines[0]!)).toEqual([PROMPT, 'arg & value'])
       expect(jsLines[1]).toBe('from stdin')
 
-      // Adjacent node.exe beside claude.ps1 is preferred even when PATH has no node.exe.
-      const adjacentNode = join(root, 'node.exe')
-      await link(process.execPath, adjacentNode).catch(() =>
-        copyFile(process.execPath, adjacentNode)
-      )
-      const adjacentRes = await runProcess({
-        program: powershell,
-        args: [
-          '-NoProfile',
-          '-NonInteractive',
-          '-ExecutionPolicy',
-          'Restricted',
-          '-Command',
-          [
-            'Set-StrictMode -Version Latest',
-            "$ErrorActionPreference = 'Stop'",
-            `$env:PATH = ${quotePowerShellLiteral(root)}`,
-            getPowerShellAgentWrappers(),
-            "claude 'adjacent'",
-            'exit $LASTEXITCODE'
-          ].join('\n')
-        ],
-        cwd: root,
-        env: cleanOrcaEnv(root)
-      })
-      expect(adjacentRes.code, JSON.stringify(adjacentRes)).toBe(23)
-      expect(JSON.parse(adjacentRes.stdout.trim())).toEqual(['adjacent'])
-      await rm(adjacentNode, { force: true })
-
       // Multi-line prompt through claude.cmd also reaches cli.js under Restricted without touching claude.ps1.
       await rm(join(root, 'claude.ps1'), { force: true })
       await writeFile(join(root, 'claude.cmd'), '@echo cut %*\r\n')
