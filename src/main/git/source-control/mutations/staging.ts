@@ -99,10 +99,19 @@ export function resolveConflict(
         await stageFile(worktreePath, filePath, executionOptions)
         return
       }
+      // Git reports no worktree file behind a symlinked folder, yet plain rm deletes through the link.
+      const missingFromWorktree = record.split(' ')[6] === '000000'
       invalidateGitReadCaches()
       try {
         await gitExecFileAsync(
-          ['rm', '--force', '--quiet', '--', pathspec],
+          [
+            'rm',
+            '--force',
+            '--quiet',
+            ...(missingFromWorktree ? ['--cached'] : []),
+            '--',
+            pathspec
+          ],
           gitOptionsForWorktree(worktreePath, executionOptions)
         )
       } finally {
