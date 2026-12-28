@@ -12,6 +12,7 @@ import type {
   LinearWorkspaceError,
   LinearWorkspaceSelection
 } from '../../../shared/linear/workspace-types'
+import { linearLabelColors } from '../issues/linear-label-colors'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
 import type {
   LinearCustomViewNode,
@@ -241,6 +242,7 @@ export function mapIssueForWorkspace(
     },
     labels: labelNodes.map((label) => label.name),
     labelIds: issue.labelIds ?? labelNodes.map((label) => label.id),
+    labelColors: linearLabelColors(labelNodes),
     assignee: mapUser(issue.assignee),
     estimate: issue.estimate ?? null,
     dueDate: issue.dueDate ?? null,
