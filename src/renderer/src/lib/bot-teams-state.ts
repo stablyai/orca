@@ -162,5 +162,5 @@ export function useBotTeamsWait(
     const wait = state.awaitChange(hostId, waitMs, { slowAfterMs: OFTEN_MS })
     return () => state.stopAwaiting(hostId, wait)
   }, [state, hostId, looking, step])
-  return state.useAwait(hostId) === 'unchanged'
+  return useSyncExternalStore(state.subscribe, () => state.readAwait(hostId)) === 'unchanged'
 }
