@@ -4,12 +4,14 @@ import {
   GetSshTargetResultSchema,
   type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
+  type BrowserStartupStateResult,
   type GetSshTargetResult,
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
+import { collectBackendBrowserStartupState } from './backend-browser-startup'
 import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 import type { BackendExposedCoreServices } from './core-runtime'
 
@@ -26,6 +28,7 @@ type BackendDesktopCoreResult =
   | PermitShellNetworkPathsResult
   | GetSshTargetResult
   | ApproveUncHostResult
+  | BrowserStartupStateResult
   | true
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
@@ -86,6 +89,9 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
             await createStoreShellCorePort(store).approveUncHost(req.args.host, req.args.persist)
           )
         }
+      }
+      if (req.call === 'getBrowserStartupState') {
+        return collectBackendBrowserStartupState(store)
       }
       const [
         { ensureStructuredAgentSessionHostUnlessRefused },

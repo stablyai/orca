@@ -40,6 +40,7 @@ export function setDesktopCoreWslStartup(steps: ProfileStateWslStartup | undefin
 
 type OrcadProfileStateStartup = {
   store: ProfileStateStoreFactoryResult['store']
+  teamCapabilitiesKnown: boolean
   authority: {
     backend: ProfileStateStoreFactoryResult['backend']
     classification: ProfileStateStoreFactoryResult['classification']
@@ -63,7 +64,8 @@ export async function createOrcadProfileStateStartup(
   const wsl = desktopCoreWslStartup
   initOrcaProfilePaths()
   const profile = ensureActiveOrcaProfile(userDataPath)
-  await initializeTeamCapabilities(userDataPath, profile.profile)
+  const teamCapabilitiesKnown =
+    (await initializeTeamCapabilities(userDataPath, profile.profile)) === 'known'
   await wsl?.beforeDriveAnswers(profile.profile.id)
   // As main does: install the access gate's mapped-drive checks, then seed saved drive answers,
   // before the store loads, so a backend or orcad core gates a WSL-mapped project like main.
@@ -108,7 +110,7 @@ export async function createOrcadProfileStateStartup(
     recordOrcadServedProfile(profile.profile.id)
     // Restart recovery reads an existing orchestration database synchronously during construction.
     await loadOrchestrationDbClassIfPresent(result.store, userDataPath)
-    return { store: result.store, authority }
+    return { store: result.store, authority, teamCapabilitiesKnown }
   } catch (error) {
     try {
       await result.store.freezeWritesAsync()
