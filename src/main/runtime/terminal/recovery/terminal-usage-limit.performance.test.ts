@@ -18,9 +18,10 @@ import {
 
 import { TerminalAgentPhonePush } from '../../push/notifications/terminal-agent-phone-push'
 import { sendAgentStatusToFullWindows } from '../../../startup/main-window/main-window-agent-status'
-import type {
-  RuntimeClientEvent,
-  TerminalSwitchFailure
+import {
+  failedTerminalTurn,
+  type RuntimeClientEvent,
+  type TerminalSwitchFailure
 } from '#shared/remote-runtime/session-graph/runtime-client-events'
 
 const routes = vi.hoisted(() => ({
@@ -43,7 +44,10 @@ vi.mock('../../../startup/main-process-state', () => ({ mainProcessState: { core
 vi.mock('../../../agent-hooks/server/agent-hook-server', () => ({}))
 vi.mock('../../../window/window-title-status', () => ({}))
 vi.mock('@/components/terminal-pane/notifications/dispatch-terminal-notification', () => ({
-  dispatchSwitchFailure: ({ paneKey }: TerminalSwitchFailure) => routes.order.push(paneKey)
+  dispatchSwitchFailure: (failure: TerminalSwitchFailure) => {
+    routes.order.push(failure.paneKey)
+    return failedTerminalTurn(failure)
+  }
 }))
 vi.mock('@/app-shell/ipc-events/runtime-events/runtime-client-events-sync', () => ({
   createRuntimeClientEventsSync: ({ onEvent }: { onEvent: typeof routes.paired }) => {
@@ -78,8 +82,18 @@ const { registerRuntimeClientIpcBridge } = await vi.importActual<{
   registerRuntimeClientIpcBridge: (unsubs: Stop[], runtime: object) => Stop
 }>(`${base}/runtime-events/runtime-client-ipc-bridge`)
 
+const { useAppStore } = await vi.importActual<{
+  useAppStore: {
+    getState(): { terminalLayoutsByTabId: object; ptyIdsByTabId: object }
+    setState(state: object): void
+  }
+}>('@/store')
+
 // #87964: one released burst must not scan windows, prepare unused phone text or wake parked mirrors.
-it.each([10, 100])('routes a burst of %i terminal switch failures once', (count) => {
+it.each([
+  [10, 1],
+  [100, 100]
+])('routes %i terminal switch failures once with %i splits', (count, splits) => {
   vi.clearAllMocks()
   routes.order.length = 0
   const unsubs: Stop[] = []
@@ -128,7 +142,30 @@ it.each([10, 100])('routes a burst of %i terminal switch failures once', (count)
     )
     phone(event)
     sendAgentStatusToFullWindows({ ...failure, switchFailure: true }, undefined, null)
-    routes.paired('host', event)
+    const { terminalLayoutsByTabId, ptyIdsByTabId } = useAppStore.getState()
+    const tab = 'web-terminal-tab-1'
+    const leaf = PANE_KEY.split(':')[1]
+    const pty = 'remote:host@@target'
+    let siblingReads = 0
+    const ids = new Proxy([...Array<string>(splits - 1).fill('other'), pty], {
+      get(target, key) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) {
+          siblingReads++
+        }
+        return Reflect.get(target, key)
+      }
+    })
+    useAppStore.setState({
+      terminalLayoutsByTabId: { [tab]: { root: null, ptyIdsByLeafId: { [leaf]: pty } } },
+      ptyIdsByTabId: { [tab]: ids }
+    })
+    try {
+      routes.paired('host', event)
+      expect(routes.order.splice(0)).toEqual([`${tab}:${leaf}`])
+      expect(siblingReads).toBe(0)
+    } finally {
+      useAppStore.setState({ terminalLayoutsByTabId, ptyIdsByTabId })
+    }
     const set = onSet.mock.calls[0][0]
     const release = onSwitchFailure.mock.calls[0][0]
     set(makeRow())

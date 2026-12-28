@@ -1,4 +1,4 @@
-import { observeAgentHookCompletionForNotification } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
+import { observeAgentHookCompletionForNotification as observeHookCompletion } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { dispatchSwitchFailure } from '@/components/terminal-pane/notifications/dispatch-terminal-notification'
 import {
   registerLinearLinkedIssueRefresh,
@@ -155,16 +155,12 @@ export function registerRuntimeClientIpcBridge(
     }
     if (event.type === 'terminalAgentAttention' && event.switchFailure) {
       const { worktreeId, switchFailure: failure } = event
-      if (
-        failure.worktreeId === worktreeId &&
-        typeof failure.paneKey === 'string' &&
-        typeof failure.reason === 'string' &&
-        Number.isFinite(failure.stateStartedAt) &&
-        clientPtyIdOf(failure, environmentId)
-      ) {
+      const ptyId = typeof failure.paneKey === 'string' && clientPtyIdOf(failure, environmentId)
+      const valid = typeof failure.reason === 'string' && Number.isFinite(failure.stateStartedAt)
+      if (ptyId && valid && failure.worktreeId === worktreeId) {
         const paneKey = toClientPaneKey(failure.paneKey)
         const payload = dispatchSwitchFailure({ ...failure, paneKey, ownerWindowClosed: undefined })
-        observeAgentHookCompletionForNotification({ paneKey, worktreeId, payload, seedOnly: true })
+        observeHookCompletion({ paneKey, worktreeId, payload, ptyId, seedOnly: true })
       }
       return
     }
