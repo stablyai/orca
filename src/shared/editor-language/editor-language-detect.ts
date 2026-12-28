@@ -26,8 +26,6 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.swcrc': 'json',
   '.geojson': 'json',
   '.webmanifest': 'json',
-  // Avro schemas.
-  '.avsc': 'json',
   // Excalidraw scenes are JSON documents; Source shows them as such.
   '.excalidraw': 'json',
   // Dedicated jsonl coloring avoids whole-document JSON diagnostics flagging every record after the first.
