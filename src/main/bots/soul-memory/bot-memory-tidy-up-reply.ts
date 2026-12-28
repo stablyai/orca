@@ -12,10 +12,16 @@ import {
 } from '../automations/bot-background-run'
 import type { BotMemoryRecord } from './bot-memory-record'
 import { TIDY_UP_FAILURES, TIDY_UP_RUN_LIMIT_MS } from './bot-memory-tidy-up'
+import type { LookUsageLimit } from '../automations/bot-background-run-history'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { refuseWhileHostShutsDown } from './bot-tidy-up-slots'
 
-export type TidyUpFailed = { error: string; alerted: boolean; asleep?: boolean }
+export type TidyUpFailed = {
+  error: string
+  alerted: boolean
+  asleep?: boolean
+  usageLimited?: LookUsageLimit
+}
 
 export function startTidyUpTurn(
   watch: BackgroundRunWatch,

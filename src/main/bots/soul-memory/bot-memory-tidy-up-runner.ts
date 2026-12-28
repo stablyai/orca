@@ -133,7 +133,7 @@ export class BotTidyUpRunner {
     const before = sessionId ? withoutBackgroundRun(state, sessionId) : state
     return (
       (sessionId !== undefined || !this.slots.holds(bot.id)) &&
-      tidyUpOwed(bot, before, now) &&
+      tidyUpOwed(bot, before, now, this.deps.selectedAccount?.(bot.agent)) &&
       this.idle(bot)
     )
   }
@@ -272,7 +272,12 @@ export class BotTidyUpRunner {
       gate.attach(start)
       const reply = await tidyUpReply(watch, this.deps, sessionId, start)
       if ('error' in reply) {
-        ended = reply
+        ended = reply.alerted
+          ? {
+              ...reply,
+              usageLimited: (await this.deps.usageLimitOf(sessionId).catch(() => null)) ?? undefined
+            }
+          : reply
       } else {
         const { outcome, pending } = await applyTidyUpReply(this.deps, format.apply, {
           botId: bot.id,

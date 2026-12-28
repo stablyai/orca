@@ -89,6 +89,7 @@ function rig(count: number) {
     }),
     stopTurn: async () => ({ outcome: 'accepted' }),
     turnRunning: () => false,
+    usageLimitOf: async () => null,
     noteTidied: () => {},
     turnOff: async () => {},
     power: {
@@ -335,6 +336,39 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('records a usage-limited failed turn without counting it toward Tidy-up auto-off', async () => {
+  const { states, ends, deps } = rig(1)
+  const priorRuns = Array.from({ length: LOOK_FAILURES_TO_TURN_OFF - 1 }, (_, i) => ({
+    sessionId: `prior-${i}`,
+    startedAt: NIGHT - (i + 2) * 86_400_000,
+    endedAt: NIGHT - (i + 2) * 86_400_000 + 1000,
+    error: 'failed'
+  }))
+  states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
+  const resetAt = NIGHT + 60 * 60 * 1000
+  deps.usageLimitOf = async () => ({ resetsAt: resetAt, accountId: 'saved-account' })
+  const turnOff = vi.fn(async () => {})
+  deps.turnOff = turnOff
+  let sessionId = ''
+  const start = deps.sessions.startConversation
+  deps.sessions.startConversation = (bot, input) => {
+    sessionId = input.sessionId!
+    return start(bot, input)
+  }
+
+  await new BotTidyUpRunner(deps).tick()
+  await settle()
+  ends.get(sessionId)?.({ outcome: 'failure', message: '' })
+  await settle()
+  await settle()
+
+  expect(tidyUpState(states.get('bot-0') ?? {}).runs.at(-1)?.usageLimited).toEqual({
+    resetsAt: resetAt,
+    accountId: 'saved-account'
+  })
+  expect(turnOff).not.toHaveBeenCalled()
 })
 
 it('reads the same chats again after a draft over the nightly limit, so facts it cut are not lost', async () => {
