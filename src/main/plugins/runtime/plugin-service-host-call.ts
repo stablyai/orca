@@ -67,6 +67,10 @@ function loadPluginHostCallRuntime(): Promise<PluginHostCallRuntime> {
 export type PluginHostCaller = {
   webContentsId?: number
   panel?: PluginPanelCaller
+  /** The panel session token; internal routing only, never sent to the worker. */
+  panelSessionToken?: string
+  /** The displayed frame instance; stable across token renewal, new on replacement. */
+  panelFrameInstanceId?: string
   click?: PluginLinkClick
   /** Aborts when a worker cancels the call or exits. */
   signal?: AbortSignal
@@ -91,6 +95,8 @@ export function createPluginHostCallScope(
     signal: caller?.signal,
     log,
     panel: caller?.panel,
+    panelSessionToken: caller?.panelSessionToken,
+    panelFrameInstanceId: caller?.panelFrameInstanceId,
     pluginName: admitted.manifest.name,
     assertActive() {
       // A refresh in flight is not a revocation; disable, consent, kill list and removal are.

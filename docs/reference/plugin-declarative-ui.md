@@ -495,9 +495,11 @@ cannot be shown draws a neutral placeholder.
 **CodeView** colours code with Orca's own highlighter, including languages a syntax plugin adds, when
 `language` names one; an unknown language stays plain.
 
-**Toasts** are a host call, not a component: `host.call('notifications.show', { title, body })` shows a
-desktop notification and resolves `{ delivered }`. Use a `Callout` for anything the person has to read
-or act on.
+**Toasts** are a host call, not a component. A notice that belongs inside this panel is
+`host.call('panel.toast', { title, body, tone })`: it appears briefly at the top of the calling panel
+and resolves `{ shown }`, never in the window's toast stack. `notifications.show` is the desktop
+notification, for when the person may not be looking at Orca. In-app toasts need isolated plugin frames;
+the srcdoc fallback reports `shown: false`. Use a `Callout` for anything the person has to read or act on.
 
 `labelHidden` keeps the label as the control's accessible name without showing it.
 

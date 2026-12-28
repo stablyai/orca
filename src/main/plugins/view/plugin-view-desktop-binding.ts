@@ -14,6 +14,8 @@ import {
 } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
 import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
+import { pluginCallerWindow } from '../panels/desktop-actions/plugin-frame-desktop-services'
+import { isPluginShotWindowShown } from './plugin-shot-policy'
 
 const HOST_ACTION_TIMEOUT_MS = 10_000
 
@@ -42,7 +44,15 @@ export function bindPluginDesktopViews(
     }
     return entry.window.webContents
   }
-  setPluginHostRendererRequest(async (body) => {
+  setPluginHostRendererRequest(async (body, target) => {
+    // panel.toast stays with the calling panel's window; never fall back when it is gone.
+    if (body.kind === 'panel-toast') {
+      const window = pluginCallerWindow(target?.callerWebContentsId)
+      if (!window || !isPluginShotWindowShown(window)) {
+        throw new Error('the window that made this call is not available')
+      }
+      return requestPluginViewFromRenderer(window.webContents, body, HOST_ACTION_TIMEOUT_MS)
+    }
     let key: string = MAIN_WINDOW_KEY
     if (ownership.hasNonMainOwners()) {
       if (body.kind === 'open-folder-workspace') {

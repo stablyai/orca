@@ -15,6 +15,11 @@ export type PluginHostCallScope = {
   pluginName?: string
   /** The open panel or editor that made the call; absent for workers. */
   panel?: PluginPanelCaller
+  /** The calling panel's bearer session token, for routing feedback to that exact instance.
+   *  Never exposed to the plugin or its worker. */
+  panelSessionToken?: string
+  /** The displayed frame instance; stable across token renewal, new on replacement. */
+  panelFrameInstanceId?: string
   /** Modifier keys of the Link or Markdown link click that made the call, if one did. */
   click?: PluginLinkClick
   /** Writes to the plugin's log (`orca plugin logs`). */

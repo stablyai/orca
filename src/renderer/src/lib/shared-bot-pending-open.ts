@@ -129,6 +129,10 @@ export function readSharedBotPendingOpen(): SharedBotPendingOpen | null {
   return pending
 }
 
+export function readSharedBotPendingBot(open = pending): Bot | null {
+  return open ? (readHostBots(open.hostId).find((bot) => bot.id === open.botId) ?? null) : null
+}
+
 export function readSharedBotPendingOpenRevision(): number {
   return pendingRevision
 }
@@ -144,7 +148,6 @@ export function useSharedBotPendingOpen(): SharedBotPendingOpen | null {
 /** The bot a remembered click waits on, as its row shows it. */
 export function useSharedBotPendingBot(): Bot | null {
   const open = useSharedBotPendingOpen()
-  const read = (): Bot | null =>
-    open ? (readHostBots(open.hostId).find((bot) => bot.id === open.botId) ?? null) : null
+  const read = (): Bot | null => readSharedBotPendingBot(open)
   return useSyncExternalStore(subscribeToBotChanges, read, read)
 }
