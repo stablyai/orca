@@ -38,11 +38,7 @@ export function useCustomAcpAgentModels(agent: CustomAcpAgentId | undefined): Cu
     }
     const order = ++latest.current
     let stale = false
-    void callStructuredAgentSession<AgentSessionModelCatalogResult>(
-      LOCAL,
-      'agentSession.modelCatalog',
-      { agent, savedOnly: true }
-    )
+    void callStructuredAgentSession(LOCAL, 'agentSession.modelCatalog', { agent, savedOnly: true })
       .then((catalog) => {
         if (!stale && latest.current === order) {
           setModels(listedModels(catalog))
@@ -63,17 +59,16 @@ export function useCustomAcpAgentModels(agent: CustomAcpAgentId | undefined): Cu
     const read = async (): Promise<AgentSessionModelCatalogResult> => {
       // The relist starts asynchronously, so a read that doesn't wait answers with the catalog it
       // replaces; waiting returns once the new listing differs from it.
-      let catalog = await callStructuredAgentSession<AgentSessionModelCatalogResult>(
-        LOCAL,
-        'agentSession.modelCatalog',
-        { agent, relist: true, waitForListing: true }
-      )
+      let catalog = await callStructuredAgentSession(LOCAL, 'agentSession.modelCatalog', {
+        agent,
+        relist: true,
+        waitForListing: true
+      })
       for (let wait = 0; wait < MAX_WAITS && catalog.listingInProgress; wait += 1) {
-        catalog = await callStructuredAgentSession<AgentSessionModelCatalogResult>(
-          LOCAL,
-          'agentSession.modelCatalog',
-          { agent, waitForListing: true }
-        )
+        catalog = await callStructuredAgentSession(LOCAL, 'agentSession.modelCatalog', {
+          agent,
+          waitForListing: true
+        })
       }
       return catalog
     }
