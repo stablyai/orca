@@ -245,13 +245,13 @@ describe('WorkspaceSleepCoordinator admission', () => {
     const { sleeps, platform } = await coordinator()
     const answer = platform.callEnvironment
     platform.callEnvironment = async (environmentId, method, ...rest) => {
-      const result = await answer(environmentId, method, ...rest)
+      const _meta = { runtimeId: 'env-1' }
       if (method === 'status.get' && capabilities) {
-        return { ...result, ok: true, result: { capabilities } }
+        return { id: 'rpc', ok: true, result: { capabilities }, _meta }
       }
       return method === 'terminal.sleep'
-        ? result
-        : { ...result, ok: false, error: { code: 'method_not_found', message: method } }
+        ? answer(environmentId, method, ...rest)
+        : { id: 'rpc', ok: false, error: { code: 'method_not_found', message: method }, _meta }
     }
 
     const [slept] = await sleeps.sleep({
