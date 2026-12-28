@@ -43,12 +43,11 @@ async function fetchFromSession(
       (await hasConfiguredProxyCredentials(proxySession, requestInit.signal ?? undefined)))
   beforeSend?.()
   if (useClientRequest) {
-    return fetchWithElectronClientRequest(
-      new Request(url, requestInit),
-      net,
+    return fetchWithElectronClientRequest(new Request(url, requestInit), {
+      request: (options) => net.request(options),
       proxySession,
-      requestInit.credentials
-    )
+      credentialsMode: requestInit.credentials
+    })
   }
   return proxySession.fetch(url, requestInit)
 }

@@ -1,5 +1,5 @@
 import { Readable, Writable } from 'node:stream'
-import type { Net, Session } from 'electron'
+import type { ClientRequest, ClientRequestConstructorOptions, Session } from 'electron'
 import { answerProxyLoginOnce } from '../network/electron-proxy-credentials'
 import { NULL_BODY_STATUSES, toWebBody } from '../network/readable-web-body'
 import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
@@ -34,15 +34,21 @@ function buildElectronResponseHeaders(
   return headers
 }
 
+export type ElectronRequestFactory = (options: ClientRequestConstructorOptions) => ClientRequest
+
 /** Mirror Electron net.fetch with proxy login and manual-redirect support; net.fetch cancels both. */
 export function fetchWithElectronClientRequest(
   request: Request,
-  net: Pick<Net, 'request'>,
-  proxySession?: Session,
-  // Why: Bun's Request drops init.credentials (always 'include'), so callers pass the mode explicitly.
-  credentialsMode?: RequestCredentials,
-  maxBytes?: number
+  transport: {
+    request: ElectronRequestFactory
+    proxySession?: Session
+    // Bun's Request drops init.credentials, so callers pass the mode explicitly.
+    credentialsMode?: RequestCredentials
+    maxBytes?: number
+    streamUpload?: boolean
+  }
 ): Promise<Response> {
+  const { proxySession, credentialsMode, maxBytes } = transport
   const { signal } = request
   if (signal.aborted) {
     void request.body?.cancel(abortSignalReason(signal)).catch(() => {})
@@ -51,7 +57,7 @@ export function fetchWithElectronClientRequest(
   return new Promise((resolve, reject) => {
     const origin = request.headers.get('origin') ?? undefined
     const effectiveCredentials = credentialsMode ?? request.credentials
-    const native = net.request({
+    const native = transport.request({
       ...(proxySession ? { session: proxySession } : {}),
       method: request.method,
       url: request.url,
@@ -137,10 +143,20 @@ export function fetchWithElectronClientRequest(
     if (!request.body) {
       native.end()
     } else if (native instanceof Writable) {
-      void request.body.pipeTo(Writable.toWeb(native)).then(
-        () => native.end(),
-        (error) => settle(() => reject(error))
-      )
+      if (transport.streamUpload) {
+        native.chunkedEncoding = true
+      }
+      void request.body
+        .pipeTo(Writable.toWeb(native), transport.streamUpload ? { signal } : undefined)
+        .then(
+          () => native.end(),
+          (error) => {
+            settle(() => reject(error))
+            if (transport.streamUpload) {
+              native.abort()
+            }
+          }
+        )
     } else {
       native.abort()
       settle(() => reject(new TypeError('Electron request is not a writable stream')))

@@ -1,3 +1,4 @@
+import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
@@ -68,7 +69,7 @@ export type DesktopBackendRuntimeHost = {
 
 export async function startDesktopBackendRuntimeHost(args: {
   config: BackendBootstrap
-  desktopRequest?: Electron.Net['request']
+  desktopRequest?: ElectronRequestFactory
   control: BackendPortRpc
   abortSignal: AbortSignal
   progress: (stage: string) => void

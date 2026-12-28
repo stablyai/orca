@@ -1,3 +1,4 @@
+import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
@@ -48,8 +49,8 @@ const parent: BackendParentChannel | undefined = process.parentPort ?? createBac
 if (!parent) {
   throw new Error('Backend must be launched by its desktop supervisor.')
 }
-let desktopRequest: Electron.Net['request'] | undefined
-export function setDesktopRequest(request: Electron.Net['request']): void {
+let desktopRequest: ElectronRequestFactory | undefined
+export function setDesktopRequest(request: ElectronRequestFactory): void {
   desktopRequest = request
 }
 

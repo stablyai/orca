@@ -1,10 +1,12 @@
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { API_RESPONSE_MAX_BYTES } from '#shared/network/fetch-response-body'
-import { fetchWithElectronClientRequest } from '../host/electron-client-request-fetch'
+import {
+  fetchWithElectronClientRequest,
+  type ElectronRequestFactory
+} from '../host/electron-client-request-fetch'
 import { getMainHttpClient } from '../network/http-client'
 import { setRateLimitHttpClient } from '../rate-limits/rate-limit-http-client'
-
 import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-control-lane'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import {
@@ -68,7 +70,7 @@ export function installBackendDesktopSync(
 export function installBackendHttpClient(
   store: Store,
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>,
-  request: Electron.Net['request'] | undefined,
+  request: ElectronRequestFactory | undefined,
   lifetime: AbortSignal
 ): () => void {
   const apply = ({ httpProxyUrl, httpProxyBypassRules }: NetworkProxySettings) =>
@@ -111,21 +113,21 @@ export function installBackendHttpClient(
         if (!/^https?:$/i.test(new URL(url).protocol)) {
           throw new TypeError('Only HTTP and HTTPS requests are supported')
         }
+        const streamUpload = options.body instanceof ReadableStream
         const input = new Request(url, {
           ...options,
           signal,
           credentials: 'omit',
-          cache: 'no-store'
+          cache: 'no-store',
+          ...(streamUpload ? { duplex: 'half' } : {})
         })
         input.headers.delete('cookie')
         beforeSend?.()
-        return fetchWithElectronClientRequest(
-          input,
-          { request },
-          undefined,
-          'omit',
-          API_RESPONSE_MAX_BYTES
-        )
+        return fetchWithElectronClientRequest(input, {
+          request,
+          maxBytes: API_RESPONSE_MAX_BYTES,
+          streamUpload
+        })
       }
     })
   }
