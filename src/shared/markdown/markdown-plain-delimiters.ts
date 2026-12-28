@@ -26,8 +26,8 @@ export function isEscapedAt(text: string, index: number): boolean {
   return (index - start) % 2 === 1
 }
 
-/** O(n) precomputed code-span end offsets: escaped backticks cannot open, but can close a span. */
-export function indexCodeSpans(text: string): Map<number, number> {
+/** Index span ends in O(n). Folded fences need overlapping candidates, even inside apparent comments. */
+export function indexCodeSpans(text: string, allOpeners = false): Map<number, number> {
   const spans = new Map<number, number>()
   if (!text.includes('`')) {
     return spans
@@ -52,7 +52,7 @@ export function indexCodeSpans(text: string): Map<number, number> {
     list.push(start)
   }
   const cursorByLength = new Map<number, number>()
-  const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
+  const lastCommentClose = !allOpeners && text.includes('<!--') ? text.lastIndexOf('-->') : -1
   let commentAt = lastCommentClose === -1 ? -1 : text.indexOf('<!--')
   let minStart = 0
   for (const { start, length, escaped } of runs) {
@@ -76,7 +76,9 @@ export function indexCodeSpans(text: string): Map<number, number> {
     if (cursor < list.length) {
       const closeEnd = list[cursor] + openLength
       spans.set(openStart, closeEnd)
-      minStart = closeEnd
+      if (!allOpeners) {
+        minStart = closeEnd
+      }
     }
   }
   return spans

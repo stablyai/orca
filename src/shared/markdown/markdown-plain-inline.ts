@@ -336,9 +336,9 @@ export function precomputeLinks(
   return { closeBracket, parenMeta }
 }
 
-export function fenceLanguageEnd(text: string, start: number): number {
+export function fenceLanguageEnd(text: string, start: number, attached = false): number {
   const match = execAt(FLATTENED_FENCE_LANG, text, start)
-  return match && KNOWN_FENCE_LANGUAGES.has(match[1].toLowerCase())
+  return match && (attached || KNOWN_FENCE_LANGUAGES.has(match[1].toLowerCase()))
     ? start + match[0].length
     : start
 }

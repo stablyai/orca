@@ -190,106 +190,67 @@ function appendProse(blocks: BlockLine[], text: string): void {
   }
 }
 
-type TildeCloseRun = { start: number; end: number; len: number; suffixMax: number }
-
-/** O(n) matcher for flattened tilde fences (`~~~lang ... ~~~` or unclosed `~~~lang ...`). */
-function createTildeFenceMatcher(
-  text: string
-): (openStart: number, runEnd: number) => { text: string; end: number } | null {
-  const closers: TildeCloseRun[] = []
-  for (const { index: start, 0: run } of text.matchAll(/~{3,}/g)) {
-    const end = start + run.length
-    if (start > 0 && /\s/.test(text[start - 1]) && (end === text.length || /\s/.test(text[end]))) {
-      let prev = start - 1
-      while (prev > 0 && (text[prev] === ' ' || text[prev] === '\t')) {
-        prev -= 1
-      }
-      let next = end
-      while (next < text.length && (text[next] === ' ' || text[next] === '\t')) {
-        next += 1
-      }
-      if (text[prev] === '|' && text[next] === '|') {
-        continue
-      }
-      closers.push({ start, end, len: run.length, suffixMax: run.length })
-    }
-  }
-  for (let i = closers.length - 2; i >= 0; i -= 1) {
-    closers[i].suffixMax = Math.max(closers[i].len, closers[i + 1].suffixMax)
-  }
-  let cursor = 0
-  return (openStart, runEnd) => {
-    const runLen = runEnd - openStart
-    if (openStart > 0 && !/\s/.test(text[openStart - 1])) {
-      return null
-    }
-    while (cursor < closers.length && closers[cursor].start < runEnd) {
-      cursor += 1
-    }
-    const body = fenceLanguageEnd(text, runEnd)
-    if (cursor === closers.length || closers[cursor].suffixMax < runLen) {
-      return body === runEnd ? null : { text: text.slice(body).trim(), end: text.length }
-    }
-    while (closers[cursor].len < runLen) {
-      cursor += 1
-    }
-    const close = closers[cursor++]
-    return { text: text.slice(body, close.start).trim(), end: close.end }
-  }
-}
-
-function findFlattenedTableSpan(text: string): [number, number] | null {
+// A folded table starts at its header, even if an earlier code block also contains pipes.
+function foldedTableSpan(text: string): [number, number] | null {
   const pipes = findUnescapedPipes(text)
-  if (pipes.length < 4) {
-    return null
-  }
-  const rowBreaks: number[] = []
-  for (let p = 0; p + 1 < pipes.length; p += 1) {
-    if (!/\S/.test(text.slice(pipes[p] + 1, pipes[p + 1]))) {
-      rowBreaks.push(p)
-    }
-  }
-  if (rowBreaks.length === 0) {
-    return null
-  }
-  let rowStart = 0
-  let delimCells = 0
-  let tableEnd = -1
-  for (let b = 0; b <= rowBreaks.length; b += 1) {
-    const rowEndIdx = b < rowBreaks.length ? rowBreaks[b] : pipes.length - 1
-    if (!delimCells) {
-      const rowText = text.slice(pipes[rowStart], pipes[rowEndIdx] + 1).trim()
-      if (isTableDelimiter(rowText)) {
-        delimCells = splitTableCells(rowText).length
-        tableEnd = pipes[rowEndIdx] + 1
-      }
-    } else if (rowEndIdx - rowStart >= delimCells) {
-      tableEnd = pipes[Math.min(rowEndIdx, rowStart + delimCells)] + 1
-    }
-    rowStart = rowEndIdx + 1
-  }
-  return delimCells > 0 ? [pipes[0], tableEnd] : null
-}
-
-// Restore folded code blocks before table cells or inline delimiters can pair across them.
-function appendFoldedFences(blocks: BlockLine[], text: string): void {
-  const matchFence = createTildeFenceMatcher(text)
-  const spans = indexCodeSpans(text)
-  const links = precomputeLinks(text, text, spans, false)
-  const lastCommentClose = text.lastIndexOf('-->')
-  const tableSpan = findFlattenedTableSpan(text)
-  let start = 0
-  let skipUntil = 0
-  let fenceHadTick = false
-  for (const { index, 0: marker } of text.matchAll(/<|\[|`|~{3,}/g)) {
-    if (index < start || index < skipUntil || isEscapedAt(text, index)) {
+  let row = 0
+  let width = 0
+  let start = -1
+  let end = -1
+  for (let i = 0; i < pipes.length; i++) {
+    if (i + 1 < pipes.length && /\S/.test(text.slice(pipes[i] + 1, pipes[i + 1]))) {
       continue
     }
-    if (marker === '`') {
-      // A closing tick after a fence containing a tick can look like the next span's opener.
-      if (!fenceHadTick || text[index + 1] !== ' ' || index === 0 || text[index - 1] === ' ') {
-        skipUntil = spans.get(index) ?? 0
+    if (width) {
+      end = pipes[Math.min(i, row + width)] + 1
+      if (i > row + width) {
+        break
       }
+    } else if (row && i > row && isTableDelimiter(text.slice(pipes[row], pipes[i] + 1))) {
+      width = i - row
+      start = pipes[Math.max(0, row - 1 - width)]
+      end = pipes[i] + 1
+    }
+    row = i + 1
+  }
+  return width ? [start, end] : null
+}
+
+function surroundedByPipes(text: string, start: number, end: number): boolean {
+  while (start > 0 && /\s/.test(text[start - 1])) {
+    start--
+  }
+  while (end < text.length && /\s/.test(text[end])) {
+    end++
+  }
+  return text[start - 1] === '|' && text[end] === '|'
+}
+
+// Recover code before inline markup can pair across it. Each search resumes after the last fence.
+function appendFoldedFences(blocks: BlockLine[], text: string): void {
+  const table = foldedTableSpan(text)
+  const cell = (at: number) => table && table[0] <= at && at < table[1]
+  // A literal backtick inside a tilde fence can't consume an opening backtick in later prose.
+  const spans = indexCodeSpans(text, true)
+  const links = precomputeLinks(text, text, spans, false)
+  const lastCommentClose = text.lastIndexOf('-->')
+  const closes = /\s(~{3,})(?=\s|$)/g
+  let start = 0
+  let skipUntil = 0
+  for (const { index, 0: marker } of text.matchAll(/<|\[|`+|~{3,}/g)) {
+    if (index < start || index < skipUntil) {
+      continue
+    }
+    const escaped = isEscapedAt(text, index)
+    if (marker[0] === '`') {
+      const offset = escaped ? 1 : 0
+      skipUntil = spans.get(index + offset) ?? 0
+      if (!skipUntil && marker.length - offset >= 3) {
+        break
+      }
+      continue
+    }
+    if (escaped) {
       continue
     }
     if (marker === '<') {
@@ -303,20 +264,54 @@ function appendFoldedFences(blocks: BlockLine[], text: string): void {
       }
       continue
     }
-    // A tilde run inside a confirmed table is cell data. Matching it would consume a later closer.
-    if (tableSpan && index >= tableSpan[0] && index < tableSpan[1]) {
+    if (cell(index) || (index > 0 && !/\s/.test(text[index - 1]))) {
       continue
     }
-    const fence = matchFence(index, index + marker.length)
-    if (!fence) {
+    const end = index + marker.length
+    let info = end
+    while (info < text.length && /\s/.test(text[info])) {
+      info++
+    }
+    const attached = info === end
+    // After folding, the first word after a space can be a command such as `go test`.
+    const body = attached ? fenceLanguageEnd(text, info, true) : info
+    if (attached && body === end) {
+      continue
+    }
+    closes.lastIndex = body - 1
+    let closing = -1
+    for (let match = closes.exec(text); match; match = closes.exec(text)) {
+      const at = match.index + 1
+      if (match[1].length < marker.length || cell(at)) {
+        continue
+      }
+      if (
+        text[body] === '|' &&
+        (!table || table[0] < body) &&
+        surroundedByPipes(text, at, closes.lastIndex)
+      ) {
+        continue
+      }
+      closing = at
+      break
+    }
+    const knownLanguage = attached && fenceLanguageEnd(text, info) > info
+    if (closing < 0 && !knownLanguage && (attached || index > 0)) {
+      // Searching the same suffix again for a shorter fence could become quadratic.
+      break
+    }
+    if (closing === body && !knownLanguage) {
+      skipUntil = closes.lastIndex
       continue
     }
     if (index > start) {
-      appendProse(blocks, text.slice(start, index).trim())
+      appendProse(blocks, text.slice(start, index).trimStart())
     }
-    blocks.push({ text: fence.text, isCode: true })
-    fenceHadTick ||= fence.text.includes('`')
-    start = fence.end
+    blocks.push({
+      text: text.slice(body, closing < 0 ? text.length : closing).trim(),
+      isCode: true
+    })
+    start = closing < 0 ? text.length : closes.lastIndex
   }
   if (start < text.length) {
     appendProse(blocks, text.slice(start).trim())
