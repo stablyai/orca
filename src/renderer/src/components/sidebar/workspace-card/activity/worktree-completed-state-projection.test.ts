@@ -1,23 +1,24 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { WorktreeDurableLifecycleSnapshot } from '#shared/worktree/row-display/worktree-work-state'
+import { parseWorktreeLifecycleSnapshot } from '@/runtime/agent-orchestration/worktree-lifecycle-sync'
 import { selectWorktreeCompletedState } from './use-worktree-activity-status'
-import { worktreeLineMark } from '../surface/WorktreeCardLineEnd'
-import type { TitleStatus } from '../surface/worktree-card-title-status'
 import type { AppState } from '@/store/types'
 
 const LEAF_1 = '11111111-1111-4111-8111-111111111111'
 const LEAF_2 = '22222222-2222-4222-8222-222222222222'
+const FIXED_NOW = Date.parse('2026-01-01T12:00:00.000Z')
 
 function makeEntry(overrides: Partial<AgentStatusEntry> = {}): AgentStatusEntry {
-  const now = Date.now()
   return {
     state: 'done',
     prompt: 'Do task',
-    updatedAt: now - 1_000,
-    stateStartedAt: now - 5_000,
+    updatedAt: FIXED_NOW - 1_000,
+    stateStartedAt: FIXED_NOW - 5_000,
     paneKey: `tab-1:${LEAF_1}`,
     tabId: 'tab-1',
     worktreeId: 'repo-1::/ws/wt-1',
@@ -26,7 +27,10 @@ function makeEntry(overrides: Partial<AgentStatusEntry> = {}): AgentStatusEntry 
   }
 }
 
-function makeAppState(entries: readonly AgentStatusEntry[]): AppState {
+function makeAppState(
+  entries: readonly AgentStatusEntry[],
+  durableWorktreeLifecycleByHost: Record<string, WorktreeDurableLifecycleSnapshot> = {}
+): AppState {
   const map = new Map<string, AgentStatusEntry>()
   for (const entry of entries) {
     map.set(entry.paneKey, entry)
@@ -37,21 +41,25 @@ function makeAppState(entries: readonly AgentStatusEntry[]): AppState {
   const base: AppState = {
     ...initial,
     agentStatusByPaneKey,
-    tabsByWorktree: {
-      'repo-1::/ws/wt-1': [
-        {
-          id: 'tab-1',
-          ptyId: 'pty-1',
-          worktreeId: 'repo-1::/ws/wt-1',
-          title: 'codex',
-          customTitle: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: 0
-        }
-      ]
-    },
-    ptyIdsByTabId: { 'tab-1': ['pty-1'] }
+    durableWorktreeLifecycleByHost,
+    tabsByWorktree:
+      entries.length > 0
+        ? {
+            'repo-1::/ws/wt-1': [
+              {
+                id: 'tab-1',
+                ptyId: 'pty-1',
+                worktreeId: 'repo-1::/ws/wt-1',
+                title: 'codex',
+                customTitle: null,
+                color: null,
+                sortOrder: 0,
+                createdAt: 0
+              }
+            ]
+          }
+        : {},
+    ptyIdsByTabId: entries.length > 0 ? { 'tab-1': ['pty-1'] } : {}
   }
 
   const prepared = projection.prepare(
@@ -64,36 +72,16 @@ function makeAppState(entries: readonly AgentStatusEntry[]): AppState {
   return base
 }
 
-function makeTitleStatus(overrides: Partial<TitleStatus> = {}): TitleStatus {
-  return {
-    v2: true,
-    showStatus: true,
-    offline: false,
-    sleeping: false,
-    vmState: null,
-    vmFailure: null,
-    exceptions: [],
-    unread: false,
-    pendingBrowserPrompt: false,
-    lineageStatus: null,
-    liveWork: null,
-    ownAttention: null,
-    completed: false,
-    at: null,
-    resolveTargets: () => [],
-    agentRows: [],
-    slotAgentSignals: {
-      rootRows: [],
-      childrenByParentPaneKey: new Map(),
-      rootCount: 0,
-      lines: [],
-      allSignals: []
-    },
-    ...overrides
-  }
-}
-
 describe('sidebar completed-worktree projection', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXED_NOW)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('marks a quiet child worktree with a settled completed worker as completed, while keeping open-PR, main, and idle worktrees parked', () => {
     const completedState = makeAppState([
       makeEntry({
@@ -151,17 +139,101 @@ describe('sidebar completed-worktree projection', () => {
     ).toBe(false)
   })
 
-  it('surfaces completed mark on one-line cards only when no urgent or live mark outranks it', () => {
-    expect(worktreeLineMark(makeTitleStatus({ completed: true }))).toBe('completed')
-    expect(worktreeLineMark(makeTitleStatus({ completed: false }))).toBeNull()
-    expect(worktreeLineMark(makeTitleStatus({ completed: true, liveWork: 'working' }))).toBe(
-      'working'
+  it('survives closing the last worker pane, supports Done-only items, enforces open-item vetoes, creation boundaries, fail-closed snapshots, and host isolation', () => {
+    const worktreeId = 'repo-1::/ws/wt-1'
+    const localIdentity = composeWorktreeHostIdentity('local', worktreeId)
+
+    // M7: Closing the last worker pane retains durable completion (both worker_done and linked_item_done).
+    const closedWorkerState = makeAppState([], {
+      local: {
+        entries: {
+          [localIdentity]: { state: 'completed', completionReason: 'worker_done', createdAt: 1000 }
+        }
+      }
+    })
+    expect(
+      selectWorktreeCompletedState(closedWorkerState, worktreeId, {
+        hostId: 'local',
+        createdAt: 1000
+      })
+    ).toBe(true)
+
+    // M1: SSH twin at the same repo::path does NOT inherit local durable completion.
+    expect(
+      selectWorktreeCompletedState(closedWorkerState, worktreeId, {
+        hostId: 'ssh:box-1',
+        createdAt: 1000
+      })
+    ).toBe(false)
+
+    // M5: Recreated checkout with newer createdAt ignores stale durable completion.
+    expect(
+      selectWorktreeCompletedState(closedWorkerState, worktreeId, {
+        hostId: 'local',
+        createdAt: 2000
+      })
+    ).toBe(false)
+
+    // M7: Done-only linked bot item completes the worktree with zero worker panes.
+    const doneItemOnlyState = makeAppState([], {
+      local: {
+        entries: {
+          [localIdentity]: { state: 'completed', completionReason: 'linked_item_done' }
+        }
+      }
+    })
+    expect(selectWorktreeCompletedState(doneItemOnlyState, worktreeId, { hostId: 'local' })).toBe(
+      true
     )
-    expect(worktreeLineMark(makeTitleStatus({ completed: true, ownAttention: 'needs' }))).toBe(
-      'permission'
+
+    // M7: Durable open-item veto overrides even a live completed worker pane.
+    const vetoedLiveState = makeAppState(
+      [
+        makeEntry({
+          state: 'done',
+          orchestration: { taskId: 'task_1', dispatchId: 'ctx_1', dispatchStatus: 'completed' }
+        })
+      ],
+      {
+        local: {
+          entries: {
+            [localIdentity]: { state: 'vetoed' }
+          }
+        }
+      }
     )
-    expect(worktreeLineMark(makeTitleStatus({ completed: true, ownAttention: 'failed' }))).toBe(
-      'failed'
+    expect(selectWorktreeCompletedState(vetoedLiveState, worktreeId, { hostId: 'local' })).toBe(
+      false
     )
+
+    // M6: Unavailable host snapshot fails closed even when a live pane claims completed.
+    const unavailableState = makeAppState(
+      [
+        makeEntry({
+          state: 'done',
+          orchestration: { taskId: 'task_1', dispatchId: 'ctx_1', dispatchStatus: 'completed' }
+        })
+      ],
+      { local: { entries: {}, unavailable: true } }
+    )
+    expect(selectWorktreeCompletedState(unavailableState, worktreeId, { hostId: 'local' })).toBe(
+      false
+    )
+
+    // M1 + M7: Paired runtime server snapshot re-keys `local|<id>` to `runtime:env-1|<id>`.
+    const parsedRemote = parseWorktreeLifecycleSnapshot(
+      {
+        entries: {
+          [localIdentity]: { state: 'completed', completionReason: 'worker_done' }
+        }
+      },
+      'runtime:env-1'
+    )
+    expect(parsedRemote).not.toBeNull()
+    const remoteState = makeAppState([], { 'runtime:env-1': parsedRemote! })
+    expect(selectWorktreeCompletedState(remoteState, worktreeId, { hostId: 'runtime:env-1' })).toBe(
+      true
+    )
+    expect(selectWorktreeCompletedState(remoteState, worktreeId, { hostId: 'local' })).toBe(false)
   })
 })

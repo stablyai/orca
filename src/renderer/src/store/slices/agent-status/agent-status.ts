@@ -14,6 +14,35 @@ import { createAgentStatusOrchestrationActions } from './orchestration/agent-sta
 import { createAgentStatusProviderSessionActions } from './live-status/agent-status-provider-session-actions'
 import { createAgentStatusProgramStatusActions } from './live-status/agent-status-program-status-actions'
 import { createAgentStatusRecoveryActions } from './sleep-recovery/agent-status-recovery-actions'
+import type { WorktreeDurableLifecycleSnapshot } from '#shared/worktree/row-display/worktree-work-state'
+
+function durableSnapshotsEqual(
+  a: WorktreeDurableLifecycleSnapshot | undefined,
+  b: WorktreeDurableLifecycleSnapshot
+): boolean {
+  if (!a || Boolean(a.unavailable) !== Boolean(b.unavailable)) {
+    return false
+  }
+  const aKeys = Object.keys(a.entries)
+  const bKeys = Object.keys(b.entries)
+  if (aKeys.length !== bKeys.length) {
+    return false
+  }
+  for (const key of bKeys) {
+    const prev = a.entries[key]
+    const next = b.entries[key]
+    if (
+      !prev ||
+      !next ||
+      prev.state !== next.state ||
+      prev.completionReason !== next.completionReason ||
+      prev.createdAt !== next.createdAt
+    ) {
+      return false
+    }
+  }
+  return true
+}
 
 // Keep this path as the public contract for callers while implementation details live beside it.
 
@@ -64,6 +93,26 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
     agentConversationsByPaneKey: {},
     runtimeAgentOrchestrationByPaneKey: {},
     remoteAgentOrchestrationByHost: {},
+    durableWorktreeLifecycleByHost: {},
+    setDurableWorktreeLifecycle: (hostId, snapshot) =>
+      storeSet((state) => {
+        if (snapshot === null) {
+          if (!(hostId in state.durableWorktreeLifecycleByHost)) {
+            return state
+          }
+          const { [hostId]: _removed, ...rest } = state.durableWorktreeLifecycleByHost
+          return { durableWorktreeLifecycleByHost: rest }
+        }
+        if (durableSnapshotsEqual(state.durableWorktreeLifecycleByHost[hostId], snapshot)) {
+          return state
+        }
+        return {
+          durableWorktreeLifecycleByHost: {
+            ...state.durableWorktreeLifecycleByHost,
+            [hostId]: snapshot
+          }
+        }
+      }),
     migrationUnsupportedByPtyId: {},
     agentStatusEpoch: 0,
     transientClearedAgentStatusConnectionIds: {},

@@ -1,9 +1,11 @@
 import { defineMethod } from '../../core'
 import {
   AGENT_ACTIVITY_ORCHESTRATION_METHOD,
+  AGENT_ACTIVITY_WORKTREE_LIFECYCLE_METHOD,
   AgentActivityClearParams,
   AgentActivityOrchestrationParams,
   AgentActivitySetReadParams,
+  AgentActivityWorktreeLifecycleParams,
   type AgentActivityOrchestrationResult
 } from '#shared/rpc-contract/agent-activity/agent-activity-params'
 import {
@@ -283,5 +285,14 @@ export const AGENT_ACTIVITY_METHODS = [
     params: AgentActivityOrchestrationParams,
     handler: async (params, { runtime }): Promise<AgentActivityOrchestrationResult> =>
       runtime.parts.crew.readAgentOrchestrationSince(params.sinceRevision)
+  }),
+  // Sidebar cards mirror `worktree.ps` completion/veto state from the host's durable dispatch & item stores.
+  defineMethod({
+    name: AGENT_ACTIVITY_WORKTREE_LIFECYCLE_METHOD,
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: AgentActivityWorktreeLifecycleParams,
+    handler: async (_params, { runtime }) => runtime.parts.overview.getWorktreeLifecycleSnapshot()
   })
 ]

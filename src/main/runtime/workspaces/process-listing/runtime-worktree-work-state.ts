@@ -1,99 +1,164 @@
-// Computes each `worktree.ps` row's additive `workState` and `completionReason` from live agents,
-// orchestration dispatch settlements, and linked bot items.
+// Computes each worktree's additive `workState` and `completionReason` from live agents,
+// off-main-thread orchestration dispatch reads, and linked bot items.
 import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
+import { resolveWorktreeExecutionHost } from '#shared/bots/items/bot-item-open-worktrees'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
-import { resolveWorktreeWorkState } from '#shared/worktree/row-display/worktree-work-state'
-import type { WorktreeBotItemState } from '../../../bots/items/bot-items-worktree-states-read'
-import type { OrchestrationDbConnection } from '../../orchestration/db/orchestration-db'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import {
+  resolveWorktreeWorkState,
+  type WorktreeDurableLifecycleEntry,
+  type WorktreeDurableLifecycleSnapshot
+} from '#shared/worktree/row-display/worktree-work-state'
+import type {
+  WorktreeBotItemQueryEntry,
+  WorktreeBotItemState
+} from '../../../bots/items/bot-items-worktree-states-read'
+import type {
+  WorktreeDispatchQueryTarget,
+  WorktreeDispatchReadResult,
+  WorktreeDispatchWorkState
+} from '../../orchestration/db/worker-dispatch/worktree-dispatch-work-states-read'
+import { runtimeWorktreePsRowKey } from './runtime-worktree-summary-paths'
 
-type DispatchStatus = NonNullable<AgentStatusOrchestrationContext['dispatchStatus']>
-
-export type WorktreeDispatchWorkState = {
-  hasUnsettledDispatch: boolean
-  latestDispatchStatus: DispatchStatus | null
-  dispatchIds: string[]
+export type WorktreeLifecycleCandidate = {
+  key: string
+  worktreeId: string
+  hostId?: string | null
+  path: string
+  createdAt?: number
 }
 
-const VALID_DISPATCH_STATUSES = new Set<string>([
-  'pending',
-  'dispatched',
-  'completed',
-  'failed',
-  'circuit_broken'
-])
-
-function parseDispatchStatus(value: unknown): DispatchStatus | null {
-  return typeof value === 'string' && VALID_DISPATCH_STATUSES.has(value)
-    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: guarded by VALID_DISPATCH_STATUSES.
-      (value as DispatchStatus)
-    : null
+export type WorktreeLifecycleEvidence = {
+  dispatchStatesByKey: Map<string, WorktreeDispatchWorkState>
+  itemStatesByKey: Record<string, WorktreeBotItemState>
+  unavailable: boolean
 }
 
-/** Batch-reads orchestration dispatch settlements per worktree ID in a single SQL query. */
-export function readWorktreeDispatchStates(
-  connection: OrchestrationDbConnection | null,
-  worktreeIds: readonly string[]
-): Map<string, WorktreeDispatchWorkState> {
-  const result = new Map<string, WorktreeDispatchWorkState>()
-  if (!connection || worktreeIds.length === 0) {
-    return result
+/** Reads durable dispatch and linked bot-item evidence for candidate child worktrees, failing closed on DB errors. */
+export async function readWorktreeLifecycleEvidence(args: {
+  candidates: readonly WorktreeLifecycleCandidate[]
+  readDispatchStates?:
+    | ((
+        targets: readonly WorktreeDispatchQueryTarget[]
+      ) => Promise<WorktreeDispatchReadResult> | WorktreeDispatchReadResult)
+    | null
+  existingBotItemsStore?:
+    | (() => Promise<{
+        worktreeItemStates: (
+          worktrees: readonly WorktreeBotItemQueryEntry[]
+        ) => Promise<Record<string, WorktreeBotItemState>> | Record<string, WorktreeBotItemState>
+      } | null>)
+    | null
+}): Promise<WorktreeLifecycleEvidence> {
+  if (args.candidates.length === 0) {
+    return { dispatchStatesByKey: new Map(), itemStatesByKey: {}, unavailable: false }
   }
-  const uniqueIds = [...new Set(worktreeIds)]
-  let rows: unknown[]
-  try {
-    rows = connection.db
-      .prepare(
-        `SELECT w.worktree_id AS worktree_id, d.id AS dispatch_id, d.status AS status
-           FROM json_each(?) AS target
-           INNER JOIN worker_dispatches AS w ON w.worktree_id = target.value
-           INNER JOIN dispatch_contexts AS d ON d.id = w.dispatch_id
-           ORDER BY d.rowid DESC`
+  let dispatchRead: WorktreeDispatchReadResult = { statesByKey: new Map(), unavailable: false }
+  if (args.readDispatchStates) {
+    try {
+      dispatchRead = await args.readDispatchStates(
+        args.candidates.map((candidate) => ({
+          key: candidate.key,
+          worktreeId: candidate.worktreeId,
+          hostId: candidate.hostId,
+          createdAt: candidate.createdAt
+        }))
       )
-      .all(JSON.stringify(uniqueIds))
-  } catch {
-    return result
+    } catch {
+      dispatchRead = { statesByKey: new Map(), unavailable: true }
+    }
   }
-  for (const raw of rows) {
+
+  let itemStatesByKey: Record<string, WorktreeBotItemState> = {}
+  let itemsUnavailable = false
+  if (args.existingBotItemsStore) {
+    try {
+      const itemsStore = await args.existingBotItemsStore()
+      if (itemsStore) {
+        itemStatesByKey = await itemsStore.worktreeItemStates(
+          args.candidates.map((candidate) => ({
+            key: candidate.key,
+            id: candidate.worktreeId,
+            hostId: candidate.hostId,
+            path: candidate.path,
+            createdAt: candidate.createdAt,
+            dispatchIds: dispatchRead.statesByKey.get(candidate.key)?.dispatchIds
+          }))
+        )
+      }
+    } catch {
+      itemsUnavailable = true
+    }
+  }
+
+  return {
+    dispatchStatesByKey: dispatchRead.statesByKey,
+    itemStatesByKey,
+    unavailable: dispatchRead.unavailable || itemsUnavailable
+  }
+}
+
+/** Projects host-scoped durable lifecycle evidence into a compact snapshot keyed by `composeWorktreeHostIdentity`. */
+export function buildWorktreeDurableLifecycleSnapshot(
+  candidates: readonly WorktreeLifecycleCandidate[],
+  evidence: WorktreeLifecycleEvidence
+): WorktreeDurableLifecycleSnapshot {
+  if (evidence.unavailable) {
+    return { entries: {}, unavailable: true }
+  }
+  const entries: Record<string, WorktreeDurableLifecycleEntry> = {}
+  for (const candidate of candidates) {
+    const dispatchState = evidence.dispatchStatesByKey.get(candidate.key)
+    const itemState = evidence.itemStatesByKey[candidate.key]
+    const identity = composeWorktreeHostIdentity(
+      resolveWorktreeExecutionHost(candidate.hostId),
+      candidate.worktreeId
+    )
+    const createdAt = candidate.createdAt !== undefined ? { createdAt: candidate.createdAt } : {}
     if (
-      typeof raw !== 'object' ||
-      raw === null ||
-      !('worktree_id' in raw) ||
-      !('dispatch_id' in raw) ||
-      !('status' in raw)
+      itemState?.hasOpenItem === true ||
+      dispatchState?.hasUnsettledDispatch === true ||
+      dispatchState?.latestDispatchStatus === 'failed' ||
+      dispatchState?.latestDispatchStatus === 'circuit_broken'
     ) {
+      entries[identity] = { state: 'vetoed', ...createdAt }
       continue
     }
-    const worktreeId = typeof raw.worktree_id === 'string' ? raw.worktree_id : null
-    const dispatchId = typeof raw.dispatch_id === 'string' ? raw.dispatch_id : null
-    const status = parseDispatchStatus(raw.status)
-    if (!worktreeId || !dispatchId || !status) {
+    if (dispatchState?.latestDispatchStatus === 'completed') {
+      entries[identity] = { state: 'completed', completionReason: 'worker_done', ...createdAt }
       continue
     }
-    let state = result.get(worktreeId)
-    if (!state) {
-      state = { hasUnsettledDispatch: false, latestDispatchStatus: status, dispatchIds: [] }
-      result.set(worktreeId, state)
+    if (itemState?.hasDoneItem === true) {
+      entries[identity] = {
+        state: 'completed',
+        completionReason: 'linked_item_done',
+        ...createdAt
+      }
     }
-    if (status === 'pending' || status === 'dispatched') {
-      state.hasUnsettledDispatch = true
-    }
-    state.dispatchIds.push(dispatchId)
   }
-  return result
+  return { entries }
 }
 
 /** Stamps additive `workState` and `completionReason` onto each `worktree.ps` summary row. */
 export function applyRuntimeWorktreeWorkStates(args: {
   summaries: Iterable<RuntimeWorktreePsSummary>
   now?: number
-  dispatchStatesByWorktreeId?: ReadonlyMap<string, WorktreeDispatchWorkState>
-  itemStatesByWorktreeId?: Readonly<Record<string, WorktreeBotItemState>>
+  dispatchStatesByKey?: ReadonlyMap<string, WorktreeDispatchWorkState>
+  itemStatesByKey?: Readonly<Record<string, WorktreeBotItemState>>
+  evidenceUnavailable?: boolean
 }): void {
   const now = args.now ?? Date.now()
   for (const summary of args.summaries) {
-    const dispatchState = args.dispatchStatesByWorktreeId?.get(summary.worktreeId)
-    const itemState = args.itemStatesByWorktreeId?.[summary.worktreeId]
+    const rowKey = runtimeWorktreePsRowKey(summary)
+    const allowBareFallback =
+      summary.hostId === undefined || summary.hostId === LOCAL_EXECUTION_HOST_ID
+    const dispatchState =
+      args.dispatchStatesByKey?.get(rowKey) ??
+      (allowBareFallback ? args.dispatchStatesByKey?.get(summary.worktreeId) : undefined)
+    const itemState =
+      args.itemStatesByKey?.[rowKey] ??
+      (allowBareFallback ? args.itemStatesByKey?.[summary.worktreeId] : undefined)
     const agents = summary.agents.map((row) => ({
       // Stale working/blocked rows cannot pin a finished worktree as active, matching sidebar rules.
       state: row.state !== 'done' && !isAgentStatusFresh(row, now) ? ('done' as const) : row.state,
@@ -112,7 +177,8 @@ export function applyRuntimeWorktreeWorkStates(args: {
       hasUnsettledDispatch: dispatchState?.hasUnsettledDispatch === true,
       latestDispatchStatus: dispatchState?.latestDispatchStatus ?? null,
       hasOpenLinkedItem: itemState?.hasOpenItem === true,
-      hasDoneLinkedItem: itemState?.hasDoneItem === true
+      hasDoneLinkedItem: itemState?.hasDoneItem === true,
+      evidenceUnavailable: args.evidenceUnavailable === true
     })
     summary.workState = resolved.workState
     if (resolved.completionReason) {

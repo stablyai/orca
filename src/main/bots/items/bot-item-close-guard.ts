@@ -224,10 +224,15 @@ export function assertBotItemCloseAllowed(
       return `- Open worktree: file:${wt.ref}${detail ? ` (${detail})` : ''} [id:${wt.worktreeId}]`
     })
   ]
+  const hasWorktreeBlocker = openWork.worktrees.length > 0
   const guidance =
     to === 'done'
-      ? "Wait for this work to finish, or pass `--force --reason '...'` if closing anyway is intentional (for example, a review-only audit on someone else's open PR)."
-      : "Finish or stop this work first, or pass `--force` with `--reason '...'` if dropping it is intentional."
+      ? hasWorktreeBlocker
+        ? "Finish this work and remove any open linked child worktrees (a finished worker leaves its worktree registered), or pass `--force --reason '...'` if closing anyway is intentional."
+        : "Wait for this work to finish, or pass `--force --reason '...'` if closing anyway is intentional (for example, a review-only audit on someone else's open PR)."
+      : hasWorktreeBlocker
+        ? "Finish or stop this work and remove any open linked child worktrees first, or pass `--force` with `--reason '...'` if dropping it is intentional."
+        : "Finish or stop this work first, or pass `--force` with `--reason '...'` if dropping it is intentional."
   throw new BotItemError(
     'item_has_open_work',
     [`Item ${item.number} still has open work attached:`, ...blockers, guidance].join('\n'),

@@ -316,9 +316,10 @@ export function WorktreeCardTitleStatusProvider({
       selectWorktreeCompletedState(getAppStoreState(), worktree.id, {
         hostId: activityHostId,
         isMainWorktree: worktree.isMainWorktree,
-        linkedPrState
+        linkedPrState,
+        createdAt: worktree.createdAt
       }),
-    [activityHostId, linkedPrState, worktree.id, worktree.isMainWorktree]
+    [activityHostId, linkedPrState, worktree.createdAt, worktree.id, worktree.isMainWorktree]
   )
   const ownWorktreeCompleted = useSyncExternalStore(
     trackOwnWorktreeStatus ? subscribeWorktreeActivity : subscribeToNothing,

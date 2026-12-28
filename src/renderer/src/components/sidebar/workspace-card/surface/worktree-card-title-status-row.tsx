@@ -1,8 +1,9 @@
 import React from 'react'
-import { Activity, Moon } from 'lucide-react'
+import { Activity, CircleCheck, Moon } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { useTranslate } from '@/i18n/use-translate'
+import { getCompletedWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import {
   CardWorkingSpinner,
   WorktreeCardSlot,
@@ -15,6 +16,46 @@ import { useWorktreeCardTitleStatus } from './worktree-card-title-status'
 
 const OWN_NEEDS_PILL = { kind: 'needs', count: 1 } as const
 const OWN_FAILED_PILL = { kind: 'failed' } as const
+
+function QuietTitleMark({
+  sleeping,
+  completed,
+  sleepingLabel,
+  completedLabel
+}: {
+  sleeping: boolean
+  completed: boolean
+  sleepingLabel: string
+  completedLabel: string
+}): React.JSX.Element | null {
+  // Completed outranks sleep: once a settled worker closes its terminal, the quiet row is asleep.
+  if (completed) {
+    return (
+      <span
+        role="img"
+        aria-label={completedLabel}
+        title={completedLabel}
+        data-worktree-card-slot="completed"
+        className="inline-flex size-3.5 shrink-0 items-center justify-center"
+      >
+        <CircleCheck className="size-3 text-status-success" aria-hidden="true" />
+      </span>
+    )
+  }
+  if (sleeping) {
+    return (
+      <span
+        role="img"
+        aria-label={sleepingLabel}
+        title={sleepingLabel}
+        className="inline-flex size-3.5 shrink-0 items-center justify-center"
+      >
+        <Moon className="size-3 text-muted-foreground" aria-hidden="true" />
+      </span>
+    )
+  }
+  return null
+}
 
 /** The title row's right edge: loud status pill / working / offline (covering time), else time. */
 export function WorktreeCardTitleStatus({
@@ -60,6 +101,8 @@ export function WorktreeCardTitleStatus({
   const workingLabel = t('sidebar.cardSlot.working', 'Working')
   const monitoringLabel = t('sidebar.cardSlot.monitoring', 'Monitoring')
   const sleepingLabel = t('auto.components.sidebar.WorktreeCardStatusSlot.sleeping', 'Sleeping')
+  const completedLabel = getCompletedWorktreeStatusLabel()
+  const showQuietMark = !hasLoudPill && status.liveWork === null
   return (
     <>
       {status.showStatus ? (
@@ -90,15 +133,13 @@ export function WorktreeCardTitleStatus({
                 resolveTargets={moved ? null : status.resolveTargets}
               />
               {ownPill?.kind === 'failed' ? <WorktreeCardStatusPill signal={ownPill} /> : null}
-              {!hasLoudPill && status.liveWork === null && status.sleeping ? (
-                <span
-                  role="img"
-                  aria-label={sleepingLabel}
-                  title={sleepingLabel}
-                  className="inline-flex size-3.5 shrink-0 items-center justify-center"
-                >
-                  <Moon className="size-3 text-muted-foreground" aria-hidden="true" />
-                </span>
+              {showQuietMark ? (
+                <QuietTitleMark
+                  sleeping={status.sleeping}
+                  completed={status.completed && !status.pendingBrowserPrompt}
+                  sleepingLabel={sleepingLabel}
+                  completedLabel={completedLabel}
+                />
               ) : null}
             </>
           )}

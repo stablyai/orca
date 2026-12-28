@@ -87,6 +87,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'own', hostWindow: 'none' }
   },
+  'agentActivity.worktreeLifecycle': { phone: 'refused', teammate: 'refused' },
   'agentCliUpdate.autoPlan': { phone: 'refused', teammate: 'refused' },
   'agentCliUpdate.autoReceipts': { phone: 'refused', teammate: 'refused' },
   'agentCliUpdate.autoResult': { phone: 'refused', teammate: 'refused' },

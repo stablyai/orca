@@ -157,7 +157,9 @@ export const createRuntimeStatusSlice: (
       ...new Set([...removedIds, ...replacedEnvironmentIds, ...relayedRetired])
     ]
     for (const id of lineageRetired) {
-      get().setRuntimeAgentOrchestrationByPaneKey?.({}, toRuntimeExecutionHostId(id))
+      const retiredHostId = toRuntimeExecutionHostId(id)
+      get().setRuntimeAgentOrchestrationByPaneKey?.({}, retiredHostId)
+      get().setDurableWorktreeLifecycle?.(retiredHostId, null)
     }
     get().forgetWslHostStatuses?.(removedIds)
     get().forgetRemoteServerUpdates?.(lineageRetired)

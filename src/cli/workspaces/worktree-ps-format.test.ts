@@ -5,8 +5,9 @@ import type {
 } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { agentRowStateWords, formatWorktreePs } from './worktree-ps-format'
 
+const FIXED_NOW = Date.parse('2026-01-01T12:00:00.000Z')
+
 function makeAgent(overrides: Partial<RuntimeWorktreeAgentRow> = {}): RuntimeWorktreeAgentRow {
-  const now = Date.now()
   return {
     paneKey: 'tab-1:leaf-1',
     address: 'term_1',
@@ -20,8 +21,8 @@ function makeAgent(overrides: Partial<RuntimeWorktreeAgentRow> = {}): RuntimeWor
     toolName: null,
     toolInput: null,
     interrupted: false,
-    stateStartedAt: now - 5_000,
-    updatedAt: now - 1_000,
+    stateStartedAt: FIXED_NOW - 5_000,
+    updatedAt: FIXED_NOW - 1_000,
     ...overrides
   }
 }
@@ -65,7 +66,6 @@ function makeRow(overrides: Partial<RuntimeWorktreePsSummary> = {}): RuntimeWork
 
 describe('worktree ps formatting for completed vs parked worktrees', () => {
   it('renders completed worker rows distinctly from idle/parked rows while keeping legacy fields intact', () => {
-    const now = Date.now()
     const completedAgent = makeAgent({ state: 'done', dispatchStatus: 'completed' })
     const idleAgent = makeAgent({ state: 'done', dispatchStatus: undefined })
 
@@ -101,7 +101,7 @@ describe('worktree ps formatting for completed vs parked worktrees', () => {
           omittedHostIds: []
         }
       },
-      now
+      FIXED_NOW
     )
 
     expect(output).toContain('agent codex completed')

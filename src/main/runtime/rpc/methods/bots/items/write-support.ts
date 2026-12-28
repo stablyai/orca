@@ -2,6 +2,7 @@
 // item it answers with.
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import type { Bot } from '../../../../../../shared/bot-types'
+import { canonicalizeBotItemFileUrl } from '#shared/bots/items/bot-item-open-worktrees'
 import {
   botItemEventId,
   botItemPrRefOfUrl,
@@ -159,6 +160,10 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   }
   if (!value) {
     throw new BotItemError('invalid_argument', 'An empty link.')
+  }
+  if (/^file:\/\//i.test(value)) {
+    const decoded = canonicalizeBotItemFileUrl(value)
+    return { kind: 'file', ref: decoded ?? value }
   }
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
 }

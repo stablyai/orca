@@ -3,6 +3,7 @@ import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-
 import React from 'react'
 
 import { cn } from '@/lib/class-names'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeCardStatusSlot } from './WorktreeCardStatusSlot'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -51,6 +52,8 @@ export function WorktreeCardStatusLane({
     >
       <WorktreeCardStatusSlot
         worktreeId={card.worktree.id}
+        hostId={getWorktreeExecutionHostId(card.worktree, card.repo)}
+        createdAt={card.worktree.createdAt}
         showStatus={card.showStatus}
         showUnreadAction={showUnreadAction}
         isUnread={card.worktree.isUnread || rolledUpUnread || sleepingMail}

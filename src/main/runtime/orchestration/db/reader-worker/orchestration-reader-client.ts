@@ -100,6 +100,9 @@ const IN_PLACE: {
   },
   automationRunsDailyOutcomes: () => {
     throw new Error('automationRunsDailyOutcomes must run on the reader worker thread')
+  },
+  worktreeDispatchStates: () => {
+    throw new Error('worktreeDispatchStates must run on the reader worker thread')
   }
 }
 

@@ -104,7 +104,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       ...ITEM_NOTES,
-      "Refuses while an open/draft PR, live worker, or active wait is linked (refreshing linked PRs once first). Pass --force --reason '...' only when closing with open work is intentional."
+      "Refuses while an open/draft PR, live worker, active wait, or open linked child worktree is linked (refreshing linked PRs once first). Remove open child worktrees or pass --force --reason '...' only when closing with open work is intentional."
     ]
   },
   {
@@ -117,7 +117,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       ...ITEM_NOTES,
-      'Refuses while an open/draft PR, live worker, or active wait is linked. Pass --force (with --reason) only when dropping open work is intentional.'
+      'Refuses while an open/draft PR, live worker, active wait, or open linked child worktree is linked. Remove open child worktrees or pass --force (with --reason) only when dropping open work is intentional.'
     ]
   },
   {

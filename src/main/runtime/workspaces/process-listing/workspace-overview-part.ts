@@ -1,11 +1,13 @@
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { RuntimeWorktreePsResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { WorktreeDurableLifecycleSnapshot } from '#shared/worktree/row-display/worktree-work-state'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { isThreadFolder } from '../../repositories/thread-home'
+import { orchestrationReader } from '../../orchestration/db/reader-worker/orchestration-reader-client'
 import { runtimeHiddenHostIds, withoutHiddenHosts } from '../catalog/runtime-visible-catalog'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
 import type { RuntimeWorktreePsSummaryLookup } from './runtime-worktree-summary-paths'
@@ -114,34 +116,35 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     if (!agentInventory && worktreeId === undefined) {
       dropClosedThreadFolders(summaries)
     }
-    const candidateWorktrees = [...summaries.values()].filter(
-      (row) => !row.isMainWorktree && row.workspaceKind !== 'folder-workspace' && !row.botHome
-    )
-    const dispatchStatesByWorktreeId = ps.readWorktreeDispatchStates(
-      orchestration?.getExistingOrchestrationDb() ?? null,
-      candidateWorktrees.map((row) => row.worktreeId)
-    )
-    const itemStatesByWorktreeId =
-      candidateWorktrees.length > 0
-        ? await bots.botItems
-            .existingStore(false)
-            .then((itemsStore) =>
-              itemsStore
-                ? itemsStore.worktreeItemStates(
-                    candidateWorktrees.map((row) => ({
-                      id: row.worktreeId,
-                      path: row.path,
-                      dispatchIds: dispatchStatesByWorktreeId.get(row.worktreeId)?.dispatchIds
-                    }))
-                  )
-                : {}
-            )
-            .catch(() => ({}))
-        : {}
+    const candidateWorktrees = [...summaries.values()]
+      .filter(
+        (row) => !row.isMainWorktree && row.workspaceKind !== 'folder-workspace' && !row.botHome
+      )
+      .map((row) => ({
+        key: ps.runtimeWorktreePsRowKey(row),
+        worktreeId: row.worktreeId,
+        hostId: row.hostId,
+        path: row.path,
+        createdAt: row.createdAt
+      }))
+    const lifecycleEvidence = await ps.readWorktreeLifecycleEvidence({
+      candidates: candidateWorktrees,
+      readDispatchStates: orchestration
+        ? async (targets) => {
+            const db = orchestration.getExistingOrchestrationDb()
+            if (!db) {
+              return { statesByKey: new Map(), unavailable: false }
+            }
+            return orchestrationReader().read(db, 'worktreeDispatchStates', { targets })
+          }
+        : null,
+      existingBotItemsStore: () => bots.botItems.existingStore(false)
+    })
     ps.applyRuntimeWorktreeWorkStates({
       summaries: summaries.values(),
-      dispatchStatesByWorktreeId,
-      itemStatesByWorktreeId
+      dispatchStatesByKey: lifecycleEvidence.dispatchStatesByKey,
+      itemStatesByKey: lifecycleEvidence.itemStatesByKey,
+      evidenceUnavailable: lifecycleEvidence.unavailable
     })
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
@@ -153,6 +156,43 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     return includeAgentWait
       ? ps.attachRuntimeWorktreeAgentRowWaits(page, rowSources, { input, records })
       : page
+  }
+
+  /** Host-scoped durable lifecycle snapshot for sidebar cards, sharing the same fail-closed evidence as `worktree.ps`. */
+  async getWorktreeLifecycleSnapshot(): Promise<WorktreeDurableLifecycleSnapshot> {
+    const { catalog, bots, orchestration } = this.deps
+    const { worktrees: resolvedWorktrees } = catalog.visibleResolvedWorktreeSnapshot(
+      await catalog.listResolvedWorktreeSnapshot(),
+      true,
+      false
+    )
+    const ps = await loadWorktreePsHelpers()
+    const candidates = resolvedWorktrees
+      .filter((wt) => !wt.isMainWorktree)
+      .map((wt) => {
+        const hostId = wt.identity?.executionHostId ?? wt.hostId
+        return {
+          key: ps.runtimeWorktreePsRowKey({ worktreeId: wt.id, hostId }),
+          worktreeId: wt.id,
+          hostId,
+          path: wt.path,
+          createdAt: wt.createdAt
+        }
+      })
+    const evidence = await ps.readWorktreeLifecycleEvidence({
+      candidates,
+      readDispatchStates: orchestration
+        ? async (targets) => {
+            const db = orchestration.getExistingOrchestrationDb()
+            if (!db) {
+              return { statesByKey: new Map(), unavailable: false }
+            }
+            return orchestrationReader().read(db, 'worktreeDispatchStates', { targets })
+          }
+        : null,
+      existingBotItemsStore: () => bots.botItems.existingStore(false)
+    })
+    return ps.buildWorktreeDurableLifecycleSnapshot(candidates, evidence)
   }
 
   /** Counts each terminal in its workspace's row, and returns what the titles say about agents. */

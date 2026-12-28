@@ -13,6 +13,7 @@ import { readConnectorWorkerCandidates } from '../connector-workers/connector-wo
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
+import { readWorktreeDispatchStates } from '../worker-dispatch/worktree-dispatch-work-states-read'
 import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries'
 import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
@@ -114,6 +115,8 @@ function runRead(
       return readWorkerReportWaitRows(connection, request.args.runId)
     case 'workerCreatedWorktrees':
       return listWorkerCreatedWorktrees(connection, request.args.worktreeIds)
+    case 'worktreeDispatchStates':
+      return readWorktreeDispatchStates(connection, request.args.targets)
     case 'botOrchestrationRows':
       return queryBotOrchestrationRows(connection, request.args.worktreeIds)
     case 'dispatchesCreatedByAny':

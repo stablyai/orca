@@ -17,6 +17,19 @@ export type WorktreeWorkStateResolution = {
   completionReason?: WorktreeCompletionReason
 }
 
+/** Compact host-scoped durable lifecycle entry pushed to the sidebar so it agrees with `worktree.ps`. */
+export type WorktreeDurableLifecycleEntry = {
+  state: 'completed' | 'vetoed'
+  completionReason?: WorktreeCompletionReason
+  createdAt?: number
+}
+
+export type WorktreeDurableLifecycleSnapshot = {
+  entries: Record<string, WorktreeDurableLifecycleEntry>
+  /** True when orchestration or bot-items DB failed to open/query on the host (fail closed). */
+  unavailable?: boolean
+}
+
 export type WorktreeWorkStateAgent = {
   state: AgentStatusState
   dispatchStatus?: AgentStatusOrchestrationContext['dispatchStatus']
@@ -36,6 +49,8 @@ export type WorktreeWorkStateInput = {
   latestDispatchStatus?: AgentStatusOrchestrationContext['dispatchStatus'] | null
   hasOpenLinkedItem?: boolean
   hasDoneLinkedItem?: boolean
+  /** True when durable dispatch or bot-item evidence could not be read; withholds `completed`. */
+  evidenceUnavailable?: boolean
 }
 
 /** PR states that still hold a worktree parked on CI/human review (`unknown` is uncached, fail closed). */
@@ -77,6 +92,10 @@ export function resolveWorktreeWorkState(
     hasAgentUnsettledDispatch
   ) {
     return { workState: 'working' }
+  }
+
+  if (input.evidenceUnavailable === true) {
+    return { workState: 'parked' }
   }
 
   if (

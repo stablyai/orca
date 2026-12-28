@@ -21,6 +21,7 @@ import { ReviewIcon } from '@/components/github/review-status-icon'
 import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import type { WorkspaceReviewChecksSummary } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   WorkspaceReviewChecksIndicator,
   workspaceReviewChecksLabel
@@ -28,6 +29,8 @@ import {
 
 type WorktreeCardStatusSlotProps = {
   worktreeId: string
+  hostId?: ExecutionHostId
+  createdAt?: number
   /** Replaces the live activity status, for rows that fold it (bots). */
   status?: WorktreeStatus
   showStatus: boolean
@@ -97,11 +100,16 @@ function resolvePassiveStatusDisplay(args: {
     : getWorktreeStatusLabel(status) || status
   const canShowReviewStatus =
     newCardStyle && showStatus && (prDisplay !== null || Boolean(collectionChecks)) && isQuiet
+  // Completed outranks sleep: a finished worker closes its terminal, leaving the row asleep.
+  const canShowCompletedStatus = newCardStyle && showStatus && completed && !canShowReviewStatus
   // Review outranks sleep: the dimmed row already shows sleep, only the glyph can show the PR.
   const canShowSleepingStatus =
-    newCardStyle && showStatus && isSleeping && !canShowReviewStatus && isQuiet
-  const canShowCompletedStatus =
-    newCardStyle && showStatus && completed && !canShowReviewStatus && !canShowSleepingStatus
+    newCardStyle &&
+    showStatus &&
+    isSleeping &&
+    !canShowReviewStatus &&
+    !canShowCompletedStatus &&
+    isQuiet
   const canShowBranchStatus =
     newCardStyle &&
     showStatus &&
@@ -178,6 +186,8 @@ export function overlayNewCardUnreadStatus(
 
 export function WorktreeCardStatusSlot({
   worktreeId,
+  hostId,
+  createdAt,
   status: statusOverride,
   showStatus,
   showUnreadAction,
@@ -201,7 +211,7 @@ export function WorktreeCardStatusSlot({
   const isReviewStale = reviewStale || Boolean(collectionChecks?.stale)
   const { activity, isCompleted, isSleeping, vmRuntime, vmWaking } = useWorktreeCardSlotState(
     worktreeId,
-    { isMainWorktree, linkedPrState: prDisplay?.state ?? null }
+    { hostId, isMainWorktree, linkedPrState: prDisplay?.state ?? null, createdAt }
   )
   const status = statusOverride ?? laneStatusWithLineage(activity, lineageStatus)
   const {

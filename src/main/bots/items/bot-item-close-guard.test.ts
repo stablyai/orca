@@ -8,6 +8,7 @@ import type { BotWorkRuntime } from '../work/bot-work-runtime'
 import type { LivePrCheckResult } from './bot-item-close-guard'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots/items/write-methods'
+import { parseItemLink } from '../../runtime/rpc/methods/bots/items/write-support'
 import type * as WriteSupport from '../../runtime/rpc/methods/bots/items/write-support'
 import type * as CloseActsFor from '../../runtime/rpc/methods/bots/items/close-acts-for'
 
@@ -366,19 +367,25 @@ describe('bot item close guard', () => {
     expect(store.getStatus(item.uid)).toBe('done')
   })
 
-  it('matches cross-platform file:// URLs, Windows/WSL paths, and remote SSH worktrees purely via the registry', async () => {
+  it('matches cross-platform file:// URLs, literal % paths, and isolates cross-host twins via parseItemLink', async () => {
     const h = createHarness({
       registeredWorktrees: [
         {
-          id: 'repo-win::C:\\Users\\Dev\\workspaces\\wt-win',
-          path: 'C:\\Users\\Dev\\workspaces\\wt-win',
+          id: 'repo-win::C:\\Users\\Dev\\workspaces\\My Tree',
+          path: 'C:\\Users\\Dev\\workspaces\\My Tree',
           branch: 'fix/win',
           isMainWorktree: false
         },
         {
-          id: 'repo-wsl::\\\\wsl.localhost\\Ubuntu\\home\\dev\\wt-wsl',
-          path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\wt-wsl',
+          id: 'repo-wsl::\\\\wsl.localhost\\Ubuntu\\home\\dev\\My Tree',
+          path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\My Tree',
           branch: 'fix/wsl',
+          isMainWorktree: false
+        },
+        {
+          id: 'repo-pct::/Users/dev/workspaces/100%25-ready',
+          path: '/Users/dev/workspaces/100%25-ready',
+          branch: 'fix/pct',
           isMainWorktree: false
         },
         {
@@ -388,33 +395,89 @@ describe('bot item close guard', () => {
           displayName: 'wt-ssh',
           isMainWorktree: false,
           hostId: 'ssh:box-1'
+        },
+        {
+          id: 'repo-twin::/srv/shared/wt-twin',
+          path: '/srv/shared/wt-twin',
+          branch: 'fix/twin-local',
+          displayName: 'wt-twin-local',
+          isMainWorktree: false,
+          hostId: 'local'
+        },
+        {
+          id: 'repo-twin::/srv/shared/wt-twin',
+          path: '/srv/shared/wt-twin',
+          branch: 'fix/twin-ssh',
+          displayName: 'wt-twin-ssh',
+          isMainWorktree: false,
+          hostId: 'ssh:box-1'
         }
       ]
     })
 
-    // `parseItemLink('file:///c:/Users/Dev/workspaces/wt-win/')` stores `///c:/Users/Dev/workspaces/wt-win/`
+    // M2: real parseItemLink decodes URI-sourced file:// URLs once (including WSL UNC with spaces).
     const winItem = h.addItem('Windows file URL', [
-      { kind: 'file', ref: '///c:/Users/Dev/workspaces/wt-win/' }
+      parseItemLink('file:///c:/Users/Dev/workspaces/My%20Tree/')
     ])
     await expect(
       doneMethod.handler({ item: String(winItem.number) }, h.context)
-    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      message: expect.stringMatching(/remove any open linked child worktrees/i)
+    })
 
-    const wslItem = h.addItem('WSL UNC spelling', [
-      { kind: 'file', ref: '//wsl$/ubuntu/home/dev/sub/../wt-wsl' }
+    const wslUriItem = h.addItem('Percent-encoded WSL UNC URL', [
+      parseItemLink('file://wsl.localhost/Ubuntu/home/dev/My%20Tree')
     ])
     await expect(
-      doneMethod.handler({ item: String(wslItem.number) }, h.context)
+      doneMethod.handler({ item: String(wslUriItem.number) }, h.context)
     ).rejects.toMatchObject({ code: 'item_has_open_work' })
 
-    const sshItem = h.addItem('Remote SSH worktree', [
-      { kind: 'file', ref: '//localhost/srv/remote-only/wt-ssh/' }
+    // M2: plain filesystem paths preserve literal `%25` without URI decoding.
+    const literalPctItem = h.addItem('Literal percent path', [
+      parseItemLink('file:/Users/dev/workspaces/100%25-ready')
     ])
     await expect(
-      doneMethod.handler({ item: String(sshItem.number) }, h.context)
+      doneMethod.handler({ item: String(literalPctItem.number) }, h.context)
+    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+
+    const encodedPctUriItem = h.addItem('Percent-encoded URI to literal % path', [
+      parseItemLink('file:///Users/dev/workspaces/100%2525-ready')
+    ])
+    await expect(
+      doneMethod.handler({ item: String(encodedPctUriItem.number) }, h.context)
+    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+
+    // M1: file://localhost/... and plain local links MUST NOT collide with an SSH-only checkout.
+    const localhostRefToSshOnly = h.addItem('Localhost URL does not block SSH-only twin', [
+      parseItemLink('file://localhost/srv/remote-only/wt-ssh/')
+    ])
+    await doneMethod.handler({ item: String(localhostRefToSshOnly.number) }, h.context)
+    expect(store.getStatus(localhostRefToSshOnly.uid)).toBe('done')
+
+    // M1: explicit host-qualified ref guards the matching SSH worktree without colliding with local twins.
+    const sshExplicitItem = h.addItem('Host-qualified SSH worktree', [
+      parseItemLink('ssh:box-1:/srv/remote-only/wt-ssh')
+    ])
+    await expect(
+      doneMethod.handler({ item: String(sshExplicitItem.number) }, h.context)
     ).rejects.toMatchObject({
       code: 'item_has_open_work',
       message: expect.stringMatching(/wt-ssh · host:ssh:box-1/)
+    })
+
+    const localTwinItem = h.addItem('Local twin only blocks local host', [
+      parseItemLink('/srv/shared/wt-twin')
+    ])
+    await expect(
+      doneMethod.handler({ item: String(localTwinItem.number) }, h.context)
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      data: {
+        openWork: {
+          worktrees: [expect.objectContaining({ displayName: 'wt-twin-local', hostId: 'local' })]
+        }
+      }
     })
   })
 })

@@ -84,6 +84,10 @@ import { registerZoomIpcBridge } from '@/app-shell/ipc-events/native-app/zoom-ip
 import { registerWslAccountNoticeIpcBridge } from '@/runtime/hosts/wsl/wsl-account-notice-ipc-bridge'
 import { registerWslHostIpcBridge } from '@/runtime/hosts/wsl/wsl-host-ipc-bridge'
 import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
+import {
+  installWorktreeLifecycleSync,
+  noteWorktreeLifecycleChanged
+} from '@/runtime/agent-orchestration/worktree-lifecycle-sync'
 
 function isRuntimeEnvironmentActive(): boolean {
   return Boolean(useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim())
@@ -124,10 +128,12 @@ export function installAppLifetimeIpcEvents(): () => void {
     )
   }
   unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
+  unsubs.push(installWorktreeLifecycleSync({ getState: () => useAppStore.getState() }))
   for (const stop of [
-    window.api.runtime.onOrchestrationSessionWorkersChanged?.(({ sessionId }) =>
+    window.api.runtime.onOrchestrationSessionWorkersChanged?.(({ sessionId }) => {
       noteOrchestrationSessionWorkersChanged(null, sessionId)
-    ),
+      noteWorktreeLifecycleChanged(LOCAL_EXECUTION_HOST_ID)
+    }),
     window.api.runtime.onPeerMailReturned?.(() =>
       emitPeerMailReturnedWindowEvent(LOCAL_EXECUTION_HOST_ID)
     ),
