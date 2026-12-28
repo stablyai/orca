@@ -8557,7 +8557,8 @@
         "later": "今日の夕方",
         "monday": "月曜日",
         "week": "1 週間後",
-        "inHours": "{{count}} 時間後"
+        "inHours_one": "{{count}} 時間後",
+        "inHours_other": "{{count}} 時間後"
       },
       "readFailedTitle": "項目を読み込めませんでした",
       "readFailedClosedPage": "クローズ済みの項目をこれ以上読み込めませんでした。",
@@ -9255,6 +9256,7 @@
       "kindGithub": "GitHub スレッド",
       "kindAutomation": "オートメーションの実行",
       "kindSide": "サイドチャット",
+      "personHome": "{{name}} のホーム",
       "replyingState": "返信中",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",

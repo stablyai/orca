@@ -33,7 +33,7 @@ export type RpcSendInput<Schema> =
         : Schema extends z.ZodNullable<infer Inner>
           ? RpcSendInput<Inner> | null
           : Schema extends z.ZodArray<infer Element>
-            ? RpcSendInput<Element>[]
+            ? readonly RpcSendInput<Element>[]
             : // Match shape to include strict/extend/superRefine object variants.
               Schema extends { shape: infer Fields }
               ? keyof Fields extends never
@@ -51,8 +51,14 @@ export type RpcSendInput<Schema> =
 type ParamsMayBeMissing =
   | 'agentSession.restartResumable'
   | 'automation.list'
+  | 'diagnostics.memory'
+  | 'jira.searchUsers'
+  | 'preflight.check'
+  | 'preflight.detectAgents'
+  | 'preflight.refreshAgents'
   | 'project.list'
   | 'repo.list'
+  | 'runtime.automaticWork.resume'
   | 'status.get'
 
 /** The params a client may send for `Method`; `void` for the methods that take none. */

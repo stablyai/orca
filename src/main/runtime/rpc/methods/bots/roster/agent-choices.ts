@@ -71,7 +71,9 @@ export async function hostBotAgentChoices(
   runtime: OrcaRuntimeService
 ): Promise<HostBotAgentChoices> {
   const settings = runtime.parts.host.requireStore().getSettings()
-  const [detected, roster] = await Promise.all([
+  const [detected, roster] = await Promise.all<
+    [Promise<readonly string[] | null>, ReturnType<typeof availabilitySnapshot>]
+  >([
     detectAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, hostDetectionOptions(runtime)).catch(
       () => null
     ),
