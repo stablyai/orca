@@ -1,8 +1,5 @@
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import {
-  BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
-  BOTS_ITEM_OWNER_STATUS_VERSION_CAPABILITY
-} from '#shared/bot-runtime-capabilities'
+import { BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
 import { botItemStatusFields } from '../../../../../../shared/bots/items/bot-item-status-fields'
 import type { BotItem, BotItemStatus } from '../../../../../../shared/bots/items/bot-items'
 import { botHostTakes } from '../../hosts/bot-host-capability'
@@ -24,21 +21,17 @@ export function botItemsByBot<I extends Pick<BotItem, 'uid'>>(
   return [...groups.values()]
 }
 
-export function supportsVersionedItemStatus(bot: BotRef): boolean {
-  return botHostTakes(bot, BOTS_ITEM_OWNER_STATUS_VERSION_CAPABILITY)
-}
-
 /** One status for any number of items: one mail per chat, so one turn for the bot. `note`: Cancel's
  *  reason, or what Waiting waits on. */
 export function setBotItemsStatus(
   bot: BotRef,
-  items: readonly string[] | { item: string; expectedVersion: number },
+  uids: readonly string[],
   status: BotItemStatus,
   note?: string
 ): Promise<unknown> {
   return callBotRpc(bot, 'bots.items.owner.status', {
     botId: bot.id,
-    items,
+    items: uids,
     ...botItemStatusFields(status, note, botHostTakes(bot, BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY))
   })
 }

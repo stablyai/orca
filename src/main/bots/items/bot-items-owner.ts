@@ -12,7 +12,6 @@ import {
 } from '../../../shared/bots/items/bot-items'
 import { BOT_ITEM_SNOOZE_MAX_MS } from '../../../shared/bots/items/bot-item-snooze'
 import { BotItemError } from './bot-item-error'
-import { assertBotItemVersion } from './bot-items-edits'
 import {
   BOT_ITEM_EVENT_NOT_BY_VIEWER,
   BOT_ITEM_OWNER_VIEWER,
@@ -241,7 +240,6 @@ export class BotItemsOwner {
     now: number
   ): BotItemOwnerOutcome {
     const item = this.tables.requireItem(uid)
-    assertBotItemVersion(item, input.expectedVersion)
     const comment = input.comment?.trim()
       ? this.writeOwnerComment(item, input.comment, actor, now)
       : null

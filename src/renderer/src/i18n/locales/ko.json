@@ -33100,12 +33100,7 @@
       },
       "cancel": {
         "confirmMany": "{{count}}개 취소",
-        "keep": "유지",
-        "title": "항목 {{number}}을(를) 취소할까요?",
-        "question": "답변을 기다리는 질문을 포함해 항목 전체가 취소됩니다.",
-        "unknown": "연결된 워커가 아직 실행 중일 수 있습니다.",
-        "running_one": "워커 {{count}}개가 실행 중입니다. 취소하면 중지될 수 있습니다.",
-        "running_other": "워커 {{count}}개가 실행 중입니다. 취소하면 중지될 수 있습니다."
+        "keep": "유지"
       },
       "chat": {
         "added": "추가함: {{items}}",
@@ -33223,9 +33218,7 @@
         "moveCount_one": "항목 {{count}}개를 다음으로 이동"
       },
       "row": {
-        "cancel": "항목 취소",
-        "dismiss": "질문 닫기",
-        "dismissQuestion": "질문을 닫고 진행 중으로 이동",
+        "cancel": "취소",
         "done": "완료",
         "more": "더 보기",
         "select": "{{title}} 선택",

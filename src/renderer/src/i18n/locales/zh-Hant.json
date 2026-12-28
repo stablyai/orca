@@ -32907,12 +32907,7 @@
       },
       "cancel": {
         "confirmMany": "取消 {{count}} 個",
-        "keep": "保留",
-        "title": "要取消項目 {{number}} 嗎？",
-        "question": "這會取消整個項目，包括尚未回答的問題。",
-        "unknown": "關聯的工作者可能仍在執行。",
-        "running_one": "有 {{count}} 個工作者正在執行，取消項目可能會讓工作停止。",
-        "running_other": "有 {{count}} 個工作者正在執行，取消項目可能會讓工作停止。"
+        "keep": "保留"
       },
       "chat": {
         "added": "新增了 {{items}}",
@@ -33030,9 +33025,7 @@
         "moveCount_one": "將 {{count}} 個項目移到"
       },
       "row": {
-        "cancel": "取消項目",
-        "dismiss": "收起問題",
-        "dismissQuestion": "收起問題並移至「進行中」",
+        "cancel": "取消",
         "done": "完成",
         "more": "更多",
         "select": "選取 {{title}}",

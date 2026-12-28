@@ -11,7 +11,6 @@ import type { BotItemOwnerStatusTarget } from './bot-items-view-rows'
 
 export type BotItemOwnerStatusInput = {
   uids: readonly string[]
-  expectedVersion?: number
   to: BotItemStatus
   reason?: string
   comment?: string

@@ -1,6 +1,6 @@
-// Hover or keyboard focus swaps the age for quick actions on open items.
+// Hover or keyboard focus swaps the age for Done, Snooze, and Cancel on open items.
 import { memo, useId } from 'react'
-import { Check, Clock, MessageSquareOff, X } from 'lucide-react'
+import { Check, Clock, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -24,7 +24,6 @@ import { BotRowHoverCard } from '../../panel/BotPanelRow'
 import { BotSearchMarkedText } from '../../sidebar/rows/BotSearchResultRow'
 import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
-import { supportsVersionedItemStatus } from './bot-item-bulk-writes'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotItemStatusIcon } from '../status/BotItemStatusIcon'
 import { BOT_ITEM_ROW_ACTION_OVERLAY, BOT_ITEM_ROW_FOCUS_RING } from './bot-item-row-hover-actions'
@@ -44,7 +43,6 @@ type BotItemRowProps = {
   selected: boolean
   /** Some row is checked: every row shows its checkbox. */
   selecting: boolean
-  moving?: boolean
   now: number
   onSelect: (item: BotItem, selected: boolean, range: boolean) => void
   onAction: (item: BotItem, action: BotItemRowAction) => void
@@ -140,23 +138,7 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
   )
 }
 
-export type BotItemRowAction =
-  | { kind: 'open' }
-  | { kind: 'done' }
-  | { kind: 'cancel' }
-  | { kind: 'dismiss' }
-
-function rowQuickAction(
-  bot: Bot,
-  item: BotItem,
-  questionVisible: boolean
-): 'dismiss' | 'done' | null {
-  // Done would discard an unanswered decision, even on a snoozed or stale row.
-  if (item.status !== 'needs_you' || !item.question?.decisions?.length) {
-    return 'done'
-  }
-  return questionVisible && supportsVersionedItemStatus(bot) ? 'dismiss' : null
-}
+export type BotItemRowAction = { kind: 'open' } | { kind: 'done' } | { kind: 'cancel' }
 
 function BotItemRowView({
   bot,
@@ -167,7 +149,6 @@ function BotItemRowView({
   unseen,
   selected,
   selecting,
-  moving,
   now,
   onSelect,
   onAction,
@@ -182,8 +163,11 @@ function BotItemRowView({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const closed = item.status === 'done' || item.status === 'canceled'
+  // Done or Cancel here would discard the unanswered question. The item view can still close it.
+  const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
+  const doneLabel = t('bots.items.row.done', 'Done')
   const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
-  const cancelLabel = t('bots.items.row.cancel', 'Cancel item')
+  const cancelLabel = t('bots.items.row.cancel', 'Cancel')
   const question = !stale && !snoozed && item.status === 'needs_you' ? item.question : null
   const wait = !snoozed && item.status === 'waiting' ? item.wait : null
   const waitingCard =
@@ -199,11 +183,6 @@ function BotItemRowView({
       : wait
         ? wait.text
         : (item.descriptionSnippet ?? '')
-  const quickAction = rowQuickAction(bot, item, Boolean(question))
-  const quickLabel =
-    quickAction === 'dismiss'
-      ? t('bots.items.row.dismissQuestion', 'Dismiss question and move to In progress')
-      : t('bots.items.row.done', 'Done')
   const questionId = useId()
   const checkbox = selecting || selected
   const { rowRef, triggerRef, ...menu } = useMenuPointerExitClose<
@@ -328,34 +307,24 @@ function BotItemRowView({
             'pointer-events-none flex gap-0.5 opacity-0 group-has-[:focus-visible]/item:pointer-events-auto group-has-[:focus-visible]/item:opacity-100 group-hover/item:pointer-events-auto group-hover/item:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100'
           )}
         >
-          {quickAction ? (
+          {asksOwner ? null : (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost-on-accent"
-                  size={quickAction === 'dismiss' ? 'xs' : 'icon-xs'}
-                  disabled={moving}
-                  aria-label={quickLabel}
+                  size="icon-xs"
+                  aria-label={doneLabel}
                   tabIndex={tabbable ? undefined : -1}
-                  onClick={() => onAction(item, { kind: quickAction })}
+                  onClick={() => onAction(item, { kind: 'done' })}
                 >
-                  {quickAction === 'dismiss' ? (
-                    <>
-                      <MessageSquareOff className="hidden size-3.5 @max-[284px]:block" />
-                      <span className="@max-[284px]:hidden">
-                        {t('bots.items.row.dismiss', 'Dismiss')}
-                      </span>
-                    </>
-                  ) : (
-                    <Check className="size-3.5" />
-                  )}
+                  <Check className="size-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
-                {quickLabel}
+                {doneLabel}
               </TooltipContent>
             </Tooltip>
-          ) : null}
+          )}
           <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -363,7 +332,6 @@ function BotItemRowView({
                   <Button
                     variant="ghost-on-accent"
                     size="icon-xs"
-                    disabled={moving}
                     aria-label={snoozeLabel}
                     tabIndex={tabbable ? undefined : -1}
                   >
@@ -379,23 +347,24 @@ function BotItemRowView({
               <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} inSubmenu={false} />
             </DropdownMenuContent>
           </DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost-on-accent"
-                size="icon-xs"
-                disabled={moving}
-                aria-label={cancelLabel}
-                tabIndex={tabbable ? undefined : -1}
-                onClick={() => onAction(item, { kind: 'cancel' })}
-              >
-                <X className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {cancelLabel}
-            </TooltipContent>
-          </Tooltip>
+          {asksOwner ? null : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost-on-accent"
+                  size="icon-xs"
+                  aria-label={cancelLabel}
+                  tabIndex={tabbable ? undefined : -1}
+                  onClick={() => onAction(item, { kind: 'cancel' })}
+                >
+                  <X className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {cancelLabel}
+              </TooltipContent>
+            </Tooltip>
+          )}
         </span>
       )}
     </div>

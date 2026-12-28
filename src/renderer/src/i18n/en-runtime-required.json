@@ -2011,10 +2011,6 @@
         "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
         "waitWokeOn": "Wait {{name}} woke when {{event}}"
       },
-      "cancel": {
-        "running_one": "{{count}} worker is running. Canceling may stop it.",
-        "running_other": "{{count}} workers are running. Canceling may stop them."
-      },
       "link": {
         "automation": "Automation",
         "watchingPr": "Watching PR #{{number}}"

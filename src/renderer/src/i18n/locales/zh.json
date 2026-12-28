@@ -32748,12 +32748,7 @@
       },
       "cancel": {
         "confirmMany": "取消 {{count}} 项",
-        "keep": "保留",
-        "title": "要取消事项 {{number}} 吗？",
-        "question": "这会取消整个事项，包括尚未回答的问题。",
-        "unknown": "关联的工作者可能仍在运行。",
-        "running_one": "有 {{count}} 个工作者正在运行，取消事项可能会让工作停止。",
-        "running_other": "有 {{count}} 个工作者正在运行，取消事项可能会让工作停止。"
+        "keep": "保留"
       },
       "chat": {
         "added": "添加了 {{items}}",
@@ -32872,8 +32867,6 @@
       },
       "row": {
         "cancel": "取消事项",
-        "dismiss": "收起问题",
-        "dismissQuestion": "收起问题并移至「进行中」",
         "done": "完成",
         "more": "更多",
         "select": "选择“{{title}}”",

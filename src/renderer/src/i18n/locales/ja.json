@@ -33141,12 +33141,7 @@
       },
       "cancel": {
         "confirmMany": "{{count}} 件をキャンセル",
-        "keep": "保持",
-        "title": "項目 {{number}} をキャンセルしますか？",
-        "question": "未回答の質問を含む項目全体がキャンセルされます。",
-        "unknown": "リンクされたワーカーがまだ実行中の可能性があります。",
-        "running_one": "{{count}} 件のワーカーが実行中です。キャンセルすると停止する可能性があります。",
-        "running_other": "{{count}} 件のワーカーが実行中です。キャンセルすると停止する可能性があります。"
+        "keep": "保持"
       },
       "chat": {
         "added": "{{items}} を追加しました",
@@ -33264,9 +33259,7 @@
         "moveCount_one": "{{count}} 件の項目を移動"
       },
       "row": {
-        "cancel": "項目をキャンセル",
-        "dismiss": "質問を閉じる",
-        "dismissQuestion": "質問を閉じて「進行中」に移動",
+        "cancel": "キャンセル",
         "done": "完了",
         "more": "その他の操作",
         "select": "{{title}} を選択",

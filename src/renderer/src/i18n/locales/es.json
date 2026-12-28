@@ -33717,13 +33717,7 @@
       },
       "cancel": {
         "confirmMany": "Cancelar {{count}}",
-        "keep": "Mantener",
-        "title": "¿Cancelar el elemento {{number}}?",
-        "question": "Se cancelará todo el elemento, incluida la pregunta pendiente.",
-        "unknown": "Es posible que un trabajador vinculado siga en ejecución.",
-        "running_one": "Hay {{count}} trabajador en ejecución. La cancelación podría detenerlo.",
-        "running_other": "Hay {{count}} trabajadores en ejecución. La cancelación podría detenerlos.",
-        "running_many": "Hay {{count}} trabajadores en ejecución. La cancelación podría detenerlos."
+        "keep": "Mantener"
       },
       "chat": {
         "added": "Agregó {{items}}",
@@ -33842,9 +33836,7 @@
         "moveTo": "Mover a"
       },
       "row": {
-        "cancel": "Cancelar elemento",
-        "dismiss": "Descartar",
-        "dismissQuestion": "Descartar la pregunta y mover a En curso",
+        "cancel": "Cancelar",
         "done": "Marcar como hecho",
         "more": "Más",
         "select": "Seleccionar {{title}}",

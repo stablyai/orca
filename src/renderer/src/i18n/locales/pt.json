@@ -33503,9 +33503,7 @@
       },
       "loading": "Carregando itens…",
       "row": {
-        "cancel": "Cancelar item",
-        "dismiss": "Dispensar",
-        "dismissQuestion": "Dispensar a pergunta e mover para Em andamento",
+        "cancel": "Cancelar",
         "done": "Concluído",
         "more": "Mais",
         "select": "Selecionar {{title}}",
@@ -33580,13 +33578,7 @@
       },
       "cancel": {
         "confirmMany": "Cancelar {{count}}",
-        "keep": "Manter",
-        "title": "Cancelar o item {{number}}?",
-        "question": "Isso cancela o item inteiro, inclusive a pergunta em aberto.",
-        "unknown": "Um worker vinculado pode ainda estar em execução.",
-        "running_one": "Há {{count}} worker em execução. O cancelamento pode interrompê-lo.",
-        "running_other": "Há {{count}} workers em execução. O cancelamento pode interrompê-los.",
-        "running_many": "Há {{count}} workers em execução. O cancelamento pode interrompê-los."
+        "keep": "Manter"
       },
       "chatFallback": "Chat",
       "empty": {
