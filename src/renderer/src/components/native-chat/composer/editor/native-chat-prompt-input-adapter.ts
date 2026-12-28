@@ -26,6 +26,7 @@ import {
   NativeChatFileReference,
   pastePromptContent,
   promptText,
+  promptLeafText,
   promptTextOffset,
   promptTextPosition
 } from './native-chat-prompt-document'
@@ -115,6 +116,10 @@ export function createNativeChatPromptInput({
   const input: NativeChatComposerInput = {
     get vimRevision() {
       return vim?.revision
+    },
+    get vimRegisterText() {
+      const content = vim?.registerContent
+      return content?.textBetween(0, content.size, '\n', promptLeafText)
     },
     acceptVimSend:
       vim &&

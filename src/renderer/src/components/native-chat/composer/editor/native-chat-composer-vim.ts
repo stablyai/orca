@@ -1,5 +1,5 @@
 import { closeHistory, redo, undo } from '@tiptap/pm/history'
-import type { Node, Slice } from '@tiptap/pm/model'
+import type { Fragment, Node, Slice } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
@@ -12,21 +12,46 @@ let graphemes: Intl.Segmenter | undefined
 // Immutable paragraphs can reuse grapheme boundaries across motions. Each pill is one position.
 const characters = new WeakMap<Node, { index: number; kind: string }[]>()
 
+function lineCharacters(line: Node): { index: number; kind: string }[] {
+  const cached = characters.get(line)
+  if (cached) {
+    return cached
+  }
+  const segmenter = (graphemes ??= new Intl.Segmenter('und', { granularity: 'grapheme' }))
+  const chars: { index: number; kind: string }[] = []
+  let text = ''
+  let start = 0
+  const flushText = () => {
+    for (const { index, segment } of segmenter.segment(text)) {
+      const kind = /\s/u.test(segment)
+        ? 'space'
+        : /[\p{L}\p{N}_]/u.test(segment)
+          ? 'word'
+          : 'punctuation'
+      chars.push({ index: start + index, kind })
+    }
+    text = ''
+  }
+  line.forEach((node, offset) => {
+    if (node.isText) {
+      text += node.text
+    } else {
+      flushText()
+      chars.push({ index: offset, kind: 'punctuation' })
+      start = offset + node.nodeSize
+    }
+  })
+  flushText()
+  characters.set(line, chars)
+  return chars
+}
+
 function lineAt(doc: Node, pos: number, retreat = false) {
   const resolved = doc.resolve(pos)
   const at = resolved.parent.inlineContent ? resolved : TextSelection.near(resolved).$head
   const start = at.start()
   const end = at.end()
-  let chars = characters.get(at.parent)
-  if (!chars) {
-    graphemes ??= new Intl.Segmenter('und', { granularity: 'grapheme' })
-    const text = at.parent.textBetween(0, at.parent.content.size, '', '\ufffc')
-    chars = Array.from(graphemes.segment(text), ({ index, segment }) => ({
-      index,
-      kind: /\s/u.test(segment) ? 'space' : /[\p{L}\p{N}_]/u.test(segment) ? 'word' : 'punctuation'
-    }))
-    characters.set(at.parent, chars)
-  }
+  const chars = lineCharacters(at.parent)
   const offset = at.parentOffset - Number(retreat)
   const last = Math.max(0, chars.length - 1)
   const column = Math.max(
@@ -148,6 +173,11 @@ export class NativeChatComposerVim {
 
   get revision(): number {
     return this.stateRevision
+  }
+
+  get registerContent(): Fragment | undefined {
+    const register = this.register
+    return register && ('line' in register ? register.line.content : register.text.content)
   }
 
   reset(): void {

@@ -30,6 +30,8 @@ import { createPromptTextPositionTracking } from './native-chat-prompt-text-posi
 import type { ComposerVimMode } from './native-chat-composer-vim'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
+import { removeImageReferences } from './native-chat-composer-image-references'
+import { answerNativeChatLocalCommand } from '../../session/options/terminal/use-native-chat-local-command-answer'
 import {
   getNativeChatStagedFilePaths,
   stageNativeChatDraftFile
@@ -70,13 +72,11 @@ function composer(text: string, scopeKey?: string) {
 const scope = 'agent-session:vim'
 const noop = () => {}
 
-it('restages a local attachment when Vim puts a deleted line back into a remote draft', () => {
-  const remoteScope = 'agent-session:vim-remote'
-  const path = '/tmp/vim-attachment.txt'
+function mountedComposer(scopeKey: string) {
   const inputRef = createRef<NativeChatComposerInput>()
   const view = render(
     createElement(NativeChatPromptEditor, {
-      scopeKey: remoteScope,
+      scopeKey,
       inputRef,
       initialValue: '',
       disabled: false,
@@ -97,6 +97,13 @@ it('restages a local attachment when Vim puts a deleted line back into a remote 
         expect(input.handleVimKey!(new KeyboardEvent('keydown', { key }))).toBe(true)
       }
     })
+  return { input, keys }
+}
+
+it('restages a local attachment when Vim puts a deleted line back after a remote send', async () => {
+  const remoteScope = 'agent-session:vim-remote'
+  const path = '/tmp/vim-attachment.txt'
+  const { input, keys } = mountedComposer(remoteScope)
   stageNativeChatDraftFile(remoteScope, path)
   act(() => input.insertFileReferences!([path], true))
   expect(getNativeChatStagedFilePaths(remoteScope)).toEqual([path])
@@ -106,18 +113,87 @@ it('restages a local attachment when Vim puts a deleted line back into a remote 
   keys('p')
   expect(readNativeChatComposerDraft(remoteScope).text.trim()).toBe('@"/tmp/vim-attachment.txt"')
   expect(getNativeChatStagedFilePaths(remoteScope)).toEqual([path])
+  keys('d', 'd', 'i')
+  act(() => input.insertText!('send this'))
+  const hook = renderHook(() =>
+    useNativeChatStructuredComposerSend({
+      agent: 'codex',
+      draftScopeKey: remoteScope,
+      imageAttachments: [],
+      structuredTransport: {
+        capturePresentation: () => () => true,
+        dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
+        send: async () => true,
+        optionsSurface: {
+          getSnapshot: () => [],
+          setOption: async () => ({ snapshot: [] }),
+          invokeAction: async () => ({ snapshot: [] }),
+          subscribe: () => noop
+        },
+        optionSnapshot: [],
+        onError: noop,
+        runtime: 'remote',
+        sessionId: 'vim-remote',
+        runtimeEnvironmentId: 'env-1'
+      },
+      isComposing: () => false,
+      classifySend: () => 'chat',
+      clearSkillOrigin: noop,
+      setDraft: (text) => {
+        updateNativeChatComposerDraft(remoteScope, { text }, 'immediate')
+        input.value = text
+      },
+      setCaret: noop
+    })
+  )
+  onTestFinished(hook.unmount)
+  await act(async () => expect(await hook.result.current('send this')).toBe(true))
+  keys('Escape', 'p')
+  expect(getNativeChatStagedFilePaths(remoteScope)).toEqual([path])
 })
 
-it('keeps a deleted line available after a PTY send clears the next draft', () => {
+it('drops a removed image when putting a yanked line that still contains an attached image', () => {
+  const { input, keys } = mountedComposer(scope)
+  act(() => {
+    updateNativeChatComposerDraft(
+      scope,
+      {
+        images: [
+          { id: 'removed', path: '/removed.png' },
+          { id: 'kept', path: '/kept.png' }
+        ]
+      },
+      'immediate'
+    )
+    input.captureInsertion!()!.image('removed')
+    input.captureInsertion!()!.image('kept')
+  })
+  keys('Escape', 'y', 'y')
+  act(() => {
+    updateNativeChatComposerDraft(
+      scope,
+      { images: [{ id: 'kept', path: '/kept.png' }] },
+      'immediate'
+    )
+    removeImageReferences(scope, input, 'removed')
+  })
+  keys('p')
+  const document = JSON.stringify(readNativeChatComposerDraft(scope).document)
+  expect(document).not.toContain('"attachmentId":"removed"')
+  expect(document.match(/"attachmentId":"kept"/g)).toHaveLength(2)
+})
+
+it.each([false, true])('keeps the register after PTY draft clear (local answer: %s)', (local) => {
   const ptyScope = 'pane:vim'
-  const { input, keys, mode } = composer('keep\nsend', ptyScope)
+  const text = local ? '/context' : 'send'
+  const { input, keys, mode } = composer(`keep\n${text}`, ptyScope)
   keys('Escape', '0', 'd', 'd')
-  expect(input.value).toBe('send')
+  expect(input.value).toBe(text)
   let draft = input.value
   const hook = renderHook(() => {
     useNativeChatComposerMount(ptyScope, input, () => false, false)
     return useNativeChatPtyComposerSend({
-      agent: 'codex',
+      agent: local ? 'omp' : 'codex',
       draft,
       draftScopeKey: ptyScope,
       imageAttachments: [],
@@ -125,7 +201,16 @@ it('keeps a deleted line available after a PTY send clears the next draft', () =
       isDispatchingSessionOption: false,
       launchDraftResolved: true,
       resolveTarget: () => ({ ptyId: 'pty-vim' }),
-      classifySend: () => 'chat',
+      classifySend: () => (local ? 'command' : 'chat'),
+      answerCommandLocally: local
+        ? (command, contextWindowTokens) =>
+            answerNativeChatLocalCommand({
+              agent: 'omp',
+              command,
+              messages: [],
+              contextWindowTokens
+            })
+        : undefined,
       onCommandSent: noop,
       sessionOptionsSurface: null,
       terminalTabId: 'tab-vim',
@@ -140,12 +225,21 @@ it('keeps a deleted line available after a PTY send clears the next draft', () =
     })
   })
   onTestFinished(hook.unmount)
-  expect(hook.result.current()).toBe(true)
+  expect(hook.result.current()).toBe(!local)
   expect(draft).toBe('')
   input.value = draft
   expect(mode()).toBe('INSERT')
   keys('Escape', 'p')
   expect(input.value).toBe('keep')
+})
+
+it('keeps a combining mark adjacent to a deleted inline pill', () => {
+  const { input, keys } = composer('')
+  input.insertFileReferences!(['/test.txt'])
+  input.setSelectionRange(input.value.length - 1, input.value.length)
+  input.insertText!('\u0301x')
+  keys('Escape', '0', 'v', 'd')
+  expect(input.value).toBe('\u0301x')
 })
 
 it('routes Escape through IME, picker, Vim and local cancellation before allowing a stop', () => {

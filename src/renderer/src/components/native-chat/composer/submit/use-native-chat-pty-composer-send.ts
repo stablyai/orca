@@ -98,7 +98,17 @@ export function useNativeChatPtyComposerSend(args: {
         return false
       }
       const classification = retry ? 'chat' : args.classifySend(text)
-      if (classification === 'command' && answerNativeChatCommandInComposer(args)) {
+      if (
+        classification === 'command' &&
+        answerNativeChatCommandInComposer({
+          ...args,
+          onAnswered: () => {
+            if (imagePaths.length === 0) {
+              enterNativeChatComposerVimInsertAfterSend(args.draftScopeKey)
+            }
+          }
+        })
+      ) {
         return false
       }
       if (!admitNativeChatPastedText(args.draftScopeKey, text, args.setNotice)) {

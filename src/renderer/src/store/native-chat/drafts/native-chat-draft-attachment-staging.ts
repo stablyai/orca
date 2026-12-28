@@ -214,8 +214,24 @@ export function restoreUndoneNativeChatStagedFiles(
   }
 }
 
-export function forgetRemovedNativeChatStagedFiles(scope: string): void {
-  staged.get(scope)?.removedPaths.clear()
+export function forgetRemovedNativeChatStagedFiles(
+  scope: string,
+  keepTexts: readonly string[]
+): void {
+  const removed = staged.get(scope)?.removedPaths
+  if (!removed?.size) {
+    return
+  }
+  const keep = new Set(
+    keepTexts.flatMap((text) =>
+      nativeChatTextAttachmentParts(text, true, (path) => removed.has(path)).map(({ path }) => path)
+    )
+  )
+  for (const path of removed) {
+    if (!keep.has(path)) {
+      removed.delete(path)
+    }
+  }
 }
 
 /** `keepEarlier` adds a held message behind the ones already held, instead of replacing them. */
