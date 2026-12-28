@@ -106,7 +106,7 @@ export function nativeChatSetupAction(
         : t('components.native-chat.install.openCodexTerminal', 'Open Codex in terminal'),
       primary: true,
       disabled: terminal.opening,
-      // Never send the failed prompt or provider text to the terminal.
+      // A bare agent lets the workspace host apply its command override. Never forward the prompt or error.
       onClick: () => void terminal.open('codex')
     }
   }

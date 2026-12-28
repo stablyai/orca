@@ -28,6 +28,7 @@ function rejectsClient(message: string | null): boolean {
       /^unexpected status (?:400 Bad Request|401 Unauthorized|403 Forbidden): (.+), url: https?:\/\/\S+$/is,
       '$1'
     )
+    .trim()
   let detail: unknown = reason
   if (reason.startsWith('{')) {
     try {
@@ -54,6 +55,7 @@ export function codexAccessFailure(payload: unknown, account?: AgentSessionAccou
       info.error === 'unauthorized' ||
       HTTP_ERROR_KINDS.includes(info.error)) &&
     (info?.status === undefined ||
+      info.status === null ||
       info.status === 400 ||
       info.status === 401 ||
       info.status === 403) &&

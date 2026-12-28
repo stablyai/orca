@@ -4448,6 +4448,7 @@
       "providerRateLimited": "{{agent}} はレート制限を受けているため、再試行しています。",
       "providerUnavailable": "サービスが混雑しているため、{{agent}} は応答できませんでした。別のモデルを選ぶか、しばらく待ってから再送してください。",
       "providerSafetyStopped": "{{agent}} は安全確認の後、この応答を停止しました。リクエストを見直して再送してください。",
+      "codexClientUnsupported": "このプロバイダーは現在のクライアントに対応していません。Orca Chat は orca_desktop として識別されます。Codex CLI なら利用できる可能性があります。メッセージをコピーしてターミナルで再試行してください。",
       "providerResponseFailed": "{{agent}} はこの応答を完了できませんでした。詳細を開いて確認してください。",
       "providerResponseFailedQuoted": "{{agent}} はこの応答を完了できませんでした: {{detail}}。",
       "selectedModel": "選択されたモデル",

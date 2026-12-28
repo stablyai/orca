@@ -4371,6 +4371,7 @@
       "providerRateLimited": "{{agent}} istek hızı sınırına ulaştı ve yeniden deniyor.",
       "providerUnavailable": "Hizmet meşgul olduğu için {{agent}} yanıt veremedi. Başka bir model seçin veya biraz bekleyip yeniden gönderin.",
       "providerSafetyStopped": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. İsteğinizi gözden geçirip yeniden gönderin.",
+      "codexClientUnsupported": "Bu sağlayıcı mevcut istemciyi desteklemiyor. Orca Chat kendini orca_desktop olarak tanıtır. Sağlayıcı Codex CLI kullanımına izin verebilir. Terminalde yeniden denemek için mesajınızı kopyalayın.",
       "providerResponseFailed": "{{agent}} bu yanıtı tamamlayamadı. Daha fazla bilgi için ayrıntıları açın.",
       "providerResponseFailedQuoted": "{{agent}} bu yanıtı tamamlayamadı: {{detail}}.",
       "selectedModel": "seçilen modeli",

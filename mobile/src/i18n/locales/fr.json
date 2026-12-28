@@ -4575,6 +4575,7 @@
       "providerRateLimited": "{{agent}} est limité en débit et réessaie.",
       "providerUnavailable": "{{agent}} n’a pas pu répondre car le service est occupé. Choisissez un autre modèle ou patientez un peu, puis renvoyez le message.",
       "providerSafetyStopped": "{{agent}} a arrêté cette réponse après un contrôle de sécurité. Vérifiez votre demande et renvoyez-la.",
+      "codexClientUnsupported": "Ce fournisseur ne prend pas en charge le client actuel. Orca Chat s’identifie comme orca_desktop. Le fournisseur accepte peut-être la CLI de Codex. Copiez votre message pour réessayer dans le terminal.",
       "providerResponseFailed": "{{agent}} n’a pas pu terminer cette réponse. Ouvrez les détails pour en savoir plus.",
       "providerResponseFailedQuoted": "{{agent}} n’a pas pu terminer cette réponse : {{detail}}.",
       "selectedModel": "le modèle sélectionné",

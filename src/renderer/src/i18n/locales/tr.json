@@ -23293,6 +23293,8 @@
     "native-chat": {
       "install": {
         "checking": "{{agent}} ajanının bu ana makinede hazır olup olmadığı denetleniyor…",
+        "openingCodexTerminal": "Codex terminali açılıyor…",
+        "openCodexTerminal": "Codex’i terminalde aç",
         "cliInstall": "Yükle",
         "cliRecheck": "Yeniden kontrol et",
         "openAgentSettings": "Ayarları aç",
@@ -23350,6 +23352,7 @@
         "providerExitedAnswer": "{{agent}} durduğu için yanıtınız gönderilmedi. Devam etmek için bir mesaj gönderin.",
         "providerUnavailable": "Hizmet meşgul olduğu için {{agent}} yanıt veremedi. Başka bir model seçin veya biraz bekleyip yeniden gönderin.",
         "providerSafetyStopped": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. İsteğinizi gözden geçirip yeniden gönderin.",
+        "codexClientUnsupported": "Bu sağlayıcı mevcut istemciyi desteklemiyor. Orca Chat kendini orca_desktop olarak tanıtır. Sağlayıcı Codex CLI kullanımına izin verebilir. Terminalde yeniden denemek için mesajınızı kopyalayın.",
         "providerResponseFailed": "{{agent}} bu yanıtı tamamlayamadı. Daha fazla bilgi için ayrıntıları açın.",
         "providerResponseFailedQuoted": "{{agent}} bu yanıtı tamamlayamadı: {{detail}}.",
         "modelUnavailable": "{{agent}}, {{detail}} modelini kullanamadı. Başka bir model seçip yeniden gönderin.",
