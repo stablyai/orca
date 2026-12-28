@@ -37,6 +37,7 @@ function withPortableCodePoints(query: string): string {
 const LINE_FEED_ESCAPE = /\\(?:n|c[jJ]|012|o\{0*12\}|x0[aA]|x\{0*[aA]\}|N\{U\+0*[aA]\})/y
 // (?s) only exists to let . match a line break.
 const DOT_MATCHES_LINE_BREAK = /\(\?[a-zA-Z]*s[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]/y
+const ANY_CHARACTER_CLASS = /\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
 
 // PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
 const QUOTED_TEXT = /\\Q[^]*?(?:\\E|$)/y
@@ -79,6 +80,7 @@ function multilineRegex(query: string): string | null {
         token === '\\R' ||
         (token === '(' && matchAt(DOT_MATCHES_LINE_BREAK, query, index) !== undefined)
       if (token === '[') {
+        namesLineBreak ||= matchAt(ANY_CHARACTER_CLASS, query, index) !== undefined
         negatedClass = query[index + 1] === '^'
         // A `]` that comes first is a member, not the end.
         classStart = index + (negatedClass ? 2 : 1)
