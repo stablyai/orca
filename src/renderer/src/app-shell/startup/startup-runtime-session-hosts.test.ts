@@ -319,6 +319,9 @@ describe('listRuntimeSessionHostsForStartup', () => {
       'typed here'
     ])
     expect(openFiles.filter((file) => file.runtimeEnvironmentId)).toEqual([])
+    // A parked copy would bring the text back to the server's session after it was discarded.
+    const parked = read.contestedHostWorkspaceSessions[SHARED_HOST_ID]
+    expect(parked?.openFilesByWorktree?.[FLOATING]).toBeUndefined()
     // The server's partition is frozen: floating tabs opened here would be lost there.
     expect(read.contestedPrimaryHostBySessionKey[FLOATING]).toBe('local')
     expect(read.runtimeHostIdByWorkspaceSessionKey[FLOATING]).toBeUndefined()

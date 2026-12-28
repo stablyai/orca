@@ -193,23 +193,38 @@ export function extractContestedHostSessionEntries(slices: HostSessionSlices): {
   return { slices: next, shadow, primaryHostBySessionKey, contestedSessionKeys }
 }
 
-/** Beside local floating tabs a server's floating texts are parked; recovery needs them in the session.
+/** Beside local floating tabs a server's floating texts are parked; recovery takes them over from there,
+ *  or a server that is no longer frozen would get a discarded one back.
  *  Frozen only: main drops the recovered text there, while a saved partition would bring it back. */
-function withFrozenFloatingDrafts(
+function moveFrozenFloatingDrafts(
   session: WorkspaceSessionState,
   shadow: HostSessionSlices
-): WorkspaceSessionState {
+): { session: WorkspaceSessionState; shadow: HostSessionSlices } {
   const key = FLOATING_TERMINAL_WORKTREE_ID
-  const drafts = nonLocalHostSessionEntries(shadow).flatMap(([hostId, slice]) =>
-    isPureClientPartitionFrozenHost(hostId)
-      ? (slice.openFilesByWorktree?.[key] ?? []).filter((file) => file.workspaceMissing)
-      : []
-  )
-  if (drafts.length === 0) {
-    return session
+  const files = [...(session.openFilesByWorktree?.[key] ?? [])]
+  const left = { ...shadow }
+  for (const [hostId, slice] of nonLocalHostSessionEntries(shadow)) {
+    const { [key]: parked = [], ...others } = slice.openFilesByWorktree ?? {}
+    const drafts = parked.filter((file) => file.workspaceMissing)
+    if (drafts.length === 0 || !isPureClientPartitionFrozenHost(hostId)) {
+      continue
+    }
+    files.push(...drafts)
+    const kept = parked.filter((file) => !file.workspaceMissing)
+    left[hostId] = {
+      ...slice,
+      openFilesByWorktree: kept.length > 0 ? { ...others, [key]: kept } : others
+    }
   }
-  const files = [...(session.openFilesByWorktree?.[key] ?? []), ...drafts]
-  return { ...session, openFilesByWorktree: { ...session.openFilesByWorktree, [key]: files } }
+  return files.length === (session.openFilesByWorktree?.[key]?.length ?? 0)
+    ? { session, shadow }
+    : {
+        session: {
+          ...session,
+          openFilesByWorktree: { ...session.openFilesByWorktree, [key]: files }
+        },
+        shadow: left
+      }
 }
 
 export function mergeWorkspaceSessionsWithHostShadow(slices: HostSessionSlices): {
@@ -221,12 +236,11 @@ export function mergeWorkspaceSessionsWithHostShadow(slices: HostSessionSlices):
 } {
   const extracted = extractContestedHostSessionEntries(slices)
   return {
-    session: withFrozenFloatingDrafts(
+    ...moveFrozenFloatingDrafts(
       mergeWorkspaceSessionsFromHosts(extracted.slices),
       extracted.shadow
     ),
     slices: extracted.slices,
-    shadow: extracted.shadow,
     primaryHostBySessionKey: extracted.primaryHostBySessionKey,
     contestedSessionKeys: extracted.contestedSessionKeys
   }
