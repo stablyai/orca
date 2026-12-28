@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { createElement } from 'react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
   OauthLoopbackOpenArgs,
@@ -16,9 +17,14 @@ import {
 } from './connector-connect-state'
 import { useRunPendingGitHubAccess } from './bot-github-pending-access'
 import { refreshBotGitHub, useBotGitHubRead } from './bot-github-state'
-import { closeGitHubInstall, minimizeGitHubInstall } from './bot-github-install-record'
+import {
+  addGitHubAccount,
+  closeGitHubInstall,
+  minimizeGitHubInstall
+} from './bot-github-install-record'
 import type { Bot } from '../../../shared/bot-types'
 import { useConnectorSetup } from '../components/bots/connectors/ConnectorSetupDialogs'
+import { GitHubAccountSettings } from '../components/bots/github/GitHubAccountSettings'
 import { makeBot } from '../components/automations/automations-page-fixtures'
 
 const { rpc, readStatus, openHostPage, openPairedPage } = vi.hoisted(() => ({
@@ -36,6 +42,7 @@ vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
 }))
 vi.mock('./bot-host-page', () => ({
   botHostHasPageBot: () => true,
+  useBotHostPagesOpen: () => true,
   openBotHostPage: openHostPage,
   openBotHostPageOrSay: openPairedPage
 }))
@@ -363,6 +370,30 @@ it.each([
   }
 )
 
+it('adds a GitHub account in this computer’s browser, or on a server too old to return it here', async () => {
+  const connected = { ...bot, name: 'Bot', github: {} }
+  const startParams = () =>
+    rpc.mock.calls.filter(([, method]) => method === 'bots.connect.start').map(([, , sent]) => sent)
+
+  addGitHubAccount(connected)
+  await vi.waitFor(() => expect(openUrl).toHaveBeenCalledExactlyOnceWith(url))
+  expect(startParams()).toEqual([{ source: 'github', switchAccount: true, returnTo: 'client' }])
+  expect(openHostPage).not.toHaveBeenCalled()
+  expect(await redeemConnectorLink('github', 'result')).toEqual({ ok: true, value: link })
+  closeGitHubInstall()
+
+  rpc.mockClear()
+  openUrl.mockClear()
+  capabilities([])
+  addGitHubAccount(connected)
+  await vi.waitFor(() =>
+    expect(openHostPage).toHaveBeenCalledExactlyOnceWith(bot.hostId, url, expect.anything())
+  )
+  expect(startParams()).toEqual([{ source: 'github', switchAccount: true }])
+  expect(openUrl).not.toHaveBeenCalled()
+  closeGitHubInstall()
+})
+
 it.each([
   'stays open',
   'retries',
@@ -445,3 +476,68 @@ it.each([
     act(() => closeGitHubInstall())
   }
 )
+
+it('keeps the linked GitHub user when Reconnect is cancelled, and lists another one beside them', async () => {
+  const user = (userId: string, login: string) => ({
+    userId,
+    login,
+    installations: ['1'],
+    defaultBotId: null
+  })
+  const accounts = [user('1', 'octocat')]
+  const signIn = Promise.withResolvers<unknown>()
+  let waits = 0
+  rpc.mockImplementation(async (_target, method, params) => {
+    switch (method) {
+      case 'bots.github.state':
+        return {
+          ok: true,
+          value: {
+            installUrl: 'https://example.test/install',
+            account: accounts[0] ?? null,
+            accounts: [...accounts],
+            installations: [{ installationId: '1', accountLogin: 'acme-labs', repositories: null }],
+            defaultBotId: null
+          }
+        }
+      case 'bots.github.unlink':
+        accounts.splice(
+          accounts.findIndex((entry) => entry.userId === params.userId),
+          1
+        )
+        return { ok: true }
+      case 'bots.connect.start':
+        return { ok: true, value: { tripId: 'trip', authorizeUrl: url } }
+      case 'bots.connect.wait':
+        waits += 1
+        return waits === 1
+          ? { state: 'done', result: { ok: false, error: 'cancelled' } }
+          : signIn.promise
+      default:
+        return { ok: true, value: null }
+    }
+  })
+  await act(() => refreshBotGitHub(bot.hostId))
+  render(createElement(GitHubAccountSettings, { hostId: bot.hostId, hostName: 'Server' }))
+  const reconnect = () =>
+    act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }))
+      await vi.advanceTimersByTimeAsync(100)
+    })
+
+  await reconnect()
+  expect(waits).toBe(1)
+  await act(() => refreshBotGitHub(bot.hostId))
+  screen.getByText('Linked as octocat')
+
+  await reconnect()
+  expect(waits).toBe(2)
+  accounts.push(user('2', 'hubot'))
+  await act(async () => {
+    signIn.resolve({ state: 'done', result: { ok: true, value: link } })
+    await vi.advanceTimersByTimeAsync(100)
+  })
+  screen.getByText('Linked as octocat')
+  screen.getByText('Linked as hubot')
+  expect(screen.getAllByRole('button', { name: 'Unlink' })).toHaveLength(2)
+})

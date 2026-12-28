@@ -299,10 +299,8 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
               </TooltipContent>
             </Tooltip>
             <span className="flex min-w-0 flex-col">
-              <span className="flex min-w-0 items-center">
-                <span className="min-w-0 truncate font-medium">{automation.name}</span>
-                <AutomationWontFireMark automation={automation} bots={bots} />
-              </span>
+              <span className="min-w-0 truncate font-medium">{automation.name}</span>
+              <AutomationWontFireMark automation={automation} bots={bots} />
               <span
                 className="min-w-0 truncate text-xs text-muted-foreground"
                 title={scheduleLabel}
