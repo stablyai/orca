@@ -135,9 +135,6 @@ export function useRepositoryIssueCommand({
         setIssueCommandSaveError(null)
       }
     } catch (error) {
-      if (saveScopeRef.current !== scope) {
-        return
-      }
       console.error('[RepositoryHooksSection] Failed to write issue command:', error)
       const message =
         readIpcErrorDetail(error) ??
@@ -145,7 +142,9 @@ export function useRepositoryIssueCommand({
           'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
           'Failed to save GitHub issue command.'
         )
-      setIssueCommandSaveError(message)
+      if (saveScopeRef.current === scope) {
+        setIssueCommandSaveError(message)
+      }
       toast.error(message)
     }
   }, [updateIssueCommandDraft])
