@@ -146,7 +146,7 @@ export function createWebWorkspaceSpaceApi(): PreloadApi['workspaceSpace'] {
                 if (!fallingBackToUnary && isUnsupportedStreamError(response.error)) {
                   fallingBackToUnary = true
                   closeStream()
-                  void callEnvironmentEnvelope<WorkspaceSpaceAnalyzeResult>(
+                  void callEnvironmentEnvelope(
                     environment.id,
                     ANALYZE_UNARY_METHOD,
                     { scanId },
