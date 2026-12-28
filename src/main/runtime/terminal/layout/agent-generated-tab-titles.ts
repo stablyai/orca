@@ -1,6 +1,9 @@
 // Main-owned titles use hook status so headless tabs and the first window frame already show them.
 
-import { generatedTabTitleForStatus } from '../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
+import {
+  generatedTabTitleForStatus,
+  tabHasProtectedTitle
+} from '../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   parseLegacyNumericPaneKey,
@@ -23,7 +26,10 @@ type GeneratedTitleTarget = {
   workspace: string
   tabId: string
   tab: GeneratedTitleTab
+  split: boolean
 }
+
+type PendingStatus = { row: AgentStatusIpcPayload; clear?: true }
 
 export type AgentGeneratedTabTitlesHost = {
   getStore: () => Pick<RuntimeStore, 'getSettings' | 'getWorkspaceSession'> | null
@@ -38,18 +44,18 @@ export type AgentGeneratedTabTitlesHost = {
 }
 
 export class AgentGeneratedTabTitles {
-  private pending: AgentStatusIpcPayload[] = []
+  private pending: PendingStatus[] = []
   private scheduled = false
   private written: Promise<void> = Promise.resolve()
 
   constructor(private readonly host: AgentGeneratedTabTitlesHost) {}
 
   /** Derives the generated tab title from the hook status main accepted. */
-  noteStatus(row: AgentStatusIpcPayload): void {
-    if (row.providerSessionOnly || row.programStatusOnly || !row.prompt) {
+  noteStatus(row: AgentStatusIpcPayload, sessionCleared = false): void {
+    if (row.providerSessionOnly || row.programStatusOnly || (!row.prompt && !sessionCleared)) {
       return
     }
-    this.pending.push(row)
+    this.pending.push(sessionCleared ? { row, clear: true } : { row })
     if (this.scheduled) {
       return
     }
@@ -69,21 +75,30 @@ export class AgentGeneratedTabTitles {
     }
     // Later statuses in the batch must read earlier generated titles, matching window batching.
     const renames = new Map<string, GeneratedTabTitle>()
-    for (const row of rows) {
+    for (const { row, clear } of rows) {
       const target = this.targetOf(row)
       if (!target) {
+        continue
+      }
+      const key = `${target.workspace}\0${target.tabId}`
+      const earlier = renames.get(key)
+      const tab = earlier ? { ...target.tab, generatedTitle: earlier.title } : target.tab
+      if (clear) {
+        if (!target.split && !tabHasProtectedTitle(tab) && tab.generatedTitle?.trim()) {
+          renames.set(key, {
+            workspace: target.workspace,
+            tabId: target.tabId,
+            title: null,
+            replaceExisting: true
+          })
+        }
         continue
       }
       const labels =
         (isOrcaDispatchPrompt(row.prompt)
           ? this.host.orchestrationForPaneKey(row.paneKey)
           : undefined) ?? row.orchestration
-      const key = `${target.workspace}\0${target.tabId}`
-      const earlier = renames.get(key)
-      const next = generatedTabTitleForStatus(
-        { prompt: row.prompt, orchestration: labels },
-        earlier ? { ...target.tab, generatedTitle: earlier.title } : target.tab
-      )
+      const next = generatedTabTitleForStatus({ prompt: row.prompt, orchestration: labels }, tab)
       if (!next) {
         continue
       }
@@ -126,6 +141,11 @@ export class AgentGeneratedTabTitles {
     const barId = session?.unifiedTabs?.[worktreeId]?.find(
       (entry) => entry.contentType === 'terminal' && entry.entityId === tabId
     )?.id
-    return { workspace: worktreeId, tabId: barId ?? tabId, tab }
+    return {
+      workspace: worktreeId,
+      tabId: barId ?? tabId,
+      tab,
+      split: session?.terminalLayoutsByTabId?.[tabId]?.root?.type === 'split'
+    }
   }
 }

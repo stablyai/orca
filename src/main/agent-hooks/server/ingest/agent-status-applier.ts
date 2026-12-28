@@ -13,6 +13,7 @@ import {
   shouldSuppressInheritedTerminalStatus
 } from '#shared/agent-status/identity/agent-status-identity'
 import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
+import { isSameAgentProcess } from '#shared/agent-status/process/agent-process-presence'
 import {
   attachClaudePermissionToolUseId,
   shouldKeepClaudePermissionVisible,
@@ -47,6 +48,38 @@ import { type IncomingAgentHookEvent, withoutIngestOnlyFields } from './incoming
 import type { StatusApplication } from './status-application'
 
 type Row = EnrichedAgentHookEventPayload
+
+/** Process-bearing relays omit `continuesOwnerSession`, so only a same-process Claude owner session swap proves `/clear`. */
+function isRelayedProcessSessionClear(
+  previous: Row | undefined,
+  next: Row,
+  incomingSessionId: string | undefined
+): boolean {
+  if (
+    next.connectionId === null ||
+    !previous ||
+    previous.providerSessionOnly ||
+    previous.connectionId !== next.connectionId ||
+    !sameAgentStatusTerminalOwner(previous, next)
+  ) {
+    return false
+  }
+  const prevOwner = previous.agentPresence
+  const nextOwner = next.agentPresence
+  return Boolean(
+    prevOwner?.agent === 'claude' &&
+    !prevOwner.ended &&
+    prevOwner.process &&
+    prevOwner.session?.trim() &&
+    nextOwner?.agent === 'claude' &&
+    !nextOwner.ended &&
+    nextOwner.process &&
+    nextOwner.session?.trim() &&
+    isSameAgentProcess(prevOwner.process, nextOwner.process) &&
+    prevOwner.session !== nextOwner.session &&
+    nextOwner.session === incomingSessionId
+  )
+}
 
 /** Orca's own word on a row, not its agent's. */
 type Restatement = {
@@ -345,11 +378,28 @@ export class AgentStatusApplier {
       sender
     )
     this.parts.rowTiming.noteTurnCompleted(enriched.paneKey, enriched.payload.turnCompletedAt)
+    const fromAgentHook = origin === 'hook' && !restatement
+    const sessionCleared =
+      fromAgentHook &&
+      payload.isReplay !== true &&
+      !identity.inheritedFromActivePane &&
+      enriched.payload.agentType === 'claude' &&
+      enriched.hookEventName === 'SessionStart' &&
+      enriched.payload.sessionBoundary === true &&
+      enriched.payload.hasEarlierTurns !== true &&
+      ((rootContext.continuesOwnerSession === true &&
+        (!enriched.agentPresence ||
+          (enriched.agentPresence.agent === 'claude' &&
+            (!enriched.agentPresence.session ||
+              !incoming.providerSession?.id ||
+              enriched.agentPresence.session === incoming.providerSession.id)))) ||
+        isRelayedProcessSessionClear(previous, enriched, incoming.providerSession?.id))
     return this.parts.writer.writeNextRow(enriched, {
       rowBefore,
       onCommitted: liftRestartTokenFence,
-      fromAgentHook: origin === 'hook' && !restatement,
-      authorityRestartId: payload.isReplay === true ? undefined : authorityRestartId
+      fromAgentHook,
+      authorityRestartId: payload.isReplay === true ? undefined : authorityRestartId,
+      sessionCleared
     })
   }
 }
