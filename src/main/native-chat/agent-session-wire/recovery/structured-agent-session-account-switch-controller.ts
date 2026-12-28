@@ -100,6 +100,8 @@ export function createAccountSwitchController(
       const live = record ? store.getRecord(id) : null
       return (
         record !== undefined &&
+        (record.provider !== 'antigravity' ||
+          context.deps.adapter?.failedTurnWork?.(id) !== 'workflow') &&
         active() &&
         !modelFallbackBlocked(cut, auto, context.now) &&
         !verdicts.cancelling(id, cut) &&
@@ -149,6 +151,12 @@ export function createAccountSwitchController(
         )
         if (entry?.record && isCurrent(entry)) {
           const list = cuts.get(entry.record.provider) ?? []
+          // The old agent may be gone by the time the continuation starts.
+          if (entry.record.provider === 'antigravity') {
+            entry.commandsRunning =
+              context.deps.adapter?.failedTurnWork?.(id) === 'command' ||
+              context.childWorkOpen(id, 'commands')
+          }
           list.push(entry)
           cuts.set(entry.record.provider, list)
           return true

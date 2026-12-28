@@ -242,6 +242,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   }): Promise<{ ok: true } | { ok: false; rejected: string; goalsDisabled?: true }>
   /** Derive unanswered retained work from the live child; false without one. */
   holdsDispatch?(sessionId: string): boolean
+  /** Work that may survive a failed turn, held only until completion or expiry. */
+  failedTurnWork?(id: string): 'command' | 'workflow' | undefined
   /** Settles once a usage limit's missing reset for `turnItemId` was read or given up on. */
   usageLimitResetRead?(sessionId: string, turnItemId: string): Promise<void> | undefined
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */

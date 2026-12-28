@@ -1,3 +1,7 @@
+import {
+  usageLimitContinueMessageId,
+  usageLimitContinueTag
+} from './structured-agent-session-usage-limit-chain'
 import { describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalMessageItem,
@@ -102,6 +106,7 @@ async function retire(
     newestTurnCompletedAt: undefined
   }
   await retireOutgrownStructuredAgentSessionChild('s1', session, {
+    provider: 'antigravity',
     work: {
       currentWork: async () => {
         race.duringWorkRead?.()
@@ -201,4 +206,22 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
       })
     ).toBe(false)
   })
+})
+
+it('keeps the current Antigravity login for its reset continue but replaces a switched login', async () => {
+  const next = {
+    ...MAIL_NOTICE_SUBMISSION,
+    origin: 'host' as const,
+    clientMessageId: usageLimitContinueMessageId(
+      1000,
+      usageLimitContinueTag({ turnItemId: 'limited' }),
+      '0123456789abcdef'
+    )
+  }
+  const { session } = usageLimitedSession({ accountKey: 'a' })
+  expect(await retire(session, { next, launchAccountKey: 'a' })).toBe(false)
+  expect(await retire(session, { next, launchAccountKey: 'b' })).toBe(true)
+  expect(await retire(session, { next, launchAccountKey: 'a', launchAuthSwitched: true })).toBe(
+    true
+  )
 })

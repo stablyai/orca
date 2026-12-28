@@ -136,6 +136,22 @@ async function launchedWithOutdatedCli(
   return await outdated().catch(() => false)
 }
 
+function canReuseLimitAgent(
+  deps: Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2],
+  accountKey: string | undefined,
+  limitContinue: boolean,
+  switched: boolean
+): boolean {
+  return (
+    limitContinue &&
+    !switched &&
+    deps.provider === 'antigravity' &&
+    !!accountKey &&
+    accountKey === deps.launchAccountKey?.() &&
+    !deps.launchAuthRetired?.()
+  )
+}
+
 export type OutgrownAccountSwitchOutcome = 'current' | 'retired' | 'deferred'
 
 /** Retire under serialization only when no work is owed; failed Stop leaves a close for startup to join. */
@@ -150,6 +166,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
+    provider?: string
     keepChild?: boolean
     accountReplaced?: (override?: 'spent') => void
     launchAuthRetired?: () => boolean
@@ -273,6 +290,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
     reason === 'usage-limit' &&
     continuation !== undefined &&
     hostUsageLimitContinueTag(next) === usageLimitContinueTag(continuation)
+  if (canReuseLimitAgent(deps, child.accountKey, limitContinue, switchedSpentAccount)) {
+    return 'current'
+  }
   const unchanged = unchangedStructuredAgentSessionChild(session, child)
   const work = await deps.work.currentWork()
   const childWorkBlocks = () =>

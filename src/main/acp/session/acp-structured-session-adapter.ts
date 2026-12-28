@@ -281,6 +281,13 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   capturePendingOutput: SessionAdapter['capturePendingOutput'] = (input) =>
     this.children.capturePendingOutput?.(input)
 
+  failedTurnWork = (id: string) => {
+    const session = this.session(id)
+    return session?.spec.agent === 'antigravity' && !session.ended
+      ? session.lane?.translator.ownership.tools.backgrounded.failedTurnWork(this.now())
+      : undefined
+  }
+
   usageLimitResetRead = (id: string, turnItemId: string) =>
     this.children.sessions.get(id)?.resetReads?.get(turnItemId)?.ready
 

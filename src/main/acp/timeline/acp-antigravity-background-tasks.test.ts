@@ -341,3 +341,41 @@ describe('Antigravity in-turn background command handoff', () => {
     expect(daemon.childWork.restated(30_200)).toEqual([])
   })
 })
+
+it('keeps a schedule distinct from a command through a limit until late completion or expiry', () => {
+  const h = createHarness()
+  h.translator.openPrompt('msg', 10)
+  h.update(
+    {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'cmd',
+      kind: 'execute',
+      title: 'server',
+      status: 'in_progress',
+      rawInput: { CommandLine: 'server' }
+    },
+    100
+  )
+  h.update(
+    { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Running.' } },
+    200
+  )
+  h.update(
+    {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'timer',
+      name: 'schedule',
+      title: 'schedule',
+      kind: 'other',
+      status: 'in_progress',
+      rawInput: { DurationSeconds: 600 }
+    },
+    300
+  )
+  h.apply(h.translator.promptResult('msg', { stopReason: 'rate_limit' }, 400), 400)
+  const calls = h.translator.ownership.tools.backgrounded
+  expect(calls.failedTurnWork(500)).toBe('workflow')
+  h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' }, 600)
+  expect(calls.failedTurnWork(700)).toBe('command')
+  expect(calls.failedTurnWork(4_000_000)).toBeUndefined()
+})

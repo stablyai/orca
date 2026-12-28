@@ -141,6 +141,21 @@ export class AcpToolBackgroundHandoff {
     return this.pruneExpiredUnverified(now)
   }
 
+  /** agy backgrounds commands during the turn and hands off schedules and workflows at failure. */
+  failedTurnWork(now: number): 'command' | 'workflow' | undefined {
+    let command = false
+    for (const entry of this.active.values()) {
+      if (entry.state !== 'unverifiable' || now >= entry.holdUntil) {
+        continue
+      }
+      if (!entry.liveInTurn) {
+        return 'workflow'
+      }
+      command = true
+    }
+    return command ? 'command' : undefined
+  }
+
   private settleTask(taskId: string, update: AcpBackgroundTaskUpdate, liveInTurn: boolean): void {
     this.active.delete(taskId)
     this.aliases.retire(taskId, update.state === 'unverifiable')

@@ -155,6 +155,7 @@ export type AutomaticAccountSwitchSourceProof =
   | { kind: 'unknown' }
 
 export type AutomaticAccountSwitchCut = {
+  commandsRunning?: boolean
   id: string
   record?: AgentSessionRecord
   subject?: AutomaticAccountSwitchTerminalSubject

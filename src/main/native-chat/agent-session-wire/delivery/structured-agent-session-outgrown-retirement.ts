@@ -43,8 +43,14 @@ export function retainedStructuredAgentSessionWork(
         kind: 'child-work'
       }),
     childWork: () => source.readChildWork(id),
-    childWorkOpen: () => source.childWorkOpen(id),
+    childWorkOpen: () =>
+      source.childWorkOpen(id) ||
+      (deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true &&
+        deps.adapter.failedTurnWork?.(id) === 'workflow'),
     nonAgentChildWorkOpen: (atLimit) => {
+      if (atLimit && deps.adapter.failedTurnWork?.(id) === 'workflow') {
+        return true
+      }
       if (atLimit && deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.()) {
         const provider = deps.store.getRecord(id)?.provider
         if (provider === 'claude' || provider === 'codex' || provider === 'antigravity') {
@@ -168,6 +174,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
     let retired = false
     return await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
+      provider: next?.origin === 'host' ? deps.store.getRecord(sessionId)?.provider : undefined,
       keepChild: keepChild ?? policy?.keepChild,
       ...account,
       launchAuthRetired: () => {
