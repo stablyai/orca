@@ -72,10 +72,11 @@ final class VC: UIViewController, WKScriptMessageHandler {
     if body["navigateBack"] != nil { notes.append("navigate-back") }
   }
 
-  @discardableResult func deliver(_ json: String) -> Bool {
+  @discardableResult func deliver(_ json: String, ran: ((Bool) -> Void)? = nil) -> Bool {
     let sent = CACurrentMediaTime()
-    host.webView.callAsyncJavaScript("globalThis.__deliverFromNative(m)", arguments: ["m": json], in: nil, in: .page) { [weak self] _ in
+    host.webView.callAsyncJavaScript("globalThis.__deliverFromNative(m)", arguments: ["m": json], in: nil, in: .page) { [weak self] result in
       self?.latency.append([sent, (CACurrentMediaTime() - sent) * 1000])
+      if case .failure = result { ran?(false) } else { ran?(true) }
     }
     return true
   }
@@ -94,7 +95,7 @@ final class VC: UIViewController, WKScriptMessageHandler {
     host.statusBarTap.setEnabled(after)
     host.webView.scrollView.scrollsToTop = !after
     host.backEdgeSwipe.streams = after
-    host.backEdgeSwipe.post = { [weak self] json in self?.deliver(json) ?? false }
+    host.backEdgeSwipe.post = { [weak self] json, ran in self?.deliver(json, ran: ran) ?? false }
     // The released app: one Back from the RN host once the swipe commits.
     host.backEdgeSwipe.onCommit = { [weak self] in self?.notes.append("commit-back"); self?.deliver(#"{"v":1,"type":"back"}"#) }
     host.statusBarTap.onTap = { [weak self] in self?.notes.append("status-bar-tap"); self?.deliver(MobileWebShellBridge.statusBarTapFrame) }

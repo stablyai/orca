@@ -1,14 +1,14 @@
 import UIKit
 
-/// The page's own Back from the left edge: the stack's swipe is off while the page claims Back, and
-/// a strip overlay would eat taps. A page that follows the swipe gets every step of it and goes
-/// Back itself; any other page gets one Back when the swipe commits.
+/// The page's own Back from the left edge, while the page claims Back and the stack's swipe is off.
+/// A page that follows it gets every step and goes Back itself; any other gets one Back on commit.
 final class MobileWebShellBackEdgeSwipe: NSObject, UIGestureRecognizerDelegate {
   let pan = UIPanGestureRecognizer()
   /// A committed swipe, for a page that doesn't follow it.
   var onCommit: (() -> Void)?
-  /// One frame for a page that follows it; false when there is no page to take it.
-  var post: ((String) -> Bool)?
+  /// One frame for a page that follows it; false when there is no page to take it. The callback
+  /// says whether the page ran it.
+  var post: ((String, ((Bool) -> Void)?) -> Bool)?
   /// Decided as each swipe starts, so a prop change mid-swipe can't split one between both paths.
   var streams = false
   private var streaming = false
@@ -38,17 +38,19 @@ final class MobileWebShellBackEdgeSwipe: NSObject, UIGestureRecognizerDelegate {
     switch pan.state {
     case .began, .changed:
       if pan.state == .began {
-        streaming = streams && post?(MobileWebShellBridge.backSwipeFrame(dx: travel)) == true
+        streaming = streams && post?(MobileWebShellBridge.backSwipeFrame(dx: travel), nil) == true
       } else if streaming {
-        _ = post?(MobileWebShellBridge.backSwipeFrame(dx: travel))
+        _ = post?(MobileWebShellBridge.backSwipeFrame(dx: travel), nil)
       }
     case .ended, .cancelled:
       let speed = Double(pan.velocity(in: view).x)
       let commit = pan.state == .ended
         && (speed > 300 || (speed > -300 && travel > Double(view.bounds.width) / 2))
-      let end = (vx: speed, commit: commit)
+      let frame = MobileWebShellBridge.backSwipeFrame(dx: travel, end: (vx: speed, commit: commit))
       // A page replaced mid-swipe never hears the end, so its Back goes the old way.
-      let followed = streaming && post?(MobileWebShellBridge.backSwipeFrame(dx: travel, end: end)) == true
+      let followed = streaming && post?(frame, { [weak self] ran in
+        if commit && !ran { self?.onCommit?() }
+      }) == true
       if commit && !followed {
         onCommit?()
       }

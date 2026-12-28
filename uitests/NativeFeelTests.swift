@@ -45,13 +45,13 @@ final class NativeFeelTests: XCTestCase {
     let y = Double(app.frame.height) * 0.5
     // Halfway, hold, then back: cancels.
     mark("swipe-\(mode)-cancel")
-    drag([[3, y, 0], [140, y, 0.5], [180, y, 0.9], [180, y, 1.3], [60, y, 1.8]])
+    drag([[3, y, 0], [3, y, 0.1], [140, y, 0.6], [180, y, 1.0], [180, y, 1.4], [60, y, 1.9]])
     Thread.sleep(forTimeInterval: 1.2)
     shot("swipe-\(mode)-after-cancel")
     XCTAssertTrue(el("Escape").exists, "a cancelled swipe went back")
     // Slow past the middle, released still: commits.
     mark("swipe-\(mode)-commit")
-    drag([[3, y, 0], [120, y, 0.6], [250, y, 1.4], [250, y, 1.7]])
+    drag([[3, y, 0], [3, y, 0.1], [120, y, 0.7], [250, y, 1.5], [250, y, 1.8]])
     Thread.sleep(forTimeInterval: 1.2)
     shot("swipe-\(mode)-after-commit")
     XCTAssertFalse(el("Escape").exists, "commit did not go back")
@@ -60,7 +60,7 @@ final class NativeFeelTests: XCTestCase {
     XCTAssertTrue(el("Escape").waitForExistence(timeout: 20))
     Thread.sleep(forTimeInterval: 1.2)
     mark("swipe-\(mode)-flick")
-    drag([[3, y, 0], [110, y, 0.12]])
+    drag([[3, y, 0], [3, y, 0.1], [110, y, 0.22]])
     Thread.sleep(forTimeInterval: 1.2)
     shot("swipe-\(mode)-after-flick")
     XCTAssertFalse(el("Escape").exists, "flick did not go back")
