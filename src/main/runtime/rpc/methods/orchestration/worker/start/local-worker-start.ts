@@ -211,7 +211,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     const timeoutMs = params.timeoutMs ?? 60_000
     const readinessDeadline = Date.now() + timeoutMs
     const { requestId, readiness, carriedDelivery } = buildWorkerReadinessState({
-      runtime,
+      input: runtime.parts.input,
       setupStage,
       agent,
       reusesTerminal: Boolean(params.terminal),
@@ -223,7 +223,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     const [placement, handle] = [placed, terminalHandle]
     const reusedProcess =
       readiness.reusesTerminal && !workerChat
-        ? runtime.getTerminalPromptRequestBinding(handle)
+        ? runtime.parts.input.getTerminalPromptRequestBinding(handle)
         : undefined
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }

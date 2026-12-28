@@ -16,6 +16,7 @@ import {
   launchProcessSpecOnWindowsWorker
 } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { waitForSpawnWorkerReady } from '../git/command-runner/process-capture/strict-posix-worker-run'
+import { runReadOnlyProbe } from '../git/command-runner/process-capture/windows-worker-probe'
 import {
   workerDisabled,
   WorkerThreadChildProcess,
@@ -27,6 +28,7 @@ import {
 import { enableChildProcessHelper } from '../worker-thread-child-process/child-process-helper'
 import type { WorkerThreadChildSpec } from '../worker-thread-child-process/worker-thread-child-process-protocol'
 import { setWindowsDiscovery } from '../worker-thread-child-process/windows-discovery'
+import { setWslListRunner } from '../wsl/execution/wsl-exe-process'
 import {
   childHasExited,
   killFallbackRoot,
@@ -69,6 +71,7 @@ export function installMainProcessLaunchers(): void {
     }
     return
   }
+  setWslListRunner(runReadOnlyProbe)
   // Disabled discovery reports unavailable without moving a launch back onto main.
   setWindowsDiscovery({
     abandoned: isWorkerLossError,

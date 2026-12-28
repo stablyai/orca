@@ -4,14 +4,14 @@ import {
   resolveCanonicalPluginWritePath,
   writeCanonicalOpenCodePluginAtomically,
   writeOverlayOpenCodePluginAtomically
-} from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
+} from '#shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
   openCodeServerPluginPaths,
   readOpenCodeFile,
   writeOpenCodeTuiPlugin,
   writeOpenCodeTuiPluginDirectory,
   type ManagedPlugin
-} from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+} from '#shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { OPENCODE_MARKER } from '../../agent-hooks/installation/opencode-pi-plugin-hook-files'
 import { hasManagedOpenCodeAccounts } from '../accounts/opencode-managed-account-data-dirs'
 

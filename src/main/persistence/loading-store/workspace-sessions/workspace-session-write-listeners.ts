@@ -1,9 +1,9 @@
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { MembershipRewrites } from '../../../runtime/terminal/surface/workspace-session-membership-rewrites'
-import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+import { rowShareRef } from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
 
 /** Null means any partition may have changed; absent workspaces mean any workspace of that partition. `refs`: Loader share refs (rows, panes, worktrees) naming more written workspaces. */
 export type WorkspaceSessionWriteListener = (

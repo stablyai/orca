@@ -114,7 +114,7 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
   })
 
-  it.each(['Description: 123', 'Description:', 'HTTP/2:200'])(
+  it.each(['Description: 123', 'Description:', 'HTTP/2:200', 'HTTP/1.1 200 OK', 'HTTP/2 200'])(
     'does not append a %s label when a complete URL ends at the terminal edge',
     (labelRow) => {
       const firstRow = `https://example.com/${'a'.repeat(COLS - 1 - 'https://example.com/'.length)}/`

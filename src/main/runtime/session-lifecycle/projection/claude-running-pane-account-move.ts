@@ -125,7 +125,7 @@ export class ClaudeRunningPaneMoves {
     let notMoved = 0
     let canRestart = 0
     for (const pane of panes) {
-      if (onlyPtyIds && !onlyPtyIds.has(pane.pty.ptyId)) {
+      if ((onlyPtyIds && !onlyPtyIds.has(pane.pty.ptyId)) || pane.cannotFollow) {
         continue
       }
       const folder = resolveHostClaudePaneFolder(
@@ -231,7 +231,12 @@ export class ClaudeRunningPaneMoves {
     if (!row && !session && pty.launchAgent !== 'claude' && pty.foregroundAgent !== 'claude') {
       return null
     }
-    return { pty, paneKey: `${pty.worktreeId}\0${recorded}`, session: session ?? null }
+    return {
+      pty,
+      paneKey: `${pty.worktreeId}\0${recorded}`,
+      session: session ?? null,
+      ...(row?.executionHost === 'shared' ? { cannotFollow: true } : {})
+    }
   }
 
   private async restartPanes(panes: readonly ClaudePaneRestart[]): Promise<void> {

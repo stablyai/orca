@@ -284,6 +284,7 @@ export function ChatNamingSetting({
                       ? (remoteNaming.remoteSnapshot?.disabledTuiAgents ?? [])
                       : undefined
                   }
+                  modelDiscoveryCatalog={isRemoteHost ? 'host' : 'this-device'}
                   onTextModelChoiceChange={(_id, modelChoice, agentArgs, modelEdits) =>
                     updateDraft({ ...value, modelChoice, agentArgs, modelEdits })
                   }

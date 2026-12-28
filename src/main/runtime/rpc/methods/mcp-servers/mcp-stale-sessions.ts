@@ -1,4 +1,4 @@
-import { McpServerSessions } from '../../../../../shared/rpc-contract/mcp-servers-params'
+import { McpServerSessions } from '#shared/rpc-contract/mcp-servers-params'
 import { defineMethod, notShared } from '../../core'
 
 export const MCP_STALE_SESSIONS_METHOD = defineMethod({

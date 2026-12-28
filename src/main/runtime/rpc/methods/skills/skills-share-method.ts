@@ -3,7 +3,7 @@ import {
   AGENT_SKILL_SHARING_UNSUPPORTED_ENVIRONMENT_CODE,
   AgentSkillShareRequestSchema,
   AgentSkillSharingError
-} from '../../../../../shared/skills/sharing/agent-skill-sharing-contract'
+} from '#shared/skills/sharing/agent-skill-sharing-contract'
 import { discoverSkillsOnTarget } from '../../../../skills/discovery/skill-discovery-target'
 import { runAsWslUserAct, wslDistroForPath } from '../../../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveDiscoveryTarget } from './skills-discovery-target'

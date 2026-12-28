@@ -22,7 +22,7 @@ import {
   type TerminalArtifactGrantTarget
 } from './runtime-terminal-artifact-grant'
 
-type GrantTarget = TerminalArtifactGrantTarget
+type GrantTarget = TerminalArtifactGrantTarget & { forSave: true }
 
 /** The decoded text on the host, null when missing, undefined when not comparable text. */
 async function readGrantedText(
@@ -36,7 +36,8 @@ async function readGrantedText(
       {
         worktree: toRuntimeWorktreeSelector(args.worktreeId),
         grantId,
-        absolutePath: args.absolutePath
+        absolutePath: args.absolutePath,
+        forSave: args.forSave
       },
       {
         timeoutMs: 15_000,
@@ -94,7 +95,7 @@ async function hostHoldsContent(
 
 /** Saves a host file outside every workspace through its grant; never touches this computer's files. */
 export async function writeRuntimeTerminalArtifactFile(
-  unpinned: GrantTarget & {
+  unpinned: TerminalArtifactGrantTarget & {
     grantId: string
     content: string
     precondition?: FileWriteDiskPrecondition
@@ -103,7 +104,7 @@ export async function writeRuntimeTerminalArtifactFile(
     onGrantRenewed?: (grantId: string) => void
   }
 ): Promise<FileWriteResult> {
-  const args = pinTerminalArtifactGrantTarget(unpinned)
+  const args = pinTerminalArtifactGrantTarget({ ...unpinned, forSave: true as const })
   if (new TextEncoder().encode(args.content).byteLength > TERMINAL_ARTIFACT_WRITE_MAX_BYTES) {
     throw new Error('This file is too large to save to its host (512 KB limit).')
   }

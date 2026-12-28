@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { gitPushUpdates, runsGitPush } from './git-push-update-lines'
+import { resolvePushRemote } from './pr-push-remote-resolution'
 
 describe('runsGitPush', () => {
   it('recognizes git push with leading git global options', () => {
@@ -16,6 +17,18 @@ describe('runsGitPush', () => {
 })
 
 describe('gitPushUpdates', () => {
+  it('keeps the exact enterprise HTTPS endpoint when replaying a push', async () => {
+    const [push] = gitPushUpdates(
+      'To https://git.example:8443/team/app.git\n   a1b2c3d..e4f5a6b  topic -> topic'
+    )
+    const target = await resolvePushRemote({ checkoutPath: '/repo', connectionId: null }, push!, {
+      finishedAt: 1,
+      verifyDeadlineAt: 2,
+      attempts: 1
+    })
+    expect(target).toEqual({ host: 'git.example:8443', owner: 'team', repo: 'app' })
+  })
+
   it('ignores new tag pushes in human and porcelain output while keeping branch pushes', () => {
     const humanOutput = [
       'To git@github.com:owner/repo.git',
@@ -29,13 +42,11 @@ describe('gitPushUpdates', () => {
       {
         branch: 'feat/fix',
         newSha: 'e4f5a6b',
-        remote: { host: 'github.com', owner: 'owner', repo: 'repo' },
         remoteUrl: 'git@github.com:owner/repo.git'
       },
       {
         branch: 'feat/new',
         newSha: null,
-        remote: { host: 'github.com', owner: 'owner', repo: 'repo' },
         remoteUrl: 'git@github.com:owner/repo.git'
       }
     ])
@@ -51,7 +62,6 @@ describe('gitPushUpdates', () => {
       {
         branch: 'feat/new',
         newSha: null,
-        remote: { host: 'github.com', owner: 'owner', repo: 'repo' },
         remoteUrl: 'https://github.com/owner/repo.git'
       }
     ])

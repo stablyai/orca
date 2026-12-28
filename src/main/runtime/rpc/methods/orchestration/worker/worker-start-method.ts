@@ -136,6 +136,7 @@ export async function startWorker(
     parentPermission,
     chatLineage,
     helperCreator,
+    itemWaitEvent: checked?.itemWaitEvent,
     followUp
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)

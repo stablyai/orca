@@ -1,7 +1,7 @@
 // When a nightly memory tidy-up's failures turn it off, and which reach the owner: only runs since
 // the owner last turned it on count, so an old streak never ends a new one.
-import { botTidyUp } from '../../../shared/bots/soul-memory/bot-tidy-up'
-import type { Bot } from '../../../shared/bot-types'
+import { botTidyUp } from '#shared/bots/soul-memory/bot-tidy-up'
+import type { Bot } from '#shared/bot-types'
 import {
   failedLooksInARow,
   LOOK_FAILURES_TO_TURN_OFF,

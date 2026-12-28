@@ -28,6 +28,7 @@ import type {
   SourceControlAiSettingsPatch
 } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { textActionModelDiscoveryPendingKey } from './text-action-model-discovery-key'
 
 // One listing per host and agent at a time, however many cards open their picker.
 const pending = new Map<string, Promise<ReadonlySet<string>>>()
@@ -132,7 +133,8 @@ export function useTextActionModelDiscovery(
   repoId: string | undefined,
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>,
   remoteEnvironmentId?: string,
-  sourceOverride?: SourceControlAiSettings
+  sourceOverride?: SourceControlAiSettings,
+  catalog: 'this-device' | 'host' = 'this-device'
 ): {
   listing: TuiAgent | null
   hiddenOmpModelIds: ReadonlySet<string>
@@ -165,7 +167,13 @@ export function useTextActionModelDiscovery(
       const pairingRevision = remoteEnvironmentId
         ? getRuntimeEnvironmentRevision(remoteEnvironmentId)
         : undefined
-      const key = `${remoteEnvironmentId ? `${remoteEnvironmentId}@${pairingRevision ?? ''}` : hostKey} ${agent}`
+      const key = textActionModelDiscoveryPendingKey({
+        hostKey,
+        remoteEnvironmentId,
+        pairingRevision,
+        agent,
+        catalog
+      })
       let run = pending.get(key)
       if (!run) {
         // A repository or remote host with no workspace has nothing to ask through, so it keeps its saved list.
@@ -192,7 +200,7 @@ export function useTextActionModelDiscovery(
         }
       })
     },
-    [hostKey, repoId, writeSourceControlAiSettings, remoteEnvironmentId, usesOwnOmpScope]
+    [hostKey, repoId, writeSourceControlAiSettings, remoteEnvironmentId, catalog, usesOwnOmpScope]
   )
   return {
     listing,

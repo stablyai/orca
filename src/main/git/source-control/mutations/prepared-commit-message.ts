@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import * as path from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { gitOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { pathExists } from './git-conflict-operation'

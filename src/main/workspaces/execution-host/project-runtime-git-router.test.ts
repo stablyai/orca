@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { LocalWindowsRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { composeWorktreeId } from '../../../shared/worktree/id'
+import type { LocalWindowsRuntimePreference } from '#shared/execution-host/project-runtime-preference'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { composeWorktreeId } from '#shared/worktree/id'
 import {
   createProjectRuntimeGitRouter,
   type ProjectRuntimeGitRouterFs,

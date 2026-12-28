@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { PLUGIN_HOOK_SPECS } from '../../../shared/plugins/events/plugin-hook-payloads'
-import type { EditorSaveHookDecision } from '../../../shared/plugins/events/plugin-editor-save-hook'
+import { PLUGIN_HOOK_SPECS } from '#shared/plugins/events/plugin-hook-payloads'
+import type { EditorSaveHookDecision } from '#shared/plugins/events/plugin-editor-save-hook'
 import { PluginHookDeniedError, runPluginHook } from '../../plugins/hooks/plugin-hook-dispatch'
 
 /**

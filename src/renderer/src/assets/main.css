@@ -368,7 +368,7 @@
   --chat-strong-mix: 98%;
   --chat-faint-mix: 100%;
   --chat-hint-mix: 72%;
-  --chat-user-mix: 4%;
+  --chat-user-mix: 6%;
   --chat-user-border-mix: 7%;
   --chat-code-mix: 2%;
   --chat-code-base: var(--chat-canvas);
@@ -378,7 +378,7 @@
   --chat-inline-code-fill-mix: 6%;
   --chat-composer-mix: 0%;
   --chat-composer-base: var(--chat-canvas);
-  --chat-composer-border-mix: 11%;
+  --chat-composer-border-mix: 14%;
   --chat-selection-mix: 30%;
   --chat-content-max-width: 46rem;
   /* Why: unitless so each markdown surface multiplies it by its own font size; zoom keeps characters per line. */
@@ -573,8 +573,8 @@
   --chat-foreground-mix: 88%;
   --chat-strong-mix: 98%;
   --chat-faint-mix: 83%;
-  --chat-hint-mix: 67%;
-  --chat-user-mix: 7%;
+  --chat-hint-mix: 73%;
+  --chat-user-mix: 10%;
   --chat-user-border-mix: 6%;
   --chat-code-mix: 3.5%;
   --chat-code-base: transparent;
@@ -582,9 +582,9 @@
   --chat-inline-code-base: transparent;
   --chat-inline-code-border-mix: 8%;
   --chat-inline-code-fill-mix: 10%;
-  --chat-composer-mix: 4%;
+  --chat-composer-mix: 8%;
   --chat-composer-base: transparent;
-  --chat-composer-border-mix: 9%;
+  --chat-composer-border-mix: 15%;
   --chat-selection-mix: 40%;
   --chat-content-max-width: 46rem;
   --card: #171717;
@@ -3019,7 +3019,7 @@ html.native-shell body > .status-bar-change-notice-card {
   line-height: 24px;
   white-space: nowrap;
   overflow: hidden;
-  cursor: pointer;
+  cursor: default;
 }
 
 /* Why: when the app name sits inside the worktree sidebar header, it should
@@ -3368,7 +3368,10 @@ html.native-shell body > .status-bar-change-notice-card {
       [data-worktree-card-slot='time'],
       [data-worktree-card-slot='working'],
       [data-worktree-card-slot='monitoring'],
-      [data-worktree-card-slot='offline']
+      [data-worktree-card-slot='offline'],
+      [data-worktree-card-slot='needs'],
+      [data-worktree-card-slot='failed'],
+      [data-worktree-card-slot-trigger]
     ) {
     visibility: hidden;
   }
@@ -3390,8 +3393,29 @@ html.native-shell body > .status-bar-change-notice-card {
     [data-worktree-card-slot='time'],
     [data-worktree-card-slot='working'],
     [data-worktree-card-slot='monitoring'],
-    [data-worktree-card-slot='offline']
+    [data-worktree-card-slot='offline'],
+    [data-worktree-card-slot='needs'],
+    [data-worktree-card-slot='failed'],
+    [data-worktree-card-slot-trigger]
   ) {
+  visibility: hidden;
+}
+
+/* Why: a keyboard-focused status pill keeps the row's end; the delete button stays out of its way. */
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-status]
+  [data-worktree-card-slot-trigger]:focus-visible,
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-status]
+  [data-worktree-card-slot-trigger]:focus-visible
+  > [data-worktree-card-slot] {
+  visibility: visible;
+}
+
+[data-worktree-card-delete-covers-status]:focus-within:has(
+    [data-worktree-card-slot-trigger]:focus-visible
+  )
+  ~ [data-workspace-delete-quick-action] {
   visibility: hidden;
 }
 
@@ -4188,23 +4212,14 @@ svg.stale-review-shimmer {
   }
 }
 
-/* A quiet turn that just settled: its rows fade (300 ms), then their space and the gap close (280 ms). */
+/* A quiet turn that just settled: its rows, their space and the gap close as they fade, in one step. */
 @keyframes native-chat-quiet-turn-leave {
-  0% {
+  from {
     opacity: 1;
     grid-template-rows: 1fr;
-    margin-top: 0;
-    margin-bottom: 0;
-    animation-timing-function: ease;
+    margin-top: var(--native-chat-quiet-leave-gap, 0);
   }
-  52% {
-    opacity: 0;
-    grid-template-rows: 1fr;
-    margin-top: 0;
-    margin-bottom: 0;
-    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
-  }
-  100% {
+  to {
     opacity: 0;
     grid-template-rows: 0fr;
     margin-top: var(--native-chat-quiet-leave-top, 0);
@@ -4214,7 +4229,12 @@ svg.stale-review-shimmer {
 
 .native-chat-quiet-turn-leave {
   display: grid;
-  animation: native-chat-quiet-turn-leave 580ms linear forwards;
+  animation: native-chat-quiet-turn-leave 180ms ease-in-out forwards;
+}
+
+/* A row wrapped to leave mounts anew; what it holds must not fade in again. */
+.native-chat-quiet-turn-leave .animate-in {
+  animation: none;
 }
 
 /* The gap that closes with it: a row's own (gap-4), or the transcript's between rows. */
@@ -4224,6 +4244,15 @@ svg.stale-review-shimmer {
 
 .native-chat-quiet-turn-leave[data-gap='below'] {
   --native-chat-quiet-leave-bottom: -1rem;
+}
+
+.native-chat-quiet-turn-leave[data-gap='line'] {
+  --native-chat-quiet-leave-gap: 1rem;
+}
+
+.native-chat-quiet-turn-leave[data-gap='over'] {
+  position: absolute;
+  width: 100%;
 }
 
 .native-chat-quiet-turn-leave[data-gap='row'] {

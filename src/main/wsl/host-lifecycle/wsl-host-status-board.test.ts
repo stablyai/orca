@@ -1,6 +1,6 @@
 // @orca-isolated-worker -- vi.mock replaces the contact-loss module the board clears.
 import { expect, it, vi } from 'vitest'
-import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { WslHostStatusBoard } from './wsl-host-status-board'
 import { connectWslHostForUser } from './wsl-host-user-connect'

@@ -15,6 +15,8 @@ export type LarkThreadRecord = {
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
+  /** Lark named no topic when it began (over quota); `threadId` is then the message that asked. */
+  unopened?: boolean
   /** A topic in a direct message, not in a group. */
   direct?: boolean
   /** The newest message asked there, still answerable when the topic's first one was recalled. */
@@ -54,6 +56,7 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     updatedAt: z.number(),
     lastHandledCreateTime: z.string().optional(),
+    unopened: z.boolean().optional(),
     direct: z.boolean().optional(),
     latestMessageId: z.string().optional(),
     openedByRun: z.literal(true).optional()

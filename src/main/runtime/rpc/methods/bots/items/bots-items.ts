@@ -120,7 +120,7 @@ const SHOW = defineMethod({
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.eventsPage, BOT_ITEM_LIMITS.eventsPage)
     const view = await runtime.botItems.showView(record, after, limit + 1)
     const [item] = botItemsForClient([view.item], context)
-    const { events } = view
+    const { events, openAsk } = view
     const page = events.slice(0, limit)
     const last = page.at(-1)
     const chat = attendedChatOf(context)
@@ -130,6 +130,7 @@ const SHOW = defineMethod({
     return {
       item: item!,
       events: botItemEventsForClient(page, context),
+      ...(openAsk && { openAsk }),
       ...(events.length > limit && last ? { nextCursor: last.id } : {})
     }
   }

@@ -55,7 +55,7 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
 async function otherBotsOf(client: RuntimeClient, json: boolean): Promise<BotRosterEntry[]> {
   // Text prints only names and purposes, so it skips reading every bot's chats; JSON keeps them.
   const roster = await client
-    .call<{ bots: BotRosterEntry[] }>('bots.roster', { ...callerChat(), withoutChats: !json })
+    .call('bots.roster', { ...callerChat(), withoutChats: !json })
     .catch(() => null)
   return roster?.result.bots.filter((bot) => !bot.self) ?? []
 }

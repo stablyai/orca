@@ -1,6 +1,6 @@
 // POSIX shell command builders for the stable managed-orcad SSH_AUTH_SOCK symlink (#47388).
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
   type RemoteHostPlatform

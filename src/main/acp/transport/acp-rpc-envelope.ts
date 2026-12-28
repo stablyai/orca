@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { AcpAgentError, AcpInvalidResponseError } from './acp-errors'
 
 const idSchema = lazyZodSchema(() => z.union([z.string(), z.number(), z.null()]))

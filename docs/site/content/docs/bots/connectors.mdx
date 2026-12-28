@@ -69,6 +69,8 @@ Open **Connectors → Add → Telegram**. Scan the QR code or choose **Open in T
 
 Send the bot a direct message, or add it to a group and mention it. In a group, replies in the same chain continue the conversation. In a forum topic, mention the bot to start a conversation in that topic. By default, only the bot's Telegram owner can ask it questions or approve actions. Use **Who can ask** on the connector to add people who have messaged the bot. People you add can also answer prompts, approve actions and stop turns.
 
+In a group, the bot stays quiet unless it's mentioned. To have it act on other messages, ask it for an automation, such as "when someone posts in Support Desk, check if it's a bug". It starts on new messages in groups you and the bot are both in, and answers as a reply to the message. Anyone in the group can start it, unless the rule names people. In a group with topics, it hears the General topic, or one other topic you name. Each matching message is a run on your agent's plan, so name the group and, if it's busy, the words or people to listen for. Your computer must be on; after it was off, only messages from the last 30 minutes count.
+
 New Telegram connections enable topics in private chats, so you can keep conversations separate. If you connected your bot before Orca v1.4.313, your messages stay in one chat unless the bot owner turned topics on. Reconnecting the same Telegram bot does not change this, unless you remove it from Orca first. See the [Telegram guide](https://github.com/stablyai/orca/blob/main/docs/connectors/telegram.md#using-your-bot-in-telegram) for how to turn topics on or off. Bots can send workspace images and files in replies through Telegram, Feishu/Lark and iMessage; service size limits and permissions apply.
 
 If group privacy is still on, turn it off in `@BotFather` with `/setprivacy` or make the bot a group admin. Remove and re-add the bot to groups it joined before privacy was disabled, then select **Check** on the connector card. If another app is polling the same bot, stop it and select **Retry**.
@@ -122,7 +124,7 @@ Removing the Discord connector stops new work from that server and clears its Di
 2. Select **Install the Orca app** and install it on the repositories the bot may work in. In an organization, an owner may need to approve it.
 3. Select **Turn on** for your bot.
 
-To link another GitHub account, choose **Add another GitHub account** from the connector row menu. Manage each linked account under **Settings → GitHub**.
+To link another GitHub account, choose **Add another GitHub account** from the connector row menu. Manage each linked account under **Settings → Bots** (in your account's **GitHub** section).
 
 Use **Add repositories or organizations** later to give the bot more places to work. People then mention the bot on an issue or pull request, as its **How to ask** line shows.
 

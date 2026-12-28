@@ -30,7 +30,7 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
       repo: null,
       folderWorkspace: null
     })
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'createTerminalTab',
       workspace: WORKTREE_ID,
       tabId: TAB,
@@ -39,14 +39,14 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
     fixture.bindPane(TAB, LEAF, 'pty-dying')
     runtime.parts.registry.registerPty('pty-dying', WORKTREE_ID, null, { tabId: TAB, leafId: LEAF })
     // Whole-workspace sleep with no resume record (agent already exited to shell prompt) stops pty-dying.
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'sleep',
       workspace: WORKTREE_ID,
       tabId: TAB,
       records: []
     })
     // Before session-killed clears pty-dying.connected, startPane must not treat pty-dying as live.
-    const reply = await runtime.applyLayoutCommand({
+    const reply = await runtime.parts.layout.applyLayoutCommand({
       type: 'startPane',
       workspace: WORKTREE_ID,
       tabId: TAB,
@@ -85,7 +85,11 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
       folderWorkspace: null
     })
     const pane = { workspace: WORKTREE_ID, tabId: TAB }
-    await runtime.applyLayoutCommand({ type: 'createTerminalTab', ...pane, leafId: LEAF })
+    await runtime.parts.layout.applyLayoutCommand({
+      type: 'createTerminalTab',
+      ...pane,
+      leafId: LEAF
+    })
     fixture.bindPane(TAB, LEAF, ptyId)
     runtime.parts.registry.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB, leafId: LEAF })
 
@@ -93,7 +97,7 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
     runtime.markPtyStopRequested(ptyId)
     await runtime.parts.exits.onPtyExit(ptyId, 0)
     settleStop(true)
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'sleep',
       ...pane,
       paneKeys: [PANE],
@@ -112,7 +116,7 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
         }
       ]
     })
-    await runtime.applyLayoutCommand({ type: 'startPane', ...pane, paneKey: PANE })
+    await runtime.parts.layout.applyLayoutCommand({ type: 'startPane', ...pane, paneKey: PANE })
     await runtime.parts.mobileTerminals.settledPaneForAttach({
       worktreeId: WORKTREE_ID,
       tabId: TAB,

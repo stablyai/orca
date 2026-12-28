@@ -7,6 +7,8 @@ import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh
 export type EditingTarget = {
   label: string
   configHost: string
+  /** HostName the picked SSH config alias resolved to; unset when no alias was picked. */
+  configHostname?: string
   host: string
   port: string
   username: string
@@ -62,6 +64,7 @@ export function getEditingTargetFromSshConfigHost(host: SshConfigHostResolution)
     ...EMPTY_FORM,
     label: host.alias,
     configHost,
+    configHostname: host.hostname,
     // Absent HostName must retain the alias so OpenSSH resolves config User/Port/Identity.
     host: host.hostname,
     port: String(host.port),
@@ -180,6 +183,17 @@ export function hasAdvancedConnectionValues(form: EditingTarget): boolean {
 export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTarget): boolean {
   return (
     current.label !== baseline.label ||
+    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
+    current.reconnectOnLaunch !== baseline.reconnectOnLaunch ||
+    isSshTargetConnectionDirty(current, baseline)
+  )
+}
+
+export function isSshTargetConnectionDirty(
+  current: EditingTarget,
+  baseline: EditingTarget
+): boolean {
+  return (
     current.configHost !== baseline.configHost ||
     current.host !== baseline.host ||
     current.port !== baseline.port ||
@@ -189,9 +203,7 @@ export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTa
     current.proxyCommand !== baseline.proxyCommand ||
     current.jumpHost !== baseline.jumpHost ||
     current.systemSshConnectionReuse !== baseline.systemSshConnectionReuse ||
-    current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse ||
-    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
-    current.reconnectOnLaunch !== baseline.reconnectOnLaunch
+    current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse
   )
 }
 
