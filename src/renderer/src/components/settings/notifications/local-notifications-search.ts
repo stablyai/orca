@@ -22,17 +22,6 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       ['auto.components.settings.notifications.search.mute', 'mute']
     ])
   },
-  {
-    title: translate('settings.notifications.userAttention.label', 'Hook or script asks for you'),
-    description: translate(
-      'settings.notifications.userAttention.description',
-      'A hook or script runs “orca attention set” on an agent’s terminal.'
-    ),
-    keywords: searchKeywords([
-      ['auto.components.settings.notifications.search.ca8faa40d7', 'notifications'],
-      ['auto.components.settings.notifications.search.a2ab73b325', 'attention']
-    ])
-  },
   createHiddenWorkspacesSearchEntry(),
   {
     title: translate(

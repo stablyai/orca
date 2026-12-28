@@ -18,8 +18,7 @@ import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-sur
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import {
   alertsOnViewedPrompts,
-  isNotificationSourceEnabled,
-  mobileNotificationKind
+  isNotificationSourceEnabled
 } from '../../shared/notifications/notification-source-gate'
 import { notificationDeliveryId } from '../../shared/notifications/notification-delivery-id'
 import { unscopeSharedFolderWorkspaceKey } from '../../shared/workspace/identity/shared-folder-workspace-id'
@@ -89,16 +88,13 @@ export function createNotificationDeliveryService(
       return reserveNotificationCooldown(recentDesktopNotifications, workspaceKey, now)
     }
     const paneKey = notificationSlotKey(workspaceKey, request.paneKey)
-    // A hook asks right after its own turn's banner, so an ask yields only to the pane's last ask.
-    const asksKey =
-      request.source === 'user-attention' ? notificationSlotKey(paneKey, request.source) : null
     const needsInput = isAgentNeedsInputAlert(request.source, request.agentState)
-    const cooldownKey = asksKey ?? (needsInput ? paneKey : workspaceKey)
+    const cooldownKey = needsInput ? paneKey : workspaceKey
     if (!reserveNotificationCooldown(recentDesktopNotifications, cooldownKey, now)) {
       return false
     }
-    // Restart both windows so this pane's bell cannot repeat the alert; an ask still lets the agent's own prompt through.
-    for (const key of asksKey ? [workspaceKey] : [workspaceKey, paneKey]) {
+    // Restart both windows so this pane's bell cannot repeat the alert.
+    for (const key of [workspaceKey, paneKey]) {
       recentDesktopNotifications.delete(key)
       recentDesktopNotifications.set(key, now)
     }
@@ -158,7 +154,7 @@ export function createNotificationDeliveryService(
         return { delivered: false, reason: 'quiet-bot-reply' }
       }
       // Desktop gates must not suppress tray attention.
-      if (request.source !== 'test') {
+      if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
         // Linux reports a window on another virtual desktop as visible, so focus decides there.
         const awayFromApp = deps.platform === 'linux' && !deps.isAppFocused()
         if (awayFromApp || !deps.isWindowVisible(deps.findActiveWindow(request))) {
@@ -202,18 +198,12 @@ export function createNotificationDeliveryService(
 
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
       // A viewed prompt the user already read alerts only this desktop, never phones.
-      const mobileKind = mobileNotificationKind(request.source, request.agentState)
       const mobile =
         !request.mobileDeliveredByHost &&
         !alreadyRead &&
         deps.dispatchMobileNotification &&
         request.source !== 'test' &&
-        mobileFanout.prepare(
-          dedupeKeyFor(request),
-          { ...request, ...mobileKind },
-          desktopAllowed,
-          deps.now()
-        )
+        mobileFanout.prepare(dedupeKeyFor(request), request, desktopAllowed, deps.now())
       if (mobile && deps.dispatchMobileNotification) {
         const options = readNotificationOptions()
         const mobileWorktreeId = request.worktreeId
@@ -233,7 +223,7 @@ export function createNotificationDeliveryService(
         deps.dispatchMobileNotification({
           type: 'notification',
           emittedAt: deps.now(),
-          ...mobileKind,
+          source: request.source,
           ...(!desktopAllowed ? { desktopAllowed: false } : {}),
           title: options.title,
           body: options.body,
@@ -245,6 +235,8 @@ export function createNotificationDeliveryService(
           ...(request.paneKey ? { paneKey: toHostSessionPaneKey(request.paneKey) } : {}),
           ...(request.executionHost ? { executionHost: request.executionHost } : {}),
           ...(request.notificationId ? { notificationId: request.notificationId } : {}),
+          // Push needs real agent state to distinguish input/completion and silence running agents.
+          ...(request.agentState ? { agentState: request.agentState } : {}),
           ...mobile,
           ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
           ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})

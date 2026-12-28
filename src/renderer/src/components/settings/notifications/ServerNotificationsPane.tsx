@@ -6,7 +6,6 @@ import { Button } from '../../ui/button'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useServerSettingValue, type HostSettingsReply } from '../host-scope/use-host-setting'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
-import { UserAttentionToggle } from './UserAttentionToggle'
 
 function readHostNotificationSettings(
   settings: HostSettingsReply
@@ -21,8 +20,7 @@ function readHostNotificationSettings(
         enabled: value.enabled,
         agentTaskComplete: value.agentTaskComplete,
         agentNeedsInput: value.agentNeedsInput,
-        terminalBell: value.terminalBell,
-        userAttention: value.userAttention
+        terminalBell: value.terminalBell
       }
     : undefined
 }
@@ -113,13 +111,6 @@ export function ServerNotificationsPane({
         disabled={!values?.enabled}
         onToggle={() => toggle('agentNeedsInput')}
       />
-      {values?.userAttention !== undefined && (
-        <UserAttentionToggle
-          checked={values.userAttention}
-          disabled={!values.enabled}
-          onToggle={() => toggle('userAttention')}
-        />
-      )}
       <NotificationSettingToggle
         icon={<Siren className="size-4" />}
         label={t('auto.components.settings.NotificationsPane.6bc7bd7b6e', 'Terminal bell')}

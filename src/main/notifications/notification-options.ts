@@ -51,18 +51,6 @@ export function buildNotificationOptions(
     }
   }
 
-  if (args.source === 'user-attention') {
-    return {
-      title: fillNotificationPlaceholders(
-        translate('notifications.userAttention.title', '{{worktree}} needs you'),
-        { worktree: formatNotificationWorktreeContext(args, translate) }
-      ),
-      body:
-        normalizeNotificationText(args.userAttentionLabel, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) ||
-        translate('notifications.bell.attentionRequested', 'Attention requested')
-    }
-  }
-
   if (args.source === 'test') {
     return {
       title: translate('notifications.test.title', 'Orca notifications are on'),

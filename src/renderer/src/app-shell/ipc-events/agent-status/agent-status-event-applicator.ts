@@ -7,7 +7,6 @@ import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-s
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { normalizeProgramStatusFacet } from '../../../../../shared/program-status/facet'
 import { normalizeUserAttention } from '#shared/program-status/user-attention'
-import { announceHostUserAttention } from '@/attention/announce-user-attention'
 import { resolveAgentStatusTerminalTitle } from '@/lib/agent-status/evidence/agent-status-terminal-title'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { resolveAgentPaneAuthorityKey } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
@@ -180,17 +179,9 @@ export function createAgentStatusEventApplicator(
         worktreeId: data.worktreeId
       })
     }
-    const announceUserAttention = (restored: boolean): void => {
-      // A restored ask is old news, unless it came in live while its row waited for the pane; a withdrawal never is.
-      if (!restored || !facets.userAttention || options?.askedWhilePending === true) {
-        announceHostUserAttention(data, paneKey, owningWorktreeId, existingStatus, facets)
-      }
-    }
     if (data.programStatusOnly === true) {
       // Why after ownership but before staleness: the republished row keeps its old receivedAt.
-      return applyProgramStatusOnlyUpdate(store, options?.batch, paneKey, facets, () =>
-        announceUserAttention(options?.replay === true)
-      )
+      return applyProgramStatusOnlyUpdate(store, options?.batch, paneKey, facets)
     }
     if (existingStatus && data.receivedAt < existingStatus.updatedAt) {
       return 'dropped'
@@ -257,8 +248,6 @@ export function createAgentStatusEventApplicator(
     const replayed =
       options?.replay === true || isSeenHostReplay(data, resolvedPayload.state, existingStatus)
     const applyPostCommitNotification = (): void => {
-      // The prompt that answers it arrives as a whole row.
-      announceUserAttention(replayed)
       if (statusWorktreeId && (!replayed || resolvedPayload.state === 'working')) {
         observeAgentHookCompletionForNotification({
           paneKey,

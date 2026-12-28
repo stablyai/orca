@@ -6,8 +6,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import {
   agentPaneWorkspace,
-  type AgentPaneChange,
-  type AgentPaneWorkspace
+  type AgentPaneChange
 } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { TerminalSideEffectBatch } from '../../../../shared/terminal/output/terminal-side-effect-facts'
 import { buildAgentNotificationId } from '../../../../shared/agent-status/presentation/agent-notification-id'
@@ -27,11 +26,7 @@ import {
 } from '../../../../shared/bots/work/bot-spawned-agent-mute'
 import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
 import { PhoneAlertFanout } from '../mobile-push-delivery-policy'
-import {
-  isNotificationSourceEnabled,
-  mobileNotificationKind
-} from '../../../../shared/notifications/notification-source-gate'
-import type { UserAttention } from '#shared/program-status/user-attention'
+import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
 import type {
   NotificationDispatchRequest,
   NotificationSettings
@@ -45,7 +40,7 @@ import { TerminalHooklessNews, type TerminalHooklessNewsItem } from './terminal-
 export type TerminalAgentWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
 type PaneNews = {
-  source: 'agent-task-complete' | 'terminal-bell' | 'user-attention'
+  source: 'agent-task-complete' | 'terminal-bell'
   worktreeId: string
   paneKey: string
   workspaceExecutionHostId: ExecutionHostId | null
@@ -54,7 +49,6 @@ type PaneNews = {
   row?: AgentStatusIpcPayload
   /** The idle title a title-only finish is worded with. */
   terminalTitle?: string
-  userAttention?: UserAttention
 }
 
 type TurnNews = PaneNews & {
@@ -156,15 +150,6 @@ export class TerminalAgentPhonePush {
     }
   }
 
-  sendUserAttention(
-    paneKey: string,
-    { worktreeId, sshHostId }: AgentPaneWorkspace,
-    userAttention: UserAttention
-  ): void {
-    const pane = { paneKey, worktreeId, executionHostId: sshHostId }
-    this.send({ ...this.hooklessPaneNews('user-attention', pane), userAttention })
-  }
-
   private noteTerminalSideEffects(batch: TerminalSideEffectBatch): void {
     const { worktreeId, paneKey } = batch
     // Replays restore titles only; their edges and bells were told live.
@@ -215,9 +200,8 @@ export class TerminalAgentPhonePush {
       ...news.labels,
       ...(news.terminalTitle ? { terminalTitle: news.terminalTitle } : {})
     }
-    if (source !== 'agent-task-complete') {
-      const userAttentionLabel = news.userAttention?.label
-      return { ...request, ...(userAttentionLabel ? { userAttentionLabel } : {}) }
+    if (source === 'terminal-bell') {
+      return request
     }
     return {
       ...request,
@@ -259,32 +243,25 @@ export class TerminalAgentPhonePush {
     // The window's own fan-out gates the phone on these same preferences.
     const desktopAllowed = !settings || isNotificationSourceEnabled(settings, source, agentState)
     const now = this.deps.now()
-    const kind = mobileNotificationKind(source, agentState)
-    const mobile = this.mobileFanout.prepare(
-      worktreeId,
-      { ...request, ...kind },
-      desktopAllowed,
-      now
-    )
+    const mobile = this.mobileFanout.prepare(worktreeId, request, desktopAllowed, now)
     if (!mobile) {
       return
     }
     const { title, body } = buildNotificationOptions(request, this.deps.translate)
-    const notificationId = buildAgentNotificationId({
-      worktreeId,
-      paneKey,
-      stateStartedAt: row?.stateStartedAt ?? news.userAttention?.at
-    })
+    const notificationId = row
+      ? buildAgentNotificationId({ worktreeId, paneKey, stateStartedAt: row.stateStartedAt })
+      : null
     // No attention key: later cooldowns then key on the workspace, as the window's request does.
     this.deps.dispatch({
       type: 'notification',
       ...(workspaceExecutionHostId ? { workspaceExecutionHostId } : {}),
-      ...kind,
+      source,
       title,
       body,
       worktreeId,
       paneKey,
       ...(notificationId ? { notificationId } : {}),
+      ...(agentState ? { agentState } : {}),
       ...mobile,
       emittedAt: now,
       ...(!desktopAllowed ? { desktopAllowed: false } : {})

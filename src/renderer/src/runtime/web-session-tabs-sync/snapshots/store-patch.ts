@@ -17,8 +17,6 @@ import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-statu
 import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { observeAgentHookCompletionForNotification } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
-import { announceUserAttentionChange } from '@/attention/announce-user-attention'
-import { userAttentionsEqual } from '#shared/program-status/user-attention'
 import { remapHostAgentStatus } from '../agent-status/agent-status-primitives'
 import { agentStatusEntryEqual } from './state-equality-core'
 import {
@@ -72,8 +70,6 @@ export function applyWebSessionTabsStorePatch(
     }
   }[] = []
 
-  const userAttentionChanges: Parameters<typeof announceUserAttentionChange>[0][] = []
-
   const runStorePatch = (
     state: AppState,
     changedAgentPaneKeys: Set<string>
@@ -99,20 +95,6 @@ export function applyWebSessionTabsStorePatch(
           }
           const remapped = remapHostAgentStatus(surface, snapshot.worktree)
           const accepted = remapped ? nextAgentStatuses.get(remapped.paneKey) : undefined
-          const shown = accepted && state.agentStatusByPaneKey.get(accepted.paneKey)
-          // A pane first seen here restores its mark in silence, unless the ask is what woke this hidden window.
-          const isAttentionNews = shown
-            ? !userAttentionsEqual(shown.userAttention, accepted.userAttention)
-            : typeof allowCompletionNotification === 'object' &&
-              (accepted?.userAttention?.at ?? 0) > allowCompletionNotification.wakeHiddenSinceMs
-          if (accepted && isAttentionNews) {
-            userAttentionChanges.push({
-              worktreeId: accepted.worktreeId ?? snapshot.worktree,
-              paneKey: accepted.paneKey,
-              previous: shown?.userAttention,
-              current: accepted.userAttention
-            })
-          }
           const turnCompletedAt = remapped
             ? normalizeTurnCompletedAtField(surface.turnCompletedAt, remapped.state)
             : undefined
@@ -274,7 +256,6 @@ export function applyWebSessionTabsStorePatch(
     for (const status of acceptedNotificationStatuses) {
       observeAgentHookCompletionForNotification(status)
     }
-    userAttentionChanges.forEach(announceUserAttentionChange)
   } catch (error) {
     console.warn('[web-session-tabs-sync] post-patch bookkeeping failed:', error)
   }

@@ -7,7 +7,6 @@ import {
   notificationWorkspaceExecutionHostForOwner,
   notificationSourceForOwner
 } from '../../../../../shared/notifications/notification-source'
-import type { UserAttention } from '#shared/program-status/user-attention'
 import { useAppStore } from '../../../store/index'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { resolveExplicitTerminalTitleAgentType as resolveCommittedTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
@@ -84,9 +83,7 @@ function hasFreshActiveHookStatus(
 }
 
 export type TerminalNotificationEvent = TerminalNotificationBinding & {
-  source: 'terminal-bell' | 'agent-task-complete' | 'user-attention'
-  /** With `user-attention`: what was asked, and when. */
-  userAttention?: UserAttention
+  source: 'terminal-bell' | 'agent-task-complete'
   terminalTitle?: string
   agentStatusSnapshot?: AgentCompletionStatusSnapshot
   agentCompletionSource?: AgentCompletionDispatchMeta['source']
@@ -189,10 +186,10 @@ export function dispatchTerminalNotification(
   const attentionDecision = resolveAgentAttention(
     {
       subject: { workspaceId: worktreeId, surfaceKey: event.paneKey },
-      reason: event.source === 'agent-task-complete' ? 'agent-completion' : event.source,
-      settlesTurn: event.source !== 'terminal-bell',
+      reason: event.source === 'agent-task-complete' ? 'agent-completion' : 'terminal-bell',
+      settlesTurn: event.source === 'agent-task-complete',
       // Fresh accepted hooks can arrive before inactive-worktree PTY hydration; title/BEL-only completion still requires live surface evidence.
-      hasFreshActivityEvidence: Boolean(agentStatus) || event.source === 'user-attention',
+      hasFreshActivityEvidence: Boolean(agentStatus),
       coordinatorOnlyNews: () =>
         event.source === 'agent-task-complete' &&
         isCoordinatorOnlyNews(turnState, readOrchestration),
@@ -244,11 +241,7 @@ export function dispatchTerminalNotification(
           // Carry hook timing after PTY teardown so OS/unread events share the same dismissible identity.
           stateStartedAt: agentNotificationStateStartedAt
         })
-      : buildAgentNotificationId({
-          worktreeId,
-          paneKey: event.paneKey,
-          stateStartedAt: event.userAttention?.at
-        })
+      : null
 
   let requested = false
   const requestDelivery = (request: AgentAttentionDeliveryRequest): void => {
@@ -267,7 +260,6 @@ export function dispatchTerminalNotification(
         notificationSourceId: notificationSourceForOwner(owner, state),
         terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
-        userAttentionLabel: event.userAttention?.label,
         ...agentSnapshot
       },
       sound,

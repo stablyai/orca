@@ -41,8 +41,6 @@ export type WorkspaceAttentionSlice = {
   markTerminalBell: (target: TerminalPaneAttentionTarget) => void
   /** An admitted, unviewed agent completion or prompt (terminal or structured chat). */
   markAgentAttentionUnread: (write: AgentAttentionUnreadWrite) => void
-  /** A hook took back what it asked the person for; a finished turn's own mark stays. */
-  withdrawUserAttentionUnread: (paneKey: string) => void
   /** Read all markers of tabs shown in a focused, present window. screenArrived includes tab/workspace/host/focus changes and settles flags even without removed markers. */
   readOnScreenAttention: (
     screen: OnScreenAttention,

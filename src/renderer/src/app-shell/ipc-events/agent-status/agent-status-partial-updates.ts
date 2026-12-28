@@ -24,9 +24,6 @@ export function foldProgramStatusIntoPendingRows(
 ): void {
   for (const pending of pendingAgentStatusEvents) {
     if (pending.data.paneKey === paneKey && pending.data.programStatusOnly !== true) {
-      if (userAttention?.at !== pending.data.userAttention?.at) {
-        pending.askedWhilePending = userAttention ? true : undefined
-      }
       const { programStatus: _staleFacet, userAttention: _staleAttention, ...rest } = pending.data
       pending.data = {
         ...rest,
@@ -43,21 +40,12 @@ export function applyProgramStatusOnlyUpdate(
   store: AppState,
   batch: AgentStatusBatchContext | undefined,
   paneKey: string,
-  fields: ProgramStatusFields,
-  announce: () => void
+  fields: ProgramStatusFields
 ): AgentStatusApplyResult {
-  if (batch) {
-    if (!batch.transaction.apply({ kind: 'programStatus', paneKey, ...fields })) {
-      return 'dropped'
-    }
-    batch.notificationEffects.push(announce)
-    return 'applied'
-  }
-  if (!store.setAgentProgramStatus(paneKey, fields.programStatus, fields.userAttention)) {
-    return 'dropped'
-  }
-  announce()
-  return 'applied'
+  const applied = batch
+    ? batch.transaction.apply({ kind: 'programStatus', paneKey, ...fields })
+    : store.setAgentProgramStatus(paneKey, fields.programStatus, fields.userAttention)
+  return applied ? 'applied' : 'dropped'
 }
 
 export function applyProviderSessionOnlyUpdate(args: {

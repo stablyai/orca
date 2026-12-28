@@ -256,8 +256,8 @@ orca terminal close --worktree active --all --json
 Omit `--terminal` to target the active terminal in the current worktree. Read before sending when you are not sure what the terminal is waiting for.
 
 `attention set` is for hooks and scripts that know you are needed when the agent's own state does not say so, such as a
-question asked in plain text. The label shows on the agent's row, the workspace turns unread and Orca notifies you; the
-agent's state does not change. The next prompt in that terminal clears it. Without `--terminal` it is the terminal the
+question asked in plain text. The label shows on the agent's row and its workspace card; the agent's state does not
+change. The next prompt in that terminal clears it. Without `--terminal` it is the terminal the
 command runs in.
 
 Close stops the process as part of removing the terminal. Use `--terminal <handle>` for one

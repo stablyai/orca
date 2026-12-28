@@ -82,12 +82,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
       let results: AgentStatusApplyResult[]
       try {
         results = applyAgentStatusBatch(
-          candidates.map(({ data, replay, askedWhilePending }) => ({
-            data,
-            replay,
-            retry: true,
-            askedWhilePending
-          }))
+          candidates.map((event) => ({ data: event.data, replay: event.replay, retry: true }))
         )
       } catch (err) {
         // A throwing fold must requeue the spliced burst ahead of newer arrivals or every pane in it loses status.
@@ -202,8 +197,8 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
         tabTitlesByTabId: new Map(),
         notificationEffects: []
       }
-      const results = events.map(({ data, ...options }) =>
-        applyAgentStatus(data, { batch, ...options })
+      const results = events.map(({ data, replay, retry }) =>
+        applyAgentStatus(data, { batch, replay, retry })
       )
       if (batch.tabTitlesByTabId.size > 0) {
         transaction.afterCommit(() => {

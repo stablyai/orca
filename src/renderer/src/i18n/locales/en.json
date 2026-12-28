@@ -2799,10 +2799,6 @@
           "label": "Large chat history",
           "description": "Suggest deleting chats with their workspace when history takes up too much space."
         }
-      },
-      "userAttention": {
-        "label": "Hook or script asks for you",
-        "description": "A hook or script runs “orca attention set” on an agent’s terminal."
       }
     },
     "automaticUpdates": {
@@ -28102,10 +28098,7 @@
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}."
     },
-    "agentFallback": "Agent",
-    "userAttention": {
-      "title": "{{worktree}} needs you"
-    }
+    "agentFallback": "Agent"
   },
   "sessionSearch": {
     "panel": {

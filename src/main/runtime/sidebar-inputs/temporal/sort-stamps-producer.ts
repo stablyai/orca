@@ -99,11 +99,6 @@ export class SortStampsProducer {
     this.stamp({ worktreeId, sshHostId: null }, { kind: 'bell' }, at)
   }
 
-  /** A hook or script asked for the person on this pane: stamped and raised as its bell is. */
-  noteUserAttention(workspace: AgentPaneWorkspace, paneKey: string): void {
-    this.stamp(workspace, { kind: 'bell' }, this.sources.now(), paneKey)
-  }
-
   /** A record write may have moved an unread flag; a Done beside a Working pane re-tiers on it. */
   noteRecordsWritten(): void {
     const phasesByWorkspace = new Map<string, { workspace: TrackedPane; phases: Set<AgentPhase> }>()

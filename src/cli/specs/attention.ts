@@ -10,9 +10,9 @@ export const ATTENTION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'label'],
     notes: [
       "For hooks and scripts that know the person is needed when the agent's own state does not say so, such as a question asked in plain text.",
-      "Shows the label on the agent's row, marks the workspace unread and sends a notification. The agent's state does not change, so orca terminal send still works.",
+      "Shows the label on the agent's row and its workspace card. The agent's state does not change, so orca terminal send still works.",
       'A permission or question prompt of the agent itself is shown instead while it is open.',
-      'The next prompt sent in that terminal clears it. Setting it again replaces the label and notifies again.',
+      'The next prompt sent in that terminal clears it. Setting it again replaces the label.',
       'Without --terminal it is the terminal the command runs in, or the active one outside Orca.'
     ],
     examples: ['orca attention set --label "2 decisions, 1 to do"']
