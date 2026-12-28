@@ -1,7 +1,7 @@
 import { ipcRenderer } from 'electron'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import { coreIpc, subscribeCore } from '../core-ipc'
-import { backendUsageTransport } from '../../usage/backend-port-client'
+import { backendUsageTransport, onPortOpen } from '../../usage/backend-port-client'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
 import type { PreloadApi } from '../../api-types'
@@ -46,6 +46,14 @@ function stop(channel: string, args: Stream): Promise<void> {
 }
 
 export const emulatorApi = {
+  ...(ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && {
+    onFrameStreamReset: (listener: () => void) =>
+      onPortOpen((replacement) => {
+        if (replacement) {
+          listener()
+        }
+      })
+  }),
   startFrameStream: (args: {
     streamUrl: string
     streamKey?: string

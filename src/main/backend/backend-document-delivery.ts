@@ -33,12 +33,14 @@ export class BackendDocumentDelivery {
     if (this.signal.aborted) {
       return false
     }
-    // Device pictures already have an exact byte length. Don't serialize the entire picture twice.
-    const picture = frame.t === 'push' && Array.isArray(frame.p) ? frame.p[0] : null
-    const size =
-      picture?.bytes instanceof ArrayBuffer
-        ? picture.bytes.byteLength + 128
-        : serialize(frame).byteLength
+    // A synchronous video replay must not spend the chat and remote terminal budget.
+    if (
+      frame.t === 'push' &&
+      (frame.c === 'emulator:videoStreamFrame' || frame.c === 'emulator:frameStreamFrame')
+    ) {
+      return this.post(frame)
+    }
+    const size = serialize(frame).byteLength
     // An opening snapshot may itself exceed the budget. Let it through on an empty port.
     if (
       policy !== 'unlimited' &&
