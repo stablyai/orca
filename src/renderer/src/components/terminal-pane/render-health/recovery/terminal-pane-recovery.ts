@@ -388,12 +388,21 @@ export function notifyDroppedReconnectInput(droppedInputPtyIds: readonly string[
   if (droppedInputPtyIds.length === 0) {
     return
   }
-  const { tabsByWorktree = {}, ptyIdsByTabId = {} } = useAppStore.getState()
+  const {
+    tabsByWorktree = {},
+    ptyIdsByTabId = {},
+    terminalLayoutsByTabId = {}
+  } = useAppStore.getState()
   const dropped = new Set(droppedInputPtyIds)
   for (const tab of ownWorkspaceValues(tabsByWorktree).flat()) {
     let lost = tab.ptyId ? dropped.delete(tab.ptyId) : false
     for (const id of ptyIdsByTabId[tab.id] ?? []) {
       lost = dropped.delete(id) || lost
+    }
+    for (const id of Object.values(terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {})) {
+      if (id) {
+        lost = dropped.delete(id) || lost
+      }
     }
     if (lost) {
       notifyTerminalInputNotSent(tab.id)
@@ -449,8 +458,7 @@ export function recoverMountedTerminalTabsAfterHostReconnect(): void {
       reason: localIds.length > 0 ? 'input-undeliverable' : 'spawn-left-pane-unbound',
       trigger: 'host-evidence',
       terminalRecoveryGeneration: captureTerminalPaneRecoveryGeneration(tabId),
-      terminalRecoveryInstanceId: instanceId,
-      endpointReplaced: true
+      terminalRecoveryInstanceId: instanceId
     })
   }
 }

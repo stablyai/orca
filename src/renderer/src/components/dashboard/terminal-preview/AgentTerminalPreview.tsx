@@ -143,6 +143,9 @@ export function AgentTerminalPreview({
     let linkDefaults: PreviewTerminalLinkHandler | undefined
     let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
     const sendInput = (data: string): boolean | Promise<boolean> => {
+      if (previewApi.onDeliveryChanged && window.api.pty?.refuseLineSuffix?.(ptyId, data)) {
+        return false
+      }
       const result = previewApi.input(ptyId, data)
       if (!previewApi.onDeliveryChanged) {
         return result
@@ -150,7 +153,7 @@ export function AgentTerminalPreview({
       return Promise.resolve(result)
         .catch(() => false)
         .then((ok) => {
-          if (!ok && terminal) {
+          if (!ok && terminal && window.api.pty?.refuseUnboundInput?.(ptyId, data) !== false) {
             const notify = window.api.pty?.reportLostPreviewInput ?? notifyTerminalInputNotSent
             notify(ptyId)
           }

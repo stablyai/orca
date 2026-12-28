@@ -27,7 +27,7 @@ export type RuntimeTerminalWriteOptions = {
   reserveWrite?: (ptyId: string) => void
   afterWrite?: (ptyId: string) => void | Promise<void>
   suffixFailureError?: string
-  requireWriteSettlement?: true | 'typing'
+  requireWriteSettlement?: true
   /** Hold an Enter until a fresh launch's composer is up, refusing the send if it never comes (#34580). */
   waitForLaunchComposer?: true
   /** A bare Enter here submits the text an earlier send left in the prompt; it is not a dialog's answer. */
@@ -47,8 +47,7 @@ export class RuntimeTerminalWriter {
     private readonly writeWithSettlement?: (
       ptyId: string,
       data: string,
-      inputKind: TerminalInputKind,
-      policy?: 'typing'
+      inputKind: TerminalInputKind
     ) => WriteSettlement | Promise<WriteSettlement>,
     private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false,
     private readonly readSubmitInput: (ptyId: string) => Promise<string> = async () =>
@@ -207,12 +206,7 @@ export class RuntimeTerminalWriter {
       return writeRefused('provider_cannot_settle')
     }
     try {
-      return await this.writeWithSettlement(
-        ptyId,
-        data,
-        options.inputKind,
-        options.requireWriteSettlement === 'typing' ? 'typing' : undefined
-      )
+      return await this.writeWithSettlement(ptyId, data, options.inputKind)
     } catch {
       return writeUnverifiable('provider_threw_after_handoff', true)
     }

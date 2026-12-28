@@ -1,3 +1,4 @@
+import { notifyTerminalInputNotSent } from '../../input/terminal-input-not-sent-notice'
 import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
 import { rescalePixelMouseReport } from '../../emulation/terminal-capability-replies'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
@@ -50,6 +51,11 @@ type PtyInputForwardSession = PaneSessionBase &
   StaleMouseTrackingSession &
   Pick<
     ConnectPanePtySession,
+    | 'runtimeEnvironmentId'
+    | 'worktreeConnectionId'
+    | 'legacyRelayBridgePtyId'
+    | 'restoredPtyIdForTransport'
+    | 'tab'
     | 'interruptedLine'
     | 'sendDesktopQueryReplyImmediate'
     | 'isNativeWindowsConpty'
@@ -68,6 +74,13 @@ type PtyInputForwardSession = PaneSessionBase &
 
 export function installPtyInputForward(session: PtyInputForwardSession): void {
   session.interruptedLine = createInterruptedLineGuard()
+  const refuseUnbound =
+    !session.runtimeEnvironmentId &&
+    !session.worktreeConnectionId &&
+    !session.legacyRelayBridgePtyId
+      ? globalThis.window?.api?.pty?.refuseUnboundInput
+      : undefined
+  let unboundId: string | undefined
   const staleMouseTrackingGuard = createSessionStaleMouseTrackingGuard(session)
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {
@@ -116,15 +129,29 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       // disabling the mode would permanently silence focus events on resume.
       return
     }
-    // Reply to device queries before blocking stale-line tails; dropping replies hangs TUIs, but replaying a replaced shell’s partial command could execute its suffix (#10065).
-    if (shouldDropQuarantinedTerminalInput(session.deps.tabId, data)) {
-      session.clearPendingTerminalInputIntent()
-      return
-    }
-    if (
-      wasUserInput &&
-      !isXtermMouseReport(data) &&
-      session.interruptedLine.shouldDropTyped(data)
+    // The direct bridge owns one quarantine across port changes and pane remounts.
+    if (refuseUnbound) {
+      if (wasUserInput && !currentPtyId) {
+        unboundId ??=
+          session.restoredPtyIdForTransport ??
+          useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[
+            session.pane.leafId
+          ] ??
+          (session.deps.paneTransportsRef.current.size <= 1 ? session.tab?.ptyId : null) ??
+          session.cacheKey
+        if (refuseUnbound(unboundId, data)) {
+          notifyTerminalInputNotSent(session.deps.tabId)
+        }
+        session.clearPendingTerminalInputIntent()
+        return
+      }
+      if (currentPtyId && unboundId) {
+        window.api.pty.bindInterruptedLine?.(unboundId, currentPtyId)
+        unboundId = undefined
+      }
+    } else if (
+      shouldDropQuarantinedTerminalInput(session.deps.tabId, data) ||
+      (wasUserInput && !isXtermMouseReport(data) && session.interruptedLine.shouldDropTyped(data))
     ) {
       session.clearPendingTerminalInputIntent()
       return

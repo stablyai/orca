@@ -18,12 +18,74 @@ import { subscribeToIpc } from '../subscribe-to-ipc'
 const droppedReconnectInputPtyIds = new Set<string>()
 const droppedReconnectInputListeners = new Set<(ptyIds: string[]) => void>()
 let dispatcherReadySent = false
-type InputProgress = { sent: number; settled: number }
+type InputProgress = { sent: number; settled: number; endsLine: boolean }
 const progress = new Map<string, InputProgress>()
 let portOpen = false
 
+// A gap spans port replacement and pane reattachment. No key data survives the write.
+const interrupted = new Map<string, { gap: number; until: number }>()
+let gap = 0
+const LINE_IDLE_MS = 700
+
+function endsLine(data: string): boolean {
+  return data.endsWith('\r') || data.endsWith('\n') || data.endsWith('\x03')
+}
+
+function interruptLine(id: string, ended: boolean): boolean {
+  const line = interrupted.get(id)
+  const first = line?.gap !== gap
+  const until = ended ? 0 : Date.now() + LINE_IDLE_MS
+  if (line) {
+    line.gap = gap
+    line.until = until
+  } else {
+    interrupted.set(id, { gap, until })
+  }
+  return first
+}
+
+function bindInterruptedLine(previous: string, id: string): void {
+  const line = interrupted.get(previous)
+  if (line && previous !== id) {
+    interrupted.delete(previous)
+    interrupted.set(id, line)
+  }
+}
+
+function loseInput(id: string, ended: boolean): void {
+  if (interruptLine(id, ended)) {
+    droppedReconnectInputPtyIds.add(id)
+    reportDropped()
+  }
+}
+
+function refuseInterruptedInput(id: string, data: string): boolean {
+  if (!portOpen) {
+    loseInput(id, endsLine(data))
+    return true
+  }
+  return refuseLineSuffix(id, data)
+}
+
+function refuseLineSuffix(id: string, data: string): boolean {
+  const line = interrupted.get(id)
+  if (!portOpen || !line || data === '\x1b') {
+    return false
+  }
+  if (data === '\x03' || Date.now() >= line.until) {
+    interrupted.delete(id)
+    return false
+  }
+  loseInput(id, endsLine(data))
+  return true
+}
+
 function reportDropped(): void {
-  if (!portOpen || !droppedReconnectInputPtyIds.size || !droppedReconnectInputListeners.size) {
+  if (
+    (!portOpen && gap === 0) ||
+    !droppedReconnectInputPtyIds.size ||
+    !droppedReconnectInputListeners.size
+  ) {
     return
   }
   const ids = [...droppedReconnectInputPtyIds]
@@ -31,11 +93,12 @@ function reportDropped(): void {
   droppedReconnectInputListeners.forEach((listener) => listener(ids))
 }
 
-function beginInput(id: string): InputProgress {
-  const state = progress.get(id) ?? { sent: 0, settled: 0 }
+function beginInput(id: string, data: string): InputProgress {
+  const state = progress.get(id) ?? { sent: 0, settled: 0, endsLine: false }
   if (!state.sent) {
     progress.set(id, state)
   }
+  state.endsLine = endsLine(data)
   state.sent++
   return state
 }
@@ -46,14 +109,14 @@ function settleInput(id: string, state: InputProgress, ok: boolean): void {
     progress.delete(id)
   }
   if (!ok) {
-    droppedReconnectInputPtyIds.add(id)
-    reportDropped()
+    loseInput(id, state.endsLine)
   }
 }
 
 function forgetInput(payload: unknown): void {
   if (payload && typeof payload === 'object' && 'id' in payload && typeof payload.id === 'string') {
     progress.delete(payload.id)
+    interrupted.delete(payload.id)
     droppedReconnectInputPtyIds.delete(payload.id)
   }
 }
@@ -61,11 +124,22 @@ function forgetInput(payload: unknown): void {
 if (direct) {
   backendUsageTransport.onConnectionChanged((connected) => {
     if (!connected) {
+      if (portOpen) {
+        gap++
+      }
       portOpen = false
-      for (const id of progress.keys()) {
-        droppedReconnectInputPtyIds.add(id)
+      for (const [id, line] of interrupted) {
+        if (Date.now() >= line.until) {
+          interrupted.delete(id)
+        }
+      }
+      for (const [id, state] of progress) {
+        if (interruptLine(id, state.endsLine)) {
+          droppedReconnectInputPtyIds.add(id)
+        }
       }
       progress.clear()
+      reportDropped()
     }
   })
   onPortOpen((replacement) => {
@@ -118,10 +192,8 @@ export function writePty(payload: {
     ipcRenderer.send('pty:write', payload)
   } else if (payload.inputKind !== 'driving') {
     sendStream({ t: 'pty', c: 'pty:write', p: payload })
-  } else if (!portOpen) {
-    droppedReconnectInputPtyIds.add(payload.id)
-  } else {
-    const state = beginInput(payload.id)
+  } else if (!refuseInterruptedInput(payload.id, payload.data)) {
+    const state = beginInput(payload.id, payload.data)
     try {
       if (sendStream({ t: 'pty', c: 'pty:write', p: { ...payload, seq: state.sent } })) {
         return
@@ -143,11 +215,10 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
   if (options?.requireWriteSettlement) {
     return portOpen ? invokePty<boolean>('pty:writeAccepted', request) : false
   }
-  if (!portOpen) {
-    droppedReconnectInputPtyIds.add(id)
+  if (refuseInterruptedInput(id, data)) {
     return false
   }
-  const state = beginInput(id)
+  const state = beginInput(id, data)
   let ok = false
   try {
     ok = await invokePty<boolean>('pty:writeAccepted', request)
@@ -198,6 +269,9 @@ function onDroppedReconnectInput(listener: (ptyIds: string[]) => void): () => vo
 export const ptyReconnectApi: Partial<
   Pick<
     PtyApi,
+    | 'refuseLineSuffix'
+    | 'refuseUnboundInput'
+    | 'bindInterruptedLine'
     | 'writeAccepted'
     | 'onReconnected'
     | 'onDeliveryReset'
@@ -207,6 +281,9 @@ export const ptyReconnectApi: Partial<
   >
 > = direct
   ? {
+      refuseLineSuffix,
+      refuseUnboundInput: (id, data) => interruptLine(id, endsLine(data)),
+      bindInterruptedLine,
       writeAccepted,
       onReconnected,
       onDeliveryReset,
