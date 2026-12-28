@@ -34,6 +34,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { getDragGroupHostHeaderKey, hostScopedDragGroupKey } from './groups'
 import {
   collectDropWrites,
@@ -132,6 +133,40 @@ export function moveWorktreeToStatus(
   moveWorktreesToStatus(context, [worktreeId], status)
 }
 
+function sidebarStatusDropOrder(
+  dropArgs: WorktreeStatusDropAtIndexArgs,
+  draggedKeys: readonly string[],
+  rowsFor: DropWriteRows
+): ReturnType<typeof buildManualOrderUpdatesForGroupDrop> {
+  const dragged = new Set(draggedKeys)
+  const targetGroupKey = hostScopedDragGroupKey(
+    getWorkspaceStatusGroupKey(dropArgs.status),
+    dropArgs.sourceGroupKey ? getDragGroupHostHeaderKey(dropArgs.sourceGroupKey) : null
+  )
+  // Only the destination lane anchors the insertion. Unranked peers still sort by sortOrder.
+  const groups = dropArgs.groups.map((group) =>
+    group.key === targetGroupKey
+      ? group
+      : { ...group, worktreeIds: group.worktreeIds.filter((key) => dragged.has(key)) }
+  )
+  const ranks = new Map<string, number>()
+  for (const key of groups.find((group) => group.key === targetGroupKey)?.worktreeIds ?? []) {
+    const [row, duplicate] = rowsFor.orderByKey(key)
+    if (row && !duplicate) {
+      ranks.set(key, row.manualOrder ?? row.sortOrder)
+    }
+  }
+  return buildManualOrderUpdatesForGroupDrop({
+    groups,
+    targetGroupKey,
+    draggedIds: draggedKeys,
+    dropIndex: dropArgs.dropIndex,
+    now: Date.now(),
+    rankByWorktreeId: ranks,
+    allWorktreeIds: [...ranks.keys()]
+  })
+}
+
 export function moveWorktreesToStatusAtIndex(
   { workspaceStatuses }: WorktreeStatusMutationContext,
   requestedDrop: WorktreeStatusDropAtIndexArgs
@@ -145,27 +180,27 @@ export function moveWorktreesToStatusAtIndex(
   const dropArgs = { ...requestedDrop, worktreeIds }
   // Sidebar lanes key their cards by host identity: rank only the copies this drop writes.
   const draggedKeys = uniqueDraggedKeys(dropArgs.worktreeIds.flatMap(selection.rowsFor.status))
-  const manualOrderCatalog = readManualOrderCatalog('status')
-  const targetGroupKey = hostScopedDragGroupKey(
-    getWorkspaceStatusGroupKey(dropArgs.status),
-    dropArgs.sourceGroupKey ? getDragGroupHostHeaderKey(dropArgs.sourceGroupKey) : null
-  )
-  const order = buildManualOrderUpdatesForGroupDrop({
-    groups: dropArgs.groups,
-    targetGroupKey,
-    draggedIds: draggedKeys,
-    dropIndex: dropArgs.dropIndex,
-    now: Date.now(),
-    rankByWorktreeId: manualOrderCatalog.rankByKey,
-    allWorktreeIds: manualOrderCatalog.orderedKeys
-  })
+  const order = sidebarStatusDropOrder(dropArgs, draggedKeys, selection.rowsFor)
   const dragged = new Set(draggedKeys)
+  // A dense gap requires reranking peers. Never extend that write to an unselected host.
+  const hosts = new Set(
+    order.orderedIds
+      .filter((key) => dragged.has(key))
+      .map(getExecutionHostIdFromWorktreeHostIdentity)
+  )
+  for (const key of order.updates.keys()) {
+    const host = getExecutionHostIdFromWorktreeHostIdentity(key)
+    if (!dragged.has(key) && (!host || !hosts.has(host))) {
+      reportStatusFailure()
+      return
+    }
+  }
   const updates = collectDropWrites({
     rowsFor: selection.rowsFor,
     statusIds: dropArgs.worktreeIds,
     status: dropArgs.status,
     workspaceStatuses,
-    orderUpdatesByKey: new Map([...order.updates].filter(([key]) => dragged.has(key)))
+    orderUpdatesByKey: order.updates
   })
   if (updates.length === 0) {
     return
