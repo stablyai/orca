@@ -271,6 +271,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
       : chatImagePreviewsByMessageId,
     nativeChatSession,
     nativeChatStructured: activeChatStructured,
+    nativeChatAttentionRead: activeChatStructured ? structuredNativeChat.attentionRead : null,
     nativeChatVisualSource: activeChatStructured ? structuredNativeChat.visualSource : null,
     nativeChatItemSource:
       activeChatStructured && agentSessionHostSupport?.itemDetail === true

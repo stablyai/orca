@@ -13,7 +13,7 @@ import { runWorktreeBatchDelete } from '../../../sidebar/workspace-actions/delet
 import { dismissDeleteWorktreeFailureToast } from '../../../sidebar/workspace-actions/deletion/delete-worktree-toast'
 import { showWorkspaceListChangedToast } from '../../../sidebar/worktree-list/listing/stale-workspace-list-toast'
 import {
-  isSameWorktreeInstance,
+  isSameWorktreeCopy,
   toWorktreeDeleteIdentities
 } from '../../../sidebar/workspace-actions/deletion/worktree-delete-request'
 import { translate } from '@/i18n/i18n'
@@ -221,7 +221,7 @@ export function useWorkspaceSpaceManagerPanel() {
       if (blocked) {
         return
       }
-      if (!isSameWorktreeInstance(currentRow()?.instanceId, storeRow?.instanceId)) {
+      if (!isSameWorktreeCopy(currentRow(), storeRow)) {
         showWorkspaceListChangedToast()
         return
       }

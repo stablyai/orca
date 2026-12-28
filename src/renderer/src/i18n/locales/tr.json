@@ -25676,7 +25676,8 @@
       },
       "needsYou": {
         "tag": "Sizden işlem bekliyor",
-        "answered": "Yanıtlandı"
+        "answered": "Yanıtlandı",
+        "count": "Sizden işlem bekliyor · {{count}}"
       },
       "botFold": {
         "count": "{{count}} güncelleme",
