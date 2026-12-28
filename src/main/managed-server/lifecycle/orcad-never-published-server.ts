@@ -12,8 +12,11 @@ const LOOKS = 24
 const LOOK_EVERY_MS = 5_000
 /** Less than 1% of one core over the watch; a start that is still working uses far more. */
 const IDLE_CPU_TICKS = 100
+/** The server's own lock refresh wakes its event loop: 96 bytes of wchar once a minute on Bun 1.5.0, even in a hang. */
+const REFRESH_LOOKS = 3
+const MORE_THAN_REFRESHES_BYTES = 512
 
-/** Null unless it stayed idle and wrote nothing for the whole watch: a long data upgrade must never be cut off. */
+/** Null unless it stayed idle for the whole watch, but for its lock refresh: a long data upgrade must never be cut off. */
 export async function findHungUnpublishedServer(
   options: OrcadSlotOptions,
   serverDir: string,
@@ -37,9 +40,12 @@ export async function findHungUnpublishedServer(
     `if (last) for (const [key, value] of next) sum += Math.max(0, value - (last.get(key) ?? 0)); last = next; return sum; }; };`,
     `const cpu = meter((id, now) => Number(now[11]) + Number(now[12]) + Number(now[13]) + Number(now[14]));`,
     // Both: wchar misses mapped files and io_uring, write_bytes misses network and Windows folders. Unreadable throws, so the server stays.
-    `const written = meter((id) => { const io = read('/proc/' + id + '/io'); return Number(/^wchar: ([0-9]+)$/mu.exec(io)[1]) + Number(/^write_bytes: ([0-9]+)$/mu.exec(io)[1]); });`,
+    `const io = (field) => meter((id) => Number(read('/proc/' + id + '/io').split('\\n' + field + ': ')[1].split('\\n')[0]));`,
+    `const stored = io('write_bytes'); const called = io('wchar'); let calledBefore = 0; let calledLooks = 0;`,
+    `const writes = (group) => { const bytes = called(group); if (bytes > calledBefore) calledLooks += 1; calledBefore = bytes;`,
+    `return stored(group) > 0 || bytes >= ${MORE_THAN_REFRESHES_BYTES} || calledLooks > ${REFRESH_LOOKS}; };`,
     `let looks = 0; const look = () => { try { const group = family();`,
-    `if (!unpublished() || !same() || cpu(group) >= ${IDLE_CPU_TICKS} || written(group) > 0 || group.some(([id]) => waits(id))) return done('OTHER');`,
+    `if (!unpublished() || !same() || cpu(group) >= ${IDLE_CPU_TICKS} || writes(group) || group.some(([id]) => waits(id))) return done('OTHER');`,
     `if (++looks > ${LOOKS}) return done('HUNG ' + pid + ' ' + started); setTimeout(look, ${LOOK_EVERY_MS}); } catch { done('OTHER'); } };`,
     `look();`
   ].join(' ')

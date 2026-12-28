@@ -32,7 +32,8 @@ type FakeRemote = {
   childCpuPerSecond: number
   childLeavesAfterMs: number
   threadState: string
-  writtenPerSecond: number
+  /** What /proc/<pid>/io counted after so many seconds. */
+  written: (seconds: number) => { calls: number; disk: number }
 }
 const remote = vi.hoisted((): FakeRemote => ({
   host: null,
@@ -45,7 +46,7 @@ const remote = vi.hoisted((): FakeRemote => ({
   childCpuPerSecond: 0,
   childLeavesAfterMs: Infinity,
   threadState: 'S',
-  writtenPerSecond: 0
+  written: () => ({ calls: 0, disk: 0 })
 }))
 
 function readyLine(pid: number): string {
@@ -68,6 +69,7 @@ function runHostCheck(script: string): Promise<string> {
     if (path === 'readiness-file' && (remote.readinessError || remote.readiness === null)) {
       throw Object.assign(new Error(path), { code: remote.readinessError ?? 'ENOENT' })
     }
+    const { calls, disk } = remote.written(now / 1000)
     const files: Record<string, string> = {
       'pid-file': `${PID}\n`,
       'readiness-file': remote.readiness ?? '',
@@ -78,8 +80,8 @@ function runHostCheck(script: string): Promise<string> {
         PID,
         remote.childCpu + (now / 1000) * remote.childCpuPerSecond
       ),
-      [`/proc/${PID}/io`]: `wchar: ${(now / 1000) * remote.writtenPerSecond}\nwrite_bytes: 0\n`,
-      [`/proc/${CHILD_PID}/io`]: 'wchar: 90\nwrite_bytes: 4096\n',
+      [`/proc/${PID}/io`]: `rchar: 7\nwchar: ${calls}\nwrite_bytes: ${disk}\n`,
+      [`/proc/${CHILD_PID}/io`]: 'rchar: 7\nwchar: 90\nwrite_bytes: 4096\n',
       [`/proc/${PID}/task/${PID}/stat`]: stat('S', 1, 0),
       [`/proc/${PID}/task/77/stat`]: stat(remote.threadState, 1, 0)
     }
@@ -172,7 +174,7 @@ beforeEach(() => {
     childCpuPerSecond: 0,
     childLeavesAfterMs: Infinity,
     threadState: 'S',
-    writtenPerSecond: 0
+    written: () => ({ calls: 0, disk: 0 })
   })
 })
 afterEach(() => vi.restoreAllMocks())
@@ -218,6 +220,13 @@ it.each([null, '', 'starting\n'])(
   }
 )
 
+it('moves on when a hanging server only refreshes its lock file once a minute', async () => {
+  remote.readiness = ''
+  remote.written = (seconds) => ({ calls: 96 * Math.floor(seconds / 60), disk: 0 })
+  expect(await leaveServerAskedForAtPreferredPort()).toBe(true)
+  expect(remote.host?.activeVersion()).toBe(NODE)
+})
+
 // Stopping a start in the middle of a data upgrade could damage that data.
 it.each([
   ['its child process works', { readiness: '', childCpuPerSecond: 2 }],
@@ -225,7 +234,21 @@ it.each([
     'it works on after a busy child left it',
     { readiness: '', childCpu: 600, childLeavesAfterMs: 10_000, serverCpuPerSecond: 4 }
   ],
-  ['it still writes, with hardly any CPU time', { readiness: '', writtenPerSecond: 1 }],
+  [
+    'it writes a few bytes every 3 seconds to a Windows folder',
+    {
+      readiness: '',
+      written: (seconds: number) => ({ calls: 2 * Math.floor(seconds / 3), disk: 0 })
+    }
+  ],
+  [
+    'it writes one large block to a Windows folder',
+    { readiness: '', written: (seconds: number) => ({ calls: seconds < 60 ? 0 : 65_536, disk: 0 }) }
+  ],
+  [
+    'it writes one log line to its disk',
+    { readiness: '', written: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 4096 }) }
+  ],
   ['a thread waits for the disk', { readiness: '', threadState: 'D' }],
   ['a thread waits for its turn on a busy host', { readiness: '', threadState: 'R' }],
   ['it is younger than 3 minutes', { readiness: '', uptimeSeconds: 170 }],
