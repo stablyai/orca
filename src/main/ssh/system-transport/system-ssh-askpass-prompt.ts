@@ -6,7 +6,13 @@ export const ASKPASS_CLIENT_TIMEOUT_MS = 130_000
 export type SystemSshAskpassClassification =
   | { action: 'notify-presence' }
   | { action: 'refuse' }
-  | { action: 'prompt'; kind: SshCredentialKind; detail: string; echo: boolean }
+  | {
+      action: 'prompt'
+      kind: SshCredentialKind
+      detail: string
+      echo: boolean
+      hostFingerprint?: string
+    }
 
 const HOST_KEY_CONFIRM_PATTERNS = [
   /continue connecting\b/i,
@@ -25,15 +31,35 @@ export function supportsSystemSshAskpass(platform: NodeJS.Platform = process.pla
   return platform !== 'win32'
 }
 
-/** Route OpenSSH askpass prompts: refuse host-key confirms, pass presence notices, and classify secrets. */
+/** Only the initial probe for an unknown host may ask for a host-key decision. */
 export function classifySystemSshAskpassPrompt(
   prompt: string,
   promptType: string,
-  fallbackHostDetail: string
+  fallbackHostDetail: string,
+  allowHostKeyConfirmation = false
 ): SystemSshAskpassClassification {
   const normalizedType = promptType.trim().toLowerCase()
   const trimmed = prompt.trim()
 
+  if (
+    allowHostKeyConfirmation &&
+    !normalizedType &&
+    /^The authenticity of host '[^\r\n]+' can't be established/.test(trimmed) &&
+    trimmed.endsWith('Are you sure you want to continue connecting (yes/no/[fingerprint])?')
+  ) {
+    const hostFingerprint = /\n[\w-]+ key fingerprint is:? (SHA256:[A-Za-z0-9+/]{43})\.?\r?\n/.exec(
+      trimmed
+    )?.[1]
+    if (hostFingerprint) {
+      return {
+        action: 'prompt',
+        kind: 'keyboard-interactive',
+        detail: trimmed,
+        echo: true,
+        hostFingerprint
+      }
+    }
+  }
   if (normalizedType === 'confirm' || HOST_KEY_CONFIRM_PATTERNS.some((re) => re.test(trimmed))) {
     return { action: 'refuse' }
   }

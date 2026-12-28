@@ -117,6 +117,10 @@ export async function runSftpBatch(
     throw new SftpSubsystemUnavailableError('no sftp client binary found alongside ssh')
   }
   const args = withSftpKeepalive(translateSshArgsToSftpArgs(buildSshArgs(target, options)))
+  // Even a sibling sftp can be compiled to launch a different ssh.
+  if (options?.sshPath) {
+    args.unshift('-S', options.sshPath)
+  }
   let result
   try {
     result = await runProcess({

@@ -1,5 +1,6 @@
 import type { SshConnectionStatus, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
+  appendSshTargetDestinationArgs,
   explicitSshUsername,
   isOpenSshConfigBackedTarget
 } from '../system-transport/system-ssh-args'
@@ -14,7 +15,7 @@ import {
 } from '../authentication/ssh2-credential-fallback'
 import type { SshSignIn } from '../authentication/ssh-sign-in'
 import { isGssapiOnlyDenial } from './reconnect/ssh-reconnect-error-classification'
-import { resolveWithSshG } from '../config/ssh-g-config-resolution'
+import { resolveWithSshG, runSshG } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import { pinSystemSshHostKey } from '../host-keys/system-ssh-host-key-pin'
 import {
@@ -87,17 +88,35 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     ? await findSystemSshForKeyType(postQuantumKeyType, signal)
     : null
   attempts.assertCurrent(connectGeneration)
-  if (usesConfiguredSystemTransport || requiresSecurityKeyTransport || postQuantumSshPath) {
+  if (postQuantumSshPath && !usesConfiguredSystemTransport) {
+    // PATH ssh may have different system trust files than the client that can load the key.
+    const args = ['-G']
+    appendSshTargetDestinationArgs(args, target)
+    const selected = await runSshG(args, signal, postQuantumSshPath)
+    attempts.assertCurrent(connectGeneration)
+    const endpoint = resolveEffectiveSshEndpoint(target, resolved)
+    const hostKeyPolicy = await pinSystemSshHostKey(
+      endpoint,
+      selected ?? resolved,
+      postQuantumSshPath,
+      signal
+    )
+    attempts.assertCurrent(connectGeneration)
+    await systemSsh.connect(
+      connectGeneration,
+      selected ?? resolved,
+      false,
+      postQuantumSshPath,
+      hostKeyPolicy
+    )
+    return
+  }
+  if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {
     const identitySshPath = requiresSecurityKeyTransport
       ? await findSystemSshForSecurityKey({ host: target.configHost || target.host })
       : postQuantumSshPath
-    // Without the key type this host would dial ssh2, which enforces Orca's stored host key.
-    const hostKeyPinFiles =
-      postQuantumSshPath && !usesConfiguredSystemTransport
-        ? await pinSystemSshHostKey(resolveEffectiveSshEndpoint(target, resolved), resolved)
-        : null
     attempts.assertCurrent(connectGeneration)
-    await systemSsh.connect(connectGeneration, resolved, false, identitySshPath, hostKeyPinFiles)
+    await systemSsh.connect(connectGeneration, resolved, false, identitySshPath)
     return
   }
   let gssapiProbeError: unknown

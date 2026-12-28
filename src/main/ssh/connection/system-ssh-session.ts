@@ -2,6 +2,7 @@ import type { ClientChannel } from 'ssh2'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
+import type { SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
 import type { SshSignIn } from '../authentication/ssh-sign-in'
 import {
   getOrcaControlSocketPath,
@@ -53,7 +54,7 @@ export class SystemSshSession {
   private controlMasterDisabled = false
   private gssapiOnly = false
   private sshPath: string | null = null
-  private hostKeyPinFiles: readonly string[] | null = null
+  private hostKeyPolicy: SystemSshHostKeyPolicy | null = null
   private askpassBridge: SystemSshAskpassBridge | null = null
 
   constructor(private readonly host: SystemSshSessionHost) {
@@ -129,8 +130,8 @@ export class SystemSshSession {
     if (this.sshPath) {
       options.sshPath = this.sshPath
     }
-    if (this.hostKeyPinFiles) {
-      options.hostKeyPinFiles = this.hostKeyPinFiles
+    if (this.hostKeyPolicy) {
+      options.hostKeyPolicy = this.hostKeyPolicy
     }
     if (this.askpassBridge && !this.gssapiOnly) {
       options.env = this.askpassBridge.env
@@ -144,7 +145,7 @@ export class SystemSshSession {
     resolved: SshResolvedConfig | null,
     gssapiOnly = false,
     sshPath: string | null = null,
-    hostKeyPinFiles: readonly string[] | null = null
+    hostKeyPolicy: SystemSshHostKeyPolicy | null = null
   ): Promise<void> {
     const { target, attempts, signIn } = this.host
     attempts.assertCurrent(connectGeneration)
@@ -154,12 +155,13 @@ export class SystemSshSession {
     this.controlMasterDisabled = false
     this.gssapiOnly = gssapiOnly
     this.sshPath = sshPath
-    this.hostKeyPinFiles = hostKeyPinFiles
+    this.hostKeyPolicy = hostKeyPolicy
 
     const askpassBridge =
       !gssapiOnly && signIn.canPrompt
         ? await createSystemSshAskpassBridge({
             fallbackHostDetail: target.host || target.label,
+            allowHostKeyConfirmation: hostKeyPolicy?.strict === false,
             requestCredential: (kind, detail, echo, abandoned) =>
               signIn.requestCredential(kind, detail, connectGeneration, echo, abandoned)
           }).catch((err: unknown) => {
@@ -239,7 +241,7 @@ export class SystemSshSession {
     this.controlMasterDisabled = false
     this.gssapiOnly = false
     this.sshPath = null
-    this.hostKeyPinFiles = null
+    this.hostKeyPolicy = null
     void this.askpassBridge?.dispose()
     this.askpassBridge = null
     this.inUse = false
@@ -263,7 +265,7 @@ export class SystemSshSession {
     return {
       resolvedConfig: this.resolvedConfig ?? undefined,
       disableControlMaster: this.controlMasterDisabled,
-      hostKeyPinFiles: this.hostKeyPinFiles ?? undefined,
+      hostKeyPolicy: this.hostKeyPolicy ?? undefined,
       gssapiOnly: this.gssapiOnly
     }
   }

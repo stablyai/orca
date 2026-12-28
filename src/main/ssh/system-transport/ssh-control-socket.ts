@@ -6,6 +6,7 @@ import { isAbsolute, join as pathJoin } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
+import type { SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
 import { findSystemSshAsync } from './system-ssh-binary'
 
 export type SystemSshResolvedConfig = Pick<
@@ -35,7 +36,7 @@ export function getControlSocketPath(
   target: SshTarget,
   resolvedConfig?: SystemSshResolvedConfig | null,
   gssapiOnly = false,
-  hostKeyPinFiles?: readonly string[]
+  hostKeyPolicy?: SystemSshHostKeyPolicy
 ): string | null {
   if (process.platform === 'win32') {
     return null
@@ -71,7 +72,7 @@ export function getControlSocketPath(
     // Kerberos-only auth must not reuse a key-authenticated master.
     gssapiOnly,
     // A master opened without the pin never checked it.
-    hostKeyPinFiles
+    hostKeyPolicy
   })
   const hash = createHash('sha256').update(key).digest('hex').slice(0, 16)
   const socketPath = pathJoin(dir, hash)

@@ -216,10 +216,14 @@ describe('findSystemSshForKeyType', () => {
 
       const scan = findSystemSshForKeyType('ssh-orca-test-key', controller.signal)
       const outcome = expect(scan).rejects.toThrow('SSH connection attempt was cancelled')
-      await vi.waitFor(() => expect(existsSync(join(hanging, 'ran'))).toBe(true))
-      controller.abort()
-
-      await outcome
+      try {
+        await vi.waitFor(() => expect(existsSync(join(hanging, 'ran'))).toBe(true), {
+          timeout: 10_000
+        })
+      } finally {
+        controller.abort()
+        await outcome
+      }
       expect(existsSync(join(next, 'ran'))).toBe(false)
     }
   )

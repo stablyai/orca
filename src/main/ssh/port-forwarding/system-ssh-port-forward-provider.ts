@@ -198,11 +198,12 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
 
 /** Whether commands may ride a live login, judged without starting ssh. */
 async function mayShareLogin(conn: SshConnection): Promise<boolean> {
-  const { disableControlMaster, resolvedConfig } = conn.getSystemSshBuildArgsOptions()
+  const { disableControlMaster, resolvedConfig, hostKeyPolicy } =
+    conn.getSystemSshBuildArgsOptions()
   if (disableControlMaster) {
     return false
   }
-  const userSocket = resolvedConfig?.controlPath
+  const userSocket = hostKeyPolicy ? undefined : resolvedConfig?.controlPath
   const socket = conn.sharedLoginSocketPath()
   if (socket !== null && socket !== userSocket) {
     return controlSocketExists(socket)

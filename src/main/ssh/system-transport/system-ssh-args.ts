@@ -1,4 +1,5 @@
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
 import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
 
 export type SystemSshBuildArgsOptions = {
@@ -20,8 +21,8 @@ export type SystemSshBuildArgsOptions = {
   keepAlive?: boolean
   /** Override the resolved system ssh binary for this connection (e.g. an `-sk`-capable OpenSSH). */
   sshPath?: string
-  /** Global known_hosts files holding the key Orca stored for this host; the host must then match a known key. */
-  hostKeyPinFiles?: readonly string[]
+  /** Only for targets that would otherwise have gone through ssh2's host verifier. */
+  hostKeyPolicy?: SystemSshHostKeyPolicy
   /** Environment overrides merged onto process.env for interactive system SSH spawns (e.g. SSH_ASKPASS). */
   env?: NodeJS.ProcessEnv
 }
@@ -51,13 +52,15 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-o', 'GSSAPIAuthentication=yes')
     args.push('-o', 'PreferredAuthentications=gssapi-with-mic')
   }
-  if (options?.hostKeyPinFiles) {
+  if (options?.hostKeyPolicy?.strict) {
     // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
     args.push('-o', 'StrictHostKeyChecking=yes')
+  }
+  if (options?.hostKeyPolicy?.globalFiles) {
     // OpenSSH may write to the user list, so the pin goes in the global one.
     args.push(
       '-o',
-      `GlobalKnownHostsFile=${options.hostKeyPinFiles.map(quoteSshConfigPath).join(' ')}`
+      `GlobalKnownHostsFile=${options.hostKeyPolicy.globalFiles.map(quoteSshConfigPath).join(' ')}`
     )
   }
   args.push('-T')
@@ -67,7 +70,7 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
   const forceDisableControlMaster =
     options?.disableControlMaster === true ||
     target.systemSshConnectionReuse === false ||
-    (options?.gssapiOnly === true && controlPath === null)
+    (controlPath === null && (options?.gssapiOnly === true || options?.hostKeyPolicy !== undefined))
   if (forceDisableControlMaster) {
     // Mux forwards outlive their client; also honor the target opt-out over broad Host * multiplexing.
     args.push('-S', 'none')
@@ -186,7 +189,7 @@ export function getOrcaControlSocketPath(
     target,
     options?.resolvedConfig,
     options?.gssapiOnly === true,
-    options?.hostKeyPinFiles
+    options?.hostKeyPolicy
   )
 }
 
@@ -221,8 +224,8 @@ export function getSystemSshBuildArgsFromOperationOptions(
   if (options?.sshPath !== undefined) {
     buildArgsOptions.sshPath = options.sshPath
   }
-  if (options?.hostKeyPinFiles !== undefined) {
-    buildArgsOptions.hostKeyPinFiles = options.hostKeyPinFiles
+  if (options?.hostKeyPolicy !== undefined) {
+    buildArgsOptions.hostKeyPolicy = options.hostKeyPolicy
   }
   if (options?.env !== undefined) {
     buildArgsOptions.env = options.env
@@ -237,7 +240,8 @@ export function hasPersistentUserConfiguredControlMaster(
   if (
     options?.disableControlMaster === true ||
     target.systemSshConnectionReuse === false ||
-    options?.gssapiOnly === true
+    options?.gssapiOnly === true ||
+    options?.hostKeyPolicy !== undefined
   ) {
     return false
   }
@@ -262,7 +266,9 @@ function shouldDisableOrcaControlMaster(
     options?.suppressOrcaControlMaster === true ||
     target.systemSshConnectionReuse === false ||
     unresolvedConfigBackedTarget ||
-    (hasUserConfiguredControlMaster(options?.resolvedConfig) && options?.gssapiOnly !== true)
+    (hasUserConfiguredControlMaster(options?.resolvedConfig) &&
+      options?.gssapiOnly !== true &&
+      !options?.hostKeyPolicy)
   )
 }
 

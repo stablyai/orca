@@ -221,16 +221,21 @@ export async function resolveWithSshG(
 /** `ssh` with `-G` among `args`: prints the resolved config and exits, never connecting. */
 export async function runSshG(
   args: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  sshPath?: string
 ): Promise<SshResolvedConfig | null> {
-  return parseSshGResult(await launchSshG(args, signal))
+  return parseSshGResult(await launchSshG(args, signal, sshPath))
 }
 
 function parseSshGResult(result: ProcessResult | null): SshResolvedConfig | null {
   return result?.code === 0 && !result.timedOut ? parseSshGOutput(result.stdout) : null
 }
 
-async function launchSshG(args: string[], signal?: AbortSignal): Promise<ProcessResult | null> {
+async function launchSshG(
+  args: string[],
+  signal?: AbortSignal,
+  sshPath?: string
+): Promise<ProcessResult | null> {
   // -- prevents option injection; process-host hides console windows and bounds this probe (#10488).
   try {
     const env = createWindowsAppPathSnapshot(process.env)
@@ -240,7 +245,10 @@ async function launchSshG(args: string[], signal?: AbortSignal): Promise<Process
     return await runReadOnlyProbe({
       // Honor the user's explicit ssh override; otherwise PATH ssh, which may be newer than the system one.
       // Resolved from the inherited PATH, so the merged one cannot select another ssh.
-      program: process.env.ORCA_SYSTEM_SSH_PATH || (await resolveWindowsPathExecutableAsync('ssh')),
+      program:
+        sshPath ||
+        process.env.ORCA_SYSTEM_SSH_PATH ||
+        (await resolveWindowsPathExecutableAsync('ssh')),
       args,
       env,
       stdio: SSH_G_STDIO,

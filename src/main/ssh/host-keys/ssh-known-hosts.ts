@@ -166,7 +166,7 @@ function patternMatches(pattern: string, candidate: string): boolean {
     : pattern === candidate
 }
 
-function entryMatchesCandidate(entry: KnownHostsEntry, candidate: string): boolean {
+export function entryMatchesCandidate(entry: KnownHostsEntry, candidate: string): boolean {
   if (entry.hashed) {
     // Hash each candidate verbatim, including port brackets.
     const digest = createHmac('sha1', entry.hashed.salt).update(candidate).digest()

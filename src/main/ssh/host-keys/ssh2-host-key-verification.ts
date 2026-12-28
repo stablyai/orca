@@ -21,6 +21,7 @@ import {
   type TrustedHostKeyEvidence
 } from './ssh-host-key-store'
 import {
+  HOST_KEY_SOURCE_READ_TIMEOUT_MS,
   loadKnownHostsEvidence,
   resolveKnownHostsFiles,
   resolveKnownHostsLookupHost
@@ -32,9 +33,6 @@ export type HostKeyTrustSources = {
   knownHostsEvidence: Awaited<ReturnType<typeof loadKnownHostsEvidence>>
   trustedHostKeys: TrustedHostKeyEvidence
 }
-
-/** Bounds the trust-source reads that run before the handshake, which nothing else times out. */
-const HOST_KEY_SOURCE_READ_TIMEOUT_MS = 5_000
 
 const UNREADABLE_HOST_KEY_STORE: TrustedHostKeyEvidence = { records: [], unreadable: true }
 

@@ -40,6 +40,7 @@ export type SystemSshAskpassBridge = {
 
 export type CreateSystemSshAskpassBridgeOptions = {
   fallbackHostDetail: string
+  allowHostKeyConfirmation?: boolean
   requestCredential: (
     kind: SshCredentialKind,
     detail: string,
@@ -157,7 +158,8 @@ export async function createSystemSshAskpassBridge(
     const classification = classifySystemSshAskpassPrompt(
       prompt,
       promptType,
-      options.fallbackHostDetail
+      options.fallbackHostDetail,
+      inProbe && options.allowHostKeyConfirmation
     )
     if (classification.action === 'refuse') {
       writeJsonReply(socket, { ok: false })
@@ -189,7 +191,7 @@ export async function createSystemSshAskpassBridge(
       writeJsonReply(socket, { ok: false })
       return
     }
-    if (disposed) {
+    if (disposed || abandoned.aborted) {
       writeJsonReply(socket, { ok: false })
       return
     }
@@ -203,6 +205,13 @@ export async function createSystemSshAskpassBridge(
       return
     }
     probeHooks.onInteractionComplete?.()
+    if (classification.hostFingerprint) {
+      // Bind an explicit yes to the fingerprint the user saw. Never forward free text as consent.
+      const fingerprint = classification.hostFingerprint
+      const approved = answer === 'yes' || answer === fingerprint
+      writeJsonReply(socket, { ok: true, value: approved ? fingerprint : 'no' })
+      return
+    }
     // Strip newlines: OpenSSH reads one line per askpass invocation.
     writeJsonReply(socket, { ok: true, value: answer.replace(/[\r\n]+/g, '') })
   }

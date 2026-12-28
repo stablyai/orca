@@ -233,6 +233,9 @@ async function preferCapableBinary(
   signal?: AbortSignal
 ): Promise<string | null> {
   for (const candidate of candidates) {
+    if (signal?.aborted) {
+      throw createCancelledConnectAttemptError()
+    }
     const capable = await probe(candidate)
     if (signal?.aborted) {
       throw createCancelledConnectAttemptError()

@@ -8,6 +8,8 @@ import { parseKnownHosts, type KnownHostsEntry } from './ssh-known-hosts'
 /** OpenSSH's explicit opt-out for one list; the other list still applies. */
 const EXPLICIT_NONE = 'none'
 
+export const HOST_KEY_SOURCE_READ_TIMEOUT_MS = 5_000
+
 /** Used when `ssh -G` told us nothing — never "no trust source". */
 export function defaultKnownHostsFiles(): string[] {
   const home = homedir()
@@ -25,13 +27,15 @@ export async function resolveKnownHostsFiles(
   if (reported.length === 0) {
     return defaultKnownHostsFiles()
   }
-  return [
-    ...new Set(await rejoinSpaceSplitPaths(reported.filter((path) => path !== EXPLICIT_NONE)))
-  ]
+  return resolveKnownHostsFileList(reported, { ignoreAccessErrors: true })
 }
 
 /** Measured OpenSSH10.2p1 prints space-containing paths unquoted. Rejoin the longest existing token runs, including mixed spaced/ordinary files, or missed trust files can make changed keys look like first contact. */
-async function rejoinSpaceSplitPaths(paths: readonly string[]): Promise<string[]> {
+export async function resolveKnownHostsFileList(
+  reported: readonly string[],
+  { signal, ignoreAccessErrors }: { signal?: AbortSignal; ignoreAccessErrors?: boolean }
+): Promise<string[]> {
+  const paths = reported.filter((path) => path !== EXPLICIT_NONE)
   if (paths.length < 2) {
     return [...paths]
   }
@@ -41,8 +45,9 @@ async function rejoinSpaceSplitPaths(paths: readonly string[]): Promise<string[]
     // Prefer the longest existing path; preserve an unmatched single token as absent rather than inventing a path.
     let consumed = 0
     for (let end = paths.length; end > index; end -= 1) {
+      signal?.throwIfAborted()
       const candidate = paths.slice(index, end).join(' ')
-      if (await exists(candidate)) {
+      if (await exists(candidate, ignoreAccessErrors)) {
         rejoined.push(candidate)
         consumed = end - index
         break
@@ -54,14 +59,20 @@ async function rejoinSpaceSplitPaths(paths: readonly string[]): Promise<string[]
     }
     index += consumed
   }
-  return rejoined
+  return [...new Set(rejoined)]
 }
 
-async function exists(path: string): Promise<boolean> {
-  return access(path).then(
-    () => true,
-    () => false
-  )
+async function exists(path: string, ignoreAccessErrors?: boolean): Promise<boolean> {
+  try {
+    await access(path)
+    return true
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    if (ignoreAccessErrors || code === 'ENOENT' || code === 'ENOTDIR') {
+      return false
+    }
+    throw error
+  }
 }
 
 type KnownHostsEvidence = {
