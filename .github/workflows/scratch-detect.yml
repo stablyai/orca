@@ -8,13 +8,19 @@ permissions: { contents: read, actions: read }
 env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
 jobs:
   detect:
-    strategy: { fail-fast: false, matrix: { build: [measured, main] } }
+    strategy: { fail-fast: false, matrix: { build: [measured] } }
     runs-on: macos-15-intel
     timeout-minutes: 200
     env: { T: darwin-x64 }
     steps:
+      # The measured build is packed by its own commit's scripts.
       - uses: actions/checkout@v6
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, ref: "${{ matrix.build == 'measured' && '6d1d53c4134e30d206a481ea392d864ee7356100' || github.sha }}" }
+      - if: matrix.build == 'measured'
+        uses: actions/checkout@v6
+        with: { persist-credentials: false, path: d, sparse-checkout: lab/detect }
+      - if: matrix.build == 'measured'
+        run: mkdir -p lab && cp -R d/lab/detect lab/detect && rm -rf d
       - uses: ./.github/actions/install-node-dependencies
       - if: matrix.build == 'measured'
         uses: actions/download-artifact@v8
