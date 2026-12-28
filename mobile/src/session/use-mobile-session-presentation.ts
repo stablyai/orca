@@ -1,5 +1,5 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { useRelayRecoveryStatus } from '../transport/connection/client-context-connection-metrics'
+import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { useHostRequestStalled } from '../query/host-request-stall'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
@@ -43,8 +43,7 @@ export function useMobileSessionPresentation(
   const { created, hostId, worktreeId, router } = scope.route
   const { hostName, hostEndpoint } = scope.hostDetails
   const { insets } = scope.screenLayout
-  const { connState, client, reconnectAttempts, lastConnectedAt, forceReconnectHost } =
-    scope.connection
+  const { connState, client, lastConnectedAt, forceReconnectHost } = scope.connection
   const { terminalsLoaded } = scope.terminalState
   const { activeHandle } = scope.tabState
   const { creating, creatingBrowser, creatingMarkdown } = scope.creation
@@ -72,15 +71,13 @@ export function useMobileSessionPresentation(
   })
 
   // Offer explicit retry after reconnect backoff reaches 90s so recovery need not wait for the next attempt.
-  const relayRecovery = useRelayRecoveryStatus(hostId)
+  const connectionInputs = useHostConnectionInputs(hostId)
   const connectionVerdict = sessionConnectionVerdict(
     {
       state: connState,
-      reconnectAttempts,
-      lastConnectedAt,
       endpoint: hostEndpoint,
       hostName,
-      ...relayRecovery
+      ...connectionInputs
     },
     t
   )
@@ -96,7 +93,7 @@ export function useMobileSessionPresentation(
   const statusLine = sessionStatusLine({
     verdict: connectionVerdict,
     presentedConnState,
-    pendingPath: relayRecovery.pendingPath,
+    pendingPath: connectionInputs.pendingPath,
     retryShown: showConnectionRetry,
     t
   })

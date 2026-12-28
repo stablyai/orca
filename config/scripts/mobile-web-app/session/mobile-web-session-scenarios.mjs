@@ -125,6 +125,47 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
     }
   },
   {
+    // React Compiler once kept the first reading, so an open chat never said why its connection was lost.
+    id: 'session-outage-reason',
+    routes: ['/h/[hostId]/session/[worktreeId]'],
+    initialRoute: {
+      pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
+      params: { name: 'manta-1' }
+    },
+    initialStorage: { 'orca:defaultSessionView': 'chat' },
+    mockOptions: { nativeChat: { enabled: true, chatAgent: 'omp' } },
+    async run(ctx) {
+      const { page } = ctx
+      const shown = (text) => page.getByText(text, { exact: true }).locator('visible=true').first()
+      const post = (connection) =>
+        ctx.post({ type: 'state', connection: { ...ctx.connection, ...connection } })
+      const lost = {
+        state: 'reconnecting',
+        lastConnectedAt: Date.now(),
+        activePath: 'relay',
+        pendingPath: null
+      }
+      await shown('why is my deploy failing?').waitFor()
+
+      // Quick failures within a short drop warn of nothing.
+      await post({ ...lost, reconnectAttempt: 4, relayHostReachability: 'unreachable' })
+      await page.waitForTimeout(2_000)
+      for (const warning of ["Can't reach Relay", "Can't connect"]) {
+        if (await shown(warning).count()) {
+          throw new Error(`A drop of two seconds already says "${warning}"`)
+        }
+      }
+      // One that lasts does.
+      await shown("Can't reach Relay").waitFor()
+
+      // Relay's word on the computer itself does not wait.
+      await post({ reconnectAttempt: 0 })
+      await shown("Can't reach Relay").waitFor({ state: 'detached' })
+      await post({ ...lost, reconnectAttempt: 1, relayHostReachability: 'host-offline' })
+      await shown('Mock Mac is offline').waitFor({ timeout: 3_000 })
+    }
+  },
+  {
     // A document replacing a lost one rebuilds the stack its shell held.
     id: 'session-stack-restore',
     routes: ['/h/[hostId]/session/[worktreeId]', '/h/[hostId]/tasks'],
