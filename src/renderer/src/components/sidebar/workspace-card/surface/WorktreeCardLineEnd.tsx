@@ -1,38 +1,24 @@
 import React, { useId } from 'react'
 import { Activity } from 'lucide-react'
-import {
-  BotRowChevron,
-  BotRowMarkGlyph,
-  type BotRowMark
-} from '@/components/bots/sidebar/rows/BotRowText'
+import { BotRowChevron, BotRowMarkGlyph } from '@/components/bots/sidebar/rows/BotRowText'
 import { workerDockWorkerCount } from '@/components/native-chat/tools/tasks/dock/worker-dock-labels'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
+import { lineAgent } from './WorktreeCardLineAgent'
+import {
+  useWorktreeLineProjectRepo,
+  worktreeLineMark,
+  worktreeLineWorkingPlacement
+} from './WorktreeCardLineWorkingBadge'
 import { CARD_TIME_SLOT_CLASS_NAME, WorktreeCardSlot } from '../slots/WorktreeCardSlot'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import type { TitleStatus } from './worktree-card-title-status'
 import { LiveTitleTime, OFFLINE_SLOT_SIGNAL } from './worktree-card-title-time'
 import { WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 
-type LineMark = BotRowMark | 'monitoring' | 'page-prompt'
-
-/** The most urgent state a one-line card speaks for, hidden agents and folded workers included. */
-export function worktreeLineMark(status: TitleStatus | null): LineMark | null {
-  if (!status?.showStatus || status.offline || status.vmState) {
-    return null
-  }
-  const claims = (kind: 'needs' | 'failed'): boolean =>
-    status.ownAttention === kind || status.exceptions.some((exception) => exception.kind === kind)
-  if (claims('needs')) {
-    return 'permission'
-  }
-  if (claims('failed')) {
-    return 'failed'
-  }
-  return status.pendingBrowserPrompt ? 'page-prompt' : status.liveWork
-}
+export { worktreeLineMark }
 
 /** The end of a one-line card: its state, else its time; a card with children folds with the chevron over it. */
 export function WorktreeCardLineEnd({
@@ -50,17 +36,31 @@ export function WorktreeCardLineEnd({
     !card.windowMarkerOwnerKey && lineageChildCount > 0 && onLineageToggle ? onLineageToggle : null
   const showCount = fold !== null && lineageCollapsed
   const mark = worktreeLineMark(status)
-  const label =
-    mark === 'page-prompt'
-      ? t('browserTab.pendingPrompt', 'Page is waiting for a response')
-      : mark && getWorktreeStatusLabel(mark)
-  const foldDescribedBy = [showCount && countId, mark && markId].filter(Boolean).join(' ')
   const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
-  // Open in another window: only its state shows, before the window icon.
-  if (card.windowMarkerOwnerKey && !mark) {
+  const hasProjectBadge = Boolean(useWorktreeLineProjectRepo(display.projectBadge, card.worktree))
+  const hasAgentIcon =
+    display.agentIcon &&
+    Boolean(
+      lineAgent(status.slotAgentSignals.lines)?.agent.agentType ?? card.worktree.createdWithAgent
+    )
+  const workingPlacement = worktreeLineWorkingPlacement({
+    mark,
+    statusShown: display.status,
+    hasProjectBadge,
+    hasAgentIcon
+  })
+  const workingOnIcon = workingPlacement === 'project' || workingPlacement === 'agent'
+  const endMark = workingOnIcon ? null : mark
+  const label =
+    endMark === 'page-prompt'
+      ? t('browserTab.pendingPrompt', 'Page is waiting for a response')
+      : endMark && getWorktreeStatusLabel(endMark)
+  const foldDescribedBy = [showCount && countId, endMark && markId].filter(Boolean).join(' ')
+  // Open in another window: only its end-slot state shows, before the window icon.
+  if (card.windowMarkerOwnerKey && !endMark) {
     return null
   }
-  const hasState = Boolean(mark || (status.vmState && status.showStatus) || status.offline)
+  const hasState = Boolean(endMark || (status.vmState && status.showStatus) || status.offline)
   const stateShown = hasState && display.status
   // Empty, the slot keeps marks and the fold arrow lined up.
   const time =
@@ -85,23 +85,23 @@ export function WorktreeCardLineEnd({
         </span>
       ) : null}
       <span className={stateShown ? slotClassName : 'sr-only'}>
-        {mark && label ? (
+        {endMark && label ? (
           <span
             id={markId}
             role="img"
             aria-label={label}
             title={label}
-            data-worktree-card-slot={mark}
+            data-worktree-card-slot={endMark}
             className={CARD_TIME_SLOT_CLASS_NAME}
           >
-            {mark === 'monitoring' ? (
+            {endMark === 'monitoring' ? (
               <Activity
                 className="size-3 text-agent-working-text"
                 strokeWidth={2.4}
                 aria-hidden="true"
               />
             ) : (
-              <BotRowMarkGlyph mark={mark === 'page-prompt' ? 'permission' : mark} />
+              <BotRowMarkGlyph mark={endMark === 'page-prompt' ? 'permission' : endMark} />
             )}
           </span>
         ) : status.vmState && status.showStatus ? (
