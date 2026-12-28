@@ -192,13 +192,13 @@ function ratios(
 }
 
 export function clientLayoutCommand(
-  model: WorkspaceLayoutModel,
+  model: Pick<WorkspaceLayoutModel, 'workspaces'>,
   command: LayoutCommand,
   visible?: LayoutClientVisibility,
   mintId?: () => string
 ): LayoutCommand | ClientCommandRefusal
 export function clientLayoutCommand(
-  model: WorkspaceLayoutModel,
+  model: Pick<WorkspaceLayoutModel, 'workspaces'>,
   command: LayoutCommand | RenameTabsCommand,
   visible?: LayoutClientVisibility,
   mintId?: () => string
@@ -206,7 +206,7 @@ export function clientLayoutCommand(
 /** Classify every command; coordinates are resolved only against the model being mutated. `mintId`
  * names the group an open makes when the sender sees no group of the workspace. */
 export function clientLayoutCommand(
-  model: WorkspaceLayoutModel,
+  model: Pick<WorkspaceLayoutModel, 'workspaces'>,
   command: LayoutCommand | RenameTabsCommand,
   visible?: LayoutClientVisibility,
   mintId?: () => string
@@ -222,6 +222,13 @@ export function clientLayoutCommand(
     case 'openAgentSessionTab':
     case 'openRoomTab':
       return placement(model.workspaces[command.workspace], command, visible, mintId)
+    case 'movePaneToTab': {
+      const workspace = model.workspaces[command.workspace]
+      const hidden = workspace?.tabs.some(
+        (tab) => (tab.id === command.tabId || tab.id === command.targetTabId) && !visible.tab(tab)
+      )
+      return hidden ? HIDDEN_GROUP : command
+    }
     case 'movePaneToNewTab': {
       const workspace = model.workspaces[command.workspace]
       const groupId =

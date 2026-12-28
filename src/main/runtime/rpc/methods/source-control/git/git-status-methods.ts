@@ -23,6 +23,7 @@ export const GIT_STATUS_METHODS = [
     name: 'git.submoduleStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitSubmoduleStatus,
     handler: async (params, { runtime, clientCapabilities }) => {
       const status = await runtime.getRuntimeGitSubmoduleStatus(
@@ -40,6 +41,7 @@ export const GIT_STATUS_METHODS = [
     name: 'git.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitStatusParams,
     handler: async (params, { runtime, signal, clientCapabilities }) => {
       const options =
@@ -87,6 +89,8 @@ export const GIT_STATUS_METHODS = [
     name: 'git.atRiskLocalFiles',
     permission: 'workspace',
     share: 'not-shared',
+    // Read-only: the delete confirm names ignored files (.env) that removing the worktree would lose.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeSelector,
     handler: async (params, { runtime, signal }) =>
       runtime.readRuntimeWorktreeAtRiskLocalFiles(params.worktree, signal)
@@ -95,6 +99,7 @@ export const GIT_STATUS_METHODS = [
     name: 'git.conflictOperation',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeSelector,
     handler: async (params, { runtime, clientCapabilities }) =>
       projectConflictOperation(
@@ -106,6 +111,7 @@ export const GIT_STATUS_METHODS = [
     name: 'git.upstreamStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitUpstreamStatusParams,
     handler: async (params, { runtime }) =>
       runtime.getRuntimeGitUpstreamStatus(

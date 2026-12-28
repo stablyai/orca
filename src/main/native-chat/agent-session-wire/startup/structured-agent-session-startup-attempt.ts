@@ -25,7 +25,6 @@ import {
 } from './structured-agent-session-startup-tracking'
 
 import { awakeNow } from '../../../power/awake-clock'
-import './structured-agent-session-startup-attempt-mint'
 
 type Tracked = StructuredAgentSessionTrackedStartup
 

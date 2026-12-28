@@ -2,8 +2,8 @@
 // splices (by the JSON parse tree, by lines for TOML), checked to change nothing else, then
 // published only while the file still holds what the edit was made from, with a rolling `.bak`.
 import { isDeepStrictEqual } from 'node:util'
-import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
-import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { agentMcpServerMergeKey } from '#shared/mcp/agent-mcp-config-entry'
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import { ConcurrentFileEditError } from '../../filesystem/concurrent-file-edit-guard'
 import {
   agentMcpConfigServersIn,

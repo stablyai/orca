@@ -10,7 +10,7 @@ export function refreshInstalledOpenCodeStatusPlugins(settings: AgentStatusHooks
   ] as const) {
     if (isAgentStatusHooksEnabledForAgent(settings, agent)) {
       try {
-        service.refreshInstalledPlugins()
+        service.refreshInstalledPlugins(settings?.agentHookAdmission?.version === 3)
       } catch (error) {
         if (settings?.agentHookAdmission?.version !== 3) {
           throw error

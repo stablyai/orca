@@ -6,7 +6,7 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { findIndexedWorktreeOwnerForHost } from '../../../lib/workspace/ownership/worktree-runtime-owner-index'
 import type { AppState } from '../../types'
 import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { resolveQualifiedIndexedFolderWorkspace } from '../../folder-workspaces/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 
 export type WorkspaceRecordState = Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces'> &
   Pick<QualifiedFolderHostState, 'repos' | 'projectGroups'>

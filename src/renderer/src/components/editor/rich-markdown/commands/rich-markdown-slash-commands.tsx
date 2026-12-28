@@ -1,7 +1,6 @@
 import type React from 'react'
 import type { Editor } from '@tiptap/react'
 import type { SlashCommand, SlashMenuState } from './rich-markdown-slash-command-primitives'
-import './rich-markdown-slash-command-catalog'
 
 // A slash query has no spaces and block names are short, so longer text cannot be one.
 const MAX_SLASH_QUERY_LENGTH = 64

@@ -1,4 +1,4 @@
-// An offer card's answer, kept on its bot as on the desktop: Not now (which tells the bot Dismiss) or
+// An offer card's answer, kept on its bot as on the desktop: Not now or
 // the card's own action, claimed on the host first so a second device or press sends nothing.
 import { useContext, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -7,10 +7,11 @@ import {
   answerBotOffer,
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswer
-} from '../../../../../../src/shared/bots/bot-offer-answers'
+} from '../../../../../../src/shared/bots/requests/bot-offer-answers'
+import type { ConnectorOfferSource } from '../../../../../../src/shared/bots/connectors/bot-connector-offer-sources'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
-import { botUpdate } from '../../../../bots/bot-sheet-operations'
-import { publishHostBot, useHostBotById } from '../../../../bots/host-bot-store'
+import { botUpdate } from '../../../../bots/core/bot-sheet-operations'
+import { publishHostBot, useHostBotById } from '../../../../bots/core/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { isRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
@@ -34,7 +35,11 @@ export type MobileBotOfferAnswer = {
   send: (text: string, chosen: readonly string[]) => void
 }
 
-export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBotOfferAnswer {
+export function useMobileBotOfferAnswer(
+  botId: string,
+  cardId: string,
+  connector?: ConnectorOfferSource
+): MobileBotOfferAnswer {
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   const queryClient = useQueryClient()
@@ -55,7 +60,12 @@ export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBo
     const cardAnswer = takesCardAnswers
       ? async (line: string, sessionId: string) =>
           botOfferAnswerSend.interpret(
-            await botOfferAnswerSend.request(client, { botId, sessionId, text: line })
+            await botOfferAnswerSend.request(client, {
+              botId,
+              sessionId,
+              text: line,
+              dismissedConnector: update.dismissed ? connector : undefined
+            })
           ).sent
       : null
     void answerBotOffer(update, {

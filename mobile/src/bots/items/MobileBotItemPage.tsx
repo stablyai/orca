@@ -1,7 +1,7 @@
 // One item's page inside the bot panel, in the desktop's order: title, description (three lines, Show
 // more), the close note, Status (what it waits on under it) and Snoozed while it is, Chat, Done means,
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
-// card in the box's place. Back returns to the list; up and down under the box step through it, "4 of 6".
+// card in the box's place. Up and down under the box step through the list it opened from, "4 of 6".
 import { useCallback, useRef } from 'react'
 import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
@@ -16,10 +16,10 @@ import {
   isBotItemLive,
   isBotItemSnoozed,
   type BotItem
-} from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
-import { isBotItemReplyingTo } from '../../../../src/shared/bots/bot-item-replying'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
+import { isBotItemReplyingTo } from '../../../../src/shared/bots/items/bot-item-replying'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { ListRow } from '../../components/list/ListRow'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
@@ -30,10 +30,9 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatFloatingControls } from '../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/use-bot-item-question-steps'
+import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotItemActivity } from './MobileBotItemActivity'
 import { ItemWaitChatOpener } from './MobileItemWaitLines'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
@@ -79,6 +78,7 @@ export function MobileBotItemPage({
   reads,
   online,
   hostName,
+  direct = false,
   onBack,
   setSheet,
   onOpenChat,
@@ -106,6 +106,8 @@ export function MobileBotItemPage({
   reads: number
   online: boolean
   hostName: string
+  /** Opened with no list behind it, so Back names none. */
+  direct?: boolean
   onBack: () => void
   setSheet: (sheet: BotItemSheet) => void
   onOpenChat: (item: BotItem, chatId?: string) => void
@@ -167,7 +169,7 @@ export function MobileBotItemPage({
   const { askOpen, askShown, ...ask } = useMobileBotItemAskSlot({
     itemKey,
     ask: openAsk,
-    online: online && !view.failed,
+    online,
     replying,
     host: view.item ? { item: view.item, events: view.events } : null,
     send: quick,
@@ -203,6 +205,7 @@ export function MobileBotItemPage({
       item={item}
       stepper={stepRow ? null : stepper}
       titleScrolledAway={titleScroll.away}
+      direct={direct}
       onBack={onBack}
       onTitlePress={item ? titleScroll.scrollToTop : undefined}
     />
@@ -265,20 +268,6 @@ export function MobileBotItemPage({
                 </Text>
                 {item.description ? <MobileBotItemDescription text={item.description} /> : null}
               </View>
-              {view.failed ? (
-                <ListGroup>
-                  <ListRow
-                    title={t('bots.items.readFailedShort', 'Couldn’t load items.')}
-                    subtitle={t('bots.items.lastRead', 'Showing the last items read.')}
-                    accessory={
-                      <MobileBotTextButton
-                        label={t('bots.items.retry', 'Retry')}
-                        onPress={view.retry}
-                      />
-                    }
-                  />
-                </ListGroup>
-              ) : null}
               {closed && item.closeNote ? (
                 <View style={styles.note}>
                   <Text style={styles.noteText}>
@@ -302,7 +291,7 @@ export function MobileBotItemPage({
                     </View>
                   }
                   picker
-                  disabled={!online || view.failed}
+                  disabled={!online}
                   onPress={() => setSheet({ kind: 'status', item })}
                 />
                 {item.snoozedUntil !== null && isBotItemSnoozed(item, now) ? (
@@ -316,7 +305,7 @@ export function MobileBotItemPage({
                       </Text>
                     }
                     picker
-                    disabled={!online || view.failed}
+                    disabled={!online}
                     onPress={() => setSheet({ kind: 'snooze', items: [item] })}
                   />
                 ) : null}
@@ -358,6 +347,7 @@ export function MobileBotItemPage({
                   answeredThisVisit={answered.ids}
                   asking={askOpen}
                   hasEarlier={view.hasEarlier}
+                  earlierFailed={view.earlierFailed}
                   onLoadEarlier={view.loadEarlier}
                   onExpandEarlier={jump.tail.releaseFollow}
                 />
@@ -392,7 +382,7 @@ export function MobileBotItemPage({
                   bot,
                   showToast
                 }}
-                online={online && !view.failed}
+                online={online}
                 // While the card holds the answer, the box is a plain comment: one place to type the answer.
                 question={waitingQuestion}
                 fieldRef={commentField}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated, {
   Easing,
@@ -52,19 +52,25 @@ export function AutoHeight({
     setContentMounted(true)
   }
   const height = useSharedValue(0)
-  const contentHeight = useRef(0)
+  const layout = useRef({ open, reducedMotion, height: 0, measured: startCollapsed })
   // The page bundle has no worklet plugin, so web mappers read only the dependency list.
   const frameStyle = useAnimatedStyle(
     () => (measured ? { height: height.value } : {}),
     [height, measured]
   )
 
+  useLayoutEffect(() => {
+    // A layout callback queued while open can arrive after the collapse.
+    layout.current.open = open
+    layout.current.reducedMotion = reducedMotion
+  }, [open, reducedMotion])
+
   useEffect(() => {
     if (!measured) {
       return
     }
     // A reopen mid-collapse gets no new layout, so head back to the content's last height.
-    easeHeight(height, open ? contentHeight.current : 0, reducedMotion, () => {
+    easeHeight(height, open ? layout.current.height : 0, reducedMotion, () => {
       if (!open) {
         setContentMounted(false)
       }
@@ -80,15 +86,17 @@ export function AutoHeight({
         ]}
         onLayout={(event) => {
           const next = event.nativeEvent.layout.height
-          contentHeight.current = next
-          if (!measured) {
-            height.value = open ? next : 0
-            setFirstHeight(open ? next : 0)
+          layout.current.height = next
+          if (!layout.current.measured) {
+            layout.current.measured = true
+            const initial = layout.current.open ? next : 0
+            height.value = initial
+            setFirstHeight(initial)
             setMeasured(true)
             return
           }
-          if (open) {
-            easeHeight(height, next, reducedMotion)
+          if (layout.current.open) {
+            easeHeight(height, next, layout.current.reducedMotion)
           }
         }}
       >

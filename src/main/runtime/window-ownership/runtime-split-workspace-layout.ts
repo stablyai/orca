@@ -27,6 +27,7 @@ import type {
   LayoutCommandRunOptions,
   WindowLayoutCommand
 } from '../terminal/layout/runtime-layout-apply'
+import { serverSplitCommandRefusal } from './runtime-pure-client-layout-command'
 import { buildWorkspaceTabOverview } from './window-hidden-tabs-overview'
 import type { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipLayoutPort } from './window-ownership-ports'
@@ -46,14 +47,9 @@ export type SplitWorkspaceLayoutDeps = {
 /** The layout port's reads and in-write applies, over main's own layout stream. */
 export function splitWorkspaceLayoutPort(
   deps: SplitWorkspaceLayoutDeps
-): Pick<
+): Omit<
   WindowOwnershipLayoutPort,
-  | 'readWorkspace'
-  | 'hasLayoutPartition'
-  | 'activeTabOfGroup'
-  | 'tabLabel'
-  | 'readWorkspaceTabOverview'
-  | 'applyInCommit'
+  'publishOwnerChange' | 'isOutdatedHost' | 'reportedEditorFiles'
 > {
   const partitionOf = (ws: WorkspaceIdentity) => {
     const hostId = deps.sessionHostOf(getWorktreeIdFromHostIdentity(ws))
@@ -65,6 +61,8 @@ export function splitWorkspaceLayoutPort(
     // COMPAT(paired-legacy-mirror): servers without layout.remoteClient.v1 fall through to runtime:* partitions on disk.
     return remote && hostId && remote.isPureClientHost(hostId) ? remote : null
   }
+  const viewOf = (ws: WorkspaceIdentity) =>
+    pureRemoteOf(ws) ? undefined : partitionOf(ws)?.desktopView
   return {
     readWorkspace: (ws) => {
       const r = pureRemoteOf(ws)
@@ -76,11 +74,11 @@ export function splitWorkspaceLayoutPort(
       const r = pureRemoteOf(ws)
       return r ? r.hasLayoutPartition(ws) : partitionOf(ws) != null
     },
+    activeGroupOfOwner: (ws) =>
+      viewOf(ws)?.activeGroupIdByWorktree?.[getWorktreeIdFromHostIdentity(ws)],
     activeTabOfGroup: (ws, groupId) =>
-      pureRemoteOf(ws)
-        ? undefined
-        : partitionOf(ws)?.desktopView.groups[getWorktreeIdFromHostIdentity(ws)]?.[groupId]
-            ?.activeTabId,
+      viewOf(ws)?.groups[getWorktreeIdFromHostIdentity(ws)]?.[groupId]?.activeTabId,
+    activePaneOfTab: (ws, entityId) => viewOf(ws)?.panes[entityId]?.activeLeafId,
     tabLabel: (ws, tabId) => {
       const r = pureRemoteOf(ws)
       if (r) {
@@ -105,9 +103,9 @@ export function splitWorkspaceLayoutPort(
 }
 
 /**
- * §4: a window that draws part of a split workspace sends commands in its share. Phones and the CLI,
- * which have no window, see the whole workspace and may name any group (S6/S7 still route their moves).
- * Other workspaces keep `base` (git-graph hiding).
+ * A window that draws part of a split workspace sends commands in its share. Phones and the CLI,
+ * which have no window, see the whole workspace and may name any group (their moves are still
+ * routed across owners). Other workspaces keep `base` (git-graph hiding).
  */
 export function senderVisibility(
   deps: SplitWorkspaceLayoutDeps,
@@ -141,7 +139,7 @@ const OPENS: ReadonlySet<WindowLayoutCommand['type']> = new Set([
 ])
 
 /**
- * §4: an open that names no group, from a sender with no window (CLI, agents, phones), lands in the
+ * An open that names no group, from a sender with no window (CLI, agents, phones), lands in the
  * workspace owner's groups, not in a tab window that happens to hold the layout's first group.
  */
 export function ownerPlacementVisibility(
@@ -182,10 +180,7 @@ function writerAttributionForWindow(
     return undefined
   }
   const active = currentWindowWriteAttribution()
-  if (active?.windowKey === windowKey) {
-    return active
-  }
-  return { windowKey }
+  return active?.windowKey === windowKey ? active : { windowKey }
 }
 
 function traceRejectedLayoutWrite(
@@ -205,7 +200,7 @@ function traceRejectedLayoutWrite(
   span.end()
 }
 
-/** `layout.apply` for a window or client: reject non-owners, and run owned commands in the sender's share (S6/S7 route in the apply). */
+/** `layout.apply` for a window or client: reject non-owners, and run owned commands in the sender's share (moves across owners route in the apply). */
 export async function applyClientLayoutCommand(
   deps: SplitWorkspaceLayoutDeps,
   command: WindowLayoutCommand,
@@ -278,6 +273,12 @@ export async function applyClientLayoutCommand(
   }
 
   const visibility = senderVisibility(deps, gatedCommand, windowKey, base)
+  const refusal = serverSplitCommandRefusal(gatedCommand, windowKey, visibility, (key) =>
+    deps.remoteLayouts?.()?.readWorkspace(deps.resolveWorkspace(key))
+  )
+  if (refusal) {
+    return { ok: false, code: refusal }
+  }
   const run = { ...(visibility ? { visibility } : {}), ...(durable ? { durable: true } : {}) }
   const reply = await runWithWindowWriteAttribution(attribution, () =>
     deps.apply(gatedCommand, visibility || durable ? run : undefined)
@@ -302,7 +303,7 @@ export class RuntimeSplitWorkspaces {
     return splitWorkspaceLayoutPort(this.deps)
   }
 
-  /** `layout.apply` from a window or client: its share of a split workspace (§4, §5). */
+  /** `layout.apply` from a window or client: its share of a split workspace. */
   applyClient(
     command: WindowLayoutCommand,
     windowKey: string | undefined,
@@ -312,7 +313,7 @@ export class RuntimeSplitWorkspaces {
     return applyClientLayoutCommand(this.deps, command, windowKey, base, durable)
   }
 
-  /** S6/S7 for every sender; the ownership commit's own apply (`onApplied`) is already routed. */
+  /** Routes commands across owners for every sender; the ownership commit's own apply (`onApplied`) is already routed. */
   route(
     command: WindowLayoutCommand,
     run: Pick<LayoutCommandRunOptions, 'visibility' | 'onApplied'> | undefined

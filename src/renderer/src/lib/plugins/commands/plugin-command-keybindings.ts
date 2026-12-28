@@ -14,14 +14,15 @@ import {
 import {
   isFloatingWorkspacePanelFocused,
   isFloatingWorkspaceTerminalInputTarget
-} from '../../../components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import { matchFloatingWorkspacePanelChord } from '@/components/floating-terminal/shortcuts/floating-workspace-shortcut-policy'
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
+import { matchFloatingWorkspacePanelChord } from '@/lib/keyboard/floating-workspace-shortcut-policy'
 import { translate } from '@/i18n/i18n'
 import {
   createPluginCommandKeybindingDefinition,
   pluginCommandMatchesChord
 } from '../../../../../shared/plugins/contributions/plugin-command-chord-match'
 import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
+import { digitFromInput } from '../../../../../shared/keybindings/matching'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from './plugin-command-floating-workspace'
 
 export function pluginCommandKeybindingDefinition(
@@ -72,12 +73,26 @@ export function globalShortcutTargetYields(
   actionId?: KeybindingActionId,
   floatingWorkspaceShortcutsActive = false
 ): boolean {
-  return (
+  if (
     textFieldClaimsActionKey(input, actionId) ||
-    isFloatingWorkspaceTerminalInputTarget(input.target) ||
-    (isFloatingWorkspacePanelFocused() &&
-      matchFloatingWorkspacePanelChord(input, platform, null, overrides, options, options, {
-        floatingWorkspaceShortcutsActive
-      }) !== null)
+    isFloatingWorkspaceTerminalInputTarget(input.target)
+  ) {
+    return true
+  }
+  if (!isFloatingWorkspacePanelFocused()) {
+    return false
+  }
+  const panelChord = matchFloatingWorkspacePanelChord(
+    input,
+    platform,
+    null,
+    overrides,
+    options,
+    options,
+    { floatingWorkspaceShortcutsActive }
+  )
+  // Why: as in the window routers, a plugin chord on number-row punctuation outranks the panel's index jump.
+  return (
+    panelChord !== null && (panelChord.kind !== 'index' || digitFromInput(input, platform) !== null)
   )
 }

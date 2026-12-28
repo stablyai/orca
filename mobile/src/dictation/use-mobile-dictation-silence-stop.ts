@@ -3,7 +3,7 @@ import {
   watchDictationSilence,
   type StopAfterSilenceSeconds
 } from '../../../src/shared/speech/dictation/dictation-silence-stop'
-import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
+import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import { nativeChatDictationCopy } from './mobile-session-native-chat-dictation-copy'
 
 // A forgotten tap-mode mic keeps the screen awake; a finger holding the button is never forgotten.

@@ -1,14 +1,17 @@
-import { botItemPanel } from '../../../../src/shared/bots/bot-item-number-panel'
+import { botItemPanel } from '../../../../src/shared/bots/items/bot-item-number-panel'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botItemLinkMissingLine, botLinkUnreachableLine } from '../bot-link-copy'
+import { botItemLinkMissingLine, botLinkUnreachableLine } from '../links/bot-link-copy'
+import { botItemAskCardKey } from './bot-item-ask-card-drafts'
 import { readBotItem } from './bot-item-operations'
+import { seedPhoneBotItemView } from './use-phone-bot-item-view'
 
 /** Where an item link opens: the item's uid on the panel botItemPanel picks (`opensFirst`: another
- *  bot's page), or the line that says why it can't. */
+ *  bot's page), or the line that says why it can't. `seed`, called as it opens, hands the item page
+ *  what was just read. */
 export type BotItemNumberTarget<H, B> =
-  | { kind: 'open'; uid: string; panel: H | B; opensFirst: B | null }
+  | { kind: 'open'; uid: string; panel: H | B; opensFirst: B | null; seed: () => void }
   | { kind: 'failed'; line: string }
 
 /**
@@ -19,6 +22,7 @@ export type BotItemNumberTarget<H, B> =
  */
 export async function readBotItemNumberTarget<H extends { id: string }, B extends { id: string }>(
   client: RpcClient,
+  hostKey: string,
   number: number,
   home: H,
   hostBots: () => readonly B[],
@@ -35,8 +39,11 @@ export async function readBotItemNumberTarget<H extends { id: string }, B extend
     }
   }
   const { uid, owner } = read.value.item
-  const target = botItemPanel({ bot: home, group: false }, owner.botId, hostBots())
-  return target
-    ? { kind: 'open', uid, ...target }
-    : { kind: 'failed', line: botItemLinkMissingLine(t) }
+  const target = botItemPanel({ bot: home, memberIds: null }, owner.botId, hostBots())
+  if (!target) {
+    return { kind: 'failed', line: botItemLinkMissingLine(t) }
+  }
+  const seed = (): void =>
+    seedPhoneBotItemView(botItemAskCardKey(hostKey, owner.botId, uid), read.value)
+  return { kind: 'open', uid, ...target, seed }
 }

@@ -9,10 +9,10 @@ import type {
 } from '../../../shared/avatar-generation/avatar-generation-contract'
 import { useAppStore } from '@/store'
 import { useBotPictureSetting } from '@/components/settings/bots/use-bot-picture-setting'
-import { BotPictureButton } from '@/components/bots/BotPictureButton'
-import { NewBotDialog } from '@/components/bots/NewBotDialog'
-import { resetAvatarRequestsForTests } from '@/components/bots/avatar-generation-requests'
-import { refreshAvatarCapability } from '@/components/bots/avatar-generation-capability-store'
+import { BotPictureButton } from '@/components/bots/avatars/BotPictureButton'
+import { NewBotDialog } from '@/components/bots/create/NewBotDialog'
+import { resetAvatarRequestsForTests } from '@/components/bots/avatars/avatar-generation-requests'
+import { refreshAvatarCapability } from '@/components/bots/avatars/avatar-generation-capability-store'
 
 export const perf: Bot = {
   id: 'perf',
@@ -67,6 +67,7 @@ export async function artPng(size = 512): Promise<File> {
 
 const NO_IMAGE_AGENTS: AvatarGenerationApi = {
   capability: async () => ({ agents: [] }),
+  antigravitySignIn: async () => 'ready',
   generate: async () => ({ ok: false, error: 'unavailable' }),
   cancel: async () => {}
 }
@@ -178,7 +179,10 @@ export function stubGeneration(
     | 'signed-out'
     | 'late-failure'
     | 'late-image',
-  options?: { remembered?: AvatarImageAgent }
+  options?: {
+    remembered?: AvatarImageAgent
+    antigravitySignIn?: AvatarGenerationApi['antigravitySignIn']
+  }
 ): () => void {
   return () => {
     // Fixtures share one page: a run left going by the one before would show here.
@@ -190,6 +194,7 @@ export function stubGeneration(
     }))
     const api: AvatarGenerationApi = {
       capability: async () => capability,
+      antigravitySignIn: options?.antigravitySignIn ?? (async () => 'ready'),
       generate: async ({ agent }) => {
         if (result === 'running') {
           return new Promise(() => {})

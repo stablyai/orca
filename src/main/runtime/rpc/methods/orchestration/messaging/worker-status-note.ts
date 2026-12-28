@@ -8,6 +8,7 @@ import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '../../../../../../shared/rpc-co
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
+import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
@@ -79,7 +80,7 @@ export function isWorkerOwnCoordinatorTarget(
   if (sameOrcaSession(to, dispatch.creator_orca_session_id)) {
     return true
   }
-  const run = db.getRun(dispatch.run_id)
+  const run = db.runs.getRun(dispatch.run_id)
   if (!run) {
     return false
   }
@@ -87,6 +88,14 @@ export function isWorkerOwnCoordinatorTarget(
     return true
   }
   return sameOrcaSession(to, run.coordinator_orca_session_id)
+}
+
+/** Whether `dispatch:<id>`, or the follow-up that continues it, is still working. */
+function addressesWorkingDispatch(db: OrchestrationDb, to: string): boolean {
+  const latest = to.startsWith('dispatch:')
+    ? resolveWorkerLineage(db, to.slice('dispatch:'.length))?.latest
+    : undefined
+  return latest?.status === 'pending' || latest?.status === 'dispatched'
 }
 
 /** Record an active worker's status mail to its own coordinator as a passive progress note,
@@ -101,7 +110,14 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   },
   delivery: {
     to: string
-    params: { type?: string; subject: string; body?: string; threadId?: string; payload?: string }
+    params: {
+      type?: string
+      subject: string
+      body?: string
+      threadId?: string
+      payload?: string
+      interrupt?: boolean
+    }
     forItem: string | undefined
     recordMutationReceipt: ((receipt: unknown) => void) | undefined
     withSendWarnings: <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
@@ -118,11 +134,11 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   ) {
     return null
   }
-  const byId = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
+  const byId = dispatchId ? db.dispatches.getDispatchContextById(dispatchId) : undefined
   const dispatch =
     byId && isDispatchAssignee(byId, from, senderPaneKey)
       ? byId
-      : db.getActiveDispatchForIdentity(from, senderPaneKey)
+      : db.dispatchLookup.getActiveDispatchForIdentity(from, senderPaneKey)
   if (!dispatch || dispatch.status !== 'dispatched') {
     return null
   }
@@ -132,8 +148,12 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   if (!isWorkerOwnCoordinatorTarget(db, dispatch, to)) {
     return null
   }
+  // `--interrupt` asks to stop the creator's turn; a finished creator has none, so it keeps the note.
+  if (params.interrupt && addressesWorkingDispatch(db, to)) {
+    return null
+  }
   const note = formatWorkerStatusNote(params.subject, params.body)
-  const updated = db.recordWorkerProgress({ dispatchId: dispatch.id, note })
+  const updated = db.workerProgress.recordWorkerProgress({ dispatchId: dispatch.id, note })
   const progressUpdatedAt =
     exposeUtcTimestamp(updated.progress_updated_at) ?? updated.progress_updated_at ?? undefined
   const receipt: WorkerStatusNoteReceipt = withSendWarnings({

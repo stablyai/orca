@@ -1,4 +1,4 @@
-import { parseNativeChatCommandEnvelope } from '../../../../shared/native-chat/transcript/messages/native-chat-command-envelope'
+import { parseNativeChatCommandEnvelope } from '#shared/native-chat/transcript/messages/native-chat-command-envelope'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
 // These envelopes wrap what a lead agent asked for; the rest of the harness markup names nothing.
