@@ -29,7 +29,7 @@
       "unsureTitle": "No se pudo confirmar la eliminación",
       "unsureMessage": "Comprueba tu conexión a Internet y vuelve a intentarlo o envía un correo a help@stably.ai.",
       "failedTitle": "No se pudo eliminar tu cuenta",
-      "failedMessage": "No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai.",
+      "failedMessage": "Vuelve a intentarlo o envía un correo a help@stably.ai.",
       "failed": "No se pudo eliminar tu cuenta. No se cambió nada. Vuelve a intentarlo o envía un correo a help@stably.ai."
     },
     "noComputer": {
@@ -562,7 +562,8 @@
       "sendQueueHint": "Se ejecuta después del turno actual",
       "sendSteerHint": "Entra en lo que el agente está haciendo ahora",
       "promptSuggestionHint": "Desliza a la derecha para aceptar la sugerencia",
-      "acceptPromptSuggestion": "Aceptar sugerencia"
+      "acceptPromptSuggestion": "Aceptar sugerencia",
+      "draftNotSaved": "No se pudo guardar el borrador. Puede perderse si cierras la app."
     },
     "contextUsage": {
       "title": "Contexto",
@@ -3253,6 +3254,7 @@
       "retry": "Volver a intentar compartir",
       "savingVideo": "Guardando vídeo…",
       "saveVideoFailed": "No se pudo guardar el vídeo",
+      "videoSaveUnconfirmed": "No se pudo confirmar si el vídeo se guardó. Revisa la galería antes de volver a guardarlo.",
       "videoTooLarge": "Los vídeos de más de 256 MB no se pueden guardar en el teléfono",
       "videoHostOutdated": "Actualiza Orca donde se ejecuta este espacio de trabajo para guardar vídeos"
     },
@@ -9283,6 +9285,11 @@
         "namesRepeat": "Cada nombre de encabezado o de entorno debe ser único.",
         "rowInvalid": "Escribe un nombre y un valor válidos en cada fila, o quita la fila."
       },
+      "paste": {
+        "notConfig": "Pega una URL de servidor o un comando de inicio, o escribe la configuración en Editar detalles.",
+        "badUrl": "Usa una URL HTTP o HTTPS sin credenciales incrustadas.",
+        "badCommand": "Usa un solo comando de inicio con las comillas equilibradas, o escribe los detalles a mano. No se admiten expresiones de shell."
+      },
       "signInFailure": {
         "unsupported": "Esta app aún no es compatible.",
         "unavailable": "No se puede contactar con esta app. Revisa la dirección e inténtalo de nuevo.",
@@ -9292,7 +9299,8 @@
         "noKeyring": "Este equipo no tiene llavero del sistema, así que Orca no puede guardar un inicio de sesión aquí.",
         "denied": "No se permitió el acceso.",
         "expired": "El inicio de sesión caducó. Inténtalo de nuevo.",
-        "couldNotSignIn": "No se pudo iniciar sesión. Inténtalo de nuevo."
+        "couldNotSignIn": "No se pudo iniciar sesión. Inténtalo de nuevo.",
+        "forServer": "{{server}}: {{message}}"
       },
       "trust": "Añade solo software de confianza.",
       "argument": "Argumento",
@@ -9542,6 +9550,10 @@
       "toolCodexNoSignInPage": "Codex no dio ninguna página de inicio de sesión para {{name}}.",
       "toolClaudeSignInFailed": "Claude no pudo empezar a iniciar sesión en {{name}}.",
       "toolClaudeNoSignInPage": "Claude no abrió ninguna página de inicio de sesión para {{name}}.",
+      "toolsChanged": "Las herramientas han cambiado desde que abriste este editor. Ciérralo y vuelve a abrirlo antes de guardar.",
+      "mcpServerGone": "Este servidor ya no está en este host.",
+      "mcpServerNameTaken": "Este host ya tiene un servidor llamado {{name}}.",
+      "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar.",
       "groupMessageIdReused": "La identidad del mensaje ya se había usado.",
       "groupChangedBeforeSend": "El grupo cambió. Revisa los miembros actuales antes de enviar.",
       "groupEmptyBeforeSend": "Todos los bots han salido de este grupo. Añade un bot antes de enviar.",
@@ -10612,6 +10624,13 @@
     "inYourAgents": "En tus agentes",
     "needsSignIn": "Necesita iniciar sesión",
     "unreadableHttp": "No se puede acceder a las credenciales guardadas o a la clave guardada. Vuelve a iniciar sesión o introduce de nuevo los encabezados abajo.",
+    "paste": {
+      "badCommand": "Pon los valores directamente en el comando mcp add: Orca no puede rellenar $VARIABLES ni otras expresiones de shell.",
+      "unsupported": "Orca no puede agregar este servidor tal como está escrito: usa SSE, su propio cliente OAuth o un valor leído del entorno.",
+      "badAddCommand": "Revisa el comando mcp add: un nombre y una URL o un comando.",
+      "badJson": "Revisa el JSON pegado: no se puede analizar.",
+      "none": "Orca no encontró ningún servidor que pueda agregar. No se admiten servidores SSE, servidores con su propio cliente OAuth o filtros de herramientas, ni valores leídos del entorno (${VAR})."
+    },
     "signIn": "Iniciar sesión",
     "projectsOnly": "Solo {{projects}}",
     "moreFor": "Más opciones de {{name}}",
@@ -10777,6 +10796,22 @@
     "claudeLoginAlreadyUsed": "Has iniciado sesión como {{login}}, que ya usa otra cuenta de Claude. Vuelve a iniciar sesión como {{account}}.",
     "claudeLoginMismatch": "Has iniciado sesión como {{login}}, no como {{account}}. Vuelve a iniciar sesión como {{account}} o añádela como una cuenta nueva.",
     "claudeAccountAlreadyAdded": "Esta cuenta de Claude ya está añadida.",
+    "codexCliNotFound": "No se encontró Codex CLI.",
+    "codexCliCannotRun": "Se encontró Codex CLI, pero no se pudo ejecutar: es posible que Node.js no esté en tu PATH.",
+    "codexLoginExited": "El inicio de sesión de Codex salió con el código {{code}}.",
+    "codexLoginExitedWithoutCode": "El inicio de sesión de Codex salió con un código desconocido.",
+    "codexLoginWithoutEmail": "El inicio de sesión de Codex se completó, pero Orca no pudo resolver el correo electrónico de la cuenta.",
+    "codexCustomProviderPinned": "Orca no puede añadir una cuenta de Codex OAuth mientras ~/.codex/config.toml fije el proveedor personalizado {{provider}}. Sigue usando la cuenta predeterminada del sistema para este proveedor, o elimina model_provider (o establécela en \"openai\") antes de añadir una cuenta OAuth. Orca dejó tu configuración sin cambios.",
+    "codexSignInTimedOut": "El inicio de sesión de Codex tardó demasiado en terminar. Vuelve a intentarlo.",
+    "codexSignInClosedEarly": "No se completó el inicio de sesión de Codex",
+    "claudeCliNotFound": "No se encontró Claude Code CLI. Instala Claude Code y asegúrate de que `claude` esté en tu PATH (reinicia Orca si acabas de instalarlo) y vuelve a intentarlo.",
+    "claudeCommandExited": "El comando de Claude salió con el código {{code}}.",
+    "claudeCommandExitedWithoutCode": "El comando de Claude salió con un código desconocido.",
+    "claudeSignInDenied": "Se denegó el inicio de sesión de Claude. Inténtalo de nuevo.",
+    "claudeSignInTimedOut": "El inicio de sesión de Claude tardó demasiado en completarse.",
+    "claudePastedCodeRejected": "Claude no aceptó ese código. Vuelve a iniciar el inicio de sesión.",
+    "claudeLoginWithoutEmail": "El inicio de sesión de Claude se completó, pero Orca no pudo resolver el correo electrónico de la cuenta.",
+    "claudeSignInFailed": "Falló el inicio de sesión de Claude. Vuelve a intentarlo.",
     "gitAmInProgress": "Finaliza o aborta el git am en curso antes de hacer commit.",
     "noMergeInProgress": "No hay ningún merge en curso.",
     "googleSignInNetwork": "Orca no pudo conectar con Google desde este equipo. Comprueba tu VPN, proxy o inspección HTTPS e inténtalo de nuevo.",

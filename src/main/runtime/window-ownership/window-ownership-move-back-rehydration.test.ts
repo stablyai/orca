@@ -320,11 +320,13 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 501)
     const runtime = {
       windowOwnership: ownership,
-      resolveWorkspaceIdentity: (key: string) =>
-        key === SHARED_BOT_FOLDER
-          ? workspaceIdentityOf(SHARED_BOT_HOST, key)
-          : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
       parts: {
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            key === SHARED_BOT_FOLDER
+              ? workspaceIdentityOf(SHARED_BOT_HOST, key)
+              : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
         layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
         tabClose: { closeTerminalSurfaceFromRenderer: async () => {} }
       }
