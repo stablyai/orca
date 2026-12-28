@@ -247,9 +247,10 @@ export class ChatDeliveries {
       if (current()) {
         sent = this.admit(chat.sessionId, delivery.deliveryId)
       }
-      const undoReply = !delivery.answerAsyncQuestionId
-        ? this.onReplyAdmitted?.(chat.sessionId)
-        : undefined
+      const undoReply =
+        delivery.answerAsyncQuestionId || delivery.notAnAnswer
+          ? undefined
+          : this.onReplyAdmitted?.(chat.sessionId)
       return () => {
         undoReply?.()
         if (sent && current()) {

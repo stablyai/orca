@@ -111,7 +111,7 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
           }
         })
         if (view.status === 'unsupported' && matchedRow.connectionId == null) {
-          const configDir = runtime.requireStore().getSettings().agentDefaultEnv
+          const configDir = runtime.parts.host.requireStore().getSettings().agentDefaultEnv
             ?.claude?.CLAUDE_CONFIG_DIR
           if (await isClaudeSideloadingRefused({ configDir })) {
             return { view: { status: 'unsupported', reason: 'policy-blocked' } }
