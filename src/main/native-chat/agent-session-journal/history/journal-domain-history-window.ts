@@ -14,7 +14,10 @@ import {
 import { BOUNDED_FRAME_ROW_BYTES } from '../../agent-session-wire/publication/history/agent-session-bounded-frame-item'
 import { AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES } from '../../agent-session-wire/publication/history/agent-session-item-wire-form'
 import { isStructuredAgentSessionStopNote } from '../../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
-import { readJournalDomainClientForms } from '../items/journal-domain-item-presentation'
+import {
+  possibleShortenedDshSql,
+  readJournalDomainClientForms
+} from '../items/journal-domain-item-presentation'
 import { readJournalDomainStopStates } from '../items/journal-domain-item-display'
 
 export type JournalDomainHistoryHeader = {
@@ -30,6 +33,7 @@ export type JournalDomainHistoryHeader = {
   /** Stored wire/payload byte length (excluding submissions) for zero-body-read lower bounds. */
   itemBytes?: number
   submissionBytes?: number
+  possibleDshRepair?: boolean
   /** Current uncompressed wire row without owner hydration; bounded form keeps raw bytes <= BOUNDED_FRAME_ROW_BYTES. */
   boundedExact?: boolean
 }
@@ -41,7 +45,7 @@ export const HYDRATE_HISTORY_TURN_TARGET: JournalDomainHistoryTurnTarget = {
   maxOwnRows: AGENT_SESSION_HYDRATE_MAX_OWN_ROWS
 }
 
-export const JOURNAL_DOMAIN_KNOWN_WIRE_SIZE_SQL = `(item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} OR (item.wire_version=${JOURNAL_COMPRESSED_WIRE_VERSION} AND item.wire_bytes IS NOT NULL))`
+export const JOURNAL_DOMAIN_KNOWN_WIRE_SIZE_SQL = `(NOT ${possibleShortenedDshSql('item')} AND (item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} OR (item.wire_version=${JOURNAL_COMPRESSED_WIRE_VERSION} AND item.wire_bytes IS NOT NULL)))`
 
 /** Requires the item alias; octet_length reads a stored length, never the payload. */
 export const JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES = `COALESCE((SELECT octet_length(attempt.payload_json) FROM journal_submission_attempts attempt
@@ -116,6 +120,7 @@ function selectJournalDomainHistoryHeaders(
     CASE WHEN ${JOURNAL_DOMAIN_KNOWN_WIRE_SIZE_SQL} THEN 0 ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes,
     COALESCE(CASE WHEN ${JOURNAL_DOMAIN_KNOWN_WIRE_SIZE_SQL} THEN item.wire_bytes END, octet_length(item.payload_json)) AS item_bytes,
     ${JOURNAL_DOMAIN_HISTORY_ITEM_BYTES} AS bytes,
+    ${possibleShortenedDshSql('item')} AS possible_dsh,
     CASE WHEN item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} AND item.item_owner_json IS NULL AND item.kind IS NOT NULL AND item.kind NOT IN ('tool-call','status') THEN 1 ELSE 0 END AS bounded_exact`
   const select = (extra: string) =>
     db.prepare(
@@ -184,6 +189,7 @@ function selectJournalDomainHistoryHeaders(
     bytes: row.bytes === null ? null : Number(row.bytes),
     itemBytes: Number(row.item_bytes),
     submissionBytes: Number(row.submission_bytes),
+    possibleDshRepair: row.possible_dsh === 1,
     boundedExact: row.bounded_exact === 1
   }))
 }
