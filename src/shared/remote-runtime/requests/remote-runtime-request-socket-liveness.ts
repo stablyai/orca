@@ -14,8 +14,6 @@ export function startRemoteRuntimeRequestSocketLiveness(
         return false
       }
       ws.ping()
-      // Keep the host reaper alive while its own ping waits behind a large reply frame.
-      ws.pong()
       return true
     },
     onDead

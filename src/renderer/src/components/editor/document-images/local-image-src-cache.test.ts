@@ -6,8 +6,6 @@ import type { FsChangeEvent } from '../../../../../shared/file-watch/filesystem-
 import {
   blobUrlCache,
   cacheLocalImageBlob,
-  inFlightBlobUrlLoads,
-  invalidateLocalImageCache,
   resetLocalImageCacheState,
   subscribeToLocalImageCacheKey
 } from './local-image-src-cache'
@@ -95,60 +93,4 @@ it('matches changed paths without case on Windows and with case elsewhere', () =
   changeFiles('/worktree', [{ kind: 'update', absolutePath: '/worktree/diagram.png' }])
 
   expect([...blobUrlCache.keys()]).toEqual([posixKey])
-})
-
-it('joins an in-flight first read on focus while preserving pending changes and normal mutable refresh', async () => {
-  const finishReads: (() => void)[] = []
-  vi.mocked(readLocalImagePreview).mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finishReads.push(() => resolve({ content: 'AAAA', isBinary: true, mimeType: 'image/png' }))
-      })
-  )
-
-  const coldKey = getLocalImageCacheKey('/worktree/cold.png')
-  const cachedKey = getLocalImageCacheKey('/worktree/cached.png')
-  cacheLocalImageBlob(cachedKey, 'blob:old-cached', 100)
-  // Start a first read for the uncached image and a reread for the already-cached image.
-  const coldFirst = loadLocalImageAbsolutePath('/worktree/cold.png')
-  subscribeToLocalImageCacheKey(
-    coldKey,
-    () => void loadLocalImageAbsolutePath('/worktree/cold.png')
-  )
-  let cachedReread: Promise<string | null> | undefined
-  subscribeToLocalImageCacheKey(cachedKey, () => {
-    cachedReread ??= loadLocalImageAbsolutePath('/worktree/cached.png')
-  })
-  changeFiles('/worktree', [
-    { kind: 'update', absolutePath: '/worktree/cold.png' },
-    { kind: 'update', absolutePath: '/worktree/cached.png' }
-  ])
-  expect(cachedReread).toBeDefined()
-
-  // Focus keeps only the uncached first read (and its pending file change), dropping cached pixels and their reread.
-  window.dispatchEvent(new Event('focus'))
-  expect(blobUrlCache.has(cachedKey)).toBe(false)
-  expect(inFlightBlobUrlLoads.has(cachedKey)).toBe(false)
-  expect(loadLocalImageAbsolutePath('/worktree/cold.png')).toBe(coldFirst)
-
-  // Finishing the kept first read populates the cache and then triggers the preserved pending reread once.
-  finishReads[0]()
-  const coldUrl = await coldFirst
-  expect(coldUrl).toMatch(/^blob:/)
-  expect(blobUrlCache.get(coldKey)).toBe(coldUrl)
-  expect(readLocalImagePreview).toHaveBeenCalledTimes(3)
-
-  // The dropped reread for the previously cached image resolves null and never repopulates the cache.
-  finishReads[1]()
-  expect(await cachedReread).toBeNull()
-  expect(blobUrlCache.has(cachedKey)).toBe(false)
-
-  // Explicit invalidation still drops an uncached in-flight read.
-  const explicitKey = getLocalImageCacheKey('/worktree/explicit.png')
-  const explicitRead = loadLocalImageAbsolutePath('/worktree/explicit.png')
-  invalidateLocalImageCache()
-  expect(inFlightBlobUrlLoads.has(explicitKey)).toBe(false)
-  finishReads[2]()
-  finishReads[3]()
-  expect(await explicitRead).toBeNull()
 })
