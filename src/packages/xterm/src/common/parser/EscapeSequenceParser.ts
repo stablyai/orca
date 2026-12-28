@@ -3,7 +3,7 @@
  * @license MIT
  */
 
-import { IParsingState, IDcsHandler, IEscapeSequenceParser, IParams, IOscHandler, IHandlerCollection, CsiHandlerType, OscFallbackHandlerType, IOscParser, EscHandlerType, IDcsParser, DcsFallbackHandlerType, IFunctionIdentifier, ExecuteFallbackHandlerType, CsiFallbackHandlerType, EscFallbackHandlerType, PrintHandlerType, PrintFallbackHandlerType, ExecuteHandlerType, IParserStackState, ParserStackType, ResumableHandlersType, IApcHandler, IApcParser, ApcFallbackHandlerType } from './Types';
+import { IParsingState, IDcsHandler, IEscapeSequenceParser, IParams, IOscHandler, CsiHandlerType, OscFallbackHandlerType, EscHandlerType, DcsFallbackHandlerType, IFunctionIdentifier, ExecuteFallbackHandlerType, CsiFallbackHandlerType, EscFallbackHandlerType, PrintHandlerType, PrintFallbackHandlerType, ExecuteHandlerType, IParserStackState, ParserStackType, ResumableHandlersType, IApcHandler, ApcFallbackHandlerType } from './Types';
 import { ParserState, ParserAction } from './Constants';
 import { Disposable, toDisposable } from '../Lifecycle';
 import { IDisposable } from '../Types';
@@ -274,14 +274,23 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
 
   // handler lookup containers
   protected _printHandler: PrintHandlerType;
-  protected _executeHandlers: { [flag: number]: ExecuteHandlerType };
+  protected _executeHandlers: Map<number, ExecuteHandlerType> | undefined = undefined;
   // fast path for EXE bytes < 0x18
-  protected _executeHandlersArr: (ExecuteHandlerType | undefined)[];
-  public _csiHandlers: IHandlerCollection<CsiHandlerType>;
-  public _escHandlers: IHandlerCollection<EscHandlerType>;
-  protected readonly _oscParser: IOscParser;
-  protected readonly _dcsParser: IDcsParser;
-  protected readonly _apcParser: IApcParser;
+  protected _executeHandlersArr: (ExecuteHandlerType | undefined)[] | undefined = undefined;
+  public _csiHandlers: Map<number, CsiHandlerType[]> | undefined = undefined;
+  public _escHandlers: Map<number, EscHandlerType[]> | undefined = undefined;
+  private _csiCustomMask = 0;
+  private _escCustomMask = 0;
+  public _clearedCsi: Set<number> | undefined = undefined;
+  public _clearedEsc: Set<number> | undefined = undefined;
+  private _clearedExecute: Set<number> | undefined = undefined;
+  public hasBuiltinDispatch = false;
+  private _builtinCsi: ((ident: number, params: IParams) => boolean) | undefined = undefined;
+  private _builtinEsc: ((ident: number) => boolean) | undefined = undefined;
+  private _builtinExecute: ((code: number) => boolean) | undefined = undefined;
+  protected readonly _oscParser: OscParser;
+  protected readonly _dcsParser: DcsParser;
+  protected readonly _apcParser: ApcParser;
   protected _errorHandler: (state: IParsingState) => IParsingState;
 
   // fallback handlers
@@ -319,23 +328,34 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     this._escHandlerFb = (ident: number): void => { };
     this._errorHandlerFb = (state: IParsingState): IParsingState => state;
     this._printHandler = this._printHandlerFb;
-    this._executeHandlers = Object.create(null);
-    this._executeHandlersArr = new Array(0x18).fill(undefined);
-    this._csiHandlers = Object.create(null);
-    this._escHandlers = Object.create(null);
     this._register(toDisposable(() => {
-      this._csiHandlers = Object.create(null);
-      this._executeHandlers = Object.create(null);
-      this._executeHandlersArr = new Array(0x18).fill(undefined);
-      this._escHandlers = Object.create(null);
+      this._csiHandlers = undefined;
+      this._executeHandlers = undefined;
+      this._executeHandlersArr = undefined;
+      this._escHandlers = undefined;
+      this._csiCustomMask = 0;
+      this._escCustomMask = 0;
+      this._clearedCsi = undefined;
+      this._clearedEsc = undefined;
+      this._clearedExecute = undefined;
     }));
     this._oscParser = this._register(new OscParser());
     this._dcsParser = this._register(new DcsParser());
     this._apcParser = this._register(new ApcParser());
     this._errorHandler = this._errorHandlerFb;
+  }
 
-    // swallow 7bit ST (ESC+\)
-    this.registerEscHandler({ final: '\\' }, () => true);
+  public setBuiltinHandlers(
+    csi: (ident: number, params: IParams) => boolean,
+    esc: (ident: number) => boolean,
+    execute: (code: number) => boolean,
+    oscHandle: (ident: number, data: string) => boolean
+  ): void {
+    this.hasBuiltinDispatch = true;
+    this._builtinCsi = csi;
+    this._builtinEsc = esc;
+    this._builtinExecute = execute;
+    this._oscParser.setBuiltinHandler(oscHandle);
   }
 
   protected _identifier(id: IFunctionIdentifier, finalRange: number[] = [0x40, 0x7e]): number {
@@ -393,8 +413,13 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
 
   public registerEscHandler(id: IFunctionIdentifier, handler: EscHandlerType): IDisposable {
     const ident = this._identifier(id, [0x30, 0x7e]);
-    this._escHandlers[ident] ??= [];
-    const handlerList = this._escHandlers[ident];
+    const map = (this._escHandlers ??= new Map<number, EscHandlerType[]>());
+    this._escCustomMask |= 1 << ((ident ^ (ident >>> 8)) & 31);
+    let handlerList = map.get(ident);
+    if (handlerList === undefined) {
+      handlerList = [];
+      map.set(ident, handlerList);
+    }
     handlerList.push(handler);
     if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
     return {
@@ -407,7 +432,9 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     };
   }
   public clearEscHandler(id: IFunctionIdentifier): void {
-    if (this._escHandlers[this._identifier(id, [0x30, 0x7e])]) delete this._escHandlers[this._identifier(id, [0x30, 0x7e])];
+    const ident = this._identifier(id, [0x30, 0x7e]);
+    this._escHandlers?.delete(ident);
+    (this._clearedEsc ??= new Set<number>()).add(ident);
     if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
   }
   public setEscHandlerFallback(handler: EscFallbackHandlerType): void {
@@ -416,13 +443,23 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
 
   public setExecuteHandler(flag: string, handler: ExecuteHandlerType): void {
     const code = flag.charCodeAt(0);
-    this._executeHandlers[code] = handler;
-    if (code < 0x18) this._executeHandlersArr[code] = handler;
+    (this._executeHandlers ??= new Map<number, ExecuteHandlerType>()).set(code, handler);
+    if (code < 0x18) {
+      if (this._executeHandlersArr === undefined) {
+        this._executeHandlersArr = new Array(0x18).fill(undefined);
+      }
+      this._executeHandlersArr[code] = handler;
+    }
   }
   public clearExecuteHandler(flag: string): void {
     const code = flag.charCodeAt(0);
-    if (this._executeHandlers[code]) delete this._executeHandlers[code];
-    if (code < 0x18) this._executeHandlersArr[code] = undefined;
+    this._executeHandlers?.delete(code);
+    if (code < 0x18 && this._executeHandlersArr !== undefined) {
+      this._executeHandlersArr[code] = undefined;
+    }
+    if (this._builtinExecute !== undefined) {
+      (this._clearedExecute ??= new Set<number>()).add(code);
+    }
   }
   public setExecuteHandlerFallback(handler: ExecuteFallbackHandlerType): void {
     this._executeHandlerFb = handler;
@@ -430,8 +467,13 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
 
   public registerCsiHandler(id: IFunctionIdentifier, handler: CsiHandlerType): IDisposable {
     const ident = this._identifier(id);
-    this._csiHandlers[ident] ??= [];
-    const handlerList = this._csiHandlers[ident];
+    const map = (this._csiHandlers ??= new Map<number, CsiHandlerType[]>());
+    this._csiCustomMask |= 1 << ((ident ^ (ident >>> 8)) & 31);
+    let handlerList = map.get(ident);
+    if (handlerList === undefined) {
+      handlerList = [];
+      map.set(ident, handlerList);
+    }
     handlerList.push(handler);
     if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
     return {
@@ -444,7 +486,11 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     };
   }
   public clearCsiHandler(id: IFunctionIdentifier): void {
-    if (this._csiHandlers[this._identifier(id)]) delete this._csiHandlers[this._identifier(id)];
+    const ident = this._identifier(id);
+    this._csiHandlers?.delete(ident);
+    if (this._builtinCsi !== undefined) {
+      (this._clearedCsi ??= new Set<number>()).add(ident);
+    }
     if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
   }
   public setCsiHandlerFallback(callback: (ident: number, params: IParams) => void): void {
@@ -620,28 +666,44 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
         let handlerPos = this._parseStack.handlerPos - 1;
         switch (this._parseStack.state) {
           case ParserStackType.CSI:
-            if (promiseResult === false && handlerPos > -1) {
-              for (; handlerPos >= 0; handlerPos--) {
-                handlerResult = (handlers as CsiHandlerType[])[handlerPos](this._params);
-                if (handlerResult === true) {
-                  break;
-                } else if (handlerResult instanceof Promise) {
-                  this._parseStack.handlerPos = handlerPos;
-                  return handlerResult;
+            if (promiseResult === false) {
+              if (handlerPos > -1) {
+                for (; handlerPos >= 0; handlerPos--) {
+                  handlerResult = (handlers as CsiHandlerType[])[handlerPos](this._params);
+                  if (handlerResult === true) {
+                    break;
+                  } else if (handlerResult instanceof Promise) {
+                    this._parseStack.handlerPos = handlerPos;
+                    return handlerResult;
+                  }
+                }
+              }
+              if (handlerPos < 0 && this._builtinCsi !== undefined) {
+                const ident = this._collect << 8 | data[this._parseStack.chunkPos];
+                if (!this._clearedCsi?.has(ident)) {
+                  this._builtinCsi(ident, this._params);
                 }
               }
             }
             this._parseStack.handlers = [];
             break;
           case ParserStackType.ESC:
-            if (promiseResult === false && handlerPos > -1) {
-              for (; handlerPos >= 0; handlerPos--) {
-                handlerResult = (handlers as EscHandlerType[])[handlerPos]();
-                if (handlerResult === true) {
-                  break;
-                } else if (handlerResult instanceof Promise) {
-                  this._parseStack.handlerPos = handlerPos;
-                  return handlerResult;
+            if (promiseResult === false) {
+              if (handlerPos > -1) {
+                for (; handlerPos >= 0; handlerPos--) {
+                  handlerResult = (handlers as EscHandlerType[])[handlerPos]();
+                  if (handlerResult === true) {
+                    break;
+                  } else if (handlerResult instanceof Promise) {
+                    this._parseStack.handlerPos = handlerPos;
+                    return handlerResult;
+                  }
+                }
+              }
+              if (handlerPos < 0 && this._builtinEsc !== undefined) {
+                const ident = this._collect << 8 | data[this._parseStack.chunkPos];
+                if (!this._clearedEsc?.has(ident)) {
+                  this._builtinEsc(ident);
                 }
               }
             }
@@ -703,7 +765,12 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
 
       // EXE fast-path: common control bytes (0x00-0x17) in non-payload states
       if (code < 0x18 && this.currentState <= ParserState.CSI_IGNORE) {
-        (this._executeHandlersArr[code] ?? this._executeHandlerFb)(code);
+        const handler = this._executeHandlersArr?.[code];
+        if (handler !== undefined) {
+          handler();
+        } else if (this._builtinExecute === undefined || this._clearedExecute?.has(code) || !this._builtinExecute(code)) {
+          this._executeHandlerFb(code);
+        }
         this.precedingJoinState = 0;
         continue;
       }
@@ -742,20 +809,23 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
           } else if (ch === 0x3a) {
             this._params.addSubParam(-1);
           } else if (ch >= 0x40 && ch <= 0x7e) {
-            const handlers = this._csiHandlers[this._collect << 8 | ch];
+            const ident = this._collect << 8 | ch;
+            const handlers = (this._csiCustomMask & (1 << ((ident ^ (ident >>> 8)) & 31))) !== 0
+              ? this._csiHandlers!.get(ident)
+              : undefined;
             let j = handlers ? handlers.length - 1 : -1;
             for (; j >= 0; j--) {
-              handlerResult = handlers[j](this._params);
+              handlerResult = handlers![j](this._params);
               if (handlerResult === true) {
                 break;
               } else if (handlerResult instanceof Promise) {
                 transition = ParserAction.CSI_DISPATCH << TableAccess.TRANSITION_ACTION_SHIFT | ParserState.GROUND;
-                this._preserveStack(ParserStackType.CSI, handlers, j, transition, k);
+                this._preserveStack(ParserStackType.CSI, handlers!, j, transition, k);
                 return handlerResult;
               }
             }
-            if (j < 0) {
-              this._csiHandlerFb(this._collect << 8 | ch, this._params);
+            if (j < 0 && (this._builtinCsi === undefined || this._clearedCsi?.has(ident) || !this._builtinCsi(ident, this._params))) {
+              this._csiHandlerFb(ident, this._params);
             }
             this.precedingJoinState = 0;
             i = k;
@@ -797,11 +867,16 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
           this._printHandler(data, i, c);
           i = c - 1;
           break;
-        case ParserAction.EXECUTE:
-          if (this._executeHandlers[code]) this._executeHandlers[code]();
-          else this._executeHandlerFb(code);
+        case ParserAction.EXECUTE: {
+          const execHandler = this._executeHandlers?.get(code);
+          if (execHandler !== undefined) {
+            execHandler();
+          } else if (this._builtinExecute === undefined || this._clearedExecute?.has(code) || !this._builtinExecute(code)) {
+            this._executeHandlerFb(code);
+          }
           this.precedingJoinState = 0;
           break;
+        }
         case ParserAction.IGNORE:
           break;
         case ParserAction.ERROR:
@@ -817,26 +892,30 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
           if (inject.abort) return;
           // inject values: currently not implemented
           break;
-        case ParserAction.CSI_DISPATCH:
+        case ParserAction.CSI_DISPATCH: {
           // Trigger CSI Handler
-          const handlers = this._csiHandlers[this._collect << 8 | code];
+          const ident = this._collect << 8 | code;
+          const handlers = (this._csiCustomMask & (1 << ((ident ^ (ident >>> 8)) & 31))) !== 0
+            ? this._csiHandlers!.get(ident)
+            : undefined;
           let j = handlers ? handlers.length - 1 : -1;
           for (; j >= 0; j--) {
             // true means success and to stop bubbling
             // a promise indicates an async handler that needs to finish before progressing
-            handlerResult = handlers[j](this._params);
+            handlerResult = handlers![j](this._params);
             if (handlerResult === true) {
               break;
             } else if (handlerResult instanceof Promise) {
-              this._preserveStack(ParserStackType.CSI, handlers, j, transition, i);
+              this._preserveStack(ParserStackType.CSI, handlers!, j, transition, i);
               return handlerResult;
             }
           }
-          if (j < 0) {
-            this._csiHandlerFb(this._collect << 8 | code, this._params);
+          if (j < 0 && (this._builtinCsi === undefined || this._clearedCsi?.has(ident) || !this._builtinCsi(ident, this._params))) {
+            this._csiHandlerFb(ident, this._params);
           }
           this.precedingJoinState = 0;
           break;
+        }
         case ParserAction.PARAM:
           // inner loop: digits (0x30 - 0x39) and ; (0x3b) and : (0x3a)
           do {
@@ -857,25 +936,34 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
           this._collect <<= 8;
           this._collect |= code;
           break;
-        case ParserAction.ESC_DISPATCH:
-          const handlersEsc = this._escHandlers[this._collect << 8 | code];
+        case ParserAction.ESC_DISPATCH: {
+          const ident = this._collect << 8 | code;
+          const handlersEsc = (this._escCustomMask & (1 << ((ident ^ (ident >>> 8)) & 31))) !== 0
+            ? this._escHandlers!.get(ident)
+            : undefined;
           let jj = handlersEsc ? handlersEsc.length - 1 : -1;
           for (; jj >= 0; jj--) {
             // true means success and to stop bubbling
             // a promise indicates an async handler that needs to finish before progressing
-            handlerResult = handlersEsc[jj]();
+            handlerResult = handlersEsc![jj]();
             if (handlerResult === true) {
               break;
             } else if (handlerResult instanceof Promise) {
-              this._preserveStack(ParserStackType.ESC, handlersEsc, jj, transition, i);
+              this._preserveStack(ParserStackType.ESC, handlersEsc!, jj, transition, i);
               return handlerResult;
             }
           }
           if (jj < 0) {
-            this._escHandlerFb(this._collect << 8 | code);
+            // Swallow 7bit ST (ESC+\) unless cleared.
+            const handled = (ident === 0x5c && !this._clearedEsc?.has(0x5c))
+              || (this._builtinEsc !== undefined && !this._clearedEsc?.has(ident) && this._builtinEsc(ident));
+            if (!handled) {
+              this._escHandlerFb(ident);
+            }
           }
           this.precedingJoinState = 0;
           break;
+        }
         case ParserAction.CLEAR:
           this._params.resetZdm();
           this._collect = 0;

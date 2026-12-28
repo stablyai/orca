@@ -67,18 +67,35 @@ function unwrapModuleDeclaration(typings, packageName) {
   return `${typings.slice(0, start)}${typings.slice(start + opening.length, end).trimEnd()}\n`
 }
 
-// Setting these at creation helps V8. Bun AOT got 2% slower on arm64 Linux and at most 0.5% faster on Macs.
+// Setting this at creation helps V8. Bun AOT keeps typed fields in fixed slots without needing the init.
 const V8_ONLY_INITIALIZERS =
-  /^(  public _(?:combined|extendedAttrs): SparseCells<.+> \| undefined) = undefined;[^\r\n]*/gm
+  /^(  public _extendedAttrs: Map<number, IExtendedAttrs> \| undefined) = undefined;[^\r\n]*/gm
 
 function dropV8OnlyInitializers(text, file) {
+  if (file === 'src/common/fast/FastPath.ts') {
+    return text.replace('export type Int32 = number;', "export type { int32 as Int32 } from 'bun';")
+  }
+  if (file === 'src/common/services/OptionsService.ts') {
+    const replaced = text.replace(
+      'const USE_STATIC_OPTIONS = false;',
+      'const USE_STATIC_OPTIONS = true;'
+    )
+    if (replaced === text) {
+      throw new Error(`Typed source: ${file} no longer declares USE_STATIC_OPTIONS`)
+    }
+    return replaced
+  }
   if (file !== 'src/common/buffer/BufferLine.ts') {
     return text
   }
-  if (text.match(V8_ONLY_INITIALIZERS)?.length !== 2) {
-    throw new Error(`Typed source: ${file} no longer sets _combined and _extendedAttrs`)
+  if (text.match(V8_ONLY_INITIALIZERS)?.length !== 1) {
+    throw new Error(`Typed source: ${file} no longer sets _extendedAttrs`)
   }
   return text.replace(V8_ONLY_INITIALIZERS, '$1;')
+}
+
+function stripServiceDecorators(text) {
+  return text.replace(/@I[A-Z]\w+\s+/g, '')
 }
 
 /**
@@ -93,7 +110,10 @@ export function writeTypedSource(sourceRoot, outputDir, { packageName, implement
   }
   for (const file of collectTypedSource(sourceRoot, implementation)) {
     const text = readFileSync(path.join(sourceRoot, file), 'utf8')
-    const typed = dropV8OnlyInitializers(text, file).replaceAll('__HEADLESS_FAST_PATH__', 'true')
+    const typed = stripServiceDecorators(dropV8OnlyInitializers(text, file)).replaceAll(
+      '__HEADLESS_FAST_PATH__',
+      'true'
+    )
     write(file, rewriteApiImports(typed, file))
   }
   for (const [name, file] of Object.entries(API_FILES)) {

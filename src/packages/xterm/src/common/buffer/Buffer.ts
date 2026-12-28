@@ -127,7 +127,10 @@ export class Buffer extends Disposable implements IBuffer {
 
   public setWrapped(absrow: number, value: boolean): void {
     const line = this.lines.get(absrow);
-    if (line) (line as BufferLine)._isWrapped = value;
+    if (line) {
+      const bl = line as BufferLine;
+      bl._flags = (value ? (bl._flags | 1) : (bl._flags & ~1)) | 0;
+    }
   }
 
   /**

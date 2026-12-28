@@ -3,7 +3,7 @@
  * @license MIT
  */
 
-import { IOscHandler, IHandlerCollection, OscFallbackHandlerType, IOscParser, ISubParserStackState } from './Types';
+import { IOscHandler, OscFallbackHandlerType, IOscParser, ISubParserStackState } from './Types';
 import { OscState, ParserConstants } from './Constants';
 import { utf32ToString } from '../input/TextDecoder';
 import { IDisposable } from '../Types';
@@ -15,17 +15,40 @@ export class OscParser implements IOscParser {
   private _state = OscState.START;
   private _active = EMPTY_HANDLERS;
   private _id = -1;
-  private _handlers: IHandlerCollection<IOscHandler> = Object.create(null);
+  private _handlers: Map<number, IOscHandler[]> | undefined = undefined;
   private _handlerFb: OscFallbackHandlerType = () => { };
+  private _builtinHandler: ((ident: number, data: string) => boolean) | undefined = undefined;
+  private _builtinCleared: Set<number> | undefined = undefined;
+  private _builtinData: LimitedStringBuilder | undefined = undefined;
+  private _builtinChunk = '';
+  private _builtinHasChunk = false;
+  private _builtinUsingBuilder = false;
+  private _builtinActive = false;
+  private _builtinHitLimit = false;
   private _stack: ISubParserStackState = {
     paused: false,
     loopPosition: 0,
     fallThrough: false
   };
 
+  public setBuiltinHandler(handle: (ident: number, data: string) => boolean): void {
+    this._builtinHandler = handle;
+  }
+
+  private _isBuiltinOscId(id: number): boolean {
+    if (id >= 0 && id <= 12) {
+      return ((0x1d17 >>> id) & 1) !== 0;
+    }
+    return id === 104 || id === 110 || id === 111 || id === 112;
+  }
+
   public registerHandler(ident: number, handler: IOscHandler): IDisposable {
-    this._handlers[ident] ??= [];
-    const handlerList = this._handlers[ident];
+    const handlers = (this._handlers ??= new Map<number, IOscHandler[]>());
+    let handlerList = handlers.get(ident);
+    if (handlerList === undefined) {
+      handlerList = [];
+      handlers.set(ident, handlerList);
+    }
     handlerList.push(handler);
     return {
       dispose: () => {
@@ -37,16 +60,36 @@ export class OscParser implements IOscParser {
     };
   }
   public clearHandler(ident: number): void {
-    if (this._handlers[ident]) delete this._handlers[ident];
+    this._handlers?.delete(ident);
+    if (this._builtinHandler !== undefined) {
+      (this._builtinCleared ??= new Set<number>()).add(ident);
+    }
   }
   public setHandlerFallback(handler: OscFallbackHandlerType): void {
     this._handlerFb = handler;
   }
 
   public dispose(): void {
-    this._handlers = Object.create(null);
+    this._handlers = undefined;
+    this._builtinCleared = undefined;
+    this._builtinData = undefined;
+    this._builtinChunk = '';
+    this._builtinHasChunk = false;
+    this._builtinUsingBuilder = false;
+    this._builtinActive = false;
     this._handlerFb = () => { };
     this._active = EMPTY_HANDLERS;
+  }
+
+  private _resetBuiltin(): void {
+    this._builtinActive = false;
+    this._builtinHitLimit = false;
+    this._builtinHasChunk = false;
+    this._builtinChunk = '';
+    if (this._builtinUsingBuilder) {
+      this._builtinData!.reset();
+      this._builtinUsingBuilder = false;
+    }
   }
 
   public reset(suppressCleanupErrors = false): void {
@@ -60,6 +103,9 @@ export class OscParser implements IOscParser {
         }
       }
     }
+    if (this._builtinActive) {
+      this._resetBuiltin();
+    }
     this._stack.paused = false;
     this._active = EMPTY_HANDLERS;
     this._id = -1;
@@ -67,8 +113,18 @@ export class OscParser implements IOscParser {
   }
 
   private _start(): void {
-    this._active = this._handlers[this._id] || EMPTY_HANDLERS;
-    if (!this._active.length) {
+    const custom = this._handlers !== undefined ? this._handlers.get(this._id) : undefined;
+    this._active = custom && custom.length ? custom : EMPTY_HANDLERS;
+    this._builtinActive = this._builtinHandler !== undefined
+      && this._isBuiltinOscId(this._id)
+      && (this._builtinCleared === undefined || !this._builtinCleared.has(this._id));
+    if (this._builtinActive) {
+      this._builtinHitLimit = false;
+      this._builtinHasChunk = false;
+      this._builtinChunk = '';
+      this._builtinUsingBuilder = false;
+    }
+    if (!this._active.length && !this._builtinActive) {
       this._handlerFb(this._id, 'START');
     } else {
       for (let j = this._active.length - 1; j >= 0; j--) {
@@ -78,9 +134,33 @@ export class OscParser implements IOscParser {
   }
 
   private _put(data: Uint32Array, start: number, end: number): void {
-    if (!this._active.length) {
+    if (!this._active.length && !this._builtinActive) {
       this._handlerFb(this._id, 'PUT', utf32ToString(data, start, end));
     } else {
+      if (this._builtinActive && !this._builtinHitLimit) {
+        const text = utf32ToString(data, start, end);
+        if (!this._builtinHasChunk) {
+          if (text.length > ParserConstants.PAYLOAD_LIMIT) {
+            this._builtinHitLimit = true;
+          } else {
+            this._builtinChunk = text;
+            this._builtinHasChunk = true;
+          }
+        } else {
+          const builder = (this._builtinData ??= new LimitedStringBuilder(ParserConstants.PAYLOAD_LIMIT));
+          if (!this._builtinUsingBuilder) {
+            builder.reset();
+            this._builtinUsingBuilder = true;
+            if (builder.append(this._builtinChunk)) {
+              this._builtinHitLimit = true;
+            }
+            this._builtinChunk = '';
+          }
+          if (!this._builtinHitLimit && builder.append(text)) {
+            this._builtinHitLimit = true;
+          }
+        }
+      }
       for (let j = this._active.length - 1; j >= 0; j--) {
         this._active[j].put(data, start, end);
       }
@@ -145,7 +225,7 @@ export class OscParser implements IOscParser {
         this._start();
       }
 
-      if (!this._active.length) {
+      if (!this._active.length && !this._builtinActive) {
         this._handlerFb(this._id, 'END', success);
       } else {
         let handlerResult: boolean | Promise<boolean> = false;
@@ -181,6 +261,16 @@ export class OscParser implements IOscParser {
             this._stack.loopPosition = j;
             this._stack.fallThrough = true;
             return handlerResult;
+          }
+        }
+        if (this._builtinActive) {
+          const runBuiltin = !fallThrough && handlerResult === false && success && !this._builtinHitLimit;
+          const payload = runBuiltin
+            ? (this._builtinUsingBuilder ? this._builtinData!.toString() : this._builtinChunk)
+            : '';
+          this._resetBuiltin();
+          if (runBuiltin) {
+            this._builtinHandler!(this._id, payload);
           }
         }
       }

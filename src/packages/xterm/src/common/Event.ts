@@ -15,7 +15,7 @@ export interface IEvent<T> {
 const enum EmitterState { Mutable, Shared, Disposed }
 
 export class Emitter<T> {
-  private _listeners: { fn: (e: T) => any, thisArgs: any }[] = [];
+  private _listeners: { fn: (e: T) => any, thisArgs: any }[] | undefined = undefined;
   private _state = EmitterState.Mutable;
   private _event: IEvent<T> | undefined;
 
@@ -29,10 +29,17 @@ export class Emitter<T> {
       }
 
       const entry = { fn: listener, thisArgs };
-      this._prepareMutation();
-      this._listeners.push(entry);
+      if (this._listeners === undefined) {
+        this._listeners = [entry];
+      } else {
+        this._prepareMutation();
+        this._listeners.push(entry);
+      }
 
       const result = toDisposable(() => {
+        if (this._listeners === undefined) {
+          return;
+        }
         const idx = this._listeners.indexOf(entry);
         if (idx !== -1) {
           this._prepareMutation();
@@ -54,23 +61,23 @@ export class Emitter<T> {
   }
 
   private _prepareMutation(): void {
-    if (this._state === EmitterState.Shared) {
+    if (this._state === EmitterState.Shared && this._listeners !== undefined) {
       this._listeners = this._listeners.slice();
       this._state = EmitterState.Mutable;
     }
   }
 
   public fire(event: T): void {
-    if (this._state === EmitterState.Disposed || !this._listeners.length) {
+    const listeners = this._listeners;
+    if (this._state === EmitterState.Disposed || listeners === undefined || !listeners.length) {
       return;
     }
-    if (this._listeners.length === 1) {
-      this._listeners[0].fn.call(this._listeners[0].thisArgs, event);
+    if (listeners.length === 1) {
+      listeners[0].fn.call(listeners[0].thisArgs, event);
       return;
     }
     // Preserve dispatch order during reentrant changes, copying at most once per snapshot.
     this._state = EmitterState.Shared;
-    const listeners = this._listeners;
     for (let i = 0, len = listeners.length; i < len; ++i) {
       listeners[i].fn.call(listeners[i].thisArgs, event);
     }
@@ -81,7 +88,7 @@ export class Emitter<T> {
       return;
     }
     this._state = EmitterState.Disposed;
-    this._listeners.length = 0;
+    this._listeners = undefined;
   }
 }
 

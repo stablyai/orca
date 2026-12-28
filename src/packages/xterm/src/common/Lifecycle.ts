@@ -36,7 +36,7 @@ export function combinedDisposable(...disposables: IDisposable[]): IDisposable {
 }
 
 export class DisposableStore implements IDisposable {
-  private readonly _disposables = new Set<IDisposable>();
+  private _disposables: IDisposable[] | undefined = undefined;
   private _isDisposed = false;
 
   public get isDisposed(): boolean {
@@ -46,8 +46,10 @@ export class DisposableStore implements IDisposable {
   public add<T extends IDisposable>(o: T): T {
     if (this._isDisposed) {
       o.dispose();
-    } else {
-      this._disposables.add(o);
+    } else if (this._disposables === undefined) {
+      this._disposables = [o];
+    } else if (this._disposables.indexOf(o) === -1) {
+      this._disposables.push(o);
     }
     return o;
   }
@@ -57,17 +59,23 @@ export class DisposableStore implements IDisposable {
       return;
     }
     this._isDisposed = true;
-    for (const d of this._disposables) {
-      d.dispose();
+    const disposables = this._disposables;
+    if (disposables !== undefined) {
+      this._disposables = undefined;
+      for (let i = 0; i < disposables.length; i++) {
+        disposables[i].dispose();
+      }
     }
-    this._disposables.clear();
   }
 
   public clear(): void {
-    for (const d of this._disposables) {
-      d.dispose();
+    const disposables = this._disposables;
+    if (disposables !== undefined) {
+      this._disposables = undefined;
+      for (let i = 0; i < disposables.length; i++) {
+        disposables[i].dispose();
+      }
     }
-    this._disposables.clear();
   }
 }
 
