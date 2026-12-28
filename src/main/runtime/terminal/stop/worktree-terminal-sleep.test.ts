@@ -20,7 +20,7 @@ it('verifies a slept workspace although terminals of another one exit during eac
   let requested = 0
   let allRequested = (): void => {}
   const everyStopRequested = new Promise<void>((resolve) => (allRequested = resolve))
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -74,7 +74,7 @@ it('stops nothing of a checkout that replaced the one the user confirmed', async
     instanceId: 'new'
   }))
   const stopAndWait = vi.fn(async () => true)
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -117,7 +117,7 @@ it("keeps a slept agent's settings through a window's late copy of the report it
     config
   })
   let running = true
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,

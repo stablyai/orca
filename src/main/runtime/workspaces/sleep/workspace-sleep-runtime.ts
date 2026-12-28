@@ -27,7 +27,6 @@ import { sleepWorkspaces } from './workspace-sleep-batch'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { RuntimeWorkspacesPart } from '../runtime-workspaces-part'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
-import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
 import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
 import type { RestoredPanes } from '../../session-lifecycle/restored-panes-contract'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
@@ -37,20 +36,18 @@ import {
   queueTerminalWorkspaceCommand,
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey,
-  type ObservingRuntime
+  type ObservingRuntime,
+  type LifecycleKeyLookups
 } from '../lifecycle/workspace-lifecycle-commands'
 
 export type WorkspaceSleepRuntime = ObservingRuntime & {
   parts: {
+    catalog: LifecycleKeyLookups
     workspaces: Pick<
       RuntimeWorkspacesPart,
       'notifyWorkspaceSleep' | 'workspaceLifecycle' | 'workspaceSleepPlatform'
     >
   }
-  listRepos: () => readonly LaunchHostRepo[]
-  showManagedWorktree: (
-    selector: string
-  ) => Promise<{ id: string; repoId: string; hostId?: string | null }>
   ensureStructuredAgentSessionHost: () => Promise<void>
 }
 
@@ -326,7 +323,7 @@ export class WorkspaceSleepCoordinator {
     const ownKey = (worktreeId: string, hostId?: ExecutionHostId): string | null =>
       hostId
         ? workspaceLifecycleKey(hostId, worktreeId)
-        : explicitKey(runtime.listRepos(), `id:${worktreeId}`)
+        : explicitKey(runtime.parts.catalog.listRepos(), `id:${worktreeId}`)
     return {
       paused: (target) => {
         const host = target.terminalHost
