@@ -11,6 +11,7 @@ import {
   pluginFrameWorkspaceContext,
   projectPluginWorkspaceContext,
   type PluginAgentStatusRow,
+  type PluginWorktreeContext,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
@@ -43,14 +44,6 @@ import type {
   PluginActionConfirmation,
   PluginConfirmationSubject
 } from '../../consent/plugin-confirmation-subject'
-
-export type PluginWorktreeContext = {
-  worktreeId: string
-  /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
-  identityKey?: string
-  branch: string
-  displayName: string
-}
 
 /** Desktop-only sinks for frame methods and host confirmations; absent in headless serve. */
 export type PluginDesktopFrameServices = {

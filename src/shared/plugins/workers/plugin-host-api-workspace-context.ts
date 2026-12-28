@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
+import { pluginHostIdSchema, pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const PLUGIN_WORKSPACE_TERMINAL_LIMIT = 50
@@ -15,6 +15,8 @@ export const pluginWorkspaceContextSchema = lazyZodSchema(() =>
        *  its path and so reaches workers only, never panels or editors. Absent before host API 1.7;
        *  a panel checks for the field, since its `api.minor` counts only the methods it is offered. */
       workspaceId: pluginWorkspaceIdSchema.optional(),
+      /** Same host id as `workspace.list`, null if unknown. Older hosts omit this field. */
+      hostId: pluginHostIdSchema.optional(),
       branch: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
       displayName: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
       /** Terminals of the focused workspace, so callers can address a specific

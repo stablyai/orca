@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   shortPluginBranchName,
   workspaceChangedPayloadSchema
@@ -70,7 +71,14 @@ export type PluginAgentStatusRow = {
 
 export type PluginWorkspaceContext = z.output<typeof pluginWorkspaceContextSchema>
 
-type Context = { worktreeId: string; identityKey?: string; branch: string; displayName: string }
+export type PluginWorktreeContext = {
+  worktreeId: string
+  hostId?: string
+  /** Host-qualified identity key, which `workspace.list` ids carry; absent without one. */
+  identityKey?: string
+  branch: string
+  displayName: string
+}
 
 /** The session id a plugin may see: what `agent.resume` accepts, else none. */
 export function pluginAgentSessionId(
@@ -123,7 +131,7 @@ export function pluginFrameEventPayload(event: PluginEventName, payload: unknown
 
 /** Only these public fields reach plugins; the id is the one `workspace.list` gives. */
 export function projectPluginWorkspaceContext(
-  context: Context | null,
+  context: PluginWorktreeContext | null,
   terminals: readonly PluginWorkspaceTerminal[]
 ): PluginWorkspaceContext {
   if (!context) {
@@ -135,6 +143,10 @@ export function projectPluginWorkspaceContext(
   })
   return {
     ...(workspaceId ? { workspaceId } : {}),
+    hostId:
+      context.hostId && context.hostId.length <= PLUGIN_HOST_ID_MAX_LENGTH
+        ? (parseExecutionHostId(context.hostId)?.id ?? null)
+        : null,
     branch: sliceAtCodeUnitLimit(
       shortPluginBranchName(context.branch),
       PLUGIN_WORKSPACE_LABEL_MAX_LENGTH

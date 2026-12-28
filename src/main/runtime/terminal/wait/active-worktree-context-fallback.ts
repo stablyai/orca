@@ -15,6 +15,7 @@ import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 type WorktreeMetaLabel = { displayName?: string; instanceId?: string; hostId?: ExecutionHostId }
 export type ActiveWorkspaceContext = {
   worktreeId: string
+  hostId?: ExecutionHostId
   /** Host-qualified identity key; absent for folders and rows known only from storage. */
   identityKey?: string
   path: string
@@ -87,7 +88,7 @@ export async function resolveRemoteWorkspaceContext(
   if (paired && hostId && parseExecutionHostId(hostId)?.kind === 'runtime') {
     const context = await paired.workspaceContext(hostId, worktreeId).catch(() => null)
     if (context) {
-      return context
+      return { ...context, hostId }
     }
   }
   return resolveStoredWorkspaceContext(store, worktreeId, hostId)
@@ -141,6 +142,7 @@ export function resolveStoredWorkspaceContext(
     return folder && (folder.executionHostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID
       ? {
           worktreeId,
+          hostId: folder.executionHostId ?? undefined,
           path: folder.folderPath,
           branch: '',
           displayName: nonEmpty(folder.name, folder.folderPath)
@@ -168,6 +170,7 @@ export function resolveStoredWorkspaceContext(
   const identityKey = worktreeMetaIdentityKey(id, store?.getWorktreeMetaForHost(id, rowHostId))
   return {
     worktreeId: id,
+    hostId: rowHostId,
     ...(identityKey ? { identityKey } : {}),
     path: parsed.worktreePath,
     branch: '',

@@ -15,19 +15,14 @@ import type { TerminalInputKind } from '../../../../shared/terminal/input/termin
 import {
   pluginWorkspaceTerminal,
   type PluginAgentStatusRow,
-  type PluginListedTerminal
+  type PluginListedTerminal,
+  type PluginWorktreeContext
 } from './plugin-workspace-projection'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
 export type PluginRuntimeDelegate = {
-  resolveActiveWorktreeContext(): Promise<{
-    worktreeId: string
-    identityKey?: string
-    path: string
-    branch: string
-    displayName: string
-  } | null>
+  resolveActiveWorktreeContext(): Promise<(PluginWorktreeContext & { path: string }) | null>
   listTerminals(
     worktreeSelector?: string,
     limit?: number,
@@ -88,6 +83,7 @@ export function bindPluginHostServices(input: {
       // the identity form instead when there is one.
       return {
         worktreeId: context.worktreeId,
+        hostId: context.hostId,
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
         branch: context.branch,
         displayName: context.displayName

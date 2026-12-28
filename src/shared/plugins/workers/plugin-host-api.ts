@@ -121,7 +121,7 @@ export function isPluginExternalUrl(url: string): boolean {
 export const PLUGIN_HOST_API = {
   'workspace.readContext': spec({
     summary:
-      'Id, branch, name and terminal ids of the focused workspace, or null when none is focused.',
+      'Id, branch, name and terminal ids of the focused workspace, or null when no workspace can be resolved. When present, `hostId` identifies the host as in `workspace.list` (local, ssh:… or runtime:…), or is null if unknown.',
     since: 0,
     scope: 'active-workspace',
     capability: 'workspace:read',
