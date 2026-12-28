@@ -27,6 +27,7 @@ type AccountsSnapshot = {
   codex: CodexRateLimitAccountsState
   opencode?: ManagedDataAccountsState
   devin?: ManagedDataAccountsState
+  muse?: ManagedDataAccountsState
   // Older hosts predate CodeBuddy and answer without it.
   rateLimits: Omit<RateLimitState, 'codebuddy'> & { codebuddy?: ProviderRateLimits | null }
 }
@@ -47,7 +48,7 @@ export type AccountRpcResults = {
     status?: 'rejectedBeforeProvider'
   }
   'accounts.list': AccountsSnapshot
-  'accounts.listData': Pick<AccountsSnapshot, 'opencode' | 'devin'>
+  'accounts.listData': Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>
   'accounts.removeClaude': ClaudeRateLimitAccountsState
   'accounts.removeCodex': CodexRateLimitAccountsState
   'accounts.removeData': ManagedDataAccountsState

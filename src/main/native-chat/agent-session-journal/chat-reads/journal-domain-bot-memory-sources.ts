@@ -1,9 +1,9 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   type BotMemorySources,
   type BotMemoryAfter,
   gatherBotMemorySources
-} from '../../../../shared/bots/turns/bot-memory-source'
+} from '#shared/bots/turns/bot-memory-source'
 import type { JournalSqlScope } from './journal-sql-scope'
 
 const PAGE = 256

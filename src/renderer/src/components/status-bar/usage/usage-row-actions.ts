@@ -1,5 +1,4 @@
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getClaudeResetOffers } from '../../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { withoutResetWindows } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
@@ -123,9 +122,6 @@ export function canOfferReset(
       (p.rateLimitResetCredits?.availableCount ?? 0) > 0 &&
       hasExhaustedUsageWindow(options.now === undefined ? p : withoutResetWindows(p, options.now))
     )
-  }
-  if (p.provider === 'claude') {
-    return p.status !== 'unavailable' && getClaudeResetOffers(p, options.now).length > 0
   }
   return false
 }

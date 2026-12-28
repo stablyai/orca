@@ -1,6 +1,3 @@
-import type { ClaudeRateLimitResetOutcome, ClaudeResetGrantsState } from './claude-reset-grants'
-export type * from './claude-reset-grants'
-
 export type RateLimitWindow = {
   /** Percentage of the window consumed (0–100). */
   usedPercent: number
@@ -176,7 +173,7 @@ export type ProviderRateLimits = {
   prepaidBalance?: PrepaidAccountBalance | null
   /** Named per-model buckets (Gemini models, Cursor plan pools). */
   buckets?: RateLimitBucket[]
-  /** Available earned rate-limit reset credits (Codex) or summary of usable Claude grants. */
+  /** Available earned rate-limit reset credits (Codex). */
   rateLimitResetCredits?: {
     availableCount: number
     /** Total earned reset credits, including spent or expired credits, if reported. */
@@ -189,8 +186,6 @@ export type ProviderRateLimits = {
       grantedAt: number | null
     }[]
   } | null
-  /** Active-account Claude reset grants read while a usage window is at 100%. */
-  claudeResetGrants?: ClaudeResetGrantsState | null
   /** Subscription plan tier for the active account (Codex `plan_type`, e.g. "plus"). */
   planType?: string | null
   /** Unix ms timestamp of the last successful data update. */
@@ -208,11 +203,6 @@ export type CodexRateLimitResetOutcome = 'reset' | 'nothingToReset' | 'noCredit'
 export type CodexRateLimitResetResult = {
   outcome: CodexRateLimitResetOutcome
   state: RateLimitState
-}
-
-export type ClaudeRateLimitResetResult = {
-  outcome: ClaudeRateLimitResetOutcome
-  state?: RateLimitState
 }
 
 export type RateLimitRuntimeTarget = {

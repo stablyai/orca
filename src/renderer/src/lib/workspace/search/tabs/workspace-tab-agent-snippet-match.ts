@@ -1,3 +1,4 @@
+import { foldFinalSigma } from '#shared/file-listing/file-name-filter-tokens'
 import {
   foldDottedI,
   LOWERCASE_DOTTED_I,
@@ -60,7 +61,7 @@ function coverFoldedTokens(
 
 function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): MatchRange[] | null {
   // Use cheap matching before full folding on long agent text rejected by structured matching.
-  const lowered = text.toLowerCase()
+  const lowered = foldFinalSigma(text.toLowerCase())
   if (lowered.length !== text.length) {
     return coverFoldedTokens(text, tokens)
   }
@@ -95,7 +96,9 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     }
   }
   // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.
-  const composedLower = foldDottedI(composed === text ? lowered : composed.toLowerCase())
+  const composedLower = foldDottedI(
+    composed === text ? lowered : foldFinalSigma(composed.toLowerCase())
+  )
   return tokens.every((token) => composedLower.includes(token.text))
     ? coverFoldedTokens(text, tokens)
     : null

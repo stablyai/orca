@@ -125,7 +125,7 @@ export function removeMobileDiffComments(
   return comments.filter((comment) => !ids.has(comment.id))
 }
 
-function deliveredCommentMatches(comment: DiffComment, delivered: DiffComment): boolean {
+export function deliveredCommentMatches(comment: DiffComment, delivered: DiffComment): boolean {
   return (
     comment.id === delivered.id &&
     comment.body === delivered.body &&

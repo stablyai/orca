@@ -11,7 +11,8 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   createPendingProviderSnapshot,
   hasUsageProviderSettingsForProvider,
-  isProviderConfigured
+  isProviderConfigured,
+  isProviderSnapshotPending
 } from '../composition/status-bar-provider-visibility'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { describeOwnerNotSetUp } from '../../../../../shared/agent-usage/status-copy/owner-not-set-up-copy'
@@ -60,6 +61,24 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
 export const USAGE_PROVIDER_KEYS = Object.keys(USAGE_PROVIDER_IDS) as UsageProviderKey[]
+
+export const USAGE_PROVIDERS = Object.values(USAGE_PROVIDER_IDS)
+
+export const isFirstReadingPending = (reading: ProviderRateLimits | null | undefined): boolean =>
+  reading?.updatedAt === 0 && isProviderSnapshotPending(reading)
+
+/** Providers a machine has yet to read for the first time, from its own snapshot. */
+export function pendingFirstReadings(
+  published: Partial<RateLimitState>
+): ProviderRateLimits['provider'][] {
+  const readings = USAGE_PROVIDER_KEYS.map((key) => published[key])
+  // Why: a provider the machine skips, such as Codex in a stopped distro, stays null after its first read.
+  const hasRead = readings.some((p) => p && p.updatedAt > 0 && p.status !== 'idle')
+  return USAGE_PROVIDERS.filter((_, index) => {
+    const reading = readings[index]
+    return reading === null ? !hasRead : isFirstReadingPending(reading)
+  })
+}
 
 export function mapProviders(
   build: (key: UsageProviderKey) => ProviderRateLimits | null

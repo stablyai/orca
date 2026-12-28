@@ -1,10 +1,10 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   ORCHESTRATION_WORKER_TRANSCRIPT_METHOD,
   type OrchestrationWorkerTranscript,
   type OrchestrationWorkerTranscriptResult
-} from '../../../../../../shared/orchestration/workers/orchestration-worker-transcript'
-import { WorkerTranscriptParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+} from '#shared/orchestration/workers/orchestration-worker-transcript'
+import { WorkerTranscriptParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
   readWorkerResumeSession,

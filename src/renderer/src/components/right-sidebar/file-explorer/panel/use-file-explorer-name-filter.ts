@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { getRelativePathInsideRoot } from '@/lib/path'
 import {
   useRuntimeFileListForWorktree,
   type RuntimeFileListState
@@ -52,6 +53,11 @@ export function useFileExplorerNameFilter({
     enabled: hasNameFilterQuery && !queryTooLarge,
     worktreeId: activeWorktreeId,
     query,
+    // Why: a remote host returns only its top matches, so it has to know the folder.
+    scopePath:
+      (worktreePath && displayRootPath
+        ? getRelativePathInsideRoot(displayRootPath, worktreePath)
+        : null) || undefined,
     whenCapped: 'filter-on-host',
     refreshNonce
   })

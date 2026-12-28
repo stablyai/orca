@@ -86,8 +86,8 @@ export class RateLimitService {
     return this.parts.publisher.revision
   }
 
-  getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
-    return [this.parts.claude.generation, this.parts.codex.generation]
+  getAccountRefreshGenerations(): readonly [claude: number, codex: number, muse: number] {
+    return [this.parts.claude.generation, this.parts.codex.generation, this.parts.muse.generation]
   }
 
   async refresh(
@@ -193,6 +193,17 @@ export class RateLimitService {
     return this.parts.selectedAccounts.changeCodexAccount(...args)
   }
 
+  refreshForMuseAccountChange(...args: Args<Parts['selectedAccounts'], 'changeMuseAccount'>) {
+    return this.parts.selectedAccounts.changeMuseAccount(...args)
+  }
+
+  syncMuseAccountSelection(
+    activeAccountId: string | null,
+    options?: { skipFetch?: boolean }
+  ): void {
+    this.parts.selectedAccounts.syncMuseAccountSelection(activeAccountId, options)
+  }
+
   refreshCodexForTarget(...args: Args<Parts['selectedAccounts'], 'refreshCodexForTarget'>) {
     return this.parts.selectedAccounts.refreshCodexForTarget(...args)
   }
@@ -203,14 +214,6 @@ export class RateLimitService {
 
   consumeCodexRateLimitResetCredit(...args: Args<Parts['codexReset'], 'consume'>) {
     return this.parts.codexReset.consume(...args)
-  }
-
-  setSelectedHostClaudeAccountIdResolver(resolver: () => string | null): void {
-    this.parts.claudeReset.selectedAccountId = resolver
-  }
-
-  useClaudeResetGrant(...args: Args<Parts['claudeReset'], 'use'>) {
-    return this.parts.claudeReset.use(...args)
   }
 
   usageReading(provider: 'claude' | 'codex'): ProviderRateLimits | null {

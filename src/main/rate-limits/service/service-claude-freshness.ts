@@ -276,7 +276,7 @@ export function resolveFullCycleClaudePlan(
 }
 
 const claudePayloadKey = (r: ProviderRateLimits) =>
-  JSON.stringify([r.session, r.weekly, r.fableWeekly, r.monthly, r.extraUsage, r.claudeResetGrants])
+  JSON.stringify([r.session, r.weekly, r.fableWeekly, r.monthly, r.extraUsage])
 
 export function isIdenticalClaudeObservation(
   prev: ProviderRateLimits | null,

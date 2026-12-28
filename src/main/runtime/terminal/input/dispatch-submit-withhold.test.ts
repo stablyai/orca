@@ -23,7 +23,7 @@ it.each([
     const runtime = new OrcaRuntimeService()
     const writes: string[] = []
     let seq = 1
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: (_ptyId: string, data: string) => {
         writes.push(data)
         if (data.startsWith('\x1b[200~')) {
@@ -50,7 +50,7 @@ it.each([
       const hold = dialog ? 'agent-interactive-prompt' : 'terminal-input'
       if (prompt === 'restart continue') {
         const sent = await sendRestartContinuePrompt(
-          runtime,
+          runtime.parts.input,
           handle,
           'Continue.',
           'd-1:restart-continue'
@@ -59,7 +59,7 @@ it.each([
         expect(sent).toEqual(enter ? 'unobserved' : { withheldFor: hold })
         return
       }
-      const sent = await runtime.sendTerminalAgentPrompt(
+      const sent = await runtime.parts.input.sendTerminalAgentPrompt(
         handle,
         'Carry out the task. '.repeat(100),
         {

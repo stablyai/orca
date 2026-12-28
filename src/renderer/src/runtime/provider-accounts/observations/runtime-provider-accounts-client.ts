@@ -210,17 +210,11 @@ export function watchProviderAccounts(
   }
 }
 
-// One-shot account snapshot for status-bar switcher menus.
-export function fetchProviderAccountsSnapshot(
+/** Always starts its own read; a shared one may predate a change the caller has to see. */
+export function readFreshProviderAccountsSnapshot(
   target: RuntimeClientTarget
 ): Promise<ProviderAccountsSnapshot> {
-  const ownerKey = getProviderAccountsOwnerKey(target)
-  const pending = pendingProviderAccountsSnapshots.get(ownerKey)
-  if (pending) {
-    return pending
-  }
-
-  const request = new Promise<ProviderAccountsSnapshot>((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const watcher = watchProviderAccounts(target, {
       onSnapshot: (snapshot) => {
         watcher.close()
@@ -232,6 +226,19 @@ export function fetchProviderAccountsSnapshot(
       }
     })
   })
+}
+
+// One-shot account snapshot for status-bar switcher menus.
+export function fetchProviderAccountsSnapshot(
+  target: RuntimeClientTarget
+): Promise<ProviderAccountsSnapshot> {
+  const ownerKey = getProviderAccountsOwnerKey(target)
+  const pending = pendingProviderAccountsSnapshots.get(ownerKey)
+  if (pending) {
+    return pending
+  }
+
+  const request = readFreshProviderAccountsSnapshot(target)
   pendingProviderAccountsSnapshots.set(ownerKey, request)
   const clearPending = (): void => {
     if (pendingProviderAccountsSnapshots.get(ownerKey) === request) {

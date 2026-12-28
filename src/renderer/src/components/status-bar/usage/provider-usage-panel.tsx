@@ -207,7 +207,9 @@ export function ProviderPanel({
         time: recomputeOn([now], () => formatTimeAgo(updatedAt, t))
       })
     : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
-  const rawResetCount = showResetCredits ? (p.rateLimitResetCredits?.availableCount ?? 0) : 0
+  // Older hosts still report Claude resets.
+  const rawResetCount =
+    showResetCredits && p.provider !== 'claude' ? (p.rateLimitResetCredits?.availableCount ?? 0) : 0
   const resetCreditCount = rawResetCount > 0 ? rawResetCount : null
   const resetCreditUnsupported: ResetCreditUnsupportedRuntime | undefined =
     p.provider === 'antigravity'

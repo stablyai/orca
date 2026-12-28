@@ -11,14 +11,11 @@ import {
   type WslMoveDroppedProject,
   type WslMoveRefusal,
   type WslMoveRequest
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  wslMoveJournalKey
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { WSL_MOVE_CUTOVER_PHASES, wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { wslHostsAcceptNewWork } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   journaledWslMoveDrives,
   readWslMoveSourceDrives,
@@ -258,7 +255,11 @@ export async function prepareWslMove(
       expectedMappedDrives &&
       wslMoveStartDriveRefusal(catalog, request, drives, [], expectedMappedDrives)
     return (
-      changed || refusal(planned.code, planned.refused?.length ? { refused: planned.refused } : {})
+      changed ||
+      refusal(planned.code, {
+        ...(planned.refused?.length ? { refused: planned.refused } : {}),
+        ...(planned.heldByHost?.length ? { heldByHost: planned.heldByHost } : {})
+      })
     )
   }
   // A delta goes to the host its chain already moved into; another host would split the projects.
