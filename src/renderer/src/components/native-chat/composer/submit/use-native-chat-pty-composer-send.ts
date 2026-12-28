@@ -23,6 +23,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../../store/index'
 import { emitNativeChatMessageSent } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
+  backendChatDelivery,
   sendNativeChatMessage,
   sendNativeChatTypedCommand,
   submitNativeChatPrompt,
@@ -131,11 +132,14 @@ export function useNativeChatPtyComposerSend(args: {
       let pendingId: string | undefined
       let pendingHandle: NativeChatSendHandle | null = null
       let writeRefused = false
-      // Observed writes report a refusal; a slash send has no pending row, so its outcome must.
+      const delivery = backendChatDelivery(target.ptyId, () =>
+        Boolean(pendingId && args.optimisticSendOutcome)
+      )
       const sendOptions =
-        args.agent === 'claude' || classification !== 'chat'
+        args.agent === 'claude' || classification !== 'chat' || (delivery && route === 'message')
           ? {
               ...launchSendOptions,
+              ...delivery,
               onWriteRejected: () => {
                 writeRefused = true
                 // A retry can still be uncertain if only Enter failed. Let its outcome settle it once.
@@ -149,12 +153,14 @@ export function useNativeChatPtyComposerSend(args: {
                 }
               }
             }
-          : launchSendOptions
+          : delivery
+            ? { ...launchSendOptions, ...delivery }
+            : launchSendOptions
       // Why: slash-like text must not silently drop its attached images.
       if (route === 'command') {
         pendingHandle =
           args.agent === 'codex' && isSlashCommandDraft(text)
-            ? sendNativeChatTypedCommand(target.ptyId, text, launchSendOptions)
+            ? sendNativeChatTypedCommand(target.ptyId, text, sendOptions)
             : sendNativeChatMessage(target.ptyId, text, sendOptions)
       } else if (imagePaths.length > 0) {
         pendingHandle = sendNativeChatMessageWithImageAttachments(

@@ -138,8 +138,11 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
     },
     write: (ptyId, data, inputKind) => writePtyFromRuntimeController(deps, ptyId, data, inputKind),
-    writeWithSettlement: (ptyId, data, inputKind) =>
-      writePtyFromRuntimeController(deps, ptyId, data, inputKind, { waitForSettlement: true }),
+    writeWithSettlement: (ptyId, data, inputKind, policy) =>
+      writePtyFromRuntimeController(deps, ptyId, data, inputKind, {
+        waitForSettlement: true,
+        policy
+      }),
     probePtyLiveness: (ptyId) => probePtyLivenessFromRuntimeController(deps, ptyId),
     // Attach-only ingestion serves unmounted daemon sessions without creating/resizing; SSH uses leases and local PTYs already stream.
     attach: (ptyId) => attachPtyFromRuntimeController(deps, ptyId),
