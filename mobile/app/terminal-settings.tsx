@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { useMobileColors } from '../src/theme/use-mobile-color-scheme'
 import type { Translate } from '../src/i18n/mobile-i18n'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
-import { loadHosts, peekHosts } from '../src/host-catalog/host-store'
+import { useShownHosts } from '../src/account/computers/use-account-computers'
 import type { HostProfile } from '../src/host-catalog/host-profile'
 import { useHostDisplay } from '../src/host-descriptors/use-host-display'
 import { MachineGlyph } from '../src/home/MobileHomeDesktopRow'
@@ -121,13 +121,12 @@ function HostFitRow({
   )
 }
 
+const NO_HOSTS: HostProfile[] = []
+
 export default function TerminalSettingsScreen() {
   const t = useMobileTranslation()
   const router = useRouter()
-  const [hosts, setHosts] = useState<HostProfile[]>(() => peekHosts() ?? [])
-  useEffect(() => {
-    void loadHosts().then(setHosts)
-  }, [])
+  const hosts = useShownHosts() ?? NO_HOSTS
   const hostIds = useMemo(() => hosts.map((h) => h.id), [hosts])
   const { clients: hostClients } = useFocusedSettingsHostClients(hostIds)
   const hostClientsById = useMemo(

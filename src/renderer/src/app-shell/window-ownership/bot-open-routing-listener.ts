@@ -72,7 +72,7 @@ export async function openOrderedItem(
 export async function applyBotOpenRequest(
   request: BotOpenRequest,
   order?: number,
-  lastInputAt?: () => number
+  hasNewerInput?: (forwardedClickAt?: number) => boolean
 ): Promise<void> {
   const { target } = request
   if (request.reviewId) {
@@ -161,20 +161,23 @@ export async function applyBotOpenRequest(
     await waitForWorkspaceSessionReady()
   }
   if (target.kind === 'item') {
-    const superseded = () =>
-      target.forwardedClickAt !== undefined && (lastInputAt?.() ?? 0) >= target.forwardedClickAt
-    if (superseded()) {
+    const moved = () =>
+      (target.followChat === true || target.forwardedClickAt !== undefined) &&
+      hasNewerInput?.(target.forwardedClickAt) === true
+    if (moved()) {
       return
     }
+    const openKind = target.followChat ? 'owner-activity-item' : 'owner-item'
+    // Session restore skips paired folders. A later selection must win while the owner loads one.
     return runBotItemLinkOpen(
-      ['owner-item', request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
+      [openKind, request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
         await waitForWorkspaceSessionReady()
-        if (!signal.aborted && !superseded()) {
-          await openRequestedBotTarget(request, signal, openPage, superseded)
+        if (!signal.aborted && !moved()) {
+          await openRequestedBotTarget(request, signal, openPage, moved)
         }
       },
-      { ignoreAutomaticSelection: true }
+      { ignoreAutomaticSelection: true, supersede: true }
     )
   }
   const bot = await resolveTargetBot(request)

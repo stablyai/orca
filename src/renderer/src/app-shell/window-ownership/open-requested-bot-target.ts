@@ -1,4 +1,5 @@
 import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
+import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-beside-chat-open'
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { openBotHome, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
@@ -27,13 +28,13 @@ export async function openRequestedBotTarget(
   request: BotOpenRequest,
   signal?: AbortSignal,
   openPage = openBotHome,
-  superseded?: () => boolean
+  moved?: () => boolean
 ): Promise<boolean> {
   const { target } = request
   if (target.kind === 'groupRoom') {
     return openRoutedGroupRoom(request, target.roomId, signal)
   }
-  const cancelled = () => signal?.aborted || superseded?.()
+  const cancelled = () => signal?.aborted || moved?.()
   const bot = await resolveTargetBot(request)
   const home = request.homeWorkspaceKey
   if (!bot || cancelled() || folderWorkspaceKey(bot.folderWorkspaceId) !== home) {
@@ -74,11 +75,21 @@ export async function openRequestedBotTarget(
   }
   const needsYou =
     target.kind === 'needsYou' ? await import('@/components/bots/needs-you/BotHoverNeedsYou') : null
-  if (cancelled() || !runFromOwnerRouting(() => openPage(bot))) {
+  if (cancelled()) {
+    return false
+  }
+  const follow =
+    target.kind === 'item' && target.followChat
+      ? beginItemChatFollow(bot, target.uid, true)
+      : undefined
+  if (!runFromOwnerRouting(() => openPage(bot))) {
+    follow?.cancel()
     return false
   }
   runFromOwnerRouting(() =>
-    target.kind === 'item' ? openBotItem(bot, target.uid) : needsYou?.revealBotHome(bot)
+    target.kind === 'item'
+      ? openBotItem(bot, target.uid, undefined, follow)
+      : needsYou?.revealBotHome(bot)
   )
   return true
 }
