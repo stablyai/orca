@@ -6,8 +6,10 @@ import {
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { parseGiteaRepoRef } from './repository-ref'
 
-type BranchHeadOwnershipArgs = ReviewPushRepoArgs & {
+export type BranchHeadOwnershipArgs = {
+  branchName: string
   linkedPRNumber?: number | null
+  getPushRepoNames: () => Promise<readonly string[] | null>
 }
 
 function isOpenOrDraft(raw: RawGiteaPullRequest): boolean {
@@ -72,7 +74,7 @@ export async function findOwnedBranchPullRequests(
   if (matching.every((raw) => !isFromFork(raw))) {
     return selectCurrent(matching)
   }
-  const pushesTo = await readReviewPushRepoNames(args, giteaFullName)
+  const pushesTo = await args.getPushRepoNames()
   if (pushesTo !== null) {
     const owned = matching.filter((raw) => {
       if (!isFromFork(raw)) {
@@ -86,6 +88,13 @@ export async function findOwnedBranchPullRequests(
   // An unreadable push source proves nothing; never promote an unverified fork PR over a newer one.
   const current = matching.find((raw) => !isFromFork(raw) && isOpenOrDraft(raw)) ?? matching[0]
   return { current, isUnverifiedFork: isFromFork(current) }
+}
+
+export function createGiteaPushRepoLookup(
+  args: ReviewPushRepoArgs
+): BranchHeadOwnershipArgs['getPushRepoNames'] {
+  let lookup: Promise<readonly string[] | null> | undefined
+  return () => (lookup ??= readReviewPushRepoNames(args, giteaFullName))
 }
 
 function giteaFullName(url: string): string | null {
