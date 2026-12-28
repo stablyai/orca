@@ -12,6 +12,7 @@ import type {
 } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentResumePart } from '../../runtime/agent-session/lifecycle/agent-resume-part'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
+import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import {
   agentSessionLeasePossiblyWriting,
   listStructuredProviderSessionOwnership
@@ -42,8 +43,8 @@ type AdmissionStore = Pick<
 
 type AdmissionRuntime = {
   getAgentProviderSessionRows?(): AgentStatusIpcPayload[]
-  mayRunInAnotherTerminal?(session: RefusedPaneResume, ownPaneKey: string): Promise<boolean>
   openAgentSessionRecordStore(): Promise<AdmissionStore>
+  parts: { chats: Pick<ChatTabsPart, 'mayRunInAnotherTerminal'> }
 }
 
 /** `chat-home`: an automatic restore of a conversation an open chat continues; `chat-writing`:
@@ -125,7 +126,7 @@ async function judgeResumes(
   resumes: readonly [RefusedPaneResume, ...RefusedPaneResume[]],
   paneKey: string | null
 ): Promise<ResumeSpawnAdmission> {
-  if (paneKey && (await runtime.mayRunInAnotherTerminal?.(resumes[0], paneKey))) {
+  if (paneKey && (await runtime.parts.chats.mayRunInAnotherTerminal(resumes[0], paneKey))) {
     return { verdict: 'unverifiable', refused: resumes[0] }
   }
   const keysOf = ({ agent, providerSession }: RefusedPaneResume) =>

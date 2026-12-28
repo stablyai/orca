@@ -36,6 +36,8 @@ it.each([
 })
 
 it.each([
+  ['a single invoice row', 'Unit price, EUR;Line total, EUR\n12.50;"25,00"\n', ';'],
+  ['a single ragged numeric comma row', 'id,range (min;max),notes\n1,2;3', ','],
   [
     'decimal commas under a punctuated header',
     'Product;Price, EUR, incl. VAT\nTea;1,25\nMilk;2,50\n',
