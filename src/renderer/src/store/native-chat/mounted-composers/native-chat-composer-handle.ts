@@ -9,6 +9,8 @@ export type NativeChatComposerHandle = {
   focus: (options?: { caretAtEnd?: boolean; glow?: boolean }) => boolean
   /** Dictated text is spaced from the text around the caret. */
   insertTypedText: (text: string, options?: { dictated?: boolean }) => boolean
+  /** Puts `text` in place of these offsets, with the caret after it. */
+  replaceText?: (from: number, to: number, text: string) => void
   insertPastedText?: (text: string) => boolean
   /** The box's whole text and caret; null while it takes none. */
   readDraft?: () => { text: string; cursor: number } | null

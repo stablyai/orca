@@ -115,6 +115,13 @@ export function useRuntimeStatusesViewSelector<T>(
   return useAppViewExternalStore(runtimeStatusSubscriptions.subscribeStatuses, read, read)
 }
 
+const everyStatus = (statuses: ReturnType<typeof readStatuses>) => statuses
+
+/** Every host's status, for a retained-view surface. */
+export function useRuntimeStatusesView(): ReturnType<typeof readStatuses> {
+  return useRuntimeStatusesViewSelector(everyStatus)
+}
+
 export function usePairedRuntimeParkingEnvironmentIds() {
   return useSyncExternalStore(
     runtimeStatusSubscriptions.subscribeParking,
