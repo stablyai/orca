@@ -17,8 +17,10 @@ import {
   type RuntimeMobileAgentStatusHost
 } from './mobile-pane-status-inputs'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { RuntimeAgentRowSnapshot } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { isLeadDoneUnderMonitoring } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
+import {
+  restoredShellHoldEvidenceAt,
+  type RuntimeAgentRowSnapshot
+} from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { restatedShownDone } from './restated-shown-done'
 import { restatedSegmentAgentType } from './restated-segment-agent-type'
 import { terminalTitleBlocksExplicitAgentStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
@@ -106,8 +108,7 @@ function liveHookStatus(inputs: MobilePaneStatusInputs): AgentStatusEntry | null
       })
 }
 
-/** A Claude lead resting on background shells sends no hook until one ends, so after a restart its hold
- *  stands as current while the pane's screen still lists those shells; the screen is its evidence now. */
+/** A restored hold on background shells stands as current on its screen's evidence, unless a shell title says Claude quit. */
 function heldRestoredShellsStatus(
   inputs: MobilePaneStatusInputs,
   host: RuntimeMobileAgentStatusHost
@@ -115,19 +116,25 @@ function heldRestoredShellsStatus(
   const { pty, leaf } = inputs
   const { restored } = inputs.hookRow
   const ptyId = pty?.ptyId ?? leaf?.ptyId
-  if (
-    !restored ||
-    !ptyId ||
-    restored.payload.agentType !== 'claude' ||
-    !isLeadDoneUnderMonitoring(restored.payload) ||
-    host.restoredShellsMayHold?.(ptyId) !== true
-  ) {
+  if (!restored || !ptyId || terminalTitleBlocksExplicitAgentStatus(inputs.paneTitle)) {
+    return null
+  }
+  const evidenceObservedAt = restoredShellHoldEvidenceAt(
+    {
+      ...restored.payload,
+      restoredUnconfirmed: true,
+      receivedAt: restored.updatedAt,
+      evidenceObservedAt: restored.evidenceObservedAt
+    },
+    () => host.readBackgroundShells?.(ptyId) ?? 'gone'
+  )
+  if (evidenceObservedAt === null) {
     return null
   }
   return ownedStatus(inputs, {
     ...restored.payload,
     updatedAt: restored.updatedAt,
-    evidenceObservedAt: Date.now(),
+    evidenceObservedAt,
     stateStartedAt: restored.stateStartedAt,
     ...pickHostTurnEnd(restored),
     ...inputs.rowFields,

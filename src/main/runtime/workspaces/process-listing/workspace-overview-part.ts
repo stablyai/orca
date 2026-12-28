@@ -252,8 +252,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       savedSleepPaneKeys,
       readStructuredSummary: chatHost?.readStatusSummary,
       screenMayHoldDialog: (ptyId) => agents.restoredAgentDialogs.mayStand(ptyId),
-      screenMayHoldBackgroundShells: (ptyId) =>
-        agents.restoredAgentDialogs.mayHoldBackgroundShells(ptyId)
+      readBackgroundShells: (ptyId) => agents.restoredAgentDialogs.readBackgroundShells(ptyId)
     })
   }
 

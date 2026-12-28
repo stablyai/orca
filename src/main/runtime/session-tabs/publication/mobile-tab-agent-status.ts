@@ -61,8 +61,7 @@ export class MobileTabAgentStatus {
       getPtyTitleObservedAtEpochMs: (ptyId) =>
         ptyId ? (ptysById.get(ptyId)?.lastOscTitleEpochMs ?? null) : null,
       getPtyProcessStartedAtEpochMs: (ptyId) => terminalRunFacts.readProcessStartedAt(ptyId),
-      restoredShellsMayHold: (ptyId) =>
-        this.agents.restoredAgentDialogs.mayHoldBackgroundShells(ptyId)
+      readBackgroundShells: (ptyId) => this.agents.restoredAgentDialogs.readBackgroundShells(ptyId)
     })
   }
 

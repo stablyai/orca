@@ -12,7 +12,10 @@ import {
 } from './runtime-mobile-agent-status-projection'
 import { buildRuntimeMobileAgentStatus } from './runtime-mobile-agent-status-builder'
 import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
-import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import {
+  selectFreshExplicitAgentStatusRow,
+  type RestoredShellsReading
+} from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 
 const now = 1_800_000_000_000
 const hour = 60 * 60 * 1000
@@ -174,7 +177,7 @@ const restoredHold = hookRow({
   restoredUnconfirmed: true
 })
 
-function buildRestored(shellsOnScreen: boolean) {
+function buildRestored(row: AgentStatusIpcPayload, reading: RestoredShellsReading) {
   const tab: RuntimeMobileSessionTerminalTab = {
     type: 'terminal',
     id: 'tab',
@@ -184,39 +187,44 @@ function buildRestored(shellsOnScreen: boolean) {
     ptyId: 'pty-1',
     isActive: true
   }
-  return buildRuntimeMobileAgentStatus(restingClaudeTitle, tab, null, null, () => [restoredHold], {
+  return buildRuntimeMobileAgentStatus(restingClaudeTitle, tab, null, null, () => [row], {
     getPaneKey: () => 'tab:leaf',
     getLeaf: () => null,
     getTrackedTitle: () => null,
-    restoredShellsMayHold: () => shellsOnScreen
+    readBackgroundShells: () => reading
   }).agentStatus
 }
 
-it('publishes a restored hold as monitoring while its screen still lists the shells', () => {
-  const shown = buildRestored(true)
-  expect(shown?.state).toBe('working')
+function selectRestored(row: AgentStatusIpcPayload, reading: RestoredShellsReading) {
+  return selectFreshExplicitAgentStatusRow({
+    handles: [],
+    paneKeys: ['tab:leaf'],
+    hookRows: [row],
+    readBackgroundShells: () => reading
+  })
+}
+
+it('keeps a restored hold of any age while its screen lists the shells', () => {
+  expect(selectRestored(restoredHold, 'listed')).toBe(restoredHold)
+  const shown = buildRestored(restoredHold, 'listed')
   expect(shown?.workingMode).toBe('monitoring')
   expect(shown?.restoredUnconfirmed).toBeUndefined()
   expect(shown?.evidenceObservedAt).toBe(now)
 })
 
-it('lets the title decide a restored hold once its screen no longer lists shells', () => {
-  expect(buildRestored(false)?.workingMode).toBeUndefined()
+it('never holds a restored row past the normal limit on a screen it could not read', () => {
+  expect(selectRestored(restoredHold, 'unread')).toBeNull()
+  expect(buildRestored(restoredHold, 'unread')?.workingMode).toBeUndefined()
+
+  const recent = { ...restoredHold, receivedAt: now - 60_000 }
+  expect(selectRestored(recent, 'unread')).toBe(recent)
+  const shown = buildRestored(recent, 'unread')
+  expect(shown?.workingMode).toBe('monitoring')
+  expect(shown?.evidenceObservedAt).toBe(now - 60_000)
 })
 
-it('lists a restored hold for its terminal only while the screen still shows the shells', () => {
-  const join = { handles: [], paneKeys: ['tab:leaf'], hookRows: [restoredHold] }
-  expect(
-    selectFreshExplicitAgentStatusRow({ ...join, screenMayHoldBackgroundShells: () => true })
-  ).toBe(restoredHold)
-  expect(
-    selectFreshExplicitAgentStatusRow({ ...join, screenMayHoldBackgroundShells: () => false })
-  ).toBeNull()
-  expect(
-    selectFreshExplicitAgentStatusRow({
-      ...join,
-      hookRows: [{ ...restoredHold, workingMode: undefined }],
-      screenMayHoldBackgroundShells: () => true
-    })
-  ).toBeNull()
+it('drops a restored hold once its screen shows no shells', () => {
+  const recent = { ...restoredHold, receivedAt: now - 60_000 }
+  expect(selectRestored(recent, 'gone')).toBeNull()
+  expect(buildRestored(recent, 'gone')?.workingMode).toBeUndefined()
 })

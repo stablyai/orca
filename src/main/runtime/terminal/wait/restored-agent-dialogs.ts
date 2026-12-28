@@ -4,7 +4,10 @@ import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interacti
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { showsAgentDialog } from './claude-open-dialog-hold'
 import { claudeBackgroundShellsOnScreen } from './claude-model-wait-screen'
-import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import {
+  selectFreshExplicitAgentStatusRow,
+  type RestoredShellsReading
+} from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { TerminalScreens } from '../output/terminal-screens'
 import type { PtyHookRows } from '../query/pty-hook-rows'
 import type { TrustedTerminalScreens } from '../output/trusted-terminal-screens'
@@ -43,15 +46,20 @@ export class RestoredAgentDialogs {
     return !this.ruledOut.has(ptyId)
   }
 
-  /** Same latch for a restored background-shell hold: only a caught-up screen without Claude's shell count rules it out. */
-  mayHoldBackgroundShells(ptyId: string): boolean {
-    if (!this.shellsRuledOut.has(ptyId)) {
-      const lines = this.currentLines(ptyId)
-      if (lines?.some((line) => line.trim() !== '') && !claudeBackgroundShellsOnScreen(lines)) {
-        this.shellsRuledOut.add(ptyId)
-      }
+  /** Same latch for a restored background-shell hold; an unread screen is no evidence either way. */
+  readBackgroundShells(ptyId: string): RestoredShellsReading {
+    if (this.shellsRuledOut.has(ptyId)) {
+      return 'gone'
     }
-    return !this.shellsRuledOut.has(ptyId)
+    const lines = this.currentLines(ptyId)
+    if (!lines?.some((line) => line.trim() !== '')) {
+      return 'unread'
+    }
+    if (claudeBackgroundShellsOnScreen(lines)) {
+      return 'listed'
+    }
+    this.shellsRuledOut.add(ptyId)
+    return 'gone'
   }
 
   /** Reads the screen a restored permission wait stands on (#35962); undefined when none stands. */

@@ -18,7 +18,8 @@ import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   isHeldRestoredPermission,
-  isHeldRestoredShellHold
+  restoredShellHoldEvidenceAt,
+  type RestoredShellsReading
 } from './runtime-hook-agent-row-selection'
 
 export type ConnectedPtyEvidence = {
@@ -58,7 +59,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
   chatOrcaSessionId?: (sessionId: string) => string
   /** Whether a live PTY's screen may still show the dialog its restored hook row waits on (#35962). */
   screenMayHoldDialog: (ptyId: string) => boolean
-  screenMayHoldBackgroundShells: (ptyId: string) => boolean
+  readBackgroundShells: (ptyId: string) => RestoredShellsReading
 }): RuntimeWorktreeAgentSource[] {
   const rowSources = new Map<
     string,
@@ -87,10 +88,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         !(
           isHeldRestoredPermission(entry, {
             screenMayHoldDialog: () => args.screenMayHoldDialog(ptyId)
-          }) ||
-          isHeldRestoredShellHold(entry, {
-            screenMayHoldBackgroundShells: () => args.screenMayHoldBackgroundShells(ptyId)
-          })
+          }) || restoredShellHoldEvidenceAt(entry, () => args.readBackgroundShells(ptyId)) !== null
         ))
     ) {
       continue

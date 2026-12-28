@@ -163,10 +163,17 @@ export function claudeToolRunsOnScreen(lines: readonly string[]): boolean {
   return lines.some((line) => TOOL_RUNNING_RE.test(line))
 }
 
-// Claude's count of background shells, in its footer ("· 2 shells ·") and turn-end line ("· 1 shell still running").
-const backgroundShellsPattern = /\u00B7\s*\d+\s+shells?\b/u
+// Claude's count of background shells in its footer ("· 2 shells ·").
+const BACKGROUND_SHELLS_RE = /\u00B7\s*\d+\s+shells?\b/u
 
-/** Claude still lists background shells; a lead resting on them sends no hook until one ends. */
+/** Claude's footer still counts background shells. Only rows below its composer: a turn-end line above keeps its old count. */
 export function claudeBackgroundShellsOnScreen(lines: readonly string[]): boolean {
-  return lines.some((line) => backgroundShellsPattern.test(line))
+  const promptIndex = lines.findLastIndex((line) => COMPOSER_PROMPT_RE.test(line))
+  const composerEnd = lines.findLastIndex((line) => RULE_ONLY_RE.test(line))
+  if (promptIndex === -1 || composerEnd < promptIndex) {
+    return false
+  }
+  const footer = lines.slice(composerEnd + 1).filter((line) => line.trim() !== '')
+  // Claude indents its footer; a row that is not indented is a shell prompt under the footer Claude left behind.
+  return footer.every((line) => /^\s/.test(line)) && BACKGROUND_SHELLS_RE.test(footer.join(' '))
 }
