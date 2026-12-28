@@ -15,6 +15,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { getWorkingTreeAbsentPaths } from '../listing/working-tree-absent-paths'
+import { saveEditorsInOtherWindows } from './save-editors-in-other-windows'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type GitPathMutationEditorScope = {
@@ -28,8 +29,27 @@ export type GitPathMutationEditorScope = {
  * `all` is a stage Git scopes itself; files its capped listing hides are staged as they are on disk.
  */
 export async function saveEditorsBeforeStage(
-  { worktreeId, worktreePath, repoTarget }: GitPathMutationEditorScope,
+  scope: GitPathMutationEditorScope,
   stagedPaths: readonly string[] | 'all'
+): Promise<void> {
+  const entries = useAppStore.getState().gitStatusByWorktree[scope.worktreeId] ?? []
+  const absentPaths = getWorkingTreeAbsentPaths(entries)
+  const staged = stagedPaths === 'all' ? null : new Set(stagedPaths)
+  const savedPaths = entries
+    .filter(isStageableStatusEntry)
+    .map((entry) => entry.path)
+    .filter((path) => !absentPaths.has(path) && (staged === null || staged.has(path)))
+  if (savedPaths.length === 0) {
+    return
+  }
+  await saveOwnEditors(scope, savedPaths)
+  await saveEditorsInOtherWindows(scope, savedPaths)
+}
+
+/** Saves this window's unsaved edits of these files. */
+export async function saveOwnEditors(
+  { worktreeId, worktreePath, repoTarget }: GitPathMutationEditorScope,
+  savedPaths: readonly string[]
 ): Promise<void> {
   const state = useAppStore.getState()
   // A deleted or renamed-away file keeps its draft in the tab, so the deletion is what gets staged.
@@ -43,14 +63,6 @@ export async function saveEditorsBeforeStage(
   if (dirtyFiles.length === 0) {
     return
   }
-  const entries = state.gitStatusByWorktree[worktreeId] ?? []
-  const absentPaths = getWorkingTreeAbsentPaths(entries)
-  const staged = stagedPaths === 'all' ? null : new Set(stagedPaths)
-  const savedPaths = entries
-    .filter(isStageableStatusEntry)
-    .map((entry) => entry.path)
-    .filter((path) => !absentPaths.has(path) && (staged === null || staged.has(path)))
-
   const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
   const hostId = resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state).hostId
   const isOnAnotherHost = (file: OpenFile): boolean => {

@@ -169,6 +169,34 @@ describe('editor saves guarded by the disk precondition', () => {
     }
   })
 
+  // Data loss: the commit left out text typed in the file's own window, without a word.
+  it('does not let Stage go on when another window could not save its text of the file', async () => {
+    stubGuardedDisk({ [PATH]: 'original' })
+    Object.assign(window.api, {
+      ownership: { listOtherWindowTabs: async () => [{ windowKey: 'tab-1', filePath: PATH }] }
+    })
+    const store = createEditorStore()
+    storeRef.current = store
+    store.setState({
+      gitStatusByWorktree: { 'wt-1': [{ path: 'file.ts', status: 'modified', area: 'unstaged' }] }
+    })
+    const otherWindow = new BroadcastChannel('orca:save-editors-before-stage')
+    otherWindow.onmessage = ({ data: { id, paths, windowKeys } }) =>
+      otherWindow.postMessage({
+        kind: 'answer',
+        id,
+        windowKey: 'tab-1',
+        error: `${windowKeys} cannot save ${paths}`
+      })
+    try {
+      await expect(saveEditorsBeforeStage(STAGE_SCOPE, 'all')).rejects.toThrow(
+        'tab-1 cannot save file.ts'
+      )
+    } finally {
+      otherWindow.close()
+    }
+  })
+
   it('moves the one model baseline for a sibling typing during the save, so it saves next', async () => {
     let release = (): void => undefined
     let released = false
