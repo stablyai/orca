@@ -1,7 +1,9 @@
+import type { BotWorkChoiceDefaults } from './bots/settings/bot-work-choices'
 import type { AvatarImageAgent } from './avatar-generation/avatar-generation-contract'
 
 /** Settings › Bots. */
-export type BotsGlobalSettings = {
+/** `botCodeWork` and `botQuestions`: how every bot here works, unless it has its own answer. */
+export type BotsGlobalSettings = BotWorkChoiceDefaults & {
   /**
    * Bots (Settings › Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk.
    * The first-bot card's Skip turns this off too, so Enable bots is the one switch that brings them back.

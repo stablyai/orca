@@ -4727,7 +4727,8 @@
       "closeFailedPinned": "請先在電腦上取消固定這個分頁，再在這裡關閉它。",
       "chatNameEmpty": "聊天名稱不可空白",
       "chatRenameChangedElsewhere": "此聊天已在其他位置重新命名。",
-      "chatRenameNotConfirmed": "請重試。"
+      "chatRenameNotConfirmed": "請重試。",
+      "terminalRenameNotConfirmed": "請先確認終端機目前的名稱，再試一次。"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "瀏覽器命令執行失敗",
@@ -9153,6 +9154,15 @@
       "putBack": "{{reason}} {{name}} 留在了原處。",
       "movedSince": "{{reason}} {{name}} 保留在你移動到的位置。",
       "leftMoved": "{{reason}} {{name}} 現在在 {{bot}} 下；可從其選單移回。"
+    },
+    "sendTask": {
+      "menu": "傳送給 bot…",
+      "title": "在新聊天中傳送給 bot",
+      "note": "它要做什麼？",
+      "send": "傳送",
+      "moreWorkspaceActions": "更多工作區操作",
+      "notSent": "無法傳送給 {{bot}}。請再試一次。",
+      "unavailable": "{{bot}} 目前無法接手。請選擇其他 bot。"
     },
     "import": {
       "oldBot": "舊 bot",
