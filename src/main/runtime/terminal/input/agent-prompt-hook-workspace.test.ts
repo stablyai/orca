@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { runPluginHookChain } from '#shared/plugins/workers/plugin-hook-chain'
+import { runPluginWorkerHookHandlers } from '#shared/plugins/workers/plugin-worker-hooks'
+import { runAgentPromptPluginHook } from './terminal-send-plugin-hook'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
@@ -58,6 +61,43 @@ async function promptEvent(worktreeId: string): Promise<unknown> {
 
 describe('agent.prompt.before names the terminal’s workspace and project', () => {
   afterEach(() => setPluginHookRunner(null))
+
+  it('keeps prompt rewrites when only the workspace ID exceeds the hook limit', async () => {
+    const atLimit = GIT_WORKTREE_ID.padEnd(2048, 'a')
+    expect(await promptEvent(atLimit)).toMatchObject({ workspaceId: atLimit, projectId: 'repo-1' })
+
+    let seen: unknown
+    setPluginHookRunner({
+      wants: (event) => event === 'agent.prompt.before',
+      run: (event, payload) =>
+        runPluginHookChain({
+          event,
+          payload,
+          participants: ['test.plugin'],
+          invoke: async (_key, current) => {
+            seen = current
+            return runPluginWorkerHookHandlers(
+              [(_event, next) => next({ prompt: 'redacted' })],
+              current
+            )
+          },
+          log: () => {},
+          now: Date.now
+        })
+    })
+    const prompt = await runAgentPromptPluginHook(
+      {
+        handle: PANE_HANDLE,
+        prompt: 'original',
+        inputKind: 'driving',
+        agent: null,
+        worktreeId: `${atLimit}a`
+      },
+      async () => {}
+    )
+    expect(prompt).toBe('redacted')
+    expect(seen).toMatchObject({ workspaceId: null, projectId: 'repo-1' })
+  })
 
   it.each([
     {

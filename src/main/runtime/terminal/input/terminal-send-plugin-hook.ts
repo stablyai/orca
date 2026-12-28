@@ -122,13 +122,15 @@ function agentPromptWorkspace(worktreeId: string | null): {
   workspaceId: string | null
   projectId: string | null
 } {
-  // A teammate's own workspace is the Home it runs in; the hook runner names it so.
   const physical = worktreeId ? physicalWorkspaceOf(worktreeId) : null
   const kind = physical ? workspaceKindForWorktreeId(physical) : null
+  const workspaceId = kind === 'floating' ? null : physical
+  const projectId = physical && kind === 'git-worktree' ? splitWorktreeId(physical)?.repoId : null
+  // Invalid metadata would cause the hook chain to discard a valid prompt rewrite.
+  const fields = PLUGIN_HOOK_SPECS['agent.prompt.before'].payload.shape
   return {
-    workspaceId: kind && kind !== 'floating' ? worktreeId : null,
-    projectId:
-      physical && kind === 'git-worktree' ? (splitWorktreeId(physical)?.repoId ?? null) : null
+    workspaceId: fields.workspaceId.safeParse(workspaceId).data ?? null,
+    projectId: fields.projectId.safeParse(projectId).data ?? null
   }
 }
 
