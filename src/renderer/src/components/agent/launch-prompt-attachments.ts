@@ -35,15 +35,17 @@ export function launchPromptText({ text, attachments }: Input): string {
   return [prompt, ...remaining].filter(Boolean).join('\n')
 }
 
-/** Where a launch's files wait. A browser cannot upload them yet, so long pastes stay inline there. */
+/** Where a launch's files wait. Long pastes stay inline where files can't be uploaded: from a browser,
+ *  or with no workspace on that machine to put them in. */
 export function launchPromptFileStaging(
   runtimeEnvironmentId: string | null,
-  scopeKey: string
+  scopeKey: string,
+  worktreeId: string | undefined
 ): Omit<NativeChatStructuredAttachmentSession, 'sessionId' | 'runtimeEnvironmentId'> {
   if (!runtimeEnvironmentId) {
     return {}
   }
-  return isWebClientLocation()
+  return isWebClientLocation() || !worktreeId
     ? { sessionPending: true, sessionPendingNotice: nativeChatLocalAttachmentUnsupportedNotice() }
     : { attachmentStagingScope: currentDraftScope(scopeKey) }
 }

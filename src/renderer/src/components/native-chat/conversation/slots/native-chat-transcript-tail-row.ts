@@ -1,9 +1,15 @@
 import type { NativeChatAwaitingInput } from '../../../../../../shared/native-chat/transcript/turns/native-chat-terminal-turn'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { NativeChatLiveTail } from '#shared/native-chat/tools/native-chat-live-step'
+import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { NativeChatLiveStep, NativeChatShownPauses } from '../turns/NativeChatLiveClock'
 import {
   nativeChatLiveTurnAnswered,
   nativeChatUnansweredPrompt
@@ -11,6 +17,12 @@ import {
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
 import type { useNativeChatShownRows } from './use-native-chat-shown-rows'
+import type { useNativeChatTurnStatus } from '../turns/use-native-chat-turn-status'
+
+type TurnStatuses = ReturnType<typeof useNativeChatTurnStatus>
+
+/** Holds the live turn's bar place for the line that stands there until the first output. */
+const NO_CLOCK: TurnStatuses['active'] = { startedAt: null, thinking: false, workedSeconds: null }
 
 function waitingTargetAgent(
   id: string,
@@ -98,7 +110,9 @@ export function useNativeChatLiveTurnAnswered(
   )
 }
 
-/** The tail line for the shown rows; the live turn's output is found once per saved-rows change. */
+/** The tail line for the shown rows, and the turns' bars beside it: until the live turn's first output
+ *  that turn has a bar with no clock, whose place the line takes. The live turn's output is found once
+ *  per saved-rows change. */
 export function useNativeChatTranscriptTail(
   isWorking: boolean,
   awaitingInput: NativeChatAwaitingInput | null,
@@ -109,13 +123,107 @@ export function useNativeChatTranscriptTail(
     journalSubmissions?: readonly AgentJournalSubmission[]
     inSubagent: boolean
     agent: AgentType
+    turnStatuses: TurnStatuses
   }
-): ReturnType<typeof transcriptTailRow> {
+): ReturnType<typeof transcriptTailRow> & { turnBars: TurnStatuses } {
   const { messages: rows, structureMessages, turnKeys } = input.shown
   const liveTurnAnswered = useNativeChatLiveTurnAnswered(
     structureMessages ?? rows,
     turnKeys,
     input.liveTurnKey
   )
-  return transcriptTailRow(isWorking, awaitingInput, { ...input, rows, liveTurnAnswered })
+  const tail = transcriptTailRow(isWorking, awaitingInput, { ...input, rows, liveTurnAnswered })
+  const { turnStatuses, liveTurnKey, inSubagent } = input
+  const unanswered = tail.tailRow === 'activity' && !inSubagent && !liveTurnAnswered
+  const opens = (row: NativeChatMessage, at: number): boolean =>
+    row.role === 'user' && turnKeys[at] === liveTurnKey
+  // A turn the agent began itself has no message to wait behind; a notice in it is no output.
+  const selfBegun = unanswered && liveTurnKey !== undefined && !rows.some(opens)
+  const waitingFor = tail.waitingFor ?? (selfBegun ? structuredAgentLabel(input.agent) : null)
+  const lineAlone = waitingFor !== null && turnStatuses.active?.workedSeconds == null
+  const turnBars = useMemo(
+    () => (lineAlone ? { ...turnStatuses, active: NO_CLOCK } : turnStatuses),
+    [lineAlone, turnStatuses]
+  )
+  return { ...tail, waitingFor, turnBars }
+}
+
+type SeenStep = { key: string; startedAt: number }
+
+type LiveStepSource = {
+  transcriptKey: string
+  liveTurnKey: string | undefined
+  journalItems?: readonly AgentJournalRenderItem[]
+  hostClockOffsetMs?: number
+  /** A retry, compaction or other named activity takes the quiet line, whose clock starts after it. */
+  heldUp: boolean
+  /** The pause's newest thought, while it is still open. */
+  openThoughtId?: string
+  /** False while the chat is hidden or behind its host. */
+  readCurrent?: boolean
+}
+
+/** The host's time for the step on the turn's latched clock, else when this chat first saw it. Outside
+ *  the hook, where the React Compiler would keep the first clock it read. */
+function seeStep(
+  seen: SeenStep | null,
+  tail: NativeChatLiveTail,
+  { transcriptKey, liveTurnKey, journalItems, hostClockOffsetMs, heldUp }: LiveStepSource
+): SeenStep {
+  const turnKey = `${transcriptKey}:${liveTurnKey ?? ''}`
+  const holdKey = `${turnKey}:held`
+  const id = tail.kind === 'reply' ? '' : (tail.id ?? '')
+  const key = tail.kind === 'quiet' && heldUp ? holdKey : `${turnKey}:${tail.kind}:${id}`
+  if (seen?.key === key) {
+    return seen
+  }
+  let hostStart = tail.kind === 'quiet' && seen?.key !== holdKey ? tail.startedAt : undefined
+  if (tail.kind === 'running') {
+    hostStart = journalItems?.findLast(
+      (item) =>
+        item.body.kind === 'tool-call' &&
+        (item.body.callId ?? item.itemId) === tail.call.callId &&
+        // Agents number their calls on their own, so two can use one id.
+        agentJournalItemSubagentId(item) === tail.agentId
+    )?.observedAt
+  }
+  const now = Date.now()
+  if (hostStart === undefined || hostClockOffsetMs === undefined) {
+    return { key, startedAt: now }
+  }
+  return { key, startedAt: Math.min(now, hostStart + hostClockOffsetMs) }
+}
+
+/** The live step and when it began. */
+export function useNativeChatLiveStep(
+  tail: NativeChatLiveTail,
+  source: LiveStepSource
+): NativeChatLiveStep {
+  const [seen, setSeen] = useState<SeenStep | null>(null)
+  // Derive during render so a step's first paint already has its start.
+  const step = seeStep(seen, tail, source)
+  if (step !== seen) {
+    setSeen(step)
+  }
+  const call = tail.kind === 'running' ? tail.call : undefined
+  const { startedAt } = step
+  // What another visit showed says nothing about this one.
+  const newVisit = () => ({ key: source.transcriptKey, shownPauses: new Map() })
+  const [visit, setVisit] = useState<{ key: string; shownPauses: NativeChatShownPauses }>(newVisit)
+  if (visit.key !== source.transcriptKey) {
+    setVisit(newVisit())
+  }
+  const { shownPauses } = visit
+  const heldThoughtId = source.heldUp ? source.openThoughtId : undefined
+  useEffect(() => {
+    const pause = heldThoughtId === undefined ? undefined : shownPauses.get(heldThoughtId)
+    if (pause) {
+      shownPauses.set(heldThoughtId!, { ...pause, heldUp: true })
+    }
+  }, [heldThoughtId, shownPauses])
+  const inView = source.readCurrent !== false
+  return useMemo(
+    () => ({ call, startedAt, shownPauses, inView }),
+    [call, startedAt, shownPauses, inView]
+  )
 }
