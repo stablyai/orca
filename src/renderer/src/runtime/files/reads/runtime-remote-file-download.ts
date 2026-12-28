@@ -1,3 +1,6 @@
+import { sha256 } from '@noble/hashes/sha256'
+import { bytesToHex } from '@noble/hashes/utils'
+import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
@@ -26,6 +29,32 @@ function remoteFileWasReplaced(previous: RemoteFileVersion, current: RemoteFileV
   return current.size === previous.size
     ? current.mtime !== previous.mtime || current.ctime !== previous.ctime
     : current.size < previous.size || current.fileIdentity !== previous.fileIdentity
+}
+
+/** Re-reads the bytes saved before the file last grew; appends may continue meanwhile. */
+async function verifySavedPrefix(
+  readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>,
+  saved: { length: number; digest: Uint8Array; version: RemoteFileVersion }
+): Promise<void> {
+  const digest = sha256.create()
+  let previous = saved.version
+  let offset = 0
+  while (offset < saved.length) {
+    const chunk = await readChunk(offset)
+    if (
+      chunk.bytesRead <= 0 ||
+      (chunk.size !== previous.size && remoteFileWasReplaced(previous, chunk))
+    ) {
+      throw new RemoteFileChangedError()
+    }
+    digest.update(decodeBase64Bytes(chunk.contentBase64).subarray(0, saved.length - offset))
+    const { size, mtime, ctime, fileIdentity } = chunk
+    previous = { size, mtime, ctime, fileIdentity }
+    offset += chunk.bytesRead
+  }
+  if (bytesToHex(digest.digest()) !== bytesToHex(saved.digest)) {
+    throw new RemoteFileChangedError()
+  }
 }
 
 function remoteDownloadUpdateRequiredMessage(): string {
@@ -137,9 +166,11 @@ export async function streamDownloadedFile(
   try {
     let offset = 0
     let previous: RemoteFileVersion | undefined
+    let savedBeforeGrowth: { length: number; digest: Uint8Array } | undefined
+    const digest = sha256.create()
     for (;;) {
       const chunk = await readChunk(offset)
-      // Each page can reopen the path. Keep only the metadata, never the previous page's payload.
+      // Each page can reopen the path. Keep metadata and a digest instead of previous payloads.
       const { size, mtime, ctime, fileIdentity } = chunk
       const current = { size, mtime, ctime, fileIdentity }
       const end = offset + chunk.bytesRead
@@ -149,8 +180,14 @@ export async function streamDownloadedFile(
       ) {
         throw new RemoteFileChangedError()
       }
+      if (size !== undefined && previous?.size !== undefined && size > previous.size) {
+        savedBeforeGrowth = { length: offset, digest: digest.clone().digest() }
+      }
       previous = current
       if (chunk.bytesRead > 0) {
+        if (size !== undefined && !chunk.eof) {
+          digest.update(decodeBase64Bytes(chunk.contentBase64))
+        }
         await window.api.fs.appendDownloadedFileChunk({
           transferId: download.transferId,
           contentBase64: chunk.contentBase64
@@ -158,6 +195,10 @@ export async function streamDownloadedFile(
       }
       offset = end
       if (chunk.eof) {
+        // The same inode can grow after a rewrite. Re-read before promoting the staged file.
+        if (savedBeforeGrowth) {
+          await verifySavedPrefix(readChunk, { ...savedBeforeGrowth, version: current })
+        }
         break
       }
       if (chunk.bytesRead <= 0) {
