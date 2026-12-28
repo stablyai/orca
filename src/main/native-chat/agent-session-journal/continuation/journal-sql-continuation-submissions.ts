@@ -1,59 +1,71 @@
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteBindings, SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalContinuationBoundary, JournalContinuationContext } from '../journal-reads'
 
 const PAGE = 256
 
-/** Fetch delivery metadata only for selected transcript items so old submissions cannot crowd them out. */
-export function readSelectedItemSubmissions(
-  db: Database.Database,
-  target: { sessionId: string; epoch: string },
-  clear: number,
-  boundary: JournalContinuationBoundary,
-  items: readonly AgentJournalRenderItem[]
-): JournalContinuationContext['submissions'] {
-  if (items.length === 0) {
-    return []
-  }
-  const prefix = [target.sessionId, target.epoch] as const
-  const stmt = db.prepare(`SELECT s.payload_json, s.submitted_at, s.ordinal, s.message_id
-    FROM json_each(?) AS wanted
-    CROSS JOIN journal_submission_attempts s INDEXED BY journal_submission_item
-    WHERE s.session_id=? AND s.epoch=? AND s.current=1 AND s.item_id=wanted.value
+export type ContinuationSubmissionRow = {
+  submittedAt: number
+  ordinal: number
+  messageId: string
+  payloadJson: string
+  bytes: number
+}
+
+/** Correlated lookup for a user message's current submission via the unique `item_id` index. */
+export function continuationSubmissionColumnSql(clear: number): string {
+  return `CASE WHEN items.kind='message' AND items.message_role='user' THEN (
+    SELECT s.submitted_at || ',' || s.ordinal || ',' || json_quote(s.message_id) || char(10) || s.payload_json
+    FROM journal_submission_attempts AS s INDEXED BY journal_submission_item
+    WHERE s.session_id=items.session_id AND s.epoch=items.epoch AND s.current=1
+      AND s.item_id=items.item_id
       ${clear > 0 ? 'AND s.accepted_sequence>?' : ''}
-      AND s.message_id<>?`)
-  const rows: {
-    submittedAt: number
-    ordinal: number
-    messageId: string
-    payload: JournalContinuationContext['submissions'][number]
-  }[] = []
-  const itemIds = [...new Set(items.map((item) => item.itemId))]
-  for (let offset = 0; offset < itemIds.length; offset += PAGE) {
-    const batch = itemIds.slice(offset, offset + PAGE)
-    const matched = stmt.all(
-      JSON.stringify(batch),
-      ...prefix,
-      ...(clear > 0 ? [clear] : []),
-      boundary.excludeSubmission
-    )
-    for (const row of matched) {
-      rows.push({
-        submittedAt: Number(row.submitted_at),
-        ordinal: Number(row.ordinal),
-        messageId: String(row.message_id),
-        payload: JSON.parse(String(row.payload_json))
-      })
-    }
+      AND s.message_id<>?
+    LIMIT 1
+  ) END`
+}
+
+export function continuationSubmissionParams(
+  clear: number,
+  boundary: JournalContinuationBoundary
+): SqliteBindings {
+  return clear > 0 ? [clear, boundary.excludeSubmission] : [boundary.excludeSubmission]
+}
+
+export function parsePackedContinuationSubmission(
+  packed: unknown
+): ContinuationSubmissionRow | null {
+  if (typeof packed !== 'string') {
+    return null
   }
+  const sep = packed.indexOf('\n')
+  if (sep === -1) {
+    return null
+  }
+  const payloadJson = packed.slice(sep + 1)
+  const header: unknown = JSON.parse(`[${packed.slice(0, sep)}]`)
+  if (!Array.isArray(header) || header.length < 3) {
+    return null
+  }
+  return {
+    submittedAt: Number(header[0]),
+    ordinal: Number(header[1]),
+    messageId: String(header[2]),
+    payloadJson,
+    bytes: Buffer.byteLength(payloadJson, 'utf8')
+  }
+}
+
+export function sortContinuationSubmissions(
+  rows: ContinuationSubmissionRow[]
+): JournalContinuationContext['submissions'] {
   rows.sort(
     (left, right) =>
       left.submittedAt - right.submittedAt ||
       left.ordinal - right.ordinal ||
       (left.messageId < right.messageId ? -1 : left.messageId > right.messageId ? 1 : 0)
   )
-  return rows.map((row) => row.payload)
+  return rows.map((row) => JSON.parse(row.payloadJson))
 }
 
 export function readAllContinuationSubmissions(

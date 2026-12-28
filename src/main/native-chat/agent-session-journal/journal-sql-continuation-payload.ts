@@ -1,4 +1,5 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalContinuedPayload } from './journal-reads'
 
 // Rows under this size carry their whole text; a larger tool output or patch streams in byte chunks.
@@ -242,4 +243,34 @@ export function takeContinuedField(
   const bytes = Number(payload.continued)
   delete payload.continued
   return { field: body.kind === 'diff' ? 'patch' : 'output', bytes }
+}
+
+export function continuationReplyEnvelopeBytes(cursor: AgentJournalCursor): number {
+  return Buffer.byteLength(
+    JSON.stringify({
+      kind: 'continuation-context',
+      context: { cursor, items: [], submissions: [], continued: [], truncated: false }
+    }),
+    'utf8'
+  )
+}
+
+export function maxContinuedIndexDigits(maxReplyBytes: number): number {
+  return Math.max(1, String(Math.floor(Math.max(0, maxReplyBytes) / 64)).length)
+}
+
+export function continuedDescriptorBytes(
+  itemId: string,
+  revision: number,
+  taken: Pick<JournalContinuedPayload, 'field' | 'bytes'>,
+  maxIndexDigits: number
+): number {
+  return (
+    52 +
+    maxIndexDigits +
+    Buffer.byteLength(JSON.stringify(itemId), 'utf8') +
+    String(revision).length +
+    taken.field.length +
+    String(taken.bytes).length
+  )
 }

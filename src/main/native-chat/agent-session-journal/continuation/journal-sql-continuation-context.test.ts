@@ -3,12 +3,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
 import { runJournalTransaction } from '../database/journal-database'
 import { readJournalDomainContinuation } from './journal-sql-continuation-context'
-import { setJournalStoredOutputWrites } from '../output/journal-stored-output'
+import {
+  setJournalStoredOutputWrites,
+  storeJournalItemOutput
+} from '../output/journal-stored-output'
+import {
+  JOURNAL_DOMAIN_SUBMISSION_COLUMNS,
+  journalDomainSubmissionColumns
+} from '../submissions/journal-domain-submission-columns'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 // Three UTF-8 bytes per character: the row passes 64 KiB in bytes, not in characters.
@@ -206,6 +216,139 @@ it('clips oversized tool-call input in SQL before admission so the first-item ex
         .get()?.len
     )
     expect(storedLen).toBeGreaterThan(20 * 1024 * 1024)
+  } finally {
+    db.close()
+  }
+})
+
+it('counts envelope, item owners, continued descriptors, and submissions against maxReplyBytes', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    const pairs = 20
+    db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',?,2)`).run(pairs * 2)
+    const cols = JOURNAL_DOMAIN_SUBMISSION_COLUMNS
+    const insertSub = db.prepare(`INSERT INTO journal_submission_attempts(
+      session_id,epoch,message_id,attempt_sequence,attempt_index,current,
+      item_id,ordinal,candidate,admitted_personal,payload_json,
+      admission_body_json,admission_family_id,facts_json,${cols.join(',')}
+    ) VALUES(${Array.from({ length: 14 + cols.length }, () => '?').join(',')})`)
+    const storedTool = storeJournalItemOutput(
+      makeTool('tool-template', 1, 'line\n'.repeat(16_000), { command: 'ls' })
+    )
+    if (!storedTool) {
+      throw new Error('expected stored tool output')
+    }
+    const baseTool = JSON.parse(JSON.stringify(storedTool.item))
+    const insertTool = db.prepare(`INSERT INTO journal_items(
+      session_id,epoch,item_id,revision,sequence,sequence_index,ordinal,
+      kind,lifecycle_state,hidden,context_clear,owner_fence,payload_json,output_blob
+    ) VALUES('chat','epoch',?,1,?,0,?,'tool-call','completed',0,0,1,?,?)`)
+    runJournalTransaction(db, () => {
+      for (let i = 0; i < pairs; i++) {
+        const msgSeq = i * 2 + 1
+        const toolSeq = i * 2 + 2
+        const clientMessageId = `msg-${String(i).padStart(3, '0')}-abcdef0123456789`
+        const itemId = `submission:${clientMessageId}`
+        const sub: AgentJournalSubmission = {
+          clientMessageId,
+          fence: 1,
+          payloadFingerprint: 'a'.repeat(64),
+          dispatchState: 'accepted',
+          providerItemId: `provider-${i}`,
+          reason: null,
+          submittedAt: 1_700_000_000_000 + msgSeq,
+          resolvedAt: 1_700_000_000_500 + msgSeq,
+          submittedSequence: msgSeq,
+          acceptedSequence: msgSeq,
+          origin: 'client',
+          source: { kind: 'user' },
+          queuedMessageId: `queued-${String(i).padStart(3, '0')}`,
+          options: { model: 'claude-opus-5-6', effort: 'medium', interactionMode: 'default' }
+        }
+        writeJournalDomainCurrentItem(db, target, {
+          item: {
+            itemId,
+            revision: 0,
+            sequence: msgSeq,
+            observedAt: msgSeq,
+            body: {
+              kind: 'message',
+              role: 'user',
+              blocks: [{ type: 'text', text: 'ok' }],
+              itemOwner: { botId: 'bot-owner-id', name: 'Coordinator' }
+            }
+          },
+          hidden: false,
+          ownerFence: 1
+        })
+        insertSub.run(
+          target.sessionId,
+          target.epoch,
+          clientMessageId,
+          msgSeq,
+          0,
+          1,
+          itemId,
+          i,
+          0,
+          1,
+          JSON.stringify(sub),
+          '{}',
+          sub.queuedMessageId ?? null,
+          '{}',
+          ...journalDomainSubmissionColumns(sub, [])
+        )
+        const toolId = `tool-${String(i).padStart(3, '0')}`
+        insertTool.run(
+          toolId,
+          toolSeq,
+          toolSeq,
+          JSON.stringify({
+            ...baseTool,
+            itemId: toolId,
+            sequence: toolSeq,
+            observedAt: toolSeq,
+            body: { ...baseTool.body, callId: toolId }
+          }),
+          storedTool.blob
+        )
+      }
+    })
+    const maxReplyBytes = 8 * 1024
+    for (const boundary of [
+      { beforeFence: 2, excludeSubmission: 'current', maxReplyBytes },
+      {
+        beforeFence: 2,
+        excludeSubmission: 'current',
+        maxReplyBytes,
+        excludeStatus: true as const,
+        maxScanRows: 256,
+        fillEarlierMessages: true as const
+      }
+    ]) {
+      const result = readJournalDomainContinuation(db, target, {
+        kind: 'continuation-context',
+        boundary
+      })
+      expect(result.kind).toBe('continuation-context')
+      if (result.kind !== 'continuation-context') {
+        continue
+      }
+      expect(Buffer.byteLength(JSON.stringify(result), 'utf8')).toBeLessThanOrEqual(maxReplyBytes)
+      expect(result.context.truncated).toBe(true)
+      expect(result.context.items.length).toBeGreaterThan(0)
+      expect(result.context.submissions.length).toBeGreaterThan(0)
+      expect(result.context.continued.length).toBeGreaterThan(0)
+      for (const part of result.context.continued) {
+        expect(result.context.items[part.index]?.itemId).toBe(part.itemId)
+      }
+      const itemIds = new Set(result.context.items.map((item) => item.itemId))
+      for (const submission of result.context.submissions) {
+        expect(itemIds.has(`submission:${submission.clientMessageId}`)).toBe(true)
+      }
+    }
   } finally {
     db.close()
   }

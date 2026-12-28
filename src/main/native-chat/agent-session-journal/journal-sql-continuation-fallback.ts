@@ -7,17 +7,30 @@ import {
   normalizeNativeChatTaskList
 } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
-import type { JournalContinuationBoundary, JournalContinuedPayload } from './journal-reads'
+import type {
+  JournalContinuationBoundary,
+  JournalContinuationContext,
+  JournalContinuedPayload
+} from './journal-reads'
 import {
   readEarliestDeliveredPrompt,
   readLatestDeliveredPrompt
 } from './history/journal-sql-history-existence'
 import {
   CONTINUED_ROW_BYTES,
+  continuedDescriptorBytes,
   EXPORT_BOUNDED_PAYLOAD,
   fitOversizedItemToBudget,
-  ITEM_CLIPPED_SQL
+  ITEM_CLIPPED_SQL,
+  maxContinuedIndexDigits
 } from './journal-sql-continuation-payload'
+import {
+  continuationSubmissionColumnSql,
+  continuationSubmissionParams,
+  parsePackedContinuationSubmission,
+  sortContinuationSubmissions,
+  type ContinuationSubmissionRow
+} from './continuation/journal-sql-continuation-submissions'
 import { hasJournalStoredOutput } from './output/journal-stored-output'
 import {
   EXPORT_STORED_BLOB,
@@ -34,6 +47,8 @@ type Role = 'user' | 'assistant'
 type Candidate = {
   item: AgentJournalRenderItem
   taken: Pick<JournalContinuedPayload, 'field' | 'bytes'> | null
+  submission: ContinuationSubmissionRow | null
+  overheadBytes: number
   bytes: number
   clipped: boolean
   role?: Role
@@ -89,12 +104,76 @@ const HANDOFF_COLUMNS = `item_id, sequence, ordinal, kind, message_role, item_ow
   CASE WHEN kind NOT IN ('status','message') THEN ${ITEM_CLIPPED_SQL} ELSE 0 END AS clipped,
   CASE WHEN kind IN ('tool-call','diff') THEN ${EXPORT_STORED_BLOB} END AS output_blob`
 
+function hydrateHandoffCandidate(
+  db: Database.Database,
+  prefix: readonly [string, string],
+  row: SqliteRow,
+  budget: number,
+  maxIndexDigits: number,
+  hydrated: Map<string, Candidate | null>,
+  maxTailBytes?: number
+): Candidate | null {
+  const id = String(row.item_id)
+  const json = typeof row.payload_json === 'string' ? row.payload_json : null
+  const submission = parsePackedContinuationSubmission(row.submission_packed)
+  const parsed: AgentJournalRenderItem | null =
+    json === null
+      ? readLargeHandoffMessage(
+          db,
+          prefix,
+          id,
+          Math.max(0, budget - 1 - (submission ? submission.bytes + 1 : 0))
+        )
+      : JSON.parse(json)
+  if (!parsed) {
+    hydrated.set(id, null)
+    return null
+  }
+  const jsonSize = json === null ? 0 : Buffer.byteLength(json)
+  const clipped = excerptLargeHandoffProse(parsed, jsonSize)
+  const stored = json !== null && hasJournalStoredOutput(parsed)
+  const { item, taken } = stored
+    ? resolveStoredContinuationItem(db, prefix, json, parsed, row)
+    : resolveInlineContinuationItem(db, prefix, parsed, row)
+  const itemBytes =
+    json !== null && !clipped && !stored && item === parsed && !taken ? jsonSize : jsonBytes(item)
+  const continuedBytes = taken
+    ? continuedDescriptorBytes(item.itemId, item.revision, taken, maxIndexDigits) + 1
+    : 0
+  if (maxTailBytes !== undefined && itemBytes + 1 + continuedBytes > maxTailBytes) {
+    return null
+  }
+  const overheadBytes = 1 + continuedBytes + (submission ? submission.bytes + 1 : 0)
+  const candidate: Candidate = {
+    item,
+    taken,
+    submission,
+    overheadBytes,
+    bytes: itemBytes + overheadBytes,
+    clipped: clipped || row.clipped === 1,
+    role:
+      row.priority_role === 'user' || row.priority_role === 'assistant'
+        ? row.priority_role
+        : undefined,
+    ...(row.task_list_frame === 1 ? { taskListFrame: true as const } : {}),
+    ordinal: Number(row.ordinal)
+  }
+  hydrated.set(id, candidate)
+  return candidate
+}
+
 export function readHandoffContinuation(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
   clear: number,
-  boundary: JournalContinuationBoundary
-): { items: AgentJournalRenderItem[]; continued: JournalContinuedPayload[]; truncated: boolean } {
+  boundary: JournalContinuationBoundary,
+  envelopeBytes = 0
+): {
+  items: AgentJournalRenderItem[]
+  submissions: JournalContinuationContext['submissions']
+  continued: JournalContinuedPayload[]
+  truncated: boolean
+} {
   const prefix = [target.sessionId, target.epoch] as const
   const bounds = [
     ...prefix,
@@ -102,56 +181,31 @@ export function readHandoffContinuation(
     boundary.beforeFence,
     agentJournalSubmissionKey(boundary.excludeSubmission)
   ] as const
-  const budget = boundary.maxReplyBytes ?? Number.MAX_SAFE_INTEGER
+  const hasBudget = boundary.maxReplyBytes !== undefined
+  const budget = hasBudget
+    ? Math.max(0, boundary.maxReplyBytes! - envelopeBytes)
+    : Number.MAX_SAFE_INTEGER
+  const maxIndexDigits = hasBudget ? maxContinuedIndexDigits(boundary.maxReplyBytes!) : 1
+  const subColumn = `${continuationSubmissionColumnSql(clear)} AS submission_packed`
+  const subParams = continuationSubmissionParams(clear, boundary)
   const scanLimit = boundary.maxScanRows ?? 256
   const hydrated = new Map<string, Candidate | null>()
-
-  const hydrate = (row: SqliteRow): Candidate | null => {
-    const id = String(row.item_id)
-    const json = typeof row.payload_json === 'string' ? row.payload_json : null
-    const parsed: AgentJournalRenderItem | null =
-      json === null ? readLargeHandoffMessage(db, prefix, id, budget) : JSON.parse(json)
-    if (!parsed) {
-      hydrated.set(id, null)
-      return null
-    }
-    const jsonSize = json === null ? 0 : Buffer.byteLength(json)
-    const clipped = excerptLargeHandoffProse(parsed, jsonSize)
-    const stored = json !== null && hasJournalStoredOutput(parsed)
-    const { item, taken } = stored
-      ? resolveStoredContinuationItem(db, prefix, json, parsed, row)
-      : resolveInlineContinuationItem(db, prefix, parsed, row)
-    const bytes =
-      json !== null && !clipped && !stored && item === parsed && !taken ? jsonSize : jsonBytes(item)
-    const candidate: Candidate = {
-      item,
-      taken,
-      bytes: bytes + 1,
-      clipped: clipped || row.clipped === 1,
-      role:
-        row.priority_role === 'user' || row.priority_role === 'assistant'
-          ? row.priority_role
-          : undefined,
-      ...(row.task_list_frame === 1 ? { taskListFrame: true as const } : {}),
-      ordinal: Number(row.ordinal)
-    }
-    hydrated.set(id, candidate)
-    return candidate
-  }
+  const hydrate = (row: SqliteRow, maxTailBytes?: number): Candidate | null =>
+    hydrateHandoffCandidate(db, prefix, row, budget, maxIndexDigits, hydrated, maxTailBytes)
 
   const tail: Candidate[] = []
   const latest = new Map<Role, Candidate | null>()
-  let remaining = budget - 1
+  let remaining = budget
   let scanned = 0
   let oldestScanned = Number.MAX_SAFE_INTEGER
   let truncated = scanLimit <= 0
   let droppedTaskListAt: number | null = null
   if (!truncated) {
     const rows = db
-      .prepare(`SELECT ${HANDOFF_COLUMNS} FROM journal_items AS items
+      .prepare(`SELECT ${HANDOFF_COLUMNS}, ${subColumn} FROM journal_items AS items
       INDEXED BY journal_items_visible_position WHERE hidden=0 AND ${FENCED_ROWS}
       ${NEWEST_FIRST} LIMIT ?`)
-      .iterate(budget, ...bounds, scanLimit)
+      .iterate(budget, ...subParams, ...bounds, scanLimit)
     for (const row of rows) {
       scanned++
       oldestScanned = Number(row.sequence)
@@ -179,15 +233,15 @@ export function readHandoffContinuation(
           continue
         }
       }
-      const candidate = hydrate(row)
+      const candidate = hydrate(row, tail.length > 0 ? remaining : undefined)
       if (
         candidate &&
         candidate.bytes > remaining &&
         tail.length === 0 &&
         candidate.item.body.kind !== 'message' &&
-        fitOversizedItemToBudget(candidate.item, remaining - 1)
+        fitOversizedItemToBudget(candidate.item, remaining - candidate.overheadBytes)
       ) {
-        candidate.bytes = jsonBytes(candidate.item) + 1
+        candidate.bytes = jsonBytes(candidate.item) + candidate.overheadBytes
         candidate.clipped = true
       }
       if (!candidate || candidate.bytes > remaining) {
@@ -212,9 +266,9 @@ export function readHandoffContinuation(
     if (hydrated.has(id)) {
       return hydrated.get(id) ?? null
     }
-    byId ??= db.prepare(`SELECT ${HANDOFF_COLUMNS} FROM journal_items AS items
+    byId ??= db.prepare(`SELECT ${HANDOFF_COLUMNS}, ${subColumn} FROM journal_items AS items
       WHERE session_id=? AND epoch=? AND item_id=?`)
-    const row = byId.get(budget, ...prefix, id)
+    const row = byId.get(budget, ...subParams, ...prefix, id)
     return row ? hydrate(row) : null
   }
 
@@ -274,6 +328,9 @@ export function readHandoffContinuation(
   const selected = truncated ? select() : tail.toReversed()
   return {
     items: selected.map(({ item }) => item),
+    submissions: sortContinuationSubmissions(
+      selected.flatMap(({ submission }) => (submission ? [submission] : []))
+    ),
     continued: selected.flatMap(({ item, taken }, index) =>
       taken ? [{ index, itemId: item.itemId, revision: item.revision, ...taken }] : []
     ),
@@ -296,15 +353,22 @@ function fitCandidate(candidate: Candidate, allowance: number): Candidate | null
   if (candidate.bytes <= allowance) {
     return candidate
   }
-  const item = fitHandoffMessage(candidate.item, allowance - 1)
-  return item && { ...candidate, item, bytes: jsonBytes(item) + 1 }
+  const itemAllowance = allowance - candidate.overheadBytes
+  if (itemAllowance <= 0) {
+    return null
+  }
+  const item = fitHandoffMessage(candidate.item, itemAllowance)
+  return item && { ...candidate, item, bytes: jsonBytes(item) + candidate.overheadBytes }
 }
 
 /** The candidate within `allowance` when its text can be shortened that far; the original is kept. */
 function shortenToolCandidate(candidate: Candidate, allowance: number): Candidate {
+  const itemAllowance = allowance - candidate.overheadBytes
   const item = { ...candidate.item }
-  return candidate.bytes > allowance && fitOversizedItemToBudget(item, allowance - 1)
-    ? { ...candidate, item, bytes: jsonBytes(item) + 1, clipped: true }
+  return candidate.bytes > allowance &&
+    itemAllowance > 0 &&
+    fitOversizedItemToBudget(item, itemAllowance)
+    ? { ...candidate, item, bytes: jsonBytes(item) + candidate.overheadBytes, clipped: true }
     : candidate
 }
 
@@ -318,7 +382,7 @@ function selectHandoffTail(
   droppedTaskListAt: number | null
 ): Candidate[] {
   const selected = new Map<string, Candidate>()
-  let remaining = budget - 1
+  let remaining = budget
   const add = (candidate: Candidate | null, allowance: number, trim = false): void => {
     if (!candidate || selected.has(candidate.item.itemId)) {
       return

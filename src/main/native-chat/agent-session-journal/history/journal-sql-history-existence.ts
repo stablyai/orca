@@ -9,11 +9,18 @@ import { SEND_EFFECTIVE_FENCE_SQL } from '../database/journal-submission-window-
 import type { JournalContinuedPayload } from '../journal-reads'
 import { hasJournalTableIndex } from '../database/journal-sql-index-presence'
 import { hasJournalStoredOutput } from '../output/journal-stored-output'
-import { fitOversizedItemToBudget } from '../journal-sql-continuation-payload'
+import {
+  continuedDescriptorBytes,
+  fitOversizedItemToBudget
+} from '../journal-sql-continuation-payload'
 import {
   resolveInlineContinuationItem,
   resolveStoredContinuationItem
 } from '../output/journal-stored-output-continuation'
+import {
+  parsePackedContinuationSubmission,
+  type ContinuationSubmissionRow
+} from '../continuation/journal-sql-continuation-submissions'
 
 const HISTORY_CHECK_FALLBACK_SCAN_LIMIT = 64
 const DELIVERED_PROMPTS = `FROM journal_delivered_prompts INDEXED BY journal_delivered_prompt_position
@@ -153,8 +160,16 @@ export function hasAcceptedOrdinarySubmissionAfter(
   return false
 }
 
+export type ContinuationReplyBudget = {
+  remainingBytes: number
+  maxIndexDigits: number
+  hasItems: boolean
+  hasContinued: boolean
+  hasSubmissions: boolean
+}
+
 function consumeBudget(
-  budget: { remainingBytes: number } | undefined,
+  budget: ContinuationReplyBudget | undefined,
   bytes: number,
   hasAny: boolean
 ): boolean {
@@ -169,19 +184,20 @@ export function hydrateContinuationRows(
   db: Database.Database,
   prefix: readonly [string, string],
   rows: Iterable<SqliteRow>,
-  budget: { remainingBytes: number } | undefined,
-  prior: number,
+  budget: ContinuationReplyBudget | undefined,
   options?: {
     scanBudget?: { remainingRows: number }
     onRow?: (row: SqliteRow) => void
   }
 ): {
   items: AgentJournalRenderItem[]
+  submissions: ContinuationSubmissionRow[]
   continued: JournalContinuedPayload[]
   budgeted: boolean
   truncated: boolean
 } {
   const items: AgentJournalRenderItem[] = []
+  const submissions: ContinuationSubmissionRow[] = []
   const continued: JournalContinuedPayload[] = []
   let budgeted = false
   let truncated = false
@@ -198,19 +214,45 @@ export function hydrateContinuationRows(
       : resolveInlineContinuationItem(db, prefix, parsed, row)
     const clipped = Number(row.clipped) === 1
     let trimmed = false
+    let submission: ContinuationSubmissionRow | null = null
     if (budget) {
-      let itemBytes = Buffer.byteLength(stored ? JSON.stringify(item) : json, 'utf8')
-      if (prior + items.length === 0 && itemBytes > budget.remainingBytes) {
-        trimmed = fitOversizedItemToBudget(item, budget.remainingBytes)
-        if (trimmed) {
-          itemBytes = Buffer.byteLength(JSON.stringify(item), 'utf8')
-        }
-      }
-      if (!consumeBudget(budget, itemBytes, prior + items.length > 0)) {
+      let itemBytes =
+        stored || item !== parsed
+          ? Buffer.byteLength(JSON.stringify(item), 'utf8')
+          : Buffer.byteLength(json, 'utf8')
+      const itemComma = budget.hasItems ? 1 : 0
+      const continuedBytes = taken
+        ? continuedDescriptorBytes(item.itemId, item.revision, taken, budget.maxIndexDigits) +
+          (budget.hasContinued ? 1 : 0)
+        : 0
+      if (budget.hasItems && itemBytes + itemComma + continuedBytes > budget.remainingBytes) {
         budgeted = true
         truncated = true
         break
       }
+      submission = parsePackedContinuationSubmission(row.submission_packed)
+      const subBytes = submission ? submission.bytes + (budget.hasSubmissions ? 1 : 0) : 0
+      const overheadBytes = itemComma + continuedBytes + subBytes
+      if (!budget.hasItems && itemBytes + overheadBytes > budget.remainingBytes) {
+        trimmed = fitOversizedItemToBudget(item, budget.remainingBytes - overheadBytes)
+        if (trimmed) {
+          itemBytes = Buffer.byteLength(JSON.stringify(item), 'utf8')
+        }
+      }
+      if (!consumeBudget(budget, itemBytes + overheadBytes, budget.hasItems)) {
+        budgeted = true
+        truncated = true
+        break
+      }
+      budget.hasItems = true
+      if (taken) {
+        budget.hasContinued = true
+      }
+      if (submission) {
+        budget.hasSubmissions = true
+      }
+    } else {
+      submission = parsePackedContinuationSubmission(row.submission_packed)
     }
     if (clipped || trimmed) {
       truncated = true
@@ -219,7 +261,10 @@ export function hydrateContinuationRows(
       const { itemId, revision } = item
       continued.push({ index: items.length, itemId, revision, ...taken })
     }
+    if (submission) {
+      submissions.push(submission)
+    }
     items.push(item)
   }
-  return { items, continued, budgeted, truncated }
+  return { items, submissions, continued, budgeted, truncated }
 }
