@@ -248,7 +248,7 @@ export function useNativeChatTranscriptSlots(
   const liveLine = input.turnEnded ? null : stepLine
   const liveThoughtIds = useShallow(
     (shown: NativeChatLiveLine | null) => shown?.reasoning?.rowIds ?? NO_THOUGHT_IDS
-  )(lastLine)
+  )(liveLine)
   const [leavingTurns, setLeavingTurns] = useState(NO_LEAVING_TURNS)
   const buildInput = useMemo(
     () => ({

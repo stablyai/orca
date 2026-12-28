@@ -107,6 +107,9 @@ export function NativeChatLiveClock(): React.JSX.Element {
   return <StepSeconds seconds={useNativeChatElapsedSeconds(startedAt, true)} />
 }
 
+/** Beside the thoughts' own entries: what the line showed last, with or without a thought. */
+const LAST_SHOWN = 'live-line'
+
 /** Counts from when the turn went quiet. */
 export function NativeChatThinkingLabel({
   startedAt,
@@ -123,14 +126,20 @@ export function NativeChatThinkingLabel({
 }): React.JSX.Element {
   const t = useTranslate()
   const counted = useNativeChatElapsedSeconds(startedAt, endedAt === undefined)
-  const seconds =
-    endedAt === undefined ? counted : Math.floor((endedAt - (startedAt ?? endedAt)) / 1000)
   const { shownPauses, inView } = useContext(NativeChatLiveStepContext)
+  // A line that fades out is drawn anew: it keeps the second the live one showed last.
+  const [last] = useState(() => shownPauses.get(LAST_SHOWN))
+  const shownLast = last?.startedAt === startedAt ? last.seconds : undefined
+  const seconds =
+    endedAt === undefined
+      ? counted
+      : (shownLast ?? Math.floor((endedAt - (startedAt ?? endedAt)) / 1000))
   useEffect(() => {
+    const seen = inView && isWindowVisible()
+    shownPauses.set(LAST_SHOWN, { startedAt, ...(seen ? { seconds } : {}) })
     const before = thoughtId === undefined ? undefined : shownPauses.get(thoughtId)
     // A clock that started over counts for the thoughts after it.
     if (thoughtId !== undefined && (!before || before.startedAt === startedAt)) {
-      const seen = inView && isWindowVisible()
       shownPauses.set(thoughtId, { startedAt, ...(seen ? { seconds } : {}) })
     }
   }, [thoughtId, seconds, shownPauses, startedAt, inView])
