@@ -55,6 +55,7 @@ Everything a components panel (`"ui": "components"`) imports comes from `orca`. 
 - `Skeleton` (children: none): `shape?: 'text' | 'block' | 'circle'; lines?: number; label?: string`
 - `RelativeTime` (children: none): `at: number; format?: RelativeTimeFormat; tone?: Tone; muted?: boolean`
 - `Box` (children: any): `direction?: 'row' | 'column'; gap?: Gap; padding?: Gap; paddingX?: Gap; paddingY?: Gap; margin?: Gap; align?: Align; justify?: 'start' | 'center' | 'end' | 'between'; wrap?: boolean; grow?: boolean; shrink?: boolean; width?: BoxLength; height?: BoxLength; minWidth?: BoxLength; minHeight?: BoxLength; maxWidth?: BoxLength; maxHeight?: BoxLength; columns?: 1 | 2 | 3 | 4 | 5 | 6; scroll?: 'x' | 'y' | 'both'; border?: boolean | Tone; radius?: 'none' | 'sm' | 'md' | 'lg' | 'full'; background?: 'none' | 'muted' | 'card' | Tone`
+- `Combobox` (children: none): `label: string; labelHidden?: boolean; value?: string; defaultValue?: string; placeholder?: string; searchPlaceholder?: string; emptyText?: string; options: readonly ComboboxOption[]; disabled?: boolean; invalid?: boolean; onChange?: (value: string) => void`
 
 ## Runtime
 

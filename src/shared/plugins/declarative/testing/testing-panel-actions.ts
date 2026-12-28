@@ -27,7 +27,7 @@ type Dependencies = {
   settled: () => Promise<void>
 }
 
-/** A Select or RadioGroup's options, or a Tabs' tabs, as values a `select` may pick. */
+/** The values a `select` may pick: a Select, Combobox or RadioGroup's options, or a Tabs' tabs. */
 export function optionsOf(element: TestElement, elements: readonly TestElement[]) {
   if (element.type === 'Tabs') {
     return tabsOf(element, elements).map((tab) => ({
@@ -129,15 +129,25 @@ export function createPanelActions({
       dispatch(element.props.onChange, [edit.value], edit.id)
       await settled()
     },
-    /** A Select or RadioGroup option, or a Tabs tab, by value. */
+    /**
+     * A Select, Combobox or RadioGroup option, or a Tabs tab, by its value. Picking the value the
+     * control already shows does nothing.
+     */
     async select(target: Target, value: string): Promise<void> {
       const element = resolve(target, 'select')
-      if (!['Select', 'RadioGroup', 'Tabs'].includes(element.type)) {
-        throw new Error(`select: expected a Select, RadioGroup or Tabs, not a ${element.type}`)
+      if (!['Select', 'Combobox', 'RadioGroup', 'Tabs'].includes(element.type)) {
+        throw new Error(
+          `select: expected a Select, Combobox, RadioGroup or Tabs, not a ${element.type}`
+        )
       }
       const option = optionsOf(element, elements()).find((entry) => entry.value === value)
       if (!option || option.disabled) {
         throw new Error(`select: the ${element.type} has no enabled option "${value}"`)
+      }
+      controls.assertEditable(element)
+      // A control reports only a change: picking the value it already shows fires no callback.
+      if (controls.valueOf(element) === value) {
+        return
       }
       await commit(element, element.props.onChange, value, value)
     },

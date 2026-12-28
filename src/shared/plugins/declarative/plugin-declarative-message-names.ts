@@ -32,7 +32,7 @@ export const PLUGIN_DECLARATIVE_MESSAGES = {
 } as const
 
 /** Grows with the component catalog, so plugins can feature-detect with `ui.catalog`. */
-export const PLUGIN_DECLARATIVE_CATALOG_VERSION = 4
+export const PLUGIN_DECLARATIVE_CATALOG_VERSION = 5
 
 /** Each catalog component's prop names, mirrored by the zod catalog (parity-tested). */
 export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
@@ -180,6 +180,20 @@ export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
     'border',
     'radius',
     'background'
+  ],
+  // Catalog 5 (Orca 1.4.323).
+  Combobox: [
+    'label',
+    'labelHidden',
+    'value',
+    'defaultValue',
+    'placeholder',
+    'searchPlaceholder',
+    'emptyText',
+    'options',
+    'disabled',
+    'invalid',
+    'onChange'
   ]
 } as const satisfies Record<string, readonly string[]>
 
@@ -195,6 +209,7 @@ export const PLUGIN_DECLARATIVE_VALUE_CONTROLS = {
   Switch: { value: 'checked', change: 'onChange' },
   Checkbox: { value: 'checked', change: 'onChange' },
   Select: { value: 'value', change: 'onChange' },
+  Combobox: { value: 'value', change: 'onChange' },
   RadioGroup: { value: 'value', change: 'onChange' },
   Slider: { value: 'value', change: 'onChange' },
   Tabs: { value: 'value', change: 'onChange' },

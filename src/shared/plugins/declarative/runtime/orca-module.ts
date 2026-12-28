@@ -130,3 +130,5 @@ export const Skeleton = 'Skeleton'
 export const RelativeTime = 'RelativeTime'
 // Catalog 4 (Orca 1.4.248).
 export const Box = 'Box'
+// Catalog 5 (Orca 1.4.323).
+export const Combobox = 'Combobox'

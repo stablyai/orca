@@ -2,6 +2,7 @@ import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-ran
 import {
   PLUGIN_COMPONENTS_CATALOG_2_SINCE,
   PLUGIN_COMPONENTS_CATALOG_4_SINCE,
+  PLUGIN_COMPONENTS_CATALOG_5_SINCE,
   PLUGIN_DERIVED_PUBLISHER_SINCE,
   PLUGIN_EDITOR_FRAME_SINCE,
   PLUGIN_HOOKS_SINCE,
@@ -52,7 +53,8 @@ export const PLUGIN_SCHEMA_NEWEST_SINCE = [
   PLUGIN_HOST_API_1_8_SINCE,
   PLUGIN_HOST_API_1_9_SINCE,
   PLUGIN_HOST_API_1_10_SINCE,
-  PLUGIN_MCP_SERVERS_SINCE
+  PLUGIN_MCP_SERVERS_SINCE,
+  PLUGIN_COMPONENTS_CATALOG_5_SINCE
 ].reduce((newest, version) => (satisfiesOrcaEngineRange(version, `>=${newest}`) ? version : newest))
 
 /**

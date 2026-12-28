@@ -42,6 +42,7 @@ const ROLES: Record<string, string> = {
   Input: 'textbox',
   Switch: 'switch',
   Select: 'combobox',
+  Combobox: 'combobox',
   Separator: 'separator',
   Progress: 'progressbar',
   Spinner: 'status',
