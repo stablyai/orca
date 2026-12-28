@@ -80,6 +80,45 @@ function firstVisibleMatch(
   return { index: below === -1 ? matches.length - 1 : below, inView: false }
 }
 
+function observeFindResize(
+  root: HTMLElement | null,
+  bar: HTMLElement | null,
+  activeMatch: () => Range | undefined,
+  revealMatch: (match: Range) => void
+): (() => void) | undefined {
+  const transcript = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR)
+  if (!root || !bar || !transcript || typeof ResizeObserver === 'undefined') {
+    return
+  }
+  // A resize can briefly uncover a hit the reader scrolled past. Only scrolling should re-anchor it.
+  let wasVisible: boolean | undefined
+  const rememberVisibility = (): void => {
+    const match = activeMatch()
+    wasVisible =
+      !!match &&
+      !match.collapsed &&
+      nativeChatFindGeometry(transcript).inView(match, bar.getBoundingClientRect())
+  }
+  const resize = new ResizeObserver(() => {
+    if (wasVisible === undefined) {
+      rememberVisibility()
+      return
+    }
+    const match = activeMatch()
+    if (wasVisible && match && !match.collapsed) {
+      revealMatch(match)
+    }
+  })
+  resize.observe(root)
+  // The input scales with chat text even when the pane's size stays fixed.
+  resize.observe(bar.querySelector('input') ?? bar)
+  transcript.addEventListener('scrollend', rememberVisibility, true)
+  return () => {
+    resize.disconnect()
+    transcript.removeEventListener('scrollend', rememberVisibility, true)
+  }
+}
+
 export type NativeChatFindMatches = {
   matchCount: number
   /** -1 when there is no match. */
@@ -272,40 +311,16 @@ export function useNativeChatFindMatches({
 
   useEffect(() => () => chatFindHighlights.clear(instance), [instance])
 
-  // Reflow can move a hit inside a long row. Keep it visible unless the reader scrolled away.
   useEffect(() => {
-    if (!isVisible || !query || activeIndex < 0 || typeof ResizeObserver === 'undefined') {
+    if (!isVisible || !query || activeIndex < 0) {
       return
     }
-    const root = rootRef.current
-    const bar = barRef.current
-    const transcript = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR)
-    if (!root || !bar || !transcript) {
-      return
-    }
-    let wasVisible = false
-    const rememberVisibility = (): void => {
-      const match = matchesRef.current[activeIndex]
-      wasVisible =
-        !!match &&
-        !match.collapsed &&
-        nativeChatFindGeometry(transcript).inView(match, bar.getBoundingClientRect())
-    }
-    const resize = new ResizeObserver(() => {
-      const match = matchesRef.current[activeIndex]
-      if (wasVisible && match && !match.collapsed) {
-        revealMatch(match)
-      }
-      rememberVisibility()
-    })
-    resize.observe(root)
-    // The input scales with chat text even when the pane's size stays fixed.
-    resize.observe(bar.querySelector('input') ?? bar)
-    transcript.addEventListener('scrollend', rememberVisibility, true)
-    return () => {
-      resize.disconnect()
-      transcript.removeEventListener('scrollend', rememberVisibility, true)
-    }
+    return observeFindResize(
+      rootRef.current,
+      barRef.current,
+      () => matchesRef.current[activeIndex],
+      revealMatch
+    )
   }, [activeIndex, barRef, isVisible, query, revealMatch, rootRef])
 
   const step = useCallback(
