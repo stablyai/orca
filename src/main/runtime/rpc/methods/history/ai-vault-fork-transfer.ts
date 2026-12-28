@@ -31,7 +31,8 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
         request: params,
         owner: chatForkTransferOwner(context),
         store: chatForkTransferStore(),
-        ensureStructuredHost: () => context.runtime.ensureStructuredAgentSessionHost()
+        ensureStructuredHost: () =>
+          context.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
       })
   }),
   defineMethod({
