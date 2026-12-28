@@ -1,3 +1,4 @@
+import { AppState } from 'react-native'
 import { wasPushDismissed } from './push-dismissal-watermarks'
 import * as TaskManager from 'expo-task-manager'
 import * as Notifications from 'expo-notifications'
@@ -30,6 +31,13 @@ TaskManager.defineTask<Notifications.NotificationTaskPayload>(
         payload.hostFingerprint,
         payload
       )
+      return
+    }
+    // Wake-triggered background delta sync for alert pushes while the app is not active (#86942).
+    if (payload && payload.kind !== 'dismiss' && AppState.currentState !== 'active') {
+      const { syncPushNotificationInBackground } =
+        await import('../background-sync/push-background-sync')
+      await syncPushNotificationInBackground(payload)
     }
   }
 )
