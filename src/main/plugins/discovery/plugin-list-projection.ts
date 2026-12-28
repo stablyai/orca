@@ -5,6 +5,7 @@ import { needsReconsent } from '../../../shared/plugins/approval/plugin-consent-
 import { pluginPanelTabKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import type { PluginLockfile } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from './plugin-discovery'
+import { projectPluginSkills } from './plugin-skill-projection'
 import { pluginFontSlot } from '../../../shared/plugins/contributions/plugin-font-contribution'
 import {
   pluginInstalledImageUrl,
@@ -274,6 +275,7 @@ export async function buildPluginList(
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
         hasWorker: Boolean(plugin.manifest.main),
         mcpServers: plugin.manifest.contributes.mcpServers.map(pluginMcpServerListing),
+        skills: projectPluginSkills(plugin),
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,
           name: recipe.name,

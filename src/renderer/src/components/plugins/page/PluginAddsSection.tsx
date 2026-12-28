@@ -9,6 +9,7 @@ import { Fragment } from 'react'
 import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
 import {
   Blocks,
+  BookOpen,
   Command,
   FileCode,
   FilePlus,
@@ -105,6 +106,7 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   customEditors: <PenTool />,
   vmRecipes: <Server />,
   mcpServers: <Plug />,
+  skills: <BookOpen />,
   newFiles: <FilePlus />,
   statusBarItems: <PanelBottom />
 }
@@ -275,6 +277,7 @@ function useContributionRowActions(
       case 'customEditors':
       case 'vmRecipes':
       case 'mcpServers':
+      case 'skills':
       case 'statusBarItems':
         // Themes have "Use now" above; fonts are picked in Settings; the rest has nothing to try here.
         return null
@@ -306,20 +309,20 @@ export function PluginAddsSection({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const installedSource = useInstalledPluginContributions(plugin)
+  const previewSource = preview ? manifestContributionSource(preview.manifest) : null
   // Why the summary over the preview: same names, known at first paint, so rows never appear late.
   const source = plugin
     ? installedSource
     : summary
       ? {
           ...summaryContributionSource(summary, themePreview),
-          // The fetched manifest's servers are what install binds, so they show what will run.
-          ...(preview
-            ? { mcpServers: manifestContributionSource(preview.manifest).mcpServers }
+          // The fetched manifest's servers and skills are what install binds, so they show what
+          // will run and which agents get them.
+          ...(previewSource
+            ? { mcpServers: previewSource.mcpServers, skills: previewSource.skills }
             : {})
         }
-      : preview
-        ? manifestContributionSource(preview.manifest)
-        : EMPTY_CONTRIBUTION_SOURCE
+      : (previewSource ?? EMPTY_CONTRIBUTION_SOURCE)
   const previewCommands = preview?.manifest.contributes.commands.map((command) => ({
     id: command.id,
     title: command.title,

@@ -35,6 +35,7 @@ type ContributionValidationManifest = {
     settings: { key: string }[]
     statusBarItems: { id: string; command?: string }[]
     mcpServers: { name: string }[]
+    skills: PathContribution[]
   }
   capabilities: { kind: string }[]
 }
@@ -148,6 +149,13 @@ export function validatePluginManifestContributions(
     String,
     'mcpServers',
     'MCP server name',
+    ctx
+  )
+  rejectDuplicateValues(
+    manifest.contributes.skills.map((skill) => skill.path.replaceAll('\\', '/')),
+    String,
+    'skills',
+    'skills path',
     ctx
   )
   rejectDuplicateValues(

@@ -24,7 +24,13 @@ export const DEV_FOLDER_SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([
 
 export type PluginTreeHashResult =
   | { ok: true; hash: string; fileCount: number; totalBytes: number }
-  | { ok: false; error: string }
+  | {
+      ok: false
+      error: string
+      /** The filesystem error code (EACCES, ...) when a read failed, so callers need not parse
+       *  `error`, which can hold a path. */
+      code?: string
+    }
 
 async function collectFiles(
   root: string,
@@ -110,6 +116,8 @@ export async function hashPluginTree(
     devFolder?: boolean
     manifestPaths?: ReadonlySet<string>
     only?: ReadonlySet<string>
+    /** Lowercased `/`-separated folders whose files are hashed too when `only` is set. */
+    onlyUnder?: readonly string[]
   } = {}
 ): Promise<PluginTreeHashResult> {
   const files: PluginFile[] = []
@@ -131,7 +139,12 @@ export async function hashPluginTree(
       // Normalize separators so the same tree hashes identically on Windows.
       const rel = relative(root, file.path).replaceAll('\\', '/')
       // Why lowercased: macOS and Windows open `Orca-Plugin.json` for `orca-plugin.json`.
-      if (options.only && !options.only.has(rel.toLowerCase())) {
+      const lowered = rel.toLowerCase()
+      if (
+        options.only &&
+        !options.only.has(lowered) &&
+        !options.onlyUnder?.some((folder) => lowered.startsWith(`${folder}/`))
+      ) {
         continue
       }
       totalBytes += file.size
@@ -156,7 +169,12 @@ export async function hashPluginTree(
       totalBytes
     }
   } catch (error) {
-    return { ok: false, error: errorMessage(error) }
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    return {
+      ok: false,
+      error: errorMessage(error),
+      ...(typeof code === 'string' ? { code } : {})
+    }
   }
 }
 
