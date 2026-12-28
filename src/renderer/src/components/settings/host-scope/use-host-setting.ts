@@ -234,7 +234,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   setting: HostSetting<HostOwnedSettings[K]>
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
   readOnly: boolean
-  update: (value: HostOwnedSettings[K]) => Promise<void>
+  update: (value: HostOwnedSettings[K], onFailure?: () => void) => Promise<void>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -258,11 +258,12 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
     return {
       setting: { state: 'ready', value: resolveHostOwnedSetting(localSettings, settingKey) },
       readOnly: false,
-      update: async (value) => {
+      update: async (value, onFailure) => {
         try {
           await updateLocalSettings({ [settingKey]: value })
         } catch (error) {
           toast.error(updateFailedMessage, { description: errorMessage(error) })
+          onFailure?.()
         }
       }
     }
@@ -275,7 +276,8 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
     setting:
       reported.state === 'ready' ? { state: 'ready', value: reported.value.value } : reported,
     readOnly: reported.state === 'ready' && !reported.value.writable,
-    update: (value) => remote.update({ [settingKey]: value }, { value, writable: true })
+    update: (value, onFailure) =>
+      remote.update({ [settingKey]: value }, { value, writable: true }, onFailure)
   }
 }
 

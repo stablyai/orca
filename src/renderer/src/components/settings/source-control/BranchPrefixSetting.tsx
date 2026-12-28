@@ -54,6 +54,7 @@ export function BranchPrefixSetting({
   // Local drafts preserve caret/fast typing through async writes; adopt external reloads but ignore delayed echoes of our own edits.
   const [customPrefixDraft, setCustomPrefixDraft] = useState(savedCustom)
   const lastCommittedPrefixRef = useRef(savedCustom)
+  const prefixEditGenerationRef = useRef(0)
   useEffect(() => {
     if (savedCustom !== lastCommittedPrefixRef.current) {
       lastCommittedPrefixRef.current = savedCustom
@@ -119,9 +120,16 @@ export function BranchPrefixSetting({
           value={inputValue}
           onChange={(e) => {
             const next = e.target.value
+            const generation = ++prefixEditGenerationRef.current
             lastCommittedPrefixRef.current = next
             setCustomPrefixDraft(next)
-            void custom.update(next)
+            void custom.update(next, () => {
+              if (generation !== prefixEditGenerationRef.current) {
+                return
+              }
+              lastCommittedPrefixRef.current = savedCustom
+              setCustomPrefixDraft(savedCustom)
+            })
           }}
           placeholder={
             usesGitUsername
