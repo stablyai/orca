@@ -185,14 +185,23 @@ export function isStartFirst(
   return a.col <= b.col
 }
 
-// A handle can land on either half of a wide cell. Past `cols`, rows can hold stale cells.
-function isWideCellTail(scope: TerminalDocumentScope, col: number, row: number) {
+// A handle can land on any cell of a grapheme that spans several cells: a wide character's
+// tail, or a flag made of two regional indicators. Snap it to that grapheme's first or last
+// cell, so copying takes the whole character. Past `cols`, rows can hold stale cells.
+function snapToGraphemeEdge(
+  scope: TerminalDocumentScope,
+  col: number,
+  row: number,
+  edge: 'start' | 'end'
+): number {
   const term = scope.term
-  if (!term || col <= 0 || col >= term.cols) {
-    return false
+  if (!term || col < 0 || col >= term.cols) {
+    return col
   }
   const line = term.buffer.active.getLine(row)
-  return line?.getCell?.(col - 1)?.getWidth?.() === 2
+  const units = line ? selectionUnits(line, term.cols) : null
+  const unit = units?.find((u) => u.start <= col && col <= u.end)
+  return unit ? (edge === 'start' ? unit.start : unit.end) : col
 }
 
 export function selRange(scope: TerminalDocumentScope): TerminalSelectionRange | null {
@@ -202,8 +211,8 @@ export function selRange(scope: TerminalDocumentScope): TerminalSelectionRange |
   const { anchor, focus } = scope.sel
   const [start, end] = isStartFirst(anchor, focus) ? [anchor, focus] : [focus, anchor]
   return {
-    start: isWideCellTail(scope, start.col, start.row) ? { ...start, col: start.col - 1 } : start,
-    end: isWideCellTail(scope, end.col + 1, end.row) ? { ...end, col: end.col + 1 } : end
+    start: { ...start, col: snapToGraphemeEdge(scope, start.col, start.row, 'start') },
+    end: { ...end, col: snapToGraphemeEdge(scope, end.col, end.row, 'end') }
   }
 }
 
