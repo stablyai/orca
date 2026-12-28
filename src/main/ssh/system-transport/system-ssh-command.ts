@@ -63,7 +63,11 @@ export async function spawnSystemSshCommand(
         : login?.env
     )
   })
-  const channel = wrapCommandProcess(proc, prepared.stdinPayload !== undefined)
+  const channel = wrapCommandProcess(
+    proc,
+    prepared.stdinPayload !== undefined,
+    login?.lookupReceipt
+  )
   if (options?.closeStdin) {
     proc.stdin!.end(prepared.stdinPayload)
   }
@@ -111,7 +115,7 @@ export async function openSystemSshForwardChannel(
     windowsHide: true,
     env: createSystemSshEnv(options.env)
   })
-  const channel = wrapCommandProcess(proc, false)
+  const channel = wrapCommandProcess(proc, false, login?.lookupReceipt)
   if (options.loginSocket && !disablesSshConnectionReuse(target, login)) {
     channel._forwardMaster = { sshPath, controlPath: options.loginSocket }
   }
@@ -202,8 +206,13 @@ function waitForForwardConfirmation(
 
 function wrapCommandProcess(
   proc: ChildProcess,
-  ignoreStdinErrors: boolean
+  ignoreStdinErrors: boolean,
+  receipt?: SystemSshBuildArgsOptions['lookupReceipt']
 ): SystemSshCommandChannel {
+  if (receipt) {
+    // The channel can be destroyed before a child has finished checking its host.
+    proc.once('close', () => void receipt.dispose())
+  }
   const duplex = new Duplex({
     read() {
       proc.stdout?.resume()

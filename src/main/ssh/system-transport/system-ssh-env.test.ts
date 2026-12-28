@@ -1,12 +1,18 @@
 import type * as ChildProcessModule from 'node:child_process'
 import { EventEmitter } from 'node:events'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { parseSshGOutput, runSshG } from '../config/ssh-g-config-resolution'
 import { readSshHostProxyEnvironment } from '../remote-host/ssh-host-proxy-environment'
 import { invalidatePersistedWindowsPathCache } from '../../pty/environment/windows-environment-path'
-import { spawnSystemSshCommand } from './system-ssh-command'
+import { openSystemSshForwardChannel, spawnSystemSshCommand } from './system-ssh-command'
+import { splitOpenSshArguments } from '../config/ssh-config-arguments'
+import { runSftpBatch } from './file-transfer/system-ssh-sftp-transfer'
+import { getSystemSshBuildArgsFromOperationOptions } from './system-ssh-args'
 
 const { readRegistryMock, runProcessMock, spawnMock } = vi.hoisted(() => ({
   readRegistryMock: vi.fn(),
@@ -113,6 +119,71 @@ it('merges persisted Windows user and machine PATH into system SSH child environ
   expect(spawnOptions?.env.SSH_ASKPASS).toBe('C:\\askpass.cmd')
   expect(spawnOptions?.env.KEEP_ME).toBe('1')
   expect(process.env.Path).toBe('C:\\Windows\\System32;C:\\Inherited\\bin')
+})
+
+function lookupFixture() {
+  const dir = mkdtempSync(join(tmpdir(), 'orca lookup '))
+  const login = {
+    sshPath,
+    lookupFile: join(dir, 'known_hosts'),
+    disableControlMaster: true,
+    resolvedConfig: parseSshGOutput('hostname example.test\nport 2222\nuser me'),
+    hostKeyPolicy: {
+      strict: true,
+      knownHostsKey: 'test',
+      supportsKnownHostsCommand: true,
+      refreshTrust: async () => undefined
+    }
+  }
+  const record = (args: string[]) => {
+    const option = args.find((arg) => arg.startsWith('KnownHostsCommand='))
+    const file = splitOpenSshArguments(option!.slice('KnownHostsCommand='.length)).at(-1)!
+    if (!file.startsWith(`${login.lookupFile.replaceAll('\\', '/')}.`)) {
+      throw new Error('missing per-login lookup file')
+    }
+    writeFileSync(file, '', { flag: 'wx' })
+    return file
+  }
+  return { dir, login, record }
+}
+
+it.each([0, 1])('releases an SFTP lookup receipt after client exit %s', async (code) => {
+  const { dir, login, record } = lookupFixture()
+  vi.stubEnv('ORCA_SYSTEM_SFTP_PATH', 'fixture-sftp')
+  let file = ''
+  runProcessMock.mockImplementationOnce(async ({ args }: { args: string[] }) => {
+    file = record(args)
+    return { code, stderr: code ? 'fixture failure' : '', signal: null }
+  })
+  try {
+    const batch = runSftpBatch(target, ['quit'], getSystemSshBuildArgsFromOperationOptions(login))
+    await (code ? expect(batch).rejects.toThrow('fixture failure') : batch)
+    expect(file).not.toBe('')
+    expect(existsSync(file)).toBe(false)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('removes only the exiting process lookup receipt while another login is still using its own', async () => {
+  const { dir, login, record } = lookupFixture()
+  const child = createFakeChildProcess()
+  const forwarding = createFakeChildProcess()
+  spawnMock.mockReturnValueOnce(child).mockReturnValueOnce(forwarding)
+  try {
+    await spawnSystemSshCommand(target, 'echo ok', login)
+    await openSystemSshForwardChannel(target, 'probe', login)
+    const files = spawnMock.mock.calls.map(([, args]) => record(args))
+    child.emit('exit', 0)
+    child.emit('close', 0)
+    await vi.waitFor(() => expect(existsSync(files[0]!)).toBe(false))
+    expect(existsSync(files[1]!)).toBe(true)
+    forwarding.emit('exit', 1)
+    forwarding.emit('close', 1)
+    await vi.waitFor(() => expect(existsSync(files[1]!)).toBe(false))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 it('keeps non-interactive SSH commands silent even when the session has askpass', async () => {

@@ -88,6 +88,9 @@ export async function uploadDirectoryViaSystemSsh(
       env: createSystemSshEnv(options?.env)
     }
   )
+  if (login?.lookupReceipt) {
+    sshExtract.once('close', () => void login.lookupReceipt?.dispose())
+  }
 
   let tarResult: ProcessResult | null = null
   let sshResult: ProcessResult | null = null

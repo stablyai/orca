@@ -595,6 +595,48 @@ describe('managed bridge fallback', () => {
     }
   )
 
+  it.each(['channel', 'restoration'])(
+    'cancels a pending %s and discards a late result on fallback disposal',
+    async (operation) => {
+      const started = Promise.withResolvers<AbortSignal | undefined>()
+      const opening = Promise.withResolvers<RemoteCommandChannel>()
+      const channel = testChannel()
+      const exec = vi.fn((_command: string, options: { signal?: AbortSignal }) => {
+        started.resolve(options.signal)
+        return opening.promise
+      })
+      const socketPath = operation === 'restoration' ? 'fixture' : null
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge uses only the synthetic exec and shared socket path.
+      const conn = { sharedLoginSocketPath: () => socketPath, exec } as unknown as SshConnection
+      const provider = new OrcadStdioBridgePortForwardProvider({
+        ...ORCAD_STDIO_BRIDGE_DEPENDENCIES,
+        controlSocketExists: vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false),
+        resolveBridge: async () => ({ command: 'test', mode: 'raw', wrapCommand: false }),
+        checkBridge: vi
+          .fn(ORCAD_STDIO_BRIDGE_DEPENDENCIES.checkBridge)
+          .mockResolvedValueOnce('running')
+      })
+      const candidate = await provider.prepareFallback(conn, options)
+      expect(candidate?.ready).toBe(true)
+      const socket = new Socket()
+      try {
+        await candidate?.accept(socket)
+        const signal = await started.promise
+        candidate?.dispose()
+        expect(signal?.aborted).toBe(true)
+        expect(socket.destroyed).toBe(true)
+        opening.resolve(channel)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        expect(channel.close).toHaveBeenCalledTimes(1)
+        expect(exec).toHaveBeenCalledTimes(1)
+      } finally {
+        candidate?.dispose()
+        opening.resolve(channel)
+        channel.emit('close')
+      }
+    }
+  )
+
   it.each(['active', 'opening'])(
     'closes an %s destination check when its candidate is disposed',
     async (state) => {

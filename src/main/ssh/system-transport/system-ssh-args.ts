@@ -1,7 +1,7 @@
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { CurrentSshTrust, SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
 import type { SystemSshCredentialWait } from './system-ssh-askpass'
-import { appendSshHostKeyArgs } from './system-ssh-host-key-args'
+import { appendSshHostKeyArgs, createSshLookupReceipt } from './system-ssh-host-key-args'
 import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
 import { throwIfAborted } from './system-ssh-operation-lifecycle'
 
@@ -28,6 +28,8 @@ export type SystemSshBuildArgsOptions = {
   hostKeyPolicy?: SystemSshHostKeyPolicy
   /** Private prefix for a per-launch lookup, independent of the shared socket key. */
   lookupFile?: string
+  /** One child owns this path, even when many commands share the same session. */
+  lookupReceipt?: { path: string; dispose: () => Promise<void> }
   /** The policy-scoped Orca path selected at sign-in, never a user control socket. */
   loginSocket?: string
   /** Cancel direct forwarding children along with their command session. */
@@ -75,6 +77,20 @@ export async function refreshSystemSshTrust(
 ): Promise<SystemSshBuildArgsOptions | undefined> {
   try {
     const currentKnownHosts = await options?.hostKeyPolicy?.refreshTrust(signal)
+    if (
+      options?.lookupFile &&
+      options.hostKeyPolicy?.supportsKnownHostsCommand &&
+      options.resolvedConfig &&
+      !options.resolvedConfig.hostKeyAlias &&
+      options.resolvedConfig.port !== 22 &&
+      !options.loopbackRoute
+    ) {
+      return {
+        ...options,
+        currentKnownHosts,
+        lookupReceipt: createSshLookupReceipt(options.lookupFile)
+      }
+    }
     return currentKnownHosts ? { ...options, currentKnownHosts } : options
   } finally {
     // The caller can cancel one command without superseding the entire connection.
@@ -340,6 +356,7 @@ export function getSystemSshBuildArgsFromOperationOptions(
   }
   if (options?.hostKeyPolicy !== undefined) {
     buildArgsOptions.hostKeyPolicy = options.hostKeyPolicy
+    buildArgsOptions.lookupFile = options.lookupFile
   }
   if (options?.env !== undefined) {
     buildArgsOptions.env = options.env

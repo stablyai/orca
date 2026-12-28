@@ -82,6 +82,10 @@ export function createOrcadBridgeSocketHandler(
     try {
       opened = await openChannel()
     } catch (error) {
+      if (closed) {
+        release()
+        return
+      }
       console.warn(`[ssh] orca stdio bridge channel open failed for ${options.connectionId}`, error)
       const loginLost = error instanceof OrcadStdioBridgeLoginLostError
       if (!socket.destroyed || loginLost) {

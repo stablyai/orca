@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { unlink } from 'node:fs/promises'
 import { splitOpenSshArguments } from '../config/ssh-config-arguments'
 import type { CurrentSshTrust, SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
 import type { SystemSshBuildArgsOptions } from './system-ssh-args'
@@ -52,7 +53,7 @@ function appendHostKeyProvider(
   // Keep the native port, certificate and revocation passes. Setting an
   // explicit HostKeyAlias here would disable the bare-host lookup.
   if (implicit || restricted) {
-    command = checkedProvider(command, restricted, Boolean(implicit), options.lookupFile)
+    command = checkedProvider(command, restricted, Boolean(implicit), options.lookupReceipt?.path)
   }
   args.push('-o', `KnownHostsCommand=${command || 'none'}`)
 }
@@ -134,6 +135,15 @@ const CHECK_IMPLICIT_LOOKUP = [
   '}'
 ].join('; ')
 
+export function createSshLookupReceipt(prefix: string) {
+  const path = `${prefix}.${randomUUID()}`
+  return {
+    path,
+    // No file is created on a reused login, and a bare pass consumes it itself.
+    dispose: () => unlink(path).catch(() => undefined)
+  }
+}
+
 function checkedProvider(
   command: string,
   restricted: boolean,
@@ -148,8 +158,7 @@ function checkedProvider(
       'Host key verification failed: cannot preserve the configured host key command.'
     )
   }
-  const receipt =
-    file && !/[\r\n]|\$\{/.test(file) ? quoteResolvedTokenPath(`${file}.${randomUUID()}`) : '-'
+  const receipt = file && !/[\r\n]|\$\{/.test(file) ? quoteResolvedTokenPath(file) : '-'
   const script = [implicit ? CHECK_IMPLICIT_LOOKUP : '', command ? runProvider(restricted) : '']
     .filter(Boolean)
     .join('; ')

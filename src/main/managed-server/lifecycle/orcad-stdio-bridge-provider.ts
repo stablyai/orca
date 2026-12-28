@@ -34,7 +34,11 @@ export type OrcadStdioBridgeDependencies = {
     requirement?: 'bridge' | 'destination',
     signal?: AbortSignal
   ) => Promise<unknown>
-  openChannel: (conn: OrcadHostTransport, bridge: OrcadStdioBridge) => Promise<RemoteCommandChannel>
+  openChannel: (
+    conn: OrcadHostTransport,
+    bridge: OrcadStdioBridge,
+    signal?: AbortSignal
+  ) => Promise<RemoteCommandChannel>
   /** The host answered that nothing listens on orcad's port. */
   onRefused?: (channel: RemoteCommandChannel) => void
   controlSocketExists: (path: string) => Promise<boolean>
@@ -95,7 +99,7 @@ export class OrcadStdioBridgePortForwardProvider implements SshPortForwardProvid
       return
     }
     let pending: Promise<boolean> | undefined
-    const handler = candidate.handler(onOpenFailure)
+    const handler = candidate.handler(signal, onOpenFailure)
     return {
       accept: handler.accept,
       dispose: () => {
@@ -141,19 +145,24 @@ function restoringSharedLogin(
       await hasEnded()
       return verdict
     },
-    openChannel: async (host, bridge) => {
-      if (await hasEnded()) {
-        restoring ??= deps.checkBridge(host, bridge).finally(() => {
+    openChannel: async (host, bridge, signal) => {
+      const ended = await hasEnded()
+      signal?.throwIfAborted()
+      if (ended) {
+        restoring ??= deps.checkBridge(host, bridge, 'bridge', signal).finally(() => {
           restoring = null
         })
+        const restored = await waitForPromiseWithSignal(restoring, signal)
+        signal?.throwIfAborted()
         // The user's own ControlMaster may keep its socket at another path, so a missing one proves nothing by itself.
-        if ((await restoring) !== 'running' && (await hasEnded())) {
+        if (restored !== 'running' && (await hasEnded())) {
           throw new OrcadStdioBridgeLoginLostError(
             'The shared SSH login ended and could not be restored.'
           )
         }
       }
-      return deps.openChannel(host, bridge)
+      signal?.throwIfAborted()
+      return deps.openChannel(host, bridge, signal)
     }
   }
 }
@@ -192,9 +201,10 @@ function prepareBridge(
     })
     return bridge
   }
-  const openChannel = async () => {
+  const openChannel = async (signal?: AbortSignal) => {
     const resolved = await resolveBridge()
-    return { channel: await deps.openChannel(host, resolved), mode: resolved.mode }
+    signal?.throwIfAborted()
+    return { channel: await deps.openChannel(host, resolved, signal), mode: resolved.mode }
   }
   return {
     check: async (requirement: 'bridge' | 'destination', signal?: AbortSignal) => {
@@ -202,10 +212,10 @@ function prepareBridge(
       signal?.throwIfAborted()
       return deps.checkBridge(host, resolved, requirement, signal)
     },
-    handler: (onOpenFailure?: () => void) =>
+    handler: (signal: AbortSignal, onOpenFailure?: () => void) =>
       createOrcadBridgeSocketHandler(
         options,
-        openChannel,
+        () => openChannel(signal),
         maxChannels,
         deps.onRefused,
         onOpenFailure

@@ -142,6 +142,8 @@ export async function runSftpBatch(
     throw new SftpSubsystemUnavailableError(
       `sftp client at ${sftpPath} could not be started: ${errorMessage(error)}`
     )
+  } finally {
+    await login?.lookupReceipt?.dispose()
   }
   if (result.code === 0) {
     return

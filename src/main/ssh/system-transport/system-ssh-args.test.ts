@@ -10,8 +10,9 @@ import { parseSshGOutput } from '../config/ssh-g-config-resolution'
 import { splitOpenSshArguments } from '../config/ssh-config-arguments'
 import { resolveEffectiveSshEndpoint } from '../connection/ssh-connect-config'
 import { SshConnectionStore } from '../targets/ssh-connection-store'
-import { buildSshArgs, buildSshArgsForSocket } from './system-ssh-args'
+import { buildSshArgs, buildSshArgsForSocket, refreshSystemSshTrust } from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
+import { forwardedAgentOption } from './system-ssh-host-key-args'
 import { translateSshArgsToSftpArgs } from './file-transfer/system-ssh-sftp-args'
 
 it('binds the admitted account, host and port while retaining the alias for identity settings', () => {
@@ -64,10 +65,14 @@ it('checks the admitted implicit lookup in the child, including port fallback an
     supportsKnownHostsCommand: true,
     refreshTrust: async () => undefined
   }
-  const login = () =>
+  const login = async () =>
     buildSshArgsForSocket(
       target,
-      { hostKeyPolicy, resolvedConfig, lookupFile: join(dir, 'known_hosts') },
+      await refreshSystemSshTrust({
+        hostKeyPolicy,
+        resolvedConfig,
+        lookupFile: join(dir, 'known_hosts')
+      }),
       null
     )
   const check = async (args: string[], reason: string, lookup: string, alias = 'fixture') => {
@@ -89,8 +94,8 @@ it('checks the admitted implicit lookup in the child, including port fallback an
     )
   }
   const primary = '[fixture]:2222'
-  const ssh = login()
-  const sftp = translateSshArgsToSftpArgs(login())
+  const ssh = await login()
+  const sftp = translateSshArgsToSftpArgs(await login())
   await expect(check(ssh, 'ORDER', primary)).resolves.toMatchObject({ stdout: '' })
   await expect(check(ssh, 'HOSTNAME', 'other', 'other')).rejects.toMatchObject({ code: 1 })
   await expect(check(ssh, 'HOSTNAME', primary)).resolves.toMatchObject({ stdout: '' })
@@ -120,6 +125,14 @@ it('retains literal backslashes for a legacy agent path parser', () => {
 
 it.runIf(client)('preserves repeated backslashes in an admitted forwarding socket', async () => {
   const agent = String.raw`/tmp/fixture\\agent/socket`
+  const inspect = async (args: string[]) => {
+    const { stdout } = await promisify(execFile)(client!, ['-F', 'none', '-G', ...args], {
+      timeout: 5000,
+      windowsHide: true
+    })
+    return parseSshGOutput(stdout).identityAgent
+  }
+  const modern = await inspect(['-o', forwardedAgentOption(agent), '--', 'localhost'])
   const args = buildSshArgsForSocket(
     { id: 'fixture', label: 'fixture', host: '127.0.0.1', port: 22, username: 'test' },
     {
@@ -127,16 +140,13 @@ it.runIf(client)('preserves repeated backslashes in an admitted forwarding socke
         strict: true,
         knownHostsKey: 'test',
         forwardAgent: agent,
+        legacyAgentPath: modern !== agent,
         refreshTrust: async () => undefined
       }
     },
     null
   )
-  const result = await promisify(execFile)(client!, ['-F', 'none', '-G', ...args], {
-    timeout: 5000,
-    windowsHide: true
-  })
-  expect(parseSshGOutput(result.stdout).identityAgent).toBe(agent)
+  expect(await inspect(args)).toBe(agent)
 })
 
 it.runIf(client).each([true, false])(
