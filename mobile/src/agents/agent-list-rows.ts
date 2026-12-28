@@ -54,6 +54,8 @@ export type AgentListRow = Readonly<{
   stale: boolean
   /** Its desktop isn't connected, so the row can't open. */
   offline: boolean
+  /** Its paired computer was held back from auto-connecting; tapping connects on demand. */
+  notConnected?: true
   /** Its host's read verdict (a relayed host's is its own); undefined when it gave none, so the phone claims nothing. */
   unread?: boolean
   /** A finished turn its host can clear from its Agents list. */
@@ -158,6 +160,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       timeAt: verdict?.sortAt ?? agentRowTimeAt(agent),
       stale: !live,
       offline,
+      ...(notConnected ? { notConnected: true as const } : {}),
       // Read state is the host's call; a host that sends none gets no bell and no actions.
       unread: liveVerdict
         ? change && 'unread' in change

@@ -28,6 +28,8 @@ export function MobileAgentSimpleRowContent(props: {
   /** The row's computer when the list names computers; a bot with no request shows it. */
   computer: string | null
   feedLead?: FeedRowLead
+  /** Shown on disconnected rows outside sections whose header already states Not connected. */
+  notConnectedLabel?: string | null
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -48,7 +50,13 @@ export function MobileAgentSimpleRowContent(props: {
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
   // The age sits under the mark, so the right edge scans for recency.
-  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+  const lines = simpleSessionLines(
+    row,
+    props.footer,
+    props.computer,
+    props.feedLead,
+    props.notConnectedLabel
+  )
   const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
     <MobileBotAvatar
@@ -199,7 +207,7 @@ export type SimpleSessionLines = {
   chatTitle: boolean
   /** The chat or request under the title, capped so where and when stay visible. */
   detail: string | null
-  /** Where it runs: its relay host, and its computer when the list names computers. */
+  /** Where it runs: its connection label, relay host, and computer when the list names computers. */
   place: string | null
 }
 
@@ -212,11 +220,15 @@ export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
   computer: string | null,
-  feedLead?: FeedRowLead
+  feedLead?: FeedRowLead,
+  notConnectedLabel: string | null = null
 ): SimpleSessionLines {
-  const at = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
+  const at =
+    [notConnectedLabel, row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') ||
+    null
   // Beside a chat's name or message the computer only crowds it; the list's filter picks one.
-  const placeBy = (detail: string | null) => (feedLead || !detail ? at : null)
+  const placeBy = (detail: string | null) =>
+    feedLead || !detail ? at : (notConnectedLabel ?? null)
   if (row.entry.bot) {
     const { agent, bot } = row.entry
     const detail =

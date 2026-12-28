@@ -98,7 +98,13 @@ export function homeBotPreview(row: HomeBotRow, t: Translate): string {
   if (row.kind === 'bot' && row.line?.kind === 'activity' && row.line.isMessage) {
     return mobileBotRowLineText(row.line, row.activityAt, t)
   }
-  if (row.kind === 'group' && row.group.latest && row.preview && !row.offline) {
+  if (
+    row.kind === 'group' &&
+    row.group.latest &&
+    row.preview &&
+    !row.offline &&
+    !row.notConnected
+  ) {
     return mobileBotGroupLine(row.group, row.faces.length, t).text
   }
   return row.kind === 'bot' ? (row.lineText ?? row.preview) : row.preview

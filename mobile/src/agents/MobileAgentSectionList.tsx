@@ -123,6 +123,7 @@ export function MobileAgentSectionList(props: {
               onToggleWorkers={actions.onToggle}
               handlers={handlers}
               visibilityKey={item.key}
+              hideNotConnected={section.section.lastSeen?.notConnected === true}
               simple
             />
           </View>
