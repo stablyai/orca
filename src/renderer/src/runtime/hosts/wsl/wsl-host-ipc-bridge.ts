@@ -174,6 +174,17 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
       console.error('Failed to report open WSL host work:', error)
     })
   }
+  const onReady = window.api.agentStatus?.onBackendReady
+  if (onReady) {
+    unsubs.push(
+      onReady(() => {
+        inputs = []
+        reported = ''
+        report(useAppStore.getState())
+        readStatuses()
+      })
+    )
+  }
   report(useAppStore.getState())
   unsubs.push(
     useAppStore.subscribe(report),

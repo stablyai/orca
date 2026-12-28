@@ -1,3 +1,4 @@
+import { registerBackendWslHosts } from './backend-wsl-ipc-registration'
 import { backendWindowKeys } from './backend-window-host'
 import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
 import type { BackendDocumentDirect } from './backend-document-peers'
@@ -146,6 +147,8 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     },
     () => runtime.getConnectorCloud()?.knownAccount() ?? null
   )
+  const hostInitialization = started.then(() => abortSignal.throwIfAborted())
+  registerBackendWslHosts(options, hostInitialization)
   await Promise.all([
     started,
     startBackendSavedRuntimeEnvironments(
@@ -153,7 +156,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       () => {
         void sendBackendHostPush(hostSend, null, RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, [])
       },
-      started.then(() => abortSignal.throwIfAborted())
+      hostInitialization
     )
   ])
 }

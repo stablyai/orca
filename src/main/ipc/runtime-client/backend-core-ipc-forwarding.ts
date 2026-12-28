@@ -1,3 +1,4 @@
+import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -45,7 +46,8 @@ export type BackendCoreIpcForwarder = {
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 )
-const FULL_TRUST_ACCOUNT_IPC_CHANNELS = new Set<string>([
+const FULL_TRUST_IPC_CHANNELS = new Set<string>([
+  ...WSL_HOST_HANDLER_CHANNELS,
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS
 ])
@@ -92,7 +94,7 @@ export function createBackendCoreIpcForwarder(
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
     }
-    if (FULL_TRUST_ACCOUNT_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
+    if (FULL_TRUST_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
       throw new Error(`Core IPC call (${channel}) requires a full Orca window`)
     }
     if (channel === 'workspacePorts:kill') {

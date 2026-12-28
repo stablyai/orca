@@ -248,6 +248,7 @@ export async function initializeBackendOwnedMainProcessReady(
       forwarder.advancePRRefreshSequenceEpoch()
       clearClosedMainEffectDelegateState()
       state.agentAwakeService?.setStatuses([])
+      state.agentAwakeService?.clearWslHostStatuses()
       if (next.unavailable && !state.isQuitting) {
         disableDesktopCoreOwnerAfterBackendUnavailable()
       }
@@ -257,6 +258,13 @@ export async function initializeBackendOwnedMainProcessReady(
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
+  if (process.platform === 'win32') {
+    void state.initialProxyApplicationReady.then(async () => {
+      const { startWslHostsPolicyLiveUpdates } =
+        await import('../wsl/host-lifecycle/wsl-hosts-policy-live-update')
+      startWslHostsPolicyLiveUpdates()
+    })
+  }
   const disposeWslSignals = forwardWslSignalsToBackend(backend, () => state.isQuitting)
   const disposePowerSignals = forwardSystemPowerSignalsToBackend(backend, () => state.isQuitting)
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()

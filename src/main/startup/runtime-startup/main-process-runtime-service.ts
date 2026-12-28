@@ -213,7 +213,7 @@ export function configureRuntimeServices(
     getSettings: () => store.getSettings()
   })
   runtime.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
-  installWslOrcadAccountShim(store)
+  installWslOrcadAccountShim(store, core)
   runtime.setCommitMessageAgentEnvironmentResolvers({
     // Resolve every Codex launch through runtime-home, including default-account hooks/auth.
     prepareForCodexLaunch: async (target) => {

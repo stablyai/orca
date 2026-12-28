@@ -1,3 +1,4 @@
+import { installWslOrcadAccountShim } from '../startup/wsl-startup/wsl-orcad-account-env-wiring'
 import { scheduleRebootRecovery } from '../startup/pty-startup/reboot-recovery'
 import type { BackendCoreHost } from './core-runtime'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
@@ -194,6 +195,7 @@ export async function activateBackendRuntime(
     statusBarVisibility: host.statusBarVisibility
   })
   if (desktopAccounts && accountLaunch) {
+    installWslOrcadAccountShim(profileStore, accountLaunch)
     await desktopAccounts.start(accountLaunch.codexRuntimeHome)
   }
   const { loadAgentSessionClaimSigner } =
