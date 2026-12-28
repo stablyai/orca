@@ -27,7 +27,8 @@ function useBotPageShown(enabled: boolean): boolean {
       'activeWorktreeId',
       'activeWorkspaceExecutionHostId',
       'activePendingCreationId',
-      'pendingWorktreeCreations'
+      'pendingWorktreeCreations',
+      'startPages'
     ],
     (state) => {
       const { activeWorktreeId, activeWorkspaceExecutionHostId } = state
