@@ -37,6 +37,7 @@ import type {
   LifecycleDeleteOptions,
   LifecycleOutcome
 } from './workspace-lifecycle-command'
+import type { RuntimeWorkspaces } from '../runtime-workspaces-contract'
 import type { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 
 type RemovalFlag =
@@ -50,8 +51,9 @@ export function workspaceLifecycleKey(hostId: ExecutionHostId, worktreeId: strin
   return hostSleepKey(hostId, worktreeId)
 }
 
-type LifecycleRuntime = {
-  readonly workspaceLifecycle: WorkspaceLifecycleQueue | null
+type QueueRuntime = { parts: { workspaces: Pick<RuntimeWorkspaces, 'workspaceLifecycle'> } }
+
+type LifecycleRuntime = QueueRuntime & {
   listRepos: () => readonly LaunchHostRepo[]
   showManagedWorktree: (
     selector: string
@@ -187,7 +189,7 @@ export function queueTerminalWorkspaceCommand<T>(
   command: LifecycleCommand<T>,
   list: PtyList = 'host'
 ): Promise<T> {
-  const queue = runtime.workspaceLifecycle
+  const queue = runtime.parts.workspaces.workspaceLifecycle
   if (!queue) {
     return command.run()
   }
@@ -198,7 +200,7 @@ export function queueTerminalWorkspaceCommand<T>(
 }
 
 function submitResolvedCheckoutDelete<T>(
-  runtime: Pick<LifecycleRuntime, 'workspaceLifecycle'> & ObservingRuntime,
+  runtime: QueueRuntime & ObservingRuntime,
   selector: string,
   hostId: string | undefined,
   options: LifecycleDeleteOptions,
@@ -230,7 +232,7 @@ function submitResolvedCheckoutDelete<T>(
     observe: () => observeTerminals(runtime, target ? `id:${target.id}` : selector)(),
     delete: options
   }
-  const queue = runtime.workspaceLifecycle
+  const queue = runtime.parts.workspaces.workspaceLifecycle
   if (!queue) {
     return command.run()
   }
@@ -251,7 +253,7 @@ function submitResolvedCheckoutDelete<T>(
 }
 
 export function queueWorkspaceDelete<T>(
-  runtime: Pick<LifecycleRuntime, 'workspaceLifecycle'> & ObservingRuntime,
+  runtime: QueueRuntime & ObservingRuntime,
   selector: string,
   hostId: string | undefined,
   requested: Partial<Record<RemovalFlag, boolean>> &
@@ -290,7 +292,7 @@ export function queueWorkspaceDelete<T>(
 
 /** Archive deletes the checkout, so it queues as a delete; its own key refuses to join a plain delete. */
 export function queueWorkspaceArchive<T>(
-  runtime: Pick<LifecycleRuntime, 'workspaceLifecycle'> & ObservingRuntime,
+  runtime: QueueRuntime & ObservingRuntime,
   selector: string,
   hostId: string | undefined,
   resolve: () => Promise<RuntimeWorktreeRemovalTarget>,
@@ -324,6 +326,9 @@ export function queueWorkspaceRestore<T>(
   const worktreeId = getExplicitWorktreeIdSelector(selector) ?? selector
   const key = explicitKey(runtime.listRepos(), `id:${worktreeId}`, hostId)
   return key
-    ? runWorkspaceLifecycleCommand(runtime.workspaceLifecycle, key, { kind: 'wake', run })
+    ? runWorkspaceLifecycleCommand(runtime.parts.workspaces.workspaceLifecycle, key, {
+        kind: 'wake',
+        run
+      })
     : run()
 }

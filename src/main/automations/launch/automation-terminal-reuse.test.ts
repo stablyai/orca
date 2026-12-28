@@ -99,15 +99,17 @@ function makeHarness(options: {
         displayName: 'wt1'
       }
     }),
-    getAgentStatusRowsForPane: () => options.rows ?? [],
     getTerminalHandleForPaneKey: () => (live ? 'term-1' : null),
     getTerminalPtyIdForHandle: () => (live ? 'pty-1' : null),
     getPtyLivenessVerdict: () => ({ status: live ? 'live' : 'exited' }),
     getTerminalWorktreeIdForHandle: () => 'r1::wt1',
-    readLaunchedAgentForeground: vi.fn(async () => options.foreground ?? 'agent'),
-    readCommandMarkForeground: vi.fn(async () => options.exactForeground ?? 'agent'),
-    launchedAgentHostProvesAgent: () => options.provesAgent ?? true,
     parts: {
+      agents: {
+        getAgentStatusRowsForPane: () => options.rows ?? [],
+        readLaunchedAgentForeground: vi.fn(async () => options.foreground ?? 'agent'),
+        readCommandMarkForeground: vi.fn(async () => options.exactForeground ?? 'agent'),
+        launchedAgentHostProvesAgent: () => options.provesAgent ?? true
+      },
       input: { waitForTerminal },
       launches: {
         launchAgentTerminal,
