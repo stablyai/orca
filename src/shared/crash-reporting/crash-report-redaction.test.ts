@@ -29,9 +29,7 @@ it('redacts AWS AKIA and ASIA temporary access key IDs without touching lookalik
   const secret = 'sts ASIAIOSFODNN7EXAMPLE and iam AKIAIOSFODNN7EXAMPLE'
   expect(containsSecretLike(secret)).toBe(true)
   expect(redactSecretLike(secret)).toBe('sts [redacted-secret] and iam [redacted-secret]')
-  expect(sanitizeCrashReportString(secret)).toBe(
-    'sts [redacted-secret] and iam [redacted-secret]'
-  )
+  expect(sanitizeCrashReportString(secret)).toBe('sts [redacted-secret] and iam [redacted-secret]')
 
   const prose = 'region ASIA, label ASIAN1234567890123456, prefix MYASIA0123456789ABCD and AKIA123'
   expect(containsSecretLike(prose)).toBe(false)
