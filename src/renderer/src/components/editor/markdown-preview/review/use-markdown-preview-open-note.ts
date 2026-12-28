@@ -14,6 +14,7 @@ import {
   isSendingReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { mapDiffCommentDraftThroughEdit } from '../../../diff-comments/diff-comment-draft-remap'
+import type { MarkdownPreviewAnnotationQuote } from './markdown-preview-block-model'
 
 /** The note being written in a preview. Its text is kept separately, under the preview's text key. */
 type OpenPreviewNote = {
@@ -27,7 +28,9 @@ type OpenPreviewNote = {
   /** The block holding the box while `shownIn` is rendered; null when there is none. */
   shownKey: string | null
   shownIn: string
-  /** What to quote once the block it is about is gone. */
+  /** The block's rendered quote, kept for when the block is gone. */
+  blockQuote?: MarkdownPreviewAnnotationQuote
+  /** The Markdown of the block, once that is gone. */
   lostText?: string
 }
 
@@ -71,20 +74,28 @@ function moveBlockKey({ blockKey, content: from }: OpenPreviewNote, content: str
   return onlyReworded ? blockKey : null
 }
 
-function placeNote(note: OpenPreviewNote, content: string, root: HTMLElement): OpenPreviewNote {
+function placeNote(
+  note: OpenPreviewNote,
+  content: string,
+  root: HTMLElement
+): Partial<OpenPreviewNote> {
   const movedKey = moveBlockKey(note, content)
   const keys = Array.from(root.querySelectorAll('[data-annotation-block-key]'), (block) =>
     block.getAttribute('data-annotation-block-key')!
   )
   if (movedKey && keys.includes(movedKey)) {
-    const placed = { blockKey: movedKey, content, shownKey: movedKey, shownIn: content }
-    return { ...note, ...placed, lostText: undefined }
+    return {
+      blockKey: movedKey,
+      content,
+      shownKey: movedKey,
+      shownIn: content,
+      lostText: undefined
+    }
   }
   // Keep the old anchor: a file that is emptied and written again still finds its block.
   const { lineNumber } = parseBlockKey(movedKey ?? note.blockKey)
   const next = keys.find((key) => parseBlockKey(key).lineNumber >= lineNumber) ?? keys.at(-1)
   return {
-    ...note,
     shownKey: next ?? null,
     shownIn: content,
     lostText: getMarkdownReviewHighlightedText(note.content, parseBlockKey(note.blockKey))
@@ -118,7 +129,8 @@ export function useMarkdownPreviewOpenNote({
   useLayoutEffect(() => {
     // A large preview renders its blocks later and only near the viewport, so they can't be looked up.
     if (note && note.shownIn !== renderedContent && !largePreview && rootRef.current) {
-      setNote(placeNote(note, renderedContent, rootRef.current))
+      const placement = placeNote(note, renderedContent, rootRef.current)
+      setNote((current) => current && { ...current, ...placement })
     }
   }, [largePreview, note, renderedContent, rootRef])
 
@@ -159,6 +171,19 @@ export function useMarkdownPreviewOpenNote({
     [renderedContent, textKey]
   )
 
+  const keepAnnotationQuote = useCallback(
+    (quote: MarkdownPreviewAnnotationQuote | undefined): void => {
+      setNote((current) =>
+        !current ||
+        (current.blockQuote?.cardText === quote?.cardText &&
+          current.blockQuote?.isCut === quote?.isCut)
+          ? current
+          : { ...current, blockQuote: quote }
+      )
+    },
+    []
+  )
+
   /** Closes that note only, so a finished save leaves a box opened since. */
   const closeAnnotation = useCallback(
     (id: symbol | undefined): void => {
@@ -174,10 +199,13 @@ export function useMarkdownPreviewOpenNote({
     activeAnnotationBlockKey,
     activeAnnotationBlockKeyRef,
     activeAnnotationId: note?.id,
-    activeAnnotationText: note?.selectedText ?? note?.lostText,
+    activeAnnotationText: note?.selectedText,
+    lostAnnotationText: note?.lostText,
+    lostAnnotationQuote: note?.lostText === undefined ? undefined : note.blockQuote,
     annotationTakesFocusRef,
     annotationTextKey: textKey,
     openAnnotation,
+    keepAnnotationQuote,
     closeAnnotation
   }
 }

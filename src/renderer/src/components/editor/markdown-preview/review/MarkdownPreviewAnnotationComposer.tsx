@@ -13,6 +13,7 @@ import { useActiveEditorTransientDraft } from '../../../diff-comments/active-dif
 import { DiffCommentQuote } from '../../../diff-comments/DiffCommentQuote'
 import { NotesSendMenu } from '../../review-note-delivery/NotesSendMenu'
 import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import type { MarkdownPreviewAnnotationQuote } from './markdown-preview-block-model'
 import {
   takeInterruptedNoteEditCaret,
   trackNoteEditFocus
@@ -70,6 +71,8 @@ export function MarkdownPreviewAnnotationComposer({
   textKey,
   takesFocusRef,
   quote,
+  blockQuote,
+  onBlockQuoteShown,
   onCancel,
   onSubmit
 }: {
@@ -80,6 +83,10 @@ export function MarkdownPreviewAnnotationComposer({
   lineNumber: number
   startLine?: number
   quote?: string
+  /** The rendered quote of the block holding the box. */
+  blockQuote?: MarkdownPreviewAnnotationQuote
+  /** Left out while the box sits at a block it is not about. */
+  onBlockQuoteShown?: (quote: MarkdownPreviewAnnotationQuote | undefined) => void
   onCancel: () => void
   onSubmit: (body: string) => Promise<boolean>
 }): React.JSX.Element {
@@ -113,6 +120,10 @@ export function MarkdownPreviewAnnotationComposer({
     }
     return trackNoteEditFocus(textarea, textKey)
   }, [takesFocusRef, textKey])
+
+  useLayoutEffect(() => {
+    onBlockQuoteShown?.(blockQuote)
+  }, [blockQuote, onBlockQuoteShown])
 
   // A box reopened while its note was being saved closes once that note is in.
   const wasSubmittingRef = useRef(submitting)

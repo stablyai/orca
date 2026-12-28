@@ -52,9 +52,12 @@ export function useMarkdownPreviewAnnotationRenderers({
     activeAnnotationBlockKey,
     activeAnnotationId,
     activeAnnotationText,
+    lostAnnotationText,
+    lostAnnotationQuote,
     annotationTakesFocusRef,
     annotationTextKey,
     openAnnotation,
+    keepAnnotationQuote,
     closeAnnotation,
     activeReviewCommentId,
     attentionReviewCommentId,
@@ -92,11 +95,14 @@ export function useMarkdownPreviewAnnotationRenderers({
         getMarkdownReviewHighlightedText(content, { startLine, lineNumber: range.endLine })
       const blockText =
         annotationQuote?.isCut && commentsForBlock.length > 0 ? getBlockText() : undefined
+      const isLost = activeAnnotationBlockKey === blockKey && lostAnnotationText !== undefined
+      const noteQuote = isLost ? lostAnnotationQuote : annotationQuote
+      const getNoteText = (): string => (isLost ? lostAnnotationText : getBlockText())
 
       const handleSubmit = async (body: string): Promise<boolean> => {
         // A complete quote stays rendered text, which the rich editor needs to highlight the note.
-        const completeQuote = annotationQuote?.isCut ? undefined : annotationQuote?.cardText
-        const selectedText = activeSelectedText ?? completeQuote ?? getBlockText()
+        const completeQuote = noteQuote?.isCut ? undefined : noteQuote?.cardText
+        const selectedText = activeSelectedText ?? completeQuote ?? getNoteText()
         const result = await addDiffComment(commentOwner, {
           worktreeId: sourceWorktree.id,
           filePath: sourceRelativePath,
@@ -154,9 +160,11 @@ export function useMarkdownPreviewAnnotationRenderers({
               startLine={startLine}
               quote={
                 formatMarkdownReviewCardQuote(activeSelectedText) ??
-                annotationQuote?.cardText ??
-                getMarkdownReviewCardQuote(content, { startLine, lineNumber: range.endLine })
+                noteQuote?.cardText ??
+                formatMarkdownReviewCardQuote(getNoteText())
               }
+              blockQuote={annotationQuote}
+              onBlockQuoteShown={isLost ? undefined : keepAnnotationQuote}
               onCancel={() => closeAnnotation(activeAnnotationId)}
               onSubmit={handleSubmit}
             />
@@ -254,12 +262,15 @@ export function useMarkdownPreviewAnnotationRenderers({
       activeAnnotationBlockKey,
       activeAnnotationId,
       activeAnnotationText,
+      lostAnnotationText,
+      lostAnnotationQuote,
       activeReviewCommentId,
       attentionReviewCommentId,
       addDiffComment,
       annotationTakesFocusRef,
       annotationTextKey,
       closeAnnotation,
+      keepAnnotationQuote,
       openAnnotation,
       clearDeliveredDiffComments,
       copiedReviewNoteId,
