@@ -94,8 +94,11 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       call: z.literal('saveNativeUiState'),
       args: z.object({ updates: MainOwnedUiUpdatesSchema })
     }),
-    z.object({ call: z.literal('prepareRestart') }),
     z.object({ call: z.literal('flushDiagnostics') }),
+    z.object({
+      call: z.literal('prepareRestart'),
+      reason: z.literal('windows-administrator').optional()
+    }),
     z.object({ call: z.literal('getUpdateBlockers') }),
     z.object({
       call: z.literal('restoreTerminals'),

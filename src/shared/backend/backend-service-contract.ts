@@ -110,6 +110,7 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       sshHolds: z.unknown().optional(),
       desktopLaunchId: z.string().uuid().optional(),
       backendRestarted: z.boolean().optional(),
+      restartElevatedTerminals: z.boolean().optional(),
       preferredSystemLanguages: z.array(z.string().max(64)).max(32).optional(),
       // Runtime role: main's resolved WSL hosts gate, so the backend core never re-reads the disk.
       wslHostsGate: z

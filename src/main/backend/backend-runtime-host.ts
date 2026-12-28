@@ -1,10 +1,11 @@
+import type { DesktopBackendRuntimeHost } from './backend-runtime-host-contract'
+export type { DesktopBackendRuntimeHost } from './backend-runtime-host-contract'
 import {
   PLUGIN_DESKTOP_METHOD,
   type PluginDesktopRequest
 } from '../plugins/plugin-desktop-snapshot'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
-import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import * as desktopPairing from './backend-desktop-pairing'
@@ -24,7 +25,6 @@ import {
 } from '../window/activation/background-window-open'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
-import type { BackendDocumentOperation } from './backend-document-peers'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
@@ -95,17 +95,6 @@ import { adoptOrcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
-
-export type DesktopBackendRuntimeHost = {
-  terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
-  invokeControl(
-    method: string,
-    params: unknown,
-    signal: AbortSignal,
-    binding?: BackendDocumentBinding
-  ): Promise<unknown>
-  invokeDocument: BackendDocumentOperation
-}
 
 export async function startDesktopBackendRuntimeHost(args: {
   incarnation: string
@@ -244,6 +233,14 @@ export async function startDesktopBackendRuntimeHost(args: {
         ),
       windowRestoresTerminals: config.windowRestoresTerminals,
       pluginShortcuts: config.pluginShortcuts,
+      elevatedTerminalRestart:
+        process.platform === 'win32' && config.restartElevatedTerminals
+          ? {
+              signal: abortSignal,
+              confirm: async () =>
+                (await callHost({ op: 'confirmElevatedRestart' })) === true && !abortSignal.aborted
+            }
+          : undefined,
       installMobileListeners(rpc) {
         rpc.setOnPairedDevicesChanged(() => void hostSend(null, 'mobile:devicesChanged', []))
         rpc.setOnDesktopPairingNotification(

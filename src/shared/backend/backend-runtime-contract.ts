@@ -372,6 +372,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
     z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({ op: z.literal('confirmElevatedRestart') }),
     z.object({
       op: z.literal('resetMacFolderAccess'),
       cwdClass: z.enum(['documents', 'desktop', 'downloads']),

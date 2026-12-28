@@ -1,12 +1,9 @@
+import { routeWslHostSend } from './backend-wsl-signals'
 export { forwardFocusAndWslSignalsToBackend } from './backend-wsl-signals'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
-import {
-  oncePerDistro,
-  WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL
-} from '#shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
 import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
@@ -89,10 +86,6 @@ export type DesktopUiStateChangedHandler = (ui: unknown) => void
 let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
 let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 let uiStateChangedHandler: DesktopUiStateChangedHandler | null = null
-
-const notifyAccountNotApplied = oncePerDistro((distro) =>
-  sendToAllFullWindows(WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL, { distro })
-)
 
 const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'orcaUninstall:progress',
@@ -281,6 +274,10 @@ export async function handleDesktopHostAction(
     await clearTargetBrowserStorage(parsed.targetId)
     return null
   }
+  if (parsed.op === 'confirmElevatedRestart') {
+    const { confirmElevatedRestart } = await import('../../windows/windows-administrator-restart')
+    return confirmElevatedRestart(signal)
+  }
   if (parsed.op === 'resetMacFolderAccess') {
     const { resetAndPromptMacFolderAccess } =
       await import('../../daemon/permissions/daemon-folder-access-reset')
@@ -390,31 +387,6 @@ export async function handleDesktopHostAction(
       : proxySession.resolveProxy(parsed.url)
   }
   return applySavedProxySettings(parsed)
-}
-
-function routeWslHostSend(
-  parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>
-): boolean {
-  if (parsed.channel === WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL) {
-    const event = parsed.args[0]
-    if (
-      event &&
-      typeof event === 'object' &&
-      'distro' in event &&
-      typeof event.distro === 'string'
-    ) {
-      notifyAccountNotApplied(event.distro)
-    }
-    return true
-  }
-  if (parsed.channel === 'wslHosts:awake') {
-    const [id, statuses] = parsed.args
-    if (typeof id === 'string' && Array.isArray(statuses)) {
-      state.agentAwakeService?.setWslHostStatuses(id, statuses)
-    }
-    return true
-  }
-  return false
 }
 
 /** Routes backend `runtime-ipc.host` `op: 'send'` pushes to main-owned windows. */
