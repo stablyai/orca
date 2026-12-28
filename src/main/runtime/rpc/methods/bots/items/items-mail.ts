@@ -4,6 +4,10 @@
 // changes only show the passive chat note without waking the bot.
 import { botItemStaleDays } from '#shared/bots/bot-item-groups'
 import type { BotItemMailResult } from '../../../../../bots/items/bot-item-owed-mail'
+import {
+  botWorkChoiceTexts,
+  type BotWorkChoiceTexts
+} from '#shared/bots/settings/bot-work-choice-texts'
 import type { Bot } from '../../../../../../shared/bot-types'
 import {
   BOT_ITEM_DAY_MS,
@@ -210,7 +214,12 @@ function pendingItemMail(runtime: OrcaRuntimeService, batch: BotItemMail): BotIt
   return changes.length ? { ...batch, id: changes[0].event.id, changes } : null
 }
 
-async function reviewMail(runtime: OrcaRuntimeService, owed: BotItemMail, sessionId: string) {
+async function reviewMail(
+  runtime: OrcaRuntimeService,
+  owed: BotItemMail,
+  sessionId: string,
+  texts: BotWorkChoiceTexts
+) {
   const reviews = owed.changes.flatMap(({ event, item }) =>
     isQuestionCheckBack(event) ? [item] : []
   )
@@ -255,7 +264,7 @@ async function reviewMail(runtime: OrcaRuntimeService, owed: BotItemMail, sessio
   })
   return {
     owed: { ...owed, changes },
-    mail: botItemChangeMail(changes, questions),
+    mail: botItemChangeMail(changes, texts, questions),
     result: { deferred }
   }
 }
@@ -274,8 +283,9 @@ export async function sendBotItemMail(
     return true
   }
   const review = owed.reviewIds !== undefined
-  const ordinary = review ? null : botItemChangeMail(owed.changes)
   const bot = runtime.bots.list().find((entry) => entry.id === batch.ownerBotId)
+  const texts = botWorkChoiceTexts(runtime.bots.workChoices(bot ?? null))
+  const ordinary = review ? null : botItemChangeMail(owed.changes, texts)
   if (!bot || (!review && !ordinary)) {
     return true
   }
@@ -339,7 +349,7 @@ export async function sendBotItemMail(
       }
     }
     const ready = review
-      ? await reviewMail(runtime, owed, sessionId)
+      ? await reviewMail(runtime, owed, sessionId, texts)
       : { owed, mail: ordinary, result: true as const }
     if (!ready) {
       return false
@@ -355,7 +365,7 @@ export async function sendBotItemMail(
       ? botItemMailWithoutExpiredImages(owed.changes, expired)
       : owed.changes
     const images = botItemMailImages(deliveredChanges)
-    const delivered = expired.size ? (botItemChangeMail(deliveredChanges) ?? mail) : mail
+    const delivered = expired.size ? (botItemChangeMail(deliveredChanges, texts) ?? mail) : mail
     const asker = answerAskedIn(owed)
     const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
     // Only the owner's own writes clear bot memory's outside-source tag; a teammate's (`person`) does not.

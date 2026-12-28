@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -203,7 +204,7 @@ async function createRig() {
         wakes.push({ to, type })
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: { list: () => [bot, otherBot] },
+      bots: { list: () => [bot, otherBot], workChoices: () => BOT_WORK_CHOICE_DEFAULTS },
       botItems: {
         openedStore: () => items,
         chatRootOf: (sessionId: string) => sessionId,

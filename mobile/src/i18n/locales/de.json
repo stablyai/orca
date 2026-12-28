@@ -29,7 +29,7 @@
       "unsureTitle": "Löschung konnte nicht bestätigt werden",
       "unsureMessage": "Prüfe deine Internetverbindung und versuche es erneut oder schreibe eine E-Mail an help@stably.ai.",
       "failedTitle": "Dein Konto konnte nicht gelöscht werden",
-      "failedMessage": "Es wurde nichts geändert. Versuche es erneut oder schreibe eine E-Mail an help@stably.ai.",
+      "failedMessage": "Versuche es erneut oder schreibe eine E-Mail an help@stably.ai.",
       "failed": "Dein Konto konnte nicht gelöscht werden. Es wurde nichts geändert. Versuche es erneut oder schreibe eine E-Mail an help@stably.ai."
     },
     "noComputer": {
@@ -553,7 +553,8 @@
       "sendQueueHint": "Läuft nach dem aktuellen Durchgang",
       "sendSteerHint": "Fließt in das ein, was der Agent gerade tut",
       "promptSuggestionHint": "Nach rechts wischen, um Vorschlag anzunehmen",
-      "acceptPromptSuggestion": "Vorschlag annehmen"
+      "acceptPromptSuggestion": "Vorschlag annehmen",
+      "draftNotSaved": "Entwurf konnte nicht gespeichert werden. Er geht beim Schließen der App möglicherweise verloren."
     },
     "contextUsage": {
       "title": "Kontext",
@@ -3173,6 +3174,7 @@
       "retry": "Erneut teilen",
       "savingVideo": "Video wird gesichert…",
       "saveVideoFailed": "Video konnte nicht gesichert werden",
+      "videoSaveUnconfirmed": "Es konnte nicht bestätigt werden, ob das Video gesichert wurde. Prüfe deine Galerie, bevor du es erneut sicherst.",
       "videoTooLarge": "Videos über 256 MB können nicht auf dem Telefon gesichert werden",
       "videoHostOutdated": "Aktualisiere Orca dort, wo dieser Arbeitsbereich läuft, um Videos zu sichern"
     },

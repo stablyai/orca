@@ -156,6 +156,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         readBotActiveWork(runtime, botId, scope, turn)
       ),
     bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
+    choices: (botId) => runtime.bots.workChoices(bots.byId(botId) ?? null),
     routeIdleItems: (botId, sessionId, candidates) => {
       const bot = bots.byId(botId)
       const records = bot ? readAgentSessionRecordStore() : null

@@ -482,7 +482,8 @@
       "sendQueueHint": "在目前回合結束後執行",
       "sendSteerHint": "加入代理程式目前正在進行的工作",
       "promptSuggestionHint": "向右滑動即可接受建議",
-      "acceptPromptSuggestion": "接受建議"
+      "acceptPromptSuggestion": "接受建議",
+      "draftNotSaved": "無法儲存草稿。如果關閉 App，草稿可能會遺失。"
     },
     "contextUsage": {
       "title": "上下文",
@@ -3098,6 +3099,7 @@
       "retry": "重試分享",
       "savingVideo": "正在儲存影片…",
       "saveVideoFailed": "無法儲存影片",
+      "videoSaveUnconfirmed": "無法確認影片是否已儲存。再次儲存之前，請先查看相簿。",
       "videoTooLarge": "大於 256 MB 的影片無法儲存到手機",
       "videoHostOutdated": "請更新執行此工作區的 Orca 以儲存影片"
     },
@@ -4721,7 +4723,8 @@
       "closeFailedPinned": "請先在電腦上取消固定這個分頁，再在這裡關閉它。",
       "chatNameEmpty": "聊天名稱不可空白",
       "chatRenameChangedElsewhere": "此聊天已在其他位置重新命名。",
-      "chatRenameNotConfirmed": "請重試。"
+      "chatRenameNotConfirmed": "請重試。",
+      "terminalRenameNotConfirmed": "請先確認終端機目前的名稱，再試一次。"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "瀏覽器命令執行失敗",
@@ -9148,6 +9151,15 @@
       "movedSince": "{{reason}} {{name}} 保留在你移動到的位置。",
       "leftMoved": "{{reason}} {{name}} 現在在 {{bot}} 下；可從其選單移回。"
     },
+    "sendTask": {
+      "menu": "傳送給 bot…",
+      "title": "在新聊天中傳送給 bot",
+      "note": "它要做什麼？",
+      "send": "傳送",
+      "moreWorkspaceActions": "更多工作區操作",
+      "notSent": "無法傳送給 {{bot}}。請再試一次。",
+      "unavailable": "{{bot}} 目前無法接手。請選擇其他 bot。"
+    },
     "import": {
       "oldBot": "舊 bot",
       "importedAs": "之前已匯入為 {{bot}}",
@@ -10713,7 +10725,7 @@
       "unsureTitle": "無法確認是否已刪除",
       "unsureMessage": "請檢查網路連線後再試一次，或寄信至 help@stably.ai。",
       "failedTitle": "無法刪除你的帳戶",
-      "failedMessage": "未進行任何變更。請再試一次，或寄信至 help@stably.ai。",
+      "failedMessage": "請再試一次，或寄信至 help@stably.ai。",
       "failed": "無法刪除你的帳戶。未進行任何變更。請再試一次，或寄信至 help@stably.ai。"
     },
     "noComputer": {

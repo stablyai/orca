@@ -17,7 +17,7 @@
       "startedMessage": "Envie um e-mail para help@stably.ai se precisar de ajuda.",
       "unsureTitle": "Não foi possível confirmar a exclusão",
       "failedTitle": "Não foi possível excluir sua conta",
-      "failedMessage": "Nada foi alterado. Tente novamente ou envie um e-mail para help@stably.ai.",
+      "failedMessage": "Tente novamente ou envie um e-mail para help@stably.ai.",
       "failed": "Não foi possível excluir sua conta. Nada foi alterado. Tente novamente ou envie um e-mail para help@stably.ai."
     },
     "title": "Conta",
@@ -554,7 +554,8 @@
       "sendQueueHint": "Executa depois do turno atual",
       "sendSteerHint": "Entra no que o agente está fazendo agora",
       "promptSuggestionHint": "Deslize para a direita para aceitar a sugestão",
-      "acceptPromptSuggestion": "Aceitar sugestão"
+      "acceptPromptSuggestion": "Aceitar sugestão",
+      "draftNotSaved": "Não foi possível salvar o rascunho. Ele pode ser perdido se você fechar o app."
     },
     "contextUsage": {
       "title": "Contexto",
@@ -3253,6 +3254,7 @@
       "retry": "Tentar compartilhar novamente",
       "savingVideo": "Salvando vídeo…",
       "saveVideoFailed": "Não foi possível salvar o vídeo",
+      "videoSaveUnconfirmed": "Não foi possível confirmar se o vídeo foi salvo. Verifique a galeria antes de salvar novamente.",
       "videoTooLarge": "Vídeos maiores que 256 MB não podem ser salvos no celular",
       "videoHostOutdated": "Atualize o Orca onde este workspace é executado para salvar vídeos"
     },

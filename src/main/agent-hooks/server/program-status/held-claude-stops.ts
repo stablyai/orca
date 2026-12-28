@@ -15,7 +15,7 @@ export class HeldClaudeStops {
 
   constructor(
     private readonly facets: Pick<ProgramStatusFacetStore, 'reportsWorking'>,
-    private readonly rows: Pick<HookStatusRows, 'has'>
+    private readonly rows: Pick<HookStatusRows, 'get'>
   ) {}
 
   /** Settles an accepted hook against the pane's held Stop. `held`: the row stays as it is;
@@ -38,7 +38,8 @@ export class HeldClaudeStops {
     if (this.runsStopHooks(previous, event)) {
       this.landings.defer(paneKey, AGENT_STATUS_STALE_AFTER_MS, (current) => {
         // A dismissed or cleared row must not come back for a turn that already ended.
-        if (this.rows.has(current)) {
+        const row = this.rows.get(current)
+        if (row && row.providerSessionOnly !== true) {
           const tabId = parsePaneKey(current)?.tabId ?? incoming.tabId
           apply({ ...incoming, paneKey: current, tabId })
         }
@@ -63,9 +64,10 @@ export class HeldClaudeStops {
     return this.land(paneKey) ? 'landed' : undefined
   }
 
-  /** Applies the pane's held Stop now; false when none waits. */
+  /** Applies the pane's held Stop now; false when none waits or it did not land. */
   land(paneKey: string): boolean {
-    return this.landings.flush(paneKey)
+    const before = this.rows.get(paneKey)
+    return this.landings.flush(paneKey) && this.rows.get(paneKey) !== before
   }
 
   landAll(): void {
@@ -95,6 +97,7 @@ export class HeldClaudeStops {
       payload.agentType === 'claude' &&
       payload.state === 'done' &&
       payload.mainAgent?.outcome !== 'cancellation' &&
+      previous?.providerSessionOnly !== true &&
       previous?.payload.agentType === 'claude' &&
       previous.payload.state === 'working' &&
       this.facets.reportsWorking(paneKey, 'claude')

@@ -1,27 +1,8 @@
 import type { OrchestrationAgentView } from '../agent-view'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
-export type TaskListResult = {
-  tasks: {
-    id: string
-    spec: string
-    task_title?: string | null
-    display_name?: string | null
-    status: string
-    assignee_handle?: string | null
-    dispatch_id?: string | null
-    spec_truncated?: boolean
-    deps?: string
-    parent_id?: string | null
-    result?: string | null
-  }[]
-  count: number
-  runId?: string
-  legacyReadOnly?: boolean
-}
-
-export type TaskReceiptResult = {
-  task: { id: string; status: string }
+export type TaskReceiptResult = RpcResultByMethod['orchestration.taskCreate'] & {
   dispatchId?: string
   progressNote?: string
   progressUpdatedAt?: string
@@ -47,7 +28,10 @@ export const TASK_RECEIPT_VIEW: OrchestrationAgentView<
   })
 }
 
-export const TASK_LIST_VIEW: OrchestrationAgentView<TaskListResult, Record<string, unknown>> = {
+export const TASK_LIST_VIEW: OrchestrationAgentView<
+  RpcResultByMethod['orchestration.taskList'],
+  Record<string, unknown>
+> = {
   // Specs and results are free text that grows with the Run; --full keeps them.
   fields: (r) => ({
     tasks: r.tasks.map((task) => ({

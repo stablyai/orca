@@ -16,6 +16,7 @@ export type SpriteAnimationCssInput = {
   rowOffsetY: number
   // Per-frame holds in ms; uneven pacing renders when they pass validation.
   frameDurationsMs: number[] | undefined
+  animate: boolean
 }
 
 // Keep runtime CSS keywords outside translation so locales cannot invalidate animation.
@@ -26,9 +27,12 @@ export function buildSpriteAnimationCss({
   frameWidth,
   scale,
   rowOffsetY,
-  frameDurationsMs
+  frameDurationsMs,
+  animate
 }: SpriteAnimationCssInput): SpriteAnimationCss {
   const name = `pet-${keyframesId}`
+  // Keep play state in the shorthand: changing `animation` alone would reset it to running.
+  const playState = animate ? 'running' : 'paused'
   const durations = validFrameDurations(frameDurationsMs, frames)
   if (durations) {
     const totalMs = durations.reduce((sum, ms) => sum + ms, 0)
@@ -37,7 +41,7 @@ export function buildSpriteAnimationCss({
     if (stops) {
       return {
         keyframesCss: `@keyframes ${name} { ${stops.join(' ')} }`,
-        animationCss: `${name} ${totalMs / 1000}s step-end infinite`
+        animationCss: `${name} ${totalMs / 1000}s step-end infinite ${playState}`
       }
     }
   }
@@ -45,7 +49,7 @@ export function buildSpriteAnimationCss({
   const endX = -(frames * frameWidth * scale)
   return {
     keyframesCss: `@keyframes ${name} { from { background-position: 0px ${rowOffsetY}px; } to { background-position: ${endX}px ${rowOffsetY}px; } }`,
-    animationCss: `${name} ${duration}s steps(${frames}) infinite`
+    animationCss: `${name} ${duration}s steps(${frames}) infinite ${playState}`
   }
 }
 

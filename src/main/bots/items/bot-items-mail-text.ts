@@ -2,6 +2,7 @@
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
 import { fenceQuotedText, inlineUntrusted } from '../../../shared/quoted-text-fence'
 import { agentSessionAttachmentUploadIdOfPath } from '../../../shared/agent-session/agent-session-attachments'
+import type { BotWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
 import {
   botItemEventAssignee,
@@ -24,9 +25,6 @@ import {
 import { statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import { isItemCheckBack, isQuestionCheckBack } from './bot-item-waiting-check-back'
-
-const REASK_GUIDANCE =
-  "A new set replaces earlier unanswered questions: if any still matter, re-ask only those with one short `--comment` line saying what you took from the answers — don't re-ask answered ones."
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -61,7 +59,9 @@ type Change = { event: BotItemEventRecord; item: BotItemRecord }
  *  nothing in it is worth a mail. */
 export function botItemChangeMail(
   changes: readonly Change[],
-  questions?: ReadonlyMap<string, BotItem>
+  /** How the item's bot asks its owner. */
+  { questions }: Pick<BotWorkChoiceTexts, 'questions'>,
+  reviewItems?: ReadonlyMap<string, BotItem>
 ): { subject: string; body: string } | null {
   const lead =
     changes.find(({ event }) => event.actor.kind === 'owner') ??
@@ -99,7 +99,7 @@ export function botItemChangeMail(
     if (isQuestionCheckBack(event)) {
       const days = Math.floor((Date.now() - event.data.askedAt) / BOT_ITEM_DAY_MS)
       const facts = new Set<string>()
-      for (const link of questions?.get(item.uid)?.links ?? []) {
+      for (const link of reviewItems?.get(item.uid)?.links ?? []) {
         if (link.kind === 'dispatch' && ['completed', 'failed', 'stopped'].includes(link.state)) {
           facts.add(`worker ${link.state}`)
         }
@@ -118,7 +118,8 @@ export function botItemChangeMail(
         : `Item ${item.number} has waited 3 days with nothing set to wake you.`
       return `- ${waited} Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
     }
-    const said = event.kind === 'commented' ? commentWords(event, imagesBefore) : ''
+    const said =
+      event.kind === 'commented' ? commentWords(event, imagesBefore, questions.reaskSkipped) : ''
     imagesBefore += event.kind === 'commented' ? botItemCommentImages(event.data).length : 0
     return `- ${itemName(item)}: ${what} (event ${botItemEventId(event.id)})${said}`
   })
@@ -157,9 +158,9 @@ export function botItemChangeMail(
       ? 'This item is currently assigned to your owner; stay silent unless they asked you to act.'
       : null,
     answered
-      ? `${who} answered your question, and the item is In progress again: carry on with that answer. ${REASK_GUIDANCE}`
+      ? `${who} answered your question, and the item is In progress again: carry on with that answer. ${questions.reask}`
       : null,
-    replied ? `${who} replied on the item, so it moved to In progress. ${REASK_GUIDANCE}` : null,
+    replied ? `${who} replied on the item, so it moved to In progress. ${questions.reask}` : null,
     tos.some(isClosed)
       ? 'If work on a closed item is still running, stop or redirect it. Any recurring automation stays on.'
       : null,
@@ -184,17 +185,17 @@ export function botItemChangeMail(
 /** The question an answer replies to (its reader may not be the chat that asked), then the comment, both
  *  fenced, then its images by number and host path: the chat shows them with this mail,
  *  and the paths stay for a mail that arrives as a pointer or to an agent without image input. */
-function commentWords(event: BotItemEventRecord, imagesBefore: number): string {
+function commentWords(event: BotItemEventRecord, imagesBefore: number, reask: string): string {
   const images = botItemCommentImages(event.data)
   const text = offsetSentImagePromptMarkers(str(event.data.text) ?? '', images.length, imagesBefore)
   const asked = str(event.data.answeredText)
   const question = asked ? `:\nThe question:\n${fenceQuotedText(asked)}` : ''
   const said = text.trim() ? `${question ? '\nThe answer' : ''}:\n${fenceQuotedText(text)}` : ''
-  return `${question}${said}${skippedNote(event.data.skipped)}${imagesNote(images, imagesBefore)}${skillsNote(botItemCommentSkills(event.data))}`
+  return `${question}${said}${skippedNote(event.data.skipped, reask)}${imagesNote(images, imagesBefore)}${skillsNote(botItemCommentSkills(event.data))}`
 }
 
 /** The questions of the answered set the owner skipped: they are closed, unanswered. */
-function skippedNote(skipped: unknown): string {
+function skippedNote(skipped: unknown, reask: string): string {
   const questions = Array.isArray(skipped)
     ? skipped.filter((question): question is string => typeof question === 'string')
     : []
@@ -206,7 +207,7 @@ function skippedNote(skipped: unknown): string {
     questions.length === 1
       ? `this question is closed unanswered: ${named}. If it still matters, re-ask only it`
       : `these questions are closed unanswered: ${named}. If any still matter, re-ask only those`
-  return `\n  [Orca: they skipped the rest of that set, so ${closed} with one short --comment line saying what you took from the answers — don't re-ask answered ones.]`
+  return `\n  [Orca: they skipped the rest of that set, so ${closed} ${reask}.]`
 }
 
 const quoted = (text: string): string => text.replaceAll('"', '\\"')
