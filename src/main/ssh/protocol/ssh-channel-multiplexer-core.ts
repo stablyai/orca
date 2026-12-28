@@ -1,6 +1,6 @@
-import { FrameDecoder } from '../../../shared/remote-runtime/relay/relay-frame-decoder'
-import type { DecodedFrame } from '../../../shared/remote-runtime/relay/relay-frame-decoder-contract'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { FrameDecoder } from '#shared/remote-runtime/relay/relay-frame-decoder'
+import type { DecodedFrame } from '#shared/remote-runtime/relay/relay-frame-decoder-contract'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   MessageType,
   encodeJsonRpcFrame,

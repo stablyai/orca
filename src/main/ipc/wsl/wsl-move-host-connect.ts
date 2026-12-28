@@ -4,8 +4,8 @@
  * startup recovery) never boots it. Neither reconnects a host that is already serving,
  * and a host with a Remove still pending is never touched.
  */
-import { findWslHostDeployment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import { isWslHostRestartDeferral } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { findWslHostDeployment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { isWslHostRestartDeferral } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import type { WslMoveHostServerState } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'

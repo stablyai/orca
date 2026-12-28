@@ -27,6 +27,10 @@ import {
   structuredAgentSessionBlocksTooLarge
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
+  offsetSentImagePromptMarkers,
+  sentImagePromptMarkers
+} from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import {
   pendingCreationHeldChatMessage,
   type PendingQueuedChatMessage,
   type PendingWorktreeCreation
@@ -87,11 +91,26 @@ export function batchPendingChatMessages(
   if (first === null) {
     return pending
   }
-  const text = [first, ...queued.map((message) => message.text)].filter(Boolean).join('\n\n')
-  const attachments = [
-    ...(pending.heldChatAttachments ?? []),
-    ...queued.flatMap((message) => message.attachments ?? [])
-  ]
+  const attachments = [...(pending.heldChatAttachments ?? [])]
+  const queuedTexts = queued.map((message) => {
+    const images = message.attachments ?? []
+    const numbered = offsetSentImagePromptMarkers(message.text, images.length, attachments.length)
+    attachments.push(...images)
+    return numbered
+  })
+  // A typed marker matching no picture of its own message would pass for one of the joined pictures.
+  const typedMarkerWouldMatchPicture = [
+    { text: first, attachments: pending.heldChatAttachments },
+    ...queued
+  ].some((message) =>
+    sentImagePromptMarkers(message.text).some(
+      ({ number }) => number > (message.attachments?.length ?? 0) && number <= attachments.length
+    )
+  )
+  if (typedMarkerWouldMatchPicture) {
+    return pending
+  }
+  const text = [first, ...queuedTexts].filter(Boolean).join('\n\n')
   const skills = [
     ...(pending.heldChatSkills ?? []),
     ...queued.flatMap((message) => message.skills ?? [])

@@ -1,8 +1,8 @@
-import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { isRuntimePathAbsolute } from '../../../shared/file-access/cross-platform-path'
-import { agentSessionOwnerObservationIsLive } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
+import { agentSessionOwnerObservationIsLive } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   terminalResumeBlocked,
