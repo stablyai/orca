@@ -11,7 +11,11 @@ import type {
   BotToolDetails,
   BotToolContext
 } from '../../../../../shared/bot-tools'
-import type { BotToolSignInProgress } from '../../../../../shared/bot-tool-sign-in'
+import { translate } from '@/i18n/i18n'
+import {
+  botToolAddressRefusalText,
+  type BotToolSignInProgress
+} from '../../../../../shared/bot-tool-sign-in'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   createKeyedOwnedLoopbacks,
@@ -56,7 +60,11 @@ export function botToolErrorMessage(error: unknown): string {
   if (error instanceof BotToolPasteRefused) {
     return error.message
   }
-  const coded = botFailureMessage(error)
+  const coded =
+    botFailureMessage(error) ??
+    (error instanceof RuntimeRpcCallError
+      ? botToolAddressRefusalText(error.response.error.data, translate)
+      : null)
   if (coded) {
     return coded
   }
