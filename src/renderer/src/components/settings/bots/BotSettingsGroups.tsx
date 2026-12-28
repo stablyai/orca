@@ -30,7 +30,7 @@ import { botHostTarget } from '@/lib/bot-hosts'
 import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { BOTS_WORK_CHOICES_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { BOTS_WORK_CHOICES_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId

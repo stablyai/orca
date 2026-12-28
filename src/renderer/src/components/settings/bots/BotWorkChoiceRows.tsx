@@ -9,18 +9,15 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { Switch } from '@/components/ui/switch'
 import { type Translate, useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_WORK_CHOICE_NAMES,
   botWorkChoices,
   type BotWorkChoiceDefaults,
   type BotWorkChoices,
   type BotWorkChoicesEdit
-} from '../../../../../shared/bots/settings/bot-work-choices'
-import {
-  BOT_WORK_SWITCHES,
-  listedBotWorkChoices
-} from '../../../../../shared/bots/settings/bot-work-switches'
+} from '#shared/bots/settings/bot-work-choices'
+import { BOT_WORK_SWITCHES, listedBotWorkChoices } from '#shared/bots/settings/bot-work-switches'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 
 const ICONS = { codeWork: Network, questions: MessageCircleQuestion }
