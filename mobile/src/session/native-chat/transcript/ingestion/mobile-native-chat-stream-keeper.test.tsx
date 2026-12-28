@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { createNativeChatMerger } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
 import { publishConnectionRevival } from '../../../../diagnostics/connection/connection-revival-signal'
 import { createStableLogicalRpcClient } from '../../../../transport/connection/stable-logical-rpc-client'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -11,6 +12,10 @@ import {
   useMobileNativeChatSession,
   type MobileNativeChatSession
 } from '../../conversation/use-mobile-native-chat-session'
+import {
+  applyMobileNativeChatStreamFrame,
+  type MobileNativeChatStreamFrame
+} from './mobile-native-chat-stream-frame'
 
 vi.mock('react-native', () => ({ AppState: { currentState: 'active' } }))
 
@@ -116,6 +121,34 @@ function exhaust(host: ReturnType<typeof connection>, beforeFailure?: () => void
     wait(31_000)
   }
 }
+
+it('removes deleted OpenCode rows from a replacement without splicing a partial replay into history', () => {
+  const merger = createNativeChatMerger()
+  const rows = (...ids: number[]) => ids.map((id) => ({ ...row(id), transcriptOffset: id }))
+  const receive = (frame: MobileNativeChatStreamFrame) =>
+    applyMobileNativeChatStreamFrame({
+      merger,
+      frame,
+      limit: 40,
+      replaceSnapshot: true,
+      retainOpenCodePages: true
+    })
+  receive({ type: 'snapshot', messages: rows(1, 2, 3, 4, 5, 6, 7), beforeOffset: 1, hasMore: true })
+  receive({ type: 'replacement', messages: rows(3, 5, 6), beforeOffset: 3, hasMore: true })
+  expect(merger.list.map((m) => m.id)).toEqual(['m1', 'm2', 'm3', 'm5', 'm6'])
+
+  // A stale index after removing m4 would overwrite m6 with the next edit to m5.
+  receive({ type: 'appended', messages: [{ ...row(5), transcriptOffset: 5, blocks: [] }] })
+  expect(merger.list.map((m) => [m.id, m.blocks.length])).toEqual([
+    ['m1', 1],
+    ['m2', 1],
+    ['m3', 1],
+    ['m5', 0],
+    ['m6', 1]
+  ])
+  receive({ type: 'snapshot', resumed: true, messages: rows(3, 6), beforeOffset: 3, hasMore: true })
+  expect(merger.list.map((m) => m.id)).toEqual(['m3', 'm6'])
+})
 
 describe('a terminal chat stream that ends while the host stays connected', () => {
   it('resumes after the newest row and keeps the older page and its cursor', async () => {
