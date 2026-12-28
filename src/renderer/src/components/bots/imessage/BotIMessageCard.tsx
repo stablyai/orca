@@ -144,12 +144,16 @@ export function BotIMessageCard({ bot, card }: { bot: Bot; card: IMessageCard })
         },
         update: local
           ? connectorDiagnosticsAction(t, setBusy, () =>
-              connectorHostCall<{ json: string }>(hostId, 'bots.imessage.setup', {
-                action: 'manage',
-                operation: 'diagnostics',
-                botId,
-                generation
-              })
+              connectorHostCall<'bots.imessage.setup', { json: string }>(
+                hostId,
+                'bots.imessage.setup',
+                {
+                  action: 'manage',
+                  operation: 'diagnostics',
+                  botId,
+                  generation
+                }
+              )
             )
           : null,
         stop:
@@ -224,12 +228,10 @@ async function manage(
   operation: Operation
 ) {
   try {
-    const response = await connectorHostCall<Omit<IMessageAccess, 'addresses'> | null>(
-      hostId,
+    const response = await connectorHostCall<
       'bots.imessage.setup',
-      { action: 'manage', botId, generation, operation },
-      75000
-    )
+      Omit<IMessageAccess, 'addresses'> | null
+    >(hostId, 'bots.imessage.setup', { action: 'manage', botId, generation, operation }, 75000)
     if (!response.ok) {
       throw new Error('unavailable')
     }
