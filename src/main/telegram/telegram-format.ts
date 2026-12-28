@@ -21,6 +21,10 @@ const SAFE_LINK_PROTOCOL = new RegExp(`^${SAFE_SCHEME}`, 'i')
 // link of its own.
 const LINKED_IMAGE = String.raw`(?<!\\)\[!\[([^[\]\n]+)\]\([^()\s]+(?:\s+"[^"\n]*")?\)\]\(`
 const LINKED_IMAGE_OPEN = new RegExp(String.raw`${LINKED_IMAGE}(?=<?${SAFE_SCHEME}[^\s)]+\))`, 'gi')
+// `<https://a.example>`: an address the apps link by themselves. Text touching it on either side would
+// join the address, so there the brackets stay.
+const AUTOLINK =
+  /<(?<=(?:^|\s|<br\s*\/?>)[*_~(["']*<)(https?:\/\/[^\s<>\uE000]+)>(?=[*_~.,;:!?)\]"']*(?:\s|$))/gi
 const CODE_PLACEHOLDER = /\uE000CODE(\d+)\uE001/g
 // Why: `**` that would open bold in math (`2**10`, `x**2`) is text; a closer beside a digit still
 // closes (`**1**st`).
@@ -70,6 +74,10 @@ function formatInlineMarkdown(raw: string): string {
     },
     { includeImages: true }
   )
+  text = text.replace(AUTOLINK, (_link, address: string) => {
+    linkPlaceholders.push(escapeTelegramHtml(address))
+    return `\uE000LINK${linkPlaceholders.length - 1}\uE001`
+  })
   text = formatInlineEmphasis(text)
   text = text.replace(
     /\uE000LINK(\d+)\uE001/g,
@@ -202,7 +210,11 @@ export function markdownToTelegramHtml(
     if (line.includes('|') && isTableDelimiterRow(line, delimiterLine)) {
       const bodyLines: string[] = []
       let j = i + 2
-      while (j < lines.length && (lines[j] ?? '').includes('|') && (lines[j] ?? '').trim() !== '') {
+      while (
+        (lines[j] ?? '').includes('|') &&
+        !BLOCK_LINE.test(lines[j] ?? '') &&
+        !readFencedCodeBlock(lines, j)
+      ) {
         bodyLines.push(lines[j] ?? '')
         j += 1
       }

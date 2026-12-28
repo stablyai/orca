@@ -7,7 +7,7 @@ const partial = 'prompt\r\n> \x1b[?'
 
 function createRuntime() {
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -35,6 +35,29 @@ async function replay(
   }
 }
 
+it('does not trust the surviving prompt when a write lost the rest of the screen', async () => {
+  const runtime = createRuntime()
+  const id = 'pty-snapshot'
+  try {
+    const { ingestion, screens } = runtime.parts
+    ingestion.onPtyData(id, '$ ', 1)
+    const model = screens.headlessTerminals.get(id)
+    assert(model)
+    await model.writeChain
+    assert(screens.terminalScreens.caughtUpModel(id))
+    model.emulator.responderParser.registerCsiHandler({ final: 'm' }, () => {
+      throw new Error('failed SGR')
+    })
+    ingestion.onPtyData(id, '\x1b[mConfirm action?', 2)
+    ingestion.onPtyData(id, ' ', 3)
+    await model.writeChain
+    expect(screens.terminalScreens.caughtUpModel(id)).toBeNull()
+    expect(await screens.serializeMainTerminalBuffer(id)).toBeNull()
+  } finally {
+    await runtime.parts.exits.onPtyExit(id, 0)
+  }
+})
+
 it('restores a screen and live suffix without repainting a consumed escape continuation', async () => {
   const runtime = createRuntime()
   const continuation = '1002h\x1b[>4;2m'
@@ -56,7 +79,7 @@ it.each([false, true])(
   'preserves seeded parser state through replay and live output (reset=%s)',
   async (reset) => {
     const runtime = createRuntime()
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null,
@@ -112,7 +135,7 @@ it('resolves exact continued provider snapshotSeq even while live output advance
 
     // Live output advances during reattach (20 chars before snapshot, 10 more after snapshot).
     runtime.parts.ingestion.onPtyData(ptyId, 'a'.repeat(30), 2)
-    expect(runtime.getPtyOutputSequence(ptyId)).toBe(40)
+    expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(40)
     expect(
       runtime.parts.screens.resolveProviderSnapshotSequence(ptyId, {
         value: 20,

@@ -76,8 +76,7 @@ export function PRFilesDiffToolbar({
   sideBySide,
   onFileTreeCollapsedChange,
   treeToggleUserInitiatedRef,
-  onToggleAllCollapsed,
-  onSideBySideChange
+  onToggleAllCollapsed
 }: {
   files: GitHubPRFile[]
   fileTreeCollapsed: boolean
@@ -86,7 +85,6 @@ export function PRFilesDiffToolbar({
   onFileTreeCollapsedChange: (collapsed: boolean, control?: Element | null) => void
   treeToggleUserInitiatedRef: React.RefObject<boolean>
   onToggleAllCollapsed: () => void
-  onSideBySideChange: (sideBySide: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const diffShowWhitespace = useAppStoreKey('settings', (settings) => settings?.diffShowWhitespace)
@@ -130,6 +128,9 @@ export function PRFilesDiffToolbar({
   const splitLabel = t('auto.components.PullRequestPage.diffSplit', 'Split')
   const toggleHideWhitespace = (): void => {
     void updateSettings({ diffShowWhitespace: hideWhitespace })
+  }
+  const changeLayout = (value: string): void => {
+    void updateSettings({ diffDefaultView: value === 'split' ? 'side-by-side' : 'inline' })
   }
 
   return (
@@ -183,7 +184,7 @@ export function PRFilesDiffToolbar({
         value={layout}
         onValueChange={(value) => {
           if (value) {
-            onSideBySideChange(value === 'split')
+            changeLayout(value)
           }
         }}
       >
@@ -244,7 +245,7 @@ export function PRFilesDiffToolbar({
           <DropdownMenuRadioGroup
             value={layout}
             aria-label={t('auto.components.PullRequestPage.diffOptions', 'Diff options')}
-            onValueChange={(value) => onSideBySideChange(value === 'split')}
+            onValueChange={changeLayout}
           >
             <DropdownMenuRadioItem value="unified">{unifiedLabel}</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="split">{splitLabel}</DropdownMenuRadioItem>

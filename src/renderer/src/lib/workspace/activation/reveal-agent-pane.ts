@@ -11,8 +11,9 @@ import {
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { useAppStore } from '@/store/index'
 import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
+import { isStructuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { TerminalPaneRevealTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
-import { revealTerminalPane } from './reveal-terminal-pane'
+import { revealTerminalPane, revealTerminalPaneUntilShown } from './reveal-terminal-pane'
 import { activateAndRevealWorkspace } from './worktree-activation'
 import type { WorkspaceRevealOptions } from './worktree-activation-outcome'
 
@@ -21,12 +22,33 @@ export function revealAgentPane(
   pane: TerminalPaneRevealTarget,
   options?: Pick<WorkspaceRevealOptions, 'showWorkspaceList'>
 ): boolean {
+  return revealDrawnChat(pane, options) ?? revealTerminalPane(pane, options)
+}
+
+/** True only once the pane is on screen: a paired server can name a chat this window has yet to draw. */
+export async function revealAgentPaneUntilShown(pane: TerminalPaneRevealTarget): Promise<boolean> {
+  const revealed = revealDrawnChat(pane)
+  if (revealed !== null) {
+    return revealed
+  }
+  const shown = await revealTerminalPaneUntilShown(pane)
+  // Drawn by now: activate it like any chat, which also tells its server.
+  return shown && isStructuredAgentSessionHostTabId(pane.tabId)
+    ? (revealDrawnChat(pane) ?? false)
+    : shown
+}
+
+/** Null when this window draws no such chat. */
+function revealDrawnChat(
+  pane: TerminalPaneRevealTarget,
+  options?: Pick<WorkspaceRevealOptions, 'showWorkspaceList'>
+): boolean | null {
   const state = useAppStore.getState()
   const tab = findTabByIdOrChatAlias(state.unifiedTabsByWorktree[pane.worktreeId], pane.tabId)
   const target =
     tab?.contentType === 'agent-session' ? structuredAgentSessionTargetForTab(state, tab) : null
   if (!tab || !target) {
-    return revealTerminalPane(pane, options)
+    return null
   }
   const owner = structuredAgentSessionOwnerForTab(state, tab)
   // Why: a chat kept on this computer can sit in a folder that a WSL host now owns.

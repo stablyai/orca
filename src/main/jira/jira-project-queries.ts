@@ -13,7 +13,8 @@ import {
 import {
   requireStrictJiraSite,
   shouldSurfaceSiteFailure,
-  withJiraDeadline
+  withJiraDeadline,
+  type JiraIssueSearchFailure
 } from './jira-read-failure'
 
 // Below the 30 s RPC limit, so one stalled site cannot cost a paired host the other sites' projects.
@@ -88,12 +89,14 @@ export async function listProjects(
   if (entries.length === 0) {
     return []
   }
+  const failures: JiraIssueSearchFailure[] = []
   const results = await Promise.all(
     entries.map(async (entry) => {
       try {
         return await readProjectsForClient(entry, (path) => requestProjectPage(entry, path))
       } catch (error) {
-        if (isAuthError(error)) {
+        const auth = isAuthError(error)
+        if (auth) {
           await clearToken(entry)
           if (shouldSurfaceSiteFailure(siteId, entries.length)) {
             throw error
@@ -104,9 +107,13 @@ export async function listProjects(
         if (strict) {
           throw error
         }
+        failures.push({ error, auth })
         return []
       }
     })
   )
+  if (failures.length === entries.length) {
+    throw (failures.find((failure) => !failure.auth) ?? failures[0]).error
+  }
   return results.flat().sort((a, b) => a.name.localeCompare(b.name))
 }

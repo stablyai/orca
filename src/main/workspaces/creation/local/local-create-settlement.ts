@@ -73,7 +73,11 @@ async function settleLocalCreateBase(
     const missingBaseError = (): Error =>
       missingRemoteTrackingBaseError(result, baseBranch, refresh.base.remote)
     const trackingRefPresent = (): Promise<boolean> =>
-      runtime.remoteFetches.hasRemoteTrackingRef(repo.path, refresh.base, ...gitOptionArgs)
+      runtime.parts.workspaces.remoteFetches.hasRemoteTrackingRef(
+        repo.path,
+        refresh.base,
+        ...gitOptionArgs
+      )
     if (!refresh.hadLocalBaseRef && !result.ok) {
       throw missingBaseError()
     }

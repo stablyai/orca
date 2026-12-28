@@ -173,7 +173,7 @@ export function sendPtyDataToRenderer(
       session,
       id,
       'delivery-heal',
-      session.runtime?.getPtyOutputSequence(id),
+      session.runtime?.parts.output.getPtyOutputSequence(id),
       undefined,
       undefined,
       slot
