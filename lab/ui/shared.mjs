@@ -48,6 +48,7 @@ await step('the newer app moves the host to Bun, 4 terminals and a chat', async 
   must(new Set(shells.map((x) => x.pid)).size === 4, 'not 4 shells')
   await until('the Bun slot', () => / bun/.test(slots('h1')), 420000, 2000); await sleep(10000)
   await ui.disconnect('h1'); n.again = await ui.connect('h1'); await sleep(5000); Object.assign(n, state()); n.slots = slots('h1'); must(n.server === 'bun', n.server); pid0 = n.pid; must(alive(shells) === 4, 'a shell was lost')
+  const use = p().getByRole('button', { name: 'Use Chat UI' }); if (await use.isVisible().catch(() => false)) await use.click(); await until('Chat UI on', async () => (await api('window.api.settings.get()')).agentDefaultSurface === 'chat', 10000)
   await ui.openWorkspace('main'); await p().getByRole('button', { name: 'New tab', exact: true }).locator('visible=true').first().click(); await p().getByRole('menuitem', { name: /^Claude(?:\s|$)/i }).first().click(); await chat().waitFor({ timeout: 60000 }); await say('hello there'); await chat().getByText('Stub reply.').first().waitFor({ timeout: 60000 })
 }, F)
 await event('both apps open for 5 minutes', async (n) => { n.olderCard = (await soft('card')).value; await sleep(300000); n.olderCardLater = (await soft('card')).value })
