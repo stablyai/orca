@@ -144,7 +144,11 @@ async function readTeamResource<T>(
       await clearToken(entry.workspace.id)
       throw error
     }
-    throw failureMessage ? new Error(failureMessage, { cause: error }) : error
+    if (!failureMessage) {
+      throw error
+    }
+    console.warn(`[linear] ${failureMessage}:`, error)
+    throw new Error(failureMessage, { cause: error })
   } finally {
     release()
   }
