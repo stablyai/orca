@@ -113,6 +113,20 @@ it('skips background commands without mistaking a prompt or option value for one
   expect(terminalHookLaunch('opencode', 'opencode -p run', {})?.agent).toBe('opencode')
 })
 
+it('keeps sign-in and utility commands separate from same-named session arguments', () => {
+  const parse = (command: string) => terminalHookLaunch(undefined, command, {})?.agent
+  expect(parse('devin version')).toBeUndefined()
+  expect(parse('devin --model version auth login')).toBeUndefined()
+  expect(parse('devin -p login')).toBeUndefined()
+  expect(parse('devin --model version -- login')).toBe('devin')
+  expect(parse('zcode --mode yolo login')).toBeUndefined()
+  expect(parse('zcode --resume login')).toBe('zcode')
+  expect(parse('jcode -p login')).toBe('jcode')
+  expect(parse('qodercli --model login "summarize this"')).toBeUndefined()
+  expect(parse('qodercli --model login -i "--version"')).toBe('qoder')
+  expect(parse('qodercli --prompt-interactive "-p"')).toBe('qoder')
+})
+
 it('reads a queued Codex command only in the setup runner that will execute it', () => {
   const { startupCommand, startupEnv } = createSequencedSetupAgentCommands({
     runnerScriptPath: '/work/setup.sh',

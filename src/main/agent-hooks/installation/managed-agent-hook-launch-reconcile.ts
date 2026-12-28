@@ -6,6 +6,7 @@ import type { AgentHookTarget } from '#shared/agent-hook-listener/configuration/
 import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { isManagedAgentHookTarget } from '#shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   extractAgentLaunchCommand,
   recognizeAgentLaunchCommand
@@ -42,7 +43,6 @@ import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-
 import { resolveLocalWindowsAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { CODEX_NATIVE_BASENAME } from '../../codex/structured/launch/codex-cli-static-wrappers'
-import { resolveLaunchCommandPaneAgent } from '../../runtime/terminal/launch/runtime-agent-launch-resolution'
 import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
 import { captureAgentHookLaunch } from './agent-hook-launch-state'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
@@ -296,11 +296,18 @@ function resolveHookInvocation(
     query || isFreshOmpLaunchCommand(invocation)
       ? tokenizeCommandLine(invocation)
       : hookCommandTokens(invocation, shell)
-  return { invocation, tokens, codexHome, override, shell }
+  // Decide interactivity once, after the shell parser has separated prompts from options.
+  const program = recognizeAgentLaunchCommand(invocation, { includeHeadlessOneShot: true })?.agent
+  return { program, tokens, codexHome, override, shell }
 }
 
 function matchingHookInvocation(
-  { invocation, tokens, override, shell }: NonNullable<ReturnType<typeof resolveHookInvocation>>,
+  {
+    program: recognized,
+    tokens,
+    override,
+    shell
+  }: NonNullable<ReturnType<typeof resolveHookInvocation>>,
   programIndex: number,
   target: AgentHookWriteTarget
 ): string[] | undefined {
@@ -308,9 +315,7 @@ function matchingHookInvocation(
   if (!words[0]) {
     return undefined
   }
-  let program =
-    recognizeAgentLaunchCommand(invocation, { includeHeadlessOneShot: true })?.agent ??
-    recognizeAgentProcess(words[0])?.agent
+  let program = recognized ?? recognizeAgentProcess(words[0])?.agent
   // Process recognition also matches arbitrary codex-* and grok-* names in process tables.
   const name = executableName(words[0])
   if (
@@ -365,14 +370,14 @@ export function terminalHookLaunch(
   if (!resolved) {
     return undefined
   }
-  const { invocation, tokens, codexHome } = resolved
+  const { program, tokens, codexHome } = resolved
   const programIndex = envProgramIndex(tokens)
   const planned =
     launchAgent ??
-    resolveLaunchCommandPaneAgent(invocation) ??
-    (programIndex > 0 ? resolveLaunchCommandPaneAgent(tokens[programIndex]) : undefined)
+    program ??
+    (programIndex > 0 ? recognizeAgentProcess(tokens[programIndex])?.agent : undefined)
   const target = planned && normalizeAgentHookWriteTarget(planned)
-  if (!planned || !target) {
+  if (!planned || !target || !isTuiAgent(planned)) {
     return undefined
   }
   const words = matchingHookInvocation(resolved, programIndex, target)

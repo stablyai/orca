@@ -1,5 +1,6 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { AGENT_PROMPT_FLAGS } from '#shared/agent-launch/catalog/agent-prompt-flags'
+import { GROK_LAUNCH_VALUE_OPTIONS } from '#shared/agent-launch/permissions/grok-launch-option-names'
 import { OMP_LAUNCH_VALUE_OPTIONS } from '#shared/agent-launch/permissions/omp-launch-option-names'
 import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import { codexArgsStartTui } from '#shared/agent-launch/startup/codex-shared-server-command'
@@ -18,9 +19,26 @@ const OPEN_CODE_TOOLS =
   'acp api auth debug export import machine mcp models pair plugin reload serve service session stats uninstall update upgrade web'.split(
     ' '
   )
+// These CLIs reserve positional arguments before `--` for commands, paths or one-shot queries.
+const INTERACTIVE_SUBCOMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
+  devin: [],
+  zcode: ['tui'],
+  jcode: ['connect', 'self-dev', 'selfdev', 'repl'],
+  qoder: [],
+  'qoder-cn': []
+}
 const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
   claude:
     'accept-program agents auth auto-mode doctor gateway help import install kill logs mcp plugin plugins purge respawn rm setup-token stop ultrareview update upgrade'.split(
+      ' '
+    ),
+  openclaude:
+    'mcp auth skills plugin agents doctor update upgrade install setup-token aimlapi ssh'.split(
+      ' '
+    ),
+  codebuddy: 'config mcp install update migrate-installer doctor'.split(' '),
+  'command-code':
+    'info status help whoami update feedback config providers taste learn-taste mcp skills plugins mods login logout acp'.split(
       ' '
     ),
   opencode: OPEN_CODE_TOOLS,
@@ -30,6 +48,7 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
       ' '
     ),
   pi: 'auth config install list mcp remove uninstall update'.split(' '),
+  'prime-agent': ['status', 'doctor', 'update', 'shutdown', 'schedule'],
   omp: [
     ...OMP_SUBCOMMANDS,
     ...'anonymize auth bash browser-relay cleanse clip collab compress debug find gc git help if-bench images login mv play predict ps render render-system secrets session sh share size-bench skill spot stream toks wm-bench zsh'.split(
@@ -54,10 +73,12 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
     'app completion config help init instruction login lsp mcp memories plugin sandbox sessions skill update version workflow'.split(
       ' '
     ),
-  droid: ['exec'],
+  amp: 'login logout account completions config mcp tools plugins skill usage update version profile spaces sync add-chatgpt-sub'.split(
+    ' '
+  ),
+  droid: 'exec analytics computer daemon loop mcp plugin rules search update work-item'.split(' '),
   muse: ['login', 'logout', 'serve', 'usage'],
-  zcode: ['app-server', '__zcode-plugin-host'],
-  gemini: ['extensions', 'hooks', 'mcp', 'skills'],
+  gemini: ['extensions', 'hooks', 'mcp', 'skills', 'gemma', 'models', 'update'],
   'qwen-code':
     'agents autofix-pr auth batch board channel daemon extensions hooks mcp memory review sandbox serve sessions update'.split(
       ' '
@@ -68,10 +89,50 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
 }
 
 const OPEN_CODE_VALUES = ['--log-level', '--server', '--model', '-m', '--session', '-s', '--agent']
+const CLAUDE_VALUES = ['--resume', '-r', '--worktree', '-w']
+const QODER_VALUES = (
+  '--cwd -w --config-dir --add-dir --attachment --worktree --model -m --reasoning-effort --context-window --output-style ' +
+  '--resume -r --session-id --name -n --output-format -o --input-format --max-turns --max-output-tokens --prompt-interactive -i ' +
+  '--permission-mode --tools --allowed-tools --disallowed-tools --mcp-config --allowed-mcp-server-names --max-model-request-retries ' +
+  '--agent --agents --system-prompt --append-system-prompt --settings --setting-sources --plugin-dir --remote-session'
+).split(' ')
 
 // Additional values that can precede a subcommand.
 const COMMAND_VALUE_OPTIONS: Partial<Record<TuiAgent, readonly string[]>> = {
-  claude: ['--resume', '-r', '--worktree', '-w'],
+  claude: CLAUDE_VALUES,
+  openclaude: CLAUDE_VALUES,
+  qoder: QODER_VALUES,
+  'qoder-cn': QODER_VALUES,
+  devin:
+    '--resume -r --prompt-file --model --permission-mode --process-model --config --verbosity --respect-workspace-trust'.split(
+      ' '
+    ),
+  zcode: (
+    '--output-format --browser-use --browser-executable --browser-state --prompt -p --cwd --locale --resume --target ' +
+    '--toolsearch-mode --total-tokens-reminder --agent-always-background --mode --surface --workflow-mode --scope -s --model'
+  ).split(' '),
+  jcode: (
+    '-p --provider -C --cwd --remote-working-dir --ssh --ssh-binary --ssh-server-socket --resume --spawn-hotkey --socket ' +
+    '--serverless-url --serverless-host -m --model --provider-profile --tool-profile --tools --disabled-tools --mcp-tools --mcp-tools-token-threshold'
+  ).split(' '),
+  codebuddy:
+    '-r --resume --model --agent --permission-mode --settings --session-id --mcp-config --plugin-dir --add-dir'.split(
+      ' '
+    ),
+  'command-code': (
+    '--resume -r --sessions --session --name -n --worktree -w -m --model --effort --theme --config --add-dir --permission-mode ' +
+    '--mod --mod-option --skill --plugin-dir'
+  ).split(' '),
+  amp: '--model -m --mode --settings-file --profile --mcp-config --executor'.split(' '),
+  droid:
+    '--auto --model -m --resume --fork --cwd --reasoning-effort -r -w --worktree --settings'.split(
+      ' '
+    ),
+  gemini:
+    '-m --model -r --resume --session-id --approval-mode -i --prompt-interactive -w --worktree'.split(
+      ' '
+    ),
+  'prime-agent': ['--model', '--provider', '--mode', '--resume', '--session'],
   opencode: OPEN_CODE_VALUES,
   opencode2: OPEN_CODE_VALUES,
   'mimo-code': OPEN_CODE_VALUES,
@@ -79,14 +140,12 @@ const COMMAND_VALUE_OPTIONS: Partial<Record<TuiAgent, readonly string[]>> = {
   copilot: ['--model', '--agent', '--resume'],
   pi: ['--mode'],
   grok: [
+    ...GROK_LAUNCH_VALUE_OPTIONS,
+    '--permission-mode',
     '--model',
     '-m',
     '--resume',
     '-r',
-    '--agent',
-    '--session-id',
-    '-s',
-    '--cwd',
     '--worktree',
     '-w'
   ],
@@ -115,7 +174,7 @@ function maskOptionValues(agent: TuiAgent, words: string[]): void {
       (agent === 'hermes' && option === '-q') ||
       (agent === 'copilot' && option === '--interactive') ||
       ((agent === 'opencode' || agent === 'opencode2') && option === '-p') ||
-      ((agent === 'qwen-code' || agent === 'gemini') &&
+      ((agent === 'qwen-code' || agent === 'gemini' || agent === 'qoder' || agent === 'qoder-cn') &&
         (option === '-i' || option === '--prompt-interactive')) ||
       (agent === 'antigravity' && (option === '-i' || option === '-prompt-interactive'))
     ) {
@@ -131,7 +190,8 @@ function maskOptionValues(agent: TuiAgent, words: string[]): void {
 
 function isAgentToolCommand(agent: TuiAgent, args: readonly string[]): boolean {
   const excluded = NON_INTERACTIVE_COMMANDS[agent]
-  if (!excluded) {
+  const interactive = INTERACTIVE_SUBCOMMANDS[agent]
+  if (!excluded && !interactive) {
     return false
   }
   const required = agentRequiredValueOptions(agent)
@@ -141,9 +201,15 @@ function isAgentToolCommand(agent: TuiAgent, args: readonly string[]): boolean {
       if (agent === 'cursor' && arg === 'persist') {
         return ['list', 'stop', 'help'].includes(args[i + 1])
       }
-      return excluded.includes(arg)
+      if (agent === 'amp' && (arg === 'threads' || arg === 't')) {
+        return !['continue', 'c', 'new', 'n'].includes(args[i + 1])
+      }
+      return interactive ? !interactive.includes(arg) : !!excluded?.includes(arg)
     }
-    if (required.includes(arg) || COMMAND_VALUE_OPTIONS[agent]?.includes(arg)) {
+    if (
+      required.includes(arg) ||
+      (COMMAND_VALUE_OPTIONS[agent]?.includes(arg) && !args[i + 1]?.startsWith('-'))
+    ) {
       i++
     }
   }
@@ -172,14 +238,20 @@ const NON_INTERACTIVE_FLAGS: Partial<Record<TuiAgent, readonly string[]>> = {
     '--cloud',
     '--environment'
   ],
-  openclaude: ['-v'],
+  openclaude: ['-v', '--bare'],
+  devin: ['-p', '--export'],
+  zcode: ['-v', '--web'],
+  qoder: ['-v'],
+  'qoder-cn': ['-v'],
+  'command-code': ['-v', '-p'],
+  droid: ['-v'],
   codex: ['-v'],
   hermes: ['-z', '--oneshot', '-Q', '--quiet', '--safe-mode', '--ignore-user-config'],
   opencode: ['-v', '--completions'],
   opencode2: ['-v', '--completions'],
   'mimo-code': ['-v'],
   kiro: ['--no-interactive', '--list-sessions', '-l', '--sessions', '--delete-session', '-d'],
-  amp: ['-x', '--execute'],
+  amp: ['-x', '--execute', '-ox', '--orb-execute', '--no-tui'],
   grok: ['-v', '-p', '--single', '--prompt-file', '--prompt-json'],
   antigravity: ['--prompt', '--hub', '-hub'],
   cursor: ['-v', '-p'],
@@ -276,6 +348,12 @@ export function isInteractiveHookCommand(agent: TuiAgent, invocation: readonly s
   }
   if (agent === 'qwen-code') {
     return !qwenRunsQuery(args, words.length > args.length + 2)
+  }
+  if (agent === 'qoder' || agent === 'qoder-cn') {
+    return (
+      words.length <= args.length + 2 ||
+      !!findOptionOccurrence(args, ['-i', '--prompt-interactive'], true)
+    )
   }
   if (agent === 'antigravity') {
     return !args.some((arg) => /^-(?:p|prompt|print)(?:=|$)/.test(arg))
