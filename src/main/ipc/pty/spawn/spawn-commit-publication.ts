@@ -90,7 +90,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     result,
     requested: { cols: args.cols, rows: args.rows },
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
-    reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
+    screens: runtime?.parts.screens
   })
   const start = result.isReattach
     ? null
@@ -100,7 +100,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
         state.provisionalPtySize?.startGridUnmeasured ?? true
       )
   if (start) {
-    runtime?.notePaneStartGrid?.(result.id, start.grid, start.keepSaved)
+    runtime?.parts.views.notePaneStartGrid(result.id, start.grid, start.keepSaved)
   }
   if (state.effectiveSessionAppId !== undefined && state.effectiveSessionAppId !== result.id) {
     ptySizes.delete(state.effectiveSessionAppId)
@@ -204,7 +204,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     !args.connectionId &&
     state.codexSelectionTarget.runtime !== 'wsl'
   ) {
-    runtime?.reconcileHydratedTerminalLimit?.(input.paneKey)
+    runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(input.paneKey)
   }
   return { kind: 'committed', result: input.response }
 }

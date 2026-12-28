@@ -1,12 +1,12 @@
 import {
   type AgentsMdCheckoutStatus,
   matchesAgentsMdBinding
-} from '../../../../shared/bots/bot-project-agents-md'
-import { BotCheckoutStatus } from '../../../../shared/rpc-contract/bots-params'
+} from '#shared/bots/bot-project-agents-md'
+import { BotCheckoutStatus } from '#shared/rpc-contract/bots-params'
 import { createCheckoutAdvisory } from '../../../bots/workspaces/bot-project-agents-md'
 import { currentAgentsMdBinding } from '../../../bots/workspaces/bot-project-session-context'
 import { defineMethod, notShared } from '../core'
-import { isBotOwnerDesktop } from './bots-caller-gates'
+import { isBotOwnerDesktop } from './bots/access/caller-gates'
 
 const inspectCheckout = createCheckoutAdvisory()
 
@@ -14,6 +14,7 @@ const inspectCheckout = createCheckoutAdvisory()
 export const BOT_CHECKOUT_STATUS_METHOD = defineMethod({
   name: 'bots.projectAgentsMd.status',
   ...notShared('workspace'),
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotCheckoutStatus,
   handler: async ({ botId, binding }, context): Promise<AgentsMdCheckoutStatus> => {
     if (!binding || !isBotOwnerDesktop(context)) {

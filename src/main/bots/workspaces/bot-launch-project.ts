@@ -1,5 +1,5 @@
-import type { Bot } from '../../../shared/bot-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Bot } from '#shared/bot-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 export type PinSessionProject = (
   bot: Bot | null,

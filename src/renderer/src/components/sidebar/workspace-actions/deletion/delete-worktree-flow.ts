@@ -25,7 +25,7 @@ import {
   openWslOfflineWorkspaceForget,
   wslOfflineWorkspaceDistro
 } from './wsl-offline-workspace-forget'
-import { collectRemovalUnsavedFiles } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { collectRemovalUnsavedFiles } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { runUnlessUnsavedInOtherWindow } from './other-window-unsaved-files'
 
 /** Standard Git-worktree deletion funnel; stale record/instance guards precede confirmation preferences. */

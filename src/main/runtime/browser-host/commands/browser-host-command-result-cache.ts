@@ -1,4 +1,4 @@
-import { unrefTimer } from '../../../../shared/timers/unref-timer'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import { browserCommandCacheBytes } from '../../../browser/client-hosts/commands/browser-command-cache-bytes'
 import { retainBrowserCommandEvent } from '../../../browser/client-hosts/commands/browser-command-retention'
 import type {

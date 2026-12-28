@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileText, FolderKanban, KeyRound } from 'lucide-react'
-import { BOTS_PROJECT_AGENTS_MD_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { BOTS_PROJECT_AGENTS_MD_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -10,8 +10,8 @@ import {
   agentsMdBinding,
   agentsMdEligibility,
   matchesAgentsMdBinding
-} from '../../../../../shared/bots/bot-project-agents-md'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/bots/bot-project-agents-md'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {

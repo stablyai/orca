@@ -1,8 +1,8 @@
 // Racy-safe stat fingerprint validation and bounded in-process caches for skill trees and SKILL.md admission.
 import type { BigIntStats } from 'node:fs'
 import { lstat } from 'node:fs/promises'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { admittedSkill, type ScannedSkill } from './bot-skill-projects'
 import {
   digestSkillTree,

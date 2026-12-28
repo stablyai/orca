@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../execution-host/execution-host'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { isPlainRecord } from '../validation/plain-record'
 import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
+import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
 
 export const BOT_OPEN_SETTINGS_PLACES = [
   'agent',
@@ -77,10 +78,6 @@ function isOpenableAbsolutePath(value: unknown): value is string {
     !/\p{Cc}/u.test(value) &&
     /^(?:\/(?!\/*$)|[a-zA-Z]:[\\/](?![\\/]*$)|\\\\[^\\/]+[\\/][^\\/]+)/.test(value)
   )
-}
-
-function isPositiveSafeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
 
 function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget | null {

@@ -2,9 +2,9 @@ import fs, { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { projectHostSetupProjectionFromRepos } from '../../../shared/project/host-setup/project-host-setup-projection'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { filesystemTypeIsLocalDisk } from '../../orcad/instance-lock/orcad-data-root-locality'
+import { projectHostSetupProjectionFromRepos } from '#shared/project/host-setup/project-host-setup-projection'
+import type { Repo } from '#shared/repository/repo-types'
+import { isLinuxLocalFilesystem } from '../../filesystem/linux-local-filesystem'
 import { projectCheckoutIdentity, readBoundedProjectInstructions } from './bot-project-agents-md'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { appendBotBoundProjectInstructions } from './bot-project-session-context'
@@ -19,7 +19,7 @@ async function unsupportedLinuxFixture(root: string): Promise<boolean> {
   return (
     type === 0x794c7630 ||
     type === 0xf15f ||
-    !filesystemTypeIsLocalDisk('linux', type, () => null) ||
+    !isLinuxLocalFilesystem(type) ||
     (await fs.stat(root, { bigint: true })).birthtimeNs <= 0n ||
     (await fs.statfs('/proc/self/fd').catch(() => null))?.type !== 0x9fa0
   )

@@ -1,13 +1,13 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
-import { matchesAgentsMdBinding } from '../../../../shared/bots/bot-project-agents-md'
+import { matchesAgentsMdBinding } from '#shared/bots/bot-project-agents-md'
 import { projectCheckoutIdentity } from '../../../bots/workspaces/bot-project-agents-md'
 import { currentAgentsMdBinding } from '../../../bots/workspaces/bot-project-session-context'
 import {
   commitAgentSessionPublicationFence,
   holdAgentSessionPublicationFence
 } from '../../agent-session/agent-session-publication-fence'
-import { isBotOwnerDesktop, ownerOnly } from './bots-caller-gates'
+import { isBotOwnerDesktop, ownerOnly } from './bots/access/caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
@@ -168,7 +168,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const home = botHomeFolder(bot)
     advanceBotToolsEpoch(home)
     await botToolRelay.revokeHostMcp(bot.id, home)
-    context.runtime.notifyMcpServersChanged()
+    context.runtime.parts.events.notifyMcpServersChanged()
   }
   if (
     params.updates.agent !== undefined ||

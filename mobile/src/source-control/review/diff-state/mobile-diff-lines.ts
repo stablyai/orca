@@ -89,8 +89,10 @@ function splitContentLines(content: string): string[] {
     return []
   }
   // NUL ends a last line that lacks a newline so it never matches one that has it; text diffs hold no NUL.
-  const lines = content.includes('\r\n') ? content.split(/\r?\n/) : content.split('\n')
-  if (content.endsWith('\n')) {
+  // Git counts lines by LF only, so a lone CR ends a line only in files without LF.
+  const newline = content.includes('\n') ? '\n' : '\r'
+  const lines = content.includes('\r\n') ? content.split(/\r?\n/) : content.split(newline)
+  if (content.endsWith(newline)) {
     lines.pop()
   } else {
     lines[lines.length - 1] += '\0'

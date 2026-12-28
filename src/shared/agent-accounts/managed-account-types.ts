@@ -43,7 +43,7 @@ export function withMatchingHostPick(
   return normalizedPick ? { host, wsl, hostPick: normalizedPick } : { host, wsl }
 }
 
-export type ManagedDataAccountProvider = 'opencode' | 'devin'
+export type ManagedDataAccountProvider = 'opencode' | 'devin' | 'muse'
 
 export type ManagedDataAccountSummary = {
   id: string
@@ -134,6 +134,8 @@ export type ClaudeManagedAccount = {
   authMethod: 'subscription-oauth' | 'unknown'
   organizationUuid?: string | null
   organizationName?: string | null
+  /** Who Claude says this login is. Main process only: never part of a summary or window settings. */
+  claudeUser?: { id: string; organizationUuid: string }
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number

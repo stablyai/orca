@@ -12,14 +12,9 @@ import type { AppStoreGet, AppStoreSet } from '../../../types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { RendererRemoveWorktreeResult } from './renderer-remove-worktree-result'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import {
-  isEphemeralVmRuntimeEnvironment,
-  type PublicKnownRuntimeEnvironment
-} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
-import { getManagedOrcadSshTargetId } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
@@ -95,14 +90,6 @@ async function proveRemovalHost(
   return proof.runtimeId
 }
 
-/** A recipe VM's server is paired as one, or managed over the VM's own SSH target. */
-function isRecipeVmServer(server: PublicKnownRuntimeEnvironment): boolean {
-  return (
-    isEphemeralVmRuntimeEnvironment(server) ||
-    isRuntimeOwnedSshTargetId(getManagedOrcadSshTargetId(server))
-  )
-}
-
 export async function capturePairedRemoval(
   get: AppStoreGet,
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
@@ -132,7 +119,11 @@ export async function capturePairedRemoval(
   const owners = await captureWorkspaceVmOwners(worktreeId).catch((error) => {
     const state = get()
     const host = state.runtimeEnvironments.find((row) => row.id === id)
-    if (host && !isRecipeVmServer(host) && !state.ephemeralVmRuntimesByWorkspaceId[worktreeId]) {
+    if (
+      host &&
+      !isEphemeralVmRuntimeEnvironment(host) &&
+      !state.ephemeralVmRuntimesByWorkspaceId[worktreeId]
+    ) {
       return []
     }
     throw error
@@ -140,7 +131,7 @@ export async function capturePairedRemoval(
   // Provisioning publishes the workspace before attaching its VM.
   const pending =
     !owners.some((row) => row.runtimeEnvironmentId === id) &&
-    get().runtimeEnvironments.some((row) => row.id === id && isRecipeVmServer(row))
+    get().runtimeEnvironments.some((row) => row.id === id && isEphemeralVmRuntimeEnvironment(row))
   return {
     revision,
     proof: runtimeId ? { runtimeId, revision, samePairing } : undefined,

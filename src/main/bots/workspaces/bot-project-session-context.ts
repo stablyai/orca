@@ -1,5 +1,5 @@
-import type { NewChatPermissionSettings } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { agentsMdBinding, matchesAgentsMdBinding } from '../../../shared/bots/bot-project-agents-md'
+import type { NewChatPermissionSettings } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { agentsMdBinding, matchesAgentsMdBinding } from '#shared/bots/bot-project-agents-md'
 import type { Bot } from '../../../shared/bot-types'
 import {
   getRepoExecutionHostId,
@@ -20,7 +20,7 @@ import type { PinSessionProject } from './bot-launch-project'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
 export type BotSessionStore = BotProjectRuntimeEnvStore & {
-  getBots?: () => readonly Bot[]
+  getBots: () => readonly Bot[]
   getRepos: () => readonly Repo[]
   getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
     NewChatPermissionSettings & {
@@ -265,7 +265,7 @@ export async function appendBotBoundProjectInstructions(
     return base
   }
   const store = getStore()
-  const bot = store.getBots?.().find((entry) => entry.id === snapshot.id)
+  const bot = store.getBots().find((entry) => entry.id === snapshot.id)
   let context = bot && projectContext(bot, store)
   if (!bot || !context) {
     return base
@@ -292,7 +292,7 @@ export async function appendBotBoundProjectInstructions(
       checkoutId
     )
     const latest = getStore()
-    const current = latest.getBots?.().find((entry) => entry.id === bot.id)
+    const current = latest.getBots().find((entry) => entry.id === bot.id)
     const next = current && projectContext(current, latest)
     if (!current || !next) {
       return base

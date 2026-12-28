@@ -2,17 +2,17 @@ import fs from 'node:fs/promises'
 import { release } from 'node:os'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { Bot } from '../../../shared/bot-types'
-import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
-import { agentsMdEligibility } from '../../../shared/bots/bot-project-agents-md'
-import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { loadWindowsSecurityAsync } from '../../../shared/secure-storage/windows-security-addon'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { Bot } from '#shared/bot-types'
+import { botHomeOfSession } from '#shared/bots/chats/bot-home-of'
+import { agentsMdEligibility } from '#shared/bots/bot-project-agents-md'
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { isCanonicalPathContained } from '../../runtime/workspaces/task-folder/task-folder-symlink'
-import { filesystemTypeIsLocalDisk } from '../../orcad/instance-lock/orcad-data-root-locality'
+import { isLinuxLocalFilesystem } from '../../filesystem/linux-local-filesystem'
 import { createLocalDriveAdvisory, probeLocalDrive } from '../../wsl/filesystem/drive-letter-kinds'
 import {
   driveLetterToLookUp,
@@ -188,11 +188,7 @@ async function discovery(
     }
     // Inspect the held checkout itself. Overlay and eCryptfs can hide a remote lower filesystem.
     const { type } = await fs.statfs(`${descriptors}/${parent.fd}`)
-    if (
-      type === 0x794c7630 ||
-      type === 0xf15f ||
-      !filesystemTypeIsLocalDisk('linux', type, () => null)
-    ) {
+    if (type === 0x794c7630 || type === 0xf15f || !isLinuxLocalFilesystem(type)) {
       return null
     }
     const dir = await parent.stat({ bigint: true })
