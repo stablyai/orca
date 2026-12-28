@@ -278,7 +278,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         gitdir: guard.gitdir,
         checkoutRootId: prepared.checkoutRootId,
         deleteBranch: args.deleteBranch,
-        force: args.force
+        force: args.force,
+        ...(args.keepCompanionChanges ? { keepCompanionChanges: true } : {})
       },
       run: async (stopSignal) => {
         const { result, notifyRemoved } = await runFinish(stopSignal)

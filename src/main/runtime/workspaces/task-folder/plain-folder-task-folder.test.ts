@@ -191,6 +191,17 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
         checkForcedChanges: true
       })
     ).rejects.toThrow(/uncommitted changes: api/i)
+    // The last delete checks again, for a file written after the check above.
+    await expect(
+      cleanupCompanionMembersForWorktree({
+        taskFolderRoot: taskRoot,
+        members: materialized.members.filter((member) => member.checkoutPath === apiCheckout),
+        anchorCheckoutPath: '',
+        force: true,
+        keepCompanionChanges: true
+      })
+    ).rejects.toThrow(/uncommitted changes/i)
+    expect(await fs.readFile(path.join(apiCheckout, 'dirty.txt'), 'utf8')).toBe('uncommitted\n')
 
     await fs.rm(path.join(apiCheckout, 'dirty.txt'))
 

@@ -27,7 +27,7 @@ import {
   assertCompanionMembersCleanForRemoval,
   assertCompanionSubmodulesSafe
 } from './companion-removal-preflight'
-import { runTaskFolderGit } from './task-folder-git'
+import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
   assertRealTaskFolderRoot,
@@ -88,6 +88,7 @@ export async function cleanupStoredWorktreeCompanions(
   options?: {
     force?: boolean
     discardSubmoduleWork?: boolean
+    keepCompanionChanges?: boolean
     deleteBranch?: boolean
     hostId?: ExecutionHostId
     isRetry?: boolean
@@ -107,6 +108,7 @@ export async function cleanupStoredWorktreeCompanions(
     anchorCheckoutPath,
     force: options?.force,
     discardSubmoduleWork: options?.discardSubmoduleWork,
+    keepCompanionChanges: options?.keepCompanionChanges,
     deleteBranch: options?.deleteBranch,
     isRetry: options?.isRetry,
     onRemainingMembers: (remaining) => {
@@ -131,6 +133,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
   anchorCheckoutPath: string
   force?: boolean
   discardSubmoduleWork?: boolean
+  keepCompanionChanges?: boolean
   forceBranchDelete?: boolean
   deleteBranch?: boolean
   isRetry?: boolean
@@ -209,6 +212,10 @@ export async function cleanupCompanionMembersForWorktree(args: {
             stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
           }))
           await assertCompanionSubmodulesSafe(member, args)
+          // Terminals wrote until teardown ended, and Git's --force would delete that work.
+          if (args.keepCompanionChanges && (await isTaskFolderGitDirty(member.checkoutPath))) {
+            throw new Error('uncommitted changes')
+          }
           await removeCompanionCheckout(member, checkedOutBranch, args)
         } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.

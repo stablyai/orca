@@ -111,7 +111,8 @@ export class InterruptedWorktreeRemovals {
                 })
             }),
           options.force,
-          options.deleteBranch
+          options.deleteBranch,
+          keepCompanionChanges
         ),
       options.force,
       beforeRetry

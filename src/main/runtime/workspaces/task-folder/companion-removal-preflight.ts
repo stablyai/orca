@@ -17,6 +17,9 @@ import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtim
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty } from './task-folder-git'
 
+/** Another repository of the workspace holds work this delete may not discard. */
+export class CompanionChangesRefusal extends Error {}
+
 async function pathExists(file: string): Promise<boolean> {
   try {
     await lstat(file)
@@ -131,12 +134,12 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     ? 'delete the workspace on the computer with `orca worktree rm --force`'
     : 'force-remove the workspace'
   if (dirtyMembers.length > 0) {
-    throw new Error(
+    throw new CompanionChangesRefusal(
       `Companion repositories have uncommitted changes: ${dirtyMembers.join(', ')}. Commit or stash changes, or ${wayOut}.`
     )
   }
   if (unreadableMembers.length > 0) {
-    throw new Error(
+    throw new CompanionChangesRefusal(
       `Could not verify git status for companion repositories: ${unreadableMembers.join(', ')}. Check repository health or ${wayOut}.`
     )
   }

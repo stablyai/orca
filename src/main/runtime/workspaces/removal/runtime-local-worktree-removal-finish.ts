@@ -37,6 +37,7 @@ import {
 } from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import { CompanionChangesRefusal } from '../task-folder/companion-removal-preflight'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   assertStoredWorktreeCompanionsClean,
@@ -139,8 +140,12 @@ async function runFinishRuntimeLocalWorktreeRemoval(
         refreshed.head
       )
     } catch (error) {
-      // A refused identity check deleted nothing; recovery must not delete someone else's folder.
-      if (error instanceof CheckoutIdentityRefusal || native) {
+      // A refused check deleted nothing; recovery must not delete the folder anyway.
+      if (
+        error instanceof CheckoutIdentityRefusal ||
+        error instanceof CompanionChangesRefusal ||
+        native
+      ) {
         throw error
       }
       const leftoverRefusal = args.force
@@ -208,6 +213,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
         if (registration === 'absent' && !removalResult) {
           await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
             discardSubmoduleWork: args.allowUnverifiedPtyStop,
+            keepCompanionChanges: args.keepCompanionChanges,
             force: args.force,
             deleteBranch: args.deleteBranch,
             hostId: getRepoExecutionHostId(repo)
@@ -225,6 +231,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
     if (registration === 'absent') {
       await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
         discardSubmoduleWork: args.allowUnverifiedPtyStop,
+        keepCompanionChanges: args.keepCompanionChanges,
         force: args.force,
         deleteBranch: args.deleteBranch,
         hostId: getRepoExecutionHostId(repo)

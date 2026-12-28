@@ -144,6 +144,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.registeredWorktree.path,
     {
       discardSubmoduleWork: args.allowUnverifiedPtyStop,
+      keepCompanionChanges: args.keepCompanionChanges,
       force: args.force,
       deleteBranch: args.deleteBranch,
       hostId: args.removalHostId
