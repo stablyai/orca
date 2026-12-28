@@ -244,7 +244,11 @@ function installWillQuitHandler(): void {
             Math.floor(quitTeardownDeadlineMs(updateQuitInProgress) / 2)
           )
           const backendStop = (async () => {
-            await drainBackendShutdownCheckpoint(pendingCheckpoint, checkpointDrainMs)
+            await drainBackendShutdownCheckpoint(
+              pendingCheckpoint,
+              checkpointDrainMs,
+              state.backend
+            )
             await state.backend?.stop()
           })()
           coreTeardowns = [{ name: 'backend', promise: backendStop }, ...retireBrowsers(hub)]

@@ -80,11 +80,10 @@ function relink(
 export function loadCloudSessionOnMiss(
   profileId: string,
   userDataPath: string
-): Promise<OrcaCloudSession | undefined> | undefined {
-  if (!ownerOf(profileId, userDataPath).signedOut) {
-    return loadDesktopSession(profileId, userDataPath)
-  }
-  return undefined
+): Promise<OrcaCloudSessionReadResult | undefined> | undefined {
+  return ownerOf(profileId, userDataPath).signedOut
+    ? undefined
+    : loadDesktopSession(profileId, userDataPath)
 }
 
 export function readCloudSession(

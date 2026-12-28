@@ -21,7 +21,6 @@ import {
   forwardWslSignalsToBackend,
   setDesktopSettingsSnapshotHandler
 } from '../ipc/runtime-client/backend-desktop-host-actions'
-import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
 import { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
@@ -199,11 +198,6 @@ export async function initializeBackendOwnedMainProcessReady(
   state.awaitPendingBackendShutdownCheckpoint = async () => {
     const [checkpoint] = await Promise.all([
       backendCheckpoints.awaitPending(),
-      createBackendDesktopCoreCalls(backend)
-        .settleCloudSessions()
-        .catch(() => {
-          console.warn('[backend] Could not confirm account session saves before quit.')
-        }),
       nativeUiWrites.flushForQuit().finally(() => nativeUiWrites.dispose())
     ])
     return checkpoint

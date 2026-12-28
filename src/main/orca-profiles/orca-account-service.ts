@@ -13,7 +13,6 @@ import type {
   SignOutCurrentOrcaProfileArgs,
   SignOutCurrentOrcaProfileResult
 } from '../../shared/orca-profiles/orca-profiles'
-import { usesDesktopSessionPort } from './cloud-session/profile-cloud-session-store'
 import { loadCloudSessionOnMiss } from './cloud-session/profile-cloud-session-owner'
 import { getProfileUserDataPath } from './profile-storage-paths'
 import {
@@ -188,12 +187,8 @@ export class OrcaAccountService {
   async refreshAuth(options?: {
     notifyUnchanged?: boolean
   }): Promise<RefreshCurrentOrcaProfileAuthResult> {
-    const status =
-      options?.notifyUnchanged === false || usesDesktopSessionPort()
-        ? this.readAuthStatus()
-        : undefined
-    const auth = status instanceof Promise ? await status : status
-    const previous = options?.notifyUnchanged === false ? auth : undefined
+    const status = options?.notifyUnchanged === false ? this.readAuthStatus() : undefined
+    const previous = status instanceof Promise ? await status : status
     const result = await refreshCurrentOrcaProfileAuth(this.userDataPath())
     const statusChanged =
       result.status === 'refreshed' ||

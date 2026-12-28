@@ -1,3 +1,4 @@
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type {
   OrcaProfileCloudSummary,
   OrcaProfileListState
@@ -22,7 +23,7 @@ import {
   currentDesktopSession,
   orcaCloudSessionKey,
   pendingSessionSave,
-  requireSavedSession,
+  captureSessionBeforeSignIn,
   usesDesktopSessionPort,
   type OrcaCloudSession,
   type OrcaCloudSessionReadResult
@@ -74,30 +75,14 @@ type CommitArgs = {
   guards?: CloudSessionCommitGuards
 }
 
-/** Installs an exchanged session as the profile's account in one recoverable step: on any failure
- * the previous session stays (or is put back) and the unused new one is revoked. */
-export async function commitExchangedCloudSession(
-  args: CommitArgs
-): Promise<CloudSessionCommitOutcome> {
-  let outcome: CloudSessionCommitOutcome | undefined
-  try {
-    const { profileId, userDataPath } = args
-    if (usesDesktopSessionPort()) {
-      const load = loadCloudSessionOnMiss(profileId, userDataPath)
-      if (load) {
-        await load
-      }
-    }
-    const installed = installExchangedSession(args)
-    outcome = installed instanceof Promise ? await installed : installed
-    return outcome
-  } catch (error) {
-    return { status: 'refused', error: errorMessage(error) }
-  } finally {
-    if (outcome?.status !== 'committed') {
-      revokeInBackground(args.config, sessionFromExchange(args.exchange))
-    }
-  }
+const accountCommits = new Map<string, Promise<void>>()
+
+export function commitExchangedCloudSession(args: CommitArgs): Promise<CloudSessionCommitOutcome> {
+  const key = usesDesktopSessionPort()
+    ? orcaCloudSessionKey(args.profileId, args.userDataPath)
+    : undefined
+  const install = () => installExchangedSession(args, key)
+  return key ? runKeyedSerializedOperation(accountCommits, key, install) : install()
 }
 
 function refusedWith(
@@ -112,64 +97,88 @@ function refusedWith(
   }
 }
 
-function installExchangedSession(
-  args: CommitArgs
-): CloudSessionCommitOutcome | Promise<CloudSessionCommitOutcome> {
+async function installExchangedSession(
+  args: CommitArgs,
+  key: string | undefined
+): Promise<CloudSessionCommitOutcome> {
   const { config, profileId, userDataPath, attempt, exchange, guards = {} } = args
-  if (
-    isCloudConnectAttemptSuperseded(attempt) ||
-    guards.signal?.aborted ||
-    (guards.expectedLinkEpoch !== undefined && cloudConnectLinkEpoch() !== guards.expectedLinkEpoch)
-  ) {
-    return { status: 'cancelled' }
-  }
-  const managedState = getManagedPolicyState()
-  if (managedState.status === 'invalid') {
-    return refusedWith('orcaAccountOrgPolicyInvalid', { error: managedState.error })
-  }
-  if (
-    managedState.status === 'active' &&
-    !hasAllowedOrgMembership(
-      exchange.organizations,
-      exchange.cloud.activeOrgId,
-      managedState.policy.allowedOrgIds
-    )
-  ) {
-    return refusedWith('orcaAccountOrgNotApproved')
-  }
-  const previousCloud = profileCloud(profileId, userDataPath)
-  const refusal = guards.mayCommit?.({
-    profileId,
-    nextUserId: exchange.cloud.userId,
-    currentUserId: previousCloud?.userId ?? null
-  })
-  if (refusal) {
-    return { status: 'refused', error: refusal }
-  }
-  const replaced = readCloudSession(profileId, userDataPath)
-  if (usesDesktopSessionPort() && replaced.status === 'unreadable') {
-    return { status: 'refused', error: replaced.error }
-  }
-  const previous = attributed(replaced, previousCloud)
-  signInCloudSession(profileId, userDataPath, exchange, {
-    requireSealed: guards.requireSealedStorage
-  })
-  const key = orcaCloudSessionKey(profileId, userDataPath)
-  const save = pendingSessionSave(key)
-  // Do not revoke the replaced account until its successor is saved.
-  const publish = (): CloudSessionCommitOutcome => {
-    let linking = false
+  let committed = false
+  try {
+    const load = loadCloudSessionOnMiss(profileId, userDataPath)
+    if (load) {
+      await load
+    }
+    const cancelled = () =>
+      isCloudConnectAttemptSuperseded(attempt) ||
+      guards.signal?.aborted ||
+      (guards.expectedLinkEpoch !== undefined &&
+        cloudConnectLinkEpoch() !== guards.expectedLinkEpoch)
+    if (cancelled()) {
+      return { status: 'cancelled' }
+    }
+    const managedState = getManagedPolicyState()
+    if (managedState.status === 'invalid') {
+      return refusedWith('orcaAccountOrgPolicyInvalid', { error: managedState.error })
+    }
+    if (
+      managedState.status === 'active' &&
+      !hasAllowedOrgMembership(
+        exchange.organizations,
+        exchange.cloud.activeOrgId,
+        managedState.policy.allowedOrgIds
+      )
+    ) {
+      return refusedWith('orcaAccountOrgNotApproved')
+    }
+    const previousCloud = profileCloud(profileId, userDataPath)
+    const refusal = guards.mayCommit?.({
+      profileId,
+      nextUserId: exchange.cloud.userId,
+      currentUserId: previousCloud?.userId ?? null
+    })
+    if (refusal) {
+      return { status: 'refused', error: refusal }
+    }
+    const replaced = readCloudSession(profileId, userDataPath)
+    if (key && replaced.status === 'unreadable') {
+      return { status: 'refused', error: replaced.error }
+    }
+    const previous = attributed(replaced, previousCloud)
+    const undo = key ? captureSessionBeforeSignIn(profileId, userDataPath) : undefined
+    signInCloudSession(profileId, userDataPath, exchange, {
+      requireSealed: guards.requireSealedStorage
+    })
+    const save = key && pendingSessionSave(key)
+    const restore = () => {
+      restoreCloudSession(profileId, userDataPath, previous)
+      return key && pendingSessionSave(key)
+    }
+    if (key && save) {
+      await save
+      if (currentDesktopSession(key)?.refreshToken !== exchange.refreshToken) {
+        return { status: 'cancelled' }
+      }
+      const failed = undo?.()
+      if (cancelled()) {
+        if (!failed) {
+          await restore()
+        }
+        return { status: 'cancelled' }
+      }
+      if (failed) {
+        return { status: 'refused', error: 'orca_cloud_session_save_failed' }
+      }
+    }
     let list: OrcaProfileListState
     try {
-      if (save) {
-        requireSavedSession(key)
-      }
-      linking = true
       list = linkOrcaProfileToCloud(profileId, exchange.cloud, userDataPath, exchange.capabilities)
     } catch (error) {
-      const published = linking && readPublishedList(profileId, userDataPath, exchange.cloud)
+      const published = readPublishedList(profileId, userDataPath, exchange.cloud)
       if (!published) {
-        restoreCloudSession(profileId, userDataPath, previous)
+        const restoring = restore()
+        if (restoring) {
+          await restoring
+        }
         throw error
       }
       // The index already names the new account, so finish the change; the artifact cleanup marker
@@ -177,6 +186,7 @@ function installExchangedSession(
       console.warn('[orca-account] Account change finished with its cleanup pending')
       list = published
     }
+    committed = true
     markCloudConnectAttemptLinked(attempt)
     if (replaced.status === 'found' && replaced.session.refreshToken !== exchange.refreshToken) {
       revokeInBackground(
@@ -188,19 +198,13 @@ function installExchangedSession(
       )
     }
     return { status: 'committed', list }
-  }
-  if (!save) {
-    return publish()
-  }
-  return save.then(() => {
-    if (
-      currentDesktopSession(key)?.refreshToken !== exchange.refreshToken ||
-      isCloudConnectAttemptSuperseded(attempt)
-    ) {
-      return { status: 'cancelled' }
+  } catch (error) {
+    return { status: 'refused', error: errorMessage(error) }
+  } finally {
+    if (!committed) {
+      revokeInBackground(config, sessionFromExchange(exchange))
     }
-    return publish()
-  })
+  }
 }
 
 function profileCloud(

@@ -18,8 +18,9 @@ export async function initializeTeamCapabilities(
   if (!profile.cloud) {
     return 'known'
   }
-  const session = await (loadDesktopSession(profile.id, userDataPath) ??
+  const result = await (loadDesktopSession(profile.id, userDataPath) ??
     readStoredTeamPolicySession(profile.id, userDataPath))
+  const session = result?.status === 'found' ? result.session : undefined
   finish(session)
   return session && sessionBelongsToProfile(session, profile.cloud) ? 'known' : 'unknown'
 }

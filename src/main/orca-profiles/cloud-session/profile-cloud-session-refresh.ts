@@ -4,7 +4,6 @@ import {
   currentDesktopSession,
   orcaCloudSessionKey,
   pendingSessionSave,
-  requireSavedSession,
   usesDesktopSessionPort,
   settleSessionSaves,
   type OrcaCloudSession,
@@ -98,11 +97,17 @@ function isRefreshTokenRejected(error: unknown): boolean {
 
 const inflightCloudSessionRefreshes = new Map<string, Promise<OrcaCloudSession>>()
 
+// The single flight also covers the replay delay. Only a sent request can rotate the token.
+const rotating = new Map<string, PromiseWithResolvers<void>>()
+
+function finishRotation(key: string): void {
+  rotating.get(key)?.resolve()
+  rotating.delete(key)
+}
+
 export async function settleCloudSessions(): Promise<void> {
-  do {
-    await Promise.allSettled(inflightCloudSessionRefreshes.values())
-    await settleSessionSaves()
-  } while (inflightCloudSessionRefreshes.size)
+  await Promise.all(Array.from(rotating.values(), (rotation) => rotation.promise))
+  await settleSessionSaves()
 }
 
 class StaleCloudSessionMutationError extends Error {
@@ -151,14 +156,10 @@ function sessionAfterSave(
   key: string,
   stored: OrcaCloudSessionReadResult
 ): OrcaCloudSession | undefined | Promise<OrcaCloudSession | undefined> {
-  const pending = pendingSessionSave(key)
-  if (!pending) {
-    return stored.status === 'found' ? stored.session : undefined
-  }
-  return pending.then(() => {
-    requireSavedSession(key)
-    return currentDesktopSession(key)
-  })
+  return (
+    pendingSessionSave(key)?.then(() => currentDesktopSession(key)) ??
+    (stored.status === 'found' ? stored.session : undefined)
+  )
 }
 
 async function attemptCloudSessionRefresh(
@@ -173,10 +174,14 @@ async function attemptCloudSessionRefresh(
   const machineId = knownHostInstallationId(userDataPath)
   for (let attempt = 0; ; attempt++) {
     try {
+      if (usesDesktopSessionPort()) {
+        rotating.set(key, Promise.withResolvers<void>())
+      }
       const response = await refreshOrcaCloudSession(config, session, machineId)
       forgetAmbiguousRefreshAttempt(key)
       return { status: 'refreshed', response }
     } catch (error) {
+      finishRotation(key)
       const ambiguous = isAmbiguousCloudRequestFailure(error)
       if (ambiguous) {
         recordAmbiguousRefreshAttempt(key, session.refreshToken)
@@ -192,12 +197,6 @@ async function attemptCloudSessionRefresh(
       // Reuse concurrent rotations instead of replaying the now-spent token.
       const result = sessionAfterSave(key, readCloudSession(active.profile.id, userDataPath))
       const current = result instanceof Promise ? await result : result
-      if (
-        usesDesktopSessionPort() &&
-        (!current || !sessionBelongsToProfile(current, active.profile.cloud))
-      ) {
-        throw new StaleCloudSessionMutationError()
-      }
       if (current && current.refreshToken !== session.refreshToken) {
         return { status: 'rotated-elsewhere', session: current }
       }
@@ -220,12 +219,6 @@ async function refreshStoredCloudSession(
   const task = (async () => {
     const result = sessionAfterSave(key, readCloudSession(active.profile.id, userDataPath))
     const current = result instanceof Promise ? await result : result
-    if (
-      usesDesktopSessionPort() &&
-      (!current || !sessionBelongsToProfile(current, active.profile.cloud))
-    ) {
-      throw new StaleCloudSessionMutationError()
-    }
     if (current && current.refreshToken !== session.refreshToken) {
       return current
     }
@@ -261,7 +254,6 @@ async function refreshStoredCloudSession(
     const save = pendingSessionSave(key)
     if (save) {
       await save
-      requireSavedSession(key)
       if (currentDesktopSession(key)?.refreshToken !== saved.refreshToken) {
         throw new StaleCloudSessionMutationError()
       }
@@ -276,6 +268,7 @@ async function refreshStoredCloudSession(
   try {
     return await task
   } finally {
+    finishRotation(key)
     inflightCloudSessionRefreshes.delete(key)
   }
 }
@@ -285,11 +278,9 @@ export async function readFreshOrcaCloudSession(
   active: ActiveOrcaProfileState,
   userDataPath: string
 ): Promise<FreshCloudSessionResult> {
-  if (usesDesktopSessionPort()) {
-    const load = loadCloudSessionOnMiss(active.profile.id, userDataPath)
-    if (load) {
-      await load
-    }
+  const load = usesDesktopSessionPort() && loadCloudSessionOnMiss(active.profile.id, userDataPath)
+  if (load) {
+    await load
   }
   const key = orcaCloudSessionKey(active.profile.id, userDataPath)
   const result = sessionAfterSave(key, readCloudSession(active.profile.id, userDataPath))
