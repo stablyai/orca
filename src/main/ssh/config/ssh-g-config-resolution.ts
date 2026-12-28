@@ -51,7 +51,7 @@ function passwdHomeSshConfigPath(): string {
   }
 }
 
-export async function sshGArgsForHost(host: string): Promise<string[]> {
+export async function sshConfigFileOverride(): Promise<string | null> {
   // OpenSSH uses passwd home, Node uses HOME. Pin an existing divergent picker config with -F; matching homes retain system config. Missing files cannot use -F (exit255).
   const homeConfigPath = join(homedir(), '.ssh', 'config')
   if (
@@ -61,9 +61,14 @@ export async function sshGArgsForHost(host: string): Promise<string[]> {
       () => false
     ))
   ) {
-    return ['-F', homeConfigPath, '-G', '--', host]
+    return homeConfigPath
   }
-  return ['-G', '--', host]
+  return null
+}
+
+export async function sshGArgsForHost(host: string, configFile?: string | null): Promise<string[]> {
+  const file = configFile === undefined ? await sshConfigFileOverride() : configFile
+  return [...(file ? ['-F', file] : []), '-G', '--', host]
 }
 
 /** OpenSSH's system-wide client config, which `-F` excludes along with the per-user one. */
@@ -205,9 +210,13 @@ async function expandSiteInclude(pattern: string, baseDir: string): Promise<stri
 // Delegate Include/Match/wildcard resolution to OpenSSH rather than duplicate its rules.
 export async function resolveWithSshG(
   host: string,
-  { username, signal }: { username?: string; signal?: AbortSignal } = {}
+  {
+    username,
+    signal,
+    configFile
+  }: { username?: string; signal?: AbortSignal; configFile?: string | null } = {}
 ): Promise<SshResolvedConfig | null> {
-  const args = await sshGArgsForHost(host)
+  const args = await sshGArgsForHost(host, configFile)
   if (username) {
     const result = await launchSshG(['-l', username, ...args], signal)
     // OpenSSH refuses some usernames ssh2 accepts, such as `jo(e)`; only a refusal gets the host-only answer.

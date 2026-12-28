@@ -30,6 +30,8 @@ export type SystemSshAskpassProbeHooks = {
 
 export type SystemSshAskpassBridge = {
   env: NodeJS.ProcessEnv
+  /** Removed with this login's private bridge directory. */
+  sessionKnownHostsFile: string
   /** Arm per-probe timeout hooks and reset probe cancellation/budget before spawning a probe. */
   beginProbe: (hooks?: SystemSshAskpassProbeHooks) => void
   /** Detach probe hooks once connected so subsequent commands keep askpass without touching settled timers. */
@@ -313,6 +315,7 @@ export async function createSystemSshAskpassBridge(
 
   return {
     env,
+    sessionKnownHostsFile: join(tempDir, 'known_hosts'),
     beginProbe: (hooks = {}) => {
       inProbe = true
       probePromptCount = 0

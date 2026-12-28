@@ -107,14 +107,18 @@ export class SystemSshSession {
     )
   }
 
-  buildArgsOptions(): SystemSshBuildArgsOptions {
+  get aliasClaimedByConfig(): boolean {
     const { target } = this.host
+    return !target.configHost || mayUserSshConfigClaimAlias(target.configHost)
+  }
+
+  buildArgsOptions(): SystemSshBuildArgsOptions {
     const options: SystemSshBuildArgsOptions = {}
     if (this.resolvedConfig) {
       options.resolvedConfig = this.resolvedConfig
     }
     // Resolve alias claims outside the arg builder so filesystem state does not make argument construction machine-dependent.
-    if (target.configHost && !mayUserSshConfigClaimAlias(target.configHost)) {
+    if (!(this.hostKeyPolicy?.aliasClaimedByConfig ?? this.aliasClaimedByConfig)) {
       options.aliasClaimedByConfig = false
     }
     if (this.controlMasterDisabled) {
@@ -132,6 +136,9 @@ export class SystemSshSession {
     }
     if (this.hostKeyPolicy) {
       options.hostKeyPolicy = this.hostKeyPolicy
+      if (this.hostKeyPolicy.configFile) {
+        options.configFile = this.hostKeyPolicy.configFile
+      }
     }
     if (this.askpassBridge && !this.gssapiOnly) {
       options.env = this.askpassBridge.env
@@ -174,6 +181,18 @@ export class SystemSshSession {
       throw createCancelledConnectAttemptError()
     }
     this.askpassBridge = askpassBridge
+    // Let OpenSSH retain exactly the approved key across independent execs and forwards
+    // without enabling writes to a user trust file the user explicitly disabled.
+    if (
+      hostKeyPolicy &&
+      !hostKeyPolicy.strict &&
+      askpassBridge &&
+      hostKeyPolicy.ask &&
+      resolved?.userKnownHostsFiles.length === 1 &&
+      ['none', '/dev/null'].includes(resolved.userKnownHostsFiles[0]!)
+    ) {
+      this.hostKeyPolicy = { ...hostKeyPolicy, sessionFile: askpassBridge.sessionKnownHostsFile }
+    }
 
     const controlPath = this.orcaControlSocketPath()
     const reusedLogin = controlPath !== null && (await controlSocketExists(controlPath))

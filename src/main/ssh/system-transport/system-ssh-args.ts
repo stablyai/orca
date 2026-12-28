@@ -55,6 +55,20 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
   if (options?.hostKeyPolicy?.strict) {
     // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
     args.push('-o', 'StrictHostKeyChecking=yes')
+  } else if (options?.hostKeyPolicy) {
+    if (options.hostKeyPolicy.ask) {
+      args.push('-o', 'StrictHostKeyChecking=ask')
+    }
+    // Askpass returns the exact SHA256 fingerprint the user confirmed.
+    args.push('-o', 'FingerprintHash=sha256')
+    if (options.hostKeyPolicy.sessionFile) {
+      args.push(
+        '-o',
+        `UserKnownHostsFile=${quoteSshConfigPath(options.hostKeyPolicy.sessionFile)}`,
+        '-o',
+        'UpdateHostKeys=no'
+      )
+    }
   }
   if (options?.hostKeyPolicy?.globalFiles) {
     // OpenSSH may write to the user list, so the pin goes in the global one.

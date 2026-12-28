@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import '../config/ssh-g-config-resolution'
 import { matchKnownHosts, readHostKeyType, type KnownHostsEntry } from './ssh-known-hosts'
-import { loadKnownHostsEvidence } from './ssh-known-hosts-source'
+import { loadKnownHostsEvidence, resolveKnownHostsFileList } from './ssh-known-hosts-source'
 
 const ED_A = 'AAAAC3NzaC1lZDI1NTE5AAAAIKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq'
 const ED_B = 'AAAAC3NzaC1lZDI1NTE5AAAAILu7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7'
@@ -46,6 +46,17 @@ afterEach(async () => {
 // The caller runs `matchKnownHosts` once over the union, so a hit in any file wins.
 const loadKnownHostsEntries = async (files: readonly string[]): Promise<KnownHostsEntry[]> =>
   (await loadKnownHostsEvidence(files)).entries
+
+it.skipIf(process.platform === 'win32')(
+  'keeps a valid trust file when joining the following token would exceed the filename limit',
+  async () => {
+    const first = join(await createRoot(), 'a'.repeat(235))
+    const second = 'b'.repeat(35)
+    await writeFile(first, hostLine('shared.example', ED_A))
+    const files = await resolveKnownHostsFileList([first, second], {})
+    expect(verdict(await loadKnownHostsEntries(files), 'shared.example', ED_A)).toBe('match')
+  }
+)
 
 describe('the union of known_hosts entries', () => {
   it('lets a hit in either file win over a disagreeing entry in the other', async () => {

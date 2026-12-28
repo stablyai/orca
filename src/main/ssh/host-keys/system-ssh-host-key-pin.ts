@@ -4,7 +4,11 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
-import { runSshG, type SshResolvedConfig } from '../config/ssh-g-config-resolution'
+import {
+  runSshG,
+  siteConfigMayRestrictHostKeys,
+  type SshResolvedConfig
+} from '../config/ssh-g-config-resolution'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 import {
   boundSshHostKeyStoreFile,
@@ -22,9 +26,44 @@ import {
 
 export type SystemSshHostKeyPolicy = {
   strict: boolean
+  ask?: boolean
   globalFiles?: readonly string[]
+  configFile?: string | null
+  aliasClaimedByConfig?: boolean
+  sessionFile?: string
   /** Scope shared logins to the trust seen on this attempt, including revocations. */
   knownHostsKey: string
+}
+
+type TrustEndpoint = { host: string; port: number }
+type OriginalTrust = TrustEndpoint & {
+  resolved: SshResolvedConfig | null
+  configFile: string | null
+}
+
+function trustCandidates(endpoint: TrustEndpoint, resolved: SshResolvedConfig | null): string[] {
+  const { host, isHostKeyAlias } = resolveKnownHostsLookupHost(resolved, endpoint.host)
+  return hostCandidatePasses(host, endpoint.port, isHostKeyAlias).flat()
+}
+
+/** The client's built-in paths can differ even when both clients read the same config. */
+async function priorTrustFiles(
+  previous: SshResolvedConfig | null | undefined,
+  current: SshResolvedConfig | null,
+  signal: AbortSignal
+): Promise<string[]> {
+  if (!previous) {
+    return []
+  }
+  const files: string[] = []
+  for (const field of ['userKnownHostsFiles', 'globalKnownHostsFiles'] as const) {
+    const paths = previous[field]
+    const reported = current?.[field] ?? (field === 'userKnownHostsFiles' ? paths : [])
+    if (paths.join('\0') !== reported.join('\0')) {
+      files.push(...(await resolveKnownHostsFileList(paths, { signal })))
+    }
+  }
+  return files
 }
 
 async function defaultGlobalFiles(sshPath: string, signal: AbortSignal): Promise<string[]> {
@@ -41,17 +80,18 @@ async function defaultGlobalFiles(sshPath: string, signal: AbortSignal): Promise
 }
 
 export async function pinSystemSshHostKey(
-  endpoint: { host: string; port: number },
-  resolved: SshResolvedConfig | null,
+  endpoint: TrustEndpoint,
+  selected: SshResolvedConfig | null,
   sshPath: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  original?: OriginalTrust
 ): Promise<SystemSshHostKeyPolicy> {
   const deadline = AbortSignal.timeout(HOST_KEY_SOURCE_READ_TIMEOUT_MS)
   const preparation = AbortSignal.any([signal, deadline])
   try {
     preparation.throwIfAborted()
     return await waitForPromiseWithSignal(
-      prepareHostKeys(endpoint, resolved, sshPath, preparation),
+      prepareHostKeys(endpoint, selected, sshPath, preparation, original),
       preparation
     )
   } catch (error) {
@@ -66,47 +106,95 @@ export async function pinSystemSshHostKey(
 }
 
 async function prepareHostKeys(
-  endpoint: { host: string; port: number },
-  resolved: SshResolvedConfig | null,
+  endpoint: TrustEndpoint,
+  selected: SshResolvedConfig | null,
   sshPath: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  original?: OriginalTrust
 ): Promise<SystemSshHostKeyPolicy> {
   const { port } = endpoint
+  // Retain the saved alias and user paths on a failed probe, but get global defaults
+  // from the executable that will actually check the server.
+  const resolved = selected ?? original?.resolved ?? null
   const { host, isHostKeyAlias } = resolveKnownHostsLookupHost(resolved, endpoint.host)
   const storeFile = boundSshHostKeyStoreFile()
-  const [userFiles, globalFiles, trusted] = await Promise.all([
-    resolveKnownHostsFileList(
-      resolved?.userKnownHostsFiles.length
-        ? resolved.userKnownHostsFiles
-        : defaultKnownHostsFiles(),
-      { signal }
-    ),
-    resolved?.globalKnownHostsFiles.length
-      ? resolveKnownHostsFileList(resolved.globalKnownHostsFiles, { signal })
-      : defaultGlobalFiles(sshPath, signal),
-    loadTrustedHostKeys()
-  ])
+  const [userFiles, selectedGlobalFiles, trusted, previousFiles, siteMayRestrict] =
+    await Promise.all([
+      resolveKnownHostsFileList(
+        resolved?.userKnownHostsFiles.length
+          ? resolved.userKnownHostsFiles
+          : defaultKnownHostsFiles(),
+        { signal }
+      ),
+      selected?.globalKnownHostsFiles.length
+        ? resolveKnownHostsFileList(selected.globalKnownHostsFiles, { signal })
+        : defaultGlobalFiles(sshPath, signal),
+      storeFile ? loadTrustedHostKeys(storeFile) : { records: [], unreadable: true },
+      priorTrustFiles(original?.resolved, selected, signal),
+      original?.configFile ? siteConfigMayRestrictHostKeys() : false
+    ])
   signal.throwIfAborted()
+  const globalFiles = [
+    ...new Set([
+      ...selectedGlobalFiles,
+      ...previousFiles.filter((path) => !userFiles.includes(path))
+    ])
+  ]
   const evidence = await loadKnownHostsEvidence([...new Set([...userFiles, ...globalFiles])])
   signal.throwIfAborted()
-  if (!storeFile || trusted.unreadable || evidence.unreadableFileCount) {
+  if (evidence.unreadableFileCount) {
     throw new Error('Host key verification failed: could not read SSH trust sources.')
   }
   const pinned = trustedHostKeysForEndpoint(trusted.records, host, port)
-  const candidates = hostCandidatePasses(host, port, isHostKeyAlias).flat()
+  const candidates = trustCandidates(endpoint, resolved)
+  if (original) {
+    const previous = resolveKnownHostsLookupHost(original.resolved, original.host)
+    if (previous.host.toLowerCase() !== host.toLowerCase() || original.port !== port) {
+      const before = trustCandidates(original, original.resolved)
+      // Never move trust to an unrelated host or silently discard an existing trust decision.
+      if (
+        trustedHostKeysForEndpoint(trusted.records, previous.host, original.port).length ||
+        evidence.entries.some((entry) =>
+          before.some((candidate) => entryMatchesCandidate(entry, candidate))
+        )
+      ) {
+        throw new Error(
+          'Host key verification failed: SSH clients disagree on a trusted host. Check HostName, Port and HostKeyAlias.'
+        )
+      }
+    }
+  }
   const entries = evidence.entries.filter((entry) =>
     candidates.some((candidate) => entryMatchesCandidate(entry, candidate))
   )
-  const strict = pinned.length > 0 || entries.some((entry) => entry.marker !== 'cert-authority')
+  // Withheld store records can never override an independently verified known_hosts match.
+  // Other source errors can hide revocations and must fail before the handshake.
+  if (trusted.unreadable && !entries.some((entry) => !entry.marker)) {
+    throw new Error('Host key verification failed: could not read the SSH host key store.')
+  }
+  // A nonmatching bare fallback on a nonstandard port is not evidence of a changed key.
+  const checks = [original?.resolved?.strictHostKeyChecking, resolved?.strictHostKeyChecking]
+  const strict =
+    siteMayRestrict ||
+    checks.some((mode) => mode === 'true' || mode === 'yes' || mode === 'always') ||
+    trusted.unreadable ||
+    pinned.length > 0 ||
+    entries.some(
+      (entry) =>
+        entry.marker === 'revoked' ||
+        (!entry.marker && entryMatchesCandidate(entry, candidates[0]!))
+    )
   const policy: SystemSshHostKeyPolicy = {
     strict,
+    ask: !strict && checks.includes('ask'),
+    globalFiles: globalFiles.length > selectedGlobalFiles.length ? globalFiles : undefined,
     knownHostsKey: strict
       ? createHash('sha256')
           .update(JSON.stringify([candidates, entries]))
           .digest('hex')
       : randomUUID()
   }
-  if (pinned.length === 0) {
+  if (!storeFile || pinned.length === 0) {
     return policy
   }
   // A port-qualified pin would prevent OpenSSH from trying a valid bare-host key.

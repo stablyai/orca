@@ -179,6 +179,7 @@ export async function findSystemSshAsync(): Promise<string | null> {
 /** Prefer an OpenSSH binary with a usable FIDO2 provider (e.g. Homebrew on macOS when Apple's /usr/bin/ssh lacks internal libfido2). */
 export async function findSystemSshForSecurityKey(options?: {
   host?: string
+  signal?: AbortSignal
   candidates?: readonly string[]
   probe?: (sshPath: string) => Promise<boolean>
 }): Promise<string | null> {
@@ -187,10 +188,12 @@ export async function findSystemSshForSecurityKey(options?: {
   }
   const candidates = options?.candidates ?? (await listSystemSshCandidatesAsync(process.platform))
   const host = options?.host?.trim() || 'localhost'
-  return preferCapableBinary(
+  const selected = await firstCapableBinary(
     candidates,
-    options?.probe ?? ((candidate) => probeBinarySecurityKeyProvider(candidate, host))
+    options?.probe ?? ((candidate) => probeBinarySecurityKeyProvider(candidate, host)),
+    options?.signal
   )
+  return selected ?? candidates[0] ?? null
 }
 
 async function binarySupportsKeyType(
@@ -214,20 +217,26 @@ async function binarySupportsKeyType(
 /** Prefer an OpenSSH binary that can load this key type (Apple's /usr/bin/ssh lacks ML-DSA keys that Homebrew's supports). */
 export async function findSystemSshForKeyType(
   keyType: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  securityKeyHost?: string
 ): Promise<string | null> {
   if (process.env.ORCA_SYSTEM_SSH_PATH) {
     return process.env.ORCA_SYSTEM_SSH_PATH
   }
-  return preferCapableBinary(
-    await listSystemSshCandidatesAsync(process.platform),
+  const candidates = await listSystemSshCandidatesAsync(process.platform)
+  const selected = await firstCapableBinary(
+    candidates,
     (candidate) => binarySupportsKeyType(candidate, keyType, signal),
     signal
   )
+  // No client supports the primary key. Keep an existing security-key fallback usable.
+  if (!selected && securityKeyHost) {
+    return findSystemSshForSecurityKey({ host: securityKeyHost, candidates, signal })
+  }
+  return selected ?? candidates[0] ?? null
 }
 
-/** Falls back to the first candidate, which can still log in with the host's other identities. */
-async function preferCapableBinary(
+async function firstCapableBinary(
   candidates: readonly string[],
   probe: (sshPath: string) => Promise<boolean>,
   signal?: AbortSignal
@@ -244,5 +253,5 @@ async function preferCapableBinary(
       return candidate
     }
   }
-  return candidates[0] ?? null
+  return null
 }

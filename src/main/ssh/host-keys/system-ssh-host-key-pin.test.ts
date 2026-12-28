@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as ssh2 from 'ssh2'
@@ -50,10 +51,6 @@ it('fails closed on disconnect or timeout while resolving global known_hosts pat
   }
 })
 
-function publicKeyBlob(privateKeyPath: string): Buffer {
-  return Buffer.from(readFileSync(`${privateKeyPath}.pub`, 'utf8').split(' ')[1]!, 'base64')
-}
-
 type TestKey = 'server-key' | 'other-key'
 
 async function connectPinnedTo(
@@ -64,6 +61,12 @@ async function connectPinnedTo(
     userMaster?: 'configured' | 'unresolved'
     revoked?: 'configured' | 'default'
     confirm?: (prompt: string) => string | null
+    initial?: 'different-port' | 'pinned-port' | 'different-files' | 'no-globals'
+    pickerAlias?: boolean
+    inaccessibleStore?: boolean
+    disabledUserFile?: boolean
+    fingerprintMd5?: boolean
+    fidoFallback?: boolean
   } = {}
 ): Promise<string> {
   // The space covers macOS's "Application Support".
@@ -72,31 +75,43 @@ async function connectPinnedTo(
   vi.stubEnv('HOME', dir)
   vi.stubEnv('SSH_AUTH_SOCK', '')
   vi.stubEnv('ORCA_SSH_FORCE_SYSTEM_TRANSPORT', undefined)
-  for (const name of ['server-key', 'other-key', 'client-key']) {
-    execFileSync('ssh-keygen', ['-t', 'ed25519', '-N', '', '-f', join(dir, name), '-q'])
+  const keys = {
+    'server-key': ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }),
+    'other-key': ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 })
   }
+  const publicKey = (key: TestKey): string => keys[key].public.split(' ')[1]!
+  writeFileSync(
+    join(dir, 'client-key'),
+    ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).private,
+    {
+      mode: 0o600
+    }
+  )
   const postQuantumKey = join(dir, 'pq-key')
   writeFileSync(postQuantumKey, createOpenSshPrivateKeyFixture(['ssh-mldsa44-ed25519']), {
     mode: 0o600
   })
 
-  const server = new ssh2.Server(
-    { hostKeys: [readFileSync(join(dir, 'server-key'))] },
-    (client) => {
-      client.on('error', () => {})
-      client.on('authentication', (ctx) =>
-        ctx.method === 'publickey' ? ctx.accept() : ctx.reject(['publickey'])
-      )
-      client.on('session', (accept) => {
-        accept().on('exec', (acceptExec) => {
-          const stream = acceptExec()
-          stream.write('ORCA-SYSTEM-SSH-OK\n')
-          stream.exit(0)
-          stream.end()
-        })
+  const fidoKey = join(dir, 'fallback-key')
+  if (options.fidoFallback) {
+    writeFileSync(fidoKey, createOpenSshPrivateKeyFixture(['sk-ssh-ed25519@openssh.com']), {
+      mode: 0o600
+    })
+  }
+  const server = new ssh2.Server({ hostKeys: [keys['server-key'].private] }, (client) => {
+    client.on('error', () => {})
+    client.on('authentication', (ctx) =>
+      ctx.method === 'publickey' ? ctx.accept() : ctx.reject(['publickey'])
+    )
+    client.on('session', (accept) => {
+      accept().on('exec', (acceptExec) => {
+        const stream = acceptExec()
+        stream.write('ORCA-SYSTEM-SSH-OK\n')
+        stream.exit(0)
+        stream.end()
       })
-    }
-  )
+    })
+  })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
   cleanups.push(() => server.close())
   const address = server.address()
@@ -106,17 +121,20 @@ async function connectPinnedTo(
   const { port } = address
 
   initSshHostKeyStoreFile(join(dir, 'orca-data.json'))
+  if (options.inaccessibleStore) {
+    writeFileSync(join(dir, 'ssh-host-keys.json'), '{"version":999,"hostKeys":[]}')
+  }
   if (trusted) {
     await trustHostKey({
-      host: '127.0.0.1',
-      port,
-      keyType: 'ssh-ed25519',
-      key: publicKeyBlob(join(dir, trusted))
+      host: options.pickerAlias ? 'my-alias' : '127.0.0.1',
+      port: options.initial === 'pinned-port' ? 1 : port,
+      keyType: 'ecdsa-sha2-nistp256',
+      key: Buffer.from(publicKey(trusted), 'base64')
     })
   }
   const host = `[127.0.0.1]:${port}`
   const keyLine = (key: TestKey, name = host): string =>
-    `${name} ssh-ed25519 ${publicKeyBlob(join(dir, key)).toString('base64')}\n`
+    `${name} ecdsa-sha2-nistp256 ${publicKey(key)}\n`
   const knownHosts = join(dir, 'known_hosts')
   if (options.known) {
     writeFileSync(knownHosts, keyLine(options.known, options.bare ? '127.0.0.1' : host))
@@ -136,16 +154,25 @@ async function connectPinnedTo(
   Port ${port}
   User alice
   IdentityFile "${postQuantumKey}"
+  ${options.fidoFallback ? `IdentityFile "${fidoKey}"` : ''}
   IdentityFile "${join(dir, 'client-key')}"
   IdentitiesOnly yes
   IdentityAgent none
   StrictHostKeyChecking ${options.confirm ? 'ask' : 'no'}
-  UserKnownHostsFile "${knownHosts}"
+  FingerprintHash ${options.fingerprintMd5 ? 'md5' : 'sha256'}
+  UserKnownHostsFile "${options.disabledUserFile ? 'none' : knownHosts}"
   GlobalKnownHostsFile "${globalFile}"
 ${options.userMaster ? `  ControlMaster auto\n  ControlPath ${socket}\n  ControlPersist 60` : ''}
 `
   )
   const wrapper = join(dir, 'ssh-wrapper.sh')
+  if (options.pickerAlias) {
+    mkdirSync(join(dir, '.ssh'))
+    writeFileSync(
+      join(dir, '.ssh', 'config'),
+      `Host pinned\n  HostKeyAlias my-alias\n  Include "${config}"\n`
+    )
+  }
   // Simulate a client whose host-specific -G fails but whose compiled defaults include our revocation.
   const noConfig =
     options.revoked === 'default' || options.userMaster === 'unresolved'
@@ -154,9 +181,31 @@ ${options.userMaster ? `  ControlMaster auto\n  ControlPath ${socket}\n  Control
   *-G*) exit 1 ;;
 esac\n`
       : ''
-  writeFileSync(wrapper, `#!/bin/sh\n${noConfig}exec "${realSsh}" -F "${config}" "$@"\n`, {
-    mode: 0o700
-  })
+  const otherGlobal = join(dir, 'original')
+  if (options.initial === 'different-files') {
+    writeFileSync(otherGlobal, `@revoked ${keyLine('server-key')}`)
+  }
+  const initialOptions =
+    options.initial === 'different-files'
+      ? `-o 'GlobalKnownHostsFile="${otherGlobal}"'`
+      : options.initial === 'no-globals'
+        ? '-o GlobalKnownHostsFile=none'
+        : '-p 1'
+  const original = options.initial
+    ? `if [ ! -e "${dir}/resolved" ]; then
+  : > "${dir}/resolved"
+  exec "${realSsh}" -F "${config}" ${initialOptions} "$@"
+fi\n`
+    : ''
+  writeFileSync(
+    wrapper,
+    `#!/bin/sh
+${original}${noConfig}if [ "$1" = "-F" ]; then exec "${realSsh}" "$@"; fi
+exec "${realSsh}" -F "${config}" "$@"\n`,
+    {
+      mode: 0o700
+    }
+  )
   vi.stubEnv('ORCA_SYSTEM_SSH_PATH', wrapper)
   if (options.userMaster) {
     const otherTrust = join(dir, 'master')
@@ -208,6 +257,15 @@ esac\n`
   if (options.userMaster) {
     execFileSync(realSsh!, ['-F', config, '-O', 'check', 'pinned'], { stdio: 'ignore' })
   }
+  if (options.disabledUserFile && result === 'system ssh connected') {
+    const channel = await connection.execWithClosedStdin('echo ORCA-SYSTEM-SSH-OK')
+    let output = ''
+    channel.on('data', (data: Buffer) => {
+      output += data.toString()
+    })
+    await once(channel, 'close')
+    expect(output).toContain('ORCA-SYSTEM-SSH-OK')
+  }
   return result
 }
 
@@ -220,6 +278,36 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
 
     it('refuses a changed key that ssh_config would accept', async () => {
       expect(await connectPinnedTo('other-key')).toContain('Host key verification failed')
+    })
+
+    it('checks the port used by the selected SSH client', async () => {
+      expect(await connectPinnedTo('other-key', { initial: 'different-port' })).toContain(
+        'Host key verification failed'
+      )
+    })
+
+    it('never drops the original trust identity or revocations when changing clients', async () => {
+      expect(await connectPinnedTo('other-key', { initial: 'pinned-port' })).toContain(
+        'Host key verification failed'
+      )
+      expect(await connectPinnedTo('server-key', { initial: 'different-files' })).toContain(
+        'Host key verification failed'
+      )
+    })
+
+    it('carries the picker config and its HostKeyAlias through the handoff', async () => {
+      expect(await connectPinnedTo('other-key', { pickerAlias: true })).toContain(
+        'Host key verification failed'
+      )
+      expect(await connectPinnedTo('server-key', { pickerAlias: true })).toBe(
+        'system ssh connected'
+      )
+    })
+
+    it('keeps the first identity on the verified handoff with a FIDO fallback', async () => {
+      expect(await connectPinnedTo('other-key', { fidoFallback: true })).toContain(
+        'Host key verification failed'
+      )
     })
 
     it('lets known_hosts overrule a stale stored key', async () => {
@@ -255,6 +343,36 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       )
     })
 
+    it('treats a different bare key as first contact on an unpinned port', async () => {
+      expect(
+        await connectPinnedTo(null, { known: 'other-key', bare: true, confirm: () => 'yes' })
+      ).toBe('system ssh connected')
+    })
+
+    it('can verify against known_hosts alone when the store is withheld', async () => {
+      expect(await connectPinnedTo(null, { known: 'server-key', inaccessibleStore: true })).toBe(
+        'system ssh connected'
+      )
+      expect(
+        await connectPinnedTo(null, { known: 'other-key', inaccessibleStore: true })
+      ).toContain('Host key verification failed')
+    })
+
+    it('uses SHA256 for the first-contact decision even under FingerprintHash md5', async () => {
+      expect(
+        await connectPinnedTo(null, {
+          fingerprintMd5: true,
+          confirm: (prompt) => (prompt.includes('SHA256:') ? 'yes' : 'no')
+        })
+      ).toBe('system ssh connected')
+    })
+
+    it('verifies later commands against the approved key when UserKnownHostsFile is none', async () => {
+      expect(await connectPinnedTo(null, { disabledUserFile: true, confirm: () => 'yes' })).toBe(
+        'system ssh connected'
+      )
+    })
+
     it('never accepts a globally revoked pin', async () => {
       expect(await connectPinnedTo('server-key', { revoked: 'configured' })).toContain(
         'Host key verification failed'
@@ -265,6 +383,9 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       expect(await connectPinnedTo('server-key', { revoked: 'default' })).toContain(
         'Host key verification failed'
       )
+      expect(
+        await connectPinnedTo('server-key', { initial: 'no-globals', revoked: 'default' })
+      ).toContain('Host key verification failed')
     })
 
     it('asks for a host fingerprint decision on first contact and honors refusal', async () => {

@@ -15,7 +15,7 @@ import {
 } from '../authentication/ssh2-credential-fallback'
 import type { SshSignIn } from '../authentication/ssh-sign-in'
 import { isGssapiOnlyDenial } from './reconnect/ssh-reconnect-error-classification'
-import { resolveWithSshG, runSshG } from '../config/ssh-g-config-resolution'
+import { resolveWithSshG, runSshG, sshConfigFileOverride } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import { pinSystemSshHostKey } from '../host-keys/system-ssh-host-key-pin'
 import {
@@ -56,7 +56,7 @@ type SshDialHost = {
     | 'killProxy'
     | 'isPinnedByOrcaHostKeyStore'
   >
-  systemSsh: Pick<SystemSshSession, 'connect' | 'reset'>
+  systemSsh: Pick<SystemSshSession, 'connect' | 'reset' | 'aliasClaimedByConfig'>
   publishStatus: (status: SshConnectionStatus) => void
 }
 
@@ -68,8 +68,11 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
   ssh2.beginAttempt()
   signIn.resetChallenge()
 
+  const configFile = await sshConfigFileOverride()
+  attempts.assertCurrent(connectGeneration)
   const resolved = await resolveWithSshG(target.configHost || target.label, {
     username: explicitSshUsername(target),
+    configFile,
     signal
   }).catch(() => null)
   attempts.assertCurrent(connectGeneration)
@@ -81,40 +84,46 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     signal
   )
   attempts.assertCurrent(connectGeneration)
-  const postQuantumKeyType = requiresSecurityKeyTransport
-    ? null
-    : await findPostQuantumIdentityKeyType(target, resolved, signal)
+  // A later security-key fallback must not hide the first identity from binary selection.
+  const postQuantumKeyType = await findPostQuantumIdentityKeyType(target, resolved, signal)
+  const securityKeyHost = requiresSecurityKeyTransport
+    ? target.configHost || target.host
+    : undefined
   const postQuantumSshPath = postQuantumKeyType
-    ? await findSystemSshForKeyType(postQuantumKeyType, signal)
+    ? await findSystemSshForKeyType(postQuantumKeyType, signal, securityKeyHost)
     : null
   attempts.assertCurrent(connectGeneration)
   if (postQuantumSshPath && !usesConfiguredSystemTransport) {
     // PATH ssh may have different system trust files than the client that can load the key.
-    const args = ['-G']
-    appendSshTargetDestinationArgs(args, target)
+    const aliasClaimedByConfig = systemSsh.aliasClaimedByConfig
+    const args = configFile ? ['-F', configFile, '-G'] : ['-G']
+    appendSshTargetDestinationArgs(args, target, { aliasClaimedByConfig })
     const selected = await runSshG(args, signal, postQuantumSshPath)
     attempts.assertCurrent(connectGeneration)
-    const endpoint = resolveEffectiveSshEndpoint(target, resolved)
+    const effective = selected ?? resolved
     const hostKeyPolicy = await pinSystemSshHostKey(
-      endpoint,
-      selected ?? resolved,
+      selected?.hostname
+        ? { host: selected.hostname, port: selected.port }
+        : resolveEffectiveSshEndpoint(target, effective),
+      selected,
       postQuantumSshPath,
-      signal
+      signal,
+      { ...resolveEffectiveSshEndpoint(target, resolved), resolved, configFile }
     )
     attempts.assertCurrent(connectGeneration)
-    await systemSsh.connect(
-      connectGeneration,
-      selected ?? resolved,
-      false,
-      postQuantumSshPath,
-      hostKeyPolicy
-    )
+    await systemSsh.connect(connectGeneration, effective, false, postQuantumSshPath, {
+      ...hostKeyPolicy,
+      configFile,
+      aliasClaimedByConfig
+    })
     return
   }
   if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {
-    const identitySshPath = requiresSecurityKeyTransport
-      ? await findSystemSshForSecurityKey({ host: target.configHost || target.host })
-      : postQuantumSshPath
+    const identitySshPath =
+      postQuantumSshPath ??
+      (requiresSecurityKeyTransport
+        ? await findSystemSshForSecurityKey({ host: securityKeyHost })
+        : null)
     attempts.assertCurrent(connectGeneration)
     await systemSsh.connect(connectGeneration, resolved, false, identitySshPath)
     return

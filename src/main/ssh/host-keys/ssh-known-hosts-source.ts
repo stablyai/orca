@@ -47,7 +47,7 @@ export async function resolveKnownHostsFileList(
     for (let end = paths.length; end > index; end -= 1) {
       signal?.throwIfAborted()
       const candidate = paths.slice(index, end).join(' ')
-      if (await exists(candidate, ignoreAccessErrors)) {
+      if (await exists(candidate, end > index + 1, ignoreAccessErrors)) {
         rejoined.push(candidate)
         consumed = end - index
         break
@@ -62,13 +62,23 @@ export async function resolveKnownHostsFileList(
   return [...new Set(rejoined)]
 }
 
-async function exists(path: string, ignoreAccessErrors?: boolean): Promise<boolean> {
+async function exists(
+  path: string,
+  speculative: boolean,
+  ignoreAccessErrors?: boolean
+): Promise<boolean> {
   try {
     await access(path)
     return true
   } catch (error) {
     const code = error instanceof Error && 'code' in error ? error.code : undefined
-    if (ignoreAccessErrors || code === 'ENOENT' || code === 'ENOTDIR') {
+    // Joining two legal filenames may exceed NAME_MAX. Still surface errors for a real path.
+    if (
+      ignoreAccessErrors ||
+      code === 'ENOENT' ||
+      code === 'ENOTDIR' ||
+      (speculative && code === 'ENAMETOOLONG')
+    ) {
       return false
     }
     throw error
