@@ -149,10 +149,15 @@ export function BotGroupChat({
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const revealRow = useRef<((messageId: string) => boolean) | null>(null)
+  const cancelRestore = useRef<(() => void) | null>(null)
+  const onReaderScroll = useCallback(() => {
+    stopLoading()
+    cancelRestore.current?.()
+  }, [stopLoading])
   const follow = useBotTranscriptFollow({
     rows,
     revealRow,
-    onReaderScroll: stopLoading,
+    onReaderScroll,
     itemCount: messages.reduce(
       (count, message) =>
         count +
@@ -362,6 +367,7 @@ export function BotGroupChat({
                       onStop={stop}
                       onReply={reply}
                       revealRef={revealRow}
+                      cancelRestoreRef={cancelRestore}
                       scrollMessageToTop={scrollMessageToTop}
                       unaskedOwnerIds={unaskedOwnerIds}
                     />
