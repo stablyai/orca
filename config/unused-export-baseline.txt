@@ -20,6 +20,9 @@ agy-non-google-auth.ts agySettingsUseNonGoogleAuth
 agy-non-google-auth.ts agyUserConfigUsesGateway
 antigravity-profile-login.ts disconnectedAntigravityAccount
 app-memory-buckets.ts bucketElectronMetrics
+app-page-generation.ts installNewestAppPage
+app-page-generation.ts openRecordedAppPage
+app-page-record.ts saveAppPageRecord
 ast-editor-queries.ts findDocumentHighlightsInText
 automatic-switch-onward.ts automaticSwitchStopMarker
 backend-window-graph-ipc-channels.ts BackendWindowGraphIpcInvokeChannel
@@ -176,6 +179,10 @@ session-scanner-antigravity-metadata.ts antigravityWorkspacePath
 session-workers-method.ts workerResultSummary
 session-write-trace.ts SessionWriteTraceOp
 setup-script-prompt-inspection-cache.ts clearSetupScriptPromptInspectionCache
+shared-app-page.ts appPageShownFor
+shared-app-page.ts decideSharedAppPage
+shared-app-page.ts refuseAppPageScreen
+shared-app-page.ts setSharedAppPage
 shared-bot-host-catalog.ts isSharedBotHostOnceListed
 sidebar-inputs-feed.test-fixture.ts TestPhone
 sidebar-inputs-feed.test-fixture.ts truthOf
