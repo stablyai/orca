@@ -834,14 +834,6 @@
   --menu-separator: var(--menu-separator-default);
 }
 
-.linear-priority-bars {
-  --linear-priority-bar-inactive-fill: color-mix(in srgb, lch(39.576 1.25 282) 34%, transparent);
-}
-
-.dark .linear-priority-bars {
-  --linear-priority-bar-inactive-fill: color-mix(in srgb, lch(39.576 1.25 282) 62%, transparent);
-}
-
 /* One lifted surface for toasts and corner notification cards; the default card/popover blends into the app.
    App themes replace the surface, fill and edge colors with readable ones (notice-surface-tokens.ts). */
 :root {

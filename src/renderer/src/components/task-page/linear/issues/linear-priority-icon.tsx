@@ -4,9 +4,8 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { getLinearPriorityLabel } from '@/components/task-page/task-page-localized-options'
 
-// Use Linear’s brand priority fills instead of generic Orca state colors.
+// Use Linear’s brand urgent fill instead of a generic Orca state color.
 const LINEAR_PRIORITY_URGENT_FILL = 'lch(66 80 48)'
-const LINEAR_PRIORITY_BAR_FILL = 'lch(39.576 1.25 282)'
 
 function getLinearPriorityBarCount(priority: number): number {
   if (priority === 2) {
@@ -77,10 +76,7 @@ export function LinearPriorityIcon({
   const activeBars = getLinearPriorityBarCount(priority)
   return (
     <span
-      className={cn(
-        'linear-priority-bars inline-flex size-4 shrink-0 items-center justify-center',
-        className
-      )}
+      className={cn('inline-flex size-4 shrink-0 items-center justify-center', className)}
       title={label}
     >
       <svg aria-hidden="true" className="size-full" viewBox="0 0 16 16" fill="none">
@@ -95,11 +91,8 @@ export function LinearPriorityIcon({
               width="3.25"
               height={height}
               rx="1"
-              fill={
-                bar <= activeBars
-                  ? LINEAR_PRIORITY_BAR_FILL
-                  : 'var(--linear-priority-bar-inactive-fill)'
-              }
+              fill="var(--foreground)"
+              fillOpacity={bar <= activeBars ? 0.8 : 0.25}
             />
           )
         })}
