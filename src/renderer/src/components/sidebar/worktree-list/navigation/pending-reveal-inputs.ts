@@ -1,6 +1,10 @@
 import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
-import { isProjectSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { getSidebarRowRevealAncestorKeys } from './reveal-ancestors'
+import {
+  isPinnedSectionGroupKey,
+  isProjectSectionGroupKey
+} from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { getSidebarRowRevealAncestorKeys, staysInFoldedSection } from './reveal-ancestors'
+import { selectSidebarProjectsShown } from './sidebar-keyboard-cycle-state'
 import type { SidebarOccurrencePlan } from '../../../../../../shared/sidebar-list/hosts/sidebar-row-host'
 import type { RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
@@ -74,11 +78,10 @@ export type PendingSidebarRevealArgs = {
   cancelPendingRevealFrames: () => void
 }
 
-export function expandGroupsForWorktreeReveal(
+function getCollapsedRevealGroupKeys(
   args: PendingSidebarRevealArgs,
-  worktreeId: string,
-  executionHostId?: ExecutionHostId
-): void {
+  { worktreeId, executionHostId }: PendingSidebarWorktreeReveal
+): string[] {
   const hostScopedGroups = args.renderRows.some(
     (row) => row.type === 'host-header' || (row.type === 'header' && row.collapseKey !== undefined)
   )
@@ -97,28 +100,31 @@ export function expandGroupsForWorktreeReveal(
     }
   )
   if (folderGroupKeys.length > 0) {
-    for (const groupKey of folderGroupKeys) {
-      if (args.collapsedGroups.has(groupKey)) {
-        args.toggleGroup(groupKey)
-      }
-    }
-    return
+    return folderGroupKeys.filter((groupKey) => args.collapsedGroups.has(groupKey))
   }
   const targetWorktree = args.worktrees.find(
     (worktree) =>
       worktree.id === worktreeId &&
       (!executionHostId || !worktree.hostId || worktree.hostId === executionHostId)
   )
-  if (!targetWorktree) {
-    return
+  return targetWorktree
+    ? getWorktreeRevealCollapsedGroupKeys({ ...args, worktree: targetWorktree, hostScopedGroups })
+    : []
+}
+
+/** False when the row stays inside a section the person folded. */
+export function expandGroupsForWorktreeReveal(
+  args: PendingSidebarRevealArgs,
+  request: PendingSidebarWorktreeReveal
+): boolean {
+  const groupKeys = getCollapsedRevealGroupKeys(args, request)
+  const sectionFolded =
+    !selectSidebarProjectsShown(useAppStore.getState()) || groupKeys.some(isPinnedSectionGroupKey)
+  if (staysInFoldedSection(request, sectionFolded)) {
+    return false
   }
-  for (const groupKey of getWorktreeRevealCollapsedGroupKeys({
-    ...args,
-    worktree: targetWorktree,
-    hostScopedGroups
-  })) {
-    args.toggleGroup(groupKey)
-  }
+  groupKeys.forEach(args.toggleGroup)
+  return true
 }
 
 /** A bot's home or worker line is the Bots section's row, never this list's: a reveal of it here

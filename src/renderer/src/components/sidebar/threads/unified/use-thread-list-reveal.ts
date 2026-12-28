@@ -22,7 +22,11 @@ import {
   isPendingBotsReveal,
   isPendingRevealOwnedOutsideProjects
 } from '../../worktree-list/navigation/pending-reveal-inputs'
-import { unfoldProjectsSectionForReveal } from '../../worktree-list/navigation/reveal-ancestors'
+import {
+  staysInFoldedSection,
+  unfoldProjectsSectionForReveal
+} from '../../worktree-list/navigation/reveal-ancestors'
+import { selectSidebarProjectsShown } from '../../worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { useSidebarRevealHighlight } from '../../worktree-list/navigation/use-reveal-highlight'
 import { useSidebarRevealRequests } from '../../worktree-list/navigation/use-reveal-requests'
 import { revealElementInScrollContainer } from '../../worktree-list/navigation/worktree-sidebar-reveal'
@@ -184,6 +188,13 @@ export function useThreadListReveal({
       if (!isPendingBotsReveal(worktreeRequest)) {
         finish()
       }
+      return
+    }
+    if (
+      worktreeRequest &&
+      staysInFoldedSection(worktreeRequest, !selectSidebarProjectsShown(useAppStore.getState()))
+    ) {
+      finish()
       return
     }
     // Only this grouping has project headings; the reveal goes on once the rows have changed.

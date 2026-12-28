@@ -1,3 +1,4 @@
+import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -91,6 +92,14 @@ export function getSidebarRowRevealAncestorKeys(args: {
     }
   }
   return [...keys]
+}
+
+/** Only a reveal the person asked for opens a section they folded; opening a workspace does not. */
+export function staysInFoldedSection(
+  request: Pick<PendingSidebarWorktreeReveal, 'unfoldSection'>,
+  sectionFolded: boolean
+): boolean {
+  return sectionFolded && !request.unfoldSection
 }
 
 /** A found row lives in the Projects list, so a folded Projects section is its outermost collapsed

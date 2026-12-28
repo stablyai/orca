@@ -103,15 +103,16 @@ export function usePendingSidebarReveal(
     }
     const current = argsRef.current
     if ('worktreeId' in request) {
-      const { worktreeId, executionHostId } = request
       supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
       if (
         !request.rowKey &&
         !request.keepFolds &&
-        current.agentSendTargetWorktreeId !== worktreeId &&
-        !isPendingRevealOwnedOutsideProjects(request)
+        current.agentSendTargetWorktreeId !== request.worktreeId &&
+        !isPendingRevealOwnedOutsideProjects(request) &&
+        !expandGroupsForWorktreeReveal(current, request)
       ) {
-        expandGroupsForWorktreeReveal(current, worktreeId, executionHostId)
+        clearPendingRevealWorktreeId(request)
+        return
       }
     } else if (!preparePendingSidebarRowReveal(current, request)) {
       return
