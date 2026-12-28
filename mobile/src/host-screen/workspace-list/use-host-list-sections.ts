@@ -108,9 +108,10 @@ function useLineageStores({
   hostInstallationId,
   state
 }: Pick<HostListSectionsInputs, 'hostInstallationId' | 'state'>): MobileLineageStores {
+  const servers = state.serverWorkspaces.lineageHosts ?? state.serverWorkspaces.hosts
   return useMemo(
-    () => ({ ownInstallationId: hostInstallationId, servers: state.serverWorkspaces.hosts }),
-    [hostInstallationId, state.serverWorkspaces.hosts]
+    () => ({ ownInstallationId: hostInstallationId, servers }),
+    [hostInstallationId, servers]
   )
 }
 

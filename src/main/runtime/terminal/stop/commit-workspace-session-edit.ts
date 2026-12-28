@@ -2,11 +2,11 @@
 // Avoids 2x structuredClone(12-16 MB) and unscoped full-partition
 // normalization/SQLite rewrites for pure immutable sleep/resume edits while preserving fieldwise rollback.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import type { RunDurableMutationFn } from '../../../persistence/loading-store/store-runtime-state'
 import type { WrittenWorkspaceScope } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { workspaceSessionPatchNeedsFullNormalization } from '../../../persistence/loading-store/workspace-sessions/terminal-session-cleanup'

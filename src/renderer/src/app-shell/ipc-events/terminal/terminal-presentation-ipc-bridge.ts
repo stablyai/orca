@@ -51,6 +51,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
         leafId,
         splitFromLeafId,
         splitDirection,
+        equalizeSplit,
         splitTelemetrySource
       }) => {
         try {
@@ -203,6 +204,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                 direction: splitDirection ?? 'horizontal',
                 sourceLeafId: splitFromLeafId,
                 sourcePtyId: existingLayout?.ptyIdsByLeafId?.[splitFromLeafId],
+                equalize: equalizeSplit,
                 telemetrySource: splitTelemetrySource,
                 newLeafId: leafId,
                 ptyId,
@@ -223,8 +225,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                   leafId,
                   ptyId,
                   splitDirection ?? 'horizontal',
-                  title,
-                  shouldActivate
+                  { title, activateNewLeaf: shouldActivate, equalize: equalizeSplit }
                 )
               )
               if (targetMounted) {

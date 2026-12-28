@@ -21,7 +21,6 @@ import type { ClaudeUsageAccount } from './claude-usage-account'
 import type { FailureBackoff } from './failure-backoff'
 import type { InactiveClaudeUsage } from './inactive-claude-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
-import { liveClaudeResetGrants } from './live-claude-reset-grants'
 import { admitClaudeLiveWindow, type ClaudeStatusLineReport } from './live-claude-window-admission'
 import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
@@ -93,23 +92,12 @@ function liveClaudeReading(
 ): ProviderRateLimits {
   const kept = inherited?.usageMetadata?.authProvenance === login.provenance ? inherited : undefined
   const readingAccount = login.readingAccount ?? kept?.usageMetadata?.readingAccount
-  const fableWeekly = kept?.fableWeekly ?? null
   return {
     provider: 'claude',
     ...windows,
-    fableWeekly,
+    fableWeekly: kept?.fableWeekly ?? null,
     extraUsage: kept?.extraUsage ?? null,
     ...(kept?.planType ? { planType: kept.planType } : {}),
-    ...(kept?.claudeResetGrants
-      ? {
-          claudeResetGrants: liveClaudeResetGrants(
-            kept.claudeResetGrants,
-            { ...windows, fableWeekly },
-            previous
-          )
-        }
-      : {}),
-    ...(kept?.rateLimitResetCredits ? { rateLimitResetCredits: kept.rateLimitResetCredits } : {}),
     updatedAt: now,
     error: null,
     status: 'ok',

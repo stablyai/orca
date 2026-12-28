@@ -1,4 +1,4 @@
-import { decodeWindowOwnershipPayload } from '../../../shared/window-ownership/window-claims'
+import { decodeWindowOwnershipPayload } from '#shared/window-ownership/window-claims'
 import type { ProviderAccountStatusBarVisibilitySource } from '../../providers/accounts/provider-account-services'
 import {
   focusedFullWindow,

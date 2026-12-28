@@ -1,5 +1,5 @@
-import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE } from '../../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { BrowserError } from '../../../../browser/browser-error'
 import type { RpcContext } from '../../core'
 

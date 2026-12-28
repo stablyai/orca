@@ -106,7 +106,9 @@ function scheduleRebaseline(
   state.rebaselineTimer = timer
 }
 
-function primaryCheckoutPathOf(host: HeadIdentityWatchHost): string | undefined {
+export function primaryCheckoutPathOf(
+  host: Pick<HeadIdentityWatchHost, 'repos'>
+): string | undefined {
   for (const config of host.repos.values()) {
     if (config.primaryCheckoutPath) {
       return config.primaryCheckoutPath
@@ -210,8 +212,12 @@ export async function refreshWorktreeHeadIdentities(
   state.inFlight = true
   try {
     const primaryCheckoutPath = primaryCheckoutPathOf(host)
+    const cache = state.cache
     const { identities, complete, headlessEntryKeys, evictedEntryKeys } =
-      await readGitCommonHeadIdentities(host.path, state.cache, effectiveScope, primaryCheckoutPath)
+      await readGitCommonHeadIdentities(host.path, cache, effectiveScope, primaryCheckoutPath)
+    if (cache !== state.cache) {
+      return
+    }
     evictedNow = evictedEntryKeys.size > 0
     if (host.disposed || !hasLiveFullWindowOrFallback(host.mainWindow)) {
       return
