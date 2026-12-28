@@ -47,7 +47,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     const wt = `${repo.id}::${dir}`
     const runtime = new OrcaRuntimeService(store)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closeMobileSessionTab calls only closeSessionTab on notifier for editor rows.
-    runtime.setNotifier({ closeSessionTab } as RuntimeNotifier)
+    runtime.parts.window.setNotifier({ closeSessionTab } as RuntimeNotifier)
     await runtime.parts.graph.syncWindowGraph(HOST_WINDOW_ID, { tabs: [], leaves: [] })
     return { dir, store, wt, runtime }
   }

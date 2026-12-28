@@ -60,21 +60,18 @@ export function composerSnapshotSource(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'sparseCheckout'
-    | 'asyncComposerState'
-    | 'derivedComposerState'
+    | 'groupSetup'
+    | 'setupScript'
   >
 ): ComposerSnapshotSource {
-  const { isProjectGroupTarget, repoId, unlistedEphemeralVmRecipeId, selectedEphemeralVmRecipeId } =
+  const { isProjectGroupTarget, unlistedEphemeralVmRecipeId, selectedEphemeralVmRecipeId } =
     groups.runtimeTargetSelection
   const { note, taskSourceContext } = groups.sourceContextState
-  const { keptSetupChoice } = groups.asyncComposerState
   const { selectedPresetId, request } = groups.sparseCheckout
   const identity = groups.workspaceIdentityState
   const decision = isProjectGroupTarget
-    ? groups.derivedComposerState.groupSetup.decision
-    : keptSetupChoice?.repoId === repoId
-      ? keptSetupChoice.decision
-      : null
+    ? groups.groupSetup.decision
+    : groups.setupScript.keptDecision
   return {
     choices: {
       note: note || undefined,
