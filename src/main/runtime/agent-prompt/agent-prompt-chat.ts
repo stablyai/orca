@@ -17,7 +17,7 @@ import type { LocatedAgentPrompt } from './located-agent-prompt'
 
 type ChatPromptHost = Pick<
   StructuredAgentSessionHost,
-  'loadedSessionIds' | 'publishedWork' | 'deps' | 'respondToPrompt'
+  'loadedSessionIds' | 'publishedWork' | 'deps'
 >
 
 export function agentPromptResultFromRefusal(
@@ -149,7 +149,7 @@ export async function applyChatPrompt(
     clientOperationId
   })
   try {
-    const result = await host.respondToPrompt(
+    const result = await host.mutations.respondToPrompt(
       { callerKey },
       { ...mutation.request, envelope: mutation.envelope }
     )

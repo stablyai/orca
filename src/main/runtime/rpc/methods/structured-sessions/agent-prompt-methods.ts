@@ -6,18 +6,19 @@ import {
 } from '../../../../../shared/rpc-contract/agent-prompt-params'
 import { AgentPromptService } from '../../../agent-prompt/agent-prompt-service'
 import {
-  createAgentPromptDirectory,
-  type AgentPromptRuntime
+  agentPromptRuntime,
+  createAgentPromptDirectory
 } from '../../../agent-prompt/agent-prompt-sources'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 
 const services = new WeakMap<object, AgentPromptService>()
 
-function serviceFor(runtime: AgentPromptRuntime): AgentPromptService {
+function serviceFor(runtime: OrcaRuntimeService): AgentPromptService {
   const existing = services.get(runtime)
   if (existing) {
     return existing
   }
-  const created = new AgentPromptService(createAgentPromptDirectory(runtime))
+  const created = new AgentPromptService(createAgentPromptDirectory(agentPromptRuntime(runtime)))
   services.set(runtime, created)
   return created
 }
