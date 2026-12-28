@@ -449,7 +449,7 @@ import (
 	st "shop/store"
 	"shop/store"
 	"shop/yaml/v3"
-	"shop/odd"
+	"shop/go-weird/v9"
 	. "shop/dot"
 	_ "shop/blank"
 )
@@ -473,7 +473,11 @@ func m(store box, n store.New) {}
     '/repo/api/caller.go': caller,
     '/repo/api/logger.go': 'package api\nvar logger box\n',
     '/repo/api/server.go': 'package api\nfunc New() int { return 2 }\n',
-    '/repo/odd/odd.go': 'package weird\nfunc New() int { return 3 }\n',
+    '/repo/api/globals.go': 'package api\nvar spare lamp\nfunc (lamp) weird() {}\n',
+    // The import path does not spell `misc`, so nothing here says whether `spare` is a package.
+    '/repo/api/odd.go':
+      'package api\nimport "shop/odd"\ntype lamp struct{}\nfunc (lamp) New() int { return 7 }\nvar _ = misc.Value\nvar _ = spare.New()\n',
+    '/repo/go-weird/v9/weird.go': 'package weird\nfunc New() int { return 3 }\n',
     '/repo/store/store.go': 'package store\n// New opens it.\nfunc New() int { return 4 }\n',
     '/repo/store/store_test.go':
       'package store_test\nimport "shop/store"\nfunc New() int { return 5 }\nvar _ = store.New()\n',
@@ -519,7 +523,7 @@ func m(store box, n store.New) {}
     ['api/caller.go', 13, ['store/store.go:3']],
     ['api/caller.go', 14, ['store/store.go:3']],
     ['api/caller.go', 15, ['yaml/v3/yaml.go:2']],
-    ['api/caller.go', 16, ['odd/odd.go:2']],
+    ['api/caller.go', 16, ['go-weird/v9/weird.go:2']],
     ['api/caller.go', 17, []],
     ['api/caller.go', 18, ['store/store.go:3']],
     ['api/caller.go', 25, ['store/store.go:3']],
@@ -530,7 +534,8 @@ func m(store box, n store.New) {}
     ['api/caller.go', 21, ['api/caller.go:12']],
     ['api/caller.go', 22, ['api/caller.go:12']],
     ['api/caller.go', 23, ['api/caller.go:12']],
-    ['api/caller.go', 24, ['api/caller.go:12']]
+    ['api/caller.go', 24, ['api/caller.go:12']],
+    ['api/odd.go', 6, ['api/odd.go:4']]
   ]
   const actual: typeof expected = []
   for (const [relativePath, line] of expected) {
@@ -539,8 +544,9 @@ func m(store box, n store.New) {}
   }
   expect(actual).toEqual(expected)
 
-  const hoverNewOnLine = (line: number) =>
-    resolveSymbolHoverPreview(requestNewOnLine('api/caller.go', line), host, () => 'go')
-  expect(await hoverNewOnLine(13)).toBeNull()
-  expect((await hoverNewOnLine(19))?.locationLabel).toBe('api/caller.go:12')
+  const hoverNewOnLine = (relativePath: string, line: number) =>
+    resolveSymbolHoverPreview(requestNewOnLine(relativePath, line), host, () => 'go')
+  expect(await hoverNewOnLine('api/caller.go', 13)).toBeNull()
+  expect((await hoverNewOnLine('api/caller.go', 19))?.locationLabel).toBe('api/caller.go:12')
+  expect((await hoverNewOnLine('api/odd.go', 6))?.locationLabel).toBe('api/odd.go:4')
 })
