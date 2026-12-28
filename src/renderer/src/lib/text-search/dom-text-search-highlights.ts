@@ -49,7 +49,19 @@ export type DomTextSearchHighlightNames = {
 export type DomTextSearchHighlights = {
   setMatches: (instance: DomTextSearchInstance, ranges: readonly Range[]) => void
   setActive: (instance: DomTextSearchInstance, range: Range | undefined) => void
-  clear: (instance: DomTextSearchInstance) => void
+  /** Discard this surface's ranges, including any unpainted matches. */
+  clear: (instance: DomTextSearchInstance, allMatches?: readonly Range[]) => void
+}
+
+export function releaseDomTextSearchRanges(ranges: readonly Range[] | undefined): void {
+  if (!ranges?.length) {
+    return
+  }
+  // Blink visits live ranges on unrelated DOM removals until GC. Move discarded hits off the document.
+  const detached = new Document()
+  for (const range of ranges) {
+    range.setStart(detached, 0)
+  }
 }
 
 // Avoid variadic range collection too; large-document unions can exceed 100k arguments.
@@ -103,7 +115,7 @@ export function createDomTextSearchHighlights(
         paintActive(api)
       }
     },
-    clear: (instance) => {
+    clear: (instance, allMatches = matchesByInstance.get(instance)) => {
       matchesByInstance.delete(instance)
       activeByInstance.delete(instance)
       const api = getHighlightApi()
@@ -111,6 +123,7 @@ export function createDomTextSearchHighlights(
         paintMatches(api)
         paintActive(api)
       }
+      releaseDomTextSearchRanges(allMatches)
     }
   }
 }

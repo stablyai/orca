@@ -282,6 +282,7 @@ export async function agentModelCatalogInputStamp(input: {
   referencedFileFor?: (bytes: Buffer, file: string) => string | undefined
   credentialFiles?: readonly string[]
   onConfigFileRead?: (file: string, bytes: Buffer) => void
+  onExecutable?: (identity: FileIdentity | null) => void
   /** Follow static wrapper scripts, JS launcher stubs, and owning package.json (opt-in to preserve persisted stamps). */
   inspectInstallPackage?: boolean
 }): Promise<string> {
@@ -290,6 +291,7 @@ export async function agentModelCatalogInputStamp(input: {
     .filter(([key]) => CATALOG_ENV.test(key))
     .sort(([left], [right]) => left.localeCompare(right))
   const executableIdentity = await fileIdentity(executable)
+  input.onExecutable?.(executableIdentity)
   const scriptIdentity = script ? await fileIdentity(script) : null
   const entryIdentity = script ? scriptIdentity : executableIdentity
   const installPackage =

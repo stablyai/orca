@@ -55,19 +55,30 @@ export function shownNow<T extends HostCatalogEntry | HostProfile>(hosts: T[]): 
   return shownHosts(hosts, phoneComputers.getState(), phoneAccount.signInKey())
 }
 
-/** The computers a settings page lists; null until they are read. */
-export function useShownHosts(): HostProfile[] | null {
+/** Those of the computers `read` finds that a person sees; null until they are read. */
+export function useShownRead<T extends HostCatalogEntry | HostProfile>(
+  read: () => Promise<T[]>,
+  { first, onFailed }: { first?: () => T[] | null; onFailed?: () => void } = {}
+): T[] | null {
   const signInKey = useSignInKey()
-  const [hosts, setHosts] = useState(peekHosts)
+  const [hosts, setHosts] = useState<T[] | null>(first ?? null)
   // Again once it is known who is signed in: until then their computers are left out.
   useEffect(() => {
     let live = true
-    void loadHosts().then((read) => live && setHosts(read))
+    void read().then(
+      (found) => live && setHosts(found),
+      () => live && onFailed?.()
+    )
     return () => {
       live = false
     }
-  }, [signInKey])
+  }, [read, onFailed, signInKey])
   return useShown(hosts)
+}
+
+/** The computers a settings page lists; null until they are read. */
+export function useShownHosts(): HostProfile[] | null {
+  return useShownRead(loadHosts, { first: peekHosts })
 }
 
 /** Reads the stored computers when the page comes to the front, and again as in `useShownHosts`. */
