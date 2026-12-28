@@ -18,11 +18,16 @@ it('keeps a custom atomicmail server separate when the preset gets a free name',
   expect(
     catalogEntryForServer({ ...custom, transport: 'command', detail: app.url })
   ).toBeUndefined()
-  expect(botMcpAppForTool({ name: app.id, remote: false, detail: app.url })).toBeUndefined()
+  expect(
+    botMcpAppForTool({ name: app.id, remote: false, detail: 'node server.js' })
+  ).toBeUndefined()
   const name = catalogInstallName(app, [custom, { name: 'atomicmail-2' }])
   expect(name).toBe('atomicmail-3')
   for (const detail of [app.url, `${app.url}/`]) {
     expect(catalogEntryForServer({ name, detail, transport: 'http' })).toBe(app)
-    expect(botMcpAppForTool({ name, detail, remote: true })?.id).toBe(app.id)
+    // The CLI signs in remote tools. Orca-managed OAuth tools keep the URL but are not remote.
+    for (const remote of [true, false]) {
+      expect(botMcpAppForTool({ name, detail, remote })?.id).toBe(app.id)
+    }
   }
 })

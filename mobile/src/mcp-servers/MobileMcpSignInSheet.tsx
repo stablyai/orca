@@ -14,7 +14,8 @@ import { mcpServerSignInOps, type PhoneMcpServer } from './mcp-server-operations
 import { mcpServerTitle } from './mcp-server-words'
 
 /** The server to sign in to: its id in the host's list, and what names it. */
-export type McpSignInTarget = Pick<PhoneMcpServer, 'id' | 'name' | 'detail'>
+export type McpSignInTarget = Pick<PhoneMcpServer, 'id' | 'name' | 'detail'> &
+  Partial<Pick<PhoneMcpServer, 'transport'>>
 
 type Props = {
   client: RpcClient | null

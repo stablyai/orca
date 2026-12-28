@@ -1,6 +1,8 @@
 // The vendors' own MCP servers that Add to <bot> lists. Each one passes the weekly app check
 // (config/scripts/bot-apps); its README says how to add one.
 
+import { isBotUrlTool } from '../tools/bot-tool-labels'
+
 export type BotAppCategory = 'coding' | 'chat' | 'monitoring' | 'docs' | 'mail' | 'sales' | 'design'
 
 /** Add to <bot>'s category order; a category shows only while it lists an app. */
@@ -334,7 +336,7 @@ export function botMcpAppForTool(tool: {
 }): BotMcpApp | undefined {
   return (
     BOT_MCP_APPS.find(
-      (app) => app.matchByEndpoint && tool.remote && matchesAppEndpoint(app, tool.detail)
+      (app) => app.matchByEndpoint && isBotUrlTool(tool) && matchesAppEndpoint(app, tool.detail)
     ) ?? BOT_MCP_APPS.find((app) => !app.matchByEndpoint && app.id === tool.name)
   )
 }

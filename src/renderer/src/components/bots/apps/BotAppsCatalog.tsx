@@ -50,7 +50,7 @@ import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lin
 /** Where Add leads when it isn't Orca's own connector setup, which opens in its own dialog. */
 export type BotAppsStep =
   | { kind: 'webhooks' }
-  | { kind: 'mcp'; app: Extract<BotDirectApp, { route: 'mcp' }> }
+  | { kind: 'mcp'; installName: string; app: Extract<BotDirectApp, { route: 'mcp' }> }
   | { kind: 'custom' }
   | { kind: 'composio-account'; app?: ComposioPick; replacing?: ComposioKeyScope }
   | {
@@ -204,10 +204,7 @@ export function BotAppsCatalog({
       <CustomAppStep
         bot={bot}
         preset={{
-          name: catalogInstallName(
-            app,
-            toolsView.status === 'ready' && 'own' in toolsView.tools ? toolsView.tools.own : []
-          ),
+          name: step.installName,
           title: app.name,
           line: botMcpAppLine(app, t),
           url: app.url,
@@ -271,11 +268,20 @@ export function BotAppsCatalog({
       key={row.name}
       bot={bot}
       row={row}
-      onAdd={(picked) =>
-        'connector' in picked
-          ? onAdd(picked.connector.id)
-          : setStep({ kind: 'mcp', app: picked.app })
-      }
+      onAdd={(picked) => {
+        if ('connector' in picked) {
+          onAdd(picked.connector.id)
+          return
+        }
+        // Adding the tool updates the list before sign-in finishes. Keep the chosen name.
+        const tools =
+          toolsView.status === 'ready' && 'own' in toolsView.tools ? toolsView.tools : null
+        const installName = catalogInstallName(
+          picked.app,
+          tools ? [...tools.own, ...tools.inherited] : []
+        )
+        setStep({ kind: 'mcp', app: picked.app, installName })
+      }}
       onAnother={onAdd}
       onManage={manage}
     />

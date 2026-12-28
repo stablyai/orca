@@ -196,11 +196,11 @@ export function McpServersPane({
       const title =
         mode === 'copy'
           ? t('settings.mcpServers.found.copied', 'Copied {{name}} to Orca', {
-              name: mcpServerTitle(servers[0]?.name ?? '')
+              name: mcpServerTitle(servers[0] ?? '')
             })
           : imported === 1
             ? t('settings.mcpServers.found.moved', 'Moved {{name}} to Orca', {
-                name: mcpServerTitle(servers[0]?.name ?? '')
+                name: mcpServerTitle(servers[0] ?? '')
               })
             : t('settings.mcpServers.found.movedMany', 'Moved {{count}} servers to Orca', {
                 count: imported,
