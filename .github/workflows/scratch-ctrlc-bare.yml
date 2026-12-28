@@ -1,0 +1,18 @@
+# SCRATCH, never merged: how much unread input stops Ctrl+C on a bare terminal of the system, and what still gets through
+name: scratch ctrlc bare
+on:
+  push:
+    branches: [nwparker/scratch-bun-ctrlc-full]
+    paths: ['lab/full/bare.py']
+permissions: { contents: read }
+jobs:
+  bare:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - run: |
+          uname -a; cc -O2 -pthread -o "$RUNNER_TEMP/flood" lab/full/flood.c
+          python3 -I lab/full/bare.py "$RUNNER_TEMP/flood"

@@ -41,3 +41,11 @@ The same table is used for Linux.
 
 Every press keeps the flood bytes, the foreground group and each step's time, also when it worked. A press without a live flood does not count.
 The table of `lab/ctrlc/RULE.md` places an ignored press. No event in part 2.2 gives only an upper bound.
+
+## After part 1
+
+- `late`: a press whose byte was taken and that did nothing within 5 s was filed as an error by the script (the program was gone when it
+  tried to signal it). By the table these are ignored presses in the row "the system took Ctrl+C and gave no signal". 10 of 200 on the Mac, 1 of 200 on Linux.
+- That program was written in Python. `bare.py` repeats the case without node-pty, with that program and with one in C that keeps the default
+  action. Lost presses with C too: the system lost the signal. Only with Python: the test's program did.
+- `bare.py` also finds how many unread bytes are enough, and which ways to stop the program still work then.
