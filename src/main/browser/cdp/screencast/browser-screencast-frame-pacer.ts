@@ -33,7 +33,7 @@ export type BrowserScreencastFramePacer = {
     rawMetadata: BrowserScreencastFrameMetadata
   ) => boolean
   invalidateRawDuplicateCache: () => void
-  getLastStill: () => PendingScreencastFrame | null
+  prepareBudgetUpdate: (restarting: boolean) => PendingScreencastFrame | null
   ackFrame: (sessionId: number | undefined) => void
   paceDuplicateAck: (sessionId: number | undefined) => void
   waitForCleanMark: (mark: number, signal?: AbortSignal) => Promise<boolean>
@@ -190,7 +190,6 @@ export function createBrowserScreencastFramePacer(
       frame.sharpStill ? frame.image.byteLength : undefined
     )
     if (accepted !== false) {
-      lastStill = frame.sharpStill ? frame : null
       dupState.lastEmittedImage = frame.image
       dupState.lastEmittedMeta = frame.metadata
       if (frame.rawBase64 !== undefined && frame.rawMetadata !== undefined) {
@@ -253,6 +252,7 @@ export function createBrowserScreencastFramePacer(
         ...(cleanMark === undefined ? {} : { cleanMark })
       }
     }
+    lastStill = frame.sharpStill ? frame : null
     const now = Date.now()
     const elapsed = lastFrameSentAt === null ? 0 : now - lastFrameSentAt
     if (intervalMs <= 0 || lastFrameSentAt === null || elapsed >= intervalMs) {
@@ -297,7 +297,15 @@ export function createBrowserScreencastFramePacer(
     queueFrame,
     isDuplicateRawLiveFrame,
     invalidateRawDuplicateCache,
-    getLastStill: () => (pendingFrame ? null : lastStill),
+    prepareBudgetUpdate: (restarting) => {
+      const fallback = lastStill
+      // Keep the last scroll position if only the still limit or pacing changed.
+      if (restarting || pendingFrame?.sharpStill) {
+        clearPendingFrameTimer(true)
+      }
+      invalidateRawDuplicateCache()
+      return fallback
+    },
     ackFrame: ackScreencastFrame,
     paceDuplicateAck,
     waitForCleanMark: cleanMarkWaiters.wait,

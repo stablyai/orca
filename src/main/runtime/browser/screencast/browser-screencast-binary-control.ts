@@ -97,7 +97,7 @@ export function attachScreencastBinaryControl(args: {
       if (hasViewportSize) {
         subscriber.viewport = nextViewport
       }
-      let budgetChanged = false
+      const previousBudget = subscriber.budget
       if (message.maxWidth !== undefined || message.maxHeight !== undefined) {
         const nextMaxWidth = clampInteger(message.maxWidth, 320, 3840, subscriber.budget.maxWidth)
         const nextMaxHeight = clampInteger(
@@ -115,7 +115,6 @@ export function attachScreencastBinaryControl(args: {
             maxWidth: nextMaxWidth,
             maxHeight: nextMaxHeight
           }
-          budgetChanged = true
         }
       }
       if (hasViewportSize) {
@@ -181,8 +180,13 @@ export function attachScreencastBinaryControl(args: {
           )
         }
       }
-      if (budgetChanged) {
-        void applyScreencastLaneFrameBudget(active, subscriber.lane).catch(() => {})
+      const requestedBudget = subscriber.budget
+      if (requestedBudget !== previousBudget) {
+        void applyScreencastLaneFrameBudget(active, subscriber.lane).catch(() => {
+          if (subscriber.budget === requestedBudget) {
+            subscriber.budget = previousBudget
+          }
+        })
       }
     })
     return true

@@ -84,6 +84,7 @@ function createLaneEncoder(
     if (isInactive()) {
       return
     }
+    let rejected: unknown
     try {
       // Chromium rejects Page.startScreencast while the previous encoder is active.
       await sendCommand('Page.stopScreencast')
@@ -92,10 +93,12 @@ function createLaneEncoder(
       }
       try {
         await startScreencast()
+        return
       } catch (error) {
         if (!onStartFailure || isInactive()) {
           throw error
         }
+        rejected = error
         onStartFailure()
         await startScreencast()
       }
@@ -106,6 +109,8 @@ function createLaneEncoder(
       }
       throw error
     }
+    // Keep existing viewers connected, but reject the settings that did not take effect.
+    throw rejected
   }
 
   return { sendCommand, startScreencast, restartScreencast }
@@ -150,27 +155,16 @@ export function createBrowserScreencastLane(
     metadata: BrowserScreencastFrameMetadata,
     budget: BrowserScreencastFrameBudget,
     fallback?: PendingScreencastFrame | null
-  ): Promise<void> => {
-    const current = latestLiveFrame
-    const queued = await snapshotCapture.emitStillFrame({
-      metadata,
-      budget,
-      lowered: motionQuality.isLowered(),
-      fallback
-    })
-    if (
-      queued ||
-      current !== latestLiveFrame ||
-      isInactive() ||
-      deps.getResizeAbortSignal?.().aborted
-    ) {
-      return
-    }
-    motionQuality.onStillFailed()
-    if (!current) {
-      snapshotCapture.scheduleNavigationFrameCapture()
-    }
-  }
+  ): Promise<void> =>
+    snapshotCapture.emitStillFrame(
+      { metadata, budget, lowered: motionQuality.isLowered(), fallback },
+      () => {
+        motionQuality.onStillFailed()
+        if (!latestLiveFrame) {
+          snapshotCapture.scheduleNavigationFrameCapture()
+        }
+      }
+    )
   const motionQuality = createBrowserScreencastMotionQuality({
     options,
     isBacklogged: () => latestLiveFrame !== null && options.isViewerBacklogged?.() === true,
@@ -228,14 +222,12 @@ export function createBrowserScreencastLane(
           return
         }
         const metadata = latestLiveFrame
-        const fallback = framePacer.getLastStill()
         latestLiveFrame = null
         snapshotCapture.bumpGeneration()
-        framePacer.clearPending(true)
-        framePacer.invalidateRawDuplicateCache()
+        const rollback = motionQuality.setFullBudget(budget)
+        const fallback = framePacer.prepareBudgetUpdate(rollback !== null)
         // A stricter viewer may need a fresh image even when the encoder stays live.
-        const restart = motionQuality.setFullBudget(budget)
-        await (restart ? restartScreencast() : sendStill(metadata ?? {}, budget, fallback))
+        await (rollback ? restartScreencast(rollback) : sendStill(metadata ?? {}, budget, fallback))
       }),
     stop: () => {
       if (isClosed() || stopping) {

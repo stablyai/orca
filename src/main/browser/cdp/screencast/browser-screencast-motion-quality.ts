@@ -28,8 +28,8 @@ export type BrowserScreencastMotionQuality = {
     metadata: BrowserScreencastFrameMetadata,
     previous: BrowserScreencastFrameMetadata | null
   ) => number
-  /** Returns true if the live CDP encoder needs a restart. */
-  setFullBudget: (budget: BrowserScreencastFrameBudget) => boolean
+  /** Returns a rollback when changing the live encoder, or null for still/pacing changes. */
+  setFullBudget: (budget: BrowserScreencastFrameBudget) => (() => void) | null
   isLowered: () => boolean
   onStillFailed: () => void
   dispose: () => void
@@ -180,15 +180,23 @@ export function createBrowserScreencastMotionQuality(deps: {
     },
     setFullBudget: (budget) => {
       const restart = !screencastEncoderSettingsEqual(full, budget)
+      const previous = full
+      const previousFailure = loweringFailed
       clearQuietTimer()
       recoveredMs = 0
-      if (restart) {
-        loweringFailed = false
-      }
       full = pickBudget(budget)
       Object.assign(options, full)
       applyLowered()
-      return restart
+      if (!restart) {
+        return null
+      }
+      loweringFailed = false
+      return () => {
+        loweringFailed = previousFailure
+        full = previous
+        Object.assign(options, full)
+        applyLowered()
+      }
     },
     isLowered: () => lowered !== null,
     onStillFailed: () => {

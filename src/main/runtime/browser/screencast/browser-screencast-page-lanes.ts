@@ -244,6 +244,10 @@ export async function applyScreencastLaneFrameBudget(
   page: Pick<ActiveBrowserScreencastPage, 'subscribers'>,
   lane: ActiveBrowserScreencastLane
 ): Promise<void> {
+  // Merge the latest requests against the settings Chromium actually accepted.
+  while (lane.budgetUpdate) {
+    await lane.budgetUpdate.catch(() => {})
+  }
   const merged = mergeBrowserScreencastFrameBudgets(
     Array.from(lane.subscriptionIds, (id) => page.subscribers.get(id)?.budget).filter(
       (budget) => budget !== undefined
@@ -252,11 +256,20 @@ export async function applyScreencastLaneFrameBudget(
   if (!merged || browserScreencastFrameBudgetsEqual(merged, lane.appliedBudget)) {
     return
   }
+  const previous = lane.appliedBudget
   lane.appliedBudget = merged
   if (lane.lastFrame && lane.lastFrame.stillImageBytes > (merged.maxStillFrameBytes ?? 0)) {
     lane.lastFrame = null
   }
-  await (await lane.opened).updateFrameBudget(merged)
+  lane.budgetUpdate = lane.opened.then((opened) => opened.updateFrameBudget(merged))
+  try {
+    await lane.budgetUpdate
+  } catch (error) {
+    lane.appliedBudget = previous
+    throw error
+  } finally {
+    lane.budgetUpdate = undefined
+  }
 }
 
 /** Replays the lane's latest encoded frame to a reused-lane joiner that skipped re-emulation. */

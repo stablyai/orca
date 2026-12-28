@@ -153,8 +153,8 @@ export type BrowserScreencastSnapshotCapture = {
     cleanMark?: number,
     cleanOptions?: CleanSnapshotOptions
   ) => Promise<boolean>
-  /** A capture that a newer live frame makes stale, so it never replaces one. */
-  emitStillFrame: (still: StillFrame) => Promise<boolean>
+  /** Only recover from a failed capture if this is still the current page and frame. */
+  emitStillFrame: (still: StillFrame, onFailure: () => void) => Promise<void>
   scheduleNavigationFrameCapture: (reason?: 'initial' | 'navigation' | 'viewport-recovery') => void
   clearNavigationCaptureTimer: () => void
   bumpGeneration: () => void
@@ -415,19 +415,20 @@ export function createBrowserScreencastSnapshotCapture(
     }
   }
 
-  const emitStillFrame = async (still: StillFrame): Promise<boolean> => {
+  const emitStillFrame = async (still: StillFrame, onFailure: () => void): Promise<void> => {
     const generation = advanceGeneration()
     const resizeSignal = deps.getResizeAbortSignal?.()
     const queued = await emitSnapshotFrame(false, generation, undefined, undefined, still)
-    if (queued || !still.fallback || isSnapshotStale(false, generation, resizeSignal)) {
-      return queued
+    if (queued || isSnapshotStale(false, generation, resizeSignal)) {
+      return
     }
-    const frame = refitCachedStill(still.fallback, { ...options, ...still.budget })
-    if (!frame) {
-      return false
+    const frame =
+      still.fallback && refitCachedStill(still.fallback, { ...options, ...still.budget })
+    if (frame) {
+      queueFrame(frame)
+    } else {
+      onFailure()
     }
-    queueFrame(frame)
-    return true
   }
 
   return {
