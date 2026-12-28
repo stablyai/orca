@@ -165,10 +165,10 @@ export async function setupMainOwnedWorkspace(
       : undefined
   )
   if (opts.awaitLocalPtyProviderStartup) {
-    runtime.setLocalPtyProviderStartupAwaiter(opts.awaitLocalPtyProviderStartup)
+    runtime.parts.ptyHost.setLocalPtyProviderStartupAwaiter(opts.awaitLocalPtyProviderStartup)
   }
   const stopped: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {

@@ -4,6 +4,10 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  onClaudeSavedLoginUseChanged,
+  withoutEndlessClaudeWait
+} from '../../claude-accounts/runtime-auth/claude-saved-login-use'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import {
@@ -92,7 +96,16 @@ export class ClaudeUsageAccount {
       credentialWatcher: CredentialChangeWatcher
       coord: InactiveClaudeCoordinatorState
     }
-  ) {}
+  ) {
+    // Why now: a reading that waits for Claude is not polled again until its login changes.
+    onClaudeSavedLoginUseChanged(() => {
+      const shown = deps.readings.current.claude
+      const settled = shown && withoutEndlessClaudeWait(shown)
+      if (settled !== shown) {
+        deps.readings.set('claude', settled)
+      }
+    })
+  }
 
   /** Fires when the account is switched or its OAuth usage is turned off. */
   get signal(): AbortSignal {
@@ -173,7 +186,7 @@ export class ClaudeUsageAccount {
     }
     // Setup-token/no-OAuth-scope sign-ins can only update via live statusline; keep non-reset live windows.
     const keptLive = keepLiveClaudeOnMissingOAuthScope(fresh, current, Date.now())
-    return keptLive ?? this.mergeAlongsideLive(fresh, previous, current)
+    return keptLive ?? withoutEndlessClaudeWait(this.mergeAlongsideLive(fresh, previous, current))
   }
 
   mergeAlongsideLive(

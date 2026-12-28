@@ -197,10 +197,11 @@ function isWorkspaceCwdBucket(agent: AgentType, filePath: string, cwd: string): 
 async function readAdoptedOpenCodeIdentity(
   dbPath: string,
   source: AdoptedTranscriptSource,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  agent?: 'zcode'
 ): Promise<AdoptedSourceIdentity> {
   const metadata = await readOpenCodeTranscriptSignalViaWorker(
-    { dbPath, sessionId: source.providerSessionId },
+    { dbPath, sessionId: source.providerSessionId, ...(agent ? { agent } : {}) },
     signal
   )
   return { sessionId: metadata ? source.providerSessionId : null, cwd: metadata?.cwd ?? null }
@@ -209,13 +210,15 @@ async function readAdoptedOpenCodeIdentity(
 export async function validateAdoptedOpenCodeSource(
   dbPath: string,
   source: AdoptedTranscriptSource,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  agent?: 'zcode'
 ): Promise<void> {
   await assertAdoptedSourceIdentity(
     source,
-    await readAdoptedOpenCodeIdentity(dbPath, source, signal),
+    await readAdoptedOpenCodeIdentity(dbPath, source, signal, agent),
     true,
-    signal
+    signal,
+    agent
   )
 }
 
@@ -266,7 +269,12 @@ export async function resolveAdoptedTranscriptFolder(
     } else if (input.agent === 'kimi') {
       actual = { cwd: await readKimiWireSessionWorkDir(input.filePath) }
     } else if (transcriptAgent === 'opencode') {
-      actual = await readAdoptedOpenCodeIdentity(input.filePath, source, input.signal)
+      actual = await readAdoptedOpenCodeIdentity(
+        input.filePath,
+        source,
+        input.signal,
+        input.agent === 'zcode' ? 'zcode' : undefined
+      )
     } else if (transcriptAgent) {
       actual = await readAdoptedTranscriptHeadIdentity(input)
     }
