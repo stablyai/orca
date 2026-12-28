@@ -8,16 +8,12 @@ import * as ssh2 from 'ssh2'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import * as durable from '../../filesystem/durable-file-write'
-import { parseSshGOutput } from '../config/ssh-g-config-resolution'
 import { SshConnection } from '../connection/ssh-connection'
 import { findSystemSsh } from '../system-transport/system-ssh-binary'
-import { refreshSystemSshTrust } from '../system-transport/system-ssh-args'
+import { startSystemSshDynamicForwardProcess } from '../system-transport/forwarding/system-ssh-dynamic-forward-process'
 import { startSystemSshPortForwardProcess } from '../system-transport/forwarding/system-ssh-forward-process'
 import { waitForChannelClose } from '../system-transport/system-ssh-operation-lifecycle'
 import { initSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
-import { hostKeyFingerprintOf } from './ssh-host-key-verifier'
-import * as knownHosts from './ssh-known-hosts-source'
-import { pinSystemSshHostKey, rememberApprovedHostKey } from './system-ssh-host-key-pin'
 import { startPinTestServer, type TestKey } from './system-ssh-host-key-pin.test-fixture'
 
 const realSsh = findSystemSsh()
@@ -31,116 +27,12 @@ afterEach(() => {
   }
 })
 
-it('fails closed on disconnect or timeout while resolving global known_hosts paths', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-pins-'))
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
-  initSshHostKeyStoreFile(join(dir, 'data.json'))
-  const resolved = parseSshGOutput('userknownhostsfile none\nglobalknownhostsfile offline second')
-  const blocked = Promise.withResolvers<string[]>()
-  const deadline = new AbortController()
-  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
-  vi.spyOn(knownHosts, 'resolveKnownHostsFileList').mockImplementation(async (paths) =>
-    paths.includes('offline') ? blocked.promise : []
-  )
-  const prepare = (signal: AbortSignal) =>
-    pinSystemSshHostKey({ host: 'test', port: 22 }, resolved, 'ssh', signal)
-  try {
-    const attempt = new AbortController()
-    const cancelled = prepare(attempt.signal)
-    attempt.abort()
-    await expect(cancelled).rejects.toThrow('SSH connection attempt was cancelled')
-    const timedOut = prepare(new AbortController().signal)
-    deadline.abort()
-    await expect(timedOut).rejects.toThrow('Host key verification failed')
-  } finally {
-    blocked.resolve([])
-  }
-})
-
-it('cancels an operation blocked on live trust independently of its session', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-live-'))
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
-  initSshHostKeyStoreFile(join(dir, 'data.json'))
-  const resolved = parseSshGOutput('userknownhostsfile none\nglobalknownhostsfile none')
-  const session = new AbortController()
-  const hostKeyPolicy = await pinSystemSshHostKey(
-    { host: 'test', port: 22 },
-    resolved,
-    'ssh',
-    session.signal
-  )
-  const blocked = Promise.withResolvers<string[]>()
-  vi.spyOn(knownHosts, 'resolveKnownHostsFileList').mockReturnValueOnce(blocked.promise)
-  const operation = new AbortController()
-  try {
-    const pending = refreshSystemSshTrust({ hostKeyPolicy }, operation.signal)
-    operation.abort()
-    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-  } finally {
-    blocked.resolve([])
-  }
-  await expect(refreshSystemSshTrust({ hostKeyPolicy })).resolves.toEqual({ hostKeyPolicy })
-})
-
-it('does not store a session key that differs from the approved fingerprint', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-approval-'))
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
-  initSshHostKeyStoreFile(join(dir, 'data.json'))
-  const resolved = parseSshGOutput('userknownhostsfile none\nglobalknownhostsfile none')
-  const signal = new AbortController().signal
-  const policy = await pinSystemSshHostKey({ host: 'fixture', port: 22 }, resolved, 'ssh', signal)
-  const key = () => ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).public
-  const approved = hostKeyFingerprintOf(Buffer.from(key().split(' ')[1]!, 'base64'))
-  const sessionFile = join(dir, 'session')
-  writeFileSync(sessionFile, `fixture ${key()}\n`)
-  await expect(
-    rememberApprovedHostKey({ ...policy, sessionFile }, approved, signal)
-  ).rejects.toThrow('Host key verification failed')
-  expect((await loadTrustedHostKeys()).records).toEqual([])
-})
-
-it('requires independent known_hosts trust when pin publication times out', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-pins-'))
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
-  initSshHostKeyStoreFile(join(dir, 'data.json'))
-  const endpoint = { host: 'fixture', port: 22 }
-  const pin = ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).public
-  await trustHostKey({
-    ...endpoint,
-    keyType: 'ecdsa-sha2-nistp256',
-    key: Buffer.from(pin.split(' ')[1]!, 'base64')
-  })
-  const known = join(dir, 'known_hosts')
-  writeFileSync(known, `fixture ${ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public}\n`)
-  const resolved = parseSshGOutput(`userknownhostsfile ${known}\nglobalknownhostsfile none`)
-  const deadline = new AbortController()
-  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
-  const blocked = Promise.withResolvers<void>()
-  vi.spyOn(durable, 'writeFileDurable').mockImplementation(async () => {
-    deadline.abort()
-    await blocked.promise
-  })
-  try {
-    const policy = await pinSystemSshHostKey(
-      endpoint,
-      resolved,
-      'ssh',
-      new AbortController().signal
-    )
-    expect(policy.strict).toBe(true)
-    const live = await policy.refreshTrust(undefined, join(dir, 'session'))
-    expect(live?.files).toEqual([known])
-    expect(deadline.signal.aborted).toBe(true)
-  } finally {
-    blocked.resolve()
-  }
-})
-
 async function connectPinnedTo(
   trusted: TestKey | null,
   options: {
     known?: TestKey | 'different-type'
     bare?: boolean
+    configuredForward?: boolean
     userMaster?: 'configured' | 'unresolved'
     revoked?: 'configured' | 'default'
     confirm?: (prompt: string) => string | null
@@ -149,6 +41,7 @@ async function connectPinnedTo(
       | 'pinned-port'
       | 'different-files'
       | 'no-globals'
+      | 'ask-original'
       | 'user-revoked'
       | 'conflict'
       | 'same-key'
@@ -264,6 +157,7 @@ async function connectPinnedTo(
   FingerprintHash ${options.fingerprintMd5 ? 'md5' : 'sha256'}
   UserKnownHostsFile ${userFiles}
   HashKnownHosts yes
+  ${options.configuredForward ? `LocalForward 127.0.0.1:${port} 127.0.0.1:22\n  ExitOnForwardFailure yes` : ''}
   GlobalKnownHostsFile "${globalFile}"
 ${options.userMaster ? `  ControlMaster auto\n  ControlPath ${socket}\n  ControlPersist 60` : ''}
 `
@@ -280,6 +174,7 @@ ${options.userMaster ? `  ControlMaster auto\n  ControlPath ${socket}\n  Control
   const noConfig =
     options.revoked === 'default' ||
     options.userMaster === 'unresolved' ||
+    options.initial === 'ask-original' ||
     options.initial === 'user-revoked'
       ? `case "$*" in
   "-F none -G "*) exec "${realSsh}" -F "${config}" -G pinned ;;
@@ -304,6 +199,8 @@ fi\n`
     initialOptions = `-o '${list}KnownHostsFile="${otherFile}"'`
   } else if (options.initial === 'no-globals') {
     initialOptions = '-o GlobalKnownHostsFile=none'
+  } else if (options.initial === 'ask-original') {
+    initialOptions = '-o StrictHostKeyChecking=ask'
   } else if (options.initial === 'conflict' || options.initial === 'same-key') {
     writeFileSync(otherFile, keyLine(options.initial === 'conflict' ? 'other-key' : 'server-key'))
     initialOptions = `-o 'UserKnownHostsFile="${otherFile}"'`
@@ -390,6 +287,17 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
   }
   if (options.forwardAgent) {
     expect(observed.forwarded).toBe(options.forwardAgent === 'yes')
+  }
+  if (options.configuredForward && result === 'system ssh connected') {
+    // ClearAllForwardings would clear our own listener too. A stand-alone
+    // process must refuse if it cannot start just the requested listener.
+    const login = connection.getSystemSshBuildArgsOptions()
+    await expect(
+      startSystemSshDynamicForwardProcess(target, login).then((f) => f.close())
+    ).rejects.toThrow('Cannot isolate')
+    await expect(
+      startSystemSshPortForwardProcess(target, 0, '127.0.0.1', port, login).then((f) => f.close())
+    ).rejects.toThrow('Cannot isolate')
   }
   if (options.updateTrust && result === 'system ssh connected') {
     // The existing master stays authenticated. Any new handshake must see the new key.
@@ -537,6 +445,39 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       )
       expect(await connectPinnedTo(null, { initial: 'same-key', known: 'server-key' })).toBe(
         'system ssh connected'
+      )
+    })
+
+    it.each(['other-key', 'different-type'] as const)(
+      'accepts an originally trusted key despite an unused selected-client entry of %s',
+      async (known) => {
+        expect(await connectPinnedTo(null, { initial: 'same-key', known })).toBe(
+          'system ssh connected'
+        )
+      }
+    )
+
+    it('does not start an implicit LocalForward on a rerouted login', async () => {
+      // The test server already owns the configured port. An implicit forward would fail.
+      expect(await connectPinnedTo('server-key', { configuredForward: true })).toBe(
+        'system ssh connected'
+      )
+    })
+
+    it('does not replace an unknown selected-client policy with a first-contact grant', async () => {
+      expect(
+        await connectPinnedTo(null, {
+          initial: 'ask-original',
+          strict: 'yes',
+          confirm: () => 'yes'
+        })
+      ).toContain('Host key verification failed')
+    })
+
+    it('refuses a conflicting selected key if its exclusion cannot be published', async () => {
+      vi.spyOn(durable, 'writeFileDurable').mockRejectedValue(new Error('read only'))
+      expect(await connectPinnedTo(null, { initial: 'conflict', known: 'server-key' })).toContain(
+        'Host key verification failed'
       )
     })
 

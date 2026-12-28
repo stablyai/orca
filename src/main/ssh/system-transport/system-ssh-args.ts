@@ -49,7 +49,11 @@ export async function refreshSystemSshTrust(
   }
 }
 
-export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOptions): string[] {
+export function buildSshArgs(
+  target: SshTarget,
+  options?: SystemSshBuildArgsOptions,
+  mode: 'command' | 'forward' = 'command'
+): string[] {
   const args: string[] = []
 
   if (options?.configFile) {
@@ -70,6 +74,12 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-o', 'PreferredAuthentications=gssapi-with-mic')
   }
   if (options?.hostKeyPolicy) {
+    // The previous ssh2 connection did not start the user's configured tunnels.
+    // Explicit -L/-D processes check for unrelated forwards separately.
+    args.push('-o', 'ForwardX11=no', '-o', 'Tunnel=no')
+    if (mode !== 'forward') {
+      args.push('-o', 'ClearAllForwardings=yes')
+    }
     appendHostKeyPolicyArgs(args, options.hostKeyPolicy, options.currentKnownHosts?.files)
   }
   args.push('-T')
@@ -224,14 +234,18 @@ export function buildForwardProcessSshArgs(
   options?: SystemSshBuildArgsOptions
 ): string[] {
   // Why no loopbackRoute: forwards outlive commands, and the route's own forward must take the real proxy.
-  return buildSshArgs(target, {
-    ...options,
-    loopbackRoute: undefined,
-    suppressOrcaControlMaster: true,
-    disableControlMaster: true,
-    // Why: a forward over a silently dropped link keeps accepting connections that never complete.
-    keepAlive: true
-  })
+  return buildSshArgs(
+    target,
+    {
+      ...options,
+      loopbackRoute: undefined,
+      suppressOrcaControlMaster: true,
+      disableControlMaster: true,
+      // Why: a forward over a silently dropped link keeps accepting connections that never complete.
+      keepAlive: true
+    },
+    'forward'
+  )
 }
 
 export function getOrcaControlSocketPath(

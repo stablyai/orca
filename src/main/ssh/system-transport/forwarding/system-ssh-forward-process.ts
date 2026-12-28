@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import { connect } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
+import { runSshG } from '../../config/ssh-g-config-resolution'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
 import {
   buildForwardProcessSshArgs,
@@ -79,6 +80,32 @@ export function buildSystemSshPortForwardArgs(
   return args
 }
 
+export class ConfiguredForwardError extends Error {}
+
+/** ClearAllForwardings would also remove our own -L or -D. Check before adding it.
+ * A command master can take an explicit -O forward without reading any ssh_config.
+ */
+export async function prepareForwardLogin(
+  target: SshTarget,
+  options?: SystemSshBuildArgsOptions,
+  signal?: AbortSignal
+): Promise<SystemSshBuildArgsOptions | undefined> {
+  if (options?.hostKeyPolicy) {
+    const config = await runSshG(
+      ['-G', '-N', ...buildForwardProcessSshArgs(target, options)],
+      signal,
+      options.sshPath
+    )
+    signal?.throwIfAborted()
+    if (!config?.hostname || config.hasConfiguredForwards) {
+      throw new ConfiguredForwardError(
+        'Cannot isolate the requested SSH forward. Check the forwarding directives in the selected SSH configuration.'
+      )
+    }
+  }
+  return refreshSystemSshTrust(options, signal)
+}
+
 /** Only managed tunnels may cancel a master's persisted forward; generic fixed-port callers never do. */
 export function startSystemSshPortForwardProcess(
   target: SshTarget,
@@ -94,7 +121,7 @@ export function startSystemSshPortForwardProcess(
       ? undefined
       : buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options)
   return reserveLocalForwardPort(localPort, orphanArgs).then(async (boundPort) => {
-    const login = await refreshSystemSshTrust(options, signal)
+    const login = await prepareForwardLogin(target, options, signal)
     signal?.throwIfAborted()
     const process = spawnSystemSshPortForward(target, boundPort, remoteHost, remotePort, login)
     stopOnOwnListenFailure(process, boundPort)

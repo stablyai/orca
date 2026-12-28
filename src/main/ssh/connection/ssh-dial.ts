@@ -101,13 +101,16 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     const args = configFile ? ['-F', configFile, '-G'] : ['-G']
     appendSshTargetDestinationArgs(args, target, { aliasClaimedByConfig })
     const ephemeral = hostKeyPolicyForOwner(target.owner).kind === 'ephemeral'
-    let selected = await runSshG(args, signal, postQuantumSshPath)
-    attempts.assertCurrent(connectGeneration)
+    const resolveSelected = async () => {
+      const config = await runSshG(args, signal, postQuantumSshPath)
+      attempts.assertCurrent(connectGeneration)
+      return config?.hostname ? config : null
+    }
+    let selected = await resolveSelected()
     // An unattended runtime cannot prompt. Retry a transient probe once instead of
     // assuming an unknown client would allow the runtime's session-only first contact.
     if (!selected && ephemeral && !signIn.canPrompt && resolved?.strictHostKeyChecking === 'ask') {
-      selected = await runSshG(args, signal, postQuantumSshPath)
-      attempts.assertCurrent(connectGeneration)
+      selected = await resolveSelected()
     }
     const effective = selected ?? resolved
     // ssh2 forwards only the configured login agent under an explicit boolean grant.
@@ -115,7 +118,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     const agent =
       resolved?.forwardAgent && selected?.forwardAgent && resolveAgentSocket(target, resolved)
     const hostKeyPolicy = await pinSystemSshHostKey(
-      selected?.hostname
+      selected
         ? { host: selected.hostname, port: selected.port }
         : resolveEffectiveSshEndpoint(target, effective),
       selected,
@@ -141,7 +144,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     const identitySshPath =
       postQuantumSshPath ??
       (requiresSecurityKeyTransport
-        ? await findSystemSshForSecurityKey({ host: securityKeyHost })
+        ? await findSystemSshForSecurityKey({ host: securityKeyHost, signal })
         : null)
     attempts.assertCurrent(connectGeneration)
     await systemSsh.connect(connectGeneration, resolved, false, identitySshPath)

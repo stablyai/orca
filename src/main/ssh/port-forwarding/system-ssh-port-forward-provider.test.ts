@@ -12,7 +12,7 @@ import { SharedLoginPortForwardProvider } from './system-ssh-port-forward-provid
 const FAKE_SSH = `#!/bin/sh
 echo "$*" >> "$0.log"
 case " $* " in
-  *" -G "*) echo 'controlpath /tmp/user%master' ;;
+  *" -G "*) echo 'hostname host'; echo 'controlpath /tmp/user%master' ;;
   *" -O check "*)
     if [ -f "$0.replaced" ]; then echo 'Master running (pid=1)' >&2
     else echo "Master running (pid=${process.pid})" >&2; fi ;;
@@ -106,6 +106,24 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
   it('does not take a changed host key around its check through the live login', async () => {
     writeFileSync(`${sshPath}.failure`, 'Host key verification failed.\n')
     await expect(new SharedLoginPortForwardProvider().start(connection(), request)).rejects.toThrow(
+      'System SSH port forward failed'
+    )
+    expect(masterRequests()).toEqual([])
+  })
+
+  it('does not attach a new forward to the former login when saved pins rotate', async () => {
+    const conn = connection()
+    const config = conn.getSystemSshBuildArgsOptions()
+    vi.spyOn(conn, 'sharedLoginSocketPath').mockReturnValue(sshPath)
+    vi.spyOn(conn, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      ...config,
+      hostKeyPolicy: {
+        strict: true,
+        knownHostsKey: 'earlier',
+        refreshTrust: async () => ({ files: [], changed: true, pinsChanged: true })
+      }
+    })
+    await expect(new SharedLoginPortForwardProvider().start(conn, request)).rejects.toThrow(
       'System SSH port forward failed'
     )
     expect(masterRequests()).toEqual([])

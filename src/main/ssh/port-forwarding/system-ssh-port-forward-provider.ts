@@ -5,6 +5,7 @@ import type { SshConnection } from '../connection/ssh-connection'
 import { controlSocketExists } from '../system-transport/ssh-control-socket'
 import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import {
+  ConfiguredForwardError,
   startSystemSshPortForwardProcess,
   systemSshForwardError
 } from '../system-transport/forwarding/system-ssh-forward-process'
@@ -172,7 +173,9 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
         throw error
       }
       const master =
-        error instanceof RefusedSystemSshLoginError ? await findCommandMaster(conn) : null
+        error instanceof RefusedSystemSshLoginError || error instanceof ConfiguredForwardError
+          ? await findCommandMaster(conn)
+          : null
       return (master && (await joinMaster(master, options))) ?? super.start(conn, options)
     }
     return {
