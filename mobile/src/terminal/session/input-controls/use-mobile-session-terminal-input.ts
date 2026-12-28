@@ -1,5 +1,8 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
-import { currentMobileTerminalAgentStatus } from '../../../session/tabs/mobile-terminal-tab-agent'
+import {
+  currentMobileTerminalAgentStatus,
+  isMobileTerminalTabRunningAgent
+} from '../../../session/tabs/mobile-terminal-tab-agent'
 import { useCallback } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import { terminalBufferClear } from '../../host-operations/mobile-terminal-operations'
@@ -48,7 +51,9 @@ export function useMobileSessionTerminalInput(
   const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
   const agent = currentMobileTerminalAgentStatus(activeSessionTab)?.agentType
   const openCodeHandle =
-    activeSessionTab?.type === 'terminal' && (agent === 'opencode' || agent === 'opencode2')
+    activeSessionTab?.type === 'terminal' &&
+    (agent === 'opencode' || agent === 'opencode2') &&
+    isMobileTerminalTabRunningAgent(activeSessionTab)
       ? activeSessionTab.terminal
       : null
   const { sendLiveInputClick } = scope.liveInput
