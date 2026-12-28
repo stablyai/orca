@@ -371,7 +371,13 @@ export async function activateBackendRuntime(
   const plugins = callPluginDesktop
     ? await import('./backend-plugins-ipc-registration')
         .then(({ startBackendPlugins }) =>
-          startBackendPlugins(runtime, profileStore, registerCleanup, callPluginDesktop, host.pluginShortcuts)
+          startBackendPlugins(
+            runtime,
+            profileStore,
+            registerCleanup,
+            callPluginDesktop,
+            host.pluginShortcuts
+          )
         )
         .catch((error: unknown) => {
           console.warn('[plugins] failed to start plugins:', error)

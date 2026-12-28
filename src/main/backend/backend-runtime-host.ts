@@ -407,9 +407,9 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
       if (method === PLUGIN_DESKTOP_METHOD) {
         const plugins = activatedServices?.plugins
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main can call this control method.
         return plugins?.desktop.receive(
           plugins.pluginService,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main can call this control method.
           params as PluginDesktopRequest,
           signal
         )

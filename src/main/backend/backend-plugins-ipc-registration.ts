@@ -32,7 +32,6 @@ function isOnline(): boolean {
   }
 }
 
-
 async function loadHost(
   store: Store,
   core: BackendPlugins
