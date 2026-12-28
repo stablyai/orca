@@ -17,7 +17,7 @@ type RecoverySettingsDeps = {
     selection?: LarkOwnerDmSelection
   ) => Promise<LarkOwnerDmSettings>
   serialize: (id: string, work: () => Promise<LarkOwnerDmSettings>) => Promise<LarkOwnerDmSettings>
-  discardOwnerReplies: (appId: string, ownerOpenId: string) => Promise<void>
+  discardOwnerReplies: (app: LarkAppCredential) => Promise<void>
   publish: (app: LarkAppCredential) => void
 }
 
@@ -60,10 +60,77 @@ export class LarkOwnerDmRecoverySettings {
               (entry) =>
                 entry.appId === app.appId &&
                 entry.region === app.region &&
-                entry.ownerOpenId === app.ownerOpenId
+                (!app.ownerOpenId || entry.ownerOpenId === app.ownerOpenId)
             )
         )
     )
+  }
+
+  async load(raw: LarkAppCredential, current: () => boolean): Promise<LarkAppCredential | null> {
+    let stored = await this.deps.recovery.load(raw, this.deps.credentials)
+    if (!stored || !current()) {
+      return null
+    }
+    if ((stored.ownerDmBindingId && stored.ownerOpenId) || !raw.ownerOpenId) {
+      stored = await this.resume(stored)
+    }
+    if (!current()) {
+      return null
+    }
+    if (stored.ownerDmBindingId && stored.ownerOpenId) {
+      await this.deps.routing.save(stored).catch((error) => {
+        console.warn('[lark] routing recovery record unavailable', error)
+      })
+    }
+    return stored
+  }
+
+  private paired(app: LarkAppCredential): boolean {
+    return this.deps
+      .getBots()
+      .some(
+        (bot) =>
+          bot.id === app.botId &&
+          bot.larkApps?.some(
+            (entry) =>
+              entry.appId === app.appId &&
+              entry.region === app.region &&
+              (!app.ownerOpenId || entry.ownerOpenId === app.ownerOpenId)
+          )
+      )
+  }
+
+  async resume(app: LarkAppCredential): Promise<LarkAppCredential> {
+    try {
+      if (!(await this.deps.routing.confirmation(app.appId))) {
+        return app
+      }
+    } catch (error) {
+      console.warn('[lark] recovery cleanup proof unavailable; retaining current binding', error)
+      return app
+    }
+    const current = await this.deps.credentials.withApp(
+      app.appId,
+      (live) => identity(live) === identity(app),
+      async (live) => {
+        if (!this.paired(live)) {
+          return this.deps.recovery.hold(live)
+        }
+        try {
+          if (await this.deps.routing.confirmation(live.appId)) {
+            await this.deps.discardOwnerReplies(live)
+            await this.deps.routing.complete(live, () => this.paired(live))
+          }
+        } catch (error) {
+          console.warn('[lark] committed recovery cleanup will retry', error)
+        }
+        return live
+      }
+    )
+    if (!current) {
+      throw new Error('owner_dm_recovery_changed')
+    }
+    return current
   }
 
   async settings(
@@ -102,28 +169,53 @@ export class LarkOwnerDmRecoverySettings {
       if (!challenge || challenge.token !== token || challenge.identity !== identity(app)) {
         throw new Error('owner_dm_recovery_changed')
       }
+      const patch = {
+        ownerDmBindingId: randomUUID(),
+        ownerDmSelection: { mode: 'independent' as const },
+        ownerDmRevision: randomUUID()
+      }
       const updated = await this.deps.credentials.updateApp(
         appId,
-        {
-          ownerDmBindingId: randomUUID(),
-          ownerDmSelection: { mode: 'independent' },
-          ownerDmRevision: randomUUID()
-        },
+        patch,
         (live) => challenge.identity === identity(live) && this.eligible(botId, live),
-        async () => {
-          await this.deps.discardOwnerReplies(appId, app.ownerOpenId!)
-          await this.deps.routing.remove(appId)
-        }
+        () => this.deps.routing.prepare({ ...app, ...patch })
       )
       if (!updated) {
         throw new Error('owner_dm_recovery_changed')
       }
       this.challenges.delete(appId)
-      this.deps.publish(updated)
-      await this.deps.routing.save(updated).catch((error) => {
-        console.warn('[lark] confirmed independent routing record could not be saved', error)
-      })
-      return this.deps.normal(botId, appId)
+      const result = await this.deps.credentials.withApp(
+        appId,
+        (live) => identity(live) === identity(updated),
+        async (live) => {
+          const paired = () => this.paired(live)
+          if (!paired()) {
+            this.deps.recovery.hold(live)
+            throw new Error('owner_dm_recovery_changed')
+          }
+          this.deps.publish(live)
+          // The durable binding commits consent; cleanup failure must not turn it into a failed confirmation.
+          const settings = await this.deps.normal(botId, appId)
+          try {
+            await this.deps.discardOwnerReplies(live)
+            await this.deps.routing.complete(live, paired)
+          } catch (error) {
+            console.warn('[lark] committed recovery cleanup will retry', error)
+          }
+          if (!paired()) {
+            try {
+              this.deps.publish(this.deps.recovery.hold(live))
+            } catch (error) {
+              console.warn('[lark] recovery state notification failed', error)
+            }
+          }
+          return settings
+        }
+      )
+      if (!result) {
+        throw new Error('owner_dm_recovery_changed')
+      }
+      return result
     })
   }
 }

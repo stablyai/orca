@@ -39,6 +39,12 @@ export function resolveLarkOwnerDmRoute(
     const live = getApp()
     return Boolean(
       live &&
+      bot.larkApps?.some(
+        (entry) =>
+          entry.appId === app.appId &&
+          entry.region === app.region &&
+          entry.ownerOpenId === app.ownerOpenId
+      ) &&
       live.botId === bot.id &&
       live.installationId === app.installationId &&
       live.ownerOpenId === app.ownerOpenId &&

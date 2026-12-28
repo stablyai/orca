@@ -79,7 +79,7 @@ export class LarkHostService {
       deps.credentialStore ??
       new LarkCredentialStore(defaultLarkCredentialStorePath(deps.userDataPath))
     this.ownerRouting = new LarkOwnerDmRoutingStore(this.credentialStore.path)
-    this.ownerRecovery = new LarkOwnerDmRecovery(this.ownerRouting)
+    this.ownerRecovery = new LarkOwnerDmRecovery(this.ownerRouting, () => deps.getBots())
     this.stateStore =
       deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
     this.appCleanup = new LarkAppCleanup({
@@ -119,10 +119,15 @@ export class LarkHostService {
       getApp: (id) => this.appsCache.get(id),
       normal: (botId, appId, selection) => this.ownerSettings.settings(botId, appId, selection),
       serialize: (id, work) => runSerializedByKey(this.metadataQueues, id, work),
-      discardOwnerReplies: (id, owner) =>
-        discardLarkOwnerRecoveryReplies(this.ownerReplies.journal(), id, owner),
+      discardOwnerReplies: (app) =>
+        discardLarkOwnerRecoveryReplies(this.ownerReplies.journal(), app),
       publish: (app) => {
-        this.appsCache.set(app.appId, this.ownerRecovery.runtime(app))
+        this.appsCache.set(
+          app.appId,
+          !app.ownerOpenId && !this.ownerRecovery.ready(app.appId)
+            ? app
+            : this.ownerRecovery.runtime(app)
+        )
         this.replies.bind(app.appId, app.installationId)
         this.ownerReplies.bind(app.appId, app.installationId)
         deps.onStateChanged?.()
@@ -331,17 +336,15 @@ export class LarkHostService {
       (!previous ||
         (!previous.installationId && !previous.ownerDmBindingId && !previous.ownerDmSelection))
     const stored = raw
-      ? await this.ownerRecovery.load(raw, this.credentialStore)
+      ? await this.recoverySettings.load(
+          raw,
+          () => currentEpoch() && !this.closed && this.isEnabled()
+        )
       : transient
         ? credential
         : null
     if (!stored || !currentEpoch() || this.closed || !this.isEnabled()) {
       return false
-    }
-    if (raw && stored.ownerDmBindingId && stored.ownerOpenId) {
-      await this.ownerRouting.save(stored).catch((error) => {
-        console.warn('[lark] routing recovery record unavailable', error)
-      })
     }
     if (!currentEpoch() || this.closed || !this.isEnabled()) {
       return false
@@ -440,7 +443,7 @@ export class LarkHostService {
       'region'
     ].some((key) => Object.hasOwn(patch, key))
     if (routingChanged) {
-      await this.ownerRouting.remove(appId)
+      await this.ownerRouting.remove(appId, true)
     }
     const updated = await this.credentialStore.updateApp(appId, patch, expected)
     if (updated) {

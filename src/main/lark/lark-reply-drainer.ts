@@ -1,3 +1,4 @@
+import { readLarkOwnerDmContainer } from './lark-owner-dm-key'
 import { withLarkOutboundGuard, LarkOwnerRouteRevoked } from './lark-outbound-guard'
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
@@ -145,13 +146,21 @@ export class LarkReplyDrainer {
         ) {
           return
         }
-        const revoked = filtered.filter(
+        const ready = filtered.filter((row) => {
+          const parsed = parseLarkConversationExternalId(row.conversation.externalId)
+          return (
+            this.deps.ownerDmReady?.(appId) !== false ||
+            !parsed ||
+            !readLarkOwnerDmContainer(parsed.containerId)
+          )
+        })
+        const revoked = ready.filter(
           (row) => this.deps.conversationAllowed?.(row.conversation.externalId) === false
         )
         if (revoked.length) {
           await journal.sent(revoked.map(({ account, deliveryId }) => ({ account, deliveryId })))
         }
-        page = filtered.filter(
+        page = ready.filter(
           (row) => this.deps.conversationAllowed?.(row.conversation.externalId) !== false
         )
       } catch (error) {

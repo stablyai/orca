@@ -1,19 +1,51 @@
+import type { Bot } from '#shared/bot-types'
 import type { LarkAppCredential, LarkCredentialStore } from './lark-credential-store'
 import type { LarkOwnerDmRoutingStore } from './lark-owner-dm-routing-store'
 import type { LarkRoutedMessage } from './lark-router-types'
 
 export class LarkOwnerDmRecovery {
-  private readonly pending = new Map<string, string>()
+  private readonly pending = new Map<string, LarkAppCredential>()
 
-  constructor(private readonly routing: LarkOwnerDmRoutingStore) {}
+  constructor(
+    private readonly routing: LarkOwnerDmRoutingStore,
+    private readonly getBots?: () => readonly Bot[]
+  ) {}
+
+  private paired(app: LarkAppCredential): boolean {
+    return (
+      !this.getBots ||
+      this.getBots().some(
+        (bot) =>
+          bot.id === app.botId &&
+          bot.larkApps?.some(
+            (entry) =>
+              entry.appId === app.appId &&
+              entry.region === app.region &&
+              entry.ownerOpenId === app.ownerOpenId
+          )
+      )
+    )
+  }
 
   ready = (appId: string): boolean => !this.pending.has(appId)
 
   cleanupBinding(app: LarkAppCredential): LarkAppCredential {
-    return this.ready(app.appId) ? app : { ...app, ownerOpenId: this.pending.get(app.appId) }
+    const pending = this.pending.get(app.appId)
+    return pending
+      ? { ...app, ownerOpenId: pending.ownerOpenId, ownerDmBindingId: pending.ownerDmBindingId }
+      : app
   }
 
   runtime(app: LarkAppCredential): LarkAppCredential {
+    const held = this.pending.get(app.appId)
+    if (
+      app.ownerOpenId &&
+      app.ownerDmBindingId &&
+      held?.ownerDmBindingId === app.ownerDmBindingId &&
+      !this.paired(app)
+    ) {
+      return this.hold(app)
+    }
     if (!app.ownerOpenId || app.ownerDmBindingId) {
       this.pending.delete(app.appId)
     }
@@ -28,11 +60,24 @@ export class LarkOwnerDmRecovery {
         }
   }
 
+  hold(app: LarkAppCredential): LarkAppCredential {
+    if (app.ownerOpenId) {
+      this.pending.set(app.appId, { ...app })
+    }
+    return {
+      ...app,
+      ownerOpenId: undefined,
+      ownerDmBindingId: undefined,
+      ownerDmSelection: undefined,
+      ownerDmRevision: undefined
+    }
+  }
+
   validate(routed: LarkRoutedMessage): void {
     if (
       !routed.isGroup &&
       !routed.event.threadId &&
-      this.pending.get(routed.app.appId) === routed.event.senderOpenId
+      this.pending.get(routed.app.appId)?.ownerOpenId === routed.event.senderOpenId
     ) {
       throw new Error('owner_dm_target_unavailable')
     }
@@ -86,15 +131,6 @@ export class LarkOwnerDmRecovery {
         return null
       }
     }
-    if (raw.ownerOpenId) {
-      this.pending.set(raw.appId, raw.ownerOpenId)
-    }
-    return {
-      ...raw,
-      ownerOpenId: undefined,
-      ownerDmBindingId: undefined,
-      ownerDmSelection: undefined,
-      ownerDmRevision: undefined
-    }
+    return this.hold(raw)
   }
 }

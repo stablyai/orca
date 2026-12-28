@@ -163,6 +163,17 @@ export class LarkCredentialStore {
     })
   }
 
+  withApp<T>(
+    appId: string,
+    expected: (app: LarkAppCredential) => boolean,
+    work: (app: LarkAppCredential) => Promise<T>
+  ): Promise<T | null> {
+    return this.serialized(async () => {
+      const app = (await this.readMap())[appId]
+      return app && expected(app) ? work(app) : null
+    })
+  }
+
   updateApp(
     appId: string,
     patch: LarkAppCredentialPatch,
