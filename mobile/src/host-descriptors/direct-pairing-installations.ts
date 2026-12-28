@@ -288,7 +288,7 @@ export function directPairingIdentities(viaHostId: string | null): {
 }[] {
   const viaOffLan = viaHostId !== null && offLanHosts.has(viaHostId)
   return [...acceptedPairings()].flatMap(([hostId, pairing]) => {
-    if (viaOffLan && !offLanHosts.has(hostId)) {
+    if (!pairing.installationId || (viaOffLan && !offLanHosts.has(hostId))) {
       return []
     }
     return [
