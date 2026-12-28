@@ -32,6 +32,7 @@ import {
   type SystemSshCommandHost
 } from './channels/ssh-connection-session-channels'
 import type { SshConnectAttempts } from './ssh-connect-attempts'
+import { isBackgroundSshWork } from './ssh-connection-reuse-scope'
 import { cloneResolvedConfig, waitForSystemSshProbe } from './ssh-system-ssh-probe'
 
 type SystemSshSessionHost = {
@@ -132,7 +133,12 @@ export class SystemSshSession {
     if (this.askpassBridge && !this.gssapiOnly) {
       options.env = this.askpassBridge.env
     }
-    return this.host.signIn.mayAsk ? options : silentSystemSshOptions(options)
+    if (this.host.signIn.mayAsk) {
+      return options
+    }
+    const silent = silentSystemSshOptions(options)
+    // Keep the bridge to learn that a jump host asked, except in background work: it answers outside that scope and would ask.
+    return options.env && !isBackgroundSshWork() ? { ...silent, env: options.env } : silent
   }
 
   /** Probes the host through system SSH, retrying once in case a control master is stuck. */
@@ -273,8 +279,8 @@ export class SystemSshSession {
     let interacted = false
     let extendProbeTimeout: (() => void) | null = null
     const askpassBridge = this.askpassBridge
-    // Without askpass (Windows), OpenSSH cannot tell Orca that it asked for a security key touch.
-    const mayHideTouch = !askpassBridge && this.sshPath !== null
+    // Without askpass (Windows), OpenSSH cannot tell Orca about a security key touch, or a jump host's question in a silent redial.
+    const mayHideQuestion = !askpassBridge && (this.sshPath !== null || !this.host.signIn.mayAsk)
     askpassBridge?.beginProbe({
       onInteractionStart: () => {
         interacted = true
@@ -317,7 +323,7 @@ export class SystemSshSession {
         this.resolvedConfig = null
         this.sshPath = null
       }
-      if ((interacted || mayHideTouch) && err instanceof Error) {
+      if ((interacted || mayHideQuestion) && err instanceof Error) {
         Object.assign(err, { promptedUser: true })
       }
       throw err
