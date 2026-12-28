@@ -1,0 +1,49 @@
+DRAFT RULE FOR ONE NEW MEASUREMENT OF #85932 AND #85934. Limits and layout are fixed in this commit, before the setback times of
+pilot 52210547780 are read. The open false-miss figures are added from that pilot. No measured run starts before the coordinator agrees.
+
+This follows TWO MISSED RULES: paired-rule.txt (three judged runs, all "rule missed") and merge-criterion.txt (run 52129643831,
+"not met"). Both verdicts stand. This is a new rule, not a new reading of the old ones.
+
+What was wrong with the old rules: a point without any margin that two equal builds miss every second time (backward jumps), and a
+95th percentile of 12 switches, which is only the slowest one. Here every limit says what a user would notice, and the chance that a
+harmless change misses is calculated first.
+
+LAYOUT. Both builds from one main commit, with and without the PRs. Each server alone (Node, Bun, Bun + Bun daemon) unless it says "all".
+  F  floods: 2 jobs a server, 4 sessions of 120 floods of a million lines (with/without in the orders of paired-rule.txt).
+     480 floods per build and server, 1,440 per build in all.
+  T  typing and editor: 2 jobs a server, 24 blocks (A N N A N A A N, three times): 4 app starts of 60 keys, 5 later connects.
+  S  real switches from the Node to the Bun server: 3 jobs of 52 for each of the two Bun servers, as in run 52198781806.
+     With the real switches of T: 204 per build.
+  18 jobs, at most 4 at once. Nothing is added after results are seen.
+
+POINTS. "Upper end" = upper end of the one-sided 95% interval. A point that stays unclear is a miss.
+   1  Lasting wrong screen (still wrong 5 s after the first look, missing text included), all: upper end of the share of floods with
+      the PRs at most 0.5%, so at most 2 of 1,440. Every one is reported. No server may have more than without the PRs.
+   2  Freezes: floods with a still screen of over 1 s, each server: upper end of with / without below 1. The PRs must improve this.
+   3  Temporary wrong screen (wrong 0.6 s after the end, right 5 s later), all: upper end at most 1%, so at most 7 of 1,440.
+   4  Floods with a blank frame, all: upper end at most 1%, so at most 7 of 1,440.
+   5  Setbacks: the screen shows lines older than already shown for 100 ms or longer. Each server: upper end of with minus without at
+      most 0.1 a flood (one more in ten floods). Shorter ones can hardly be seen in a flood; they are reported, with the old count.
+   6  Typing, each server: session median, upper end at most 8 ms more (half a frame at 60 Hz); 95th percentile at most 17 ms more (one frame).
+   7  Output time of a flood, each server: upper end at most 10% more.
+   8  Editor: the unsaved edit is never lost with the PRs. One lost edit is a miss; it would be data loss.
+   9  Editor times, each server: median from Connect to the edit, later connects, at most 0.1 s more; from the click on the tab at most
+      50 ms more; real switch (both Bun servers) at most 0.5 s more. All by upper end.
+  10  Slow switches, both Bun servers together: more than 3 s above the median without the PRs of the same job. Upper end of the share
+      with the PRs at most 5%, so at most 4 of 204. Every one is reported with its time marks.
+  Reported, not judged: server CPU, setbacks under 100 ms, the old jump count, health-check messages during a switch.
+  Every point must pass. If one misses, the PRs are not merged on this rule.
+
+INTERVALS. Times: per job, mean with minus mean without of the session or block values; mean over the jobs; variance pooled inside
+  the two builds of each job. Counts: exact binomial. Point 2: exact binomial on the split of the freezes between the two builds.
+
+FALSE MISS, calculated by resampling sessions of the build without the PRs for both sides (2,000 made-up runs a line):
+   1  0 of 7,200 floods with the PRs in five earlier runs: about 0%. If the true rate is the highest that this allows (0.04%): 2.3%.
+   3  2 of 7,200: about 0% (0.0% at the highest).        4  0 of 1,440: about 0% (1.2% at the highest).
+   6  0.0% on each server.                               9  0.0% later connects and tab, at most 0.05% real switch.
+  10  1 of 280: 0.1%. If the true rate is the highest that this allows (1.7%): 26%. This is the weakest point.
+   8  0 lost in 648 connects with the PRs and in 648 without.
+   2, 5, 7: from the pilot.
+  A real slowdown of twice the limit passes points 6 and 9 in 0.0% of the made-up runs.
+
+A void job (a missing session, key or mark) is reported with its cause and run again in full; its wrong screens and lost edits still count.
