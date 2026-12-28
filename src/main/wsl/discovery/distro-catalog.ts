@@ -19,6 +19,7 @@ import {
   resolveRunningWslDistros,
   type RunningWslDistroReadOptions
 } from './wsl-running-distro-cache'
+import { invalidateWslGuestEnvironment } from '../execution/wsl-guest-environment'
 import { wslHomeProbeArgs, wslHomeProbeCache } from './wsl-home-probe'
 import { forgetWslHome, getCachedWslHome, rememberWslHome, wslHomeKey } from './wsl-home-cache'
 import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
@@ -259,11 +260,14 @@ export function forgetUnregisteredWslDistro(distro: string): void {
   const key = wslHomeKey(distro)
   forgetWslHome(distro)
   wslHomeProbeCache.delete(key)
+  invalidateWslGuestEnvironment(distro)
   noteWslDistroUnregistered(distro, ++wslDistroProbeSequence)
   const remaining = wslDistroCache?.filter((name) => name.trim().toLowerCase() !== key)
   if (!remaining || remaining.length === wslDistroCache?.length) {
     return
   }
+  // It may have been the default distro, whose environment is kept without a name.
+  invalidateWslGuestEnvironment()
   noteWslDistroForgotten(distro)
   wslDistroCache = remaining
   if (remaining.length === 0) {
