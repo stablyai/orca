@@ -20,6 +20,7 @@ import type {
   ClaudeUsageSlice,
   CodexUsageSlice,
   MuseUsageSlice,
+  KiroUsageSlice,
   OpenCodeUsageSlice
 } from './slices/usage/usage-provider-slice-contract'
 import type { BrowserSlice } from './slices/browser/browser-slice-contract'
@@ -76,6 +77,7 @@ export type AppState = RepoSlice &
   CodexUsageSlice &
   OpenCodeUsageSlice &
   MuseUsageSlice &
+  KiroUsageSlice &
   BrowserSlice &
   RateLimitSlice &
   SshSlice &

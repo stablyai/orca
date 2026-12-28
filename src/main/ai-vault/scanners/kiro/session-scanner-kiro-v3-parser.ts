@@ -6,7 +6,7 @@ import { kiroV3TranscriptPathForManifest } from '../../../../shared/ai-vault/ses
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
-import { arrayValue, asRecord } from '../../parsing/session-record-fields'
+import { asRecord } from '../../parsing/session-record-fields'
 import {
   createAccumulator,
   finalizeSession,
@@ -22,37 +22,12 @@ import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-ty
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import type { SkippedTranscriptRecord } from '../../transcripts/session-transcript-record-budget'
 import { listedKiroMetadata } from './session-scanner-kiro-parser'
-
-// Kiro V3 stores each session at <sessions>/<workspace-hash>/sess_<uuid>/session.json + messages.jsonl.
-const KIRO_V3_MANIFEST_NAME = 'session.json'
-const KIRO_V3_SESSION_DIR_PATTERN =
-  /^sess_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const UUID_DIR_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** Extract the validated `sess_<uuid>` parent dir, splitting on both separators for Windows/WSL paths. */
-function kiroV3SessionDirName(filePath: string): string | null {
-  const [dirName, fileName] = filePath.split(/[\\/]/).slice(-2)
-  return fileName === KIRO_V3_MANIFEST_NAME && dirName && KIRO_V3_SESSION_DIR_PATTERN.test(dirName)
-    ? dirName
-    : null
-}
-
-export function isKiroV3SessionManifestPath(filePath: string): boolean {
-  return kiroV3SessionDirName(filePath) !== null
-}
-
-/** Walk only `<workspace-hash>/sess_<uuid>/`, skipping `cli/`, UUID task dirs, and dot dirs. */
-export function kiroV3SessionDirectoryPredicate(name: string, depth: number): boolean {
-  if (depth === 0) {
-    return name.toLowerCase() !== 'cli' && !name.startsWith('.') && !UUID_DIR_PATTERN.test(name)
-  }
-  return depth === 1 && KIRO_V3_SESSION_DIR_PATTERN.test(name)
-}
-
-/** V3 manifests store workspace paths in `workspacePaths` instead of the V2 `cwd` field. */
-export function kiroV3ManifestCwd(manifest: Record<string, unknown>): string | null {
-  return arrayValue(manifest.workspacePaths).map(extractString).find(Boolean) ?? null
-}
+import { kiroV3SessionDirName, kiroV3ManifestCwd } from './kiro-v3-layout'
+export {
+  isKiroV3SessionManifestPath,
+  kiroV3SessionDirectoryPredicate,
+  kiroV3ManifestCwd
+} from './kiro-v3-layout'
 
 function createKiroV3Accumulator(
   file: FileWithMtime,

@@ -6,6 +6,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
+import { KiroOverviewRow, KiroOverviewTotals } from './KiroUsagePane'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
@@ -36,6 +37,11 @@ export function UsageOverviewPane(): React.JSX.Element {
   const openCodeScanState = useAppStoreKey('openCodeUsageScanState')
   const openCodeSummary = useAppStoreKey('openCodeUsageSummary')
   const openCodeDaily = useAppStoreKey('openCodeUsageDaily')
+  const kiroScanState = useAppStoreKey('kiroUsageScanState')
+  const kiroSummary = useAppStoreKey('kiroUsageSummary')
+  const kiroFailure = useAppStoreKey('kiroUsageFailure')
+  const kiroEnabled = Boolean(kiroScanState?.enabled)
+  const kiroSessions = kiroEnabled ? (kiroSummary?.sessions ?? 0) : 0
   const museFailure = useAppStoreKey('museUsageFailure')
   const museScanState = useAppStoreKey('museUsageScanState')
   const museSummary = useAppStoreKey('museUsageSummary')
@@ -58,6 +64,7 @@ export function UsageOverviewPane(): React.JSX.Element {
   useUsageObservation(observeCodexUsage)
   useUsageObservation(observeOpenCodeUsage)
   useUsageObservation(observeMuseUsage)
+  useUsageObservation(appStoreActions.observeKiroUsage)
 
   const overview = useMemo(
     () =>
@@ -99,7 +106,8 @@ export function UsageOverviewPane(): React.JSX.Element {
     ]
   )
   const recentDays = useMemo(() => getRecentUsageDays(overview), [overview])
-  const isScanning = overview.providers.some((provider) => provider.isScanning)
+  const isScanning =
+    kiroScanState?.isScanning || overview.providers.some((provider) => provider.isScanning)
 
   const failures = [
     { name: 'Claude', message: usageFailureMessage(claudeFailure, t) },
@@ -119,14 +127,25 @@ export function UsageOverviewPane(): React.JSX.Element {
     opencode: openCodeScanState,
     muse: museScanState
   }
-  const allProvidersKnown = Object.values(knownProviders).every(Boolean)
+  const allProvidersKnown =
+    Object.values(knownProviders).every(Boolean) && Boolean(kiroScanState || kiroFailure)
+  const lastUpdatedAt = Math.max(
+    overview.lastUpdatedAt ?? 0,
+    kiroScanState?.lastScanCompletedAt ?? 0
+  )
   const canRefresh =
+    kiroEnabled ||
+    !!kiroFailure ||
+    !kiroScanState ||
     overview.hasAnyEnabledProvider ||
     failureGroups.size > 0 ||
     Object.values(knownProviders).some((state) => !state)
 
   const handleRefresh = (): void => {
     void Promise.all([
+      kiroEnabled || kiroFailure || !kiroScanState
+        ? appStoreActions.refreshKiroUsage()
+        : Promise.resolve(),
       claudeScanState?.enabled || claudeFailure || !claudeScanState
         ? refreshClaudeUsage()
         : Promise.resolve(),
@@ -151,7 +170,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               {t('auto.components.stats.UsageOverviewPane.c760c481c5', 'Usage Overview')}
             </h3>
             <p className="mt-1 text-xs text-muted-foreground">
-              {formatUpdatedAt(overview.lastUpdatedAt, t, intlLocale)}
+              {formatUpdatedAt(lastUpdatedAt, t, intlLocale)}
               {overview.hasPartialCost
                 ? t(
                     'auto.components.stats.UsageOverviewPane.55c910f4f1',
@@ -186,7 +205,8 @@ export function UsageOverviewPane(): React.JSX.Element {
           </Tooltip>
         </div>
 
-        {allProvidersKnown && !overview.hasAnyEnabledProvider ? (
+        {kiroEnabled && <KiroOverviewTotals />}
+        {allProvidersKnown && !overview.hasAnyEnabledProvider && !kiroEnabled ? (
           <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5">
             <div className="max-w-xl space-y-3">
               <div>
@@ -272,7 +292,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               />
             </div>
 
-            {!overview.hasAnyData && allProvidersKnown ? (
+            {!overview.hasAnyData && !kiroSessions && allProvidersKnown ? (
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
                 {t(
                   'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
@@ -300,7 +320,10 @@ export function UsageOverviewPane(): React.JSX.Element {
                 ? t(
                     'auto.components.stats.UsageOverviewPane.providersEnabledWithData',
                     '{{enabled}} enabled - {{withData}} with data',
-                    { enabled: overview.enabledProviderCount, withData: overview.dataProviderCount }
+                    {
+                      enabled: overview.enabledProviderCount + Number(kiroEnabled),
+                      withData: overview.dataProviderCount + Number(kiroSessions > 0)
+                    }
                   )
                 : '—'}
             </p>
@@ -308,8 +331,8 @@ export function UsageOverviewPane(): React.JSX.Element {
           <Badge variant="outline" className="gap-1">
             <Activity className="size-3" />
             {t('auto.components.stats.UsageOverviewPane.sessionCount', '{{formatted}} sessions', {
-              count: overview.sessions,
-              formatted: overview.sessions.toLocaleString(intlLocale),
+              count: overview.sessions + kiroSessions,
+              formatted: (overview.sessions + kiroSessions).toLocaleString(intlLocale),
               defaultValue_one: '{{formatted}} session'
             })}
           </Badge>
@@ -335,6 +358,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               }}
             />
           ))}
+          <KiroOverviewRow />
         </div>
       </section>
     </div>

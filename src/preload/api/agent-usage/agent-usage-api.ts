@@ -21,6 +21,10 @@ import type {
   MuseUsageSnapshot
 } from '../../../shared/agent-usage/analytics/muse-usage-types'
 import type {
+  KiroUsageBreakdownKind,
+  KiroUsageSnapshot
+} from '#shared/agent-usage/analytics/kiro-usage-types'
+import type {
   AntigravityTargetUsageRead,
   CodexRateLimitResetResult,
   HeldTargetUsageLogins,
@@ -70,6 +74,7 @@ export type CodexUsageApi = UsageProviderApi<CodexUsageSnapshot, CodexUsageBreak
 export type OpenCodeUsageApi = UsageProviderApi<OpenCodeUsageSnapshot, OpenCodeUsageBreakdownKind>
 
 export type MuseUsageApi = UsageProviderApi<MuseUsageSnapshot, MuseUsageBreakdownKind>
+export type KiroUsageApi = UsageProviderApi<KiroUsageSnapshot, KiroUsageBreakdownKind>
 
 export type RateLimitsApi = {
   get: () => Promise<RateLimitState>

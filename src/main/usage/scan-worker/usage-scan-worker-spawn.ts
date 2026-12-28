@@ -1,6 +1,6 @@
-import { existsSync } from 'node:fs'
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
+import { settleAllOrThrowFirst } from '#shared/concurrency/map-with-concurrency'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
@@ -9,6 +9,7 @@ import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
+import type { KiroUsageDay, KiroUsageSession } from '../kiro/types'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
   UsageCacheSplitRequest,
@@ -19,11 +20,12 @@ import {
   scanClaudeUsageOnWorker,
   scanCodexUsageOnWorker,
   scanMuseUsageOnWorker,
+  scanKiroUsageOnWorker,
   scanOpenCodeUsageOnWorker,
   UsageScanWorkerClient
 } from './usage-scan-worker-client'
 
-// Keep built-entry layout and the shared singleton outside provider stores and the transport client.
+// Keep built-entry layout and the worker singletons outside provider stores and the transport client.
 
 export const USAGE_SCAN_WORKER_ENTRY_FILENAME = 'usage-scan-worker-entry.js'
 
@@ -32,18 +34,22 @@ function defaultWorkerFactory(): Worker {
     currentWorkerEntryLayout(__dirname),
     USAGE_SCAN_WORKER_ENTRY_FILENAME
   )
-  // Reject missing entries synchronously; never await a worker that cannot become ready.
-  if (!existsSync(workerPath)) {
-    throw new Error(`Usage scan worker entry not found: ${workerPath}`)
-  }
+  // The scheduler rejects the scan on a synchronous spawn failure, worker error or exit.
   return spawnWorkerThread(workerPath, { name: 'orca-usage-scan' })
 }
 
 let sharedClient: UsageScanWorkerClient | null = null
+// Why: a stalled scan kills its whole worker, so Kiro gets its own to spare the other providers.
+let kiroClient: UsageScanWorkerClient | null = null
 
 function getSharedClient(): UsageScanWorkerClient {
   sharedClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
   return sharedClient
+}
+
+function getKiroClient(): UsageScanWorkerClient {
+  kiroClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
+  return kiroClient
 }
 
 export function scanClaudeUsageFilesViaWorker(
@@ -98,6 +104,16 @@ export function scanMuseUsageFilesViaWorker(
   return scanMuseUsageOnWorker((body) => getSharedClient().scan(body), worktrees, sourceCache)
 }
 
+export function scanKiroUsageFilesViaWorker(
+  worktrees: UsageScanWorktreeRef[],
+  sourceCache: UsageSourceCacheRef
+): Promise<{
+  sessions: KiroUsageSession[]
+  dailyAggregates: KiroUsageDay[]
+}> {
+  return scanKiroUsageOnWorker((body) => getKiroClient().scan(body), worktrees, sourceCache)
+}
+
 /** Split source records on the worker; return only report JSON and whether migration occurred. */
 export function splitUsageCacheFileViaWorker(
   request: UsageCacheSplitRequest
@@ -105,8 +121,25 @@ export function splitUsageCacheFileViaWorker(
   return getSharedClient().splitCacheFile(request)
 }
 
+/** Kiro's split must queue on the same worker as its scans. */
+export function splitKiroUsageCacheFileViaWorker(
+  request: UsageCacheSplitRequest
+): Promise<UsageCacheSplitResult> {
+  return getKiroClient().splitCacheFile(request)
+}
+
 export async function stopUsageScanWorker(): Promise<void> {
-  const client = sharedClient
-  sharedClient = null
-  await client?.dispose()
+  const clients = [sharedClient, kiroClient].filter((client) => client !== null)
+  await settleAllOrThrowFirst(
+    clients.map(async (client) => {
+      // Keep failed retirements reachable so the post-drain pass can verify a late exit.
+      await client.dispose()
+      if (client === sharedClient) {
+        sharedClient = null
+      }
+      if (client === kiroClient) {
+        kiroClient = null
+      }
+    })
+  )
 }

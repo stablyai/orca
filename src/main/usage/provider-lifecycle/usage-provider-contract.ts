@@ -8,6 +8,7 @@ export type UsageProviderId =
   | 'devin'
   | 'opencode'
   | 'muse'
+  | 'kiro'
   | `plugin:${string}`
 
 /** Unlike UsageWorktreeRef, scan attribution also needs repoId. */

@@ -3,6 +3,8 @@ import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
 import { scanMuseUsageFiles } from '../../muse-usage/scanner'
+import { scanKiroUsageFiles } from '../kiro/scanner'
+import type { KiroUsageFile } from '../kiro/types'
 import { normalizeMuseUsagePersistedFiles } from '../../muse-usage/persisted-file-normalization'
 import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/persisted-database-normalization'
 import {
@@ -142,6 +144,21 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'opencode',
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
+    case 'kiro': {
+      const previous = await loadUsageSourceCache<KiroUsageFile>(request.sourceCache, 'batched')
+      const result = await scanKiroUsageFiles(request.worktrees, previous.sources, onFilesScanned)
+      if (
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
+      return {
+        operation: 'scan',
+        providerId: 'kiro',
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }

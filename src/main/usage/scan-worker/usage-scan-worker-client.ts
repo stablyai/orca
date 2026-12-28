@@ -4,6 +4,7 @@ import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
+import type { KiroUsageDay, KiroUsageSession } from '../kiro/types'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
   UsageScanWorkerProviderId,
@@ -19,7 +20,7 @@ import type {
 import { createUsageScanWorkerTransport } from './usage-scan-worker-cache-cleanup'
 import { errorMessage } from '../../../shared/errors/error-message'
 
-// Provider-local ordering shares one worker; LazyWorkerThreadHost owns its lifetime.
+// Provider-local ordering holds within each client's worker; LazyWorkerThreadHost owns its lifetime.
 
 // Cold corpora can exceed any total deadline; time only gaps between progress reports. A huge rollout is one gap, so keep the window generous.
 export const USAGE_SCAN_NO_PROGRESS_TIMEOUT_MS = 10 * 60_000
@@ -138,6 +139,18 @@ export async function scanMuseUsageOnWorker(
   const value = await scan({ operation: 'scan', providerId: 'muse', worktrees, sourceCache })
   if (value.operation !== 'scan' || value.providerId !== 'muse') {
     throw wrongProvider('muse', value)
+  }
+  return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
+}
+
+export async function scanKiroUsageOnWorker(
+  scan: (body: UsageScanWorkerScanBody) => Promise<UsageScanWorkerValue>,
+  worktrees: UsageScanWorktreeRef[],
+  sourceCache: UsageSourceCacheRef
+): Promise<ProviderScanResult<KiroUsageSession, KiroUsageDay>> {
+  const value = await scan({ operation: 'scan', providerId: 'kiro', worktrees, sourceCache })
+  if (value.operation !== 'scan' || value.providerId !== 'kiro') {
+    throw wrongProvider('kiro', value)
   }
   return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
 }

@@ -37006,5 +37006,23 @@
       "recordsUnreadable": "Orca couldn’t read this repository’s worktree records at {{path}}. Make sure the folder is reachable, then check again.",
       "failed": "Orca couldn’t check whether this project has workspaces inside WSL."
     }
+  },
+  "kiroUsage": {
+    "provider": "Kiro",
+    "creditTotal": "Kiro credits",
+    "activeDays": "Kiro active days",
+    "scopeAll": "All Kiro sessions",
+    "title": "Kiro usage",
+    "enableLabel": "Enable Kiro usage analytics",
+    "disabledDescription": "Reads Kiro V3 logs on the selected computer to count sessions and credits.",
+    "optionsLabel": "Kiro usage options",
+    "refreshAriaLabel": "Refresh Kiro usage",
+    "emptyMessage": "No Kiro V3 turns found for this scope and range.",
+    "credits": "Credits",
+    "sessions": "Sessions",
+    "units": "Only recorded credits are included. Token counts and dollar costs are unavailable.",
+    "day": "Day",
+    "model": "Model",
+    "project": "Project"
   }
 }

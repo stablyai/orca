@@ -22,6 +22,11 @@ import type {
   MuseUsageScope,
   MuseUsageSnapshot
 } from '../../../../../shared/agent-usage/analytics/muse-usage-types'
+import type {
+  KiroUsageRange,
+  KiroUsageScope,
+  KiroUsageSnapshot
+} from '#shared/agent-usage/analytics/kiro-usage-types'
 import type { UsageSnapshot, UsageProviderTypes, UsageFailure } from './usage-provider-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -95,8 +100,10 @@ export type OpenCodeUsageTypes = UsageProviderTypes<
 >
 
 export type MuseUsageTypes = UsageProviderTypes<MuseUsageScope, MuseUsageRange, MuseUsageSnapshot>
+export type KiroUsageTypes = UsageProviderTypes<KiroUsageScope, KiroUsageRange, KiroUsageSnapshot>
 
 export type ClaudeUsageSlice = ProviderUsageSlice<'claude', 'Claude', ClaudeUsageTypes>
 export type CodexUsageSlice = ProviderUsageSlice<'codex', 'Codex', CodexUsageTypes>
 export type OpenCodeUsageSlice = ProviderUsageSlice<'openCode', 'OpenCode', OpenCodeUsageTypes>
 export type MuseUsageSlice = ProviderUsageSlice<'muse', 'Muse', MuseUsageTypes>
+export type KiroUsageSlice = ProviderUsageSlice<'kiro', 'Kiro', KiroUsageTypes>
