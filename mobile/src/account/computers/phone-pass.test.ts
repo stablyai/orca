@@ -5,6 +5,7 @@ import { connectMobileRelayRpcSession } from '../../transport/relay/mobile-relay
 import { connect } from '../../transport/rpc/direct-rpc-connect'
 import { publishConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostProfile } from '../../host-catalog/host-profile'
+import * as hostActions from '../../host-catalog/host-action'
 import type { PhoneToken } from '../phone-account'
 import { keepPassShown, showPassOf } from './phone-pass'
 
@@ -20,6 +21,11 @@ const account = vi.hoisted((): SignIn => ({
   held: null
 }))
 vi.mock('../phone-account', () => ({
+  storedSignIn: async () =>
+    account.held && {
+      publicKeyB64: account.held.phoneKey.publicKeyB64,
+      pass: account.held.phonePass?.token
+    },
   phoneAccount: {
     freshToken: async (refused?: string) => {
       const token = await account.freshToken(refused)
@@ -186,6 +192,30 @@ it.each(BOTH)('shows the pass before any other call, %s', async (path) => {
   expect(computer.heard).toEqual(['pass-1', ...EARLY[path], 'status.get'])
   client.close()
 })
+
+it.each(BOTH)(
+  'an observer uses the front app’s pass only for the matching sign-in, %s',
+  async (path) => {
+    const observer = vi.spyOn(hostActions, 'isHostCatalogObserver').mockReturnValue(true)
+    account.held = signedIn('stored')
+    const client = dial[path](HOST)
+    const stop = keepPassShown(HOST, client)
+    try {
+      await settled()
+      expect(computer.holds).toBe('stored')
+      account.held = signedIn('other-pass', 'other-sign-in')
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(computer.holds).toBe('stored')
+      account.held = signedIn('new-stored')
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(computer.holds).toBe('new-stored')
+    } finally {
+      stop()
+      client.close()
+      observer.mockRestore()
+    }
+  }
+)
 
 it.each(BOTH)('shows a computer paired by code nothing, and asks for nothing, %s', async (path) => {
   account.freshToken = vi.fn(account.freshToken)

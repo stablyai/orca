@@ -4,6 +4,7 @@ import { normalizeProviderAccountOrder } from '../../../src/shared/agent-account
 import { errorMessage } from '../../../src/shared/errors/error-message'
 import { AccountsSnapshotError, decodeAccountsSnapshot } from './accounts-snapshot'
 import type { AccountsSnapshot } from './accounts-snapshot'
+import { hasRenderableUsage } from './usage/usage-selectors'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { holdsRestoredHostQueryData } from '../query/host-query-persistence'
 import { useHostQuery } from '../query/host-query'
@@ -86,37 +87,54 @@ export function useMobileAccountsSnapshot({
     [hostId, queryClient, t]
   )
 
-  const refresh = useCallback(async () => {
-    if (!client) {
-      return
-    }
-    setRefreshing(true)
-    const sentAt = Date.now()
-    // A reply sent before a reconnect speaks for the old connection; the new one's stream answers instead.
-    const reconnectedSince = () => (client.getLastConnectedAt() ?? 0) > sentAt
-    try {
-      const res = await client.sendRequest('accounts.list')
-      if (reconnectedSince()) {
+  const refresh = useCallback(
+    async (refreshUsage = false) => {
+      if (!client) {
         return
       }
-      if (res.ok) {
-        acceptSnapshot(decodeAccountsSnapshot(res.result))
-      } else {
-        setFailure({ message: res.error.message, at: sentAt })
+      setRefreshing(true)
+      const sentAt = Date.now()
+      // A reply sent before a reconnect speaks for the old connection; the new one's stream answers instead.
+      const reconnectedSince = () => (client.getLastConnectedAt() ?? 0) > sentAt
+      try {
+        const key = accountsSnapshotKey(hostId)
+        const before = queryClient.getQueryState(key)?.dataUpdateCount
+        const current = queryClient.getQueryData<AccountsSnapshot | null>(key)
+        const res = refreshUsage
+          ? await client.sendRequest('accounts.list', {
+              refreshUsage: true,
+              displayedAccounts: (['claude', 'codex'] as const).filter(
+                (provider) => current && hasRenderableUsage(current, provider)
+              )
+            })
+          : await client.sendRequest('accounts.list')
+        // A newer stream event may already describe a different account.
+        if (refreshUsage && before !== queryClient.getQueryState(key)?.dataUpdateCount) {
+          return
+        }
+        if (reconnectedSince()) {
+          return
+        }
+        if (res.ok) {
+          acceptSnapshot(decodeAccountsSnapshot(res.result))
+        } else {
+          setFailure({ message: res.error.message, at: sentAt })
+        }
+      } catch (e) {
+        if (reconnectedSince()) {
+          return
+        }
+        if (e instanceof AccountsSnapshotError) {
+          rejectInvalidSnapshot(sentAt)
+        } else {
+          setFailure({ message: errorMessage(e), at: sentAt })
+        }
+      } finally {
+        setRefreshing(false)
       }
-    } catch (e) {
-      if (reconnectedSince()) {
-        return
-      }
-      if (e instanceof AccountsSnapshotError) {
-        rejectInvalidSnapshot(sentAt)
-      } else {
-        setFailure({ message: errorMessage(e), at: sentAt })
-      }
-    } finally {
-      setRefreshing(false)
-    }
-  }, [acceptSnapshot, client, rejectInvalidSnapshot])
+    },
+    [acceptSnapshot, client, rejectInvalidSnapshot, hostId, queryClient]
+  )
 
   const refreshAll = useCallback(async () => {
     await Promise.all([refresh(), refreshOrder()])
@@ -167,6 +185,8 @@ export function useMobileAccountsSnapshot({
     error,
     refreshing,
     refresh: refreshAll,
+    refreshUsage: () => refresh(true),
+    invalidSnapshot: data === null,
     acceptSnapshot
   }
 }

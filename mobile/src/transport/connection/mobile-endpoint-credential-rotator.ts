@@ -30,8 +30,10 @@ export class MobileEndpointCredentialRotator {
 
   async rotateIfNeeded(force = false): Promise<void> {
     const { args } = this
+    const { writeBundle } = args.dependencies
     const bundle = args.bundle()
     if (
+      !writeBundle ||
       args.isStopped() ||
       this.inFlight ||
       !bundle ||
@@ -48,7 +50,7 @@ export class MobileEndpointCredentialRotator {
         bundle,
         // Adopt the persisted pending at once so a lost reply leaves Relay recovery able to dial it.
         writeBundle: async (next) => {
-          await args.dependencies.writeBundle(next)
+          await writeBundle(next)
           if (!args.isStopped()) {
             args.adoptBundle(next)
           }

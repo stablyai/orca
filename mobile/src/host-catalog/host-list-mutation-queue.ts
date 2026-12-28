@@ -1,4 +1,5 @@
 import * as hostListLoads from './host-list-load-sharing'
+import { isHostCatalogObserver } from './host-action'
 import { readStoredHostProfilesForMutation, writeStoredHostProfiles } from './host-metadata-store'
 import type { StoredHostProfile } from './host-profile'
 
@@ -22,6 +23,10 @@ export function enqueueHostListMutation<T>(operation: () => Promise<T>): Promise
 export async function mutateStoredHosts(
   update: (hosts: StoredHostProfile[]) => StoredHostProfile[] | Promise<StoredHostProfile[]>
 ): Promise<void> {
+  // The queue only serializes writes within one process. Only the pairing UI owns these rows.
+  if (isHostCatalogObserver()) {
+    return
+  }
   return enqueueHostListMutation(async () => {
     const current = await readStoredHostProfilesForMutation()
     const next = await update(current)

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
+import { notifyHostAction } from '../../host-catalog/host-action'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
 export type HomeTabHostId = 'usage' | 'automations'
@@ -10,6 +11,10 @@ const STORAGE_READ_TIMEOUT_MS = 3_000
 
 function storageKey(tab: HomeTabHostId): string {
   return `orca:homeTabHost:${tab}`
+}
+
+export function readStoredHomeTabHost(tab: HomeTabHostId) {
+  return AsyncStorage.getItem(storageKey(tab))
 }
 
 type TabStorageStatus = 'pending' | 'loaded' | 'failed'
@@ -101,7 +106,7 @@ function hydrateTab(tab: HomeTabHostId): Promise<void> {
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => reject(new Error('storage read timeout')), STORAGE_READ_TIMEOUT_MS)
   })
-  const load = Promise.race([AsyncStorage.getItem(storageKey(tab)), timeout])
+  const load = Promise.race([readStoredHomeTabHost(tab), timeout])
     .then((raw) => {
       if (writeRevision[tab] !== readRevision) {
         const latest = snapshot[tab]
@@ -149,6 +154,9 @@ function pickHomeTabHost(tab: HomeTabHostId, hostId: string): void {
       return
     }
     await AsyncStorage.setItem(storageKey(tab), hostId)
+    if (tab === 'usage') {
+      notifyHostAction('select-usage', hostId)
+    }
     persistedId[tab] = hostId
     if (
       writeRevision[tab] === nextRevision &&
@@ -192,6 +200,9 @@ function latchHomeTabHost(
     }
     const key = storageKey(tab)
     await (hostId === null ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, hostId))
+    if (tab === 'usage' && hostId) {
+      notifyHostAction('select-usage', hostId)
+    }
     persistedId[tab] = hostId
   })
 }

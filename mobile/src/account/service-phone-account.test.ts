@@ -369,6 +369,32 @@ it('does not take a Wi-Fi login page for the service', async () => {
   await vi.waitFor(() => expect(signedOut).toEqual(['refresh-1']))
 })
 
+it('does not expose the previous sign-in’s computers to a running catalog observer', async () => {
+  const front = await signedInApp()
+  const first = front.signInKey()
+  if (!first) {
+    throw new Error('missing initial sign-in')
+  }
+  vi.doMock('./sign-in-service-url', () => ({ signInServiceUrl: 'https://login.example.com' }))
+  try {
+    const { observeHostCatalog } = await import('../host-catalog/host-action')
+    const { withoutOtherSignIns } = await import('../host-catalog/host-metadata-store')
+    observeHostCatalog()
+    const byCode = { publicKeyB64: 'by-code', openedBy: undefined }
+    const a = { publicKeyB64: 'computer-a', openedBy: first }
+    expect(await withoutOtherSignIns([a, byCode])).toEqual([a, byCode])
+    expect(await front.signIn({ method: 'github' })).toBe('signed-in')
+    const b = { publicKeyB64: 'computer-b', openedBy: front.signInKey() ?? '' }
+    const replaced = { ...b, publicKeyB64: byCode.publicKeyB64 }
+    expect(await withoutOtherSignIns([a, b, byCode, replaced])).toEqual([b, byCode])
+    device.locked = true
+    expect(await withoutOtherSignIns([a, b, byCode])).toEqual([byCode])
+  } finally {
+    device.locked = false
+    vi.doUnmock('./sign-in-service-url')
+  }
+})
+
 it('ends the sign-in that another one replaces', async () => {
   const account = await signedInApp()
   expect(await account.signIn({ method: 'github' })).toBe('signed-in')

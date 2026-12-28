@@ -43,6 +43,7 @@ export type HostDirectEndpointOrigin = 'host' | 'manual'
 export type HostCredentialStatus = 'ready' | 'temporarily-unavailable' | 'missing'
 
 export type HostCatalogEntry = Omit<HostProfile, 'deviceToken'> & {
+  pairingGeneration?: string
   credentialStatus: HostCredentialStatus
   profile: HostProfile | null
 }
@@ -82,6 +83,7 @@ export const HostProfileSchema = z.object({
 // Never persist deviceToken in AsyncStorage; join it from Keychain when loading the host.
 export const StoredHostProfileSchema = z.object({
   id: z.string().min(1),
+  pairingGeneration: salvagedOptional('pairingGeneration', z.string().min(1)).optional(),
   name: z.string().min(1),
   ...hostNameIdentityFields,
   endpoint: z.string().min(1),

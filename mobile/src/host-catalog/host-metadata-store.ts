@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { StoredHostProfileSchema, type HostProfile, type StoredHostProfile } from './host-profile'
 import { classifyLegacyHostName } from './host-name-identity'
+import { isHostCatalogObserver } from './host-action'
 
 export const STORED_HOST_PROFILES_STORAGE_KEY = 'orca:hosts'
 
@@ -28,9 +29,14 @@ export async function withoutOtherSignIns<T extends Origin>(hosts: T[]): Promise
   if (!hosts.some((host) => host.openedBy)) {
     return hosts
   }
-  const { phoneAccount } = await import('../account/phone-account')
-  await phoneAccount.load()
-  const current = phoneAccount.signInKey()
+  const account = await import('../account/phone-account')
+  const observer = isHostCatalogObserver()
+  if (!observer) {
+    await account.phoneAccount.load()
+  }
+  const current = observer
+    ? (await account.storedSignIn())?.publicKeyB64
+    : account.phoneAccount.signInKey()
   return hosts.filter((host) => !isLeftover(host, hosts, current))
 }
 

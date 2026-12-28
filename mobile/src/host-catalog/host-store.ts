@@ -1,5 +1,7 @@
 import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { HostProfileSchema } from './host-profile'
+import { isHostCatalogObserver, notifyHostAction, publishesHostActions } from './host-action'
+import { randomV4Uuid } from '../platform/random-v4-uuid'
 import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-profile'
 
 import { getNextHostNameFromHosts } from './host-names'
@@ -44,6 +46,13 @@ async function commitDeviceToken(hostId: string, token: string): Promise<void> {
 
 // Cache slow keychain reads per host; invalidate on save/remove.
 const tokenCache = new Map<string, string>()
+
+/** A different process committed a pairing change. Retire pending reads as well as settled ones. */
+export function invalidateHostCredentials(): void {
+  tokenCache.clear()
+  evictHostDeviceKeyCache()
+  hostListLoads.dropSharedHostListLoad()
+}
 
 export const loadHosts = async (): Promise<HostProfile[]> => (await loadHostListSnapshot()).profiles
 /** The last host list read this launch, or null before the first; for first-frame titles only. */
@@ -134,6 +143,9 @@ export class RelayRoutingHostRemovedError extends Error {}
 
 // Persist learned relay routing only; pairing/Edit Host retain authority over host rows and tokens.
 export async function setRelayRouting(hostId: string, relay: MobileRelayEndpoint): Promise<void> {
+  if (isHostCatalogObserver()) {
+    return
+  }
   const wrote = await enqueueHostListMutation(async () => {
     const hosts = await readStoredHostProfilesForMutation()
     if (!hosts.some(({ id }) => id === hostId)) {
@@ -154,6 +166,10 @@ export async function savePairedHost(
 ): Promise<void> {
   const validated = HostProfileSchema.parse(host)
   const stored = toStoredHostProfile(validated)
+  // Re-pairing can reuse every identity field and finish after the pairing screen unmounts.
+  if (publishesHostActions()) {
+    stored.pairingGeneration = randomV4Uuid()
+  }
   const duplicateHostIds = new Set<string>()
   let updatedExistingHost = false
   let isPairedByCode = false
@@ -242,6 +258,7 @@ export async function savePairedHost(
     await removeMobileRelayHostRoutings(overlayRemovalIds)
     hostListLoads.dropSharedHostListLoad()
   }
+  notifyHostAction('replace', stored.id)
   for (const duplicateHostId of duplicateHostIds) {
     try {
       await scheduleUnpairedHostCredentialCleanup(duplicateHostId)
@@ -328,6 +345,7 @@ export async function updateHostNameAndEndpoint(
   })
   if (endpointChanged) {
     noteHostEndpointReplaced(hostId)
+    notifyHostAction('replace', hostId)
   }
 }
 

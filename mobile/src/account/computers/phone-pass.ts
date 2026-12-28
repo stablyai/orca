@@ -5,6 +5,7 @@ import {
 } from '../../../../src/shared/phone-pass-contract'
 import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostProfile } from '../../host-catalog/host-profile'
+import { isHostCatalogObserver } from '../../host-catalog/host-action'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 
@@ -56,17 +57,22 @@ async function showNewestPass(
   send: Send,
   answered: string | null = null
 ): Promise<string | null> {
-  const { phoneAccount } = await import('../phone-account')
+  const account = await import('../phone-account')
+  // Only the front process can spend the phone's single-use refresh token.
+  const observer = isHostCatalogObserver()
+  const saved = observer ? await withTimeout(account.storedSignIn(), RENEWAL_WAIT_MS, null) : null
   // One limit for all tries.
   const waitUntil = performance.now() + RENEWAL_WAIT_MS
   let refusedToken: string | undefined
   for (;;) {
     // Late or without an answer, the pass at hand may still count. The renewal itself goes on.
-    const renewal = phoneAccount.freshToken(refusedToken)
-    await withTimeout<unknown>(renewal, Math.max(0, waitUntil - performance.now()), null)
-    const held = phoneAccount.heldSession()
-    const phonePass = held?.phonePass?.token
-    if (!phonePass || held.phoneKey.publicKeyB64 !== openedBy) {
+    if (!observer) {
+      const renewal = account.phoneAccount.freshToken(refusedToken)
+      await withTimeout<unknown>(renewal, Math.max(0, waitUntil - performance.now()), null)
+    }
+    const held = observer ? null : account.phoneAccount.heldSession()
+    const phonePass = saved?.pass ?? held?.phonePass?.token
+    if (!phonePass || (saved?.publicKeyB64 ?? held?.phoneKey.publicKeyB64) !== openedBy) {
       return null
     }
     if (phonePass === answered) {
@@ -80,7 +86,7 @@ async function showNewestPass(
       return null
     }
     answered = phonePass
-    if (result.state === 'ok' || refusedToken || !RENEWABLE.includes(result.reason)) {
+    if (!held || result.state === 'ok' || refusedToken || !RENEWABLE.includes(result.reason)) {
       return answered
     }
     refusedToken = held.accessToken

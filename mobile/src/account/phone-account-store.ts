@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../../src/shared/schema/lazy-zod-schema'
+import { notifySignInChange } from '../host-catalog/host-action'
 import {
   deletePairingKeychainItem,
   readPairingKeychainItem,
@@ -122,10 +123,19 @@ export class PhoneAccountStore {
   change(change: Partial<PhoneAccountRecord>): Promise<void> {
     // Only a new sign-in or a sign-out settles what was lost.
     const next = { ...this.current, ...change, ...('session' in change && { lost: undefined }) }
+    const identity = next.session?.phoneKey.publicKeyB64 ?? null
+    const changed = identity !== (this.current.session?.phoneKey.publicKeyB64 ?? null)
+    if (changed) {
+      notifySignInChange(identity)
+    }
     this.record = next
     const written = this.writes.then(async () => {
+      const was = this.stored?.session?.phoneKey.publicKeyB64 ?? null
       await write(next)
       this.stored = next
+      if (this.record === next && (changed || was !== identity)) {
+        notifySignInChange(identity)
+      }
     })
     this.writes = written.catch(() => {})
     return written

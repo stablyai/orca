@@ -79,6 +79,15 @@ describe('RelayReconnectController offline backoff', () => {
     expect(waitBeforeRetry(reconnect, onRetry)).toBeLessThanOrEqual(10_000)
   })
 
+  it('lets an explicit refresh advance a relay retry that passive focus leaves queued', () => {
+    const { reconnect } = controller()
+    reconnect.registerFailure(hostOffline())
+    reconnect.handleActiveNudge(downLogical, 'focus')
+    expect(reconnect.deferral()).toMatchObject({ reason: 'cooldown' })
+    reconnect.handleActiveNudge(downLogical, 'app-resume')
+    expect(reconnect.deferral()).toBeNull()
+  })
+
   it('a later failure without Retry-After keeps the earlier deadline', () => {
     const { reconnect } = controller()
     reconnect.registerFailure(new RelayDirectorHttpError(503, 120_000))
