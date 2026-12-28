@@ -3,6 +3,7 @@
 // chips with no room go behind "+N", whose popover lists every link as full rows.
 import { FileText, GitPullRequest, Link2, Square } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -190,7 +191,11 @@ function WorkerChip({
             className="flex h-full min-w-0 items-center gap-1.5 rounded-md px-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:text-muted-foreground disabled:hover:bg-transparent"
           >
             <span className="flex size-3.5 shrink-0 items-center justify-center">
-              <WorkerStateIcon state={worker.state} />
+              {worker.idle ? (
+                <AgentStateDot state="idle" size="md" title={null} />
+              ) : (
+                <WorkerStateIcon state={worker.state} />
+              )}
             </span>
             <span className="min-w-0 truncate">{worker.title}</span>
           </button>

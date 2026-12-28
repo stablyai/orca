@@ -14,7 +14,7 @@ export function resolveWorkspaceForBrowserPage(browserPageId: string): Workspace
   if (worktreeId) {
     return runtime ? runtime.resolveWorkspaceIdentity(worktreeId) : workspaceIdentityFor(worktreeId)
   }
-  return runtime?.findWorkspaceForBrowserPage(browserPageId) ?? null
+  return runtime?.parts.tabs.findWorkspaceForBrowserPage(browserPageId) ?? null
 }
 
 /** Resolve the window key that owns a browser page; defaults to main when unmapped. */

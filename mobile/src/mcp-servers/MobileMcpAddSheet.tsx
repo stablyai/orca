@@ -12,7 +12,7 @@ import {
   type McpServerCatalogCategory,
   type McpServerCatalogEntry
 } from '../../../src/shared/mcp-servers/mcp-server-catalog'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { toolChangeErrorText } from '../bots/core/bot-failure-message'
 import { MobileNoMatchState } from '../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
@@ -143,7 +143,7 @@ export function MobileMcpAddSheet(props: {
       })
       .catch((caught: unknown) => {
         if (open.current) {
-          setError(errorMessage(caught))
+          setError(toolChangeErrorText(caught))
         }
       })
       .finally(() => open.current && setAdding(null))

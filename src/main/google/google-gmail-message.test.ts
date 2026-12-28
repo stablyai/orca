@@ -10,6 +10,7 @@ const text = (mimeType: string, partId: string, contentId?: string): Part => ({
 const plain = (partId: string, contentId?: string) => text('text/plain', partId, contentId)
 const html = (partId: string, contentId?: string) => text('text/html', partId, contentId)
 const emptyPlain: Part = { ...plain('empty'), body: { size: 0, data: '' } }
+const blankPlain: Part = { ...plain('blank'), body: { data: 'DQo' } }
 const emptyHtml: Part = { ...html('empty-html', '<empty@x>'), body: { size: 0 } }
 const storedPlain: Part = { ...plain('stored'), body: { attachmentId: 'a' } }
 const image: Part = { mimeType: 'image/png', partId: 'image' }
@@ -66,6 +67,16 @@ describe('bodyParts', () => {
       'shows the HTML version when the plain one is empty',
       group('alternative', emptyPlain, html('only')),
       ['only']
+    ],
+    [
+      'shows HTML when the decoded plain version is only a line break',
+      group('alternative', blankPlain, html('body')),
+      ['body']
+    ],
+    [
+      'keeps the whitespace of a plain draft instead of substituting a related resource',
+      related('multipart/related', blankPlain, html('resource')),
+      ['blank']
     ],
     [
       'keeps an HTML-only section beside an empty plain part',
