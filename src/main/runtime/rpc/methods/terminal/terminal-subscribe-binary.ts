@@ -80,7 +80,7 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
     abortRendererMountWait()
     // Registration owns phone presence; only desktop viewers take width floors here.
     if (!isMobile && registeredRemoteDesktopDriver && clientId) {
-      runtime.unregisterRemoteDesktopViewer(ptyId, remoteDesktopSubscriptionKey)
+      runtime.parts.views.unregisterRemoteDesktopViewer(ptyId, remoteDesktopSubscriptionKey)
     }
     resolveStream()
   })
@@ -149,7 +149,8 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
       sendFrame
     }
   )
-  const unsubscribeStreamData = runtime.subscribeToTerminalData(ptyId, (data, meta) => {
+  const { output } = runtime.parts
+  const unsubscribeStreamData = output.subscribeToTerminalData(ptyId, (data, meta) => {
     if (closed) {
       return
     }
@@ -191,7 +192,7 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
     outputBatcher?.push(data, meta)
   })
   // Capture live bytes before fit awaits; early presence would suppress main before any view could answer queries.
-  const releaseViewSubscriber = runtime.registerRemoteTerminalViewSubscriber(
+  const releaseViewSubscriber = runtime.parts.views.registerRemoteTerminalViewSubscriber(
     ptyId,
     undefined,
     isMobile ? clientId : undefined,

@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   BROWSER_FAMILY_LABELS,
   resolveBrowserFamilyInput
@@ -6,9 +7,7 @@ import type { BrowserCookieRefreshSource } from '#shared/browser/cookies/browser
 import type {
   BrowserDetectedInfo,
   BrowserDetectProfilesResult,
-  BrowserProfileImportFromBrowserResult,
-  BrowserTabCurrentResult,
-  BrowserTabProfileShowResult
+  BrowserProfileImportFromBrowserResult
 } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
@@ -16,7 +15,7 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
-import { printResult } from '../output/command-result-output'
+import { printBrowserResult } from './browser-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeBrowserPageReference } from '../tab-reference/copied-tab-reference'
@@ -41,14 +40,17 @@ async function resolveCookieProfileTarget(
   }
   if (!explicitPage) {
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
-    const current = await client.call<BrowserTabCurrentResult>('browser.tabCurrent', { worktree })
+    const current = await client.call('browser.tabCurrent', { worktree })
     return {
       profileId: current.result.tab.profileId ?? 'default',
       browserPageId: current.result.tab.browserPageId
     }
   }
   const target = await getBrowserCommandTarget(flags, cwd, client)
-  const shown = await client.call<BrowserTabProfileShowResult>('browser.tabProfileShow', target)
+  const shown = await client.call<RpcResultByMethod['browser.tabProfileShow']>(
+    'browser.tabProfileShow',
+    target
+  )
   return {
     profileId: shown.result.profileId ?? 'default',
     browserPageId: shown.result.browserPageId
@@ -101,8 +103,8 @@ export function formatCookieRefreshOutput(
 
 export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
   'cookie sources': async ({ client, json }) => {
-    const result = await client.call<BrowserDetectProfilesResult>('browser.profileDetectBrowsers')
-    printResult(result, json, formatCookieSources)
+    const result = await client.call('browser.profileDetectBrowsers')
+    printBrowserResult(result, json, formatCookieSources)
   },
   'cookie import': async ({ flags, client, cwd, json }) => {
     const browserFamily = resolveBrowserFamilyInput(getRequiredStringFlag(flags, 'from'))
@@ -131,7 +133,7 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       sites: domains,
       ...(browserPageId ? { browserPageId } : {})
     }
-    const result = await client.call<BrowserProfileImportFromBrowserResult>(
+    const result = await client.call<RpcResultByMethod['browser.profileImportSitesFromBrowser']>(
       'browser.profileImportSitesFromBrowser',
       params,
       { timeoutMs: COOKIE_APPROVAL_TIMEOUT_MS }
@@ -140,7 +142,7 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('runtime_error', result.result.reason)
     }
     const { summary } = result.result
-    printResult(result, json, () => {
+    printBrowserResult(result, json, () => {
       const noun = summary.importedCookies === 1 ? 'cookie' : 'cookies'
       const sites = summary.domains.length > 0 ? summary.domains : domains
       return `Imported ${summary.importedCookies} ${noun} for ${sites.join(', ')}`
@@ -150,11 +152,11 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
     const includeChanged = flags.get('include-changed') === true
     const { profileId, browserPageId } = await resolveCookieProfileTarget(flags, cwd, client)
     const sourceResp = await client
-      .call<{ source: BrowserCookieRefreshSource | null }>('browser.profileCookieRefreshSource', {
+      .call('browser.profileCookieRefreshSource', {
         profileId
       })
       .catch(() => null)
-    const result = await client.call<BrowserProfileImportFromBrowserResult>(
+    const result = await client.call(
       'browser.profileRefreshCookies',
       {
         profileId,
@@ -167,7 +169,7 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('runtime_error', result.result.reason)
     }
     const okResult = result.result
-    printResult(result, json, () =>
+    printBrowserResult(result, json, () =>
       formatCookieRefreshOutput(okResult, sourceResp?.result.source ?? null)
     )
   }

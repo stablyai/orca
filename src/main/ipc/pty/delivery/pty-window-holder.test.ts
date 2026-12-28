@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   TERMINAL_INPUT_CHUNK_MAX_BYTES,
   TERMINAL_INPUT_MAX_BYTES
-} from '../../../../shared/terminal/input/terminal-input'
-import { setPtyHostBindings } from '../pty-host-bindings'
+} from '#shared/terminal/input/terminal-input'
+import { setPtyHostBindings } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { installPtyKillIpcHandler } from '../ipc/renderer-kill'
 import { attachPaneView } from '../ipc/attach-pane'
 import { disposePtyIpc } from '../register-handlers'

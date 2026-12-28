@@ -102,7 +102,13 @@ export function createCloseFileAction(
       // Notify mirrored host closes or its next snapshot reopens the tab.
       for (const file of preCloseFiles) {
         notifyHostOfMirroredEditorClose(get(), file.worktreeId, file.id, undefined, {
-          force: opts?.discardUnsavedDraft === true && file.id === fileId
+          // A closing window discards text without asking about the pin, so it cannot vouch for it.
+          force:
+            opts?.discardUnsavedDraft === true &&
+            file.id === fileId &&
+            !state.unifiedTabsByWorktree[file.worktreeId]?.some(
+              (tab) => tab.entityId === file.id && tab.isPinned
+            )
         })
       }
 

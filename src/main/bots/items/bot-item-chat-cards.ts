@@ -1,13 +1,10 @@
 // Shows an item's Needs you question as one card in the Feishu / Lark or Telegram chat a person
 // started the item in, keeps that card current, and records a tap on it. What was posted is kept on
 // the item (bot-item-chat-card-sql.ts), so an older card still closes and answers after a restart.
+import { redactPostStrings, redactPostText } from '#shared/connectors/connector-post-redaction'
 import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
 import { botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
-import {
-  botItemEventId,
-  formatBotItemNumber,
-  parseBotItemEventId
-} from '#shared/bots/items/bot-items'
+import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
 import type { Bot } from '#shared/bot-types'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import {
@@ -68,7 +65,8 @@ export function parseBotItemCardKey(key: string | undefined): { uid: string; ask
 }
 
 function questionCard(item: BotItemRecord, ask: BotItemEventRecord): BotItemChatCard {
-  const { body, decisions } = botItemQuestionShape(ask.data)
+  // Masked before any of its text is cut; an answer is read from the question itself.
+  const { body, decisions } = redactPostStrings(botItemQuestionShape(ask.data))
   const options = decisions.length === 1 && !decisions[0]!.multi ? decisions[0]!.replies : []
   const listed =
     options.length === 0 || options.some(({ label }) => label.length > BUTTON_CLIP_CHARS)
@@ -86,7 +84,7 @@ function questionCard(item: BotItemRecord, ask: BotItemEventRecord): BotItemChat
   )
   return {
     key: cardKey(item.uid, ask.id),
-    title: `${formatBotItemNumber(item.number)} ${item.title}`,
+    title: redactPostText(item.title),
     body: unwrapLocalLinks(text || body),
     options
   }
@@ -94,8 +92,6 @@ function questionCard(item: BotItemRecord, ask: BotItemEventRecord): BotItemChat
 
 export class BotItemChatCards {
   private readonly queues = new Map<string, Promise<void>>()
-  /** Items whose card waits for a chat's reply to go out first, or for its app to come back. */
-  private readonly waiting = new Map<string, Set<string>>()
 
   constructor(private readonly deps: BotItemChatCardsDeps) {}
 
@@ -109,18 +105,12 @@ export class BotItemChatCards {
     }
   }
 
-  /** The chat's running reply has gone out. */
-  settled(externalId: string): void {
-    const uids = this.waiting.get(externalId)
-    this.waiting.delete(externalId)
-    this.sync(uids ?? [])
-  }
-
-  /** Catches up after a restart, a reconnect or an unlinked chat. */
-  refresh(): void {
+  /** Catches up every card, after a restart, a reconnect or an unlinked chat; or one chat's, once its
+   *  running reply has gone out. */
+  refresh(externalId?: string): void {
     void this.deps
       .store()
-      .then(async (store) => this.sync((await store?.chatCardUids()) ?? []))
+      .then(async (store) => this.sync((await store?.chatCardUids(externalId)) ?? []))
       .catch((error: unknown) => console.warn('[bots] item question cards not read', error))
   }
 
@@ -139,9 +129,7 @@ export class BotItemChatCards {
       if (posted?.open && posted.ask === ask.id) {
         return
       }
-      // Listed before the check, so a reply that goes out during it still wakes this card.
-      const waiting = this.waiting.get(origin.externalId) ?? new Set()
-      this.waiting.set(origin.externalId, waiting.add(uid))
+      // The reply going out refreshes this chat's cards.
       if (await this.deps.replyPending(link)) {
         return
       }
@@ -156,19 +144,14 @@ export class BotItemChatCards {
       })
       if (shown) {
         await store.setItemChatCard(uid, { ask: ask.id, ref: shown, open: true })
-        this.waiting.get(origin.externalId)?.delete(uid)
       }
     } else if (posted?.open) {
-      // Listed until it is closed, so a failed edit is tried again after the chat's next reply.
-      const waiting = this.waiting.get(origin.externalId) ?? new Set()
-      this.waiting.set(origin.externalId, waiting.add(uid))
       const [asked, ...later] = await store.events(uid, posted.ask - 1, 100)
       const unanswered = item.status === 'needs_you' || waitingAsk !== null
       const closed = unanswered ? ({ how: 'open_in_orca' } as const) : answerOf(asked, later)
       const card = asked && { ...questionCard(item, asked), options: [], closed }
       if (card && (await this.deps.put(origin, card, posted.ref))) {
         await store.setItemChatCard(uid, { ...posted, open: false })
-        this.waiting.get(origin.externalId)?.delete(uid)
       }
     }
   }
@@ -285,7 +268,7 @@ function answerOf(
     decisions.length === 1 && decisions[0]!.replies.find((r) => r.label === answer.text)
   return {
     how: String(answer.requestId).startsWith(TAP_REQUEST) ? 'here' : 'orca',
-    ...(picked ? { label: picked.label } : {})
+    ...(picked ? { label: redactPostText(picked.label) } : {})
   }
 }
 

@@ -7,6 +7,7 @@ import type {
   ConnectorPromptCards,
   PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
+import { CODE_UNITS, cutPromptText } from '../external-conversations/cut-prompt-text'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { isPrivateTelegramChatId, type TelegramConversationTarget } from './telegram-addressing'
@@ -58,11 +59,14 @@ export function buildPromptKeyboard(
   return { inline_keyboard: rows }
 }
 
+export const cutTelegramPrompt = (text: string, max = TELEGRAM_MAX_MESSAGE_CHARS): string =>
+  cutPromptText(text, max, CODE_UNITS)
+
 /** A prompt card's text plus a status line, clipped so the edit still fits one message. */
 export function promptWithStatus(promptText: string, status: string): string {
   const clippedStatus = sliceAtCodeUnitLimit(status, TELEGRAM_MAX_MESSAGE_CHARS)
   const room = Math.max(0, TELEGRAM_MAX_MESSAGE_CHARS - clippedStatus.length - 2)
-  const clippedPrompt = room > 0 ? sliceAtCodeUnitLimit(promptText, room) : ''
+  const clippedPrompt = cutTelegramPrompt(promptText, room)
   return clippedPrompt
     ? `${escapeTelegramHtml(clippedPrompt)}\n\n${escapeTelegramHtml(clippedStatus)}`
     : escapeTelegramHtml(clippedStatus)
@@ -95,13 +99,17 @@ export async function postTelegramPrompt(
           : prompt.question
   const options = prompt.kind === 'unsupported' ? [] : prompt.options
   const orcaOnly = !masked && options.length === 0
+  // In a group a message that is no reply may never reach the assistant.
+  const typed = isPrivateTelegramChatId(target.chatId)
+    ? 'Type your answer here.'
+    : 'Reply to this message to answer.'
+  const how =
+    prompt.kind === 'unsupported' && prompt.byReply ? typed : 'Answer in Orca to continue.'
   const msg = await client.sendMessage({
     chatId: target.chatId,
-    text: orcaOnly
-      ? promptWithStatus(text, 'Answer in Orca to continue.')
-      : sliceAtCodeUnitLimit(text, TELEGRAM_MAX_MESSAGE_CHARS),
+    text: orcaOnly ? promptWithStatus(text, how) : cutTelegramPrompt(text),
     parseMode: orcaOnly ? 'HTML' : undefined,
-    messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
+    messageThreadId: target.threadId,
     replyMarkup: masked || orcaOnly ? undefined : buildPromptKeyboard(token, options, isApproval)
   })
   if (masked) {
@@ -131,21 +139,16 @@ export async function putTelegramItemCard(
 ): Promise<string> {
   const asked = `${title}\n\n${body}`
   const chosen = closed?.label ? `✓ Selected: ${closed.label}` : '✓ Answered'
-  const status =
-    closed?.how === 'gone'
-      ? 'This prompt is no longer pending.'
-      : closed?.how === 'here'
-        ? chosen
-        : closed?.how === 'orca'
-          ? `${chosen} in Orca`
-          : options.length === 0
-            ? 'Answer in Orca to continue.'
-            : null
+  const status = {
+    here: chosen,
+    orca: `${chosen} in Orca`,
+    gone: 'This prompt is no longer pending.',
+    open_in_orca: 'Answer in Orca to continue.',
+    open: null
+  }[closed?.how ?? (options.length > 0 ? 'open' : 'open_in_orca')]
   const message = {
     chatId: target.chatId,
-    text: status
-      ? promptWithStatus(asked, status)
-      : escapeTelegramHtml(sliceAtCodeUnitLimit(asked, TELEGRAM_MAX_MESSAGE_CHARS)),
+    text: status ? promptWithStatus(asked, status) : escapeTelegramHtml(cutTelegramPrompt(asked)),
     parseMode: 'HTML' as const,
     replyMarkup: status
       ? undefined

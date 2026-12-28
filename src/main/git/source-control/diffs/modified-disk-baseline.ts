@@ -1,5 +1,5 @@
-import { hasUtf16ByteOrderMark } from '../../../../shared/text/byte-order-mark'
-import type { GitDiffTextResult } from '../../../../shared/git/diff/git-diff-compare-types'
+import { hasUtf16ByteOrderMark } from '#shared/text/byte-order-mark'
+import type { GitDiffTextResult } from '#shared/git/diff/git-diff-compare-types'
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 
 export type ModifiedDiskBaseline = Pick<

@@ -26,7 +26,7 @@ export function useAddRepoHostScopedReset({
   setStep: (step: AddRepoDialogStep) => void
   setIsAdding: (isAdding: boolean) => void
   setAddProjectBusyLabel: (label: null) => void
-  resetLocalFolderFlow: Reset
+  resetLocalFolderFlow: (hostChosen: boolean) => void
   resetServerPathFlow: Reset
   resetCloneFlow: Reset
   resetCreateDefaultState: Reset
@@ -41,9 +41,11 @@ export function useAddRepoHostScopedReset({
       if (!change?.settled) {
         setIsAdding(false)
         setAddProjectBusyLabel(null)
-        resetLocalFolderFlow()
+        resetLocalFolderFlow(change !== undefined)
       }
-      resetServerPathFlow()
+      if (!change?.keepsHost) {
+        resetServerPathFlow()
+      }
       resetCloneFlow()
       resetCreateDefaultState()
       resetCreateState()

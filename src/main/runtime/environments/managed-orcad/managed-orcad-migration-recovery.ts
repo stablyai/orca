@@ -1,9 +1,9 @@
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   getOrcadSshDeployment,
   getPreferredPairingOffer
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import {
   hasPendingInitialOrcadMigrationForTarget,
   hasPendingMovedOrcadAutomationsForTarget

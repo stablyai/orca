@@ -39,9 +39,9 @@ import {
   type OrcadReclaimHintRuntime,
   type OrcadStaleLockEvidence,
   type OrcadStaleLockReclaimStatus
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
-import { isFileMissing } from '../../../shared/errors/errno-code'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type OrcadStaleLockReclaimHooks = OrcadEndedNamespaceReclaimHooks & {
   now?: () => number

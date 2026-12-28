@@ -3,8 +3,9 @@
 import {
   BOT_OFFER_DISMISS_ANSWER,
   BotOfferAnswerParams
-} from '../../../../../../shared/bots/requests/bot-offer-answers'
-import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+} from '#shared/bots/requests/bot-offer-answers'
+import { CONNECTOR_OFFER_NAMES } from '#shared/bots/connectors/bot-connector-offer-sources'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -53,7 +54,7 @@ export const BOT_OFFER_ANSWER_METHOD = defineMethod({
   share: SHARE_BY_BOT,
   callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotOfferAnswerParams,
-  handler: async ({ botId, sessionId, text }, context) => {
+  handler: async ({ botId, sessionId, text, dismissedConnector }, context) => {
     ownerOnly(context, 'Only your owner answers offer cards, in Orca.')
     if (context.callerScope?.kind === 'bot-share') {
       if (text !== BOT_OFFER_DISMISS_ANSWER) {
@@ -64,6 +65,11 @@ export const BOT_OFFER_ANSWER_METHOD = defineMethod({
       }
     }
     context.runtime.bots.assertEnabled()
-    return tellBotCardAnswer(context.runtime, botId, sessionId, text)
+    // Keep the shared-bot check on the literal answer. Only the host supplies the extra words.
+    const line =
+      text === BOT_OFFER_DISMISS_ANSWER && dismissedConnector
+        ? `The user dismissed the ${CONNECTOR_OFFER_NAMES[dismissedConnector]} connection offer.`
+        : text
+    return tellBotCardAnswer(context.runtime, botId, sessionId, line)
   }
 })

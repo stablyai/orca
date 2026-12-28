@@ -45,12 +45,13 @@ export const writeItemChatCard = (db: SyncDatabase, uid: string, card: BotItemPo
     )
     .run(JSON.stringify(card), uid)
 
-/** Items whose card may be out of date: waiting on an answer, or shown open. */
-export const readChatCardUids = (db: SyncDatabase): string[] =>
+/** Items whose card may be out of date, in one chat or all: waiting on an answer, or shown open. */
+export const readChatCardUids = (db: SyncDatabase, externalId?: string): string[] =>
   db
     .prepare(
       `SELECT items.uid FROM items JOIN item_events ON item_uid = items.uid AND ${MADE}
-        WHERE items.status = 'needs_you' OR json_extract(data, '$.chatCard.open') = 1`
+        WHERE (items.status = 'needs_you' OR json_extract(data, '$.chatCard.open') = 1)
+          AND (? IS NULL OR json_extract(data, '$.chatOrigin.externalId') = ?)`
     )
-    .all()
+    .all(externalId ?? null, externalId ?? null)
     .map((row) => String(row.uid))

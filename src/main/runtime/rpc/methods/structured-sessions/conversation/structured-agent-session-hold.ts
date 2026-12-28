@@ -7,7 +7,7 @@ import {
   requireInstalledStructuredHost,
   requireStructuredCleanupHost
 } from '../creation/structured-agent-session-gate'
-import { HoldParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { HoldParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 
 export const STRUCTURED_AGENT_SESSION_HOLD_METHODS = [
   defineMethod({

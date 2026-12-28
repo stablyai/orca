@@ -67,12 +67,13 @@ type ActResponse =
 async function replyAct(
   client: HandlerContext['client'],
   sessionId: string,
-  args: ConnectorActionArgs
+  args: ConnectorActionArgs,
+  localPath?: string
 ): Promise<RuntimeRpcSuccess<ActionResult & { place?: string }>> {
   const answer = await client
     .call<ActResponse>(
       'connector.act',
-      { sessionId, verb: 'reply', args },
+      { sessionId, verb: 'reply', args, ...(localPath ? { localPath } : {}) },
       { timeoutMs: REPLY_TIMEOUT_MS }
     )
     .catch(refusalOf)
@@ -135,7 +136,7 @@ async function stageReplyFiles(
   const staged: string[] = []
   for (const file of files) {
     const postId = newPostId()
-    const slot = await replyAct(client, sessionId, { ...uploadArgs(file), postId })
+    const slot = await replyAct(client, sessionId, { ...uploadArgs(file), postId }, file.path)
     if (!slot.result.upload) {
       throw new RuntimeClientError(
         'cloud_lacks_direct_files',

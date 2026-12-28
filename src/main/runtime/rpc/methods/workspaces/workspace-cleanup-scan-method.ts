@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import {
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
   type WorkspaceCleanupScanArgs
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { WorkspaceCleanupScanParams } from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { WorkspaceCleanupScanParams } from '#shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
 import { scanWorkspaceCleanup } from '../../../../workspaces/cleanup/scan/workspace-cleanup-scan'
 import { hasTargetedWorkspaceCleanupScan } from '../../../../workspaces/cleanup/scan/workspace-cleanup-scan-targets'
 import { readWorkspaceCleanupScanSnapshot } from '../../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
@@ -31,7 +31,11 @@ export const WORKSPACE_CLEANUP_SCAN_METHOD = defineMethod({
   params: WorkspaceCleanupScanParams,
   handler: async (params, { runtime, signal, connectionId }) => {
     // orcad has no renderer filling its PR cache; read stale linked PRs first, bounded (#50758).
-    await runtime.hostPRCache?.backfill({ wait: true, signal, worktreeIds: params.worktreeIds })
+    await runtime.parts.commands.hostPRCache?.backfill({
+      wait: true,
+      signal,
+      worktreeIds: params.worktreeIds
+    })
     return scanWorkspaceCleanup(runtime.requireStore(), remoteScanArgs(params, connectionId), {
       signal,
       getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
@@ -66,7 +70,7 @@ export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
     const targeted = hasTargetedWorkspaceCleanupScan(scanArgs)
     try {
       // orcad has no renderer filling its PR cache; read stale linked PRs first, bounded (#50758).
-      await ctx.runtime.hostPRCache?.backfill({
+      await ctx.runtime.parts.commands.hostPRCache?.backfill({
         wait: true,
         signal: controller.signal,
         worktreeIds: params.worktreeIds

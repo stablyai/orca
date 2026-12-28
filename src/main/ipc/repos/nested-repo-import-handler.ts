@@ -16,6 +16,7 @@ import {
   createNestedProjectGroupResolver,
   resolveNestedRepoSelection
 } from '../../project-groups/nested-repo-import'
+import { admitNestedImport } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { createNestedRepoImportTargetResolver } from '../../project-groups/nested-repo-import-target'
 import { importNestedAsMultiRepoProject } from '../../project-groups/nested-multi-repo-project-import'
 import {
@@ -44,11 +45,13 @@ export function registerNestedRepoImportHandler(
   ipc.handle(
     'projectGroups:importNested',
     async (_event, rawArgs: unknown): Promise<ProjectGroupImportResult> => {
-      const args = parseProjectGroupIpcArgs(
+      const requested = parseProjectGroupIpcArgs(
         ProjectGroupImportNestedArgs,
         rawArgs,
         'invalid_project_group_import_nested_args'
       )
+      const admitted = await admitNestedImport(store, requested)
+      const { args } = admitted
       const requestedPaths = args.projectPaths
       const completedScan = getCompletedNestedRepoScan(args)
       const scan =
@@ -66,7 +69,8 @@ export function registerNestedRepoImportHandler(
           projectName: args.groupName ?? '',
           selectedPaths: selection.selectedPaths,
           rejectedPaths: selection.rejectedPaths,
-          connectionId: args.connectionId
+          connectionId: args.connectionId,
+          savedThroughWsl: admitted.savedThroughWsl
         })
         if (addedRepos.length > 0) {
           enqueueMetadata(addedRepos)
@@ -145,15 +149,16 @@ export function registerNestedRepoImportHandler(
             })
             continue
           }
-          const existing = store.getRepos().find(
-            (repo) =>
-              (repo.connectionId ?? null) === (args.connectionId ?? null) &&
-              (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
-                // The resolved spelling names this machine's folder, so only local rows may match it.
-                (resolvedImportRepoPath !== null &&
-                  getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-                  normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
-          )
+          const existing =
+            store.getRepos().find(
+              (repo) =>
+                (repo.connectionId ?? null) === (args.connectionId ?? null) &&
+                (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
+                  // The resolved spelling names this machine's folder, so only local rows may match it.
+                  (resolvedImportRepoPath !== null &&
+                    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+                    normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
+            ) ?? admitted.savedThroughWsl(importRepoPath)
           const group = groupResolver.getGroupForRepo(repoPath)
           if (existing) {
             // A rescan can reuse the group, so keep its members' order and append the rest.

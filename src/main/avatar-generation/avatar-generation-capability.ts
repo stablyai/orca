@@ -6,10 +6,10 @@ import {
   type AvatarGenerationCapability,
   type AvatarImageAgent,
   type AvatarImageAgentStatus
-} from '../../shared/avatar-generation/avatar-generation-contract'
-import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { withCliCommandLookupPass } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+} from '#shared/avatar-generation/avatar-generation-contract'
+import { resolveGrokHomeDir } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { withCliCommandLookupPass } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import {
   findSourceControlAgentBinary,
   spawnSourceControlAgent

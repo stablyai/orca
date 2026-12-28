@@ -58,8 +58,11 @@ function startTerminals(
   const terminals = Array.from({ length: count }, (_, index) => {
     const ptyId = `provider-buffer-${index}`
     const handle = runtime.preAllocateHandleForPty(ptyId)
-    runtime.registerPty(ptyId, 'repo::/worktree')
-    runtime.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 900, generation: 'continued' })
+    runtime.parts.registry.registerPty(ptyId, 'repo::/worktree')
+    runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(ptyId, {
+      value: 900,
+      generation: 'continued'
+    })
     return { ptyId, handle }
   })
   return { runtime, terminals }
@@ -80,7 +83,9 @@ it.each([
     getBufferSnapshot
   )
 
-  const reads = terminals.map(({ handle }) => runtime.readTerminal(handle, { screen: true }))
+  const reads = terminals.map(({ handle }) =>
+    runtime.parts.queries.readTerminal(handle, { screen: true })
+  )
   await vi.advanceTimersByTimeAsync(751)
   frame.resolve(PROJECTED_FRAME)
   const screens = await Promise.all(reads)
@@ -107,11 +112,13 @@ it.each([
     const getBufferSnapshot = vi.fn(() => frame.promise)
     const { runtime, terminals } = startTerminals(count, {}, getBufferSnapshot)
 
-    const reads = terminals.map(({ handle }) => runtime.readTerminal(handle, { screen: true }))
+    const reads = terminals.map(({ handle }) =>
+      runtime.parts.queries.readTerminal(handle, { screen: true })
+    )
     await vi.advanceTimersByTimeAsync(0)
     expect(getBufferSnapshot).toHaveBeenCalledTimes(requests)
     const replays = terminals.map(({ ptyId }) =>
-      runtime.serializeAuthoritativeTerminalBuffer(ptyId, { scrollbackRows: 0 })
+      runtime.parts.screens.serializeAuthoritativeTerminalBuffer(ptyId, { scrollbackRows: 0 })
     )
     frame.resolve(ANSI_FRAME)
     await vi.advanceTimersByTimeAsync(20)

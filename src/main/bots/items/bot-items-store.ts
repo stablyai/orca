@@ -135,7 +135,7 @@ export class BotItemsStore {
   itemChatCard = (uid: string) => readItemChatCard(this.db, uid)
   setItemChatCard = (uid: string, card: BotItemPostedCard) =>
     this.readOnly ? undefined : writeItemChatCard(this.db, uid, card)
-  chatCardUids = () => readChatCardUids(this.db)
+  chatCardUids = (externalId?: string) => readChatCardUids(this.db, externalId)
   madeActsFor: BotItemsReads['madeActsFor'] = (...args) => this.reads.madeActsFor(...args)
   linkedDispatchRefs: BotItemsReads['linkedDispatchRefs'] = (...args) =>
     this.reads.linkedDispatchRefs(...args)

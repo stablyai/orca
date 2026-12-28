@@ -1,9 +1,9 @@
 import { homedir } from 'node:os'
 import { getMacUpdateRunningInstances } from '../mac-install/macos-update-running-instances'
 import { setMacInstallPreflightInProgress } from '../mac-install/updater-mac-install'
-import { macCoordinationRoot } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { macCoordinationRoot } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import {
   recoverMacBrowserSidecars,
   describeMacUpdateBlockers

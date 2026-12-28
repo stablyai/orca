@@ -2,7 +2,7 @@
  * Per distro, one re-check timer replaced whenever its record changes, and apart from it the
  * re-check of a move that waits for the user to step away, which no other commit replaces.
  */
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import {
   WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,

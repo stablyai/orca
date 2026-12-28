@@ -93,7 +93,11 @@ export async function resumeEphemeralVmWorkspace(
     if (runtime.runtimeEnvironmentId) {
       reestablishWokenServer(userDataPath, runtime.runtimeEnvironmentId)
     }
-    throw new Error(RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE)
+    // Any code marks this as a readable reason; without one the wake toast folds it away as raw text.
+    throw new EphemeralVmFailureError({
+      error: RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE,
+      errorCode: 'unreachableWithoutResume'
+    })
   }
   const result = await resumeEphemeralVmRuntime({
     userDataPath,

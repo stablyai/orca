@@ -1,7 +1,13 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
 import { markListBlock, renderItemInline, renderListItems } from './markdown-list-render'
-import { isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
+import {
+  endsTableBody,
+  isBlockStart,
+  isThematicBreak,
+  parseListTree,
+  trimQuoteText
+} from './markdown-list-parse'
 import { literalCorruptsHeading, readHeading } from './markdown-headings'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
@@ -31,7 +37,7 @@ function quoteMarkup(
   structured: string,
   original: () => string | null
 ): string {
-  const literalSource = quote.join('\n').trim()
+  const literalSource = trimQuoteText(quote.join('\n'))
   const literal = `<p>${renderInline(literalSource).replace(/\n/g, '<br />')}</p>`
   if (structured === literal || literalCorruptsCodeEntity(literalSource, literal, structured)) {
     return structured
@@ -225,7 +231,7 @@ export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: Markdow
       const rows: string[][] = []
       while (index < lines.length) {
         const row = lines[index] ?? ''
-        if (!row.includes('|') || isBlockStart(row)) {
+        if (endsTableBody(row)) {
           break
         }
         rows.push(splitTableRow(row))

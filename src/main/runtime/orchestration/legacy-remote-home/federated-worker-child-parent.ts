@@ -8,7 +8,10 @@ import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-ty
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { supportsCrossStoreLineage } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { resolveDispatchCallerWorktreeId } from '../../rpc/methods/orchestration/orchestration-caller-workspace'
+import {
+  resolveDispatchCallerWorktreeId,
+  type DispatchCallerWorkspaceRuntime
+} from '../../rpc/methods/orchestration/orchestration-caller-workspace'
 
 const sessionIdOf = (from: string): string | undefined =>
   from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
@@ -21,15 +24,11 @@ const sessionIdOf = (from: string): string | undefined =>
  * A server without cross-machine parents still gets the worker, as a top-level worktree with a warning.
  */
 export async function resolveFederatedChildParent(args: {
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'showTerminal'
-    | 'getOrchestrationDispatchAuthority'
-    | 'showManagedWorktree'
-    | 'resolveActorBotOwner'
-    | 'getRuntimeId'
-    | 'bots'
-  >
+  runtime: DispatchCallerWorkspaceRuntime &
+    Pick<
+      OrcaRuntimeService,
+      'showManagedWorktree' | 'resolveActorBotOwner' | 'getRuntimeId' | 'bots'
+    >
   projects: Pick<RuntimeProjectsPart, 'resolveCallerParentForAnotherStore'>
   worktree: 'new-child' | 'new-top-level'
   from: string

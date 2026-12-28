@@ -1,4 +1,4 @@
-import type { AutomationListResult } from '../../../../shared/automations/ownership/automation-list-scope'
+import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationListProjectionCache } from '../../scheduling-automations/automation-owner-projection'
 
 /** The last automation list built for a reader, reused until a write may have changed it. */

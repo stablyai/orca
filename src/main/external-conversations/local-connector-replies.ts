@@ -12,6 +12,7 @@ import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sent
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
@@ -183,7 +184,7 @@ export function localOwnedTurnReplyProse(
   event: Extract<ConversationEvent, { kind: 'turn-ended' }>
 ): string | undefined {
   const prose = rawOwnedTurnReplyProse(event)
-  return prose ? unwrapLocalLinks(prose) : undefined
+  return prose ? redactPostText(unwrapLocalLinks(prose)) : undefined
 }
 
 /** Builds the filled outbox row for a desktop owned turn-ended event, or null if not applicable. */
@@ -233,9 +234,10 @@ export function localReplyText(
   }
   const trimmed = prose?.trim()
   if (outcome === 'answered' && trimmed) {
-    return unwrapLocalLinks(trimmed)
+    return redactPostText(unwrapLocalLinks(trimmed))
   }
-  return localFailureText(fill, botName) ?? outcomeSentence(outcome, hostName, toolsRan)
+  const sentence = localFailureText(fill, botName) ?? outcomeSentence(outcome, hostName, toolsRan)
+  return redactPostText(sentence)
 }
 
 export async function drainLocalReplies(
@@ -261,7 +263,7 @@ export async function drainLocalReplies(
       if (await deliver(group[0], ids)) {
         await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
         afterSent?.(group[0], ids)
-        botItemChatCards()?.settled(group[0].conversation.externalId)
+        botItemChatCards()?.refresh(group[0].conversation.externalId)
       }
     } catch (error) {
       if (!onFailure) {

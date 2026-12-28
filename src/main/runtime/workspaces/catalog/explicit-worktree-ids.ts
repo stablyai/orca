@@ -73,7 +73,7 @@ export class ExplicitWorktreeIds {
   }
 
   private assertAliasOnOwnerHost(worktreeId: string, alias: string): void {
-    const owner = resolveWorktreeHostRouting(this.deps.host.store?.getRepos?.() ?? [], {
+    const owner = resolveWorktreeHostRouting(this.deps.host.store?.getRepos() ?? [], {
       repoId: getRepoIdFromWorktreeId(worktreeId)
     })
     if (owner.kind === 'ambiguous') {

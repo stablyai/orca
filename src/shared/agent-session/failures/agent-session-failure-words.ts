@@ -162,6 +162,15 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
   }
 }
 
+/** Claude Code names why it could not compact with a code word, which stays under Details. */
+const CLAUDE_COMPACTION_REASONS = new Map<string, AgentSessionFailureCopyId>([
+  ['exhausted', 'compactionNotEnoughFreed'],
+  ['too_few_groups', 'compactionTooFewMessages'],
+  ['media_unstrippable', 'compactionMediaTooLarge'],
+  ['aborted', 'compactionFailed'],
+  ['error', 'compactionFailed']
+])
+
 const FAILURE_SENTENCES = {
   ...SETUP_REFUSAL_SENTENCES,
   providerStartFailed: (context, _fact, _surface, say) =>
@@ -210,7 +219,11 @@ const FAILURE_SENTENCES = {
   providerSafetyStopped: namingAgent('providerSafetyStopped'),
   providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
   permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
-  contextFull: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
+  contextFull: (_context, fact, _surface, say) =>
+    // Only Claude Code reports `exhausted`, so only its sentence may name CLAUDE.md.
+    fact.detail?.text === 'exhausted'
+      ? say('contextFullNotFreed')
+      : joinSentences([say('contextFull'), say('startNewChat')]),
   providerRejected: quotingForAgent('providerRejected', 'providerRejectedQuoted'),
   pluginInputRequired: (context, fact, _surface, say) =>
     say('pluginInputRequired', {
@@ -235,8 +248,12 @@ const FAILURE_SENTENCES = {
   commandRefused: (context, fact, _surface, say) =>
     commandRefusedByReason(say, context, fact) ??
     say(context.retryControl ? 'commandRefused' : 'commandRefusedTryAgain'),
-  compactionFailed: (_context, fact, _surface, say) =>
-    quotingPersonDetail(say, 'compactionFailed', 'compactionFailedQuoted', fact.detail),
+  compactionFailed: (_context, fact, _surface, say) => {
+    const reason = fact.detail && CLAUDE_COMPACTION_REASONS.get(fact.detail.text)
+    return reason
+      ? say(reason)
+      : quotingPersonDetail(say, 'compactionFailed', 'compactionFailedQuoted', fact.detail)
+  },
   compactionUnconfirmed: (_context, _fact, _surface, say) => say('compactionUnconfirmed'),
   cancelUnconfirmed: ({ stopNotice }, _fact, _surface, say) =>
     stopNotice ? AGENT_SESSION_GOAL_CONTROL_COPY[stopNotice] : say('cancelUnconfirmed'),

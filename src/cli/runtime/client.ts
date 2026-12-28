@@ -51,6 +51,12 @@ import {
   loadResolveRemoteConnection,
   loadWebSocketTransport
 } from './client-lazy-loaders'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type {
+  TypedCallRest,
+  TypedReplyMethod,
+  UntypedReplyMethod
+} from '#shared/rpc-contract/rpc-typed-call'
 import { relayedWslRouteFor, type RelayedWslRoute } from './connection/relayed-wsl-route-id'
 
 export class RuntimeClient {
@@ -119,6 +125,15 @@ export class RuntimeClient {
     return this.remoteSelected
   }
 
+  async call<Method extends TypedReplyMethod>(
+    method: Method,
+    ...rest: TypedCallRest<Method, RuntimeCallOptions>
+  ): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
+  async call<TResult, Method extends string = string>(
+    method: UntypedReplyMethod<Method, string>,
+    params?: unknown,
+    options?: RuntimeCallOptions
+  ): Promise<RuntimeRpcSuccess<NoInfer<TResult>>>
   async call<TResult>(
     method: string,
     params?: unknown,

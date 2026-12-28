@@ -44,20 +44,15 @@ export type ProjectMultiMemberWorktreePlan = {
 
 /** Returns a multi-member plan for Git-rooted projects with 2+ members, or plain-folder projects with 1+ Git member. */
 export function resolveProjectPrimaryMembersForWorktree(
-  store: {
-    getProjects?: Store['getProjects']
-    getProjectHostSetups?: Store['getProjectHostSetups']
-    getRepos?: Store['getRepos']
-    getRepo: Store['getRepo']
-  },
+  store: Pick<Store, 'getProjects' | 'getProjectHostSetups' | 'getRepos' | 'getRepo'>,
   repo: Repo,
   { selectedGitMemberIds }: { selectedGitMemberIds?: readonly string[] } = {}
 ): ProjectMultiMemberWorktreePlan | null {
   const anchorHostId = getRepoExecutionHostId(repo)
   const setup = store
-    .getProjectHostSetups?.()
+    .getProjectHostSetups()
     .find((entry) => entry.repoId === repo.id && (!entry.hostId || entry.hostId === anchorHostId))
-  const project = setup && store.getProjects?.().find((entry) => entry.id === setup.projectId)
+  const project = setup && store.getProjects().find((entry) => entry.id === setup.projectId)
   const members = selectTaskMembers(repo, project?.members, selectedGitMemberIds)
   const folderAnchor = isFolderRepo(repo)
   if (!project || !members || (!folderAnchor && members.length <= 1 && !selectedGitMemberIds)) {
@@ -74,7 +69,7 @@ export function resolveProjectPrimaryMembersForWorktree(
   for (const member of members) {
     const linkedRepo = member.repoId
       ? (store
-          .getRepos?.()
+          .getRepos()
           .find(
             (candidate) =>
               candidate.id === member.repoId && getRepoExecutionHostId(candidate) === anchorHostId

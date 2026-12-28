@@ -74,7 +74,7 @@ export function registerSessionHandlers(
   ): void => {
     const environmentId = runtimeEnvIdOf(hostId)
     if (environmentId) {
-      void runtime.remoteServerLayouts?.partitions.overlay.noteSavedSession(
+      void runtime.parts.layout.remoteServerLayouts.partitions.overlay.noteSavedSession(
         environmentId,
         windowKey,
         save.openFilesByWorktree !== undefined

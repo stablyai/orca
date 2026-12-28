@@ -30,6 +30,8 @@ export type PhoneAccountOn = {
   /** The methods the service has on, so a broken one hides without an app release. */
   methods: readonly SignInMethod[]
   account: { email: string } | null
+  /** The service ended the sign-in since the app started, and nobody here asked for it. */
+  signedOutByService: boolean
   /** Why the last sign-in failed, for one that ended after the system closed the app; the next `signIn` clears it. */
   lastProblem: SignInProblem | null
 }
@@ -61,6 +63,8 @@ export type PhoneAccount = {
   startDeletion: (email: string) => Promise<AccountDeletionStartResult>
   /** The one way to a token. Pass the token that was just refused to get a newer one. */
   freshToken: (refusedToken?: string) => Promise<PhoneToken>
+  /** The sign-in as it is stored, without asking the service. Its pass outlives its token by an hour. */
+  heldSession: () => Pick<PhoneSession, 'accessToken' | 'phoneKey' | 'phonePass'> | null
   /**
    * Finishes a sign-in whose page came back through a link; any other link is ignored. Gives the problem
    * to show, once, when no open sheet is waiting to show it.
@@ -84,6 +88,7 @@ const OFF: PhoneAccount = {
   signOut: async () => {},
   ...noAccountDeletion,
   freshToken: async () => ({ status: 'unavailable' }),
+  heldSession: () => null,
   takeReturn: async () => null,
   signInKey: () => undefined,
   load: async () => false,

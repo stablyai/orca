@@ -143,7 +143,7 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     state.link = { ...LINK }
     cards.refresh()
     await vi.waitFor(() => expect(chat).toHaveLength(1))
-    expect(chat[0]).toMatchObject({ to: CHAT.externalId, title: '#2 Book a room' })
+    expect(chat[0]).toMatchObject({ to: CHAT.externalId, title: 'Book a room' })
   })
 
   it('counts an item as started in a chat only when a person asked for it there', () => {
@@ -287,6 +287,40 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     expect(chat).toEqual([])
   })
 
+  it('takes tokens out of the card but still answers with the picked option', async () => {
+    const { chat, start, add, ask, answers } = setUp()
+    const cards = start()
+    const token = `ghp_${'a1'.repeat(18)}`
+    const uid = add(`Rotate ${token}`, CHAT)
+    ask(uid, `Drop ${token}?`, `Drop ${token}`, `Keep ${token}`)
+    cards.sync([uid])
+    await vi.waitFor(() => expect(chat).toHaveLength(1))
+    expect(JSON.stringify(chat[0])).not.toContain(token)
+    await cards.answer(tap(chat[0]!.key, 1))
+    expect(answers(uid)).toEqual([[`Keep ${token}`, undefined]])
+    await vi.waitFor(() => expect(chat[0]!.closed?.how).toBe('here'))
+    expect(JSON.stringify(chat[0])).not.toContain(token)
+  })
+
+  it('closes a card whose edit failed once the next reply in its chat goes out', async () => {
+    const { store, chat, state, start, add, ask } = setUp()
+    const cards = start()
+    const uid = add('Release notes', CHAT)
+    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
+    cards.sync([uid])
+    await vi.waitFor(() => expect(chat).toHaveLength(1))
+    store.ownerComment(uid, 'Tuesday', { kind: 'owner' })
+    state.editable = false
+    cards.sync([uid])
+    await settle()
+    state.editable = true
+    cards.refresh('telegram:900:-5000:topic:3')
+    await settle()
+    expect(chat[0]!.closed).toBeUndefined()
+    cards.refresh(CHAT.externalId)
+    await vi.waitFor(() => expect(chat[0]!.closed).toEqual({ how: 'orca', label: 'Tuesday' }))
+  })
+
   it('posts a new question when the old message can no longer be edited', async () => {
     const { chat, state, start, add, ask } = setUp()
     const cards = start()
@@ -308,11 +342,11 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     state.pending = true
     cards.sync([uid])
     await settle()
-    cards.settled(CHAT.externalId)
+    cards.refresh(CHAT.externalId)
     await settle()
     expect(chat).toEqual([])
     state.pending = false
-    cards.settled(CHAT.externalId)
+    cards.refresh(CHAT.externalId)
     await vi.waitFor(() => expect(chat).toHaveLength(1))
   })
 

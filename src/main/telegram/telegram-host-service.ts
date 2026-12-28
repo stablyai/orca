@@ -9,6 +9,7 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { botItemChatCards } from '../bots/items/bot-item-chat-cards'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
+import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
 import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
 import type { TelegramRouteDecision } from './telegram-addressing'
@@ -22,6 +23,7 @@ import {
 } from './telegram-credential-store'
 import { applyTelegramDefaultSettings } from './telegram-group-privacy'
 import { unclaimedTelegramUpdate } from './telegram-message-claims'
+import { startTelegramMessageRuns, type TelegramUnaskedMessage } from './telegram-message-triggers'
 import { TelegramPollerManager } from './telegram-poller'
 import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
@@ -45,6 +47,8 @@ export type TelegramHostServiceDeps = {
   /** Writes the bot record; a claimed owner is saved on its Telegram link. */
   updateBot?: UpdateBotFn
   onStateChanged?: () => void
+  /** Starts this host's automations on group messages. */
+  messageTriggers?: LocalMessageTriggers
 }
 
 export class TelegramHostService {
@@ -90,6 +94,9 @@ export class TelegramHostService {
       recentContext: this.recentContext,
       getBot: findBot,
       claimOwner: (id, from, text) => this.claimOwner(id, from, text),
+      onUnaskedMessage: (heard) => this.startMessageRuns(heard),
+      hasChat: (externalId) => this.hasChat(externalId),
+      answeredByTyping: (routed) => this.bridge.answeredByTyping(routed),
       now: deps.now
     })
     this.poller = new TelegramPollerManager({
@@ -194,6 +201,18 @@ export class TelegramHostService {
       updateMetadata: (patch) => this.updateBotMetadata(telegramBotId, patch),
       recordError: (err) => this.poller.recordApiError(telegramBotId, err)
     })
+  }
+
+  private hasChat = (externalId: string): boolean =>
+    Boolean(this.deps.seam()?.linkedChat({ source: 'telegram', externalId }))
+
+  private async startMessageRuns(heard: TelegramUnaskedMessage): Promise<void> {
+    const client = this.clients.get(heard.botRef.telegramBotId)
+    const { messageTriggers: triggers, now = Date.now } = this.deps
+    if (client && triggers) {
+      const { stateStore, hasChat } = this
+      await startTelegramMessageRuns({ triggers, client, stateStore, hasChat, now }, heard)
+    }
   }
 
   private warnUpdateError = (e: unknown): void =>

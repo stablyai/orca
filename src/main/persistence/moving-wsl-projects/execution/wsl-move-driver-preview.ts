@@ -1,8 +1,5 @@
 /** What a move of the distro would take, before anything is journaled. */
-import type {
-  WslMovePreview,
-  WslMoveRequest
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMovePreview, WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import { prepareWslMove, type WslMoveInterruptedSettle } from './wsl-move-driver-plan'
 import { NoWslMoveProjectExportsError, refusal } from './wsl-move-driver-plan-export'
@@ -13,8 +10,8 @@ import {
 } from '../orchestration/wsl-move-running-moves'
 import { unreadableSleptHistory } from '../terminal-state/wsl-move-slept-scrollback'
 import { wslMoveScopeCounts } from '../manifest-scope/wsl-move-scope-counts'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { isRecoverableRemoteRuntimeConnectionError } from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 
 import { runAsWslBridgeMove } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { sleep } from '#shared/timers/sleep'
