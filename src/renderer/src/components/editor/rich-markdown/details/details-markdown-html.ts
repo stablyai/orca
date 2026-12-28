@@ -1,7 +1,9 @@
 import { decodeHtmlEntities, type MarkdownToken } from '@tiptap/core'
 import {
+  findMarkdownLineEnd,
   getMarkdownFenceRanges,
   isInsideMarkdownFenceRange,
+  skipMarkdownLineBreak,
   type MarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
 import { hasTagInNestedFence, maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
@@ -115,6 +117,22 @@ export function createDetailsMatcher(content: string): (start: number) => Detail
       : null
 }
 
+// The tokenizer passes the remaining document for every toggle. Grow the masked
+// prefix geometrically so we keep Markdown context without scanning every suffix.
+function createInlineCodeTagCheck(content: string, start: number): (index: number) => boolean {
+  let end = start
+  let masked = ''
+  return (index) => {
+    if (index >= end) {
+      end = findMarkdownLineEnd(content, Math.max(index, start + 2 * (end - start)))
+      // The next line can mark the current one as a table header.
+      const lookahead = findMarkdownLineEnd(content, skipMarkdownLineBreak(content, end))
+      masked = maskMarkdownCodeTags(content.slice(start, lookahead), true)
+    }
+    return masked[index - start] !== '<'
+  }
+}
+
 export function matchDetailsHtmlBlock(
   content: string,
   start: number,
@@ -129,6 +147,7 @@ export function matchDetailsHtmlBlock(
   detailsTagPattern.lastIndex = start
   const fenceRanges = precomputedFenceRanges ?? getMarkdownFenceRanges(content)
 
+  const isInlineCodeTag = createInlineCodeTagCheck(content, start)
   let depth = 0
 
   for (;;) {
@@ -138,7 +157,10 @@ export function matchDetailsHtmlBlock(
     }
 
     const tag = tagMatch[0]
-    if (tagMatch.index !== start && isInsideMarkdownFenceRange(tagMatch.index, fenceRanges)) {
+    if (
+      tagMatch.index !== start &&
+      (isInsideMarkdownFenceRange(tagMatch.index, fenceRanges) || isInlineCodeTag(tagMatch.index))
+    ) {
       continue
     }
 
