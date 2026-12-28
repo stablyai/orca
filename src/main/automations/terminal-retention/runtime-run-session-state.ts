@@ -11,7 +11,9 @@ import {
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../automation-service'
 
-type RunSessionRuntime = Pick<OrcaRuntimeService, 'getAgentStatusRowsForPane' | 'terminalRunFacts'>
+type RunSessionRuntime = Pick<OrcaRuntimeService, 'terminalRunFacts'> & {
+  parts: { agents: Pick<OrcaRuntimeService['parts']['agents'], 'getAgentStatusRowsForPane'> }
+}
 
 /** What the run's agent is doing now, and whether a person has typed into its terminal. */
 export function observeRunSession(
@@ -19,7 +21,7 @@ export function observeRunSession(
   run: AutomationRun
 ): ObservedRunSession {
   const row = run.terminalPaneKey
-    ? runtime
+    ? runtime.parts.agents
         .getAgentStatusRowsForPane(run.terminalPaneKey)
         .filter((entry) => !entry.providerSessionOnly)
         .toSorted((left, right) => right.receivedAt - left.receivedAt)[0]
