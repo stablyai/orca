@@ -1,4 +1,5 @@
 /// <reference types="chrome" />
+import { isBlankBrowserUrl } from '#shared/browser/browser-blank-page'
 import { requireOpenableUrl } from '../tabs-and-windows/browser-extension-requested-navigation'
 
 import { z } from 'zod'
@@ -39,8 +40,9 @@ import {
   findBrowserExtensionCallerAgentPage,
   placeBrowserExtensionCallerTab
 } from '../tabs-and-windows/browser-extension-agent-caller'
+import { canExtensionSeeTabUrl } from '../permissions/browser-extension-tab-url-access'
 import { captureVisibleTabMethod } from './tabs-capture'
-import { tabsPageMethods } from './tabs-page-methods'
+import { requireCallerTabs, tabsPageMethods } from './tabs-page-methods'
 import {
   getLastFocusedBrowserExtensionWindowId,
   listBrowserExtensionWindows
@@ -217,21 +219,20 @@ export function registerTabsNamespace(): void {
           )
       ),
       duplicate: defineBrowserExtensionMethod(z.tuple([tabIdSchema]), (caller, tabId) => {
-        const source = requireCallerTab(caller, tabId)
-        return createTab(
+        const discarded = findBrowserExtensionDiscardedTab(caller.session, tabId)
+        const url = discarded?.tab.url ?? requireCallerTab(caller, tabId).contents.getURL()
+        const target = requireOpenableUrl(
           caller,
-          requireOpenableUrl(caller, source.contents.getURL(), caller.session),
-          true,
-          tabId
+          isBlankBrowserUrl(url) ? undefined : url,
+          caller.session,
+          canExtensionSeeTabUrl(caller.extension, caller.session, url, tabId) ? url : ''
         )
+        return createTab(caller, target, true, tabId)
       }),
       remove: defineBrowserExtensionMethod(
         z.tuple([z.union([tabIdSchema, z.array(tabIdSchema)])]),
         async (caller, tabIds) => {
-          const entries = (Array.isArray(tabIds) ? tabIds : [tabIds]).map(
-            (id) =>
-              findBrowserExtensionDiscardedTab(caller.session, id) ?? requireCallerTab(caller, id)
-          )
+          const entries = requireCallerTabs(caller, tabIds)
           for (const entry of entries) {
             await ('tab' in entry
               ? closeBrowserExtensionDiscardedTab(entry)

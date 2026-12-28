@@ -78,8 +78,8 @@ function botWorkRuntime({ host, orchestration, catalog, agents, chatHost }: Runt
       orchestration.getOrchestrationFleetAgentStatusSnapshot(...args),
     ensureStructuredAgentSessionHost: () => chatHost().ensureStructuredAgentSessionHost(),
     getAgentStatusSnapshotFn: () => host.inputs.getAgentStatusSnapshot?.() ?? [],
-    checkTerminalAgentPresence: (...args) => agents.checkTerminalAgentPresence(...args),
     showManagedTerminalWorkspace: (...args) => catalog.showManagedTerminalWorkspace(...args),
-    linkStore: () => host.store
+    linkStore: () => host.store,
+    parts: { agents }
   } satisfies BotWorkRuntime
 }

@@ -194,6 +194,7 @@ export function createRuntimeRpcParts({
     pairedDeviceContexts,
     dispatcher,
     runtime,
+    workspaces: runtime.parts.workspaces,
     buildError
   })
   const socketEvents = new ClientSocketEvents({

@@ -3,15 +3,15 @@ import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { PaneAgentsPart } from '../../../../../agent-session/status/pane-agents-part'
 
 /** Worker reads share an answer this long, so the 10 s connector poll does not probe each time. */
 const ANSWER_REUSE_MS = 60_000
 const PROBE_CONCURRENCY = 4
 
-type AgentPresenceRuntime = Pick<
-  OrcaRuntimeService,
-  'checkTerminalAgentPresence' | 'getOrchestrationFleetAgentStatusSnapshot'
->
+type AgentPresenceRuntime = Pick<OrcaRuntimeService, 'getOrchestrationFleetAgentStatusSnapshot'> & {
+  parts: { agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'> }
+}
 type PresenceAnswer = { live: boolean; checkedAt: number }
 
 const answersByRuntime = new WeakMap<AgentPresenceRuntime, Map<string, PresenceAnswer>>()
@@ -79,7 +79,7 @@ export async function confirmRestingAgents(
       async ([key, { handle, reportedAt }]) => {
         // The process read runs on this thread, so many resting workers must not read back to back.
         await yieldToEventLoop()
-        const presence = await runtime
+        const presence = await runtime.parts.agents
           .checkTerminalAgentPresence(handle, reportedAt)
           .catch(() => 'unverifiable' as const)
         return { key, live: presence === 'live' }

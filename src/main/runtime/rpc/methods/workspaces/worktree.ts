@@ -188,7 +188,7 @@ export const WORKTREE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreePrefetchCreateBase,
     handler: async (params, { runtime }) => {
-      await runtime.prefetchManagedWorktreeCreateBase({
+      await runtime.parts.workspaces.prefetchManagedWorktreeCreateBase({
         repoSelector: params.repo,
         baseBranch: params.baseBranch
       })
@@ -202,7 +202,7 @@ export const WORKTREE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorktreeSortOrder,
     handler: async (params, { runtime }) =>
-      runtime.persistManagedWorktreeSortOrder(params.orderedIds, params.hostIds)
+      runtime.parts.workspaces.persistManagedWorktreeSortOrder(params.orderedIds, params.hostIds)
   }),
   defineMethod({
     name: 'worktree.resolvePrBase',
@@ -210,7 +210,7 @@ export const WORKTREE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeResolvePrBase,
     handler: async (params, { runtime }) =>
-      runtime.resolveManagedPrBase({
+      runtime.parts.workspaces.resolveManagedPrBase({
         repoSelector: params.repo,
         prNumber: params.prNumber,
         headRefName: params.headRefName,
@@ -225,7 +225,7 @@ export const WORKTREE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeResolveMrBase,
     handler: async (params, { runtime }) =>
-      runtime.resolveManagedMrBase({
+      runtime.parts.workspaces.resolveManagedMrBase({
         repoSelector: params.repo,
         mrIid: params.mrIid,
         sourceBranch: params.sourceBranch,
@@ -244,8 +244,8 @@ export const WORKTREE_METHODS = [
       const selector = removalSelector(worktree, runtime)
       const params = { ...request, worktree: selector }
       assertCanAnswerCallerFirst(params)
-      if (runtime.ownsRecipeWorkspaceRemoval?.(params)) {
-        return runtime.removeRecipeWorkspace(params)
+      if (runtime.parts.workspaces.ownsRecipeWorkspaceRemoval(params)) {
+        return runtime.parts.workspaces.removeRecipeWorkspace(params)
       }
       // Translate a paired client's runtime-local host spelling before host-qualified reads.
       const resolvedHostId = resolvePairedCallerHostId(
@@ -259,7 +259,8 @@ export const WORKTREE_METHODS = [
           params.worktree,
           resolvedHostId,
           params,
-          () => runtime.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
+          () =>
+            runtime.parts.workspaces.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
           (target, removal) => {
             const options = {
               ...removal,
@@ -273,7 +274,7 @@ export const WORKTREE_METHODS = [
                   params.approvedNestedWorktrees,
                   options
                 )
-              : runtime.removeManagedWorktree(`id:${target.id}`, options)
+              : runtime.parts.workspaces.removeManagedWorktree(`id:${target.id}`, options)
           }
         )
       const outcome = removeAnsweringCallerFirst(params, selector, remove)
