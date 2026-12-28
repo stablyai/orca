@@ -77,9 +77,14 @@ describe('AI Vault original pane across hosts', () => {
 
   it('keeps a pane whose host is unknown or claimed by two hosts', () => {
     expect(lookUp(stateWithPaneOn([]), 'runtime:env-a')).toEqual(MATCHED)
-    expect(lookUp(stateWithPaneOn(['runtime:env-a', 'runtime:env-b']), 'runtime:env-a')).toEqual(
-      MATCHED
-    )
+    const claimedTwice = stateWithPaneOn(['runtime:env-a', 'runtime:env-b'])
+    expect(lookUp(claimedTwice, 'runtime:env-a')).toEqual(MATCHED)
+    const otherCopySelected: OriginalPaneState = {
+      ...claimedTwice,
+      activeWorktreeId: worktreeId,
+      activeWorkspaceExecutionHostId: 'runtime:env-b'
+    }
+    expect(lookUp(otherCopySelected, 'runtime:env-a')).toEqual(MATCHED)
   })
 
   // Losing the match here would offer to resume a conversation that is already running.

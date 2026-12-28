@@ -221,7 +221,9 @@ export function isSessionHostWorkspace(
   worktreeId: string,
   session: Pick<AiVaultSession, 'executionHostId'>
 ): boolean {
-  const paneHostId = getKnownExecutionHostIdForWorktree(state, worktreeId)
+  // Two hosts can publish one workspace id; the selected copy doesn't say where the pane runs.
+  const unselected = { ...state, activeWorkspaceExecutionHostId: null }
+  const paneHostId = getKnownExecutionHostIdForWorktree(unselected, worktreeId)
   return (
     paneHostId === null ||
     paneHostId === UNRESOLVED_OWNER_HOST_ID ||
