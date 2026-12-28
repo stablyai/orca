@@ -97,6 +97,25 @@ export const BOT_ASK_METHOD = defineMethod({
       cleanupSettled = true
       return deleted
     }
+    const abortedBeforeDispatchResult = async (
+      provider: string,
+      model: string | null
+    ): Promise<BotAskResult> => {
+      const cleanedUp = ephemeral ? await cleanup() : false
+      return {
+        bot: bot.name,
+        botId: bot.id,
+        ephemeral,
+        sessionId: ephemeral ? (cleanedUp ? null : sessionId) : sessionId,
+        status: 'error',
+        outcome: null,
+        reply: null,
+        provider,
+        model,
+        error: 'Request cancelled before prompt dispatch',
+        ...(ephemeral ? { cleanedUp } : {})
+      }
+    }
     try {
       sessionId = await startBotSession(runtime, bot, {
         sessionId: allocatedSessionId,
@@ -104,6 +123,9 @@ export const BOT_ASK_METHOD = defineMethod({
         actsFor: { actsFor: [...OWNER_ACTS_FOR] },
         refuseDuringShutdown: true
       })
+      if (context.signal?.aborted) {
+        return await abortedBeforeDispatchResult(bot.agent, bot.launch?.model ?? null)
+      }
       const host = await requireStructuredHostUnlessShuttingDown(runtime)
       const conversation = await host.conversation(sessionId)
       const fence = host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence
@@ -115,6 +137,11 @@ export const BOT_ASK_METHOD = defineMethod({
       }
       const operationId = mintAgentSessionOperationId(Date.now())
       const callerKey = structuredCallerFor(context).callerKey
+      if (context.signal?.aborted) {
+        const provider = host.deps.store.getConversation(sessionId)?.provider ?? bot.agent
+        const model = await resolveBotAskSessionModel(host, sessionId, bot.launch?.model)
+        return await abortedBeforeDispatchResult(provider, model)
+      }
       const sendOutcome = await sendAgentTurn({
         kind: 'structured-session',
         host,

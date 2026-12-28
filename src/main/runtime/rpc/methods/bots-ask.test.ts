@@ -82,13 +82,16 @@ async function setupAskHarness(options?: { bot?: Bot }) {
     runtime: state.runtime,
     methods: BOT_METHODS
   })
-  const ask = (params: Record<string, unknown>) =>
-    dispatcher.dispatch({
-      id: 'rpc-ask-1',
-      authToken: 'test-token',
-      method: 'bots.ask',
-      params
-    })
+  const ask = (params: Record<string, unknown>, options?: { signal?: AbortSignal }) =>
+    dispatcher.dispatch(
+      {
+        id: 'rpc-ask-1',
+        authToken: 'test-token',
+        method: 'bots.ask',
+        params
+      },
+      options
+    )
   return {
     bot,
     rig: current,
@@ -344,5 +347,80 @@ describe('bots.ask', () => {
       expect(response.error.code).toBe('invalid_argument')
     }
     expect(startSpy).not.toHaveBeenCalled()
+  })
+
+  it('does not dispatch the prompt and cleans up ephemeral session when aborted during startBotSession', async () => {
+    const { rig: current, runtime, startSpy, deleteSpy, ask } = await setupAskHarness()
+    const controller = new AbortController()
+    startSpy.mockImplementation(async () => {
+      controller.abort()
+      return CHAT
+    })
+
+    const result = unwrap<BotAskResult>(
+      await ask(
+        {
+          bot: 'Scout',
+          prompt: 'Abort during session start',
+          ephemeral: true,
+          timeoutMs: 5_000
+        },
+        { signal: controller.signal }
+      )
+    )
+
+    expect(result).toMatchObject({
+      bot: 'Scout',
+      botId: 'bot-scout',
+      ephemeral: true,
+      sessionId: null,
+      status: 'error',
+      outcome: null,
+      reply: null,
+      provider: 'codex',
+      model: 'gpt-5.4',
+      cleanedUp: true
+    })
+    expect(result.error).toContain('cancelled')
+    expect((await readTestHostJournal(current.host, CHAT)).submissions).toHaveLength(0)
+    expect(deleteSpy).toHaveBeenCalledWith(runtime, CHAT, { skipBotHandover: true })
+  })
+
+  it('does not dispatch the prompt and cleans up ephemeral session when aborted just before sendAgentTurn', async () => {
+    const { rig: current, runtime, deleteSpy, ask } = await setupAskHarness()
+    const controller = new AbortController()
+    const origConversation = current.host.conversation.bind(current.host)
+    vi.spyOn(current.host, 'conversation').mockImplementation(async (sessionId) => {
+      controller.abort()
+      return origConversation(sessionId)
+    })
+
+    const result = unwrap<BotAskResult>(
+      await ask(
+        {
+          bot: 'Scout',
+          prompt: 'Abort before admission',
+          ephemeral: true,
+          timeoutMs: 5_000
+        },
+        { signal: controller.signal }
+      )
+    )
+
+    expect(result).toMatchObject({
+      bot: 'Scout',
+      botId: 'bot-scout',
+      ephemeral: true,
+      sessionId: null,
+      status: 'error',
+      outcome: null,
+      reply: null,
+      provider: 'codex',
+      model: 'gpt-5.4',
+      cleanedUp: true
+    })
+    expect(result.error).toContain('cancelled')
+    expect((await readTestHostJournal(current.host, CHAT)).submissions).toHaveLength(0)
+    expect(deleteSpy).toHaveBeenCalledWith(runtime, CHAT, { skipBotHandover: true })
   })
 })
