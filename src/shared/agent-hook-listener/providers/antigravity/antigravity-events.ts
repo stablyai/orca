@@ -50,10 +50,16 @@ function keepsSameAntigravityConversation(
     return false
   }
   const owner = status.agentPresence
-  if (status.providerSessionOnly !== true && owner?.ended !== true) {
+  if (
+    status.providerSessionOnly !== true &&
+    owner?.ended !== true &&
+    (owner?.process !== undefined ||
+      incomingProcess === undefined ||
+      status.payload.state !== 'done')
+  ) {
     return true
   }
-  // An ended or dismissed row returns only for a replacement process; without one, only if ended.
+  // An ended, dismissed, or ownerless woken row returns for a replacement process; without one, only if ended.
   return incomingProcess
     ? owner?.process !== undefined && isSameAgentProcess(owner.process, incomingProcess)
     : owner?.ended !== true

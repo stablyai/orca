@@ -1,12 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../agent-hook-server'
 import { refusesPaneResume } from '../../panes/pane-agent-identity'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
 import { agentHookRuntimeDeps } from '../../../runtime/agent-hook-runtime-deps'
-import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
+import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from '../server.test-fixtures'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -294,5 +294,175 @@ describe('an agent ending during host or OS shutdown', () => {
     runtime.parts.ingestion.onPtyData('pty-1', '\x1b]133;D;0\x07', 1)
     await settle()
     expectKept()
+  })
+})
+
+describe('a sleeping Antigravity pane waking up', () => {
+  let server: AgentHookServer
+  let userDataPath: string
+
+  beforeEach(async () => {
+    userDataPath = mkdtempSync(join(tmpdir(), 'orca-agy-sleep-wake-'))
+    server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath })
+    probe.mockResolvedValue('live')
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => true,
+      isPlaced: () => true
+    })
+  })
+
+  afterEach(() => {
+    server.stop()
+    rmSync(userDataPath, { recursive: true, force: true })
+    probe.mockReset()
+  })
+
+  it('rebinds live ownership locally and preserves transcriptPath and model across local, hook, and SSH wakes', async () => {
+    const convId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const transcriptPath = join(
+      userDataPath,
+      'brain',
+      convId,
+      '.system_generated',
+      'logs',
+      'transcript_full.jsonl'
+    )
+    mkdirSync(dirname(transcriptPath), { recursive: true })
+    writeFileSync(
+      transcriptPath,
+      `${JSON.stringify({ source: 'USER_EXPLICIT', type: 'USER_INPUT', content: 'Earlier prompt' })}\n`
+    )
+    const platform =
+      process.platform === 'win32' || process.platform === 'linux' ? process.platform : 'darwin'
+    const oldProc = JSON.stringify({ pid: 4101, platform, startTime: 'a' })
+    const newProc = { pid: 4102, platform, startTime: 'b' }
+    const session = {
+      key: 'conversation_id' as const,
+      id: convId,
+      transcriptPath,
+      model: 'gemini-neon-xhigh'
+    }
+    const postAgy = (
+      payload: Record<string, unknown>,
+      overrides: { paneKey?: string; tabId?: string; agentProcess?: string } = {}
+    ) => postHookEvent(server, buildBody(payload, overrides), '/hook/antigravity')
+
+    // 1. Local sleep -> wake -> OSC 7501 + TuiConversationChanged(newProc) rebinds ownership & keeps metadata.
+    await postAgy(
+      {
+        hook_event_name: 'PreInvocation',
+        conversationId: convId,
+        transcriptPath,
+        model: session.model,
+        lastUserInput: 'Earlier prompt'
+      },
+      { agentProcess: oldProc }
+    )
+    await postAgy(
+      {
+        hook_event_name: 'Stop',
+        conversationId: convId,
+        transcriptPath,
+        model: session.model,
+        fullyIdle: true,
+        last_assistant_message: 'Earlier reply.'
+      },
+      { agentProcess: oldProc }
+    )
+    expect(server.settleTerminalPaneSleep(PANE, 'pty-1', 'first')).toBe(true)
+    server.retireSleepingPaneOnSpawn(PANE, { agentType: 'antigravity', providerSession: session })
+
+    ingestProgramStatusOsc(server, '\x1b]7501;state=idle:app=antigravity\x1b\\')
+    await postAgy(
+      { hook_event_name: 'TuiConversationChanged', conversation_id: convId, agent_state: 'idle' },
+      { agentProcess: JSON.stringify(newProc) }
+    )
+    ingestProgramStatusOsc(server, '\x1b]7501;state=idle:app=antigravity\x1b\\')
+
+    expect(server.hasVerifiableAgentProcess(PANE)).toBe(true)
+    expect(server.paneAgentIdentity(PANE)?.sessionOwner).toEqual(newProc)
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'done',
+      prompt: 'Earlier prompt',
+      lastAssistantMessage: 'Earlier reply.',
+      providerSession: session
+    })
+    expect(server.getStatusSnapshotForPane(PANE)[0]?.sessionBoundary).not.toBe(true)
+
+    // 2. Non-launch process-less done row keeps its accepted turn and metadata on TuiConversationChanged.
+    const hookPane = 'tab-hook:22222222-2222-4222-8222-222222222222'
+    await postAgy(
+      {
+        hook_event_name: 'Stop',
+        conversationId: convId,
+        transcriptPath,
+        model: session.model,
+        fullyIdle: true,
+        last_assistant_message: 'Hook reply.'
+      },
+      { paneKey: hookPane, tabId: 'tab-hook' }
+    )
+    await postAgy(
+      { hook_event_name: 'TuiConversationChanged', conversation_id: convId, agent_state: 'idle' },
+      { paneKey: hookPane, tabId: 'tab-hook', agentProcess: JSON.stringify(newProc) }
+    )
+    expect(server.getStatusSnapshotForPane(hookPane)[0]).toMatchObject({
+      state: 'done',
+      prompt: 'Earlier prompt',
+      lastAssistantMessage: 'Hook reply.',
+      providerSession: session
+    })
+    expect(server.getStatusSnapshotForPane(hookPane)[0]?.sessionBoundary).not.toBe(true)
+
+    // 3. SSH/WSL sleep wake: remote TuiConversationChanged omits transcriptPath and model; keep both.
+    const sshPane = 'tab-ssh:33333333-3333-4333-8333-333333333333'
+    const remoteSession = {
+      key: 'conversation_id' as const,
+      id: convId,
+      transcriptPath: '/remote/brain/a/transcript_full.jsonl',
+      model: 'gemini-neon-xhigh'
+    }
+    server.ingestRemote(
+      {
+        paneKey: sshPane,
+        tabId: 'tab-ssh',
+        worktreeId: 'wt-1',
+        source: 'antigravity',
+        providerSession: remoteSession,
+        payload: {
+          agentType: 'antigravity',
+          state: 'done',
+          prompt: 'Remote prompt',
+          lastAssistantMessage: 'Remote reply.'
+        }
+      },
+      'ssh-1'
+    )
+    expect(server.settleTerminalPaneSleep(sshPane, 'pty-ssh', 'first')).toBe(true)
+    server.retireSleepingPaneOnSpawn(sshPane, {
+      agentType: 'antigravity',
+      providerSession: remoteSession
+    })
+    server.ingestRemote(
+      {
+        paneKey: sshPane,
+        tabId: 'tab-ssh',
+        worktreeId: 'wt-1',
+        source: 'antigravity',
+        hookEventName: 'TuiConversationChanged',
+        providerSession: { key: 'conversation_id', id: convId },
+        payload: { agentType: 'antigravity', state: 'done', prompt: '', sessionBoundary: true }
+      },
+      'ssh-1'
+    )
+    expect(server.getStatusSnapshotForPane(sshPane)[0]).toMatchObject({
+      state: 'done',
+      prompt: 'Remote prompt',
+      lastAssistantMessage: 'Remote reply.',
+      providerSession: remoteSession
+    })
   })
 })

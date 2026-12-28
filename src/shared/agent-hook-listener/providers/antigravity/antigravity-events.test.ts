@@ -410,6 +410,17 @@ it('re-admits same-conversation TuiConversationChanged after exit or relay lag (
   seed({ agentPresence: { agent: 'antigravity', process: oldProc, sessionOwner: true } })
   expect(post(oldProc)).toBeNull()
 
+  // Ownerless done row (e.g. after PaneSleep.endOnSpawn) admits a live process to bind ownership,
+  // while process-less reports and active working rows stay suppressed.
+  seed({ agentPresence: undefined })
+  expect(post(null)).toBeNull()
+  expect(post(newProc)).toMatchObject(expectedResumed)
+  seed({
+    agentPresence: undefined,
+    payload: { state: 'working', prompt: 'Still running', agentType: 'antigravity' }
+  })
+  expect(post(newProc)).toBeNull()
+
   // Dismissed live row stays hidden for same live process or process-less fallback, but admits replacement.
   seed({
     providerSessionOnly: true,
