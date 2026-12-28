@@ -14470,7 +14470,7 @@
         },
         "ProviderHostScopeControl": {
           "scope_label": "{{value0}} : {{value1}}",
-          "change_host": "Ouvrir les serveurs distants"
+          "change_host": "Paramètres des serveurs distants"
         },
         "computerUseSummary": {
           "checkingTitle": "Vérification de l'accès Computer Use.",

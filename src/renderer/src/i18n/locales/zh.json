@@ -13624,7 +13624,7 @@
         },
         "ProviderHostScopeControl": {
           "scope_label": "{{value0}}：{{value1}}",
-          "change_host": "打开远程服务器"
+          "change_host": "远程服务器设置"
         },
         "providerAccountScope": {
           "remoteServer": "远程服务器：{{value0}}",

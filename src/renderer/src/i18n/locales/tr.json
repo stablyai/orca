@@ -14757,7 +14757,7 @@
         },
         "ProviderHostScopeControl": {
           "scope_label": "{{value0}}: {{value1}}",
-          "change_host": "Uzak Sunucuları Aç"
+          "change_host": "Uzak sunucu ayarları"
         },
         "computerUseSummary": {
           "checkingTitle": "Computer Use erişimi kontrol ediliyor.",

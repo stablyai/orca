@@ -1758,7 +1758,7 @@
     "ko": "WSL을 사용할 수 없습니다. 이 프로젝트를 Windows로 전환하거나 WSL을 복구하세요."
   },
   "auto.components.settings.ProviderHostScopeControl.change_host": {
-    "ko": "원격 서버 열기"
+    "ko": "원격 서버 설정"
   },
   "auto.components.settings.QuickCommandsPane.9fcfc29519": {
     "ko": "삽입"

@@ -13844,7 +13844,7 @@
         },
         "ProviderHostScopeControl": {
           "scope_label": "{{value0}}: {{value1}}",
-          "change_host": "Abrir servidores remotos"
+          "change_host": "Configuración de servidores remotos"
         },
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",

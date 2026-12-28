@@ -13622,7 +13622,7 @@
         },
         "ProviderHostScopeControl": {
           "scope_label": "{{value0}}: {{value1}}",
-          "change_host": "リモートサーバーを開く"
+          "change_host": "リモートサーバー設定"
         },
         "providerAccountScope": {
           "remoteServer": "リモートサーバー: {{value0}}",

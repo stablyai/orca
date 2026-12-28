@@ -12129,7 +12129,7 @@
         },
         "ProviderHostScopeControl": {
           "scope_label": "{{value0}}: {{value1}}",
-          "change_host": "Abrir Servidores Remotos"
+          "change_host": "Configurações de servidores remotos"
         },
         "ShortcutRemoveButton": {
           "9e29aff18b": "Remover atalho {{value1}} de {{value0}}",

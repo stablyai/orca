@@ -14754,7 +14754,7 @@
         },
         "ProviderHostScopeControl": {
           "scope_label": "{{value0}}: {{value1}}",
-          "change_host": "Entfernte Server öffnen"
+          "change_host": "Einstellungen für entfernte Server"
         },
         "computerUseSummary": {
           "checkingTitle": "Zugriff für die Computersteuerung wird geprüft.",

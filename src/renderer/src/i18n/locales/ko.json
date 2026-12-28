@@ -13624,7 +13624,7 @@
         },
         "ProviderHostScopeControl": {
           "scope_label": "{{value0}}: {{value1}}",
-          "change_host": "원격 서버 열기"
+          "change_host": "원격 서버 설정"
         },
         "providerAccountScope": {
           "remoteServer": "원격 서버: {{value0}}",

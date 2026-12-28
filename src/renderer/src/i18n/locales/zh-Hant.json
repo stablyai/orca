@@ -14753,7 +14753,7 @@
         },
         "ProviderHostScopeControl": {
           "scope_label": "{{value0}}：{{value1}}",
-          "change_host": "開啟遠端伺服器"
+          "change_host": "遠端伺服器設定"
         },
         "computerUseSummary": {
           "checkingTitle": "正在檢查電腦控制存取權限。",
