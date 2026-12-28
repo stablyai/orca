@@ -86,13 +86,21 @@ export function openLocalWorktreeCreate(request: LocalWorktreeCreateRequest): Lo
   }
 }
 
-export function shouldRetireLocalCreateName({ args, sanitizedName }: LocalWorktreeCreate): boolean {
+type LocalCreateNaming = {
+  readonly args: Pick<CreateWorktreeArgs, 'nameWasGenerated'>
+  readonly sanitizedName: string
+}
+
+export function shouldRetireLocalCreateName({ args, sanitizedName }: LocalCreateNaming): boolean {
   return args.nameWasGenerated === true && isGeneratedWorktreeCreateName(sanitizedName)
 }
 
 /** A typed name's `-N` retry suffix becomes the folder pattern's {salt}. */
 export function localCreatePath(
-  create: LocalWorktreeCreate,
+  create: LocalCreateNaming & {
+    readonly repo: Pick<Repo, 'path'>
+    readonly pathSettings: LocalWorktreeCreate['pathSettings']
+  },
   workspaceRoot: string,
   candidate: string
 ): string {
