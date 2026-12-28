@@ -2,10 +2,15 @@
 import {
   OwnerMessagesAdd,
   OwnerMessagesList,
+  OwnerMessagesOwnerArchive,
+  OwnerMessagesOwnerArchiveBody,
   OwnerMessagesOwnerClear,
+  OwnerMessagesOwnerDeleteArchived,
   OwnerMessagesRemove,
   OwnerMessagesUpdate
 } from '#shared/rpc-contract/owner-messages/owner-messages-params'
+import type { OwnerMessage } from '#shared/owner-messages/owner-message'
+import { orchestrationReader } from '../../../orchestration/db/reader-worker/orchestration-reader-client'
 import {
   createCanonicalSessionPaneResolver,
   readAgentSessionRecordStore
@@ -23,6 +28,16 @@ const OWNER_ONLY = 'Only your owner reads and clears these, in Orca.'
 
 function changed(context: RpcContext): void {
   context.runtime.parts.mail.notifyOwnerMessagesChanged()
+}
+
+// A chat's row and tab follow the session running it now, which /clear replaces.
+function atCurrentPanes<Message extends OwnerMessage>(messages: Message[]): Message[] {
+  const chatPane = createCanonicalSessionPaneResolver(readAgentSessionRecordStore())
+  return messages.map((message) =>
+    message.orcaSessionId === null
+      ? message
+      : { ...message, paneKey: chatPane(message.orcaSessionId) }
+  )
 }
 
 export const OWNER_MESSAGE_METHODS = [
@@ -115,15 +130,7 @@ export const OWNER_MESSAGE_METHODS = [
       ownerOnly(context, OWNER_ONLY)
       // Never creates the database: a host no agent wrote on has nothing to list.
       const messages = context.runtime.getExistingOrchestrationDb()?.ownerMessages.listOpen() ?? []
-      // A chat's row and tab follow the session running it now, which /clear replaces.
-      const chatPane = createCanonicalSessionPaneResolver(readAgentSessionRecordStore())
-      return {
-        messages: messages.map((message) =>
-          message.orcaSessionId === null
-            ? message
-            : { ...message, paneKey: chatPane(message.orcaSessionId) }
-        )
-      }
+      return { messages: atCurrentPanes(messages) }
     }
   }),
   defineMethod({
@@ -148,6 +155,69 @@ export const OWNER_MESSAGE_METHODS = [
         changed(context)
       }
       return { id }
+    }
+  }),
+  defineMethod({
+    name: 'ownerMessages.owner.archive',
+    ...notShared('workspace'),
+    callers: CALLERS,
+    params: OwnerMessagesOwnerArchive,
+    handler: async (args, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const db = context.runtime.getExistingOrchestrationDb()
+      if (!db) {
+        return { messages: [], truncated: false }
+      }
+      const archive = await orchestrationReader().read(
+        db,
+        'ownerMessageArchivePage',
+        args,
+        context.signal
+      )
+      return { messages: atCurrentPanes(archive.messages), truncated: archive.truncated }
+    }
+  }),
+  defineMethod({
+    name: 'ownerMessages.owner.archiveBody',
+    ...notShared('workspace'),
+    callers: CALLERS,
+    params: OwnerMessagesOwnerArchiveBody,
+    handler: async (args, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const db = context.runtime.getExistingOrchestrationDb()
+      const body = db
+        ? await orchestrationReader().read(db, 'ownerMessageArchiveBody', args, context.signal)
+        : null
+      return { body }
+    }
+  }),
+  defineMethod({
+    name: 'ownerMessages.owner.archiveSources',
+    ...notShared('workspace'),
+    callers: CALLERS,
+    params: null,
+    handler: async (_params, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const db = context.runtime.getExistingOrchestrationDb()
+      const sources = db
+        ? await orchestrationReader().read(db, 'ownerMessageArchiveSources', {}, context.signal)
+        : []
+      return { sources }
+    }
+  }),
+  defineMethod({
+    name: 'ownerMessages.owner.deleteArchived',
+    ...notShared('workspace'),
+    callers: CALLERS,
+    params: OwnerMessagesOwnerDeleteArchived,
+    handler: (which, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const deleted =
+        context.runtime.getExistingOrchestrationDb()?.ownerMessages.deleteArchived(which) ?? 0
+      if (deleted > 0) {
+        context.runtime.parts.mail.notifyOwnerMessagesChanged()
+      }
+      return { deleted }
     }
   }),
   ...OWNER_QUESTION_ANSWER_METHODS

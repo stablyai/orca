@@ -143,6 +143,7 @@ export type RuntimeOrchestrationDeps = {
     AgentMail,
     | 'ensureOrchestrationPeerMailRelay'
     | 'mailPointerRepointScheduler'
+    | 'notifyOwnerMessagesChanged'
     | 'orchestrationMailboxDeliveryTarget'
     | 'restoredMailRedrive'
     | 'stopOrchestrationPeerMailRelay'

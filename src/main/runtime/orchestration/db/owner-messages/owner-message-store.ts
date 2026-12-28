@@ -37,6 +37,8 @@ CREATE INDEX IF NOT EXISTS idx_owner_messages_open ON owner_messages(created_at)
 CREATE INDEX IF NOT EXISTS idx_owner_messages_pane_suffix
   ON owner_messages(${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL});
 CREATE INDEX IF NOT EXISTS idx_owner_messages_session ON owner_messages(orca_session_id);
+CREATE INDEX IF NOT EXISTS idx_owner_messages_archive ON owner_messages(closed_at DESC, id)
+  WHERE closed_at IS NOT NULL;
 `
 
 /** An agent's words: an update names only what changes, and replies replace them all. */
@@ -50,6 +52,22 @@ function notFound(kind: OwnerMessageKind, id: string): OrchestrationError {
     `No ${kind} ${id} of yours was found; your owner may have dealt with it, or another agent wrote it.`,
     NO_EFFECTS
   )
+}
+
+/** Which archived messages to delete: these, one source's closed by a time, or all closed before one. */
+export type OwnerMessageArchiveDeletion =
+  | { ids: readonly string[] }
+  | { worktreeId: string | null; closedAtMost: number }
+  | { closedBefore: number }
+
+function deletionFilter(which: OwnerMessageArchiveDeletion): [string, (string | number | null)[]] {
+  if ('ids' in which) {
+    return ['id IN (SELECT value FROM json_each(?))', [JSON.stringify(which.ids)]]
+  }
+  if ('closedBefore' in which) {
+    return ['closed_at < ?', [which.closedBefore]]
+  }
+  return ['worktree_id IS ? AND closed_at <= ?', [which.worktreeId, which.closedAtMost]]
 }
 
 export class OwnerMessageStore extends OrchestrationStore {
@@ -126,6 +144,16 @@ export class OwnerMessageStore extends OrchestrationStore {
     return (rows as OwnerMessageRow[])
       .filter((row) => states.includes(row.state) && isSameAgent(row, author))
       .map(toOwnerMessage)
+  }
+
+  /** Deletes archived messages, never an open one; returns how many went. The archive's reads run on the reader thread. */
+  deleteArchived(which: OwnerMessageArchiveDeletion): number {
+    const [filter, args] = deletionFilter(which)
+    return Number(
+      this.db
+        .prepare(`DELETE FROM owner_messages WHERE closed_at IS NOT NULL AND ${filter}`)
+        .run(...args).changes
+    )
   }
 
   /** New words for the author's own message while its owner has not dealt with it. */

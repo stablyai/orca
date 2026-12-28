@@ -21,7 +21,8 @@ export function BotItemClampedText({
   clampClassName,
   clampLines = DEFAULT_CLAMP_LINES,
   onToggle,
-  variant = 'default'
+  variant = 'default',
+  cut = false
 }: {
   text: string
   /** The cut's max height. */
@@ -32,6 +33,8 @@ export function BotItemClampedText({
   onToggle?: () => void
   /** Visual style of the toggle: 'default' for the item description, 'underlined' for plain comments. */
   variant?: 'default' | 'underlined'
+  /** The text is only the start of a longer one: always offer Show more. */
+  cut?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -87,7 +90,7 @@ export function BotItemClampedText({
       >
         <BotItemMarkdown text={text} />
       </div>
-      {clamped || open ? (
+      {clamped || open || cut ? (
         variant === 'underlined' ? (
           <button
             type="button"

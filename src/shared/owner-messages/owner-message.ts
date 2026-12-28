@@ -64,3 +64,41 @@ export type OwnerMessage = {
   /** The agent's words when it removed a question. */
   closeNote: string | null
 }
+
+/** A message that is closed: the owner cleared it or its agent removed it. How else it ended is a further field here. */
+export type ArchivedOwnerMessage = OwnerMessage & {
+  closedAt: number
+  closedBy: 'agent' | 'owner'
+  /** `body` holds only its first OWNER_MESSAGE_ARCHIVE_PREVIEW_CHARS characters; the rest is read on demand. */
+  bodyCut: boolean
+}
+
+/** Where a page of the archive starts: after this message, in newest-closed-first order. */
+export type OwnerMessageArchiveCursor = { closedAt: number; id: string }
+
+/** Newest closed first, then by id; `truncated` says older ones were left out. */
+export type OwnerMessageArchive = { messages: ArchivedOwnerMessage[]; truncated: boolean }
+
+/** One workspace's archived messages, all of them, not only the loaded ones. */
+export type OwnerMessageArchiveSource = {
+  worktreeId: string | null
+  count: number
+  newestClosedAt: number
+}
+
+export const OWNER_MESSAGE_ARCHIVE_PAGE = 200
+/** The most archived messages the archive loads, and that one delete may name. */
+export const OWNER_MESSAGE_ARCHIVE_LIMIT_MAX = 1000
+// Fills the row's 12-line cut at any width the panel takes, so Show more is what reads the rest.
+export const OWNER_MESSAGE_ARCHIVE_PREVIEW_CHARS = 1500
+
+/** Days Settings offers to keep archived messages; null keeps them for good. */
+export const OWNER_MESSAGE_RETENTION_DAY_CHOICES = [30, 90, 365] as const
+
+/** Days archived messages are kept, or null to keep them; anything but a positive whole number keeps the default of 90. */
+export function ownerMessageRetentionDays(value: number | null | undefined): number | null {
+  if (value === null) {
+    return null
+  }
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 90
+}

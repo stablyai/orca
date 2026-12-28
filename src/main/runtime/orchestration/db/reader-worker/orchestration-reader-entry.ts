@@ -33,6 +33,11 @@ import {
   readAutomationRunsDailyOutcomes,
   readOrchestrationDailyOutcomes
 } from '../telemetry/orchestration-outcomes-daily-read'
+import {
+  readOwnerMessageArchiveBody,
+  readOwnerMessageArchivePage,
+  readOwnerMessageArchiveSources
+} from '../owner-messages/owner-message-archive-reads'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -146,6 +151,12 @@ function runRead(
       return readOrchestrationDailyOutcomes(connection, request.args)
     case 'automationRunsDailyOutcomes':
       return readAutomationRunsDailyOutcomes(connection.db, request.args)
+    case 'ownerMessageArchivePage':
+      return readOwnerMessageArchivePage(connection, request.args)
+    case 'ownerMessageArchiveBody':
+      return readOwnerMessageArchiveBody(connection, request.args)
+    case 'ownerMessageArchiveSources':
+      return readOwnerMessageArchiveSources(connection)
   }
 }
 

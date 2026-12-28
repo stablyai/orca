@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { SearchableSetting } from '../../settings/section-layout/SearchableSetting'
 import { getExperimentalSearchEntry } from '../../settings/advanced/experimental-search'
+import { OwnerMessageRetentionSetting } from './OwnerMessageRetentionSetting'
 
 export function ActivityCenterExperimentalSetting({
   settings,
@@ -72,6 +73,9 @@ export function ActivityCenterExperimentalSetting({
             }}
           />
         </div>
+        {enabled ? (
+          <OwnerMessageRetentionSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
       </SearchableSetting>
 
       <Dialog open={confirmAppRailOpen} onOpenChange={setConfirmAppRailOpen}>

@@ -27340,6 +27340,15 @@
         "moreFailures": "…and {{count}} more",
         "addedCount_other": "Added {{count}} files"
       }
+    },
+    "activity": {
+      "settings": {
+        "messageRetentionTitle": "Delete archived agent messages after",
+        "messageRetentionDescription": "Cleared and taken back messages leave the Activity archive after this long. Agents and their chats are not affected.",
+        "messageRetentionDays_one": "{{count}} day",
+        "messageRetentionDays_other": "{{count}} days",
+        "messageRetentionNever": "Never"
+      }
     }
   },
   "dashboardPopout": {
@@ -36297,7 +36306,27 @@
     "questionChanged": "The agent changed this question. Read it again, then send; your text is kept.",
     "askerUnavailable": "The agent that asked is no longer running here, so it cannot get your answer. The question stays open.",
     "answerFailed": "Could not send the answer.",
-    "clearUnanswered": "Clear without answering"
+    "clearUnanswered": "Clear without answering",
+    "messagesReadFailed": "Couldn't read agent messages.",
+    "archiveReadFailed": "Couldn't read the archive.",
+    "archive": "Archive",
+    "archiveEmpty": "The archive is empty.",
+    "archiveTruncated": "Older messages are not shown.",
+    "archiveShowOlder": "Show older",
+    "archiveTakenBack": "Taken back by the agent",
+    "archiveDismissed": "Cleared without an answer",
+    "archiveRead": "Cleared",
+    "archiveDelete": "Delete from the archive",
+    "archiveDeleteSourceConfirm": "Delete {{total}} from {{source}}?",
+    "archiveDeleteYes": "Delete",
+    "archiveDeleteNo": "Cancel",
+    "archiveDeleteBySource": "Delete by source",
+    "archiveDeleteExplained": "Deletes archived messages only. Agent chats are not affected.",
+    "retry": "Try again",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "archiveDeleteFailed": "Could not delete from the archive.",
+    "archiveRemovedWorkspace": "Removed workspace"
   },
   "orchestration": {
     "progressNote": {

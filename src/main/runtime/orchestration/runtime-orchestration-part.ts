@@ -42,6 +42,7 @@ import { StartupWorkerAuthorityRestore } from './terminal-authority/startup-work
 import { readTerminalDispatchAuthority } from './terminal-authority/terminal-dispatch-authority'
 import { retireTerminalLaunchAuthority } from './terminal-authority/terminal-launch-authority-retirement'
 import { OrchestrationCallerVerifier } from './terminal-authority/verify-orchestration-compatibility-caller'
+import { ownerMessageRetentionDays } from '#shared/owner-messages/owner-message'
 import { closeOrphanedTerminalApprovals } from './workers/approvals/terminal-approval-orphans'
 import {
   resolveRuntimeTerminalOrchestrationCliTarget,
@@ -67,6 +68,16 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
       waitedMailboxes: () => this.deps.input().messageWaiters.map.keys()
     },
     getItemDispatchHolds: () => this.deps.bots().botItemDispatchHolds,
+    ownerMessageRetention: {
+      // Without settings nothing says how long to keep them, so keep them.
+      days: () => {
+        const settings = this.deps.host.store?.getSettings?.()
+        return settings
+          ? ownerMessageRetentionDays(settings.ownerMessageArchiveRetentionDays)
+          : null
+      },
+      deleted: () => this.deps.mail().notifyOwnerMessagesChanged()
+    },
     startServices: (db) => this.startDatabaseServices(db),
     stopDelivery: () => this.stopDatabaseDelivery(),
     releaseForConversion: () => this.releaseDatabaseTimers()

@@ -1,0 +1,83 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { OWNER_MESSAGE_ARCHIVE_PREVIEW_CHARS } from '#shared/owner-messages/owner-message'
+import { OrchestrationDb } from '../orchestration-db'
+import { readOwnerMessageArchivePage } from './owner-message-archive-reads'
+
+const author = { worktreeId: 'wt_1', paneKey: null, orcaSessionId: null }
+const dirs: string[] = []
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function add(db: OrchestrationDb, title: string, worktreeId = 'wt_1', body = ''): string {
+  return db.ownerMessages.add({ ...author, worktreeId }, { kind: 'note', title, body }).id
+}
+
+const page = (db: OrchestrationDb, limit: number, before?: { closedAt: number; id: string }) =>
+  readOwnerMessageArchivePage(db, { limit, before })
+
+it('archives what a database from before the archive had already closed', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'owner-archive-'))
+  dirs.push(dir)
+  const file = join(dir, 'orchestration.db')
+  const before = new OrchestrationDb(file)
+  const cleared = add(before, 'cleared')
+  add(before, 'open')
+  before.ownerMessages.close(cleared, 'owner')
+  before.db.exec('DROP INDEX idx_owner_messages_archive')
+  before.close()
+
+  const after = new OrchestrationDb(file)
+  expect(page(after, 10).messages).toMatchObject([
+    { id: cleared, title: 'cleared', closedBy: 'owner' }
+  ])
+  expect(after.ownerMessages.listOpen().map((message) => message.title)).toEqual(['open'])
+  after.close()
+})
+
+it('pages newest closed first, then by id, and never deletes an open message', () => {
+  const db = new OrchestrationDb(':memory:')
+  const ids = ['a', 'b', 'c', 'd', 'e'].map((title) =>
+    add(
+      db,
+      title,
+      title === 'e' ? 'wt_2' : 'wt_1',
+      'x'.repeat(OWNER_MESSAGE_ARCHIVE_PREVIEW_CHARS + 1)
+    )
+  )
+  const open = add(db, 'open')
+  const closedAt = [100, 300, 300, 400, 500]
+  for (const [index, at] of closedAt.entries()) {
+    db.ownerMessages.close(ids[index]!, 'agent')
+    db.db.prepare('UPDATE owner_messages SET closed_at = ? WHERE id = ?').run(at, ids[index])
+  }
+  const tied = [ids[1]!, ids[2]!].toSorted()
+
+  const first = page(db, 2)
+  expect(first.messages.map((message) => message.id)).toEqual([ids[4], ids[3]])
+  expect(first.truncated).toBe(true)
+  expect(first.messages[0]).toMatchObject({
+    bodyCut: true,
+    body: 'x'.repeat(OWNER_MESSAGE_ARCHIVE_PREVIEW_CHARS)
+  })
+  const second = page(db, 2, first.messages[1])
+  expect(second.messages.map((message) => message.id)).toEqual(tied)
+  expect(page(db, 2, second.messages[0]).messages.map((message) => message.id)).toEqual([
+    tied[1],
+    ids[0]
+  ])
+
+  expect(db.ownerMessages.deleteArchived({ ids: [open, ids[1]!] })).toBe(1)
+  expect(db.ownerMessages.deleteArchived({ closedBefore: 200 })).toBe(1)
+  // A source's delete stops at the newest message its confirm counted.
+  expect(db.ownerMessages.deleteArchived({ worktreeId: 'wt_1', closedAtMost: 300 })).toBe(1)
+  expect(page(db, 10).messages.map((message) => message.id)).toEqual([ids[4], ids[3]])
+  expect(db.ownerMessages.listOpen().map((message) => message.id)).toEqual([open])
+  db.close()
+})

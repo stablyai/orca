@@ -1,5 +1,6 @@
 // Unreads shows unread news and to-dos, plus the row you opened: until you open another, or it left Needs you.
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { cn } from '@/lib/class-names'
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
   useCallback,
@@ -58,7 +59,7 @@ import {
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { buildMessageEntries } from './activity-inbox-message-entries'
 import { useOwnerMessages } from './owner-messages'
-import { ActivityInboxViewSwitch } from './ActivityInboxViewSwitch'
+import { ActivityInboxViewBar } from './ActivityInboxViewBar'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { orderActivityInboxEntries } from './activity-inbox-order'
 import { appStoreActions } from '@/store/actions'
@@ -202,6 +203,8 @@ export default function ActivityInbox({
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const view = useAppStoreKey('activityInboxView')
   const messagesOnly = view === 'messages'
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const archiveShown = archiveOpen && messagesOnly
   const [searchQuery, setSearchQuery] = useState('')
   const setUnreadsOnly = useCallback(
     (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
@@ -396,8 +399,12 @@ export default function ActivityInbox({
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
-      <ActivityInboxViewSwitch view={view} onChange={appStoreActions.setActivityInboxView} />
-      {hasRows || statusApplied ? (
+      <ActivityInboxViewBar
+        view={view}
+        archiveShown={archiveShown}
+        onArchiveOpenChange={setArchiveOpen}
+      />
+      {(hasRows || statusApplied) && !archiveShown ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
@@ -420,7 +427,11 @@ export default function ActivityInbox({
         ref={attachScrollElement}
         data-activity-inbox-scroll={readFilter}
         tabIndex={-1}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-1.5 pb-2 outline-none scrollbar-sleek"
+        // Hidden rather than unmounted under the archive, so the list keeps its scroller and place.
+        className={cn(
+          'flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-1.5 pb-2 outline-none scrollbar-sleek',
+          archiveShown && 'hidden'
+        )}
       >
         {shownEntries.length > 0 ? (
           <ActivityInboxRowHandlersContext.Provider value={actions.rowHandlers}>

@@ -2352,6 +2352,12 @@
     }
   },
   "components": {
+    "activity": {
+      "settings": {
+        "messageRetentionDays_one": "{{count}} day",
+        "messageRetentionDays_other": "{{count}} days"
+      }
+    },
     "emulatorPane": {
       "drop": {
         "addedCount": "Added {{count}} files",
