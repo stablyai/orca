@@ -15,7 +15,7 @@ import {
 } from './native-chat-a2ui-processor-registry'
 import { recordA2uiAtomFence, registerA2uiAtomFrame } from './native-chat-a2ui-atom-surfaces'
 
-const rank = (sequence: number): A2uiTranscriptRank => ({ sequence, index: 0 })
+const rank = (sequence: number): A2uiTranscriptRank => ({ space: 0, sequence, index: 0 })
 
 const BASIC_CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
 
@@ -129,16 +129,31 @@ describe('a2ui processor registry release', () => {
 
 describe('a2ui atom surface log', () => {
   it('drops an absent-surface delete instead of buffering it for a later create', () => {
-    // The update waits held; the delete of the absent surface kills it, and the delete itself
-    // must not ride the create's replay and wipe the fresh surface.
+    // The update waits held; the delete of the absent surface kills it — the update's rank
+    // precedes the boundary — and the delete rides the log: the ordered replay ends where the
+    // transcript ended, not buffered behind the create it would wipe.
     recordA2uiAtomFence('absent-delete-session', [UPDATE_DATA_MODEL], rank(1))
     recordA2uiAtomFence('absent-delete-session', [DELETE_SURFACE], rank(2))
     recordA2uiAtomFence('absent-delete-session', [CREATE], rank(0))
 
     const handle = { feed: vi.fn(), post: vi.fn() }
     registerA2uiAtomFrame('absent-delete-session', 'order_summary', handle)
-    expect(handle.feed.mock.calls.map(([messages]) => messages)).toEqual([[CREATE]])
+    expect(handle.feed.mock.calls.map(([messages]) => messages)).toEqual([[CREATE, DELETE_SURFACE]])
     expect(handle.post).not.toHaveBeenCalled()
+  })
+
+  it('keeps the replacement generation across a delete that mounted after its update', () => {
+    // Mount order update(3), delete(1), create(2): the purge keeps the rank-3 update — it
+    // belongs to the replacement create — and the ordered stream ends with it applied.
+    recordA2uiAtomFence('generation-session', [updateDataModelWith('ORD-LATE')], rank(3))
+    recordA2uiAtomFence('generation-session', [DELETE_SURFACE], rank(1))
+    recordA2uiAtomFence('generation-session', [CREATE], rank(2))
+
+    const handle = { feed: vi.fn(), post: vi.fn() }
+    registerA2uiAtomFrame('generation-session', 'order_summary', handle)
+    expect(handle.feed.mock.calls.map(([messages]) => messages)).toEqual([
+      [DELETE_SURFACE, CREATE, updateDataModelWith('ORD-LATE')]
+    ])
   })
 
   it('replays the ordered log to a live frame when an earlier row appends late', () => {

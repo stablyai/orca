@@ -51,8 +51,9 @@ export const ChoicePicker = createReactComponent(
     const borderColor = String(colorScheme === "dark" ? darkBorder : lightBorder);
 
     // Multiple selection toggles: a selected option leaves the list, an unselected one joins.
+    // The empty-string value is a legal option; only a null selection means no change.
     const handleSelectionChange = (nextSelection: string | null) => {
-      if (!nextSelection) return;
+      if (nextSelection === null) return;
       if (multiple) {
         props.setValue(
           selection.includes(nextSelection)
@@ -80,6 +81,7 @@ export const ChoicePicker = createReactComponent(
                 onPress={() => handleSelectionChange(option.value)}
                 accessibilityRole={multiple ? "checkbox" : "radio"}
                 accessibilityState={{ selected }}
+                aria-selected={selected}
                 className="flex-row items-center gap-2 rounded-lg border px-3 py-2"
                 style={{ borderColor: selected ? accentColor : borderColor }}
               >

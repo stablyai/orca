@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
@@ -221,9 +221,20 @@ const ATOMS_UPDATE_SOURCE = [
   '```'
 ].join('\n')
 
-function FixtureRow({ children }: { children: ReactNode }): React.JSX.Element {
+function FixtureRow({
+  children,
+  sessionId = OWNER.sessionId
+}: {
+  children: ReactNode
+  /** A fixture whose surface id another fixture reuses isolates its own session log. */
+  sessionId?: string
+}): React.JSX.Element {
+  const owner = useMemo(
+    () => (sessionId === OWNER.sessionId ? OWNER : { ...OWNER, sessionId }),
+    [sessionId]
+  )
   return (
-    <NativeChatVisualOwnerContext.Provider value={OWNER}>
+    <NativeChatVisualOwnerContext.Provider value={owner}>
       <div
         className="native-chat-appearance bg-chat-canvas p-4"
         style={nativeChatAppearanceStyle({})}
@@ -319,7 +330,7 @@ export const atomsChatTheme = defineFixture({
   setup: enableA2uiSurfaces,
   interact: waitForAtomFrame,
   render: () => (
-    <FixtureRow>
+    <FixtureRow sessionId="fixture-a2ui-chat-theme">
       {message(CHAT_THEME_SOURCE, 'msg-atoms-chat-theme')}
       {message(ATOMS_UPDATE_SOURCE, 'msg-atoms-chat-theme-update')}
     </FixtureRow>

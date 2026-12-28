@@ -7,9 +7,16 @@ import {
   type UserAction
 } from '@genui/a2ui-react-native'
 import {
-  sortA2uiTranscriptOrder,
+  compareA2uiTranscriptRanks,
   type A2uiTranscriptRank
 } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-order'
+import {
+  heldA2uiAfterDelete,
+  maxA2uiRank,
+  orderedA2uiEntries,
+  precedesA2uiDelete,
+  type A2uiOrderedEntry
+} from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-ordered-log'
 
 // One engine per session: a later turn's updateComponents fence lands on the surface an earlier
 // fence's host renders (the desktop's processor-registry mirror).
@@ -18,15 +25,43 @@ const engines = new Map<string, A2UIEngine>()
 const fedSources = new Set<string>()
 // A virtualized transcript can mount an update fence while its create fence stays out of view;
 // the engine rejects the update and the source is already claimed, so the envelope waits here
-// until the create lands and the host's snapshot replay feeds it. Entries carry the row's
-// transcript order: updates that mounted out of sequence replay in transcript order.
+// until the create lands and the host's snapshot replay feeds it.
 const pendingEnvelopes = new Map<string, PendingEnvelope[]>()
-let pendingSeq = 0
 
-type PendingEnvelope = {
-  envelope: Envelope
-  order: A2uiTranscriptRank | undefined
-  seq: number
+type PendingEnvelope = A2uiOrderedEntry<Envelope>
+
+// Every envelope the session fed, per surface, in transcript order: the pending queue cannot
+// order a live operation that arrives after a newer one, and the delete purge cannot tell the
+// generation a held update describes from the one a replacement create starts. The delivered
+// watermark is the highest rank the engine has applied; an append below it rebuilds the surface
+// from the ordered log instead of landing its older value last.
+const logs = new Map<string, Map<string, SessionLog>>()
+let seq = 0
+
+type SessionLog = {
+  entries: A2uiOrderedEntry<Envelope>[]
+  delivered: A2uiTranscriptRank | undefined
+}
+
+const isDelete = (envelope: Envelope): boolean => 'deleteSurface' in envelope
+
+const deleteEnvelope = (surfaceId: string): Envelope => ({
+  version: '1.0',
+  deleteSurface: { surfaceId }
+})
+
+function ensureLog(sessionId: string, surfaceId: string): SessionLog {
+  let session = logs.get(sessionId)
+  if (session === undefined) {
+    session = new Map()
+    logs.set(sessionId, session)
+  }
+  let log = session.get(surfaceId)
+  if (log === undefined) {
+    log = { entries: [], delivered: undefined }
+    session.set(surfaceId, log)
+  }
+  return log
 }
 
 export function getMobileA2uiEngine(
@@ -52,8 +87,8 @@ export function claimFedSource(key: string): boolean {
 }
 
 /** Feed one source's envelopes: creates and live-surface operations now, updates whose surface is
- *  absent queued for the create that lands them. A delete of an absent surface is a no-op that
- *  also drops the queue's pending envelopes for it, so a later create starts fresh. */
+ *  absent queued for the create that lands them, and a live operation ranked behind the delivered
+ *  watermark rebuilding its surface from the ordered log. */
 export function feedMobileA2uiEnvelopes(
   sessionId: string,
   envelopes: Envelope[],
@@ -64,6 +99,7 @@ export function feedMobileA2uiEnvelopes(
     return
   }
   const ready: Envelope[] = []
+  const ahead = new Set<string>()
   // Creates landing earlier in this batch make later operations on the surface live.
   const createdInBatch = new Set<string>()
   let pending: PendingEnvelope[] = []
@@ -71,25 +107,78 @@ export function feedMobileA2uiEnvelopes(
     const surfaceId = getEnvelopeSurfaceId(envelope)
     if (surfaceId === null) {
       ready.push(envelope)
-    } else if ('createSurface' in envelope) {
+      continue
+    }
+    const log = ensureLog(sessionId, surfaceId)
+    const entry: PendingEnvelope = { value: envelope, order, seq: seq++ }
+    log.entries.push(entry)
+    if ('createSurface' in envelope) {
+      const live = createdInBatch.has(surfaceId) || engine.getSurface(surfaceId) !== undefined
+      if (live && order !== undefined && precedesA2uiDelete(log.entries, isDelete, order)) {
+        // An older generation mounting after the delete that ended it: drop it from the log too,
+        // or a later rebuild would replay the create it resurrects.
+        log.entries = log.entries.filter((held) => held !== entry)
+        continue
+      }
       createdInBatch.add(surfaceId)
       ready.push(envelope)
-    } else if (createdInBatch.has(surfaceId) || engine.getSurface(surfaceId) !== undefined) {
-      ready.push(envelope)
-    } else if ('deleteSurface' in envelope) {
-      const dropped = (queued: PendingEnvelope): boolean =>
-        getEnvelopeSurfaceId(queued.envelope) !== surfaceId
-      pending = pending.filter(dropped)
-      const queue = pendingEnvelopes.get(sessionId)
-      if (queue !== undefined) {
-        pendingEnvelopes.set(sessionId, queue.filter(dropped))
+    } else if (isDelete(envelope)) {
+      if (engine.getSurface(surfaceId) === undefined && !createdInBatch.has(surfaceId)) {
+        // A delete of an absent surface is a generation boundary: the held updates ranked before
+        // it die with the generation, the ones ranked after it belong to a replacement create.
+        const kept = heldA2uiAfterDelete(pending, order ?? { space: 0, sequence: 0, index: 0 })
+        pending = pending.filter((held) => kept.includes(held))
+        const queue = pendingEnvelopes.get(sessionId)
+        if (queue !== undefined) {
+          const keptQueue = heldA2uiAfterDelete(queue, order ?? { space: 0, sequence: 0, index: 0 })
+          pendingEnvelopes.set(
+            sessionId,
+            queue.filter((held) => keptQueue.includes(held))
+          )
+        }
+        continue
       }
+      ready.push(envelope)
+    } else if (createdInBatch.has(surfaceId) || engine.getSurface(surfaceId) !== undefined) {
+      if (
+        order !== undefined &&
+        log.delivered !== undefined &&
+        compareA2uiTranscriptRanks(order, log.delivered) < 0
+      ) {
+        ahead.add(surfaceId)
+        continue
+      }
+      ready.push(envelope)
     } else {
-      pending.push({ envelope, order, seq: pendingSeq++ })
+      pending.push(entry)
     }
   }
-  if (ready.length > 0) {
-    engine.applyEnvelopes(ready)
+  // One at a time: a duplicate create's error must not drop the batch's later valid operations.
+  for (const envelope of ready) {
+    engine.applyEnvelope(envelope)
+  }
+  for (const surfaceId of ahead) {
+    const log = logs.get(sessionId)?.get(surfaceId)
+    if (log === undefined) {
+      continue
+    }
+    const replay = orderedA2uiEntries(log.entries).map((entry) => entry.value)
+    engine.applyEnvelopes([deleteEnvelope(surfaceId), ...replay])
+    for (const entry of log.entries) {
+      if (entry.order !== undefined) {
+        log.delivered = maxA2uiRank(log.delivered, entry.order)
+      }
+    }
+  }
+  for (const envelope of ready) {
+    const surfaceId = getEnvelopeSurfaceId(envelope)
+    if (surfaceId === null || order === undefined) {
+      continue
+    }
+    const log = logs.get(sessionId)?.get(surfaceId)
+    if (log !== undefined) {
+      log.delivered = maxA2uiRank(log.delivered, order)
+    }
   }
   if (pending.length > 0) {
     const queue = pendingEnvelopes.get(sessionId) ?? []
@@ -107,9 +196,9 @@ export function replayPendingMobileA2uiEnvelopes(sessionId: string): void {
   }
   const live = new Set(engine.getSnapshot().surfaceIds)
   const landed = (entry: PendingEnvelope): boolean =>
-    live.has(getEnvelopeSurfaceId(entry.envelope) ?? '')
-  const ordered = sortA2uiTranscriptOrder(queue, (entry) => entry.order)
-  const replay = ordered.filter(landed).map((entry) => entry.envelope)
+    live.has(getEnvelopeSurfaceId(entry.value) ?? '')
+  const ordered = orderedA2uiEntries(queue)
+  const replay = ordered.filter(landed)
   if (replay.length === 0) {
     return
   }
@@ -120,7 +209,14 @@ export function replayPendingMobileA2uiEnvelopes(sessionId: string): void {
     pendingEnvelopes.set(sessionId, remaining)
   }
   // Errors drop: the surface exists now, so a second failure is a real validation error.
-  engine.applyEnvelopes(replay)
+  for (const entry of replay) {
+    engine.applyEnvelope(entry.value)
+    const surfaceId = getEnvelopeSurfaceId(entry.value)
+    const log = surfaceId === null ? undefined : logs.get(sessionId)?.get(surfaceId)
+    if (log !== undefined && entry.order !== undefined) {
+      log.delivered = maxA2uiRank(log.delivered, entry.order)
+    }
+  }
 }
 
 export function releaseMobileA2uiSession(sessionId: string | null): void {
@@ -130,6 +226,7 @@ export function releaseMobileA2uiSession(sessionId: string | null): void {
   engines.get(sessionId)?.reset()
   engines.delete(sessionId)
   pendingEnvelopes.delete(sessionId)
+  logs.delete(sessionId)
   for (const key of fedSources) {
     if (key.startsWith(`${sessionId}|`)) {
       fedSources.delete(key)

@@ -28,6 +28,7 @@ import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
 import { readMobileIosMinimum } from './mobile-web-ios-minimum.mjs'
 import { reactNativeSvgWebPlugin } from './react-native-svg-web-plugin.mjs'
 import { webNativeAdaptersPlugin } from './web-native-adapters-plugin.mjs'
+import { reactNativeWebClassNamePlugin } from './react-native-classname-plugin.mjs'
 import { packageBuildPlugin } from './one-package-build-plugin.mjs'
 import {
   catalogKeyFilter,
@@ -314,6 +315,7 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
       expoTypeGlobalsPlugin,
       reactNativeSvgWebPlugin,
       webNativeAdaptersPlugin,
+      reactNativeWebClassNamePlugin,
       reactNativeWebPlatformColorPlugin,
       hairlineDevicePixelPlugin,
       packageBuildPlugin,

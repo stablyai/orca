@@ -29,6 +29,7 @@ export const CheckBox = createReactComponent(CheckBoxApi, ({ props }) => {
         onPress={() => props.setValue(!isChecked)}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: isChecked }}
+        aria-checked={isChecked}
         className="min-h-11 w-full flex-row items-center justify-between"
       >
         {props.label ? (

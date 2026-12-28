@@ -30,11 +30,47 @@ export const Slider = createReactComponent(SliderApi, ({ props }) => {
   const [trackWidth, setTrackWidth] = useState(0);
   const fraction = max === min ? 0 : (value - min) / (max - min);
   const percent = `${fraction * 100}%`;
+  const step = (max - min) / 100;
 
-  const commit = (x: number): void => {
+  const commit = (next: number): void => {
+    props.setValue(Math.min(max, Math.max(min, next)));
+  };
+
+  const commitX = (x: number): void => {
     if (trackWidth <= 0) return;
     const clamped = Math.min(1, Math.max(0, x / trackWidth));
-    props.setValue(min + (max - min) * clamped);
+    commit(min + (max - min) * clamped);
+  };
+
+  // Keyboard operation: the same bounded update path the pointer takes, in slider steps.
+  const onKeyDown = (event: { key?: string; preventDefault: () => void }): void => {
+    let next: number;
+    switch (event.key) {
+      case "ArrowLeft":
+      case "ArrowDown":
+        next = value - step;
+        break;
+      case "ArrowRight":
+      case "ArrowUp":
+        next = value + step;
+        break;
+      case "PageDown":
+        next = value - step * 10;
+        break;
+      case "PageUp":
+        next = value + step * 10;
+        break;
+      case "Home":
+        next = min;
+        break;
+      case "End":
+        next = max;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    commit(next);
   };
 
   return (
@@ -53,8 +89,15 @@ export const Slider = createReactComponent(SliderApi, ({ props }) => {
         className="py-2"
         onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
         onStartShouldSetResponder={() => true}
-        onResponderGrant={(event) => commit(event.nativeEvent.locationX)}
-        onResponderMove={(event) => commit(event.nativeEvent.locationX)}
+        onResponderGrant={(event) => commitX(event.nativeEvent.locationX)}
+        onResponderMove={(event) => commitX(event.nativeEvent.locationX)}
+        onKeyDown={onKeyDown}
+        tabIndex={0}
+        role="slider"
+        aria-label={props.label}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={value}
       >
         <View className="h-1.5 w-full rounded-full bg-a2ui-surface-muted dark:bg-a2ui-dark-surface-muted">
           <View

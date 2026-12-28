@@ -3,7 +3,7 @@
 // messages over the view protocol the chat's app frames already speak. The bundle paints every
 // atom (and every basic component, via its v1.0 standard renderers), reports its height, and
 // posts each button action back as the wire envelope the native path serializes.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
@@ -55,18 +55,22 @@ export function A2uiAtomSurfaceFrame({
   sessionId,
   surfaceId,
   fenceTheme,
-  sendAction
+  sendAction,
+  fallback
 }: {
   sessionId: string
   surfaceId: string
   /** The fence's `theme=` parameter: the surface's theme, carried in the host context. */
   fenceTheme?: 'light' | 'dark'
   sendAction: ((payload: ActionPayload) => void) | undefined
+  /** What the base document renderers draw when the bundle never arrives. */
+  fallback: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const boxRef = useRef<HTMLDivElement | null>(null)
   const theme = useNativeChatVisualTheme(boxRef)
   const [html, setHtml] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
   const [height, setHeight] = useState(RESERVED_HEIGHT)
   const [size, setSize] = useState({ width: 0, maxHeight: MAX_HEIGHT })
   const hostRef = useRef<McpAppHost | null>(null)
@@ -81,11 +85,17 @@ export function A2uiAtomSurfaceFrame({
 
   useEffect(() => {
     let live = true
-    void loadA2uiRendererBundle().then((loaded) => {
-      if (live) {
-        setHtml(loaded)
-      }
-    })
+    void loadA2uiRendererBundle()
+      .then((loaded) => {
+        if (live) {
+          setHtml(loaded)
+        }
+      })
+      .catch(() => {
+        if (live) {
+          setFailed(true)
+        }
+      })
     return () => {
       live = false
     }
@@ -226,6 +236,10 @@ export function A2uiAtomSurfaceFrame({
           colorScheme: built.scheme,
           proof: built.proof
         })
+
+  if (failed) {
+    return <>{fallback}</>
+  }
 
   return (
     <div

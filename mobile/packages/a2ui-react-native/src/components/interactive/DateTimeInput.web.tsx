@@ -12,9 +12,12 @@ import { parseCalendarValue } from "./calendarValue";
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 
-function inputFormat(date: Date, enableTime: boolean): string {
+function inputFormat(date: Date, enableDate: boolean, enableTime: boolean): string {
   const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  return enableTime ? `${day}T${pad(date.getHours())}:${pad(date.getMinutes())}` : day;
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  if (enableDate && enableTime) return `${day}T${time}`;
+  if (enableTime) return time;
+  return day;
 }
 
 export const DateTimeInput = createReactComponent(DateTimeInputApi, ({ props }) => {
@@ -35,7 +38,8 @@ export const DateTimeInput = createReactComponent(DateTimeInputApi, ({ props }) 
   const enableTime = props.enableTime === true;
   const validationMessage = props.validationErrors?.[0];
   const parsed = parseCalendarValue(props.value);
-  const formatted = parsed === undefined ? "" : inputFormat(parsed, enableTime);
+  const formatted =
+    parsed === undefined ? "" : inputFormat(parsed, enableDate, enableTime);
   const [draft, setDraft] = useState(formatted);
 
   // A data-model change from outside the field replaces the draft; typing never fights it.
@@ -45,9 +49,18 @@ export const DateTimeInput = createReactComponent(DateTimeInputApi, ({ props }) 
 
   const commit = (text: string): void => {
     const date = parseCalendarValue(text);
-    if (date !== undefined) {
-      props.setValue(date.toISOString());
+    const lower = parseCalendarValue(props.min);
+    const upper = parseCalendarValue(props.max);
+    const inBounds =
+      date !== undefined &&
+      (lower === undefined || date >= lower) &&
+      (upper === undefined || date <= upper);
+    if (!inBounds) {
+      // Empty or out of bounds: the bound value stays, and the field snaps back to it.
+      setDraft(formatted);
+      return;
     }
+    props.setValue(date.toISOString());
   };
 
   return (

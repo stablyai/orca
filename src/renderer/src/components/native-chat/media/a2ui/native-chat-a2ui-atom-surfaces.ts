@@ -13,9 +13,12 @@ import type { A2uiWireMessage } from '#shared/native-chat/a2ui/native-chat-a2ui-
 import { messageHasA2uiExtensionComponent } from '#shared/native-chat/a2ui/native-chat-a2ui-atoms'
 import {
   compareA2uiTranscriptRanks,
-  sortA2uiTranscriptOrder,
   type A2uiTranscriptRank
 } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
+import {
+  heldA2uiAfterDelete,
+  orderedA2uiEntries
+} from '#shared/native-chat/a2ui/native-chat-a2ui-ordered-log'
 import { targetSurfaceId } from './native-chat-a2ui-processor-registry'
 
 export type A2uiAtomFrameHandle = {
@@ -62,19 +65,20 @@ export function a2uiToolResult(messages: readonly A2uiWireMessage[]): unknown {
   }
 }
 
-/** Transcript order, then arrival order: an update recorded out of sequence replays in sequence. */
-function ordered(entries: Entry[]): Entry[] {
-  return sortA2uiTranscriptOrder(entries, (entry) => entry.order)
-}
-
 /**
- * Creates lead: the decoder ignores an update for a surface it has never seen, and drops it for
- * good. Within each group, transcript order.
+ * Transcript order, then arrival order: an update recorded out of sequence replays in sequence.
+ * A delete makes the stream generation-sensitive: the split that leads creates would put a
+ * replacement create before the delete that ended the generation it replaces, so a log holding
+ * a delete replays as one ordered stream.
  */
 function feedOrder(entries: Entry[]): A2uiWireMessage[] {
+  const sorted = orderedA2uiEntries(entries)
+  if (sorted.some((entry) => 'deleteSurface' in entry.message)) {
+    return sorted.map((entry) => entry.message)
+  }
   return [
-    ...ordered(entries.filter((entry) => 'createSurface' in entry.message)),
-    ...ordered(entries.filter((entry) => !('createSurface' in entry.message)))
+    ...sorted.filter((entry) => 'createSurface' in entry.message),
+    ...sorted.filter((entry) => !('createSurface' in entry.message))
   ].map((entry) => entry.message)
 }
 
@@ -189,7 +193,7 @@ export function recordA2uiAtomFence(
       const held = heldData.get(sessionId)?.get(surfaceId)
       if (held !== undefined) {
         heldData.get(sessionId)?.delete(surfaceId)
-        log.entries.push(...ordered(held))
+        log.entries.push(...orderedA2uiEntries(held))
         for (const heldEntry of held) {
           push(heldEntry)
         }
@@ -204,9 +208,16 @@ export function recordA2uiAtomFence(
       ensureLog(session, surfaceId).entries.push(entry)
       push(entry)
     } else if ('deleteSurface' in message) {
-      // A delete of an absent surface is a no-op: the held updates for it die with it, and the
-      // delete itself must not ride a later create's replay and wipe the fresh surface.
-      heldData.get(sessionId)?.delete(surfaceId)
+      // A delete of an absent surface is a generation boundary: the held updates ranked before
+      // it die with the generation, the ones ranked after it belong to a replacement create,
+      // and the delete rides the log — the ordered replay ends where the transcript ended.
+      const held = heldData.get(sessionId)?.get(surfaceId)
+      if (held !== undefined) {
+        heldData
+          .get(sessionId)
+          ?.set(surfaceId, heldA2uiAfterDelete(held, order ?? { space: 0, sequence: 0, index: 0 }))
+      }
+      ensureLog(session, surfaceId).entries.push(entry)
     } else {
       let held = heldData.get(sessionId)
       if (held === undefined) {

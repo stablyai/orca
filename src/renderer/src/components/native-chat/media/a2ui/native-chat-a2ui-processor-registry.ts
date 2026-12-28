@@ -14,9 +14,16 @@ import {
   type A2uiWireMessage
 } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
 import {
-  sortA2uiTranscriptOrder,
+  compareA2uiTranscriptRanks,
   type A2uiTranscriptRank
 } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
+import {
+  heldA2uiAfterDelete,
+  maxA2uiRank,
+  orderedA2uiEntries,
+  precedesA2uiDelete,
+  type A2uiOrderedEntry
+} from '#shared/native-chat/a2ui/native-chat-a2ui-ordered-log'
 import { releaseA2uiAtomSession } from './native-chat-a2ui-atom-surfaces'
 
 // react types its catalog entries against zod 4 (the root's), web_core's catalog against zod 3; the
@@ -34,12 +41,41 @@ const actionSenders = new Map<string, (payload: ActionPayload) => void>()
 // until the create lands and the processor's creation event replays it. Entries carry the row's
 // transcript order: updates that mounted out of sequence replay in transcript order.
 const pendingMessages = new Map<string, PendingUpdate[]>()
-let pendingSeq = 0
 
-type PendingUpdate = {
-  message: A2uiWireMessage
-  order: A2uiTranscriptRank | undefined
-  seq: number
+// Every message the session fed, per surface, in transcript order: the pending queue cannot
+// order a live operation that arrives after a newer one, and the delete purge cannot tell the
+// generation a held update describes from the one a replacement create starts. The delivered
+// watermark is the highest rank the processor has applied; an append below it rebuilds the
+// surface from the ordered log instead of landing its older value last.
+const logs = new Map<string, Map<string, SessionLog>>()
+let seq = 0
+
+type SessionLog = {
+  entries: A2uiOrderedEntry<A2uiWireMessage>[]
+  delivered: A2uiTranscriptRank | undefined
+}
+
+type PendingUpdate = A2uiOrderedEntry<A2uiWireMessage>
+
+const isDeleteMessage = (message: A2uiWireMessage): boolean => 'deleteSurface' in message
+
+const deleteMessage = (surfaceId: string): A2uiWireMessage => ({
+  version: '1.0',
+  deleteSurface: { surfaceId }
+})
+
+function ensureLog(sessionId: string, surfaceId: string): SessionLog {
+  let session = logs.get(sessionId)
+  if (session === undefined) {
+    session = new Map()
+    logs.set(sessionId, session)
+  }
+  let log = session.get(surfaceId)
+  if (log === undefined) {
+    log = { entries: [], delivered: undefined }
+    session.set(surfaceId, log)
+  }
+  return log
 }
 let basicsInitialized = false
 
@@ -71,12 +107,16 @@ export function getA2uiProcessor(sessionId: string): MessageProcessor<LooseCatal
       if (queue === undefined || queue.length === 0) {
         return
       }
-      const ordered = sortA2uiTranscriptOrder(queue, (entry) => entry.order)
+      const log = logs.get(sessionId)?.get(surface.id)
+      const ordered = orderedA2uiEntries(queue)
       const replay: A2uiWireMessage[] = []
       const remaining: PendingUpdate[] = []
       for (const entry of ordered) {
-        if (targetSurfaceId(entry.message) === surface.id) {
-          replay.push(entry.message)
+        if (targetSurfaceId(entry.value) === surface.id) {
+          replay.push(entry.value)
+          if (entry.order !== undefined && log !== undefined) {
+            log.delivered = maxA2uiRank(log.delivered, entry.order)
+          }
         } else {
           remaining.push(entry)
         }
@@ -124,6 +164,7 @@ export function feedA2uiMessages(
     return
   }
   const ready: A2uiWireMessage[] = []
+  const ahead = new Set<string>()
   // Creates landing earlier in this batch make later operations on the surface live.
   const createdInBatch = new Set<string>()
   let pending: PendingUpdate[] = []
@@ -138,26 +179,77 @@ export function feedA2uiMessages(
     const surfaceId = targetSurfaceId(message)
     if (surfaceId === undefined) {
       ready.push(message)
-    } else if ('createSurface' in message) {
+      continue
+    }
+    const log = ensureLog(sessionId, surfaceId)
+    const entry: PendingUpdate = { value: message, order, seq: seq++ }
+    log.entries.push(entry)
+    if ('createSurface' in message) {
+      const live = createdInBatch.has(surfaceId) || processor.getSurface(surfaceId) !== undefined
+      if (live && order !== undefined && precedesA2uiDelete(log.entries, isDeleteMessage, order)) {
+        // An older generation mounting after the delete that ended it: drop it from the log too,
+        // or a later rebuild would replay the create it resurrects.
+        log.entries = log.entries.filter((held) => held !== entry)
+        continue
+      }
       createdInBatch.add(surfaceId)
       ready.push(message)
-    } else if (createdInBatch.has(surfaceId) || processor.getSurface(surfaceId) !== undefined) {
-      ready.push(message)
     } else if ('deleteSurface' in message) {
-      // A delete of an absent surface is a no-op; the pending messages for it die with it.
-      const dropped = (entry: PendingUpdate): boolean =>
-        targetSurfaceId(entry.message) !== surfaceId
-      pending = pending.filter(dropped)
-      const current = pendingMessages.get(sessionId)
-      if (current !== undefined) {
-        pendingMessages.set(sessionId, current.filter(dropped))
+      if (processor.getSurface(surfaceId) === undefined && !createdInBatch.has(surfaceId)) {
+        // A delete of an absent surface is a generation boundary: the held messages ranked before
+        // it die with the generation, the ones ranked after it belong to a replacement create.
+        const boundary = order ?? { space: 0, sequence: 0, index: 0 }
+        const kept = heldA2uiAfterDelete(pending, boundary)
+        pending = pending.filter((held) => kept.includes(held))
+        const current = pendingMessages.get(sessionId)
+        if (current !== undefined) {
+          const keptQueue = heldA2uiAfterDelete(current, boundary)
+          pendingMessages.set(
+            sessionId,
+            current.filter((held) => keptQueue.includes(held))
+          )
+        }
+        continue
       }
+      ready.push(message)
+    } else if (createdInBatch.has(surfaceId) || processor.getSurface(surfaceId) !== undefined) {
+      if (
+        order !== undefined &&
+        log.delivered !== undefined &&
+        compareA2uiTranscriptRanks(order, log.delivered) < 0
+      ) {
+        ahead.add(surfaceId)
+        continue
+      }
+      ready.push(message)
     } else {
-      pending.push({ message, order, seq: pendingSeq++ })
+      pending.push(entry)
     }
   }
   if (ready.length > 0) {
     processor.processMessagesWithErrors(ready)
+  }
+  for (const surfaceId of ahead) {
+    const log = logs.get(sessionId)?.get(surfaceId)
+    if (log === undefined) {
+      continue
+    }
+    const replay = orderedA2uiEntries(log.entries).map((entry) => entry.value)
+    processor.processMessagesWithErrors([deleteMessage(surfaceId), ...replay])
+    for (const entry of log.entries) {
+      if (entry.order !== undefined) {
+        log.delivered = maxA2uiRank(log.delivered, entry.order)
+      }
+    }
+  }
+  if (order !== undefined) {
+    for (const message of ready) {
+      const surfaceId = targetSurfaceId(message)
+      const log = surfaceId === undefined ? undefined : logs.get(sessionId)?.get(surfaceId)
+      if (log !== undefined) {
+        log.delivered = maxA2uiRank(log.delivered, order)
+      }
+    }
   }
   queue()
 }
@@ -183,6 +275,7 @@ export function releaseA2uiSession(sessionId: string): void {
   processors.delete(sessionId)
   actionSenders.delete(sessionId)
   pendingMessages.delete(sessionId)
+  logs.delete(sessionId)
   releaseA2uiAtomSession(sessionId)
   for (const key of fedSources) {
     if (key.startsWith(`${sessionId}|`)) {

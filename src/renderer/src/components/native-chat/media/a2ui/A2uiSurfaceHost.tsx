@@ -166,6 +166,7 @@ export function A2uiSurfaceHost({
               surfaceId={id}
               fenceTheme={fenceTheme}
               sendAction={sendAction}
+              fallback={fallback}
             />
           )
         }

@@ -76,7 +76,7 @@ function controlTree(
   dataModel: Record<string, unknown>
 ): ReactTestRenderer {
   const engine = getMobileA2uiEngine(sessionId, () => {})
-  engine.applyEnvelopes([mobileA2uiEnvelopeShim(createSurface(components, dataModel))])
+  engine.applyEnvelopes(mobileA2uiEnvelopeShim(createSurface(components, dataModel)))
   let renderer: ReactTestRenderer | null = null
   act(() => {
     renderer = create(
