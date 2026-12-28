@@ -9,6 +9,7 @@ import { BotController } from './core/bot-controller'
 import { localBotHomeFilesystem, writeBotHome } from './workspaces/bot-home'
 import { botStructuredSessionWiring } from './chats/bot-structured-session-wiring'
 import { createBotAgentFallback } from './bot-agent-fallback'
+import { createBotProviderSwitchWiring } from './chats/bot-provider-switch-sync'
 import { NO_BOT_CHAT_JOURNAL } from './turns/bot-turn-rows'
 import { makeTestBot } from './core/bot.test-fixture'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
@@ -272,5 +273,24 @@ describe('bot agent fallback on a usage limit', () => {
     expect(updates).toEqual([
       { lastFallback: { from: 'claude', to: 'codex', at: now, sessionId: 'owner-home' } }
     ])
+  })
+
+  it('keeps a room chat on its fallback agent until the owner changes the bot’s agent', async () => {
+    let bot = botOf()
+    const wiring = createBotProviderSwitchWiring({
+      botOfRecord: () => bot,
+      bots: { setHome: async () => bot, update: async () => bot },
+      getSettings: () => ({}),
+      groupMemberBotId: () => 'bot-1'
+    })
+    const seat = (provider: 'claude' | 'codex') =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads only these record fields.
+      ({ sessionId: 'bot-group-member-room', provider }) as AgentSessionRecord
+    expect(wiring.resolveDefaultTargetSelection(seat('codex'))).toMatchObject({ agent: 'claude' })
+    wiring.usageLimitProviderFallback.begin('bot-group-member-room', { agent: 'codex' }, 'move')
+    await wiring.onProviderSwitched(seat('codex'), 'claude', undefined, undefined, 'move')
+    expect(wiring.resolveDefaultTargetSelection(seat('codex'))).toBeUndefined()
+    bot = { ...bot, agent: 'gemini' }
+    expect(wiring.resolveDefaultTargetSelection(seat('codex'))).toMatchObject({ agent: 'gemini' })
   })
 })

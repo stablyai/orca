@@ -32,6 +32,8 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
   const now = deps.now ?? Date.now
   // Keyed to the fallback send itself, so a late commit stays Orca's and no other switch claims it.
   const pending = new Map<string, PendingMove>()
+  // The bot's agent when each chat moved: default-follow keeps off it until the owner changes it.
+  const moved = new Map<string, { botAgent: string; to: string }>()
   const record = async (
     sessionId: string,
     bot: Bot,
@@ -52,6 +54,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       ...(move.to.model ? { toModel: move.to.model } : {}),
       ...(move.to.effort ? { toEffort: move.to.effort } : {})
     }
+    moved.set(sessionId, { botAgent: bot.agent, to: move.to.agent })
     await deps.bots.update(bot.id, { lastFallback })
     return true
   }
@@ -100,6 +103,11 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
   }
   return {
     fallback,
+    /** Whether a usage limit moved this chat off the bot's unchanged agent onto the one it runs. */
+    heldOnFallback(session: AgentSessionRecord, bot: Pick<Bot, 'agent'>): boolean {
+      const move = moved.get(session.sessionId)
+      return move !== undefined && move.botAgent === bot.agent && move.to === session.provider
+    },
     /** The chat just switched agent: whether a usage limit caused it, which is then recorded on the
      *  bot as the agent that ran. The bot's own agent is never changed by it. */
     async switched(
