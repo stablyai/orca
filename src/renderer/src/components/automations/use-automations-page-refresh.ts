@@ -75,6 +75,7 @@ export function useAutomationsPageRefresh({
     navigation: null,
     count: 0
   })
+  const refreshGenerationRef = useRef(0)
 
   const refresh = useCallback(
     async (options?: {
@@ -85,6 +86,7 @@ export function useAutomationsPageRefresh({
        */
       refreshExternalScopeKeys?: Iterable<string>
     }): Promise<void> => {
+      const refreshGeneration = ++refreshGenerationRef.current
       setIsLoading(true)
       const pendingNavigation = useAppStore.getState().pendingAutomationRunNavigation
       // Until navigation names a host, only the desktop’s legacy unscoped arm can be addressed without guessing.
@@ -103,6 +105,9 @@ export function useAutomationsPageRefresh({
       }
       try {
         const nextAutomations = await listAutomationsForTarget(target)
+        if (refreshGeneration !== refreshGenerationRef.current) {
+          return
+        }
         // A bot's waits are listed in its sidebar, never with automations.
         setAutomations(nextAutomations.filter((automation) => !automation.once))
         setAutomationHostTargetKey(getAutomationHostTargetKey(target))
@@ -115,6 +120,9 @@ export function useAutomationsPageRefresh({
           return next
         })
       } catch {
+        if (refreshGeneration !== refreshGenerationRef.current) {
+          return
+        }
         setFailedAuthorityKeys((current) => new Set(current).add(authorityKey))
         if (
           options?.forPendingNavigation &&
@@ -127,8 +135,10 @@ export function useAutomationsPageRefresh({
           }))
         }
       } finally {
-        setIsLoading(false)
-        setHasCompletedInitialLoad(true)
+        if (refreshGeneration === refreshGenerationRef.current) {
+          setIsLoading(false)
+          setHasCompletedInitialLoad(true)
+        }
       }
     },
     [
