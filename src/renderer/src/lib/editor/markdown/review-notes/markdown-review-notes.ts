@@ -3,11 +3,9 @@ import { quoteMarkdownNoteExcerpt } from '../../../../../../shared/file-review/d
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { getDiffCommentLineLabel } from '../../../source-control/review/comments/diff-comment-compat'
 import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
-import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 
 const MAX_EXCERPT_LINES = 8
 const MAX_CARD_QUOTE_LENGTH = 60
-const MAX_PLAIN_QUOTE_SOURCE_LENGTH = 1000
 
 export type MarkdownReviewNote = DiffComment & { source: 'markdown' }
 
@@ -127,21 +125,6 @@ export function formatMarkdownReviewCardQuote(text: string | null | undefined): 
     return undefined
   }
   return formatBoundedMarkdownReviewCardQuote(text)
-}
-
-/**
- * The preview saves a long quote as Markdown; away from its block the card shows it as it was read.
- * Text selected in `codeBlock` is no Markdown.
- */
-export function formatSavedMarkdownReviewCardQuote(
-  text: string | undefined,
-  codeBlock = ''
-): string | undefined {
-  return formatMarkdownReviewCardQuote(
-    text && text.length > MAX_CARD_QUOTE_LENGTH && !codeBlock.includes(text)
-      ? markdownPlainText(text.slice(0, MAX_PLAIN_QUOTE_SOURCE_LENGTH))
-      : text
-  )
 }
 
 // Bound whitespace normalization to the card preview, not a potentially huge markdown selection.

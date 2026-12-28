@@ -45,12 +45,7 @@ export function useMarkdownPreviewReviewActions({
     markdownComments,
     activeReviewCommentId
   } = foundation
-  const notePlaces = useMarkdownPreviewMovedNotes({
-    comments: markdownComments,
-    displayedContent,
-    enabled: foundation.canShowReviewTools,
-    rootRef
-  })
+  const movedLines = useMarkdownPreviewMovedNotes(markdownComments, displayedContent, rootRef)
   const { clearReviewNotesCopiedResetTimer, clearCopiedReviewNoteResetTimer, scrollToSourceLine } =
     viewport
 
@@ -219,7 +214,7 @@ export function useMarkdownPreviewReviewActions({
   const scrollToReviewNote = useCallback(
     (comment: DiffComment): void => {
       setActiveReviewCommentId(comment.id)
-      const lineNumber = notePlaces.get(comment.id)?.line ?? comment.lineNumber
+      const lineNumber = movedLines.get(comment.id) ?? comment.lineNumber
       if (scrollToSourceLine(lineNumber)) {
         return
       }
@@ -239,16 +234,16 @@ export function useMarkdownPreviewReviewActions({
       }
       target?.scrollIntoView({ behavior: motionSafeScrollBehavior(), block: 'center' })
     },
-    [notePlaces, rootRef, scrollToSourceLine, setActiveReviewCommentId]
+    [movedLines, rootRef, scrollToSourceLine, setActiveReviewCommentId]
   )
 
   const getMarkdownCommentsForRange = useCallback(
     (range: MarkdownPreviewBlockRange): DiffComment[] =>
-      markdownComments.filter((comment) => {
-        const lineNumber = notePlaces.get(comment.id)?.line ?? comment.lineNumber
-        return range.startLine <= lineNumber && lineNumber <= range.endLine
+      markdownComments.filter(({ id, lineNumber }) => {
+        const line = movedLines.get(id) ?? lineNumber
+        return range.startLine <= line && line <= range.endLine
       }),
-    [markdownComments, notePlaces]
+    [markdownComments, movedLines]
   )
 
   const handleAnnotatedMarkdownBlockClick = useCallback(
