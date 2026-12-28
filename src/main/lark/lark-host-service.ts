@@ -91,9 +91,9 @@ export class LarkHostService {
         ),
       serialize: (id, work) => runSerializedByKey(this.metadataQueues, id, work),
       teardown: (id) => this.teardownAppMemory(id),
-      discard: async (id, installationId) => {
-        await this.ownerReplies.discard(id, installationId)
-        await this.replies.discard(id, installationId)
+      discard: async (id, installationId, allowUnbound) => {
+        await this.ownerReplies.discard(id, installationId, allowUnbound)
+        await this.replies.discard(id, installationId, allowUnbound)
       },
       removeState: async (id) => {
         await this.ownerRouting.remove(id)

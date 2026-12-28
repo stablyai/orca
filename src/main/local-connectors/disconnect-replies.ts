@@ -24,9 +24,14 @@ export function createLocalReplyBinding(
   const owner = {}
   const accountOf = (id: string) => `${prefix}:${id}`
   const journal = () => (getResolveJournal?.() ?? localReplyJournal)()
-  const discard = (id: string, expected?: string | null): Promise<void> => {
+  const discard = (id: string, expected?: string | null, allowUnbound = false): Promise<void> => {
     const account = accountOf(id)
-    if (expected !== undefined && (activeBindings.get(account)?.bindingId ?? null) !== expected) {
+    const active = activeBindings.get(account)
+    if (
+      expected !== undefined &&
+      (active?.bindingId ?? null) !== expected &&
+      !(allowUnbound && !active)
+    ) {
       return Promise.resolve()
     }
     return discardLocalReplies(journal, account, owner)

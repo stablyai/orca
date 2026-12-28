@@ -7,7 +7,7 @@ type CleanupDeps = {
   listApps: () => LarkAppCredential[]
   serialize: (id: string, work: () => Promise<void>) => Promise<void>
   teardown: (id: string) => void
-  discard: (id: string, installationId?: string) => Promise<void>
+  discard: (id: string, installationId: string | undefined, allowUnbound: boolean) => Promise<void>
   removeState: (id: string) => Promise<void>
   changed?: () => void
 }
@@ -34,7 +34,7 @@ export class LarkAppCleanup {
     await this.deps.serialize(appId, async () => {
       const cleanup = async () => {
         teardown()
-        await this.deps.discard(appId, binding.installationId)
+        await this.deps.discard(appId, binding.installationId, options.deleteCredentials === true)
         if (options.deleteCredentials) {
           await this.deps.removeState(appId)
         }
