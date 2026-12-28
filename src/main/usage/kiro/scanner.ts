@@ -72,7 +72,12 @@ async function readSession(dir: string, previous?: KiroUsageFile): Promise<KiroU
     if (payload.type === 'assistant' && id) {
       const model = extractString(payload.reasoningModelId)
       if (model) {
-        models.set(id, model.replace(/^qdev::/, ''))
+        const normalized = model.replace(/^qdev::/, '')
+        models.set(id, normalized)
+        const existing = turns.get(id)
+        if (existing && existing.model !== normalized) {
+          turns.set(id, { ...existing, model: normalized })
+        }
       }
       return
     }
@@ -84,6 +89,9 @@ async function readSession(dir: string, previous?: KiroUsageFile): Promise<KiroU
     const prior = turns.get(key)
     const amount = credits(payload)
     if (prior && amount === null) {
+      if (prior.model !== model) {
+        turns.set(key, { ...prior, model })
+      }
       return
     }
     turns.set(key, { key, timestamp, model, credits: amount })
