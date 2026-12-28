@@ -13,11 +13,9 @@ import {
   pickPrimaryHostForClaims
 } from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
 import {
-  buildWorktreeIdByTabId,
   isWorkspaceSessionRecord,
   type WorkspaceSessionRecord
 } from '../../../../../shared/workspace-session/workspace-session-host-records'
-import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
 import { ownWorkspaceEntries } from '../ownership/own-workspace-entries'
 import type { WorkspaceRuntimeOwnerProjection } from '../ownership/workspace-runtime-host-ownership'
 import {
@@ -44,12 +42,6 @@ export function catalogReattributedAwayFrom(
 const WORKTREE_KEYED_FIELDS = (
   Object.keys(WORKSPACE_SESSION_FIELD_OWNERSHIP) as (keyof WorkspaceSessionState)[]
 ).filter((field) => WORKSPACE_SESSION_FIELD_OWNERSHIP[field] === 'worktreeKeyed')
-
-const TAB_KEYED_FIELDS = (
-  Object.keys(WORKSPACE_SESSION_FIELD_OWNERSHIP) as (keyof WorkspaceSessionState)[]
-).filter((field) => WORKSPACE_SESSION_FIELD_OWNERSHIP[field] === 'tabKeyed')
-
-const SHADOW_RESTORE_FIELDS = [...WORKTREE_KEYED_FIELDS, ...TAB_KEYED_FIELDS]
 
 /** Share session-key normalization with partition adoption so read and write cannot drift. */
 
@@ -149,31 +141,6 @@ function shadowHostEntries(
     ;(nextSlice as WorkspaceSessionRecord)[field] = kept
     ;(shadow as WorkspaceSessionRecord)[field] = parked
   }
-  const worktreeIdByTabId = buildWorktreeIdByTabId(slice)
-  for (const field of TAB_KEYED_FIELDS) {
-    const record = slice[field]
-    if (!isWorkspaceSessionRecord(record)) {
-      continue
-    }
-    const kept: WorkspaceSessionRecord = {}
-    const parked: WorkspaceSessionRecord = {}
-    for (const [tabId, entry] of Object.entries(record)) {
-      const worktreeId = worktreeIdByTabId.get(tabId)
-      const primary = worktreeId === undefined ? undefined : primaryByKey.get(worktreeId)
-      if (worktreeId !== undefined && primary && primary !== hostId) {
-        parked[tabId] = entry
-      } else {
-        kept[tabId] = entry
-      }
-    }
-    if (Object.keys(parked).length === 0) {
-      continue
-    }
-    nextSlice ??= { ...slice }
-    shadow ??= {} as WorkspaceSessionState
-    ;(nextSlice as WorkspaceSessionRecord)[field] = kept
-    ;(shadow as WorkspaceSessionRecord)[field] = parked
-  }
   return { slice: nextSlice ?? slice, shadow }
 }
 
@@ -231,14 +198,14 @@ export function mergeWorkspaceSessionsWithHostShadow(slices: HostSessionSlices):
 } {
   const extracted = extractContestedHostSessionEntries(slices)
   const session = mergeWorkspaceSessionsFromHosts(extracted.slices)
-  // Unsaved foreign floating texts (including nested strandedDrafts) feed draft recovery; read-only drafts and clean files stay parked.
+  // Only unsaved foreign floating texts feed draft recovery; tabs and clean files stay parked.
   const recoveredDrafts: NonNullable<WorkspaceSessionState['openFilesByWorktree']> = {}
   for (const [, shadowSlice] of nonLocalHostSessionEntries(extracted.shadow)) {
     for (const [key, files] of ownWorkspaceEntries(shadowSlice.openFilesByWorktree ?? {})) {
       if (!isFloatingWorkspaceId(key)) {
         continue
       }
-      const drafts = unsavedDraftFiles(files)
+      const drafts = files.filter((file) => file.dirtyDraftContent !== undefined)
       if (drafts.length > 0) {
         recoveredDrafts[key] = [...(recoveredDrafts[key] ?? []), ...drafts]
       }
@@ -290,8 +257,7 @@ export function attachHostSessionShadow(
     if (!slice || !shadowSlice) {
       continue
     }
-    const worktreeIdByTabId = buildWorktreeIdByTabId(shadowSlice)
-    for (const field of SHADOW_RESTORE_FIELDS) {
+    for (const field of WORKTREE_KEYED_FIELDS) {
       const parked = shadowSlice[field]
       if (!isWorkspaceSessionRecord(parked)) {
         continue
@@ -305,13 +271,8 @@ export function attachHostSessionShadow(
         target = {}
         ;(slice as WorkspaceSessionRecord)[field] = target
       }
-      const tabKeyed = WORKSPACE_SESSION_FIELD_OWNERSHIP[field] === 'tabKeyed'
       for (const [key, entry] of Object.entries(parked)) {
-        const claimKey = tabKeyed ? worktreeIdByTabId.get(key) : key
-        if (
-          Object.hasOwn(target, key) ||
-          (claimKey !== undefined && !hostStillClaimsKey(claims, claimKey, hostId))
-        ) {
+        if (Object.hasOwn(target, key) || !hostStillClaimsKey(claims, key, hostId)) {
           continue
         }
         target[key] = entry
