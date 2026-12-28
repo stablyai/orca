@@ -160,6 +160,10 @@ describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS
       address
     )
     expect(await open('', { ...unedited, jumpHost: 'hop' })).toEqual(address)
+    // Both reach the machine, but the Host would force its own key.
+    const oldKey =
+      'Host dev-box\n  HostName 192.0.2.10\n  User alice\n  IdentityFile /keys/old\n  IdentitiesOnly yes\n'
+    expect(await open(oldKey, { ...unedited, identityFile: '/keys/new' })).toEqual(address)
   })
 
   it('refuses when Orca uses an ssh override the editor does not', async () => {
