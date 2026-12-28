@@ -51,6 +51,7 @@ import {
 } from './bot-palette-line'
 import {
   activeTabOf,
+  chatOpenedByRow,
   readListedBot,
   readListedGroup,
   requestOpenedChatFocus
@@ -313,6 +314,7 @@ function botRow(
         {markerWindowKey ? null : <BotPaletteUpNext bot={bot} />}
       </>
     ),
+    opensChat: () => chatOpenedByRow(bot, bot.chatSessionId),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
       let quiet = false
@@ -373,6 +375,7 @@ function groupRow(
         />
       </>
     ),
+    opensChat: () => chatOpenedByRow(group, group.id),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
       // Focus the room that opened, including a restored thread.

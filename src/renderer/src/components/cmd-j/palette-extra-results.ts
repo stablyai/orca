@@ -1,5 +1,6 @@
 import type React from 'react'
 import type { Translate } from '@/i18n/use-translate'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { PaletteResultQualityClass } from '../../../../shared/palette-match/match-quality'
@@ -30,8 +31,14 @@ export type PaletteExtraResult = {
   line?: React.ReactNode
   /** Right side, where workspace rows show their host and repo chips. */
   trailing?: React.ReactNode
+  /** The chat or room this row opens now, so Chat history does not list it a second time. */
+  opensChat?: () => string | null
   onSelect: () => void
 }
+
+/** Neither part holds a line break. */
+export const paletteChatId = (hostId: ExecutionHostId, sessionId: string): string =>
+  `${hostId}\n${sessionId}`
 
 /** The Bots source's id: the @ scope lists it alone. */
 export const BOT_PALETTE_SOURCE_ID = 'bots'

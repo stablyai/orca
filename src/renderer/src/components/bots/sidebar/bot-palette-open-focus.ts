@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { paletteChatId } from '@/components/cmd-j/palette-extra-results'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
@@ -13,6 +14,16 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 /** The workspace's active unified tab, so Cmd+J focuses and reveals whichever tab opened. */
 export function activeTabOf(workspaceId: string): string | null {
   return selectActiveTabForWorktree(useAppStore.getState(), workspaceId)?.id ?? null
+}
+
+/** What a bot's or group's row opens: its home's active tab, else its own chat or room. */
+export function chatOpenedByRow(
+  { hostId, folderWorkspaceId }: Pick<Bot, 'hostId' | 'folderWorkspaceId'>,
+  ownChat: string | null
+): string | null {
+  const home = folderWorkspaceKey(folderWorkspaceId)
+  const opened = selectActiveTabForWorktree(useAppStore.getState(), home)?.entityId ?? ownChat
+  return opened ? paletteChatId(hostId, opened) : null
 }
 
 /** A tab with no chat composer ignores the request; one that mounts later takes it when it does. */

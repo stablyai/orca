@@ -46,6 +46,8 @@ export type OpenPerformanceCountKey =
   | `workspace_failed_${WorkspaceOpenFailureReason}`
   | `host_folders_${HostFoldersTimingBand}`
   | `host_folders_failed_${HostFoldersFailureReason}`
+  | 'chat_history_shown'
+  | 'chat_history_name_picked'
 
 export const openPerformanceCountSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -74,7 +76,8 @@ export const openPerformanceCountSchema = lazyZodSchema(() =>
         kind: z.literal('host_folders_failed'),
         reason: z.enum(HOST_FOLDERS_FAILURE_REASONS)
       })
-      .strict()
+      .strict(),
+    z.object({ kind: z.literal('chat_history'), picked: z.boolean() }).strict()
   ])
 )
 
@@ -129,7 +132,9 @@ export const openPerformanceSummarySchema = lazyZodSchema(() => {
       host_folders_over_10s: count,
       host_folders_failed_unreachable: count,
       host_folders_failed_timed_out: count,
-      host_folders_failed_refused: count
+      host_folders_failed_refused: count,
+      chat_history_shown: count,
+      chat_history_name_picked: count
     })
     .strict()
 })

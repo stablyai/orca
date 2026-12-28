@@ -46,7 +46,9 @@ export function resetOpenPerformanceSummary(): void {
   clearOpenPerformanceSummary()
 }
 
-function countKeyFor(input: OpenPerformanceCountInput): OpenPerformanceCountKey {
+function countKeyFor(
+  input: Exclude<OpenPerformanceCountInput, { kind: 'chat_history' }>
+): OpenPerformanceCountKey {
   if (input.kind === 'chat') {
     const key: OpenPerformanceCountKey = `${seenChatLoad ? 'chat_later' : 'chat_first'}_${input.band}`
     seenChatLoad = true
@@ -121,6 +123,14 @@ export function recordOpenPerformanceCount(payload: unknown): boolean {
     flushOpenPerformanceSummary()
   }
   const data = parsed.data
+  if (data.kind === 'chat_history') {
+    // Rides on a summary the other counts send; leaving the day unset never sends one for this alone.
+    counts.chat_history_shown = (counts.chat_history_shown ?? 0) + 1
+    if (data.picked) {
+      counts.chat_history_name_picked = (counts.chat_history_name_picked ?? 0) + 1
+    }
+    return true
+  }
   const key = countKeyFor(data)
   usageDay = day
   counts[key] = (counts[key] ?? 0) + 1

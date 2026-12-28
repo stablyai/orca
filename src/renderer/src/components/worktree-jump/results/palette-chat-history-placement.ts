@@ -16,6 +16,7 @@ const source: VisiblePaletteExtraSection['source'] = {
   sectionLabel: (t) => t('components.settings.workspaceCleanup.chatHistory.title', 'Chat history'),
   typedPlacement: 'after-previews'
 }
+export const CHAT_HISTORY_SECTION_ID = source.id
 
 /** One search's past chats: their own slot, and the list's end for names too late for it. */
 export type ChatHistoryPlacement = {
@@ -72,15 +73,6 @@ export type ChatHistoryResults = {
   /** Every match, including those past the end of `items`. */
   count: number
   expanded: number
-}
-
-/** No source lists past chats yet, so every list stays as it is. */
-export const NO_CHAT_HISTORY: ChatHistoryResults = {
-  search: {},
-  paint: createChatHistoryPaint(),
-  items: [],
-  count: 0,
-  expanded: 0
 }
 
 /** Places new chats around what is painted, or freely when nothing is. */
