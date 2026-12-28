@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { customAcpAgentIdFromName } from '#shared/acp/custom-acp-agents'
 import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
@@ -244,6 +244,14 @@ export function CustomCliAgentForm({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(() => hasCustomCliAdvancedFields(initial))
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const otherIds = isEditing ? existingIds.filter((id) => id !== initial?.id) : existingIds
   const derivedId =
@@ -291,17 +299,23 @@ export function CustomCliAgentForm({
     setSaving(true)
     await Promise.resolve(onSave(result.data))
       .then(() => {
-        onClose()
+        if (mountedRef.current) {
+          onClose()
+        }
       })
       .catch((saveError: unknown) => {
-        setError(
-          saveError instanceof Error
-            ? saveError.message
-            : t('settings.chat.customCli.errorSaveFailed', 'Failed to save custom CLI agent.')
-        )
+        if (mountedRef.current) {
+          setError(
+            saveError instanceof Error
+              ? saveError.message
+              : t('settings.chat.customCli.errorSaveFailed', 'Failed to save custom CLI agent.')
+          )
+        }
       })
       .finally(() => {
-        setSaving(false)
+        if (mountedRef.current) {
+          setSaving(false)
+        }
       })
   }
 

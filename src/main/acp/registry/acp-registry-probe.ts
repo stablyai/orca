@@ -168,7 +168,7 @@ export async function probeCustomAcpAgent(input: {
     if (input.env) {
       Object.assign(spawnEnv, input.env)
     }
-    const resolvedCommand = await resolveStructuredAgentCommandAsync(
+    const resolvePromise = resolveStructuredAgentCommandAsync(
       input.command,
       {},
       {
@@ -177,6 +177,25 @@ export async function probeCustomAcpAgent(input: {
       },
       { command: input.command }
     )
+    const resolvedCommand = await new Promise<Awaited<typeof resolvePromise>>((resolve, reject) => {
+      if (signal.aborted) {
+        reject(signal.reason ?? new Error('Probe aborted'))
+        return
+      }
+      const onResolveAbort = (): void => reject(signal.reason ?? new Error('Probe aborted'))
+      signal.addEventListener('abort', onResolveAbort, { once: true })
+      resolvePromise.then(
+        (value) => {
+          signal.removeEventListener('abort', onResolveAbort)
+          resolve(value)
+        },
+        (error) => {
+          signal.removeEventListener('abort', onResolveAbort)
+          reject(error)
+        }
+      )
+    })
+    signal.throwIfAborted()
     const activeConnection = createAcpAgentConnection(
       {
         command: resolvedCommand.command,

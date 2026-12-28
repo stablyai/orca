@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { getCustomCliAgentConfig } from '#shared/agent-status/process/custom-cli-process-registry'
 import { getClaudeHookPluginDir } from '../../claude/hooks/claude-hook-plugin'
@@ -41,7 +41,12 @@ export function applyCustomCliHookPresetEnv(
   if (customCli.hookPreset === 'claude-hooks') {
     baseEnv.ORCA_CUSTOM_HOOK_PATH = `/hook/custom/claude/${customCli.id}`
     if (opts.isWsl !== true) {
-      baseEnv[CLAUDE_HOOK_PLUGIN_DIR_ENV] = getClaudeHookPluginDir(opts.userDataPath)
+      const pluginDir = getClaudeHookPluginDir(opts.userDataPath)
+      baseEnv[CLAUDE_HOOK_PLUGIN_DIR_ENV] = pluginDir
+      const existingDirs = (baseEnv.CLAUDE_CODE_PLUGIN_DIRS ?? '').split(delimiter).filter(Boolean)
+      if (!existingDirs.includes(pluginDir)) {
+        baseEnv.CLAUDE_CODE_PLUGIN_DIRS = [...existingDirs, pluginDir].join(delimiter)
+      }
     }
     return
   }

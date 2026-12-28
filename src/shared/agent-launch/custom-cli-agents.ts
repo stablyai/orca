@@ -81,6 +81,7 @@ export type CustomCliAgentsSettings = {
 }
 
 const CUSTOM_CLI_ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
+const FORBIDDEN_CLI_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const PROCESS_EXT_RE = /\.(?:exe|cmd|bat|ps1)$/i
 const SAFE_UNQUOTED_CMD_RE = /^[A-Za-z0-9_@%+=:,./\\-]+$/
 
@@ -108,7 +109,13 @@ export const customCliAgentConfigSchema = lazyZodSchema(() =>
     expectedProcess: z.string().trim().min(1).max(128).optional(),
     env: z
       .record(
-        z.string().regex(CUSTOM_CLI_ENV_KEY_RE, 'Invalid environment variable name'),
+        z
+          .string()
+          .regex(CUSTOM_CLI_ENV_KEY_RE, 'Invalid environment variable name')
+          .refine(
+            (key) => !FORBIDDEN_CLI_ENV_KEYS.has(key),
+            'Unsupported environment variable name'
+          ),
         z.string().max(16_384)
       )
       .refine(

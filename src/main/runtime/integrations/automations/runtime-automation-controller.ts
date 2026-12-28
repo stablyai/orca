@@ -227,6 +227,12 @@ export class RuntimeAutomationController {
     assertThreadReplies(this.takesThreadReplies, updates.bot, updates.on ?? current.on, current)
     if (current.bot) {
       await patchBotAutomationUpdate(this, store, { ...current, bot: current.bot }, updates, patch)
+    } else if (patch.agentId !== undefined) {
+      const { isTuiAgent } =
+        await import('../../../../shared/agent-launch/catalog/tui-agent-config')
+      if (!isTuiAgent(patch.agentId)) {
+        throw new Error('Custom ACP agents are currently supported only on bot automations.')
+      }
     }
     let resolvedRepo: Repo | undefined
     if (targetChanged) {

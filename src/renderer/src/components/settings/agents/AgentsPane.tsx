@@ -99,8 +99,16 @@ export function AgentsPane({
   wslCapabilitiesLoading
 }: AgentsPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const customAcp = useCustomAcpAgentsController({ settings, updateSettings, hostScope })
-  const customCli = useCustomCliAgentsController({ settings, updateSettings, hostScope })
+  const customAcp = useCustomAcpAgentsController({
+    settings,
+    updateSettings: appStoreActions.updateSettingsOrThrow,
+    hostScope
+  })
+  const customCli = useCustomCliAgentsController({
+    settings,
+    updateSettings: appStoreActions.updateSettingsOrThrow,
+    hostScope
+  })
   const [registryOpen, setRegistryOpen] = useState(false)
   const [editingCustomAgent, setEditingCustomAgent] = useState<CustomAcpAgentConfig | null>(null)
   const [editingCustomCli, setEditingCustomCli] = useState<CustomCliAgentConfig | null>(null)

@@ -103,9 +103,9 @@ function CustomAgentMenuRows({
             variant="launch"
             disabled={disabled || unavailable}
             data-search-default={(showSearchDefault && row === firstCustomRow) || undefined}
-            onSelect={() => {
-              if (!unavailable) {
-                void runLaunch(row)
+            onSelect={(event) => {
+              if (unavailable || runLaunch(row) === false) {
+                event.preventDefault()
               }
             }}
           >

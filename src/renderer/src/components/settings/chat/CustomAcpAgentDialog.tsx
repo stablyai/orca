@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
   customAcpAgentIdFromName,
@@ -232,6 +232,14 @@ export function CustomAcpAgentForm({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(() => hasCustomAcpAdvancedFields(initial))
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const otherIds = isEditing ? existingIds.filter((id) => id !== initial?.id) : existingIds
   const derivedId =
@@ -255,17 +263,23 @@ export function CustomAcpAgentForm({
     setSaving(true)
     await Promise.resolve(onSave(result.data))
       .then(() => {
-        onClose()
+        if (mountedRef.current) {
+          onClose()
+        }
       })
       .catch((saveError: unknown) => {
-        setError(
-          saveError instanceof Error
-            ? saveError.message
-            : t('settings.chat.customAcp.errorSaveFailed', 'Failed to save custom ACP agent.')
-        )
+        if (mountedRef.current) {
+          setError(
+            saveError instanceof Error
+              ? saveError.message
+              : t('settings.chat.customAcp.errorSaveFailed', 'Failed to save custom ACP agent.')
+          )
+        }
       })
       .finally(() => {
-        setSaving(false)
+        if (mountedRef.current) {
+          setSaving(false)
+        }
       })
   }
 

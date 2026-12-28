@@ -4,6 +4,7 @@ import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { AcpRegistryAgentDialog } from './AcpRegistryAgentDialog'
@@ -29,7 +30,14 @@ export function CustomAcpAgentsSetting({
   onCatalogOpenChange
 }: CustomAcpAgentsSettingProps): React.JSX.Element {
   const t = useTranslate()
-  const controller = useCustomAcpAgentsController({ settings, updateSettings, hostScope })
+  const controller = useCustomAcpAgentsController({
+    settings,
+    updateSettings:
+      updateSettings === appStoreActions.updateSettings
+        ? appStoreActions.updateSettingsOrThrow
+        : updateSettings,
+    hostScope
+  })
   const [uncontrolledCatalogOpen, setUncontrolledCatalogOpen] = useState(false)
   const catalogOpen = controlledCatalogOpen ?? uncontrolledCatalogOpen
   const setCatalogOpen = onCatalogOpenChange ?? setUncontrolledCatalogOpen

@@ -172,6 +172,7 @@ export function CustomAcpProbeSection({
     latestRequestIdRef.current = requestId
     const { env, invalidLines } = parseCustomAcpEnvText(envText)
     if (invalidLines.length > 0) {
+      setProbingSignature(null)
       setLocalErrorState({
         signature,
         error: t(

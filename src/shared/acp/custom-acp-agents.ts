@@ -65,7 +65,10 @@ export const customAcpAgentConfigSchema = lazyZodSchema(() =>
       args: z.array(singleLine(4096)).max(64).default([]),
       env: z
         .record(
-          z.string().regex(ENV_KEY_PATTERN, 'Invalid environment variable name'),
+          z
+            .string()
+            .regex(ENV_KEY_PATTERN, 'Invalid environment variable name')
+            .refine((key) => !FORBIDDEN_ENV_KEYS.has(key), 'Unsupported environment variable name'),
           singleLine(4096)
         )
         .optional(),
@@ -92,7 +95,9 @@ function cleanOptionalRecord(
   if (!record) {
     return undefined
   }
-  const entries = Object.entries(record).filter(([key]) => ENV_KEY_PATTERN.test(key))
+  const entries = Object.entries(record).filter(
+    ([key]) => ENV_KEY_PATTERN.test(key) && !FORBIDDEN_ENV_KEYS.has(key)
+  )
   return entries.length > 0 ? Object.fromEntries(entries) : undefined
 }
 
@@ -265,6 +270,8 @@ export function formatCustomAcpArgsText(args: readonly string[]): string {
     .join(' ')
 }
 
+const FORBIDDEN_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 export function parseCustomAcpEnvText(input: string): {
   env: Record<string, string>
   invalidLines: string[]
@@ -283,7 +290,7 @@ export function parseCustomAcpEnvText(input: string): {
     }
     const key = trimmedStart.slice(0, eq).trim()
     const value = trimmedStart.slice(eq + 1)
-    if (!ENV_KEY_PATTERN.test(key)) {
+    if (!ENV_KEY_PATTERN.test(key) || FORBIDDEN_ENV_KEYS.has(key)) {
       invalidLines.push(trimmedStart.trim())
       continue
     }

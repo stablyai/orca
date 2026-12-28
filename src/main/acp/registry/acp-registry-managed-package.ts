@@ -1,8 +1,10 @@
 // Isolated per-version npm/uv package installs for Official ACP Registry npx & uvx distributions.
 
-import { access, mkdir, readFile } from 'node:fs/promises'
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+
+const INSTALL_COMPLETE_MARKER = '.orca-install-complete.json'
 
 const EXACT_VERSION = 'v?[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?'
 const EXACT_NPX_PACKAGE_PATTERN = new RegExp(
@@ -172,8 +174,12 @@ export async function installManagedAcpRegistryPackage(input: {
         ? join(installRoot, 'node_modules', ...parsed.name.split('/'))
         : join(installRoot, 'lib', 'node_modules', ...parsed.name.split('/'))
     const manifestPath = join(pkgRoot, 'package.json')
+    const markerPath = join(installRoot, INSTALL_COMPLETE_MARKER)
 
-    const readInstalled = async (): Promise<string | null> => {
+    const readInstalled = async (requireMarker: boolean): Promise<string | null> => {
+      if (requireMarker && !(await fileExists(markerPath))) {
+        return null
+      }
       if (!(await fileExists(manifestPath))) {
         return null
       }
@@ -216,7 +222,7 @@ export async function installManagedAcpRegistryPackage(input: {
       return binName ? resolveBinExecutable(binDir, [binName], platform) : null
     }
 
-    const already = await readInstalled()
+    const already = await readInstalled(true)
     if (already) {
       return { executable: already, binDir }
     }
@@ -248,10 +254,15 @@ export async function installManagedAcpRegistryPackage(input: {
         `npm install failed for ${input.packageSpec}: ${commandFailureTail(result.stderr, result.stdout)}`
       )
     }
-    const installed = await readInstalled()
+    const installed = await readInstalled(false)
     if (!installed) {
       throw new Error(`Installed ${input.packageSpec}, but could not locate its executable binary.`)
     }
+    await writeFile(
+      markerPath,
+      JSON.stringify({ packageSpec: input.packageSpec, version: parsed.version }),
+      'utf8'
+    )
     return { executable: installed, binDir }
   }
 

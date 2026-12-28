@@ -5,7 +5,10 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  useAppStoreWithHostStatuses,
+  useRuntimeHostStatusSelector
+} from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { readAgentInventoryForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
@@ -219,6 +222,10 @@ function useNativeChatSignIn(
     input.target.kind === 'environment' && !isTuiAgent(input.agent)
       ? input.target.environmentId
       : null
+  const remoteHostContactKey = useRuntimeHostStatusSelector(remoteEnvironmentId, (entry) => {
+    const verified = lastVerifiedRuntimeStatus(entry)
+    return `${entry?.connectionGeneration ?? 0}:${entry?.hostContactEpoch ?? 0}:${verified?.runtimeId ?? ''}`
+  })
   const [remoteCustomLogin, setRemoteCustomLogin] = useState<{
     key: string
     tokens: string[] | null
@@ -244,7 +251,7 @@ function useNativeChatSignIn(
       cancelled = true
       read.release()
     }
-  }, [input.agent, remoteEnvironmentId, remoteLoginKey])
+  }, [input.agent, remoteEnvironmentId, remoteLoginKey, remoteHostContactKey])
   const customLoginTokens =
     input.target.kind === 'local'
       ? localCustomLoginTokens
