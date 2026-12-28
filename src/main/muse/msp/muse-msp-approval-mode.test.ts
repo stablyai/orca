@@ -1,6 +1,14 @@
 // A Muse chat must never run with more access than the person chose in Orca.
 
 import { describe, expect, it } from 'vitest'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import { MspTimeoutError } from './msp-protocol'
+import { dispatchMuseMspTurn } from './msp-session-dispatch'
+import { MuseMspSessionApprovalMode } from './msp-session-approval-mode'
+import { MuseMspSubagents } from './msp-subagents'
+import { MuseMspTimeline } from './msp-timeline'
+import { MuseMspPrompts } from './msp-prompts'
+import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import {
   acquireAndOpen,
   approvalModesSet,
@@ -8,6 +16,7 @@ import {
   FULL_ACCESS_LAUNCH,
   IDENTITY,
   serializedTransitions,
+  stubMspConnection,
   waitUntil
 } from './muse-msp-test-harness'
 
@@ -453,7 +462,8 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
         clientMessageId: 'turn-opener',
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Long task' }] }
       })
-      await waitUntil(() => h.adapter.liveTurnId(sessionId) === 'turn-1')
+      await waitUntil(() => h.adapter.liveTurnId(sessionId) === 'p:muse-s1:turn-1')
+      const liveTurnId = h.adapter.liveTurnId(sessionId)!
 
       // (a) When Muse rejects turn/steer (-32030) for a liveTurnId message, do NOT fall through to turn/start.
       await expect(
@@ -461,7 +471,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
           sessionId,
           fence: 1,
           clientMessageId: 'rejected-live-steer',
-          liveTurnId: 'turn-1',
+          liveTurnId,
           body: {
             kind: 'message',
             role: 'user',
@@ -472,7 +482,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
         outcome: { state: 'rejected', rejection: { kind: 'notDelivered', neverReachedAgent: true } }
       })
       // Turn 1 was never ended/replaced by a fallback turn/start.
-      expect(h.adapter.liveTurnId(sessionId)).toBe('turn-1')
+      expect(h.adapter.liveTurnId(sessionId)).toBe(liveTurnId)
 
       // (b) Live steer waits for a live mode change via admitFreshInput('steer') before sending turn/steer.
       saved = 'full-access'
@@ -481,7 +491,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
         sessionId,
         fence: 1,
         clientMessageId: 'live-steer-mode-synced',
-        liveTurnId: 'turn-1',
+        liveTurnId,
         body: {
           kind: 'message',
           role: 'user',
@@ -503,7 +513,7 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
           sessionId,
           fence: 1,
           clientMessageId: 'live-steer-mode-changed',
-          liveTurnId: 'turn-1',
+          liveTurnId,
           body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Follow up' }] },
           beforeDispatch: async () => {
             saved = 'ask'
@@ -595,4 +605,241 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
       await h.adapter.closeAll()
     }
   })
+
+  it('ignores late non-terminal updates once a Muse background task, workflow, or subagent ended', () => {
+    const evidence: AgentChildWorkEvidence[] = []
+    const conn = stubMspConnection()
+    const subagents = new MuseMspSubagents(conn, 'muse-s1', (e) => evidence.push(e))
+
+    // Background tool call starts, completes, then receives a late inProgress update.
+    subagents.handleBackgroundToolItem(
+      { itemId: 'bg-1', kind: 'toolCall', tool: 'bash', background: true, status: 'inProgress' },
+      10
+    )
+    subagents.handleBackgroundToolItem(
+      { itemId: 'bg-1', kind: 'toolCall', tool: 'bash', background: true, status: 'completed' },
+      20
+    )
+    subagents.handleBackgroundToolItem(
+      { itemId: 'bg-1', kind: 'toolCall', tool: 'bash', background: true, status: 'inProgress' },
+      25
+    )
+
+    // Workflow starts, completes, then receives a late running update.
+    subagents.handleWorkflowItem(
+      { itemId: 'wf-i1', kind: 'workflow', workflowRunId: 'wf-1', status: 'inProgress' },
+      30
+    )
+    subagents.handleWorkflowItem(
+      { itemId: 'wf-i1', kind: 'workflow', workflowRunId: 'wf-1', status: 'completed' },
+      40
+    )
+    subagents.handleWorkflowItem(
+      { itemId: 'wf-i1', kind: 'workflow', workflowRunId: 'wf-1', status: 'inProgress' },
+      45
+    )
+
+    // Subagent starts, completes, then receives a late running update (live or roster hydration).
+    subagents.handleSubagentItem(
+      { itemId: 'sub-i1', kind: 'subagent', subagentId: 'sub-1', status: 'inProgress' },
+      50
+    )
+    subagents.handleSubagentItem(
+      { itemId: 'sub-i1', kind: 'subagent', subagentId: 'sub-1', status: 'completed' },
+      60
+    )
+    subagents.handleSubagentItem(
+      {
+        itemId: 'sub-i1',
+        kind: 'subagent',
+        subagentId: 'sub-1',
+        childSessionId: 'late-child',
+        status: 'inProgress'
+      },
+      62
+    )
+    subagents.handleSubagentItem(
+      { itemId: 'roster:sub-1', kind: 'subagent', subagentId: 'sub-1', status: 'inProgress' },
+      65
+    )
+
+    expect(subagents.hasLiveWork).toBe(false)
+    expect(evidence.filter((e) => e.type === 'live')).toHaveLength(3)
+    expect(evidence.filter((e) => e.type === 'ended')).toHaveLength(3)
+  })
+
+  it('matches Orca prefixed liveTurnId (mspSessionId namespace) and sends plain MSP turnId on turn/steer', async () => {
+    const h = createFakeMuseHarness('controls', {
+      permissionMode: 'auto',
+      approvalMode: 'promptUnmatched',
+      disableApprovalJudge: false
+    })
+    try {
+      await acquireAndOpen(h)
+      const { sessionId } = IDENTITY
+      await h.adapter.dispatch({
+        sessionId,
+        fence: 1,
+        clientMessageId: 'opener',
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Long task' }] }
+      })
+      await waitUntil(() => h.adapter.liveTurnId(sessionId) !== null)
+      const journalTurnId = h.adapter.liveTurnId(sessionId)!
+      expect(journalTurnId).toBe('p:muse-s1:turn-1')
+
+      const steered = await h.adapter.dispatch({
+        sessionId,
+        fence: 1,
+        clientMessageId: 'send-all-steer',
+        liveTurnId: journalTurnId,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Steer batch' }] }
+      })
+      expect(steered.state).toBe('accepted')
+      await waitUntil(() => serializedTransitions(h.transitions).includes('steer-expected:turn-1'))
+      expect(serializedTransitions(h.transitions)).not.toContain('steer-expected:p:')
+      expect(
+        await h.adapter.interruptTurn({ sessionId, fence: 1, turnId: 'p:muse-s1:stale-turn' })
+      ).toMatchObject({ cancelled: false })
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
+
+  it('returns unknown when turn/start or turn/steer times out after write, and rejected before write', async () => {
+    let writeBeforeThrow = true
+    const conn = stubMspConnection({
+      command: async (method, _params, options) => {
+        if (writeBeforeThrow) {
+          options?.onWrite?.()
+        }
+        throw new MspTimeoutError(method, 30_000)
+      }
+    })
+    const { launch } = createFakeMuseHarness('controls', FULL_ACCESS_LAUNCH)
+    const noop = () => {}
+    const lane = new JsonlRpcTimelineLane({
+      sink: { tryAppendTransition: () => ({ accepted: true as const }), setActivity: noop },
+      sessionId: IDENTITY.sessionId,
+      agent: 'muse',
+      generation: 'g1',
+      namespace: 'muse-s1',
+      pauseReading: noop,
+      resumeReading: noop,
+      onInputAccepted: noop,
+      onFailed: noop
+    })
+    const prompts = new MuseMspPrompts(conn, lane, 'muse-s1')
+    const subagents = new MuseMspSubagents(conn, 'muse-s1', noop)
+    const timeline = new MuseMspTimeline(conn, 'muse-s1', prompts, subagents, {
+      onAsyncEvents: noop
+    })
+    const approval = new MuseMspSessionApprovalMode(conn, launch)
+    approval.observe('allowAll')
+    const dispatch = (clientMessageId: string, liveTurnId?: string) =>
+      dispatchMuseMspTurn({
+        orcaSessionId: IDENTITY.sessionId,
+        mspSessionId: 'muse-s1',
+        connection: conn,
+        lane,
+        timeline,
+        heldSends: new Set(),
+        pendingTurnItems: new Map(),
+        getCurrentOptions: () => ({}),
+        approval,
+        applyOption: async () => ({}),
+        input: {
+          sessionId: IDENTITY.sessionId,
+          fence: 1,
+          clientMessageId,
+          ...(liveTurnId ? { liveTurnId } : {}),
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] }
+        }
+      })
+    expect((await dispatch('timed-out-start')).state).toBe('unknown')
+    lane.apply(
+      timeline.handleNotification('turn/started', { sessionId: 'muse-s1', turnId: 't1' }, 10)
+    )
+    expect((await dispatch('timed-out-steer', 'p:muse-s1:t1')).state).toBe('unknown')
+    writeBeforeThrow = false
+    expect((await dispatch('pre-write-fail')).state).toBe('rejected')
+  })
+
+  it('preserves refusal visibility when a newer mode change replaces an in-flight refused change', async () => {
+    const h = createFakeMuseHarness('refuses-mode-changes', {
+      ...FULL_ACCESS_LAUNCH,
+      env: {
+        ...envWith({
+          FAKE_MUSE_SCENARIO: 'refuses-mode-changes',
+          FAKE_MUSE_HOLD_REFUSED_APPROVAL: '1'
+        })
+      }
+    })
+    try {
+      await acquireAndOpen(h)
+      const { sessionId } = IDENTITY
+      const catchMessage = (p: Promise<void>) =>
+        p.then(
+          () => null,
+          (error: unknown) => (error instanceof Error ? error.message : String(error))
+        )
+      const refusedAuto = catchMessage(
+        h.adapter.applyPermissionMode({ sessionId, fence: 1, mode: 'auto' })
+      )
+      await waitUntil(() => approvalModesSet(h.transitions).includes('promptUnmatched'))
+      const newerFull = catchMessage(
+        h.adapter.applyPermissionMode({ sessionId, fence: 1, mode: 'full-access' })
+      )
+      await h.adapter.refreshCommands(sessionId)
+      expect(await refusedAuto).toContain('Mode change refused')
+      expect(await newerFull).toContain('Mode change refused')
+      expect(h.adapter.runningPermissionMode(sessionId)).toBeUndefined()
+      expect(h.adapter.permissionModeRequiresAcquisition(sessionId, 'full-access')).toBe(true)
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
+
+  it('holds dispatch while resumed subagent/list hydration is loading and marks unverifiable if it fails', async () => {
+    const held = createFakeMuseHarness('resumed-allowAll', {
+      ...FULL_ACCESS_LAUNCH,
+      resumeSessionId: 'muse-s1',
+      env: envWith({ FAKE_MUSE_SCENARIO: 'resumed-allowAll', FAKE_MUSE_HOLD_SUBAGENT_LIST: '1' })
+    })
+    try {
+      await acquireAndOpen(held)
+      const { sessionId } = IDENTITY
+      expect(held.adapter.holdsDispatch(sessionId)).toBe(true)
+      expect(held.adapter.permissionReplacementUnverifiable(sessionId)).toBe(false)
+      await held.adapter.refreshCommands(sessionId)
+      await waitUntil(() => !held.adapter.holdsDispatch(sessionId))
+      expect(held.workCleared).toContain(sessionId)
+    } finally {
+      await held.adapter.closeAll()
+    }
+
+    const failed = createFakeMuseHarness('resumed-allowAll', {
+      ...FULL_ACCESS_LAUNCH,
+      resumeSessionId: 'muse-s1',
+      env: envWith({ FAKE_MUSE_SCENARIO: 'resumed-allowAll', FAKE_MUSE_FAIL_SUBAGENT_LIST: '1' })
+    })
+    try {
+      await acquireAndOpen(failed)
+      const { sessionId } = IDENTITY
+      await waitUntil(() => failed.adapter.permissionReplacementUnverifiable(sessionId))
+      expect(failed.adapter.holdsDispatch(sessionId)).toBe(false)
+      expect(failed.workCleared).toContain(sessionId)
+    } finally {
+      await failed.adapter.closeAll()
+    }
+  })
 })
+
+function envWith(extra: Record<string, string>): Record<string, string> {
+  const env: Record<string, string> = { ...extra }
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && !(key in env)) {
+      env[key] = value
+    }
+  }
+  return env
+}

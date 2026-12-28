@@ -23,12 +23,15 @@ const LIMIT_METERS = new Map([
   ['sonnet', 'seven_day_sonnet']
 ])
 // Failed 429s wrap the limit line behind the CLI's own prefix; gateways may prepend up to three
-// colon-delimited labels and append an HTTP 429 error trailer.
+// colon-delimited labels, add an allowance note or reset-after telemetry line, and append an HTTP
+// 429 error trailer (optionally followed by a trailing period).
 const CLI_429_PREFIX = /^API Error: Request rejected \(429\) \u00b7 */
 const GATEWAY_LABELS =
   /^(?:[^\s:\n(),][^:\n(),]{0,63}: ){1,3}(?=You(?:'|\u2019)ve hit your |Claude AI usage limit reached\|)/i
 const NON_429_HTTP_STATUS = /\bHTTP(?:\/\d(?:\.\d)?)?\s+(?!429\b)\d{3}\b/i
-const GATEWAY_TRAILER = / \(HTTP (\d{3})(?:, [^()]+)?\)$/
+const GATEWAY_TRAILER = / \(HTTP (\d{3})(?:, [^()]+)?\)\.?$/
+const GATEWAY_TELEMETRY = /\r?\n[\w.-]+: \(reset after [^()\r\n]+\)\.?$/i
+const ALLOWANCE_NOTE = / \(out of its allowance: [^()\r\n]+\)\.?$/i
 type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
 export const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
   ['five_hour', '5h'],
@@ -84,11 +87,15 @@ function unwrapCli429LimitLine(trimmed: string): string | null {
     }
     body = body.slice(0, trailer.index)
   }
+  body = body.replace(GATEWAY_TELEMETRY, '')
   const labels = GATEWAY_LABELS.exec(body)?.[0]
   if (labels && NON_429_HTTP_STATUS.test(labels)) {
     return null
   }
-  const candidate = (labels ? body.slice(labels.length) : body).trim()
+  const candidate = (labels ? body.slice(labels.length) : body)
+    .trim()
+    .replace(ALLOWANCE_NOTE, '')
+    .trim()
   return LEGACY_LIMIT.test(candidate) || WRAPPED_HIT_LINE.test(candidate) ? candidate : null
 }
 

@@ -351,7 +351,7 @@ it('takes along at sign-out only the computers that came with the sign-in, at on
   const { peekHosts } = await import('../../host-catalog/host-store')
   expect(peekHosts()).toBeNull()
   expect(await app.hosts()).toEqual([OFFICE.publicKey])
-  expect(app.phoneComputers.getState()).toEqual({ list: null, problem: null })
+  expect(app.phoneComputers.getState()).toEqual({ list: null, problem: null, signedIn: false })
   await vi.waitFor(() => expect(app.stored()).toEqual([OFFICE.publicKey]))
 })
 
@@ -725,11 +725,11 @@ it('never says there are no computers when the list could not be had', async () 
   }
   cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [] })
   await app.phoneComputers.refresh()
-  const none = { computers: [], keys: [], unused: [], complete: true }
-  expect(app.phoneComputers.getState()).toEqual({ list: none, problem: null })
+  const none = { computers: [], keys: [], unused: [], complete: true, settled: true }
+  expect(app.phoneComputers.getState()).toEqual({ list: none, problem: null, signedIn: true })
   cloud.list = answers[0]!
   await app.phoneComputers.refresh()
-  expect(app.phoneComputers.getState()).toEqual({ list: none, problem: 'unreachable' })
+  expect(app.phoneComputers.getState()).toMatchObject({ list: none, problem: 'unreachable' })
 })
 
 it('lets a late answer of the old account neither show nor end what the new one asked', async () => {
@@ -749,10 +749,24 @@ it('lets a late answer of the old account neither show nor end what the new one 
   await asked(2)
   answers[0]!(Response.json({ v: 1, serverNow: 1, computers: [STUDIO] }))
   await old
-  expect(app.phoneComputers.getState()).toEqual({ list: null, problem: null })
+  expect(app.phoneComputers.getState()).toEqual({ list: null, problem: null, signedIn: true })
   // Still the one that is on its way, so an older answer never lands after a newer one.
   expect(app.phoneComputers.refresh()).toBe(fresh)
   answers[1]!(Response.json({ v: 1, serverNow: 1, computers: [OFFICE] }))
   await fresh
   expect(app.phoneComputers.getState()).toMatchObject({ list: { keys: [OFFICE.publicKey] } })
+})
+
+it('takes a computer that left the account off the phone, so that a restart can’t bring it back', async () => {
+  const app = await signedInApp()
+  await app.open(STUDIO)
+  cloud.answer = codeFor(OFFICE.publicKey)
+  await app.open(OFFICE)
+  await scan(keyOf(3))
+  cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [OFFICE] })
+  await app.phoneComputers.refresh()
+  const left = [OFFICE.publicKey, keyOf(3)].sort()
+  await vi.waitFor(() => expect(app.stored()).toEqual(left))
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
+  expect(await (await startApp()).hosts()).toEqual(left)
 })
