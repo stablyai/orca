@@ -218,7 +218,8 @@ export function configureProseLinkify(markdown: MarkdownIt): void {
     const beforeHost = `(^|(?![\\\\./@_-])(?:[$+<=>^\`|\uff5c]|${re.src_ZPCc}))`
     Object.assign(re, {
       tpl_link_no_ip_fuzzy: `${beforeHost}((?=www\\.)${re.tpl_host_port_no_ip_fuzzy_strict}${re.src_path})`,
-      tpl_email_fuzzy: '(^|[^\\w.+/-])([\\w.+-]+@(?:[\\w-]+\\.)+[\\w-]*[a-z](?![\\w-]|\\.\\w))'
+      // `R&D@` is one name, but `EMAIL=me@` is not.
+      tpl_email_fuzzy: `(^|[^\\w.+/-])([\\w.+-][\\w.+&-]*@(?:(?![\\w.-]*[$+=^\`|~])${re.tpl_host_fuzzy_strict}|(?:[\\w-]+\\.)+[\\w-]*[a-z](?![\\w\u00c0-\u024f-]|\\.\\w)))`
     })
   }
   linkify.tlds('[a-z]{2,63}', true)
