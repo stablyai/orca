@@ -44,6 +44,7 @@ export const WORKTREE_CARD_PROPERTIES = [
   'unread',
   'ci',
   'branch',
+  'workspace-status',
   'issue',
   'linear-issue',
   'jira-issue',

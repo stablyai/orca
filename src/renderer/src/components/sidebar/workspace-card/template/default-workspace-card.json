@@ -20,6 +20,7 @@
     "title": "trim(ws.title)",
     "branch": "!vars.folder && len(ws.branch) > 0 && !vars.newStyle && ws.branch != vars.title",
     "identityInMeta": "vars.newStyle && vars.metaRow && options.show.branch && ws.identity != null && (vars.folder || ws.identity != vars.title)",
+    "statusInMeta": "vars.newStyle && vars.metaRow && options.show.workspaceStatus && ws.workspaceStatus != null",
     "folderInMeta": "vars.v1 ? vars.metaRow && options.show.branch && vars.folder && ws.identity != null : !vars.v2 && vars.folder",
     "conflict": "git.conflictOperation == 'cherry-pick'",
     "hasComment": "len(trim(ws.comment)) > 0",
@@ -29,9 +30,9 @@
     "indicators": "vars.details || vars.ports",
     "line2Agents": "vars.v2 && options.show.inlineAgents && options.agentRows == 'compact' && agents != null && agents.count > 0",
     "line2Children": "vars.v2 && lineage.toggleable",
-    "line2Lead": "vars.projectNameInMeta || vars.line2Children || vars.line2Agents || vars.identityInMeta || vars.conflict || git.cacheTimerActive",
+    "line2Lead": "vars.projectNameInMeta || vars.line2Children || vars.line2Agents || vars.statusInMeta || vars.identityInMeta || vars.conflict || git.cacheTimerActive",
     "line2Present": "vars.line2Lead || vars.hostBadge",
-    "metaLead": "vars.projectNameInMeta || vars.hostBadge || vars.folderInMeta || vars.branch || (vars.v1 && vars.identityInMeta) || vars.detachedInMeta || vars.conflict || git.cacheTimerActive",
+    "metaLead": "vars.projectNameInMeta || vars.hostBadge || vars.folderInMeta || vars.branch || vars.statusInMeta || (vars.v1 && vars.identityInMeta) || vars.detachedInMeta || vars.conflict || git.cacheTimerActive",
     "metaIndicators": "vars.metaRow && vars.indicators && (vars.v2 ? vars.line2Present : vars.classic || vars.metaLead)",
     "titleIndicators": "vars.indicators && !vars.metaIndicators",
     "hasMetaRow": "!vars.hasWindowMarker && (vars.metaRow ? (vars.v2 ? vars.line2Present : vars.metaLead || vars.metaIndicators) : vars.conflict || git.cacheTimerActive)",
@@ -229,6 +230,7 @@
                     "dropAtNarrow": "=vars.tightMetaRow"
                   }
                 },
+                { "el": "WorkspaceStatus", "when": "vars.statusInMeta" },
                 {
                   "el": "IdentityLabel",
                   "when": "vars.identityInMeta",

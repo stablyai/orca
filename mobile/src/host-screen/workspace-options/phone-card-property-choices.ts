@@ -1,12 +1,13 @@
 import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 
-// Flat bot workers use their own host label and omit PR, agent and port rows.
+// Flat bot workers use their own host label and omit PR, agent, port and board status rows.
 const PHONE_HIDDEN_CARD_PROPERTIES: ReadonlySet<WorktreeCardProperty> = new Set([
   'ports',
   'pr',
   'inline-agents',
-  'host'
+  'host',
+  'workspace-status'
 ])
 
 export function phoneCardPropertyChoices<Choice extends WorkspaceViewChoice<WorktreeCardProperty>>(

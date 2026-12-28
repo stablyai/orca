@@ -158,6 +158,7 @@ const CARD_DISPLAY_LABELS: Record<
   ports: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.2d74665a56', 'Ports'),
   'inline-agents': () => translate('sidebar.cardDisplay.status', 'Status'),
   host: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.host', 'Host'),
+  'workspace-status': () => translate('sidebar.cardDisplay.status', 'Status'),
   branch: (identityScope) =>
     identityScope === 'folder'
       ? translate(

@@ -164,6 +164,7 @@ export function WorktreeCardDisplayMenuItem({
             </SettingRow>
           ) : null}
           <PropertyRow id="branch" label={label} />
+          <PropertyRow id="workspace-status" label={label} />
         </Section>
         <Section label={t('sidebar.cardDisplay.links', 'Links')}>
           <IssuesRow />

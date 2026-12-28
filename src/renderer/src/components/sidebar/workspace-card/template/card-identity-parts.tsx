@@ -38,6 +38,7 @@ import {
   WorktreeCardFolderPath
 } from '../metadata/worktree-card-meta-items'
 import { CardHostBadge } from '../host/CardHostBadge'
+import { WorkspaceStatusLabel } from '../../workspace-status/presentation/WorkspaceStatusLabel'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import {
   useWorktreeCardRolledUpUnread,
@@ -380,6 +381,9 @@ export const CARD_IDENTITY_PARTS = {
       dropAtNarrow={props.dropAtNarrow === true}
     />
   )),
+  WorkspaceStatus: part([], (_props, _children, { workspaceStatus }) =>
+    workspaceStatus ? <WorkspaceStatusLabel status={workspaceStatus} /> : null
+  ),
   Branch: part(['tooltip'], (props, _children, card) => sidebarLabel(card.branch, props.tooltip)),
   IdentityLabel: part(['tooltip'], (props, _children, card) =>
     card.identityDisplay ? (

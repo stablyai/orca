@@ -10,7 +10,13 @@ import {
 import { appStoreActions } from '@/store/actions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useShallow } from '@/store/shallow'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
+  useAppStoreKey
+} from '@/store/use-app-store-keys'
+import { selectWorkspaceStatusesForHost } from '@/store/workspaces/status/host-workspace-status-columns'
+import { getWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import {
   EMPTY_WORKSPACE_PORTS,
   shouldBeginWorktreeRename,
@@ -40,8 +46,12 @@ export function useWorktreeCardFoundation({
   worktree,
   repo,
   compactLine = false,
+  hideWorkspaceStatus = false,
   renameRowKey
-}: Pick<WorktreeCardProps, 'worktree' | 'repo' | 'compactLine'> & { renameRowKey?: string }) {
+}: Pick<
+  WorktreeCardProps,
+  'worktree' | 'repo' | 'compactLine' | 'hideWorkspaceStatus' | 'renameRowKey'
+>) {
   const {
     openModal,
     openTaskPage,
@@ -77,6 +87,16 @@ export function useWorktreeCardFoundation({
     [cardProps, compactWorktreeCards, newCardStyle]
   )
   const { compactCards } = cardDetails
+  const workspaceStatus = useAppStoreFieldsWhen(
+    newCardStyle && !compactLine && !hideWorkspaceStatus && cardProps.includes('workspace-status'),
+    ['workspaceStatuses', 'hostWorkspaceStatuses', 'removedRuntimeEnvironmentIds'],
+    (state) => {
+      const statuses = selectWorkspaceStatusesForHost(state, worktree)
+      const id = getWorkspaceStatus(worktree, statuses)
+      return statuses.find((status) => status.id === id) ?? null
+    },
+    null
+  )
   const handleEditIssue = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
@@ -214,6 +234,7 @@ export function useWorktreeCardFoundation({
     newCardStyleV2,
     compactCards,
     cardDetails,
+    workspaceStatus,
     handleEditIssue,
     handleManageLinks,
     handleEditComment,
