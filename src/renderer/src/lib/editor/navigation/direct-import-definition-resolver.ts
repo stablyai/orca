@@ -33,6 +33,8 @@ export type ResolveDirectImportParams = {
   /** Real import statements from the syntax tree; null falls back to scanning `sourceText`. */
   importStatementsText: string | null
   passive?: boolean
+  /** Lets a passive lookup answer with the module of an absolute Python import, which takes one existence batch. */
+  includePythonModules?: boolean
   reexportAtCursor: LocalSymbolImport | null
   cacheScopeKey: string
   signal?: AbortSignal
@@ -183,13 +185,13 @@ export async function resolveDirectImportDefinitions(
   // Plain hover never retries a name its explicit import already bound.
   if (langImport && !langImport.isWildcard && !(params.passive && localImport)) {
     const { pythonSubmoduleCandidates } = langImport
-    // Hover only needs declarations in the parent, never a submodule or a re-export walk.
+    // Hover only needs declarations in the parent, or the module itself when asked, never a re-export walk.
     const langHits =
-      pythonSubmoduleCandidates && !params.passive
+      pythonSubmoduleCandidates && (!params.passive || params.includePythonModules)
         ? await resolvePythonFromImport(
             { ...langImport, pythonSubmoduleCandidates },
             params,
-            pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
+            !params.passive && pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
               ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
               : null
           )
@@ -233,7 +235,11 @@ async function resolveLanguageImportCandidates(
   const { importedName } = langImport
   const fallbackGrammarId: TreeSitterGrammarId | null =
     family === 'php' || family === 'cpp' ? family : null
-  const candidates = importCandidates(langImport, family, params.passive)
+  const candidates = importCandidates(
+    langImport,
+    family,
+    params.passive && !params.includePythonModules
+  )
   if (candidates.length === 0) {
     return []
   }

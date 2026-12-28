@@ -22,8 +22,7 @@ export async function resolveModuleMember(
   }
   const [module] = await resolveDirectImportDefinitions({
     ...params,
-    // Plain hover never looks for submodules, but here it would describe an unrelated definition.
-    passive: false,
+    includePythonModules: true,
     symbolName: qualifier.name,
     importStatementsText: qualifier.importStatementsText,
     reexportAtCursor: null

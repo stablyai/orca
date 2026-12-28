@@ -19,6 +19,7 @@ const BINDING_FIELDS: Readonly<Record<string, string>> = {
   generator_function: 'name',
   class: 'name',
   class_declaration: 'name',
+  abstract_class_declaration: 'name',
   enum_declaration: 'name',
   internal_module: 'name',
   arrow_function: 'parameter',
