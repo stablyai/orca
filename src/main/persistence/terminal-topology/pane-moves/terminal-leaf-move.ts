@@ -16,7 +16,10 @@ import type {
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { retireLeavesFromTerminalLayout } from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
 import { createMinimalPersistedTerminalTab } from '../../restoring-sessions/session-owner-fields'
-import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import {
+  equalizeLayout,
+  layoutContainsLeafId
+} from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { writeRestorable } from '../command-application/restorable-write'
 import type { TerminalTopologyCommitContext } from '../terminal-topology-commit'
 import {
@@ -85,13 +88,17 @@ type SourceHolder = TerminalSessionPartition & {
 function moveLeafInPartition(
   { session, sourceTab, sourceLayout }: SourceHolder,
   request: TerminalLeafMoveRequest,
-  ptyId: string | null
+  ptyId: string | null,
+  autoEqualizePanes: boolean
 ): WorkspaceSessionState {
   const { worktreeId, sourceTabId, targetTabId, leafId } = request
   const tabs = session.tabsByWorktree?.[worktreeId] ?? []
   const { from: fromPaneKey, to: toPaneKey } = terminalLeafMovePaneKeys(request)
   const boundHere = sourceLayout.ptyIdsByLeafId?.[leafId]
   const remainingLayout = retireLeavesFromTerminalLayout(sourceLayout, new Set([leafId]))
+  if (autoEqualizePanes && remainingLayout?.root) {
+    remainingLayout.root = equalizeLayout(remainingLayout.root)
+  }
   const remainingPtyIds = Object.values(remainingLayout?.ptyIdsByLeafId ?? {})
   const row = createMinimalPersistedTerminalTab({
     worktreeId,
@@ -163,7 +170,8 @@ function moveLeafInPartition(
 /** Move every partition holder and pane-keyed record atomically; preserve leaf/PTY identity (STA-9259). */
 export function planTerminalLeafMove(
   partitions: readonly TerminalSessionPartition[],
-  request: TerminalLeafMoveRequest
+  request: TerminalLeafMoveRequest,
+  autoEqualizePanes = false
 ): PlannedTerminalLeafMove {
   const { worktreeId, sourceTabId, leafId } = request
   const refuse = (
@@ -204,7 +212,7 @@ export function planTerminalLeafMove(
     result: { status: 'moved', ptyId },
     sessions: holders.map((holder) => ({
       hostId: holder.hostId,
-      session: moveLeafInPartition(holder, request, ptyId)
+      session: moveLeafInPartition(holder, request, ptyId, autoEqualizePanes)
     }))
   }
 }

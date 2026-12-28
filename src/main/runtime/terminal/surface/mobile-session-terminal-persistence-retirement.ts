@@ -6,7 +6,10 @@ import {
   type RetiredTerminalSurface
 } from './mobile-session-terminal-retirement'
 import { retireLeavesFromTerminalLayout } from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
-import { collectTerminalLayoutPaneLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import {
+  collectTerminalLayoutPaneLeafIds,
+  equalizeLayout
+} from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { rebaseWorkspaceSessionTerminalMembership } from './workspace-session-terminal-membership-authority'
 import type { MembershipRewrites } from './workspace-session-membership-rewrites'
 import { advanceTerminalTopologyRevision } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
@@ -56,7 +59,8 @@ function recordTerminalSurfaceRetirement(
 
 export function retireTerminalSurfaceFromPersistence(
   session: WorkspaceSessionState,
-  surface: RetiredTerminalSurface
+  surface: RetiredTerminalSurface,
+  autoEqualizePanes = false
 ): WorkspaceSessionState {
   const paneKey = `${surface.parentTabId}:${surface.leafId}`
   const boundIncarnationId = session.terminalPtyIncarnationsByPaneKey?.[paneKey]
@@ -82,6 +86,9 @@ export function retireTerminalSurfaceFromPersistence(
     exactLeafInLayout && layout
       ? retireLeavesFromTerminalLayout(layout, new Set([surface.leafId]))
       : null
+  if (autoEqualizePanes && nextLayout?.root) {
+    nextLayout.root = equalizeLayout(nextLayout.root)
+  }
   const removeParent = !nextLayout
   const nextTabsForWorktree = removeParent
     ? persistedTabs.filter((tab) => tab.id !== surface.parentTabId)

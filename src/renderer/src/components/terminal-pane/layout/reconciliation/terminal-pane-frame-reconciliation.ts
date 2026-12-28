@@ -1,12 +1,21 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type {
+  TerminalLayoutSnapshot,
+  TerminalPaneLayoutNode
+} from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   type PaneCloseKind,
   takePaneCloseIntent,
   takePaneMountFocused
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { planTerminalLiveLayoutInsertions } from './terminal-live-layout-reconciliation'
+import { terminalLayoutNodeEqual } from '#shared/workspace-layout/terminal-topology/terminal-layout-equality'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import {
+  equalizeLayout,
+  layoutContainsLeafId,
+  removeLayoutLeaf
+} from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 /** Coalesced frames can replace every mounted leaf. Mount one successor before detaching the last. */
 export function detachMovedPane(
@@ -32,6 +41,23 @@ export function detachMovedPane(
     }
   }
   return manager.detachPaneForExternalMove(paneId)
+}
+
+/** Whether main equalized the panes in the frame that added or dropped one; otherwise a split or close leaves the others' ratios. */
+export function frameEqualizedPanes(
+  before: TerminalPaneLayoutNode | null,
+  after: TerminalPaneLayoutNode | null
+): boolean {
+  const kept = (root: TerminalPaneLayoutNode | null, other: TerminalPaneLayoutNode | null) =>
+    collectLeafIds(root)
+      .filter((leafId) => !layoutContainsLeafId(other, leafId))
+      .reduce(removeLayoutLeaf, root)
+  return (
+    after !== null &&
+    collectLeafIds(before).length !== collectLeafIds(after).length &&
+    !terminalLayoutNodeEqual(kept(before, after), kept(after, before)) &&
+    terminalLayoutNodeEqual(after, equalizeLayout(after))
+  )
 }
 
 /** Draw main’s tree by mounting added panes, attaching main-started terminals and moving existing panes/ratios. Apply requested local closes and drop panes that never attached; other removals wait for main’s notice. Return whether panes changed. */

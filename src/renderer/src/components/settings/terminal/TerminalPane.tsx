@@ -322,6 +322,7 @@ export function TerminalPane({
     matchesSettingsSearch(searchQuery, getTerminalRightClickToPasteSearchEntry()) ? (
       <TerminalInteractionSection
         key="pane-interaction"
+        hostScope={hostScope}
         settings={settings}
         updateSettings={updateSettings}
         searchQuery={searchQuery}

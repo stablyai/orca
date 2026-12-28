@@ -182,7 +182,7 @@ function changeIn(
   context: TerminalTopologyCommitContext,
   live?: LayoutLiveContext
 ): PartitionChange {
-  const { heldLayouts } = context
+  const { heldLayouts, autoEqualizePanes } = context
   return {
     hostId,
     change: applyCommandToSession(
@@ -190,7 +190,7 @@ function changeIn(
       context.getSession(hostId),
       command,
       heldLayouts?.of(hostId),
-      live
+      { ...live, autoEqualizePanes }
     )
   }
 }

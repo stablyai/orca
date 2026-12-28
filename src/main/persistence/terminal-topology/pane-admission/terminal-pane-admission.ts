@@ -72,7 +72,12 @@ export type PaneLayoutChange<T> = {
 /** Runtime facts unavailable from stored layout. */
 export type LayoutLiveContext = Pick<
   LayoutContext,
-  'isBindingLive' | 'retiresBinding' | 'visibility' | 'isStartConsumed' | 'leadChatOf'
+  | 'isBindingLive'
+  | 'retiresBinding'
+  | 'visibility'
+  | 'isStartConsumed'
+  | 'leadChatOf'
+  | 'autoEqualizePanes'
 > &
   PaneStartGuard
 
@@ -81,10 +86,11 @@ function applyPaneMutation(
   loaded: LoadedWorkspaceLayout,
   sliced: boolean,
   command: LayoutCommand,
+  live: LayoutLiveContext,
   write: (after: WorkspaceSessionState) => WorkspaceSessionState | null
 ): PaneLayoutChange<LayoutApplyOutcome> {
   let committedModel: WorkspaceLayoutModel | null = null
-  const change = applyToSession(loaded, command, false, {}, (after, model) => {
+  const change = applyToSession(loaded, command, false, live, (after, model) => {
     committedModel = model
     return write(after)
   })
@@ -102,7 +108,8 @@ function applyPaneMutation(
 export function admitPaneToSession(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
-  admission: TerminalPaneAdmission
+  admission: TerminalPaneAdmission,
+  live: LayoutLiveContext = {}
 ): PaneLayoutChange<TerminalPaneAdmissionOutcome> {
   if (
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
@@ -111,7 +118,7 @@ export function admitPaneToSession(
     return runWithSlicedOracle(
       'sliced-pane-admission',
       `${admission.type}@${admission.workspace}`,
-      () => admitPaneToSession(hostId, session, admission)
+      () => admitPaneToSession(hostId, session, admission, live)
     )
   }
   const leafId = admission.type === 'createTerminalTab' ? admission.leafId : admission.newLeafId
@@ -130,21 +137,22 @@ export function admitPaneToSession(
   if (held) {
     return { value: held, session: null }
   }
-  const change = applyPaneMutation(hostId, loaded, sliced, admission, write)
+  const change = applyPaneMutation(hostId, loaded, sliced, admission, live, write)
   return { ...change, value: change.value.ok ? 'admitted' : change.value.code }
 }
 
 export function withdrawPaneFromSession(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
-  pane: CommandOf<'closePane'>
+  pane: CommandOf<'closePane'>,
+  live: LayoutLiveContext = {}
 ): PaneLayoutChange<LayoutRefusalCode | null> {
   if (
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
     shouldStartSlicedOracle(session)
   ) {
     return runWithSlicedOracle('sliced-pane-withdraw', `${pane.type}@${pane.workspace}`, () =>
-      withdrawPaneFromSession(hostId, session, pane)
+      withdrawPaneFromSession(hostId, session, pane, live)
     )
   }
   const { loaded, sliced, write } = loadPaneChange(hostId, session, {
@@ -152,7 +160,7 @@ export function withdrawPaneFromSession(
     tabIds: [pane.tabId],
     leafIds: [pane.leafId]
   })
-  const change = applyPaneMutation(hostId, loaded, sliced, pane, write)
+  const change = applyPaneMutation(hostId, loaded, sliced, pane, live, write)
   return { ...change, value: change.value.ok ? null : change.value.code }
 }
 

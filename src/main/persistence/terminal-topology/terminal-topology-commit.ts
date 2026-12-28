@@ -119,7 +119,9 @@ export function admitPane(
         }
         return commitPaneChange(
           hostId,
-          admitPaneToSession(hostId, context.getSession(hostId), admission),
+          admitPaneToSession(hostId, context.getSession(hostId), admission, {
+            autoEqualizePanes: context.autoEqualizePanes
+          }),
           context
         )
       }
@@ -142,7 +144,9 @@ export function withdrawPane(
       () =>
         commitPaneChange(
           hostId,
-          withdrawPaneFromSession(hostId, context.getSession(hostId), pane),
+          withdrawPaneFromSession(hostId, context.getSession(hostId), pane, {
+            autoEqualizePanes: context.autoEqualizePanes
+          }),
           context
         )
     ),
@@ -248,6 +252,7 @@ export type TerminalTopologyCommitContext = {
   ) => void
   /** Omitted when commits do not change in-memory editor views. */
   heldLayouts?: HeldLayouts
+  autoEqualizePanes?: boolean
 }
 
 export function topologyCommitContext({
@@ -266,7 +271,8 @@ export function topologyCommitContext({
     hostIds: () => sessions.getAllWorkspaceSessionPartitionIds(),
     getSession: (hostId) => sessions.getWorkspaceSession(hostId),
     markDirty: (domain) => runtime.changes.markDomains(domain),
-    heldLayouts: runtime.heldLayouts
+    heldLayouts: runtime.heldLayouts,
+    autoEqualizePanes: runtime.state.settings.terminalAutoEqualizePanes
   }
 }
 
@@ -277,7 +283,8 @@ function commitLeafMove(
   const { state } = context
   const planned = planTerminalLeafMove(
     context.hostIds().map((hostId) => ({ hostId, session: context.getSession(hostId) })),
-    request
+    request,
+    context.autoEqualizePanes
   )
   if (planned.sessions.length === 0) {
     return { value: planned.result, persist: false, writtenHostIds: [] }

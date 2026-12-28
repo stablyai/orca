@@ -26896,6 +26896,10 @@
       },
       "plugins": {
         "localOnlyNotice": "Plugins installed on this computer. {{host}} keeps its own plugins."
+      },
+      "terminalAutoEqualizePanes": {
+        "title": "Equalize panes automatically",
+        "description": "Run Equalize Panes after every split or close. Sizes you drag stay until then."
       }
     },
     "agentChildRow": {

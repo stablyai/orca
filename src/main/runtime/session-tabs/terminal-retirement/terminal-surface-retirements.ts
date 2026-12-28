@@ -76,7 +76,11 @@ export class TerminalSurfaceRetirements {
         continue
       }
       const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {
-        const retired = retireTerminalSurfaceFromPersistence(session, surface)
+        const retired = retireTerminalSurfaceFromPersistence(
+          session,
+          surface,
+          this.host.getStore()?.getSettings().terminalAutoEqualizePanes
+        )
         return retired !== session &&
           closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
           ? forgetClosedPaneOfExit(retired, closedPane)

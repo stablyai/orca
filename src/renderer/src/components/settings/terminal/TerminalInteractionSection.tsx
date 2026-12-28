@@ -8,12 +8,16 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
-import { getTerminalScrollOnUserInputSearchEntry } from './appearance/terminal-pane-appearance-search'
+import {
+  getTerminalAutoEqualizePanesSearchEntry,
+  getTerminalScrollOnUserInputSearchEntry
+} from './appearance/terminal-pane-appearance-search'
 import { getTerminalRightClickToPasteSearchEntry } from './platform/terminal-windows-search'
 import { getTerminalClipboardSearchEntries } from './terminal-clipboard-search'
 import { OSC52_CLIPBOARD_SETTING_ID } from '../../terminal-pane/clipboard/osc52-clipboard-setting-anchor'
 import { isMacPlatform } from '../../terminal-pane/links/terminal-link-open-hints'
 import { useTranslate } from '@/i18n/use-translate'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   DEFAULT_TERMINAL_FAST_SCROLL_SENSITIVITY,
   DEFAULT_TERMINAL_SCROLL_SENSITIVITY,
@@ -26,14 +30,23 @@ import {
   normalizeTerminalTuiMouseWheelMultiplier
 } from '@/lib/pane-manager/terminal-input/pane-terminal-tui-wheel-reports'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
+import { appStoreActions } from '@/store/actions'
 
 type TerminalInteractionSectionProps = {
+  hostScope?: SettingsHostScope
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   searchQuery: string
 }
 
 export function TerminalInteractionSection({
+  hostScope,
   settings,
   updateSettings,
   searchQuery
@@ -255,6 +268,10 @@ export function TerminalInteractionSection({
         />
       </SearchableSetting>
 
+      {hostScope ? (
+        <TerminalAutoEqualizePanesSetting settings={settings} hostScope={hostScope} />
+      ) : null}
+
       <SearchableSetting
         title={t('auto.components.settings.TerminalPane.8f3e7bc91f', 'Copy on select')}
         description={t(
@@ -336,5 +353,43 @@ export function TerminalInteractionSection({
 
       <TerminalPredictiveEchoSetting settings={settings} updateSettings={updateSettings} />
     </SettingsGroup>
+  )
+}
+
+function TerminalAutoEqualizePanesSetting({
+  settings,
+  hostScope
+}: {
+  settings: Pick<GlobalSettings, 'terminalAutoEqualizePanes'>
+  hostScope: SettingsHostScope
+}): React.JSX.Element {
+  const t = useTranslate()
+  const searchEntry = getTerminalAutoEqualizePanesSearchEntry(t)
+  const host = useSettingsHostLabel(hostScope.target)
+  const { setting, readOnly, update } = useHostSetting({
+    owner: hostScope.target,
+    available: hostScope.available,
+    settingKey: 'terminalAutoEqualizePanes',
+    localSettings: settings,
+    updateLocalSettings: appStoreActions.updateSettingsOrThrow,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(host, t)
+  })
+  const description =
+    setting.state === 'error'
+      ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
+      : setting.state === 'unsupported' || readOnly
+        ? getHostSettingUnsupportedNote(host, t)
+        : searchEntry.description
+
+  return (
+    <SearchableSetting id="terminal-auto-equalize-panes" {...searchEntry}>
+      <SettingsSwitchRow
+        label={searchEntry.title}
+        description={description}
+        checked={setting.state === 'ready' && setting.value}
+        disabled={setting.state !== 'ready' || readOnly}
+        onChange={(checked) => void update(checked)}
+      />
+    </SearchableSetting>
   )
 }

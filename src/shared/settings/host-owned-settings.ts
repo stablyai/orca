@@ -186,6 +186,7 @@ const HOST_OWNED_SETTINGS = {
   // Launches the host starts itself (CLI, orchestration workers); desktop launches send their own.
   agentDefaultSurface: hostSetting(() => z.enum(['chat', 'terminal']), 'terminal'),
   terminalScopeHistoryByWorktree: hostSwitch(true),
+  terminalAutoEqualizePanes: hostSwitch(false),
   // Unbounded catalog check omitted so custom/plugin and newer-host theme IDs survive mixed versions.
   terminalThemeDark: hostSetting(
     () => z.string().max(TERMINAL_THEME_NAME_MAX_LENGTH),
