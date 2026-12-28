@@ -111,7 +111,7 @@ export async function observeRemoteAttachmentLiveness(
     !incarnation.startsWith(`${attachment.runtime_epoch}:`)
   ) {
     // After reboot, process-table absence proves the PTY and handle are gone.
-    const liveness = await runtime
+    const liveness = await runtime.parts.ptyHost
       .inspectTerminalProcessIncarnationLiveness(
         incarnation,
         db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.host_scope ?? null
@@ -123,12 +123,12 @@ export async function observeRemoteAttachmentLiveness(
     return observation
   }
   // PTY shells outlive killed agents; accept only hook-proven exits after this dispatch attached.
-  const agent = await (
-    runtime.checkTerminalAgentPresence?.(
+  const agent = await runtime.parts.agents
+    .checkTerminalAgentPresence(
       attachment.terminal_handle,
       // Why not rounded up: attach forgets earlier exits, so one in the creation second is the worker's.
       orchestrationTimestampToMs(attachment.created_at)
-    ) ?? Promise.resolve(null)
-  ).catch(() => 'unverifiable' as const)
+    )
+    .catch(() => 'unverifiable' as const)
   return agent === 'exited' ? { ...observation, status: 'exited', agentWait: null } : observation
 }

@@ -163,6 +163,7 @@ jobs:
       - wait: [electron-install, shared-transforms]
 
       - name: Test shard
+        id: test-shard
         env:
           VERIFIED_TRANSFORMS: ${{ steps.shared-transforms.outputs.path }}
           NODE_COMPILE_CACHE: ${{ runner.temp }}/orca-node-compile-cache-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.node }}-${{ matrix.shard.index }}
@@ -180,6 +181,11 @@ jobs:
           node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts \
             --shard=${{ matrix.shard.index }}/${{ matrix.shard.count }} \
             ${{ (runner.arch == 'ARM64' || inputs.runner == 'ubuntu-24.04') && '--maxWorkers=4' || '' }}
+
+      - name: Show how to rerun failed test files
+        if: failure() && steps.test-shard.outcome == 'failure'
+        continue-on-error: true
+        run: node config/scripts/ci/sharding/ci-unit-failure-summary.mjs
 
       - name: Seal unit module cache
         id: module-cache-seal
