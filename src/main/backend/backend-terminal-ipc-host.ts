@@ -57,7 +57,12 @@ export type BackendTerminalIpcHost = {
  * Captures the backend utility process's PTY IPC registrations behind `setPtyHostBindings`
  * and dispatches Row 5 terminal identity, spawn/attach, inspection and restoration calls.
  */
-export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
+export function createBackendTerminalIpcHost(
+  notices: Pick<
+    RuntimeDesktopSurface,
+    'showNotification' | 'removeNotifications' | 'requestDesktopAway' | 'translateNotification'
+  > = { showNotification: () => false }
+): BackendTerminalIpcHost {
   const invokeHandlers = new Map<string, PtyInvokeListener>()
   const onListeners = new Map<string, PtyOnListener[]>()
   const syntheticSenders = createBackendSyntheticSenderRegistry()
@@ -97,7 +102,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       documents?.resolveFullTrustWindowOfSender(sender) ?? null
   })
   setRuntimeDesktopSurface({
-    showNotification: () => false,
+    ...notices,
     hasWindow: (id) => windowSurface?.hasWindow?.(id) ?? false,
     hasLiveRenderer: (id) => windowSurface?.hasLiveRenderer?.(id) ?? false,
     sendToWindow: (id, ch, payload) => windowSurface?.sendToWindow?.(id, ch, payload) ?? false,
