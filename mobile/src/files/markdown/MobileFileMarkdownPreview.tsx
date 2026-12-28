@@ -26,8 +26,8 @@ type Props = {
   connected: boolean
   worktreeId?: string
   initialLine?: number
-  /** Session drafts can contain remote URLs that were never saved to the host. */
-  requireRemoteImageApproval?: boolean
+  /** Keep remote images in unsaved drafts out of the paired host’s image loader. */
+  remoteImagesAsLinks?: boolean
   onOpenFile?: (pathText: string) => void
 }
 
@@ -38,7 +38,7 @@ export function MobileFileMarkdownPreview({
   truncated,
   byteLength,
   initialLine,
-  requireRemoteImageApproval,
+  remoteImagesAsLinks,
   client,
   connected,
   worktreeId,
@@ -66,7 +66,11 @@ export function MobileFileMarkdownPreview({
         renderImage={
           worktreeId
             ? (href, alt, width, layout) => {
-                if (!/^https?:\/\//i.test(href)) {
+                const remote = /^https?:\/\//i.test(href)
+                if (remote && remoteImagesAsLinks) {
+                  return null
+                }
+                if (!remote) {
                   const kind = classifyMobileArtifact((href.split(/[?#]/, 1)[0] ?? '').trim())
                   if (kind !== 'image' && kind !== 'vector') {
                     return null
@@ -77,7 +81,6 @@ export function MobileFileMarkdownPreview({
                     key={`${worktreeId}:${relativePath}:${href}`}
                     client={client ?? null}
                     connected={connected}
-                    requireRemoteImageApproval={requireRemoteImageApproval}
                     worktreeId={worktreeId}
                     documentPath={relativePath}
                     href={href}
