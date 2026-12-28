@@ -12,16 +12,22 @@ import {
   type HostUsageLimitCut,
   type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
+import type { HostUnresponsiveCut } from '../../agent-session-journal/journal-sql-unresponsive-cut'
 
 /** Opens the next agent's first turn when the chat's agent never took a send; the held send follows. */
 export const FALLBACK_REFUSED_SEND_MESSAGE =
   'This chat moved to you because its previous agent could not start. The message it could not take comes next.'
 
+/** Opens the next agent's first turn with the send its previous agent never took, carried after it. */
+export const FALLBACK_REFUSED_SEND_CARRIED_MESSAGE =
+  'This chat moved to you because its previous agent could not start. The message it could not take follows.'
+
 /** An automatic continue of a usage-limit cut; it claims the connector requests the cut owes. */
 export async function usageLimitContinueMutation(input: {
   sessionId: string
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut' | 'replyTurnItemId'> &
-    SwitchReset & { refusedSend?: string }
+    SwitchReset &
+    Pick<HostUnresponsiveCut, 'refusedSend' | 'refusedCarry'>
   at: number
   expectedRuntimeFence: number
   stopsCommands?: boolean
@@ -32,7 +38,8 @@ export async function usageLimitContinueMutation(input: {
 }) {
   const { sessionId, cut } = input
   if (cut.refusedSend !== undefined) {
-    // No turn ran to continue: a plain message moves the chat, and admission needs no cut.
+    // No turn ran to continue: a plain message moves the chat, carrying the send it never took.
+    const carry = cut.refusedCarry
     return structuredAgentSessionMessageSendMutation({
       sessionId,
       clientOperationId: usageLimitContinueMessageId(
@@ -44,7 +51,10 @@ export async function usageLimitContinueMutation(input: {
       body: {
         kind: 'message',
         role: 'user',
-        blocks: [{ type: 'text', text: FALLBACK_REFUSED_SEND_MESSAGE }]
+        blocks: carry
+          ? [{ type: 'text', text: FALLBACK_REFUSED_SEND_CARRIED_MESSAGE }, ...carry.blocks]
+          : [{ type: 'text', text: FALLBACK_REFUSED_SEND_MESSAGE }],
+        ...(carry?.card ? { carriedCards: [carry.card] } : {})
       },
       ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
     })
