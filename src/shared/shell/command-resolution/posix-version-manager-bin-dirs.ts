@@ -13,7 +13,6 @@ const POSIX_VERSION_MANAGER_BIN_DIRS = [
   '"$HOME/.fnm/aliases/default/bin"',
   '"$HOME/.local/share/mise/shims"',
   '"$HOME"/.nvm/versions/node/*/bin',
-  '"$HOME"/.config/nvm/versions/node/*/bin',
   '"/usr/local/bin"',
   '"/snap/bin"',
   '"/home/linuxbrew/.linuxbrew/bin"',
