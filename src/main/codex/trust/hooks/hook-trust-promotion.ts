@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { isLoadableToml } from '../../../agent-hooks/installation/configuration/loadable-toml'
 import {
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath
@@ -246,18 +247,60 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
   if (promotions.length > 0) {
     const systemHooks = systemConfig.hooks
     editLoadableHookTrustConfig(join(systemHomePath, 'config.toml'), 'seed', (existing) =>
-      upsertHookTrustContent(
+      applySystemHookTrustPromotions(
         existing,
-        preserveDisplacedSystemCommandHookTrust(
-          existing,
-          systemHooksPath,
-          systemHooks,
-          isManagedCommand,
-          promotions
-        )
+        systemHooksPath,
+        systemHooks,
+        isManagedCommand,
+        promotions
       )
     )
   }
+}
+
+function applySystemHookTrustPromotions(
+  existingTomlContent: string,
+  systemHooksPath: string,
+  systemHooks: Record<string, HookDefinition[]>,
+  isManagedCommand: (command: string | undefined) => boolean,
+  promotions: readonly CodexHookTrustWrite[]
+): string {
+  const allWrites = preserveDisplacedSystemCommandHookTrust(
+    existingTomlContent,
+    systemHooksPath,
+    systemHooks,
+    isManagedCommand,
+    promotions
+  )
+  const updated = upsertHookTrustContent(existingTomlContent, allWrites)
+  if (
+    allWrites.length === promotions.length ||
+    !isLoadableToml(existingTomlContent) ||
+    isLoadableToml(updated)
+  ) {
+    return updated
+  }
+  const promotedOnly = upsertHookTrustContent(existingTomlContent, promotions)
+  if (!isLoadableToml(promotedOnly)) {
+    return updated
+  }
+  // Never let an uneditable displaced slot reject an otherwise valid user approval.
+  const promotionKeys = new Set(
+    promotions.map((write) => normalizeHookTrustKeyForLookup(computeTrustKey(write)))
+  )
+  const accepted = [...promotions]
+  let best = promotedOnly
+  for (const write of allWrites) {
+    if (promotionKeys.has(normalizeHookTrustKeyForLookup(computeTrustKey(write)))) {
+      continue
+    }
+    const candidate = upsertHookTrustContent(existingTomlContent, [...accepted, write])
+    if (isLoadableToml(candidate)) {
+      accepted.push(write)
+      best = candidate
+    }
+  }
+  return best
 }
 
 // Re-key already-trusted command hooks before a promotion overwrites the old position holding their hash.

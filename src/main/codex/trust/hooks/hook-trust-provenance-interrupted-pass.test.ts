@@ -429,6 +429,210 @@ describe.each([
       enabled: true
     })
   })
+
+  it('preserves a displaced approval in place when its destination slot uses an inline TOML entry', () => {
+    const hookR = { type: 'command', command: 'echo inline-r' }
+    const hookS = { type: 'command', command: 'echo inline-s' }
+    const systemHooksPath = join(systemHome(), 'hooks.json')
+    const runtimeHooksPath = join(runtimeHome(), 'hooks.json')
+    const entryFor = (sourcePath: string, groupIndex: number, command: string) => ({
+      sourcePath,
+      eventLabel: 'session_start' as const,
+      groupIndex,
+      handlerIndex: 0,
+      command
+    })
+    const hashR = computeCodexTrustedHash(entryFor(systemHooksPath, 0, hookR.command))
+    const slot0Key = `${systemHooksPath}:session_start:0:0`
+    const slot1Key = `${systemHooksPath}:session_start:1:0`
+
+    // Current hooks are [R, S]; slot 0 holds an old inline approval and slot 1 holds R's approval table.
+    writeFileSync(
+      systemHooksPath,
+      JSON.stringify({
+        hooks: { SessionStart: [{ hooks: [hookR] }, { hooks: [hookS] }] }
+      })
+    )
+    writeFileSync(
+      join(systemHome(), 'config.toml'),
+      [
+        'model = "m"',
+        '',
+        '[hooks.state]',
+        `"${slot0Key}" = { enabled = true, trusted_hash = "sha256:stale-slot-0" }`,
+        '',
+        `[hooks.state."${slot1Key}"]`,
+        'enabled = false',
+        `trusted_hash = "${hashR}"`,
+        ''
+      ].join('\n')
+    )
+    runPass(runtimeHome())
+
+    // Approve S at runtime slot 1.
+    const runtimeS = entryFor(runtimeHooksPath, 1, hookS.command)
+    const hashS = computeCodexTrustedHash(runtimeS)
+    upsertHookTrustEntries(join(runtimeHome(), 'config.toml'), [
+      { ...runtimeS, trustedHash: hashS, enabled: true }
+    ])
+
+    runPass(runtimeHome())
+
+    const writtenSystemToml = readFileSync(join(systemHome(), 'config.toml'), 'utf-8')
+    // Slot 0 stays inline with R's preserved trust and slot 1 stays a regular table with S's approval.
+    expect(writtenSystemToml).toContain(
+      `"${slot0Key}" = { enabled = false, trusted_hash = "${hashR}" }`
+    )
+    expect(writtenSystemToml).not.toContain(`[hooks.state."${slot0Key}"]`)
+    expect(writtenSystemToml).toContain(
+      `[hooks.state."${slot1Key}"]\nenabled = true\ntrusted_hash = "${hashS}"`
+    )
+
+    const systemTrust = readHookTrustEntries(join(systemHome(), 'config.toml'))
+    expect(systemTrust.get(slot0Key)).toEqual({ trustedHash: hashR, enabled: false })
+    expect(systemTrust.get(slot1Key)).toEqual({ trustedHash: hashS, enabled: true })
+
+    const runtimeTrust = readHookTrustEntries(join(runtimeHome(), 'config.toml'))
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:0:0`)).toEqual({
+      trustedHash: hashR,
+      enabled: false
+    })
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:1:0`)).toEqual({
+      trustedHash: hashS,
+      enabled: true
+    })
+  })
+
+  it('preserves displaced approvals across dotted-key and inline slots in a multi-hop chain', () => {
+    const hookA = { type: 'command', command: 'echo mixed-chain-a' }
+    const hookB = { type: 'command', command: 'echo mixed-chain-b' }
+    const hookC = { type: 'command', command: 'echo mixed-chain-c' }
+    const systemHooksPath = join(systemHome(), 'hooks.json')
+    const runtimeHooksPath = join(runtimeHome(), 'hooks.json')
+    const entryFor = (sourcePath: string, groupIndex: number, command: string) => ({
+      sourcePath,
+      eventLabel: 'session_start' as const,
+      groupIndex,
+      handlerIndex: 0,
+      command
+    })
+    const hashA = computeCodexTrustedHash(entryFor(systemHooksPath, 0, hookA.command))
+    const hashB = computeCodexTrustedHash(entryFor(systemHooksPath, 1, hookB.command))
+    const slot0Key = `${systemHooksPath}:session_start:0:0`
+    const slot1Key = `${systemHooksPath}:session_start:1:0`
+    const slot2Key = `${systemHooksPath}:session_start:2:0`
+
+    // Current hooks are [A, B, C]; slot 0 is dotted (stale), slot 1 is inline (holds A), slot 2 is table (holds B).
+    writeFileSync(
+      systemHooksPath,
+      JSON.stringify({
+        hooks: { SessionStart: [{ hooks: [hookA] }, { hooks: [hookB] }, { hooks: [hookC] }] }
+      })
+    )
+    writeFileSync(
+      join(systemHome(), 'config.toml'),
+      [
+        'model = "m"',
+        '',
+        '[hooks.state]',
+        `"${slot0Key}".enabled = true`,
+        `"${slot0Key}".trusted_hash = "sha256:stale-0"`,
+        `"${slot1Key}" = { enabled = true, trusted_hash = "${hashA}" }`,
+        '',
+        `[hooks.state."${slot2Key}"]`,
+        'enabled = false',
+        `trusted_hash = "${hashB}"`,
+        ''
+      ].join('\n')
+    )
+    runPass(runtimeHome())
+
+    // Approve C at slot 2 -> displaces B to slot 1 (inline) -> displaces A to slot 0 (dotted).
+    const runtimeC = entryFor(runtimeHooksPath, 2, hookC.command)
+    const hashC = computeCodexTrustedHash(runtimeC)
+    upsertHookTrustEntries(join(runtimeHome(), 'config.toml'), [
+      { ...runtimeC, trustedHash: hashC, enabled: true }
+    ])
+    runPass(runtimeHome())
+
+    const writtenSystemToml = readFileSync(join(systemHome(), 'config.toml'), 'utf-8')
+    expect(writtenSystemToml).toContain(`"${slot0Key}".enabled = true`)
+    expect(writtenSystemToml).toContain(`"${slot0Key}".trusted_hash = "${hashA}"`)
+    expect(writtenSystemToml).toContain(
+      `"${slot1Key}" = { enabled = false, trusted_hash = "${hashB}" }`
+    )
+    expect(writtenSystemToml).toContain(
+      `[hooks.state."${slot2Key}"]\nenabled = true\ntrusted_hash = "${hashC}"`
+    )
+
+    const runtimeTrust = readHookTrustEntries(join(runtimeHome(), 'config.toml'))
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:0:0`)).toEqual({
+      trustedHash: hashA,
+      enabled: true
+    })
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:1:0`)).toEqual({
+      trustedHash: hashB,
+      enabled: false
+    })
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:2:0`)).toEqual({
+      trustedHash: hashC,
+      enabled: true
+    })
+  })
+
+  it('still promotes a valid approval when a displaced destination slot holds an uneditable non-table value', () => {
+    const hookR = { type: 'command', command: 'echo scalar-r' }
+    const hookS = { type: 'command', command: 'echo scalar-s' }
+    const systemHooksPath = join(systemHome(), 'hooks.json')
+    const runtimeHooksPath = join(runtimeHome(), 'hooks.json')
+    const entryFor = (sourcePath: string, groupIndex: number, command: string) => ({
+      sourcePath,
+      eventLabel: 'session_start' as const,
+      groupIndex,
+      handlerIndex: 0,
+      command
+    })
+    const hashR = computeCodexTrustedHash(entryFor(systemHooksPath, 0, hookR.command))
+    const slot0Key = `${systemHooksPath}:session_start:0:0`
+    const slot1Key = `${systemHooksPath}:session_start:1:0`
+
+    writeFileSync(
+      systemHooksPath,
+      JSON.stringify({
+        hooks: { SessionStart: [{ hooks: [hookR] }, { hooks: [hookS] }] }
+      })
+    )
+    writeFileSync(
+      join(systemHome(), 'config.toml'),
+      [
+        'model = "m"',
+        '',
+        '[hooks.state]',
+        `"${slot0Key}" = "legacy-scalar"`,
+        '',
+        `[hooks.state."${slot1Key}"]`,
+        'enabled = true',
+        `trusted_hash = "${hashR}"`,
+        ''
+      ].join('\n')
+    )
+    runPass(runtimeHome())
+
+    const runtimeS = entryFor(runtimeHooksPath, 1, hookS.command)
+    const hashS = computeCodexTrustedHash(runtimeS)
+    upsertHookTrustEntries(join(runtimeHome(), 'config.toml'), [
+      { ...runtimeS, trustedHash: hashS, enabled: true }
+    ])
+    runPass(runtimeHome())
+
+    const systemTrust = readHookTrustEntries(join(systemHome(), 'config.toml'))
+    expect(systemTrust.get(slot1Key)).toEqual({ trustedHash: hashS, enabled: true })
+    const runtimeTrust = readHookTrustEntries(join(runtimeHome(), 'config.toml'))
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:1:0`)).toEqual({
+      trustedHash: hashS,
+      enabled: true
+    })
+  })
 })
 
 describe.each(['refresh', 'install'] as const)('guarded %s pass', (mode) => {
