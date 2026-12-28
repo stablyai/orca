@@ -447,7 +447,7 @@ describe('bot return revalidation perf contract', () => {
   it('checks only the head on mount and timer but refreshes an unnamed worker change', async () => {
     const { bot, data, calls, read } = await loadedList(3, remoteHostId, true)
     const handedPairedWorkspaces = [{ environmentId: 'env', worktreeId: 'wt' }]
-    renderHook(() => useBotItems({ ...bot, handedPairedWorkspaces }))
+    const view = renderHook(() => useBotItems({ ...bot, handedPairedWorkspaces }))
     for (const ms of [500, 15_000]) {
       await advance(ms)
       expect(calls.splice(0)).toHaveLength(1)
@@ -455,6 +455,7 @@ describe('bot return revalidation perf contract', () => {
     data.state = 'completed'
     data.seenEventId = 'e1'
     act(() => emitBotsChangedWindowEvent(remoteHostId, { kinds: ['workers'] }))
+    expect(view.result.current.pending).toBe(true)
     await advance(500)
     expect(calls).toHaveLength(3)
     expect(read()?.items.at(-2)?.links[0]).toMatchObject({ state: 'completed' })

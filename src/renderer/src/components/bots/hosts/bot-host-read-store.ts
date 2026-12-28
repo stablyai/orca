@@ -223,20 +223,20 @@ export function createBotHostRead<T>(
   const request = (bot: BotRef, named?: readonly string[] | null | 'background'): void => {
     const entry = entryFor(bot)
     const max = options?.maxParts ?? 0
+    const hadParts = entry.parts instanceof Set
     if (named === 'background' && entry.parts instanceof Set) {
       entry.missed = addBotReadAsk(entry.missed, [...entry.parts], max)
       entry.parts = 'background'
     } else if (entry.parts === 'background' && Array.isArray(named)) {
       entry.missed = addBotReadAsk(entry.missed, named, max)
     } else {
-      const notice = named === null || Array.isArray(named) || entry.parts instanceof Set
       entry.parts = addBotReadAsk(entry.parts, options?.partsOf ? named : null, max)
-      if (notice && entry.parts === 'whole') {
-        entry.missed = 'whole'
-      }
     }
     if (entry.parts) {
       schedule(botRefKey(bot), entry)
+      if (entry.parts === 'whole' && (named === null || Array.isArray(named) || hadParts)) {
+        entry.missed = 'whole'
+      }
     }
   }
 
