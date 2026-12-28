@@ -3,7 +3,7 @@ import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
   BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-  BACKEND_TELEMETRY_OWNER_REVOKED_NOTIFY_CHANNEL,
+  BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
   DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD
 } from '#shared/backend/backend-telemetry-ipc-channels'
 import {
@@ -19,8 +19,8 @@ import {
   orchestrationReader
 } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import {
+  createBackendProfileTelemetryOwnerSync,
   isDesktopProfileTelemetryOwner,
-  onDesktopProfileTelemetryOwnerLost,
   setDesktopProfileTelemetryOwner
 } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
@@ -167,7 +167,6 @@ async function withHost(
   opts: {
     store: Store
     backendRestarted: boolean
-    desktopProfileTelemetryOwner?: boolean
     control: { call: (m: string, p: unknown) => Promise<unknown> }
   },
   run: (
@@ -183,7 +182,6 @@ async function withHost(
     config: {
       desktopLaunchId: LAUNCH_ID,
       backendRestarted: opts.backendRestarted,
-      desktopProfileTelemetryOwner: opts.desktopProfileTelemetryOwner,
       paths: { userData: '/tmp/orca-test-profile' }
     },
     store: opts.store,
@@ -434,12 +432,21 @@ describe('backend telemetry host', () => {
       {
         store,
         backendRestarted: false,
-        desktopProfileTelemetryOwner: true,
         control: relay.control
       },
-      async (_ipc, telemetry) => {
-        expect(isDesktopProfileTelemetryOwner()).toBe(true)
+      async (ipc, telemetry) => {
+        expect(isDesktopProfileTelemetryOwner()).toBe(false)
         await telemetry.onAutomationTelemetryTick()
+        expect(readFile).toHaveBeenCalledTimes(0)
+        ipc.notify({
+          channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
+          senderId: 0,
+          args: [true]
+        })
+        expect(isDesktopProfileTelemetryOwner()).toBe(true)
+        await vi.waitFor(() =>
+          expect(readSettings().telemetry?.automationRunsOutcomesDay).toBeTypeOf('number')
+        )
       }
     )
     expect(isDesktopProfileTelemetryOwner()).toBe(false)
@@ -449,8 +456,13 @@ describe('backend telemetry host', () => {
     ])
 
     await withHost(
-      { store, backendRestarted: true, desktopProfileTelemetryOwner: true, control: relay.control },
-      async (_ipc, telemetry) => {
+      { store, backendRestarted: true, control: relay.control },
+      async (ipc, telemetry) => {
+        ipc.notify({
+          channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
+          senderId: 0,
+          args: [true]
+        })
         await telemetry.onAutomationTelemetryTick()
       }
     )
@@ -545,76 +557,169 @@ describe('backend telemetry host', () => {
     expect(relay.sent.filter((e) => e.event === 'browser_extension_used')).toHaveLength(1)
   })
 
-  it('revokes backend profile telemetry ownership immediately across queued claims and later ticks', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.01)
-    const readGate = Promise.withResolvers<void>()
-    const readFile = vi.spyOn(orchestrationReader(), 'readFile').mockImplementation(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub serves only the automationRunsDailyOutcomes read under test.
-      (async (_path: string, _read: string, args: unknown) => {
-        await readGate.promise
-        const usageDay =
-          typeof args === 'object' && args !== null && 'usageDay' in args
-            ? String(args.usageDay)
-            : '2026-12-27'
-        return {
-          empty: false,
-          payload: {
-            usage_day: usageDay,
-            ...Object.fromEntries(AUTOMATION_RUNS_COUNT_KEYS.map((k) => [k, 0])),
-            chat_completed: 1
+  it('orders profile ownership grant and revocation over one pipe across startup and live lock loss', async () => {
+    const makeMainLock = () => {
+      let owned = true
+      const listeners = new Set<() => void>()
+      return {
+        isOwner: () => owned,
+        onOwnerLost: (listener: () => void) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        lose: () => {
+          if (!owned) {
+            return
+          }
+          owned = false
+          for (const listener of listeners) {
+            listener()
           }
         }
-      }) as typeof OrchestrationReaderClient.prototype.readFile
-    )
-    const ownerLostSpy = vi.fn()
-    const unsubscribe = onDesktopProfileTelemetryOwnerLost(ownerLostSpy)
-    const { store, readSettings } = makeStore({
-      sharingWasOff: false,
-      sharingResumedDay: '2026-01-01'
-    })
-    const relay = makeRelay()
+      }
+    }
 
-    try {
-      await withHost(
+    const runStartupProbe = async (loseBeforeReady: boolean) => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.99)
+      const order: string[] = []
+      const ready = Promise.withResolvers<void>()
+      const pendingPipe: Promise<void>[] = []
+      const mainLock = makeMainLock()
+      const { store, readSettings } = makeStore(
+        { sharingWasOff: false, sharingResumedDay: '2026-01-01' },
         {
-          store,
-          backendRestarted: false,
-          desktopProfileTelemetryOwner: true,
-          control: relay.control
-        },
-        async (ipc, telemetry) => {
-          // Renderer sender (non-zero) cannot revoke ownership.
-          ipc.notify({
-            channel: BACKEND_TELEMETRY_OWNER_REVOKED_NOTIFY_CHANNEL,
-            senderId: 1,
-            args: []
-          })
-          expect(isDesktopProfileTelemetryOwner()).toBe(true)
-
-          // Start a daily report read, then revoke ownership before the queued claim writes.
-          const pendingTick = telemetry.onAutomationTelemetryTick()
-          await vi.waitFor(() => expect(readFile).toHaveBeenCalledTimes(1))
-          ipc.notify({
-            channel: BACKEND_TELEMETRY_OWNER_REVOKED_NOTIFY_CHANNEL,
-            senderId: 0,
-            args: []
-          })
-          expect(isDesktopProfileTelemetryOwner()).toBe(false)
-          expect(ownerLostSpy).toHaveBeenCalledTimes(1)
-          readGate.resolve()
-          await pendingTick
-
-          // Neither the queued claim nor the next tick may write the day cursor or emit.
-          expect(readSettings().telemetry?.automationRunsOutcomesDay).toBeUndefined()
-          await telemetry.onAutomationTelemetryTick()
-          expect(readFile).toHaveBeenCalledTimes(1)
-          expect(readSettings().telemetry?.automationRunsOutcomesDay).toBeUndefined()
+          onUpdate: (patch) => {
+            if (patch.telemetry?.automationRunsOutcomesDay !== undefined) {
+              order.push('claim')
+            }
+          }
         }
       )
-    } finally {
-      unsubscribe()
-      setDesktopProfileTelemetryOwner(null)
+      await withHost(
+        { store, backendRestarted: false, control: makeRelay().control },
+        async (ipc, telemetry) => {
+          const sync = createBackendProfileTelemetryOwnerSync((owned) => {
+            pendingPipe.push(
+              ready.promise.then(() => {
+                order.push(owned ? 'granted' : 'revoked')
+                ipc.notify({
+                  channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
+                  senderId: 0,
+                  args: [owned]
+                })
+              })
+            )
+          }, mainLock)
+          try {
+            // Startup scheduler tick before ready does nothing; renderer sender cannot grant.
+            ipc.notify({
+              channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
+              senderId: 1,
+              args: [true]
+            })
+            await telemetry.onAutomationTelemetryTick()
+            expect(order).toEqual([])
+            if (loseBeforeReady) {
+              mainLock.lose()
+            }
+            order.push('ready')
+            ready.resolve()
+            sync.onConnectionChanged(true, 'inc-1')
+            await Promise.all(pendingPipe)
+            await (loseBeforeReady
+              ? telemetry.onAutomationTelemetryTick()
+              : vi.waitFor(() => expect(order).toEqual(['ready', 'granted', 'claim'])))
+          } finally {
+            sync.dispose()
+          }
+        }
+      )
+      return { order, claimedDay: readSettings().telemetry?.automationRunsOutcomesDay }
     }
-    expect(relay.sent.filter((e) => e.event === 'automation_runs_daily')).toHaveLength(0)
+
+    // 1. Lock still held at ready -> ready, granted, claim.
+    expect((await runStartupProbe(false)).order).toEqual(['ready', 'granted', 'claim'])
+    // 2. Lock lost during startup before ready -> ready, zero claims before or after, zero revocations.
+    expect(await runStartupProbe(true)).toEqual({ order: ['ready'], claimedDay: undefined })
+
+    // 3. Lock lost after grant while read is in flight: one revocation stops queued claim and later ticks.
+    {
+      vi.spyOn(Math, 'random').mockReturnValue(0.01)
+      const readGate = Promise.withResolvers<void>()
+      const readFile = vi.spyOn(orchestrationReader(), 'readFile').mockImplementation(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub serves only the automationRunsDailyOutcomes read under test.
+        (async (_path: string, _read: string, args: unknown) => {
+          await readGate.promise
+          const usageDay =
+            typeof args === 'object' && args !== null && 'usageDay' in args
+              ? String(args.usageDay)
+              : '2026-12-27'
+          return {
+            empty: false,
+            payload: {
+              usage_day: usageDay,
+              ...Object.fromEntries(AUTOMATION_RUNS_COUNT_KEYS.map((k) => [k, 0])),
+              chat_completed: 1
+            }
+          }
+        }) as typeof OrchestrationReaderClient.prototype.readFile
+      )
+      const mainLock = makeMainLock()
+      const sentMessages: boolean[] = []
+      const { store, readSettings } = makeStore({
+        sharingWasOff: false,
+        sharingResumedDay: '2026-01-01'
+      })
+      const relay = makeRelay()
+      try {
+        await withHost(
+          { store, backendRestarted: false, control: relay.control },
+          async (ipc, telemetry) => {
+            const sync = createBackendProfileTelemetryOwnerSync((owned) => {
+              sentMessages.push(owned)
+              ipc.notify({
+                channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
+                senderId: 0,
+                args: [owned]
+              })
+            }, mainLock)
+            try {
+              sync.onConnectionChanged(true, 'inc-1')
+              await vi.waitFor(() => expect(readFile).toHaveBeenCalledTimes(1))
+              // Renderer sender cannot revoke ownership.
+              ipc.notify({
+                channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
+                senderId: 1,
+                args: [false]
+              })
+              expect(isDesktopProfileTelemetryOwner()).toBe(true)
+
+              mainLock.lose()
+              expect(isDesktopProfileTelemetryOwner()).toBe(false)
+              expect(sentMessages).toEqual([true, false])
+              readGate.resolve()
+              await Promise.resolve()
+              await Promise.resolve()
+
+              // Duplicate grant after revoke cannot re-enable ownership.
+              ipc.notify({
+                channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
+                senderId: 0,
+                args: [true]
+              })
+              expect(isDesktopProfileTelemetryOwner()).toBe(false)
+              await telemetry.onAutomationTelemetryTick()
+              expect(readFile).toHaveBeenCalledTimes(1)
+              expect(readSettings().telemetry?.automationRunsOutcomesDay).toBeUndefined()
+            } finally {
+              sync.dispose()
+            }
+          }
+        )
+      } finally {
+        setDesktopProfileTelemetryOwner(null)
+      }
+      expect(relay.sent.filter((e) => e.event === 'automation_runs_daily')).toHaveLength(0)
+    }
   })
 })

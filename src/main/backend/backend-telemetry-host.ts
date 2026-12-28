@@ -33,7 +33,7 @@ const TELEMETRY_CLIENT_START_FALLBACK_MS = 15_000
 export type BackendTelemetryHost = {
   onMainWindowLoaded(): void
   onMainTrack(name: unknown, props: unknown): boolean
-  onProfileOwnerRevoked(): void
+  onProfileOwnerChanged(owned: unknown): void
   hasInstalledBrowserExtensions(): Promise<boolean> | boolean
   readonly usageTelemetry: UsageTelemetryHost
   readonly onAutomationTelemetryTick: () => Promise<void>
@@ -41,10 +41,7 @@ export type BackendTelemetryHost = {
 
 /** Starts desktop usage data inside the runtime backend; never called by standalone orcad servers. */
 export function installBackendTelemetry(args: {
-  config: Pick<
-    BackendBootstrap,
-    'desktopLaunchId' | 'backendRestarted' | 'desktopProfileTelemetryOwner' | 'paths'
-  >
+  config: Pick<BackendBootstrap, 'desktopLaunchId' | 'backendRestarted' | 'paths'>
   store: Store
   control: Pick<BackendPortRpc, 'call'>
   registerCleanup: (cleanup: BackendServiceCleanup) => void
@@ -59,6 +56,8 @@ export function installBackendTelemetry(args: {
   let mainWindowLoaded = false
   let wslUsageReporter: { stop(): void } | null = null
   let wslUsageStarted = false
+  let profileOwnerGranted = false
+  let profileOwnerRevoked = false
   let stopped = false
 
   const triggerStart = (): void => {
@@ -85,9 +84,8 @@ export function installBackendTelemetry(args: {
     }
   }
 
-  setDesktopProfileTelemetryOwner(
-    config.desktopProfileTelemetryOwner ? config.paths.userData : null
-  )
+  // Never assume ownership on startup; main grants it after readiness if it still holds the lock.
+  setDesktopProfileTelemetryOwner(null)
   const relayFetch = createDesktopHttpRelayFetch(
     (method, params, signal) => control.call(method, params, signal),
     DESKTOP_TELEMETRY_HTTP_FETCH_METHOD,
@@ -167,8 +165,23 @@ export function installBackendTelemetry(args: {
     return track(name as EventName, (props ?? {}) as EventProps<EventName>)
   }
 
-  const onProfileOwnerRevoked = (): void => {
-    setDesktopProfileTelemetryOwner(null)
+  const onProfileOwnerChanged = (owned: unknown): void => {
+    if (typeof owned !== 'boolean' || stopped) {
+      return
+    }
+    if (owned) {
+      if (profileOwnerGranted || profileOwnerRevoked) {
+        return
+      }
+      profileOwnerGranted = true
+      setDesktopProfileTelemetryOwner(config.paths.userData)
+      void Promise.resolve()
+        .then(() => onAutomationTelemetryTick())
+        .catch(() => {})
+    } else {
+      profileOwnerRevoked = true
+      setDesktopProfileTelemetryOwner(null)
+    }
   }
 
   const hasInstalledBrowserExtensions =
@@ -181,7 +194,7 @@ export function installBackendTelemetry(args: {
   return {
     onMainWindowLoaded,
     onMainTrack,
-    onProfileOwnerRevoked,
+    onProfileOwnerChanged,
     hasInstalledBrowserExtensions,
     usageTelemetry,
     onAutomationTelemetryTick

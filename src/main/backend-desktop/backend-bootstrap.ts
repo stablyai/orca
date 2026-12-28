@@ -14,7 +14,6 @@ import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { initializeDesktopCoreOwnerForStartup } from '../startup/desktop-core-owner-store'
-import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { mainProcessState } from '../startup/main-process-state'
 import { resolvedWslHostsGate } from '../wsl/host-lifecycle/wsl-host-gate'
 
@@ -87,9 +86,6 @@ export function sendBackendBootstrap(
           desktopOwner: owner,
           ...(role === 'runtime' ? { desktopLaunchId } : {}),
           ...(role === 'runtime' && backendRestarted ? { backendRestarted: true } : {}),
-          ...(role === 'runtime' && isDesktopProfileTelemetryOwner()
-            ? { desktopProfileTelemetryOwner: true }
-            : {}),
           ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
