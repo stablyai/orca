@@ -136,6 +136,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'showAgentModels',
   'agentActivityDisplayMode',
   'workspaceStatuses',
+  'defaultWorkspaceStatus',
   'workspaceBoardOpacity',
   'workspaceBoardColumnWidth',
   'sidebarBotsHeight',

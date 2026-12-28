@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch'
 import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
 import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentation/workspace-status'
 import WorkspaceStatusAppearancePopover from '../../workspace-status/presentation/WorkspaceStatusAppearancePopover'
+import WorkspaceKanbanDefaultStatusMenu from './WorkspaceKanbanDefaultStatusMenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 
@@ -213,6 +214,7 @@ export default function WorkspaceKanbanSettingsMenu({
             <Plus className="size-3.5" />
             {t('auto.components.sidebar.WorkspaceKanbanSettingsMenu.79eb990aa4', 'Add status')}
           </Button>
+          <WorkspaceKanbanDefaultStatusMenu workspaceStatuses={workspaceStatuses} />
         </div>
         {hostManagedStatuses.length > 0 ? (
           <div

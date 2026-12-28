@@ -4,6 +4,7 @@ import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-se
 import type { ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
+import { getCreatedWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
@@ -41,6 +42,8 @@ export function buildCreatedWorktreeMeta(args: {
   repo: Repo
   projectHostSetups: readonly ProjectHostSetup[]
   settings: Parameters<typeof getWorktreeCreationLayout>[1]
+  /** The creating host's board, for its default column. */
+  board: Parameters<typeof getCreatedWorkspaceStatus>[1]
   createdAt: number
   taskFolder: MaterializedTaskFolder | null
   /** The commit-ish checked out, before any separate compare target. */
@@ -103,7 +106,8 @@ export function buildCreatedWorktreeMeta(args: {
     ...(request.pendingFirstAgentMessageRename === true && createdWithAgent
       ? { pendingFirstAgentMessageRename: true }
       : {}),
-    ...definedRequestMeta(request)
+    ...definedRequestMeta(request),
+    ...getCreatedWorkspaceStatus(request.workspaceStatus, args.board)
   }
 }
 
@@ -136,7 +140,6 @@ function definedRequestMeta(request: RequestedMeta): RequestedMeta {
     ...(request.linkedTaskSourceContext !== undefined
       ? { linkedTaskSourceContext: request.linkedTaskSourceContext }
       : {}),
-    ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
-    ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
+    ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {})
   }
 }

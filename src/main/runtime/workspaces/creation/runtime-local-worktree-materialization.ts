@@ -99,6 +99,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
           repo,
           projectHostSetups: store.getProjectHostSetups(),
           settings,
+          board: store.getUI?.(),
           createdAt: now,
           taskFolder: materializedTaskFolder,
           baseRef: remoteTrackingBase?.ref ?? baseBranch,

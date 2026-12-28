@@ -14,6 +14,7 @@ export type FolderWorkspaceCreateInput = {
   linkedTaskSourceContext?: FolderWorkspace['linkedTaskSourceContext']
   createdWithAgent?: TuiAgent
   pendingFirstAgentMessageRename?: boolean
+  workspaceStatus?: FolderWorkspace['workspaceStatus']
   agentLaunchMode?: 'structured'
   startupCommand?: string
   startupEnv?: Record<string, string>

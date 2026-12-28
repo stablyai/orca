@@ -9640,6 +9640,9 @@
           "c30151c5ee": "Drop here to pin without changing status.",
           "8fae2d0862": "Pinned"
         },
+        "WorkspaceKanbanDefaultStatusMenu": {
+          "label": "New workspaces start in"
+        },
         "WorkspaceKanbanSettingsMenu": {
           "79eb990aa4": "Add status",
           "054cb50df7": "Remove {{value0}}",

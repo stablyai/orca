@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { getCreatedWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
@@ -102,6 +103,7 @@ export function verifyProvisionedRootCheckout(args: {
 
 export type ProvisionedRootMetaStore = {
   getProjectHostSetups?: Store['getProjectHostSetups']
+  getUI?: Store['getUI']
   getSettings(): Parameters<typeof getWorktreeCreationLayout>[1]
 }
 
@@ -168,7 +170,7 @@ export function buildProvisionedRootMeta(
       ? { linkedLinearIssueOrganizationUrlKey: args.linkedLinearIssueOrganizationUrlKey }
       : {}),
     ...(args.manualOrder !== undefined ? { manualOrder: args.manualOrder } : {}),
-    ...(args.workspaceStatus !== undefined ? { workspaceStatus: args.workspaceStatus } : {}),
+    ...getCreatedWorkspaceStatus(args.workspaceStatus, store.getUI?.()),
     ...(args.linkedGitLabIssue !== undefined ? { linkedGitLabIssue: args.linkedGitLabIssue } : {}),
     ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
     ...(args.linkedBitbucketPR !== undefined ? { linkedBitbucketPR: args.linkedBitbucketPR } : {}),

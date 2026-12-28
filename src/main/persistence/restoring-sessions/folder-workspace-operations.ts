@@ -1,5 +1,6 @@
 import { FOLDER_WORKSPACE_REMOVAL_DOMAINS, type ProfileSaveDomains } from '../profile-save-domains'
 import { randomUUID } from 'node:crypto'
+import { getCreatedWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -66,6 +67,7 @@ export class FolderWorkspacePersistenceOperations {
     creatorProvenance?: FolderWorkspace['creatorProvenance']
     createdWithAgent?: FolderWorkspace['createdWithAgent']
     pendingFirstAgentMessageRename?: boolean
+    workspaceStatus?: FolderWorkspace['workspaceStatus']
   }): FolderWorkspace {
     const group = (this.state.projectGroups ?? []).find(
       (entry) => entry.id === input.projectGroupId
@@ -107,6 +109,7 @@ export class FolderWorkspacePersistenceOperations {
       isArchived: false,
       isUnread: false,
       isPinned: false,
+      ...getCreatedWorkspaceStatus(input.workspaceStatus, this.state.ui),
       sortOrder: now,
       ...(input.createdWithAgent ? { createdWithAgent: input.createdWithAgent } : {}),
       // A host-allocated thread chooses its agent after workspace creation.

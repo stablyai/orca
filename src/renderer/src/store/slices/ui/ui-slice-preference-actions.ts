@@ -235,6 +235,11 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       window.api.ui.set({ workspaceStatuses: normalized }).catch(console.error)
       set({ workspaceStatuses: normalized })
     },
+    defaultWorkspaceStatus: undefined,
+    setDefaultWorkspaceStatus: (statusId) => {
+      window.api.ui.set({ defaultWorkspaceStatus: statusId }).catch(console.error)
+      set({ defaultWorkspaceStatus: statusId })
+    },
     ...createHostWorkspaceStatusActions(set, get),
 
     workspaceBoardOpacity: 1,
