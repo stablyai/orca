@@ -4,6 +4,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import { getIndexedWorktreesById as getCachedWorktreesById } from '../../slices/worktrees/listing/worktree-catalog-index'
 import { selectWorktreesByRepo } from '../catalog/workspace-record-fields'
 import { worktreeCopyOwnerKey } from '../../slices/worktrees/metadata/worktree-copy-review-clear'
+import { worktreeOwnerMatchesHost } from '../../../lib/workspace/ownership/workspace-catalog-owner-index'
 import { findSoleHostCopy } from '../../../../../shared/worktree/host-qualified-identity'
 
 /**
@@ -16,8 +17,13 @@ export function getWorktreeOnHostFromState(
   hostId: ExecutionHostId | undefined
 ): Worktree | undefined {
   const rows = getCachedWorktreesById(selectWorktreesByRepo(state), worktreeId)
+  if (!hostId) {
+    return findSoleHostCopy(rows, worktreeCopyOwnerKey)
+  }
+  // Exact stamps win; without one, an unstamped local row or a paired runtime's SSH copy still owns the host.
+  const exact = rows.filter((row) => row.hostId === hostId)
   return findSoleHostCopy(
-    hostId ? rows.filter((row) => row.hostId === hostId) : rows,
+    exact.length > 0 ? exact : rows.filter((row) => worktreeOwnerMatchesHost(row, hostId)),
     worktreeCopyOwnerKey
   )
 }
