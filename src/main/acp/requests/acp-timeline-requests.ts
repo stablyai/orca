@@ -53,7 +53,7 @@ export function acpPermissionPresentation(
     : undefined
   const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
   const input = trackedEdit
-    ? announced?.input
+    ? (announced?.input ?? toolCall.rawInput)
     : untitled
       ? (toolCall.rawInput ?? announced?.input)
       : plan?.text

@@ -293,6 +293,28 @@ it('shows the tracked file on an approval and returns the original decline optio
   })
 })
 
+it('shows the file from the edit request when the running call has no input', () => {
+  const translator = new AcpTimelineTranslator({ sessionId: 's', dialect: spec.dialect })
+  translator.openPrompt('p', 1)
+  const toolCall = { toolCallId: 'edit', title: 'Editing files', kind: 'edit' }
+  translator.notification(
+    'session/update',
+    { sessionId: 's', update: { ...toolCall, sessionUpdate: 'tool_call', status: 'in_progress' } },
+    2
+  )
+  const ask = translator.request(
+    'session/request_permission',
+    {
+      sessionId: 's',
+      toolCall: { ...toolCall, rawInput: { files: ['/shared/example.txt'] } },
+      options: [{ optionId: 'abort', kind: 'reject_once', name: 'Decline' }]
+    },
+    1
+  ).presentation
+  assert(ask?.body.kind === 'approval')
+  expect(ask.body.detail).toContain('/shared/example.txt')
+})
+
 it('shows the proposed plan and keeps the choice to stay in Plan distinct from implementation', () => {
   const translator = new AcpTimelineTranslator({ sessionId: 's', dialect: spec.dialect })
   translator.openPrompt('p', 1)
