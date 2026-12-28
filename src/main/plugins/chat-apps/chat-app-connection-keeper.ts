@@ -182,7 +182,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   }
 
   private async claim(record: ChatAppAccount, { sender, text }: ChatIncoming): Promise<boolean> {
-    if (sender.bot || this.claimCodes.check(record.account, text) !== 'match') {
+    if (this.claimCodes.check(record.account, text) !== 'match') {
       return false
     }
     const { id, name } = sender
