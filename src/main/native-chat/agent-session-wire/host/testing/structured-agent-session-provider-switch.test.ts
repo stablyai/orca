@@ -1,3 +1,4 @@
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -86,6 +87,99 @@ const authority = {
 }
 
 describe('in-chat harness switching invariants', () => {
+  it('confirms both saved choices on the live idle child before its next turn', async () => {
+    const live = new Map<string, string>()
+    rig = await createQueuedMessageTestRig({
+      restartable: true,
+      attach: { accountHome: codexHome },
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        canSetOptionWhileIdle: () => true,
+        setOption: async ({ key, value }) => {
+          live.set(key, value)
+        }
+      })
+    })
+    const current = rig
+    const first = await current.workingSend()
+    await current.settleAccepted(first, 'one')
+    await eventually(() =>
+      expect(
+        current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)
+      ).toBe(false)
+    )
+    await current.host.mutations.setAgent(pick, authority)
+    await eventually(() =>
+      expect(Object.fromEntries(live)).toEqual({ model: 'gpt-5.4', effort: 'high' })
+    )
+    expect(current.store.getRecord(SESSION)?.options).toMatchObject({
+      model: 'gpt-5.4',
+      effort: 'high'
+    })
+  })
+
+  it('keeps the chat account for same-agent edits even when the default belongs to another account', async () => {
+    const pinned = { ...codexHome, path: '/private-fixture/other-codex' }
+    rig = await createQueuedMessageTestRig({
+      attach: { accountHome: pinned },
+      hostDeps: {
+        resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : claudeHome)
+      }
+    })
+    await rig.host.mutations.setAgent(pick, authority)
+    expect(rig.store.getRecord(SESSION)).toMatchObject({
+      accountHome: pinned,
+      options: { effort: 'high' }
+    })
+    await expect(
+      rig.host.mutations.setAgent(
+        { ...pick, effort: undefined },
+        {
+          ...authority,
+          readCatalog: async () => ({
+            origin: 'probe' as const,
+            fetchedAt: 1,
+            models: [{ id: 'gpt-5.4', label: 'GPT', isDefault: true, efforts: [] }]
+          })
+        }
+      )
+    ).rejects.toThrow(/effort/)
+    expect(rig.store.getRecord(SESSION)?.options?.effort).toBe('high')
+  })
+
+  it('keeps exit evidence when the outgoing provider loses its outcome during eviction', async () => {
+    rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: { resolveSwitchAccountHome: async () => codexHome },
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        disposeSession: async (_sessionId, observe) => {
+          observe?.({ outcomeLost: true })
+          return true
+        }
+      })
+    })
+    const current = rig
+    const first = await current.workingSend()
+    await current.settleAccepted(first, 'one')
+    await eventually(() =>
+      expect(
+        current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)
+      ).toBe(false)
+    )
+    const fence = currentFence(current)
+    await expect(current.host.mutations.setAgent(pick, authority)).rejects.toThrow(/changed/)
+    expect(current.store.getRecord(SESSION)).toMatchObject({
+      provider: 'claude',
+      lease: {
+        runtimeFence: fence + 1,
+        claimStatus: 'released',
+        deathEvidence: { ownerFence: fence }
+      }
+    })
+  })
+
   it('keeps history and one divider across an immediate switch, same-agent edit and restart', async () => {
     const current = await createRig()
     const first = await current.workingSend()
@@ -105,6 +199,7 @@ describe('in-chat harness switching invariants', () => {
       current: { agent: 'codex', model: 'gpt-5.4', effort: 'high' }
     })
     const switched = current.store.getRecord(SESSION)!
+    expect(switched.accountHome).toEqual(codexHome)
     expect(switched.lease.runtimeFence).toBe(fence + 2)
     expect(switched.lease.claimStatus).toBe('released')
     expect(switched.providerHandoff?.fromProvider).toBe('claude')
@@ -152,7 +247,9 @@ describe('in-chat harness switching invariants', () => {
       restartable: true,
       hostDeps: {
         resolveSwitchAccountHome: async () => {
-          throw new Error('signed out')
+          throw agentSessionRefusalError('agent_session_operation_invalid', {
+            reason: 'notSignedIn'
+          })
         }
       }
     })
@@ -160,7 +257,7 @@ describe('in-chat harness switching invariants', () => {
     await expect(rig.host.mutations.setAgent({ ...pick, agent: 'pi' }, authority)).rejects.toThrow(
       /ask before/
     )
-    await expect(rig.host.mutations.setAgent(pick, authority)).rejects.toThrow(/account/)
+    await expect(rig.host.mutations.setAgent(pick, authority)).rejects.toThrow(/sign in/i)
     const after = rig.store.getRecord(SESSION)!
     expect(after.provider).toBe('claude')
     expect(after.lease).toEqual(before.lease)

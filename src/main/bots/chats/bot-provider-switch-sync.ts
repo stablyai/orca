@@ -13,6 +13,7 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
+  BotDefaultPolicy,
   ProviderSwitchSource,
   ProviderSwitchedHook
 } from '../../native-chat/agent-session-wire/operations/structured-agent-session-provider-switch-commit'
@@ -43,9 +44,13 @@ export function createBotProviderSwitchSync(
     record: AgentSessionRecord,
     _previousProvider?: string,
     typedBy?: AgentJournalMessageItem['typedBy'],
-    source?: ProviderSwitchSource
+    source?: ProviderSwitchSource,
+    policy?: BotDefaultPolicy
   ): Promise<void> => {
     deps.onSessionObserved?.(record)
+    if (policy === 'preserve') {
+      return
+    }
     const bot = deps.botOfRecord(record)
     if (!bot || !isBotAgent(record.provider)) {
       return
@@ -75,10 +80,15 @@ export function createBotProviderSwitchSync(
     const parsedLaunch = botLaunchFromChoices({ options: record.options })
     const launch =
       parsedLaunch && BotLaunchSchema.safeParse(parsedLaunch).success ? parsedLaunch : null
+    policy?.checkOwnerHome()
     const updated = await deps.bots.setHome(
       bot.id,
       'owner',
-      { sessionId: record.sessionId, agent: record.provider },
+      {
+        sessionId: record.sessionId,
+        agent: record.provider,
+        ...(policy ? { onlyIfSameHomeRoot: rootOf } : {})
+      },
       { agent: record.provider, launch }
     )
     await linkBotOwnSkills(botHomeFolder(updated), {

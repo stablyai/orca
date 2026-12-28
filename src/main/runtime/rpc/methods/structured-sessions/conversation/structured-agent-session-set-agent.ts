@@ -11,7 +11,6 @@ import { botHomeOfSession } from '#shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { SetAgentParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-set-agent-params'
 import { isBotBackgroundRun } from '../../../../../bots/automations/bot-background-run-records'
-import { createBotProviderSwitchSync } from '../../../../../bots/chats/bot-provider-switch-sync'
 import { chatPersonOf } from '../../../../../bots/team-share/chat-tab-person'
 import { dispatchStarterOf } from '../../../../../bots/team-share/dispatch-starter'
 import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -118,25 +117,6 @@ export const STRUCTURED_AGENT_SESSION_SET_AGENT_METHOD = defineMethod({
       }
     }
     checkOwner()
-    // Check the root again inside the bot controller's own serialized write.
-    const sync =
-      home === 'owner'
-        ? createBotProviderSwitchSync({
-            botOfRecord: botForChat,
-            rootOfSession: rootOf,
-            bots: {
-              setHome: (id, of, pointer, update) => {
-                checkOwner()
-                return runtime.bots.setHome(
-                  id,
-                  of,
-                  { ...pointer, onlyIfSameHomeRoot: rootOf },
-                  update
-                )
-              }
-            }
-          })
-        : undefined
     return host.mutations.setAgent(
       { ...params, sessionId },
       {
@@ -148,8 +128,11 @@ export const STRUCTURED_AGENT_SESSION_SET_AGENT_METHOD = defineMethod({
             (await runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(
               `id:${resolved.record.location.workspaceId}`
             ))
-          if (!workspacePath || parseWslUncPath(workspacePath)) {
-            return { origin: 'unknown' }
+          if (!workspacePath) {
+            throw new InvalidArgumentError('Could not locate the chat workspace folder.')
+          }
+          if (parseWslUncPath(workspacePath)) {
+            throw new InvalidArgumentError('Changing chat agents is unsupported in WSL workspaces.')
           }
           if (isTuiAgent(params.agent)) {
             const { agents, settings } = await readInstalledAgentsOnHost(
@@ -157,13 +140,14 @@ export const STRUCTURED_AGENT_SESSION_SET_AGENT_METHOD = defineMethod({
               { kind: 'local' },
               params.agent
             )
-            if (installedAgentRefusal(params.agent, agents, settings.disabledTuiAgents)) {
-              return { origin: 'unknown' }
+            const refusal = installedAgentRefusal(params.agent, agents, settings.disabledTuiAgents)
+            if (refusal) {
+              throw new InvalidArgumentError(refusal.message)
             }
           }
           return host.reads.readModelCatalog({ ...query, workspacePath })
         },
-        homeSync: sync,
+        ownerHome: home === 'owner',
         defaultMatches: () => {
           const bot = botForChat()
           return (

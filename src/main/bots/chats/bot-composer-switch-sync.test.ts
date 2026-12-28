@@ -107,8 +107,9 @@ describe('bot composer harness switch default sync', () => {
       chatAgent: 'claude'
     })
     const env = await createBotHarness(initial)
-    for (const sessionId of ['owner-side', 'owner-home']) {
-      const home = sessionId === 'owner-home'
+    for (const scenario of ['side', 'moved', 'home']) {
+      const home = scenario !== 'side'
+      const sessionId = home ? 'owner-home' : 'owner-side'
       const rig = await createQueuedMessageTestRig({
         agent: 'claude',
         sessionId,
@@ -127,15 +128,43 @@ describe('bot composer harness switch default sync', () => {
         }
       })
       try {
-        const request = { sessionId, agent: 'codex', model: 'gpt-5.4', operationId: 'switch' }
+        const request = {
+          sessionId,
+          agent: 'codex',
+          model: 'gpt-5.4',
+          effort: 'high',
+          operationId: 'switch'
+        }
         const authority = {
-          checkOwner: () => {},
-          homeSync: home ? env.wiring.onProviderSwitched : undefined,
-          defaultMatches: () => env.bot().agent === 'codex',
+          checkOwner: () => {
+            if (scenario === 'moved' && rig.store.getRecord(sessionId)?.provider === 'codex') {
+              throw new Error('Home changed after the chat commit')
+            }
+          },
+          ownerHome: home,
+          defaultMatches: () => {
+            const bot = env.bot()
+            return (
+              bot.agent === 'codex' &&
+              bot.chatAgent === 'codex' &&
+              bot.launch?.model === 'gpt-5.4' &&
+              bot.launch.options?.effort === 'high'
+            )
+          },
           readCatalog: async () => ({
             origin: 'probe' as const,
             fetchedAt: 1,
-            models: [{ id: 'gpt-5.4', label: 'GPT', isDefault: true, efforts: [] }]
+            models: [
+              {
+                id: 'gpt-5.4',
+                label: 'GPT',
+                isDefault: true,
+                efforts: [
+                  { value: 'high', label: 'High' },
+                  { value: 'low', label: 'Low' }
+                ]
+              }
+            ]
           })
         }
         await expect(
@@ -143,13 +172,34 @@ describe('bot composer harness switch default sync', () => {
         ).rejects.toThrow(/--update-bot-default/)
         expect(rig.store.getRecord(sessionId)?.provider).toBe('claude')
         expect(env.bot().agent).toBe('claude')
-        await rig.host.mutations.setAgent({ ...request, updateBotDefault: home }, authority)
+        const result = await rig.host.mutations.setAgent(
+          { ...request, updateBotDefault: home },
+          authority
+        )
+        expect(result.botDefault).toBe(
+          scenario === 'moved' ? 'unconfirmed' : home ? 'updated' : 'unchanged'
+        )
+        if (scenario === 'home') {
+          const edit = { ...request, effort: 'low', operationId: 'edit' }
+          await expect(
+            rig.host.mutations.setAgent({ ...edit, updateBotDefault: true }, authority)
+          ).rejects.toThrow(/--update-bot-default/)
+          expect(rig.store.getRecord(sessionId)?.options?.effort).toBe('high')
+          await expect(rig.host.mutations.setAgent(edit, authority)).resolves.toMatchObject({
+            botDefault: 'unchanged',
+            current: { effort: 'low' }
+          })
+        }
         expect(rig.store.getRecord(sessionId)?.provider).toBe('codex')
         const saved = await localBotHomeFilesystem.readText(
           join(env.botsRoot, initial.id, 'bot.json')
         )
-        expect(JSON.parse(saved ?? '{}')).toMatchObject({ agent: home ? 'codex' : 'claude' })
-        expect(env.bot().launch).toEqual(home ? { model: 'gpt-5.4' } : initial.launch)
+        expect(JSON.parse(saved ?? '{}')).toMatchObject({
+          agent: scenario === 'home' ? 'codex' : 'claude'
+        })
+        expect(env.bot().launch).toEqual(
+          scenario === 'home' ? { model: 'gpt-5.4', options: { effort: 'high' } } : initial.launch
+        )
       } finally {
         await rig.dispose()
       }

@@ -5,7 +5,11 @@ import type {
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-set-agent-params'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
-import { agentSessionAccountHomesEqual } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHomesEqual,
+  isAgentSessionAccountHome,
+  agentPinsAccountHome
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   structuredTargetSelectionsEqual,
@@ -23,6 +27,7 @@ import {
 } from '../../../runtime/agent-session/records/agent-session-record-options'
 import { InvalidArgumentError } from '../../../runtime/rpc/rpc-argument-errors'
 import type { AgentModelCatalogReadParams } from '../../agent-model-catalog/agent-model-catalog-service-contract'
+import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -36,11 +41,13 @@ import {
 import {
   commitProviderSwitchOnRecord,
   sessionOwesWorkForProviderSwitch,
-  sessionProviderSwitchOwedWorkBlock,
-  type ProviderSwitchedHook
+  sessionProviderSwitchOwedWorkBlock
 } from './structured-agent-session-provider-switch-commit'
 import { releaseOutgoingAgent } from './structured-agent-session-queued-target-commit'
-import { resolveQueuedStructuredAgentSessionTarget } from './structured-agent-session-queued-target-resolution'
+import {
+  resolveQueuedStructuredAgentSessionTarget,
+  switchLookupFailureCause
+} from './structured-agent-session-queued-target-resolution'
 import { rewindInDoubt } from './structured-agent-session-send-preparation'
 import { refuseUnsupportedTargetPick } from './structured-agent-session-target-selection'
 
@@ -49,7 +56,7 @@ type Authority = {
   origin?: AgentSessionChangeOrigin
   checkOwner: () => void
   readCatalog: (params: AgentModelCatalogReadParams) => Promise<AgentSessionModelCatalogResult>
-  homeSync?: ProviderSwitchedHook
+  ownerHome?: boolean
   defaultMatches: () => boolean
 }
 
@@ -78,63 +85,76 @@ async function preflight(
   ctx: Context,
   request: SetAgentRequest,
   authority: Authority,
-  record: AgentSessionRecord,
-  mode: string | undefined
+  record: AgentSessionRecord
 ) {
-  const { agent, model, effort, sessionId } = request
+  const { agent, model, sessionId } = request
   const same = agent === record.provider
-  const account = same
-    ? await ctx.deps.resolveSwitchAccountHome?.(agent, record, record.permissionMode)
-    : await resolveQueuedStructuredAgentSessionTarget(ctx, sessionId, { agent })
-  if (!account) {
-    return null
-  }
-  if (same) {
-    const bound =
-      ctx.sessions.get(sessionId)?.child?.accountHome ??
-      (await ctx.deps.launchAccountHome?.(record, 'read')) ??
-      record.accountHome
-    if (!agentSessionAccountHomesEqual(account, bound)) {
-      return null
+  const signIn = 'Sign in to an account for this agent and try again.'
+  const unavailable = 'Install or enable this agent on the local host.'
+  const definition = ctx.deps.agents.definition(agent)
+  let account
+  try {
+    account = same
+      ? (ctx.sessions.get(sessionId)?.child?.accountHome ??
+        (await ctx.deps.launchAccountHome?.(record, 'read')) ??
+        record.accountHome)
+      : await resolveQueuedStructuredAgentSessionTarget(ctx, sessionId, { agent })
+  } catch (error) {
+    const cause = switchLookupFailureCause(error)
+    return {
+      error:
+        cause === 'unavailable'
+          ? unavailable
+          : cause === 'noAccount'
+            ? signIn
+            : 'Could not resolve the agent account. Check the account settings.'
     }
+  }
+  if (
+    !definition ||
+    !isAgentSessionAccountHome(account) ||
+    !agentPinsAccountHome(definition, account)
+  ) {
+    return { error: signIn }
   }
   const catalog = await authority.readCatalog({
     agent: optionCatalogAgent(agent),
-    ...(same
-      ? {
-          sessionId,
-          inSessionWorkspace: true,
-          workspacePath: agentSessionPinnedLaunchDirectory(record)
-        }
-      : { workspacePath: agentSessionPinnedLaunchDirectory(record) }),
+    workspacePath: agentSessionPinnedLaunchDirectory(record),
+    ...(same ? { sessionId, inSessionWorkspace: true } : {}),
     waitForListing: true,
     progress: true
   })
-  const ids = finishedListingIds(catalog)
-  if (!ids || catalog.origin === 'unknown' || catalog.waitExpired) {
-    return null
+  if (catalog.waitExpired) {
+    return { error: 'Model discovery timed out. Try again when the listing finishes.' }
   }
-  const rules = ctx.deps.agents.definition(agent)?.restingOptions
-  const split = rules?.listedSelection?.({ model }, catalog.models)
+  if (catalog.unavailable) {
+    return { error: catalog.unavailable.reason === 'notSignedIn' ? signIn : unavailable }
+  }
+  const ids = finishedListingIds(catalog)
+  if (!ids || catalog.origin === 'unknown') {
+    return { error: 'Could not read the model listing. Check the agent configuration.' }
+  }
+  const rules = definition.restingOptions
+  const effort =
+    request.effort ?? (same && model === record.options?.model ? record.options.effort : undefined)
+  const split = rules.listedSelection?.(
+    { model, ...(effort !== undefined ? { effort } : {}) },
+    catalog.models
+  )
   const row = listedModelDescribing(catalog.models, ids, split?.model ?? model)
   if (!row || row.runningOnly) {
     return { error: 'Choose a model listed for this agent.' } as const
   }
-  const level = effort ?? split?.effort
+  const level = split?.effort ?? effort
   if (
     level &&
     (row.effortsKnown === false ||
       ![...row.efforts, ...(row.chatEfforts ?? [])].some((e) => e.value === level) ||
-      (split?.effort && effort && split.effort !== effort))
+      (rules.chatModelSplitsVariant && split?.effort && effort && split.effort !== effort))
   ) {
     return { error: 'Choose an effort listed for this model.' } as const
   }
-  const confirmed = await ctx.deps.resolveSwitchAccountHome?.(
-    agent,
-    record,
-    same ? record.permissionMode : mode
-  )
-  return confirmed && agentSessionAccountHomesEqual(account, confirmed) ? { account } : null
+  return { account }
 }
 
 async function saveChoices(
@@ -182,43 +202,49 @@ async function saveChoices(
   }
   publish()
   ctx.publishRecordNotes(sessionId)
-  for (const [key, value] of Object.entries(options)) {
-    if ((key !== 'model' && key !== 'effort') || value === record.options?.[key]) {
-      continue
+  async function confirmChanges() {
+    for (const key of ['model', 'effort']) {
+      const value = options[key]
+      if (!value || value === record.options?.[key]) {
+        continue
+      }
+      // Joining an existing cycle only refreshes its original key.
+      await ctx.deliveryOrder.optionsReady(sessionId)
+      await confirmIdleStructuredAgentSessionOption(
+        ctx,
+        {
+          sessionId,
+          journal: session.journal,
+          fence,
+          adapter,
+          agents,
+          logger,
+          agent: record.provider,
+          currentWork: () => hostStructuredAgentSessionCurrentWork(work, sessionId),
+          readWork: (op) => readHostStructuredAgentSessionWork(work, sessionId, op),
+          persistedOptions: options,
+          resolvedBy: request.operationId,
+          publish,
+          now: ctx.now,
+          persistOptions: (next) =>
+            store
+              .replaceSessionOptions({
+                ...args,
+                options: next,
+                expectedUpdatedAt: updated.updatedAt,
+                expectedOptions: options
+              })
+              .then(() => undefined)
+        },
+        { key, value }
+      )
     }
-    const confirming = confirmIdleStructuredAgentSessionOption(
-      ctx,
-      {
-        sessionId,
-        journal: session.journal,
-        fence,
-        adapter,
-        agents,
-        logger,
-        agent: record.provider,
-        currentWork: () => hostStructuredAgentSessionCurrentWork(work, sessionId),
-        readWork: (op) => readHostStructuredAgentSessionWork(work, sessionId, op),
-        persistedOptions: options,
-        resolvedBy: request.operationId,
-        publish,
-        now: ctx.now,
-        persistOptions: (next) =>
-          store
-            .replaceSessionOptions({
-              ...args,
-              options: next,
-              expectedUpdatedAt: updated.updatedAt,
-              expectedOptions: options
-            })
-            .then(() => undefined)
-      },
-      { key, value }
-    )
-    ctx.trackProviderOperation?.(confirming)
-    void confirming.catch((error) =>
-      logger.warn('Idle option confirmation failed', { scope: 'idle-option', sessionId, error })
-    )
   }
+  const confirming = confirmChanges()
+  ctx.trackProviderOperation?.(confirming)
+  void confirming.catch((error) =>
+    logger.warn('Idle option confirmation failed', { scope: 'idle-option', sessionId, error })
+  )
   return updated
 }
 
@@ -260,7 +286,7 @@ export async function setStructuredAgentSessionAgent(
       throw new InvalidArgumentError(refusal.message)
     }
     const home = deps.onProviderSwitched?.isOwnerHomeSwitch?.(r, agent) ?? false
-    if (home !== Boolean(authority.homeSync)) {
+    if (home !== Boolean(authority.ownerHome)) {
       throw new InvalidArgumentError(changed)
     }
     if (Boolean(updateBotDefault) !== (home && agent !== r.provider)) {
@@ -303,14 +329,21 @@ export async function setStructuredAgentSessionAgent(
     ) {
       throw new InvalidArgumentError(changed)
     }
+    return latest
   }
   await requireIdle(ctx, sessionId, session)
   checkCurrent()
-  const ready = await withTimeout(preflight(ctx, request, authority, original, mode), 20000, null)
+  const lookup = preflight(ctx, request, authority, original).catch((error: unknown) => ({
+    error:
+      error instanceof InvalidArgumentError
+        ? error.message
+        : 'Could not discover models. Check the agent configuration.'
+  }))
+  const ready = await withTimeout(lookup, 20000, null)
   if (!ready) {
-    throw new InvalidArgumentError('Could not verify the account and model listing on this host.')
+    throw new InvalidArgumentError('Account or model discovery timed out. Try again.')
   }
-  if (!ready.account) {
+  if ('error' in ready) {
     throw new InvalidArgumentError(ready.error ?? changed)
   }
   return ctx.serialize(sessionId, async () => {
@@ -318,6 +351,12 @@ export async function setStructuredAgentSessionAgent(
     checkCurrent()
     const previous = selection(original)
     if (agent === original.provider) {
+      if (
+        session.child?.accountHome &&
+        !agentSessionAccountHomesEqual(ready.account, session.child.accountHome)
+      ) {
+        throw new InvalidArgumentError(changed)
+      }
       const updated = await saveChoices(
         ctx,
         session,
@@ -335,37 +374,61 @@ export async function setStructuredAgentSessionAgent(
       }
     }
     const outgoing = session.child
+    let authorizedStop = false
     const latest = await releaseOutgoingAgent(ctx, sessionId, session, () => {
-      checkCurrent()
-      return session.child === outgoing && !ctx.childWorkIncomplete(sessionId)
+      try {
+        checkCurrent()
+        authorizedStop = session.child === outgoing && !ctx.childWorkIncomplete(sessionId)
+        return authorizedStop
+      } catch {
+        return false
+      }
     })
-    if (
-      !latest ||
-      latest === 'unreadable' ||
-      (outgoing
-        ? !agentSessionLeaseReleasedFrom(latest.lease, original.lease.runtimeFence)
-        : latest.lease.runtimeFence !== original.lease.runtimeFence)
-    ) {
+    if (!latest || latest === 'unreadable') {
       throw new InvalidArgumentError(changed)
     }
-    await requireIdle(ctx, sessionId, session)
-    checkCurrent(latest)
-    const updated = await commitProviderSwitchOnRecord(
-      { ...ctx, deps: { ...deps, onProviderSwitched: authority.homeSync } },
-      sessionId,
-      session,
-      latest,
-      {
-        provider: agent,
-        accountHome: ready.account,
-        options,
-        permissionMode: mode,
-        pickedPermissionMode: undefined,
-        source: 'explicit',
-        changedBy: authority.origin ?? { at: ctx.now(), via: 'cli' },
-        checkCurrent: () => checkCurrent(latest)
+    const checkRelease = () => {
+      const current = checkCurrent(latest)
+      if (!outgoing) {
+        if (latest.lease.runtimeFence !== original.lease.runtimeFence) {
+          throw new InvalidArgumentError(changed)
+        }
+        return
       }
-    )
+      const ended = session.lastEndedChild
+      const death = current.lease.deathEvidence
+      const run = current.lastRunPlacement
+      if (
+        !authorizedStop ||
+        !agentSessionLeaseReleasedFrom(current.lease, original.lease.runtimeFence) ||
+        !ended ||
+        !sameProviderChild(ended, outgoing) ||
+        ended.cause !== 'evict' ||
+        !ended.rootGone ||
+        ended.outcomeLost ||
+        outgoing.outcomeLost ||
+        death?.ownerFence !== outgoing.fence ||
+        death.hostDiskFull ||
+        death.resumeByMail ||
+        death.runtimeEnd ||
+        (run?.kind === 'relayed' && run.fence === outgoing.fence && run.outcomeLost)
+      ) {
+        throw new InvalidArgumentError(changed)
+      }
+    }
+    await requireIdle(ctx, sessionId, session)
+    checkRelease()
+    const updated = await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
+      provider: agent,
+      accountHome: ready.account,
+      options,
+      permissionMode: mode,
+      pickedPermissionMode: undefined,
+      source: 'explicit',
+      changedBy: authority.origin ?? { at: ctx.now(), via: 'cli' },
+      checkCurrent: checkRelease,
+      botDefaultPolicy: updateBotDefault ? { checkOwnerHome: authority.checkOwner } : 'preserve'
+    })
     if (!updated) {
       throw new InvalidArgumentError(changed)
     }
