@@ -5,7 +5,7 @@ import {
 } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
+import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 import { retireReplacedPaneBinding } from './pane-owner-replacement'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
@@ -41,14 +41,14 @@ function releaseAbsentPaneProcess(
     'replaced',
     owner.incarnationId ?? null
   )
-  runtime?.onPtyExit(owner.ptyId, UNVERIFIED_PROCESS_EXIT_CODE, owner.incarnationId, {
+  runtime?.parts.exits.onPtyExit(owner.ptyId, UNVERIFIED_PROCESS_EXIT_CODE, owner.incarnationId, {
     hostExitConfirmed: true,
     cause: HOST_LOST_EXIT_CAUSE,
     paneRespawning: true
   })
   settleStop?.(true)
   clearProviderPtyState(owner.ptyId)
-  runtime?.windowOwnership?.unbindPty(owner.ptyId)
+  runtime?.parts.window.windowOwnership?.unbindPty(owner.ptyId)
   ptyOwnership.delete(owner.ptyId)
 }
 

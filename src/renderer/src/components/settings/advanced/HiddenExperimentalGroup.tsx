@@ -4,7 +4,7 @@ import { Switch } from '../../ui/switch'
 import {
   isTerminalRenderDesyncSentinelArmed,
   setTerminalRenderDesyncSentinelArmed
-} from '../../terminal-pane/render-health/terminal-render-desync-trigger'
+} from '@/lib/pane-manager/render-health/terminal-render-desync-trigger'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 

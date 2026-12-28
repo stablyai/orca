@@ -1,0 +1,220 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { RpcContext } from '../../runtime/rpc/core'
+import { BOT_WORK_METHODS } from '../../runtime/rpc/methods/bots/work/bots-work'
+import { BotWorkRecord, type BotWorkWorker } from './bot-work-record'
+import { botWorkStoreFile } from './bot-work-ops'
+import { prepareBotWorkerStart } from './bot-work-start'
+import { makeRepo } from '../../persistence/persistence-test-harness'
+import { readLocalWorkspaceMeta, type BotWorkLinkStore } from './bot-work-local-workspace'
+import { botWorkTurnNote } from './bot-work-turn-note'
+import { workerBotWork } from './bot-work-worker.test-fixture'
+
+const THREAD = { source: 'slack', externalId: 'T1:C1:1.0' } as const
+const BOT: Pick<Bot, 'id' | 'folderWorkspaceId'> = {
+  id: 'bot-1',
+  folderWorkspaceId: 'folder-1'
+}
+const BOT_HOME = folderWorkspaceKey(BOT.folderWorkspaceId)
+const forgetMethod = BOT_WORK_METHODS.find(
+  (method): method is Extract<(typeof BOT_WORK_METHODS)[number], { name: 'bots.work.forget' }> =>
+    method.name === 'bots.work.forget'
+)!
+
+function worker(dispatchId: string): BotWorkWorker {
+  return {
+    dispatchId,
+    taskId: `task-${dispatchId}`,
+    title: `work ${dispatchId}`,
+    agent: 'claude',
+    state: dispatchId === 'd-done' ? 'completed' : 'working',
+    stopped: false,
+    startFailed: false,
+    host: 'local',
+    hostName: null,
+    worktreeId: `repo-1::/work/${dispatchId}`,
+    startedAt: 1,
+    settledAt: null
+  }
+}
+
+describe('the work record through the bots DB worker', () => {
+  const dirs: string[] = []
+  const opened: { dispose: () => void }[] = []
+  afterEach(() => {
+    setStructuredAgentSessionHost(null)
+    vi.restoreAllMocks()
+    for (const store of opened.splice(0)) {
+      store.dispose()
+    }
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  function storePath(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'bot-work-parity-'))
+    dirs.push(dir)
+    return botWorkStoreFile(dir)
+  }
+
+  function setupForgetRig() {
+    const work = workerBotWork(storePath())
+    opened.push(work)
+    const conversations = new Map([
+      ['home-1', { location: { workspaceId: BOT_HOME } }],
+      ['side-2', { location: { workspaceId: BOT_HOME } }],
+      ['other-chat', { location: { workspaceId: 'repo-1::/work/other' } }]
+    ])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession reads only deps.store.getConversation(sessionId).location.workspaceId.
+    setStructuredAgentSessionHost({
+      deps: { store: { getConversation: (id: string) => conversations.get(id) } }
+    } as unknown as StructuredAgentSessionHost)
+    const record = new BotWorkRecord({
+      store: () => work.store,
+      workers: async (ids) => new Map(ids.map((id) => [id, worker(id)])),
+      workspaces: () => async () => null,
+      conversationTitle: () => null,
+      turnAddress: async (sessionId, message) =>
+        sessionId === 'home-1' && message.origin === 'connector'
+          ? { botId: BOT.id, address: THREAD }
+          : null
+    })
+    const recordStart = (sessionId: string, dispatchId: string) =>
+      prepareBotWorkerStart(
+        { bots: { list: () => [BOT] }, botWork: record, hostOf: () => 'local' },
+        { sessionId, workspaceId: BOT_HOME }
+      )({ taskId: `task-${dispatchId}`, dispatchId })
+    const callForget = (callerSessionId: string, pairedDeviceId?: string) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.work.forget reads only pairedDeviceId, runtime.bots.{assertEnabled,list}, and runtime.botWork.
+      const context = {
+        pairedDeviceId,
+        runtime: {
+          bots: { assertEnabled: () => {}, list: () => [BOT] },
+          botWork: record
+        }
+      } as unknown as RpcContext
+      return forgetMethod.handler({ callerSessionId }, context)
+    }
+    return { work, record, recordStart, callForget }
+  }
+
+  it('records every one of several starts for one conversation that land at once', async () => {
+    const work = workerBotWork(storePath())
+    opened.push(work)
+    const record = new BotWorkRecord({
+      store: () => work.store,
+      workers: async (ids) => new Map(ids.map((id) => [id, worker(id)])),
+      workspaces: () => async () => null,
+      conversationTitle: () => null,
+      turnAddress: async () => null
+    })
+    const ids = ['d-1', 'd-2', 'd-3', 'd-4']
+    await Promise.all(
+      ids.map((id) => record.started({ botId: 'bot-1', address: THREAD }, start(id)))
+    )
+    // A start the reads saw again records nothing more.
+    await record.started({ botId: 'bot-1', address: THREAD }, start('d-2'))
+
+    const rows = await work.store.liveRows('bot-1')
+    expect(rows.map((row) => row.dispatchId).sort()).toEqual(ids)
+    expect(rows.filter((row) => row.current)).toHaveLength(1)
+  })
+
+  it('forgets current and superseded rows for an in-app chat without touching sibling chats', async () => {
+    const { work, recordStart, callForget } = setupForgetRig()
+    await recordStart('home-1', 'd-1')
+    await recordStart('home-1', 'd-2')
+    await recordStart('side-2', 'd-other')
+
+    expect(await callForget('home-1')).toEqual({ forgotten: true })
+    expect((await work.store.liveRows(BOT.id)).map((row) => row.dispatchId)).toEqual(['d-other'])
+    expect(await callForget('home-1')).toEqual({ forgotten: false })
+  })
+
+  it('keeps connector and in-app work isolated on a linked Home Chat and ignores non-bot or paired callers', async () => {
+    const { work, record, recordStart, callForget } = setupForgetRig()
+    record.handedOver('home-1', { origin: 'connector' })
+    await recordStart('home-1', 'd-slack')
+    record.turnEnded('home-1')
+
+    record.handedOver('home-1', {})
+    await recordStart('home-1', 'd-app')
+    record.turnEnded('home-1')
+
+    record.handedOver('home-1', { origin: 'connector' })
+    expect(await callForget('home-1')).toEqual({ forgotten: true })
+    expect((await work.store.liveRows(BOT.id)).map((row) => row.dispatchId)).toEqual(['d-app'])
+
+    await recordStart('home-1', 'd-slack-2')
+    record.turnEnded('home-1')
+
+    record.handedOver('home-1', {})
+    expect(await callForget('home-1')).toEqual({ forgotten: true })
+    expect((await work.store.liveRows(BOT.id)).map((row) => row.dispatchId)).toEqual(['d-slack-2'])
+    record.turnEnded('home-1')
+
+    await recordStart('side-2', 'd-side')
+    expect(await callForget('other-chat')).toEqual({ forgotten: false })
+    expect(await callForget('side-2', 'device-1')).toEqual({ forgotten: false })
+    expect((await work.store.liveRows(BOT.id)).map((row) => row.dispatchId).sort()).toEqual([
+      'd-side',
+      'd-slack-2'
+    ])
+  })
+})
+
+function start(dispatchId: string) {
+  return { taskId: `task-${dispatchId}`, dispatchId, host: 'local' as const }
+}
+
+// A worker waiting on its question reads as idle; editing in its workspace would collide with it.
+it.each(['local', 'env-1'] as const)(
+  'leaves the workspace to an idle worker whose dispatch is open: %s',
+  (host) => {
+    const row = {
+      ...start('d-open'),
+      rowId: 'row-1',
+      generation: 1,
+      host,
+      botId: BOT.id,
+      address: THREAD,
+      current: true,
+      askedInApp: true,
+      createdAt: 1,
+      closedAt: null,
+      closeReason: null
+    }
+    const note = (state: BotWorkWorker['state']) =>
+      botWorkTurnNote(
+        { row, worker: { ...worker('d-open'), host, idle: true, state }, workspace: null },
+        'orca',
+        { codeWork: 'self', questions: 'needs-you' }
+      )
+    expect(note('working')).toContain('orca orchestration send --to dispatch:d-open')
+    expect(note('completed')).not.toContain('orchestration send')
+  }
+)
+
+it('keeps the folder in a work row after a pull request was checked out there', async () => {
+  const read = (displayName: string, branch: string) =>
+    readLocalWorkspaceMeta(
+      async () => ({ displayName, branch, head: 'abc', linkedPR: null, suppressedGitHubPR: null }),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read touches only the PR cache.
+      { getGitHubCache: () => ({ pr: {}, issue: {} }) } as unknown as BotWorkLinkStore,
+      makeRepo({ id: 'repo-1', path: '/work/sample-app' }),
+      'repo-1::/work/maple-harbor',
+      new Map()
+    )
+  expect((await read('maple-harbor', 'maple-harbor')).name).toBe('maple-harbor')
+  // A detached HEAD is labelled with the project's name.
+  expect((await read('sample-app', '')).name).toBe('maple-harbor (sample-app)')
+  expect((await read('', '')).name).toBe('maple-harbor')
+  expect((await read('fix/login', 'fix/login')).name).toBe('maple-harbor (fix/login)')
+})

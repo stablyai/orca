@@ -5,9 +5,12 @@ import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/wor
 import {
   workspaceAttachmentLabel,
   workspaceAttachmentProviderLabel
-} from '../metadata/worktree-attachment-editing'
+} from '@/lib/workspace/references/worktree-attachment-editing'
 import { getWorkspaceAttachmentSourceLabel } from './workspace-attachment-source-label'
-import { WorktreeCardDetailSection } from '../details/WorktreeCardDetailSection'
+import {
+  WorktreeCardDetailSection,
+  WorktreeCardDetailSectionContent
+} from '../details/WorktreeCardDetailSection'
 import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
 import {
   getIssueTaskState,
@@ -15,13 +18,13 @@ import {
   type WorktreeTaskState
 } from './worktree-task-state'
 import { WorkspaceAttachmentOrigins } from './WorkspaceAttachmentOrigins'
-import { WorktreeCardReferenceRow } from './WorktreeCardReferenceRow'
+import { WorktreeCardReferenceItem, WorktreeCardReferenceRow } from './WorktreeCardReferenceRow'
 import { WorktreeCardTaskActions } from './WorktreeCardTaskDetailSection'
 import type { WorktreeCardTaskActionHandlers } from './worktree-card-task-actions'
 import type {
   WorkspaceReferenceDetails,
   WorkspaceReferenceDetailsMap
-} from './workspace-reference-details'
+} from '@/lib/workspace/references/workspace-reference-details'
 import {
   getUnstoredLiveReviewRow,
   getWorkspaceLinkedItemRows,
@@ -33,7 +36,7 @@ import type {
   WorktreeCardLinearIssueDisplay,
   WorktreeCardJiraIssueDisplay
 } from '../metadata/worktree-card-meta-types'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 function getLinkedTaskState(
@@ -60,6 +63,7 @@ export function WorktreeCardLinkedItemsSection({
   issue,
   linearIssue,
   jiraIssue,
+  stale = false,
   showItems,
   filter,
   onManage,
@@ -73,6 +77,8 @@ export function WorktreeCardLinkedItemsSection({
   issue?: WorktreeCardIssueDisplay | null
   linearIssue?: WorktreeCardLinearIssueDisplay | null
   jiraIssue?: WorktreeCardJiraIssueDisplay | null
+  /** Every state is the last known one, not only those read from an old cache. */
+  stale?: boolean
   showItems: boolean
   filter?: 'reviews' | 'tasks'
   onManage?: (event: React.MouseEvent) => void
@@ -132,26 +138,23 @@ export function WorktreeCardLinkedItemsSection({
     }
   }
   return (
-    <WorktreeCardDetailSection data-workspace-hover-linked-items="">
+    <div className="space-y-2" data-workspace-hover-linked-items="">
       {showItems
         ? groups.map((group) => (
-            <div key={group.label} className="space-y-1.5">
+            <WorktreeCardDetailSection key={group.label}>
               <DetailHeader
                 icon={group.icon}
-                label={`${group.label} · ${group.rows.length}`}
+                label={group.label}
+                count={group.rows.length}
                 onAddReference={onManage}
               />
-              <div className="divide-y divide-border">
+              <WorktreeCardDetailSectionContent className="divide-y divide-border">
                 {group.rows.map((row) => {
                   const { item, key, url, detail, live, liveTask } = row
                   const label = workspaceAttachmentLabel(item)
                   const source = getWorkspaceAttachmentSourceLabel(item)
                   return (
-                    <div
-                      key={key}
-                      className="space-y-1 py-1.5"
-                      data-workspace-hover-reference={key}
-                    >
+                    <WorktreeCardReferenceItem key={key} referenceKey={key}>
                       <WorktreeCardReferenceRow
                         review={live}
                         kind={item.type}
@@ -159,7 +162,7 @@ export function WorktreeCardLinkedItemsSection({
                         label={label}
                         provider={workspaceAttachmentProviderLabel(item)}
                         source={source}
-                        stale={detail?.stale}
+                        stale={stale || detail?.stale}
                         taskState={
                           item.type === 'issue' ? getLinkedTaskState(detail, liveTask, t) : null
                         }
@@ -187,26 +190,28 @@ export function WorktreeCardLinkedItemsSection({
                         }
                       />
                       {live && 'baseRefName' in live && live.baseRefName ? (
-                        <div className="pl-5 text-2xs text-muted-foreground">
+                        <div className="ps-5.5 text-2xs text-muted-foreground">
                           {t('workspace.links.reviewTarget', 'Target: {{branch}}', {
                             branch: live.baseRefName
                           })}
                         </div>
                       ) : null}
-                    </div>
+                    </WorktreeCardReferenceItem>
                   )
                 })}
-              </div>
-            </div>
+              </WorktreeCardDetailSectionContent>
+            </WorktreeCardDetailSection>
           ))
         : null}
       {!rows.length && onManage ? (
-        <DetailHeader
-          icon={<Link2 className="size-3" />}
-          label={t('workspace.links.title', 'Linked work')}
-          onAddReference={onManage}
-        />
+        <WorktreeCardDetailSection>
+          <DetailHeader
+            icon={<Link2 className="size-3" />}
+            label={t('workspace.links.title', 'Linked work')}
+            onAddReference={onManage}
+          />
+        </WorktreeCardDetailSection>
       ) : null}
-    </WorktreeCardDetailSection>
+    </div>
   )
 }

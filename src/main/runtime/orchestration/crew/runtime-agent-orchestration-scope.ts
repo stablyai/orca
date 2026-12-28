@@ -1,16 +1,19 @@
-import type { OrchestrationDb } from '../db/orchestration-db'
+import type { OrchestrationProjectionReads } from './orchestration-projection-view'
 import type { RuntimeAgentOrchestrationDependencies } from './runtime-agent-orchestration-projection'
 import { createCanonicalSessionPaneResolver } from '../addressing/session-lineage/structured-session-lineage'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 
 export function createOrchestrationProjectionScope(
-  db: OrchestrationDb | null,
+  db: OrchestrationProjectionReads | null,
   deps: RuntimeAgentOrchestrationDependencies,
   now = Date.now()
 ) {
-  const tasks = new Map<string, ReturnType<OrchestrationDb['getTask']>>()
-  const runs = new Map<string, ReturnType<OrchestrationDb['getRun']>>()
-  const panes = new Map<string, ReturnType<OrchestrationDb['runsBoundToPane']>>()
+  const tasks = new Map<string, ReturnType<OrchestrationProjectionReads['tasks']['getTask']>>()
+  const runs = new Map<string, ReturnType<OrchestrationProjectionReads['runs']['getRun']>>()
+  const panes = new Map<
+    string,
+    ReturnType<OrchestrationProjectionReads['runs']['runsBoundToPane']>
+  >()
   const records = deps.getSessionRecords()
   const resolve = createCanonicalSessionPaneResolver(records)
   return {
@@ -20,9 +23,14 @@ export function createOrchestrationProjectionScope(
     sessionDispatches: (sessions?: readonly string[]) => {
       const destinations = new Map<
         string,
-        ReturnType<OrchestrationDb['listSessionDispatchesForPresentation']>[number]
+        ReturnType<
+          OrchestrationProjectionReads['dispatchLookup']['listSessionDispatchesForPresentation']
+        >[number]
       >()
-      for (const candidate of db?.listSessionDispatchesForPresentation(now, sessions) ?? []) {
+      for (const candidate of db?.dispatchLookup.listSessionDispatchesForPresentation(
+        now,
+        sessions
+      ) ?? []) {
         if (!candidate.dispatch.assignee_orca_session_id) {
           continue
         }
@@ -47,19 +55,19 @@ export function createOrchestrationProjectionScope(
     task: (id: string, run: string) => {
       const key = `${run}:${id}`
       if (!tasks.has(key)) {
-        tasks.set(key, db?.getTask?.(id, run))
+        tasks.set(key, db?.tasks.getTask(id, run))
       }
       return tasks.get(key)
     },
     run: (id: string) => {
       if (!runs.has(id)) {
-        runs.set(id, db?.getRun?.(id))
+        runs.set(id, db?.runs.getRun(id))
       }
       return runs.get(id)
     },
     paneRuns: (id: string) => {
       if (!panes.has(id)) {
-        panes.set(id, db?.runsBoundToPane?.(id) ?? [])
+        panes.set(id, db?.runs.runsBoundToPane(id) ?? [])
       }
       return panes.get(id) ?? []
     }

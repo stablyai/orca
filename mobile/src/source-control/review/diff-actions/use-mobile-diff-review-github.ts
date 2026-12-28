@@ -9,7 +9,7 @@ import { prCommentTarget, prCommentWrite } from '../pull-request/comments/pr-com
 import {
   applyMobileDiffReviewGitHubViewed,
   buildMobileDiffReviewGitHub,
-  canCommentOnGitHub,
+  gitHubCommentRange,
   gitHubViewedFile,
   type MobileDiffReviewGitHub
 } from './mobile-diff-review-github'
@@ -173,7 +173,8 @@ export function useMobileDiffReviewGitHub(input: Input) {
       line: number
       body: string
     }): Promise<{ ok: true } | { ok: false; error: string | null }> => {
-      if (!client || !github?.headSha || !canCommentOnGitHub(github, args.item, args)) {
+      const range = gitHubCommentRange(github, args.item, args)
+      if (!client || !github?.headSha || !range) {
         return { ok: false, error: null }
       }
       triggerSelection()
@@ -189,8 +190,8 @@ export function useMobileDiffReviewGitHub(input: Input) {
               prNumber: github.prNumber,
               commitId: github.headSha,
               path: args.item.filePath,
-              line: args.line,
-              startLine: args.startLine,
+              line: range.line,
+              startLine: range.startLine,
               body: args.body
             }
           }

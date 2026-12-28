@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
-import type { SkillPlacementResult } from '../../../shared/skills/installation/skill-install-contract'
+import type { SkillPlacementResult } from '#shared/skills/installation/skill-install-contract'
 import {
   nativeSkillInstallFilesystem,
   type SkillInstallFilesystem
@@ -231,6 +231,29 @@ export async function finishSkillPlacementTransaction(
       }
     })
   )
+  await rm(skillPlacementJournalPath(stateDirectory, canonicalPath), { force: true })
+}
+
+/** A deleted skill has nothing left to place, and a kept journal would refuse every reinstall. */
+export async function discardSkillPlacementTransaction(
+  stateDirectory: string,
+  canonicalPath: string,
+  filesystem: SkillInstallFilesystem
+): Promise<void> {
+  const journal = await readSkillPlacementRecoveryJournal(stateDirectory, canonicalPath)
+  if (!journal) {
+    return
+  }
+  for (const action of journal.actions) {
+    await filesystem.remove(action.stagingPath)
+    // A backup edited since holds the only copy of those edits.
+    if (
+      (await placementPathExists(action.backupPath)) &&
+      (await placementBackupMatchesPrevious(journal, action, filesystem))
+    ) {
+      await filesystem.remove(action.backupPath)
+    }
+  }
   await rm(skillPlacementJournalPath(stateDirectory, canonicalPath), { force: true })
 }
 

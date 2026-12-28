@@ -1,8 +1,12 @@
+import type { DurablePushStore, QueuedPushDelivery } from './durable-push-store.js'
 import type { ApnsClient } from '../providers/apns/apns-client.js'
 import type { PushDeviceRegistryStore } from '../devices/device-registry-store.js'
 import type { FcmClient } from '../providers/fcm/fcm-client.js'
 import { fingerprintLogPrefix } from '../host-auth/host-fingerprint.js'
-import type { PushDelivery } from './push-delivery-message.js'
+import { buildPushDelivery } from './push-delivery-message.js'
+import { receiptRecipient } from './receipt-recipient.js'
+import { edgeReceiptSlot } from '@orca-cloud/push-contract/edge-host-slot'
+import type { EdgeReceiptQuery } from '@orca-cloud/push-contract/edge-link-messages'
 import type { PushProviderOutcome } from '../providers/push-provider-outcome.js'
 
 export type PushDispatcherOptions = {
@@ -10,15 +14,33 @@ export type PushDispatcherOptions = {
   apns?: ApnsClient
   fcm?: FcmClient
   onOutcome?: (outcome: PushProviderOutcome['status']) => void
+  // Asks the push edge about a receipt it issued.
+  edgeCovers?: (query: EdgeReceiptQuery) => Promise<boolean>
 }
 
 // Retires the registration when the provider says the token is gone.
 export class PushDispatcher {
   constructor(private readonly options: PushDispatcherOptions) {}
 
-  async sendOnce(delivery: PushDelivery): Promise<PushProviderOutcome> {
+  async sendOnce(
+    queued: QueuedPushDelivery,
+    store: DurablePushStore
+  ): Promise<(PushProviderOutcome & { recipient?: string }) | { status: 'covered' }> {
+    const delivery = buildPushDelivery(queued)
     const device = await this.options.devices.findById(delivery.registrationId)
-    if (!device || device.dead) return { status: 'dead', reason: 'registration_unavailable' }
+    if (!device || device.dead) {
+      return { status: 'dead', reason: 'registration_unavailable' }
+    }
+    const { receipt } = queued.notification
+    if (
+      receipt &&
+      receipt !== 'request' &&
+      (await this.covers(store, receipt, receiptRecipient(receipt, device), delivery.sound).catch(
+        () => false
+      ))
+    ) {
+      return { status: 'covered' }
+    }
     let outcome: PushProviderOutcome
     if (device.platform === 'ios') {
       outcome = this.options.apns
@@ -47,6 +69,20 @@ export class PushDispatcher {
         })
       )
     }
-    return outcome
+    return outcome.status === 'sent' && receipt === 'request'
+      ? { ...outcome, recipient: receiptRecipient(queued.id, device) }
+      : outcome
+  }
+
+  private async covers(
+    store: DurablePushStore,
+    receiptId: string,
+    recipient: string,
+    sound?: boolean
+  ): Promise<boolean> {
+    const { edgeCovers } = this.options
+    return edgeCovers && edgeReceiptSlot(receiptId) !== null
+      ? await edgeCovers({ receiptId, recipient, silent: sound === false })
+      : await store.covers(receiptId, recipient, sound)
   }
 }

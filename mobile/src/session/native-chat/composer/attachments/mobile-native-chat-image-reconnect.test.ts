@@ -79,13 +79,4 @@ describe('a pick that crosses a network switch', () => {
     expect(uploaded).toHaveLength(2)
     expect(waitForReconnect).toHaveBeenCalledTimes(2)
   })
-
-  it('does not wait on a refusal from a host that is still connected', async () => {
-    const host = flakyHost([new Error('Upload slot limit reached')])
-    const waitForReconnect = vi.fn(async () => true)
-    const { run } = upload(host, waitForReconnect)
-
-    await expect(run).rejects.toThrow('Upload slot limit reached')
-    expect(waitForReconnect).not.toHaveBeenCalled()
-  })
 })

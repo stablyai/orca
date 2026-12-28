@@ -1,13 +1,10 @@
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
+import { isRecord } from '../../../../src/shared/validation/record'
 export const LAST_VISITED_WORKTREE_STORAGE_KEY = 'orca:last-visited-worktree'
 
 export type LastVisitedWorktreeRecord = {
   hostId: string
   worktreeId: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 // Resume turns this record into navigation; reject incomplete history before it can form an invalid route.

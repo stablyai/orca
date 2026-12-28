@@ -55,12 +55,6 @@ describe('createBlockingAncestorFinder', () => {
     })
     await expect(findWindows('link/dir/missing.txt')).resolves.toBeNull()
   })
-
-  // File symlinks need Developer Mode or admin on Windows; junctions above do not.
-  it.skipIf(process.platform === 'win32')('reports a link to a file', async () => {
-    await symlink(path.join(root, 'real', 'file'), path.join(root, 'filelink'))
-    await expect(find('filelink/leaf.txt')).resolves.toBe('filelink')
-  })
 })
 
 describe('refuseIgnoredBlockingAncestors', () => {

@@ -1,4 +1,8 @@
-import { emitPageAppInactive } from './bridge-app-inactive'
+import {
+  emitPageAppInactive,
+  hasPendingInactiveWork,
+  onPendingInactiveWork
+} from './bridge-app-inactive'
 import {
   isPageConnectorReturnWaiting,
   onPageConnectorReturnWaitStart
@@ -64,6 +68,7 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
   const carried = new Set<string>()
   let armed: (() => void) | null = null
   let stopWaitStart: (() => void) | null = null
+  let stopPendingWork: (() => void) | null = null
   const fire = (): void => {
     const retract = armed
     disarm()
@@ -77,6 +82,8 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
     armed = null
     stopWaitStart?.()
     stopWaitStart = null
+    stopPendingWork?.()
+    stopPendingWork = null
     observer?.disconnect()
   }
   doc.addEventListener(
@@ -119,6 +126,7 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
       if (safe && retract !== null) {
         armed = retract
         stopWaitStart = onPageConnectorReturnWaitStart(fire)
+        stopPendingWork = onPendingInactiveWork(fire)
         observer?.observe(doc, { subtree: true, childList: true, attributeFilter: ['aria-modal'] })
       }
       return safe
@@ -157,7 +165,7 @@ export function createBridgeAppPresence(args: {
         swapSafety !== null &&
         !isPageConnectorReturnWaiting() &&
         swapSafety.answer(
-          sent.some(args.hasRequest),
+          sent.some(args.hasRequest) || hasPendingInactiveWork(),
           reloading ? () => args.notifySwapSafe(false, round) : null
         )
       args.notifySwapSafe(safe, round)

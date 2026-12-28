@@ -1,10 +1,11 @@
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type {
   WindowListEntry,
   WindowOwnershipListResult
-} from '../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { rejectNonlocalSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -72,12 +73,21 @@ export function resolveWindowFocusKey(
   )
 }
 
+function rejectRemoteWindowSelection(flags: ReadonlyMap<string, string | boolean>): void {
+  rejectNonlocalSelectionFlags(
+    flags,
+    '`orca window` commands; they act only on the Orca windows of this computer. Drop the flag, or run the command on the other computer.'
+  )
+}
+
 export const WINDOW_HANDLERS: Record<string, CommandHandler> = {
-  'window list': async ({ client, json }) => {
+  'window list': async ({ flags, client, json }) => {
+    rejectRemoteWindowSelection(flags)
     const response = await client.call<WindowOwnershipListResult>('window.list')
     printResult(response, json, formatWindowList)
   },
   'window focus': async ({ flags, client, json }) => {
+    rejectRemoteWindowSelection(flags)
     const selector = getRequiredStringFlag(flags, 'window')
     const listed = await client.call<WindowOwnershipListResult>('window.list')
     const target = resolveWindowFocusKey(listed.result.windows, selector)

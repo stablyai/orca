@@ -4,7 +4,7 @@ import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab,
   RuntimeSyncWindowGraph
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceLeafOrderScope } from '../identity/leaf-record-patch'
 import type { WorkspaceTabOrderScope } from '../identity/synced-tab-equality'
 import type { BoundTerminal, MainTerminalSurfaces } from './terminal-surface-index'

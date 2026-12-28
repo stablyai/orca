@@ -1,7 +1,7 @@
 import { forwardRef, type ComponentRef } from 'react'
 import type { LucideProps } from 'lucide-react-native'
 import Svg, { Path } from 'react-native-svg'
-import { BOT_EYES_PATH, BOT_FACE_PATH } from '../../../../src/shared/bots/bot-face-glyph'
+import { BOT_EYES_PATH, BOT_FACE_PATH } from '../../../../src/shared/bots/avatars/bot-face-glyph'
 
 /** A bot's mark, for wherever a Lucide icon goes. A coding agent keeps Lucide's robot. */
 export const MobileBotFaceIcon = forwardRef<

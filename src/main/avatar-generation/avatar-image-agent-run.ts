@@ -12,10 +12,12 @@ import {
   resolveGrokSessionsDir
 } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
+import { CODEX_DISABLE_PLUGINS_ARGS } from '../codex-cli/codex-read-only-app-server-args'
 import {
   findSourceControlAgentBinary,
   spawnSourceControlAgent
 } from '../text-generation/execution/source-control-agent-launch'
+import { mayStartLastingProcess } from '../text-generation/execution/lasting-agent-process'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
 import {
   cleanupOwnedAntigravityConversations,
@@ -74,6 +76,7 @@ function agentArgs(agent: AvatarImageAgent, cwd: string, prompt: string): string
       '--ephemeral',
       '-s',
       'read-only',
+      ...CODEX_DISABLE_PLUGINS_ARGS,
       '-c',
       'model_reasoning_effort="low"',
       '-C',
@@ -223,7 +226,8 @@ export async function runAvatarImageAgent(input: {
           ...launch,
           binary,
           args: agentArgs(agent, cwd, prompt),
-          stdinMode: agent === 'codex' ? 'pipe' : 'ignore'
+          stdinMode: agent === 'codex' ? 'pipe' : 'ignore',
+          mayStartLastingProcess: mayStartLastingProcess(agent, 'prompt')
         })
       } catch (error) {
         console.error('[avatar-generation] Failed to start the image agent:', error)

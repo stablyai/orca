@@ -2,10 +2,10 @@
 // wait cards write them, and the automation's schedule.
 import { useMemo } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatWaitTime } from '@/components/bots/bot-wait-copy'
+import { formatWaitTime } from '@/components/bots/automations/bot-wait-copy'
 import { formatUiAutomationScheduleDescriptor } from '@/components/automations/details/automation-schedule-label'
-import { botAutomationWhenParts } from '../../../../../shared/bots/bot-automation-when'
-import type { BotAutomationFacts } from '../../../../../shared/bots/bot-automation-rows'
+import { botAutomationWhenParts } from '../../../../../shared/bots/automations/bot-automation-when'
+import type { BotAutomationFacts } from '../../../../../shared/bots/automations/bot-automation-rows'
 import {
   AUTOMATION_RUN_COPY,
   type AutomationRunCopyKey,
@@ -21,6 +21,8 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   github: 'components.native-chat.automationRun.github',
   slack: 'components.native-chat.automationRun.slack',
   linear: 'components.native-chat.automationRun.linear',
+  lark: 'components.native-chat.automationRun.lark',
+  telegram: 'components.native-chat.automationRun.telegram',
   webhook: 'components.native-chat.automationRun.webhook',
   gmail: 'components.native-chat.automationRun.gmail',
   calendar: 'components.native-chat.automationRun.calendar',
@@ -112,6 +114,8 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   'what.slack.mentioned': 'components.native-chat.automationRun.what.slack.mentioned',
   'what.slack.message': 'components.native-chat.automationRun.what.slack.message',
   'what.slack.reaction': 'components.native-chat.automationRun.what.slack.reaction',
+  'what.lark.message': 'components.native-chat.automationRun.what.lark.message',
+  'what.telegram.message': 'components.native-chat.automationRun.what.telegram.message',
   'what.linear.assigned': 'components.native-chat.automationRun.what.linear.assigned',
   'what.linear.mentioned': 'components.native-chat.automationRun.what.linear.mentioned',
   'what.linear.issue_created': 'components.native-chat.automationRun.what.linear.issue_created',

@@ -117,12 +117,7 @@ export async function structuredSessionRecoveryOptions(
     }
     const router = getClaudeProfileRouter()
     let canSwitchAccount = false
-    if (
-      router &&
-      record.provider === 'claude' &&
-      record.location.wslDistro === null &&
-      metadata.launchFollowsSelection?.()
-    ) {
+    if (router && record.provider === 'claude' && record.location.wslDistro === null) {
       try {
         const roots = await Promise.all(
           [

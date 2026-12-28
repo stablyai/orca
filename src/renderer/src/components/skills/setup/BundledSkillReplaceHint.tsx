@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BundledSkillInstallActionState } from '@/hooks/skills/installation/use-bundled-skill-install-action'
-import { bundledSkillReplaceMovesCopyHint } from './bundled-skill-setup-copy'
+import { bundledSkillReplaceMovesCopyHint } from '@/lib/skills/presentation/bundled-skill-setup-copy'
 
 /** Says what Replace moves before the click; other actions render the button as is. */
 export function BundledSkillReplaceHint({

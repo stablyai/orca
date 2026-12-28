@@ -1,10 +1,10 @@
 import type { Store } from '../../persistence/loading-store/store'
-import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { AGENT_HOOK_TARGETS } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { readAgentHookAdmissionPhase } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   startCodexHooks,
   reconcileCodexHooks
@@ -15,6 +15,7 @@ import {
   runAfterAgentHookBirthProof,
   type BirthProofStore
 } from './agent-hook-birth-proof'
+import { watchClaudePermissionHookSettings } from './claude-permission-hook-reconcile'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { pluginAgents } from './managed-agent-hook-status-report'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
@@ -51,6 +52,7 @@ export function reconcileStartupManagedAgentHooks(host: {
       await installHooks(settings, {
         agents,
         birthProof: host.birthProof,
+        probeHelper: true,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
@@ -77,6 +79,9 @@ export function startDesktopAgentHooks(host: {
 }): void {
   const birthProof = ensureAgentHookBirthProof(host.store)
   const pathReady = host.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve()
+  if (host.installManagedHooks) {
+    watchClaudePermissionHookSettings(host.store, host.isQuitting)
+  }
   let skippedCodex = false
   const waiting = () => readAgentHookAdmissionPhase(host.store.getSettings()) === 'waiting'
   const startManaged = () => {

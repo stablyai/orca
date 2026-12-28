@@ -7,7 +7,8 @@ import {
 import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
-import type { GitLabFilter, GitLabView, LinearFilter } from '../mobile-tasks-view-state-types'
+import type { GitLabFilter, GitLabView } from '../mobile-tasks-view-state-types'
+import type { TaskListReadInput } from './task-list-read'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
 import type { TaskListSnapshot } from '../screen-state/task-queries'
@@ -28,7 +29,7 @@ export type TaskStream = {
   gitlabView?: GitLabView
   gitlabFilter?: GitLabFilter
   gitlabInbox?: string | null
-  linearFilter?: LinearFilter
+  linearFilter?: TaskListReadInput['linearFilter']
   jiraFilter?: JiraIssueFilter
 }
 
@@ -113,7 +114,7 @@ export function taskStreams(input: StreamInput): TaskStream[] {
   }
   const closed = input.state !== 'open'
   const gitlabFilter = input.state === 'open' ? 'opened' : input.state
-  const linearFilter = closed ? 'completed' : 'all'
+  const linearFilter = closed ? 'completed' : 'open'
   const jiraFilter = closed ? 'done' : 'all'
   return [
     ...(tab === 'issues' && sources.includes('linear')
@@ -171,7 +172,8 @@ export type HeldTaskStreams = {
 }
 
 export function combineHeldTaskStreams(
-  results: readonly { data: unknown; dataUpdatedAt: number }[]
+  results: readonly { data: unknown; dataUpdatedAt: number }[],
+  base?: Record<string, GitHubRepoSources>
 ): HeldTaskStreams {
   const rows: (TaskItem[] | undefined)[] = []
   const hasMoreByStream: boolean[] = []
@@ -189,7 +191,7 @@ export function combineHeldTaskStreams(
     }
   }
   if (!sourcesByTime) {
-    return { rows, githubRepoSources: EMPTY_GITHUB_REPO_SOURCES, hasMoreByStream }
+    return { rows, githubRepoSources: base ?? EMPTY_GITHUB_REPO_SOURCES, hasMoreByStream }
   }
   if (sourcesByTime.length > 1) {
     sourcesByTime.sort((a, b) => a.updatedAt - b.updatedAt)
@@ -198,20 +200,8 @@ export function combineHeldTaskStreams(
   for (const entry of sourcesByTime) {
     Object.assign(githubRepoSources, entry.sources)
   }
+  Object.assign(githubRepoSources, base)
   return { rows, githubRepoSources, hasMoreByStream }
-}
-
-export function mergeGitHubRepoSources(
-  base: Record<string, GitHubRepoSources> | undefined,
-  fromStreams: Record<string, GitHubRepoSources>
-): Record<string, GitHubRepoSources> {
-  if (Object.keys(fromStreams).length === 0) {
-    return base ?? EMPTY_GITHUB_REPO_SOURCES
-  }
-  if (!base || Object.keys(base).length === 0) {
-    return fromStreams
-  }
-  return { ...fromStreams, ...base }
 }
 
 export function persistedTaskStreamKeys(

@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
-import { revealFloatingWorkspacePanel } from '@/components/floating-terminal/workspace/floating-workspace-panel-reveal'
+import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 
 /** Opens a new terminal where this tab lives; a new terminal's shell has Orca's agent functions. */

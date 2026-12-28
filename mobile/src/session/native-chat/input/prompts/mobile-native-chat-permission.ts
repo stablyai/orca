@@ -13,6 +13,13 @@ export type MobileChatPermission = ChatApproval & {
   declineWords?: { optionId: string; agentLabel: string }
   /** Host prompt cancel only dismisses this approval without stopping the turn. */
   cancelDismissesOnly?: true
+  /** Where a chat keeps this prompt's unsent note. */
+  draftKey?: string
+}
+
+/** One per occurrence: options re-aim, and host support is unknown while the phone reconnects. */
+export function mobileChatPermissionKey(permission: MobileChatPermission): string {
+  return JSON.stringify({ ...permission, options: undefined, cancelDismissesOnly: undefined })
 }
 
 export type PermissionOption = MobileChatPermission['options'][number]

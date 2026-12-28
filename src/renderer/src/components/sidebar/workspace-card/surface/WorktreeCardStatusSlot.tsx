@@ -7,21 +7,13 @@ import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
-import '../activity/worktree-card-empty-inputs'
 import { FilledBellIcon } from '../identity/worktree-card-glyphs'
 import StatusIndicator from './StatusIndicator'
-import { useWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
+import { useWorktreeCardSlotState } from './use-worktree-card-slot-state'
 import { laneStatusWithLineage } from './worktree-card-lineage-lane-status'
-import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store/index'
-import {
-  selectEphemeralVmWorkspaceRuntime,
-  selectEphemeralVmWorkspaceWaking
-} from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
-import { selectIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
 import { getEphemeralVmHostState } from '../../../../../../shared/execution-host/execution-host-health'
 import { getVmStateLabel, VmStateIcon, WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
-import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
@@ -121,16 +113,8 @@ export function WorktreeCardStatusSlot({
   const t = useTranslate()
   const collectionChecks = reviewChecks && reviewChecks.total > 1 ? reviewChecks : undefined
   const isReviewStale = reviewStale || Boolean(collectionChecks?.stale)
-  const liveStatus = laneStatusWithLineage(useWorktreeActivityStatus(worktreeId), lineageStatus)
-  const status = statusOverride ?? liveStatus
-  // One subscription per card: rows mount by the hundreds, and every listener runs on each store write.
-  const { isSleeping, vmRuntime, vmWaking } = useAppStore(
-    useShallow((state) => ({
-      isSleeping: selectIsSleepingWorktree(state, worktreeId),
-      vmRuntime: selectEphemeralVmWorkspaceRuntime(state, worktreeId),
-      vmWaking: selectEphemeralVmWorkspaceWaking(state, worktreeId)
-    }))
-  )
+  const { activity, isSleeping, vmRuntime, vmWaking } = useWorktreeCardSlotState(worktreeId)
+  const status = statusOverride ?? laneStatusWithLineage(activity, lineageStatus)
   const vmState = vmRuntime ? getEphemeralVmHostState(vmRuntime.status, vmWaking) : null
   const vmFailure = vmRuntime?.failure ?? null
   const statusLabel = getWorktreeStatusLabel(status) || status

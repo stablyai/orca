@@ -68,7 +68,7 @@ export function localGitOptionArgs(store: Store, repo: Repo): [] | [LocalGitExec
   return localGitOptions.wslDistro ? [{ wslDistro: localGitOptions.wslDistro }] : []
 }
 
-/** A list or picker read refuses a stopped WSL distro unless a user act asks to wake it (E9). */
+/** A list or picker read refuses a stopped WSL distro unless a user act asks to wake it. */
 export function readGitLabRepoUnlessWslStopped<T>(
   store: Store,
   repo: Repo,

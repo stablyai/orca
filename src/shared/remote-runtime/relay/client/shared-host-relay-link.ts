@@ -35,6 +35,8 @@ export type SharedHostLinkEntry = {
     version: number
     // Where the host's relay is now: it can move cells after the invite.
     relay: { cellUrl: string; relayHostId: string }
+    // When it was installed or last renewed here; absent from an entry kept before this was.
+    renewedAt?: number
   }
 }
 
@@ -78,22 +80,24 @@ export function relayRefusedCredential(error: Error): boolean {
   )
 }
 
-/** After an invite: install a resume credential for later dials. After a resume: renew it. */
+/** After an invite: install a resume credential for later dials. After a resume: renew it. False when
+ *  the share, or its credential, was gone by then: nothing is kept. */
 export async function keepRelayResumeCredential<Entry extends SharedHostLinkEntry>(
   client: RelayRequestPort,
   mode: 'install' | 'renew',
   deps: Pick<SharedHostRelayLinkDeps<Entry>, 'entry' | 'save' | 'randomBytes' | 'newId'>,
   reqIdPrefix: string
-): Promise<void> {
+): Promise<boolean> {
   const entry = deps.entry()
+  const kept = (): boolean => deps.entry()?.resume !== undefined
   if (!entry) {
-    return
+    return false
   }
   if (mode === 'renew') {
     if (entry.resume) {
       await confirmRelayResume(client, `confirm-${deps.newId()}`, entry.resume.relay.relayHostId)
     }
-    return
+    return kept()
   }
   const pending = entry.pendingResume ?? {
     ...mintRelayCredential(deps.randomBytes),
@@ -114,6 +118,7 @@ export async function keepRelayResumeCredential<Entry extends SharedHostLinkEntr
       relay: { cellUrl: relay.cellUrl, relayHostId: relay.relayHostId }
     }
   })
+  return kept()
 }
 
 type Settled = Exclude<SharedHostLink, 'connecting'>

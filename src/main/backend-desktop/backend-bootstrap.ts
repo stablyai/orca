@@ -68,6 +68,10 @@ export function sendBackendBootstrap(
         ? { ...desktopOwner, socketPath: watchHandle.socketPath }
         : desktopOwner
     const req = role ? backendBootstrapRequirements(role) : undefined
+    const preferredSystemLanguages =
+      role === 'runtime' && typeof app.getPreferredSystemLanguages === 'function'
+        ? app.getPreferredSystemLanguages().slice(0, 32)
+        : undefined
     child.postMessage(
       {
         type: 'bootstrap',
@@ -76,6 +80,7 @@ export function sendBackendBootstrap(
           ...req,
           desktopOwner: owner,
           ...(role === 'runtime' ? { desktopLaunchId } : {}),
+          ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
         }

@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { nextPetDragAnimation, type PetDragAnimation } from './pet-agent-state'
+import { nextPetDragAnimation, type PetDragAnimation } from './pet-animation'
 
 type Point = { x: number; y: number }
 
@@ -23,10 +23,18 @@ export type PetPointerInteraction = {
   }
 }
 
+const clientPoint = (event: ReactPointerEvent): Point => ({ x: event.clientX, y: event.clientY })
+/** For a pet that is its own window: the window follows the pointer, so client points stand still. */
+export const screenPoint = (event: ReactPointerEvent): Point => ({
+  x: event.screenX,
+  y: event.screenY
+})
+
 // moveTo receives the desired unclamped overlay position.
 export function usePetPointerInteraction(
   position: Point,
-  moveTo: (next: Point) => void
+  moveTo: (next: Point) => void,
+  pointOf: (event: ReactPointerEvent) => Point = clientPoint
 ): PetPointerInteraction {
   const [dragging, setDragging] = useState(false)
   const [dragAnimation, setDragAnimation] = useState<PetDragAnimation>(null)
@@ -48,13 +56,14 @@ export function usePetPointerInteraction(
       return
     }
     activePointerRef.current = event.pointerId
+    const point = pointOf(event)
     dragOffsetRef.current = {
-      x: event.clientX - position.x,
-      y: event.clientY - position.y
+      x: point.x - position.x,
+      y: point.y - position.y
     }
-    dragStartRef.current = { x: event.clientX, y: event.clientY }
+    dragStartRef.current = point
     dragMovedRef.current = false
-    dragBaselineXRef.current = event.clientX
+    dragBaselineXRef.current = point.x
     dragDirectionRef.current = null
     event.currentTarget.setPointerCapture(event.pointerId)
     setDragging(true)
@@ -67,12 +76,10 @@ export function usePetPointerInteraction(
     if (event.pointerId !== activePointerRef.current) {
       return
     }
-    const next = nextPetDragAnimation(
-      dragDirectionRef.current,
-      event.clientX - dragBaselineXRef.current
-    )
+    const point = pointOf(event)
+    const next = nextPetDragAnimation(dragDirectionRef.current, point.x - dragBaselineXRef.current)
     if (next.accepted) {
-      dragBaselineXRef.current = event.clientX
+      dragBaselineXRef.current = point.x
       if (next.animation !== dragDirectionRef.current) {
         dragDirectionRef.current = next.animation
         setDragAnimation(next.animation)
@@ -80,8 +87,8 @@ export function usePetPointerInteraction(
     }
     if (!dragMovedRef.current) {
       const distance = Math.hypot(
-        event.clientX - dragStartRef.current.x,
-        event.clientY - dragStartRef.current.y
+        point.x - dragStartRef.current.x,
+        point.y - dragStartRef.current.y
       )
       if (distance < PET_DRAG_THRESHOLD_PX) {
         return
@@ -89,8 +96,8 @@ export function usePetPointerInteraction(
       dragMovedRef.current = true
     }
     moveTo({
-      x: event.clientX - dragOffsetRef.current.x,
-      y: event.clientY - dragOffsetRef.current.y
+      x: point.x - dragOffsetRef.current.x,
+      y: point.y - dragOffsetRef.current.y
     })
   }
 

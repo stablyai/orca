@@ -1,13 +1,13 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { RestoredEditorOwnerResult } from '../types/restored-editor-owner'
 import { buildRestoredEditorOwnerTransition } from './restored-editor-owner-transition'
 import { reparentRestoredEditorThroughLayoutOwner } from '../tabs/restored-editor-move-through-layout-owner'
 import { updateEditorBuffer } from '../buffers/editor-buffer-record'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createRestoredEditorOwner(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'setRestoredEditorOwnerMigrationPending' | 'reparentRestoredEditorFileOwner'> {
   return {
     setRestoredEditorOwnerMigrationPending: (fileId, pending) => {

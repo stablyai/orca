@@ -8,16 +8,9 @@ import {
 } from './linear-graphql-client'
 import { recoverLinearQuery } from './linear-request-recovery'
 
-export {
-  AuthenticationLinearError,
-  LinearClient,
-  LinearError,
-  parseLinearError,
-  type LinearClientOptions,
-  type LinearTeamHandle
-}
+export { LinearClient, type LinearTeamHandle }
 
-export type LinearSdkModule = {
+type LinearSdkModule = {
   LinearClient: typeof LinearClient
   AuthenticationLinearError: typeof AuthenticationLinearError
   parseLinearError: typeof parseLinearError
@@ -36,7 +29,7 @@ export function loadLinearSdk(): LinearSdkModule {
 }
 
 // reauthorize: a login whose token Linear refused gets one new Authorization value, or null.
-export type LinearClientCreateOptions = LinearClientOptions & {
+type LinearClientCreateOptions = LinearClientOptions & {
   reauthorize?: () => Promise<string | null>
 }
 

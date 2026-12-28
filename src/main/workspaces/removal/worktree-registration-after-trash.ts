@@ -1,5 +1,6 @@
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import { distroWorktreeWorkMayStart } from '../../git/worktrees/catalog/worktree-list-from-records'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import {
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
@@ -97,6 +98,10 @@ async function readCertifiedWorktreeGraph(
     !isHostNativeAbsolutePath(record.repoPath) ||
     !isHostNativeAbsolutePath(record.worktreePath)
   ) {
+    return null
+  }
+  // Listing could start that distro, and its WSL path would settle unknown anyway.
+  if (await distroWorktreeWorkMayStart(record.repoPath)) {
     return null
   }
   // Ambient repository overrides would make Git list some other repository.

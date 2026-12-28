@@ -61,21 +61,6 @@ export function mintStructuredWorkerPaneKey(sessionId: string): string {
   return makePaneKey(structuredAgentSessionTabId(sessionId), randomUUID())
 }
 
-/** Credential check: only the pane key registered for this session can prove its identity. */
-export function structuredWorkerPaneKeyBelongsToSession(
-  paneKey: string | null | undefined,
-  sessionId: string
-): boolean {
-  const registered = structuredWorkerIdentities.getBySessionId(sessionId)
-  const parsed = paneKey ? parsePaneKey(paneKey) : null
-  return Boolean(
-    registered &&
-    registered.paneKey === paneKey &&
-    parsed &&
-    parsed.tabId === structuredAgentSessionTabId(sessionId)
-  )
-}
-
 /** Bootstrap validation for a durable row before its key can enter the registry. */
 function persistedStructuredWorkerPaneKeyIsValid(
   paneKey: string | null | undefined,

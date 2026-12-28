@@ -280,6 +280,7 @@ export async function prepareScopeScan(
         scopePaths,
         limit: args.limit,
         scopeOnly: scopeOnlyScan(args.options),
+        excludeArchivedClaude: args.options.includeArchived !== true,
         signal: args.options.signal
       },
       issueLimit

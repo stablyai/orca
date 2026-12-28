@@ -56,6 +56,9 @@ const channelSettingsSchema = lazyZodSchema(() =>
 
 type ClaudeUpdateChannel = 'latest' | 'stable'
 const channelReads = new Map<string, Promise<ClaudeUpdateChannel>>()
+const pinChannels = new WeakMap<ManagedRuntimePin, ClaudeUpdateChannel>()
+
+export const claudePinChannel = (pin: ManagedRuntimePin) => pinChannels.get(pin)
 
 /** Claude's own `autoUpdatesChannel`; managed settings win over the user's, and Claude defaults to latest. */
 export function claudeUpdateChannel(
@@ -111,7 +114,7 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
   if (manifest.version !== version || !build) {
     return null
   }
-  return {
+  const pin: ManagedRuntimePin = {
     version,
     url: `${RELEASES}/${version}/${platform}/${build.binary}`,
     archiveSha256: build.checksum,
@@ -119,6 +122,8 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
     format: 'file',
     members: [{ path: build.binary, sha256: build.checksum, bytes: build.size }]
   }
+  pinChannels.set(pin, channel)
+  return pin
 }
 
 async function validateClaudeRelease(

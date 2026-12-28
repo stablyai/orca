@@ -23,7 +23,8 @@ import { GitLabIncompletePaginationError } from '../requests/gitlab-paginated-li
 import { gitLabRunTimes } from '../pipelines/gitlab-run-times'
 import { acquire, release } from '../requests/glab-request-admission'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -64,17 +65,22 @@ export async function getWorkItemDetails(
   options: { includeReviewDetails?: boolean; markViewerComments?: boolean } = {}
 ): Promise<GitLabWorkItemDetails | null> {
   // Retain the list row's selected project to avoid same-number fork/upstream collisions.
-  const projectRef =
-    projectRefOverride ??
-    (
-      await resolveIssueSource(
+  const projectRef = projectRefOverride
+    ? await resolveAuthorizedGlabProjectRef(
         repoPath,
-        preference,
-        await getGlabKnownHosts(connectionId, localGitOptions),
+        projectRefOverride,
         connectionId,
         localGitOptions
       )
-    ).source
+    : (
+        await resolveIssueSource(
+          repoPath,
+          preference,
+          await getGlabKnownHosts(connectionId, localGitOptions),
+          connectionId,
+          localGitOptions
+        )
+      ).source
   if (!projectRef) {
     return null
   }
@@ -110,10 +116,10 @@ async function fetchIssueDetails(
     glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         `projects/${encodedProject(projectRef.path)}/issues/${iid}`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     ),
     fetchDiscussionComments(
       repoPath,
@@ -154,10 +160,10 @@ async function fetchMRDetails(
   const mrRead = glabExecFileAsync(
     [
       'api',
-      ...glabHostnameArgs(projectRef, connectionId),
+      ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
       `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
     ],
-    glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+    glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
   ).then(({ stdout }): GitLabRawMR => JSON.parse(stdout))
   const [mrRaw, comments] = await Promise.all([
     mrRead,
@@ -180,26 +186,23 @@ async function fetchMRDetails(
   })()
   const rawPipeline = mrRaw.head_pipeline ?? mrRaw.pipeline
   const pipelineId = rawPipeline?.id
-  const pipelineJobs =
+  const pipelineJobsRead =
     typeof pipelineId === 'number'
-      ? await fetchPipelineJobs(
-          repoPath,
-          projectRef,
-          pipelineId,
-          connectionId,
-          localGitOptions
-        ).catch((error: unknown) => {
-          // A partial job list must fail the read so Checks and the dialog keep what they showed.
-          if (error instanceof GitLabIncompletePaginationError) {
-            throw error
+      ? fetchPipelineJobs(repoPath, projectRef, pipelineId, connectionId, localGitOptions).catch(
+          (error: unknown) => {
+            // A partial job list must fail the read so Checks and the dialog keep what they showed.
+            if (error instanceof GitLabIncompletePaginationError) {
+              throw error
+            }
+            return []
           }
-          return []
-        })
+        )
       : undefined
   // Checks needs pipeline/discussion data without the dialog's optional review enrichment.
   const includeReviewDetails = options.includeReviewDetails !== false
   // A failed file read leaves files unset so it never poses as an MR with no changed files.
-  const [reviewers, approvalState, files] = await Promise.all([
+  const [pipelineJobs, reviewers, approvalState, files] = await Promise.all([
+    pipelineJobsRead,
     includeReviewDetails
       ? fetchMRReviewers(repoPath, projectRef, iid, connectionId, localGitOptions).catch(() =>
           (mrRaw.reviewers ?? []).map(mapGitLabUser).filter((u): u is GitLabAssignableUser => !!u)

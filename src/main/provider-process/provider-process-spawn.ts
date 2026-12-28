@@ -1,8 +1,9 @@
+import { bindClaudeRefreshWait } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import {
   assertProviderSpawnAllowed,
   getHostDaemonLaunchSignal,
   isHostShuttingDown
-} from '../startup/quit/host-shutdown-state'
+} from '../host/host-shutdown-state'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { dirname } from 'node:path'
@@ -84,7 +85,18 @@ export function spawnProviderProcess(
   allowHost = true
 ): ProviderChild {
   assertProviderSpawnAllowed()
-  const bootId = spec.supervised ? providerOwnershipBootId() : null
+  const bootId = spec.supervised && !spec.scriptOwner ? providerOwnershipBootId() : null
+  const child = spawnChild(spec, spawnImpl, allowHost, bootId)
+  bindClaudeRefreshWait(child, spec)
+  return child
+}
+
+function spawnChild(
+  spec: ProviderSpawnSpec,
+  spawnImpl: ProviderProcessSpawner,
+  allowHost: boolean,
+  bootId: string | null
+): ProviderChild {
   if (bootId !== null) {
     const spawnScoped = (ownerSpec: ProviderSpawnSpec): ChildProcess =>
       spawnImpl({

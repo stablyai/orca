@@ -2,6 +2,7 @@ import { githubCommentImageUploadAddress } from '@/components/github/github-comm
 import React from 'react'
 import { ExternalLink, MessageSquarePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
@@ -11,11 +12,11 @@ import {
   PR_COMMENT_RESOLVED_AUTHOR_CLASS,
   PR_COMMENT_RESOLVED_CONTAINER_CLASS
 } from '@/lib/source-control/review/comments/pr-comment-resolution-classes'
-import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { CommentCodeContext } from '@/components/github/CommentCodeContext'
 import { CommentReactions } from '@/components/github/CommentReactions'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
@@ -61,7 +62,11 @@ export function ConversationCommentCard({
   onSubmitReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
+  const isReplying = resolvedReplyingTo === comment.id
+  const [replyComposerMounted, setReplyComposerMounted] = React.useState(isReplying)
+  if (isReplying && !replyComposerMounted) {
+    setReplyComposerMounted(true)
+  }
   return (
     <div
       className={cn(
@@ -86,7 +91,7 @@ export function ConversationCommentCard({
           {comment.author}
         </span>
         <span className="shrink-0 text-[12px] text-muted-foreground">
-          · {formatRelativeTime(comment.createdAt, intlLocale)}
+          · <RelativeTimeLabel at={comment.createdAt} />
         </span>
         {comment.path && (
           <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground/70">
@@ -98,7 +103,7 @@ export function ConversationCommentCard({
               : ''}
           </span>
         )}
-        {comment.isResolved && (
+        {comment.isResolved && !comment.hiddenReason && (
           <span className="rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[11px] text-muted-foreground">
             {t('auto.components.PullRequestPage.76b2a0ac5b', 'resolved')}
           </span>
@@ -166,28 +171,33 @@ export function ConversationCommentCard({
           className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
         />
         <CommentReactions reactions={comment.reactions} />
-        {resolvedReplyingTo === comment.id && (
-          <CommentReplyForm
-            imageUploadAddress={githubCommentImageUploadAddress({
-              repoPath: repoPath ?? '',
-              repoId,
-              sourceContext,
-              type: itemType,
-              prRepo
-            })}
-            className="mt-3"
-            placeholder={
-              comment.path
-                ? t('auto.components.PullRequestPage.408e634fbb', 'Reply in this review thread')
-                : t('auto.components.PullRequestPage.31a7b202f2', 'Reply to @{{value0}}', {
-                    value0: comment.author
-                  })
-            }
-            mentionOptions={mentionOptions}
-            onCancel={() => onToggleReply(comment.id)}
-            onSubmit={(replyBody) => onSubmitReply(comment, replyBody)}
-          />
-        )}
+        {/* Allow overflow while open so the @mention suggestions listbox is not clipped. */}
+        <Collapse open={isReplying} keepMounted overflowVisibleWhenOpen>
+          {replyComposerMounted ? (
+            <CommentReplyForm
+              commentId={comment.id}
+              active={isReplying}
+              imageUploadAddress={githubCommentImageUploadAddress({
+                repoPath: repoPath ?? '',
+                repoId,
+                sourceContext,
+                type: itemType,
+                prRepo
+              })}
+              className="mt-3"
+              placeholder={
+                comment.path
+                  ? t('auto.components.PullRequestPage.408e634fbb', 'Reply in this review thread')
+                  : t('auto.components.PullRequestPage.31a7b202f2', 'Reply to @{{value0}}', {
+                      value0: comment.author
+                    })
+              }
+              mentionOptions={mentionOptions}
+              onCancel={() => onToggleReply(comment.id)}
+              onSubmit={(replyBody) => onSubmitReply(comment, replyBody)}
+            />
+          ) : null}
+        </Collapse>
       </div>
     </div>
   )

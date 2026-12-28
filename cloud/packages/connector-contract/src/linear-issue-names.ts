@@ -3,7 +3,11 @@ import { createHash } from 'node:crypto'
 // A bot's Linear fields as Linear reads them: the cloud's find, set and create read names and priorities
 // here, and the host's eval stand-in reads them the same way.
 
-export type LinearNameRefusal = { ok: false; refusal: 'ambiguous' | 'not_found' | 'invalid_args'; message: string }
+export type LinearNameRefusal = {
+  ok: false
+  refusal: 'ambiguous' | 'not_found' | 'invalid_args'
+  message: string
+}
 
 const refuse = (refusal: LinearNameRefusal['refusal'], message: string): LinearNameRefusal => ({
   ok: false,
@@ -22,7 +26,10 @@ export const foldLinearName = (name: string) => name.trim().toLowerCase()
 // Each name once, as first written, however it is cased.
 const distinctNames = (named: readonly { name: string }[]) =>
   named
-    .filter((entry, at) => named.findIndex((other) => foldLinearName(other.name) === foldLinearName(entry.name)) === at)
+    .filter(
+      (entry, at) =>
+        named.findIndex((other) => foldLinearName(other.name) === foldLinearName(entry.name)) === at
+    )
     .map((entry) => entry.name)
 
 /**
@@ -47,19 +54,32 @@ export function linearNamed<T extends { name: string }>(
   }
   const listed = (names.length > 0 ? names : distinctNames(candidates)).slice(0, MAX_LISTED)
   return names.length > 1
-    ? refuse('ambiguous', `"${wanted}" could be more than one ${kind}: ${listed.join(', ')}. Pass the whole name.`)
-    : refuse('not_found', `No ${kind} is named "${wanted}"${listed.length > 0 ? `; there are: ${listed.join(', ')}` : ''}.`)
+    ? refuse(
+        'ambiguous',
+        `"${wanted}" could be more than one ${kind}: ${listed.join(', ')}. Pass the whole name.`
+      )
+    : refuse(
+        'not_found',
+        `No ${kind} is named "${wanted}"${listed.length > 0 ? `; there are: ${listed.join(', ')}` : ''}.`
+      )
 }
 
 /** Exactly one, where what a name means must be a single thing (a person, a team's label or state). */
-export function onlyOneLinearNamed<T, R extends { ok: false }>(kind: string, wanted: string, found: T[] | R): T | R | LinearNameRefusal {
+export function onlyOneLinearNamed<T, R extends { ok: false }>(
+  kind: string,
+  wanted: string,
+  found: T[] | R
+): T | R | LinearNameRefusal {
   if (!Array.isArray(found)) {
     return found
   }
   const [only, ...others] = found
   return only !== undefined && others.length === 0
     ? only
-    : refuse('ambiguous', `More than one ${kind} is named "${wanted}"; Linear can't tell them apart by name.`)
+    : refuse(
+        'ambiguous',
+        `More than one ${kind} is named "${wanted}"; Linear can't tell them apart by name.`
+      )
 }
 
 /** A refusal when a label is both added and removed, which Linear can't do at once. */
@@ -67,7 +87,9 @@ export function linearLabelsClash(
   addLabels: readonly string[] | undefined,
   removeLabels: readonly string[] | undefined
 ): LinearNameRefusal | null {
-  const both = addLabels?.find((name) => removeLabels?.some((other) => foldLinearName(other) === foldLinearName(name)))
+  const both = addLabels?.find((name) =>
+    removeLabels?.some((other) => foldLinearName(other) === foldLinearName(name))
+  )
   return both ? refuse('invalid_args', `"${both}" is both added and removed; name it once.`) : null
 }
 

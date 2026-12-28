@@ -1,7 +1,6 @@
 import React from 'react'
 
 import '@/i18n/i18n'
-import '../activity/worktree-card-empty-inputs'
 
 export function FilledBellIcon(props: React.ComponentProps<'svg'>): React.JSX.Element {
   return (

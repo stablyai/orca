@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 /**
  * A user's explicit open of a screen (a tap, or a route pushed with `openIntent`), waiting for that
  * screen's first read, which may start a stopped WSL distro. Document-scoped: a shell remount
- * (reclaim, page fault, generation swap) starts empty, so its reads stay passive (E9). The opened
+ * (reclaim, page fault, generation swap) starts empty, so its reads stay passive. The opened
  * mount ends it (`useUserOpenRead`), and it lapses after `USER_OPEN_WINDOW_MS` like desktop's
  * workspace-switch window, so an open whose read never ran cannot wake a later refocus.
  */

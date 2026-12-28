@@ -1,11 +1,13 @@
-import { dispatchItemUid } from '../../../../../bots/bot-item-dispatch-facts'
-import type { BotItemsRemote } from '../../../../../bots/bot-items-ops'
-import { resolveItem } from '../../bots-items-write-support'
+import { dispatchItemUid } from '../../../../../bots/items/bot-item-dispatch-facts'
+import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
+import { resolveItem } from '../../bots/items/write-support'
 import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../../../../orchestration/db/pane-key-match'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { WorkerTerminalResourceRow } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import { parseStartOptions } from '../worker/follow-up/worker-earlier-work'
+import { replacementWorkerCommand } from '../worker/start/replacement-worker-command'
 import type { FollowUpContext, WorkerFollowUpPlan } from './worker-follow-up'
 
 /** `send --to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take, so
@@ -39,7 +41,7 @@ export function assertFollowUpForItem(
     const steerHint = running ? ' Omit --item to message this running worker now.' : ''
     throw new OrchestrationError(
       'invalid_argument',
-      `--item gives a finished worker on this computer a follow-up for that item, and this one can't take one now: it is still working, runs on another computer, or another send just gave it work. Wait for its report, or start one with \`orchestration worker-start --item <n>\`.${steerHint} Nothing was sent.`,
+      `--item gives a finished worker on this computer a follow-up for that item, and this one can't take one now: it is still working, runs on another computer, or another send just gave it work. Wait for its report, or start a new one without --terminal, with \`orchestration worker-start --item <n>\`.${steerHint} Nothing was sent.`,
       { effectsApplied: false }
     )
   }
@@ -67,7 +69,7 @@ async function inspectWorkerLineageForItem(
       } else if (uid !== null) {
         elsewhere = true
       }
-      id = db.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? null
+      id = db.dispatches.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? null
     }
   }
   for (const start of starts) {
@@ -101,31 +103,29 @@ async function inspectWorkerLineageForItem(
   return { matched, elsewhere, unchecked }
 }
 
-/** Pre-step before follow-up planning: if a still-working local worker is already linked
- *  exclusively to `forItem`, drop `forItem` so planning and delivery stay synchronous. */
-export async function dropWorkingWorkerSameItem(args: {
+/** Pre-step before follow-up planning: whether a still-working local worker is already linked
+ *  exclusively to `forItem`, so it takes the mail in place. The worker may report during these reads,
+ *  so the caller keeps `forItem` for the follow-up it may then need. */
+export async function workingWorkerIsOnItem(args: {
   ctx: FollowUpContext
   db: OrchestrationDb
   addressedDispatchId: string
-  forItem: string | undefined
+  forItem: string
   planFollowUp: (dispatchId: string) => WorkerFollowUpPlan | undefined
-}): Promise<string | undefined> {
+}): Promise<boolean> {
   const { ctx, db, addressedDispatchId, forItem, planFollowUp } = args
-  if (forItem === undefined) {
-    return undefined
-  }
   const plan = planFollowUp(addressedDispatchId)
   if (plan?.kind === 'start') {
-    return forItem
+    return false
   }
   const targetId = plan?.dispatchId ?? addressedDispatchId
-  const target = db.getDispatchContextById(targetId)
+  const target = db.dispatches.getDispatchContextById(targetId)
   if (
     !target ||
     (target.status !== 'pending' && target.status !== 'dispatched') ||
-    db.getFederatedDispatch(targetId)
+    db.federatedDispatches.getFederatedDispatch(targetId)
   ) {
-    return forItem
+    return false
   }
   const store = await ctx.runtime.botItems.existingStore(false)
   const trimmed = forItem.trim()
@@ -147,11 +147,11 @@ export async function dropWorkingWorkerSameItem(args: {
       item.uid
     )
     if (matched && !elsewhere && !unchecked) {
-      return undefined
+      return true
     }
   }
   assertFollowUpForItem(forItem, false, true)
-  return undefined
+  return false
 }
 
 /** A worker on one item, by its start or a link to any of its steps, never takes another's: its
@@ -171,18 +171,23 @@ export async function assertSameItem(
     plan.resource,
     item.uid
   )
-  if (unchecked && !elsewhere) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `This worker's history is too long to check that it worked only for item ${item.number}. Start one for it with \`orchestration worker-start --item ${item.number}\`. Nothing was sent.`,
-      { effectsApplied: false }
-    )
+  if (!elsewhere && !unchecked) {
+    return
   }
-  if (elsewhere) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `This worker has worked for another item, so it can't take work for item ${item.number}. Start one for it with \`orchestration worker-start --item ${item.number}\`. Nothing was sent.`,
-      { effectsApplied: false }
-    )
-  }
+  const worker = db.workerDispatches.getWorkerDispatch(
+    plan.resource?.origin_dispatch_id ?? plan.latest.id
+  )
+  const command = replacementWorkerCommand({
+    item: item.number,
+    workspaceId: plan.resource?.worktree_id ?? worker?.worktree_id,
+    agent: worker && parseStartOptions(worker.start_options).agent
+  })
+  const reason = elsewhere
+    ? `This worker has worked for another item, so it can't take work for item ${item.number}.`
+    : `This worker's history is too long to check that it worked only for item ${item.number}.`
+  throw new OrchestrationError(
+    'invalid_argument',
+    `${reason} Start a new worker for it, without --terminal: \`${command}\`. Nothing was sent.`,
+    { effectsApplied: false }
+  )
 }

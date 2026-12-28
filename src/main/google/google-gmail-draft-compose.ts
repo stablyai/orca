@@ -107,7 +107,7 @@ async function savedAttachments(api: GoogleApi, message: Message): Promise<MimeA
     return {
       name: got.name,
       ...(got.type ? { type: got.type } : {}),
-      data: Buffer.from(got.data, 'base64')
+      data: got.bytes
     }
   })
 }
@@ -119,7 +119,12 @@ function replyReferences(parent: Message, messageId: string | undefined): string
   return [ancestry, messageId].filter(Boolean).join(' ') || undefined
 }
 
-export type Composed = { mime: MimeDraft; threadId?: string; kind: GmailDraftView['kind'] }
+export type Composed = {
+  mime: MimeDraft
+  threadId?: string
+  kind: GmailDraftView['kind']
+  answersSpam?: boolean
+}
 
 const hasNoRecipients = (args: GmailDraftArgs) =>
   args.to.length + args.cc.length + args.bcc.length === 0
@@ -152,6 +157,7 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
   const references = replyReferences(original, messageId)
   return {
     kind: 'reply',
+    answersSpam: original.labelIds?.includes('SPAM') ?? false,
     threadId: original.threadId,
     mime: {
       to,

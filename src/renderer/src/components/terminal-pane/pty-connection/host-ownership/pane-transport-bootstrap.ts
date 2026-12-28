@@ -5,16 +5,34 @@ import { createRemoteRuntimePtyTransport } from '../../pty-transport/remote-runt
 import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { createUnresolvedOwnerPtyTransport } from '../../pty-transport/host-ownership/unresolved-owner-pty-transport'
 import { recordTerminalTabParkedOnUnresolvedHost } from '@/components/terminal-pane/mounting/parked-terminal-host-hydration'
-import { buildPaneTransportOptions } from '../pane-transport-options'
+import {
+  buildPaneTransportOptions,
+  type PaneTransportOptionsSession
+} from '../pane-transport-options'
 import { createUnservedSshRowTransport } from './unserved-ssh-pane-connect'
 import { createLegacyRelayBridgeTransport } from '../../pty-transport/legacy-relay/legacy-relay-bridge-transport'
-import { legacyRelayBridgePtyIdForPane } from '../../pty-transport/legacy-relay/legacy-relay-bridge-panes'
+import { legacyRelayBridgePtyIdForPane } from '@/store/terminals/pty/legacy-relay-bridge-panes'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+import type { PaneConnectionContext } from '../pane-connection-context'
 import { installPanePredictiveEcho } from '../predictive-echo/pane-predictive-echo-controller'
-import type { PtyTransport } from '../../pty-transport/pty-transport-types'
+import type { PtyTransport, IpcPtyTransportOptions } from '../../pty-transport/pty-transport-types'
+import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+
+export type PaneTransportBootstrap = {
+  legacyRelayBridgePtyId: string | null
+  terminalTheme: ManagedPane['terminal']['options']['theme']
+  terminalColorQueryReplies: IpcPtyTransportOptions['terminalColorQueryReplies']
+  agentLaunchPreferences: AgentLaunchPreferences | undefined
+  transportOptions: IpcPtyTransportOptions
+}
 
 /** COMPAT(legacy-relay-bridge, revisit 2027-01-15): a pane an older Orca's relay still runs. */
-function withLegacyRelayBridge(session: ConnectPanePtySession, inner: PtyTransport): PtyTransport {
+function withLegacyRelayBridge(
+  session: PaneSessionBase & Pick<ConnectPanePtySession, 'legacyRelayBridgePtyId'>,
+  inner: PtyTransport
+): PtyTransport {
   const leafId = session.deps.restoredLeafId ?? session.pane.leafId
   const ptyId = legacyRelayBridgePtyIdForPane({
     tabId: session.deps.tabId,
@@ -30,7 +48,11 @@ function withLegacyRelayBridge(session: ConnectPanePtySession, inner: PtyTranspo
   return ptyId ? createLegacyRelayBridgeTransport(ptyId, inner) : inner
 }
 
-export function installPaneTransport(session: ConnectPanePtySession): void {
+type PaneTransportBootstrapSession = PaneTransportOptionsSession &
+  PaneConnectionContext &
+  Pick<ConnectPanePtySession, 'predictiveEcho'>
+
+export function installPaneTransport(session: PaneTransportBootstrapSession): void {
   session.terminalTheme = session.pane.terminal.options.theme
   session.terminalColorQueryReplies = session.terminalTheme
     ? { foreground: session.terminalTheme.foreground, background: session.terminalTheme.background }

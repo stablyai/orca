@@ -22,6 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -37,7 +38,7 @@ import {
   restartKernel,
   selectEnvironment
 } from './ipynb-kernel-session'
-import { useNotebookKernelState } from './ipynb-kernel-store'
+import { useNotebookKernelState } from '@/lib/editor/notebook/ipynb-kernel-store'
 
 type KernelState = ReturnType<typeof useNotebookKernelState>
 
@@ -147,14 +148,13 @@ export function IpynbKernelToolbar({
 
   return (
     <div className="flex items-center gap-1">
-      {kernel.busy ? (
-        <IpynbToolbarButton
-          label={t('auto.components.editor.IpynbViewer.interrupt', 'Interrupt')}
-          onClick={() => interruptKernel(filePath)}
-        >
-          <Square />
-        </IpynbToolbarButton>
-      ) : null}
+      <IpynbToolbarButton
+        label={t('auto.components.editor.IpynbViewer.interrupt', 'Interrupt')}
+        disabled={!kernel.busy}
+        onClick={() => interruptKernel(filePath)}
+      >
+        <Square />
+      </IpynbToolbarButton>
       <IpynbToolbarButton
         label={t('auto.components.editor.IpynbViewer.restart', 'Restart kernel')}
         // No kernel can start before trust, so a restart there would silently do nothing.
@@ -188,11 +188,10 @@ export function IpynbKernelToolbar({
               <Loader2 className="size-3 animate-spin" />
             ) : kernel.status === 'ready' ? (
               <span
+                onAnimationStart={handlePulseAnimationStart}
                 className={cn(
                   'size-2 rounded-full',
-                  kernel.busy
-                    ? 'animate-pulse bg-muted-foreground motion-reduce:animate-none'
-                    : 'bg-status-success'
+                  kernel.busy ? 'agent-working-pulse bg-muted-foreground' : 'bg-status-success'
                 )}
               />
             ) : null}

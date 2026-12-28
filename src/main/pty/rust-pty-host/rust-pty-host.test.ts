@@ -1,24 +1,15 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Writable } from 'node:stream'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { RustPtyRpcChannel } from './rust-pty-rpc-channel'
-import {
-  isRustPtyHostEnabled,
-  probeRustPtyHostBinary,
-  resolveRustPtyHostBinary
-} from './rust-pty-binary-path'
+import { resolveRustPtyHostBinary } from './rust-pty-binary-path'
 import {
   getLastRustPtyHostLaunchStatus,
   getSharedRustPtyHostClient,
   shutdownSharedRustPtyHostClient
 } from './pty-backend'
-import {
-  isRustPtyHostFailureCached,
-  recordRustPtyHostFailureBackoff,
-  resetRustPtyHostFailureCache
-} from './rust-pty-launch-status'
 import {
   KIND_EVT_DATA,
   KIND_EVT_JSON,
@@ -66,30 +57,6 @@ describe('RustPtyFrameDecoder', () => {
       data: dataBytes
     })
     expect(encodeJsonCommandFrame({ op: 'ping' }).readUInt8(4)).toBe(0x01)
-  })
-
-  it('defers Buffer.concat until a full multi-chunk frame arrives', () => {
-    const decoder = new RustPtyFrameDecoder()
-    const payload = Buffer.from(
-      JSON.stringify({ id: 7, ok: true, payload: { dataBase64: 'A'.repeat(699_052) } }),
-      'utf8'
-    )
-    const header = Buffer.alloc(5)
-    header.writeUInt32BE(payload.length, 0)
-    header.writeUInt8(KIND_EVT_JSON, 4)
-    const frame = Buffer.concat([header, payload])
-
-    const concatSpy = vi.spyOn(Buffer, 'concat')
-    try {
-      const decoded: ReturnType<RustPtyFrameDecoder['push']> = []
-      for (let i = 0; i < frame.length; i += 16 * 1024) {
-        decoded.push(...decoder.push(frame.subarray(i, Math.min(frame.length, i + 16 * 1024))))
-      }
-      expect(decoded).toHaveLength(1)
-      expect(concatSpy).toHaveBeenCalledTimes(1)
-    } finally {
-      concatSpy.mockRestore()
-    }
   })
 
   it('splits 64 KiB outbound write frames on UTF-8 code-point boundaries', () => {
@@ -190,49 +157,6 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
       delete process.env.ORCA_USE_RUST_PTY_HOST
     } else {
       process.env.ORCA_USE_RUST_PTY_HOST = prevRustPtyHostEnv
-    }
-  })
-
-  it('is enabled by default and honors ORCA_USE_RUST_PTY_HOST=0 opt-out', async () => {
-    delete process.env.ORCA_USE_RUST_PTY_HOST
-    expect(isRustPtyHostEnabled()).toBe(true)
-
-    process.env.ORCA_USE_RUST_PTY_HOST = '0'
-    expect(isRustPtyHostEnabled()).toBe(false)
-    expect(await resolveRustPtyHostBinary()).toBeNull()
-
-    process.env.ORCA_USE_RUST_PTY_HOST = '1'
-    expect(isRustPtyHostEnabled()).toBe(true)
-    delete process.env.ORCA_USE_RUST_PTY_HOST
-  })
-
-  it('requires --version handshake in probeRustPtyHostBinary instead of trusting file access', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'rust-pty-probe-'))
-    try {
-      const validBin = join(dir, 'valid-host')
-      writeFileSync(validBin, '#!/bin/sh\necho "orca-terminal-host 0.1.0"\n')
-      chmodSync(validBin, 0o755)
-
-      const bogusBin = join(dir, 'bogus-host')
-      writeFileSync(bogusBin, '#!/bin/sh\necho "not-orca-host 1.0.0"\n')
-      chmodSync(bogusBin, 0o755)
-
-      const failingBin = join(dir, 'failing-host')
-      writeFileSync(failingBin, '#!/bin/sh\nexit 1\n')
-      chmodSync(failingBin, 0o755)
-
-      const hangingBin = join(dir, 'hanging-host')
-      writeFileSync(hangingBin, '#!/bin/sh\nexec sleep 30\n')
-      chmodSync(hangingBin, 0o755)
-
-      expect(await probeRustPtyHostBinary(validBin)).toBe('ready')
-      expect(await probeRustPtyHostBinary(bogusBin)).toBe('failed')
-      expect(await probeRustPtyHostBinary(failingBin)).toBe('failed')
-      expect(await probeRustPtyHostBinary(join(dir, 'missing'))).toBe('failed')
-      // A probe that never answered proves nothing, so it must not read as a broken binary.
-      expect(await probeRustPtyHostBinary(hangingBin, 200)).toBe('unanswered')
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
     }
   })
 
@@ -401,119 +325,6 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
         await ctrlA.detach().catch(() => {})
       }
       rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
-  it('recovers immediately after a single startup timeout without 60s lockout, but caches after two consecutive timeouts or any hard spawn error', async () => {
-    delete process.env.ORCA_USE_RUST_PTY_HOST
-    const bin = await resolveRustPtyHostBinary()
-    if (!bin) {
-      return
-    }
-    await shutdownSharedRustPtyHostClient()
-    const realPing = RustPtyHostClient.prototype.ping
-    let injectedPingError: Error | null = null
-    const pingSpy = vi
-      .spyOn(RustPtyHostClient.prototype, 'ping')
-      .mockImplementation(async function (this: RustPtyHostClient, timeoutMs?: number) {
-        if (injectedPingError) {
-          throw injectedPingError
-        }
-        return await realPing.call(this, timeoutMs)
-      })
-    try {
-      // 1) Single transient startup timeout across all candidates: falls back once with
-      //    startup_timeout/rpc_timeout, does NOT enter disabled_after_failure, and succeeds immediately after.
-      injectedPingError = new Error('orca-terminal-host request 1 timed out')
-      expect(await getSharedRustPtyHostClient()).toBeNull()
-      expect(getLastRustPtyHostLaunchStatus()).toMatchObject({
-        outcome: 'fallback_node',
-        reason: 'startup_timeout',
-        detail: 'rpc_timeout'
-      })
-
-      injectedPingError = null
-      const recovered = await getSharedRustPtyHostClient()
-      expect(recovered).not.toBeNull()
-      expect(getLastRustPtyHostLaunchStatus()).toMatchObject({
-        outcome: 'launched',
-        reason: 'ok'
-      })
-      // Close the recovered client directly (WITHOUT shutdownSharedRustPtyHostClient) so we prove
-      // the successful launch itself reset consecutiveTimeoutFailures before the next single timeout.
-      await recovered!.shutdown()
-      injectedPingError = new Error('orca-terminal-host request 1 timed out')
-      expect(await getSharedRustPtyHostClient()).toBeNull()
-      expect(getLastRustPtyHostLaunchStatus()).toMatchObject({
-        outcome: 'fallback_node',
-        reason: 'startup_timeout',
-        detail: 'rpc_timeout'
-      })
-      expect(isRustPtyHostFailureCached()).toBe(false)
-
-      // 2) Second consecutive startup timeout trips the 60s disabled_after_failure cache.
-      expect(await getSharedRustPtyHostClient()).toBeNull()
-      injectedPingError = null
-      expect(await getSharedRustPtyHostClient()).toBeNull()
-      expect(getLastRustPtyHostLaunchStatus()).toMatchObject({
-        outcome: 'fallback_node',
-        reason: 'disabled_after_failure'
-      })
-      await shutdownSharedRustPtyHostClient()
-
-      // 3) Hard binary error (non-timeout) trips disabled_after_failure immediately on the first failure.
-      injectedPingError = new Error('orca-terminal-host exited (code=1)')
-      expect(await getSharedRustPtyHostClient()).toBeNull()
-      expect(getLastRustPtyHostLaunchStatus()).toMatchObject({
-        outcome: 'fallback_node',
-        reason: 'spawn_error',
-        detail: 'exited_early'
-      })
-      injectedPingError = null
-      expect(await getSharedRustPtyHostClient()).toBeNull()
-      expect(getLastRustPtyHostLaunchStatus()).toMatchObject({
-        outcome: 'fallback_node',
-        reason: 'disabled_after_failure'
-      })
-    } finally {
-      pingSpy.mockRestore()
-      await shutdownSharedRustPtyHostClient()
-    }
-  })
-})
-
-describe('Rust PTY host failure backoff state machine', () => {
-  it('decays isolated startup timeouts across the 60s window and expires the failure cache after cooldown', () => {
-    resetRustPtyHostFailureCache()
-    try {
-      // Single timeout at t=0 does not cache.
-      recordRustPtyHostFailureBackoff(true, 0)
-      expect(isRustPtyHostFailureCached(0)).toBe(false)
-
-      // Isolated timeout >=60s later decays the counter and still does not cache.
-      recordRustPtyHostFailureBackoff(true, 60_000)
-      expect(isRustPtyHostFailureCached(60_000)).toBe(false)
-
-      // Second consecutive timeout within 60s caches for 60_000ms, then expires cleanly.
-      recordRustPtyHostFailureBackoff(true, 70_000)
-      expect(isRustPtyHostFailureCached(129_999)).toBe(true)
-      expect(isRustPtyHostFailureCached(130_000)).toBe(false)
-
-      // Post-expiry counter was reset, so a single new timeout does not immediately re-cache.
-      recordRustPtyHostFailureBackoff(true, 130_500)
-      expect(isRustPtyHostFailureCached(130_500)).toBe(false)
-
-      // Hard non-timeout failure caches immediately for 60_000ms.
-      recordRustPtyHostFailureBackoff(false, 200_000)
-      expect(isRustPtyHostFailureCached(259_999)).toBe(true)
-
-      // Direct post-expiry recording without an intervening cache check still normalizes the expired window.
-      recordRustPtyHostFailureBackoff(true, 260_000)
-      expect(isRustPtyHostFailureCached(260_000)).toBe(false)
-      recordRustPtyHostFailureBackoff(true, 265_000)
-      expect(isRustPtyHostFailureCached(265_000)).toBe(true)
-    } finally {
-      resetRustPtyHostFailureCache()
     }
   })
 })

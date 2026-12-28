@@ -3,16 +3,20 @@ import { resolveWorkspaceLineageParents } from '../worktree/lineage/workspace-li
 import type { Worktree } from '../worktree/types'
 import { rowWorkspaceIdentity } from './lineage-cycle-anchors'
 import type { ProjectMembershipInput, WorkspaceMembershipRoots } from './project-membership-roots'
-import { parentWindowKeyOfClaim } from './window-owner-resolution'
+import {
+  indexClaimOwners,
+  parentWindowKeyOfClaim,
+  type ClaimOwnerIndex
+} from './window-owner-resolution'
 import {
   admitsClaim,
-  claimConflictsWith,
   closesAfterDrop,
   filterWindowClaims,
-  hasBotClaimOnWorkspace,
   promoteNonFloatingPrimary,
+  upsertWindowClaims,
   type WindowClaimMutationResult
 } from './window-claim-mutations'
+import { botHomesOf, conflictsWithAnyOf } from './window-claim-conflicts'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
@@ -149,21 +153,27 @@ export function assignWindowClaims(
   }
 
   const targetEntry = windows.find((entry) => entry.windowKey === targetWindowKey)
+  const incomingBotHomes = botHomesOf(normalized)
+  const claimedBotHomes = botHomesOf(windows.flatMap((entry) => entry.claims))
   const simulatedTarget: WindowClaim[] = [...(targetEntry?.claims ?? [])]
+  const admittedKinds = new Set<string>()
   for (const claim of normalized) {
-    if (!admitsClaim(simulatedTarget, claim)) {
+    // Once a bot or a workspace is admitted, adding more of its kind changes nothing for the next one.
+    const kind =
+      claim.kind === 'bot' || claim.kind === 'workspace'
+        ? `${claim.kind}:${isFloatingTerminalWindowClaim(claim)}`
+        : claimItemIdentity(claim)
+    if (!admittedKinds.has(kind) && !admitsClaim(simulatedTarget, claim)) {
       return { windows, windowsToClose: [], affectedWindowKeys: [] }
     }
-    if (
-      claim.kind === 'workspace' &&
-      hasBotClaimOnWorkspace(windows, claim.hostId, claim.workspaceKey)
-    ) {
-      return { windows, windowsToClose: [], affectedWindowKeys: [] }
+    admittedKinds.add(kind)
+    if (claim.kind === 'workspace') {
+      const home = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
+      if (incomingBotHomes.has(home) || claimedBotHomes.has(home)) {
+        return { windows, windowsToClose: [], affectedWindowKeys: [] }
+      }
     }
-    const id = claimItemIdentity(claim)
-    if (!simulatedTarget.some((entry) => claimItemIdentity(entry) === id)) {
-      simulatedTarget.push(claim)
-    }
+    simulatedTarget.push(claim)
   }
 
   const allEvictions: WindowClaim[] = [...normalized]
@@ -174,8 +184,7 @@ export function assignWindowClaims(
     }
   }
 
-  const conflictsWithBatch = (existing: WindowClaim): boolean =>
-    allEvictions.some((incoming) => claimConflictsWith(existing, incoming))
+  const conflictsWithBatch = conflictsWithAnyOf(allEvictions)
 
   const nextWindows: WindowClaims[] = []
   const windowsToClose: string[] = []
@@ -185,17 +194,10 @@ export function assignWindowClaims(
   for (const entry of windows) {
     if (entry.windowKey === targetWindowKey) {
       targetExists = true
-      const nextClaims = [...entry.claims]
-      for (const claim of normalized) {
-        const itemId = claimItemIdentity(claim)
-        const existingIndex = nextClaims.findIndex((c) => claimItemIdentity(c) === itemId)
-        if (existingIndex === -1) {
-          nextClaims.push(claim)
-        } else {
-          nextClaims[existingIndex] = claim
-        }
-      }
-      nextWindows.push({ windowKey: entry.windowKey, claims: nextClaims })
+      nextWindows.push({
+        windowKey: entry.windowKey,
+        claims: upsertWindowClaims(entry.claims, normalized)
+      })
       affected.add(entry.windowKey)
       continue
     }
@@ -248,12 +250,17 @@ export function sharedParentWindowKeyOfClaims(
   membershipRoots: WorkspaceMembershipRoots,
   selfWindowKey?: string
 ): string | undefined {
+  let owners: ClaimOwnerIndex | undefined
   let shared: string | undefined
   for (const claim of claims) {
-    if (claim.kind !== 'workspace' || isFloatingTerminalWindowClaim(claim)) {
+    if (isFloatingTerminalWindowClaim(claim)) {
       continue
     }
-    const parent = parentWindowKeyOfClaim(claim, windowClaims, membershipRoots, selfWindowKey)
+    if (claim.kind !== 'workspace') {
+      return undefined
+    }
+    owners ??= indexClaimOwners(windowClaims)
+    const parent = parentWindowKeyOfClaim(claim, owners, membershipRoots, selfWindowKey)
     if (!parent) {
       return undefined
     }

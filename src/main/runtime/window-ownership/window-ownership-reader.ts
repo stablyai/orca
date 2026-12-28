@@ -1,11 +1,11 @@
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import type { WindowOwnershipReader } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WindowOwnershipReader } from '#shared/window-ownership/window-ownership-snapshot-reader'
 
 export type { WindowOwnershipReader }
 
 let activeReader: WindowOwnershipReader | null = null
 
-/** Wire the live §9 ownership service when installed; pass null on dispose. */
+/** Wire the live ownership service when installed; pass null on dispose. */
 export function setWindowOwnershipReader(reader: WindowOwnershipReader | null): void {
   activeReader = reader
 }
@@ -25,7 +25,7 @@ export function ownerOfWorkspace(ws: WorkspaceIdentity): string {
   return requireWindowOwnershipReader().ownerOf(ws)
 }
 
-/** R4: the window drawing a tab, when the caller knows the tab; else the workspace's owner. */
+/** The window drawing a tab, when the caller knows the tab; else the workspace's owner. */
 export function ownerOfWorkspaceTab(
   ws: WorkspaceIdentity,
   tabId: string | null | undefined

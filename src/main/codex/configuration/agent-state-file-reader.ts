@@ -1,5 +1,5 @@
-import { readNodeFileSyncWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
-import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream/json-text-structure-limit'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { assertJsonTextStructureWithinLimits } from '#shared/json-stream/json-text-structure-limit'
 import { observeFileContent, observeFileReadError } from '../../filesystem/file-content-observation'
 
 export const MAX_AGENT_STATE_FILE_BYTES = 4 * 1024 * 1024

@@ -6,10 +6,11 @@ import {
   posixLockAgeSecondsAssignment,
   probeInstallLockExistsCommand
 } from './remote-install-lock-commands'
-import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { RELAY_INSTALL_LOCK_NAME } from '#shared/remote-runtime/relay/relay-install-lock-name'
 import { INSTALL_LOCK_STALE_SECONDS, isRelayInstallLockStale } from './remote-install-lock'
 import { localInstallGateStatement } from './remote-install-local-gate'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   remoteInstallGcPermits,
   remoteInstallVersionDirRegex,
@@ -124,9 +125,7 @@ export async function gcOldRemoteInstallVersions(
       if (isUnconfirmedSshCommandTermination(err)) {
         throw err
       }
-      console.warn(
-        `[${model.id}] GC failed for ${dir}: ${err instanceof Error ? err.message : String(err)}`
-      )
+      console.warn(`[${model.id}] GC failed for ${dir}: ${errorMessage(err)}`)
       kept.push(name)
     }
   }

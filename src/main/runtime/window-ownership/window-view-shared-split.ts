@@ -1,9 +1,9 @@
 // The split in front of a workspace several windows share: saved in each window's view, read back to that window.
 
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WindowOwnershipView } from '../../../shared/window-ownership/window-claims'
-import { splitSelectionOf } from '../../../shared/window-ownership/window-split-selection'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WindowOwnershipView } from '#shared/window-ownership/window-claims'
+import { splitSelectionOf } from '#shared/window-ownership/window-split-selection'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   resolveWorkspaceShareForKey,
   type SplitWorkspaceShareContext

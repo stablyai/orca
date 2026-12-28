@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
-import { webhookAdapterName } from '../../../../../shared/bots/webhook-card-view'
+import { webhookAdapterName } from '../../../../../shared/bots/connectors/webhook-card-view'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
 import {

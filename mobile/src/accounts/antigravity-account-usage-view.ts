@@ -87,7 +87,7 @@ export function resolveAntigravityAccountView({
       showsLiveInSection: false,
       changed: false,
       streamActiveId,
-      missingActiveAccountId: null
+      missingActiveAccountId: listedState ? streamActiveId : null
     }
   }
 

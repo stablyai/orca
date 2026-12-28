@@ -11,7 +11,7 @@ export const BOT_CHATS_CLOSE_COMMAND_SPEC: CommandSpec = {
   repeatableFlags: ['chat'],
   destructive: true,
   notes: [
-    'A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.',
+    'A bot lives on the computer that runs the command, in ~/.orca/bots/<folder>.',
     "Run from a bot's chat it closes that bot's own chats; --bot closes another bot's.",
     'A closed chat stops, takes no mail and leaves `orca bot chats` (--all still lists it). `orca bot chats open <chat-id>` opens it again with its history. No command deletes a chat.',
     'Left open, each with the reason: a Home Chat, the chat you run this from, a chat that is working or waits for an answer, one with open items, workers, unread mail or an automation, one that answers Slack or another app, a group chat, one someone is looking at, and a teammate’s chat.',

@@ -2,12 +2,13 @@
 import { publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { Bot } from '../../../../../shared/bot-types'
 
 /** Shown on the host's answer, then the host is re-read. */
 async function changeShares<TResult extends { bot: Bot }>(
   target: BotRef,
-  method: string,
+  method: RpcMethodName,
   params: unknown
 ): Promise<TResult> {
   const { hostId } = target

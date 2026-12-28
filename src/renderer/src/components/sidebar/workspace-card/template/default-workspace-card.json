@@ -39,10 +39,9 @@
     "tightMetaRow": "vars.projectNameInMeta && vars.hostBadge && host.kind != 'local'",
     "star": "!vars.hasWindowMarker && vars.compact && ws.isMain && !vars.folder",
     "inlineAgents": "!vars.hasWindowMarker && options.show.inlineAgents && !vars.compact && !place.compactLine",
-    "hoverBranch": "vars.newStyle ? ws.identity : vars.compact && vars.branch ? ws.branch : null",
-    "hoverTitle": "len(vars.title) > 0 && vars.title != vars.hoverBranch ? vars.title : null",
-    "hoverDetails": "!vars.hasWindowMarker && (ws.hasRenameError || place.compactLine || (!vars.v2 && !vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverTitle != null || vars.hoverBranch != null)))",
-    "singleLine": "vars.hasWindowMarker ? true : !(vars.hasMetaRow || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
+    "hoverBranch": "vars.compact && vars.branch ? ws.branch : null",
+    "hoverDetails": "!vars.hasWindowMarker && (ws.hasRenameError || place.compactLine || (!vars.v2 && !vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverBranch != null)))",
+    "singleLine": "vars.hasWindowMarker ? true : !(vars.hasMetaRow || place.listsThreads == true || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
   },
   "frame": {
     "singleLine": "=vars.singleLine",
@@ -66,6 +65,8 @@
                 "marker": "=!place.deleteQuickAction ? null : vars.newStyle ? 'delete-covers-status' : 'delete-covers-end'"
               },
               "children": [
+                { "el": "LineProject", "when": "place.compactLine" },
+                { "el": "LineAgent", "when": "place.compactLine" },
                 {
                   "el": "RepoChip",
                   "when": "(!vars.newStyle || options.projectBadge != false) && (vars.pinnedRepo || vars.inlineRepo)",
@@ -83,11 +84,14 @@
                 },
                 {
                   "el": "Title",
-                  "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
+                  "props": {
+                    "dimWhenRead": "=vars.v1",
+                    "tooltip": "=vars.hoverDetails ? 'top' : 'right'"
+                  }
                 },
                 {
                   "el": "RenameError",
-                  "when": "!vars.hasWindowMarker && ws.hasRenameError && !ws.isRenaming"
+                  "when": "!vars.hasWindowMarker && !place.compactLine && ws.hasRenameError && !ws.isRenaming"
                 },
                 {
                   "el": "HostBadge",
@@ -101,12 +105,12 @@
                 },
                 {
                   "el": "SparseBadge",
-                  "when": "!vars.hasWindowMarker && ws.isSparse",
+                  "when": "!vars.hasWindowMarker && !place.compactLine && ws.isSparse",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 {
                   "el": "DetachedHead",
-                  "when": "!vars.hasWindowMarker && vars.newStyle && !vars.folder && ws.detachedHead",
+                  "when": "!vars.hasWindowMarker && !place.compactLine && vars.newStyle && !vars.folder && ws.detachedHead",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 { "el": "NotificationsMuted", "when": "!vars.hasWindowMarker" },
@@ -168,8 +172,8 @@
                 {
                   "el": "Row",
                   "when": "vars.hasWindowMarker",
-                  "props": { "push": true, "keep": true, "align": "center" },
-                  "children": [{ "el": "WindowMarkerIcon" }]
+                  "props": { "push": true, "keep": true, "align": "center", "gap": "md" },
+                  "children": [{ "el": "TitleStatus" }, { "el": "WindowMarkerIcon" }]
                 }
               ]
             },
@@ -189,6 +193,7 @@
             { "el": "DeleteQuickAction", "when": "place.deleteQuickAction" }
           ]
         },
+        { "el": "LineProjectName", "when": "place.compactLine" },
         {
           "el": "Row",
           "when": "vars.hasMetaRow",
@@ -227,7 +232,7 @@
                 {
                   "el": "IdentityLabel",
                   "when": "vars.identityInMeta",
-                  "props": { "tooltip": "=!vars.hoverDetails" }
+                  "props": { "tooltip": "=vars.hoverDetails ? 'bottom' : 'right'" }
                 },
                 {
                   "el": "FolderPath",
@@ -236,7 +241,7 @@
                 {
                   "el": "Branch",
                   "when": "!vars.identityInMeta && !(vars.folder && !vars.newStyle) && vars.branch",
-                  "props": { "tooltip": "=!vars.hoverDetails" }
+                  "props": { "tooltip": "=vars.hoverDetails ? 'bottom' : 'right'" }
                 },
                 {
                   "el": "DetachedHead",
@@ -307,18 +312,13 @@
         "props": {
           "grow": true,
           "gap": "md",
-          "inset": "=place.compactLine ? 'start' : 'none'",
-          "overflow": "=vars.inlineAgents || links.count > 1 ? 'visible' : 'clip'"
+          "overflow": "=vars.inlineAgents || place.listsThreads == true || links.count > 1 ? 'visible' : 'clip'"
         },
         "children": [
           {
             "el": "DetailsHover",
             "when": "vars.hoverDetails",
-            "props": {
-              "branchName": "=vars.hoverBranch",
-              "workspaceTitle": "=vars.hoverTitle",
-              "closed": "=ws.isRenaming"
-            },
+            "props": { "branchName": "=vars.hoverBranch", "closed": "=ws.isRenaming" },
             "children": [{ "el": "IdentityBlock" }]
           },
           { "el": "IdentityBlock", "when": "!vars.hoverDetails" },
@@ -337,6 +337,11 @@
           {
             "el": "Agents",
             "when": "vars.inlineAgents",
+            "props": { "tight": "=!(vars.hasMetaRow || git.remoteBranchConflict != null)" }
+          },
+          {
+            "el": "ThreadRows",
+            "when": "place.listsThreads == true",
             "props": { "tight": "=!(vars.hasMetaRow || git.remoteBranchConflict != null)" }
           },
           {
