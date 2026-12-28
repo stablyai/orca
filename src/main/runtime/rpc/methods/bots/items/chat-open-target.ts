@@ -24,11 +24,8 @@ function isTablessAutomationRunSibling(
   if (!store || sessionTabPlaceCheck(store)(liveSessionId) === 'tab') {
     return false
   }
-  const { botItems } = runtime
-  return (
-    botItems.chatSource(bot, chatId, (entry) => botItems.chatRootOf(entry), null).kind ===
-    'automation'
-  )
+  const { chatRootOf } = runtime.botItems
+  return runtime.botItems.chatSource(bot, chatId, chatRootOf, null).kind === 'automation'
 }
 
 /** Follow the answer route without creating a Home or guessing when a chat is unavailable. */
@@ -40,7 +37,7 @@ async function botItemAnswerSession(
   if (isBotGroupMemberSession(chats.chatId)) {
     return undefined
   }
-  for (const [index, id] of [chats.sibling, chats.chatId, botHome(bot, 'owner')].entries()) {
+  for (const id of [chats.sibling, chats.chatId, botHome(bot, 'owner')]) {
     if (!id) {
       continue
     }
@@ -51,7 +48,7 @@ async function botItemAnswerSession(
     if (reach.kind !== 'closed') {
       if (
         reach.kind === 'reachable' &&
-        index === 0 &&
+        id === chats.sibling &&
         isTablessAutomationRunSibling(runtime, bot, id, reach.sessionId)
       ) {
         return undefined
