@@ -29,6 +29,7 @@ jobs:
     timeout-minutes: 350
     env:
       {
+        FLOODS: '${{ matrix.job.floods || 125 }}',
         NEW: '${{ fromJSON(needs.plan.outputs.j).adhoc }}',
         HELPER_RUN: '${{ fromJSON(needs.plan.outputs.j).helper_run }}',
         PART: '${{ matrix.job.part }}'
