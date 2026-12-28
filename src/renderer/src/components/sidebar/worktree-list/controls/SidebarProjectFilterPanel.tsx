@@ -112,7 +112,6 @@ export function SidebarProjectFilterPanel({
         return
       }
 
-      // Command picks the highlighted project.
       if (event.key === 'Enter') {
         return
       }
@@ -135,7 +134,11 @@ export function SidebarProjectFilterPanel({
   )
 
   return (
-    <Command filter={projectCommandFilter} className="bg-transparent">
+    <Command
+      filter={projectCommandFilter}
+      // Enter picks the highlighted project here, so the input leaves that key alone.
+      className="bg-transparent"
+    >
       <SelectedProjectPills
         selectedRepos={selectedRepos}
         repoLabels={repoLabels}
