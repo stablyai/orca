@@ -1,3 +1,4 @@
+import { checkLifecycle, checkRestart } from './lifecycle.mjs'
 import { _electron as electron, expect } from '@stablyai/playwright-test'
 import { build as buildMain } from 'esbuild'
 import { build as buildRenderer } from 'vite'
@@ -32,18 +33,21 @@ await buildRenderer({
   build: { outDir: path.join(output, 'renderer'), emptyOutDir: true }
 })
 const { ELECTRON_RUN_AS_NODE: _node, ...env } = process.env
-const app = await electron.launch({
-  ...(process.env.ORCA_RENDERED_ELECTRON_PATH
-    ? { executablePath: process.env.ORCA_RENDERED_ELECTRON_PATH }
-    : {}),
-  args: [main],
-  env
-})
+const launch = () =>
+  electron.launch({
+    ...(process.env.ORCA_RENDERED_ELECTRON_PATH
+      ? { executablePath: process.env.ORCA_RENDERED_ELECTRON_PATH }
+      : {}),
+    args: [main],
+    env
+  })
+const app = await launch()
+const url = pathToFileURL(path.join(output, 'renderer/index.html')).href
 try {
   const page = await app.firstWindow()
   const cdp = await page.context().newCDPSession(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  page.setDefaultTimeout(15000)
+  page.setDefaultTimeout(30000)
   const errors = []
   page.on('pageerror', (error) => {
     console.error(error)
@@ -213,9 +217,21 @@ try {
       BrowserWindow.getAllWindows().map((window) => [window.isVisible(), window.isFocused()])
     )
   ).toEqual([[false, false]])
+  await page.setViewportSize({ width: 1100, height: 850 })
+  await checkLifecycle(app, page, url)
+  expect(errors).toEqual([])
   console.log(
     `PASS: actual sidebar context menu, history context/overflow menus, collapsed/expanded history pointer drags, preserved draft, no resume, reference preview, hidden windows; screenshots: ${output}`
   )
 } finally {
   await app.close()
+}
+const restarted = await launch()
+try {
+  await checkRestart(restarted, url, output)
+  console.log(
+    'PASS: source changes, delayed access refusal, recovery, selection, pane move, two hidden windows, restart and Chinese preview'
+  )
+} finally {
+  await restarted.close()
 }

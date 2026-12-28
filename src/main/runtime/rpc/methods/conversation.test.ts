@@ -12,8 +12,6 @@ import {
 import { BotGroupStore } from '../../../bots/groups/bot-group-store'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import { BotGroupDb } from '../../orchestration/db/bot-groups/bot-group-store-db'
-import { RpcDispatcher } from '../dispatcher'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import { CONVERSATION_METHODS } from './conversation'
 import {
   hostStub,
@@ -365,13 +363,13 @@ describe('conversation reference RPC', () => {
         issues: [],
         scannedAt: new Date(1).toISOString()
       }))
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These explicit methods only use the runtime envelope, source listing, and host installation members.
-      const runtime = {
-        getRuntimeId: () => 'fixture-runtime',
-        listAiVaultSessions,
-        ensureStructuredAgentSessionHost: async () => {}
-      } as unknown as OrcaRuntimeService
-      const dispatcher = new RpcDispatcher({ runtime, methods: CONVERSATION_METHODS })
+      const dispatcher = structuredDispatcher(
+        {
+          listAiVaultSessions,
+          ensureStructuredAgentSessionHost: async () => {}
+        },
+        CONVERSATION_METHODS
+      )
       const scope = {
         callerScope: kind === 'mobile' ? { kind: 'mobile' as const } : { kind: 'owner' as const }
       }
@@ -493,6 +491,7 @@ describe('conversation reference RPC', () => {
           }
         }
       ]
+      let revokeDuringRead: (() => void) | undefined
       const journalReads = vi.fn(async () => ({
         cursor: async () => ({ epoch: 'group-epoch', sequence: 1 }),
         visitItems: async (
@@ -505,6 +504,7 @@ describe('conversation reference RPC', () => {
             item: AgentJournalRenderItem
           ) => void
         ) => {
+          revokeDuringRead?.()
           for (const item of items) {
             visit(item.itemId, item.sequence, item.body, {}, item)
           }
@@ -583,7 +583,8 @@ describe('conversation reference RPC', () => {
         ConversationReferencePageSchema.parse(activeRead.result).messages.map((m) => m.text)
       ).toEqual(['group journal content'])
 
-      installChats([activeRecord])
+      Object.assign(host.deps, { store: installChats([activeRecord]) })
+      setStructuredAgentSessionHost(host)
       const createTranscript = () =>
         dispatcher.dispatch(
           {
@@ -607,12 +608,25 @@ describe('conversation reference RPC', () => {
         throw new Error(linked.error.message)
       }
       const saved = ConversationReferenceSchema.parse(linked.result)
-      // Removing the bot from the group invalidates reads through the previously saved reference.
-      store.put({
-        ...group,
-        revision: 2,
-        members: [],
-        formerSessionIds: [removedSessionId, activeSessionId]
+      // Revocation during the journal scan must also discard the page that is in flight.
+      revokeDuringRead = () => {
+        store.put({
+          ...group,
+          revision: 2,
+          members: [],
+          formerSessionIds: [removedSessionId, activeSessionId]
+        })
+      }
+      await expect(
+        dispatcher.dispatch({
+          id: 'read-during-removal',
+          authToken: 'test',
+          method: 'conversation.read',
+          params: { reference: reference.uri }
+        })
+      ).resolves.toMatchObject({
+        ok: false,
+        error: { message: 'This bot is no longer a member of the group.' }
       })
       journalReads.mockClear()
       ensureHost.mockClear()

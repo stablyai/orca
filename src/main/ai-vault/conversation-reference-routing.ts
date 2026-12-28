@@ -79,7 +79,16 @@ export async function forwardConversationReference(
         : response.error.message
     )
   }
-  return method === 'conversation.read'
-    ? ConversationReferencePageSchema.parse(response.result)
-    : ConversationReferenceSchema.parse(response.result)
+  if ('reference' in request) {
+    const page = ConversationReferencePageSchema.parse(response.result)
+    if (page.reference.uri !== request.reference) {
+      throw new Error('The source conversation changed.')
+    }
+    return page
+  }
+  const reference = ConversationReferenceSchema.parse(response.result)
+  if (parseConversationReferenceUri(reference.uri)?.hostId !== hostId) {
+    throw new Error('The source host changed.')
+  }
+  return reference
 }

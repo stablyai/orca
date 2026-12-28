@@ -8,7 +8,11 @@ export function aiVaultConversationReference(
 ): ConversationReferenceCreate {
   return {
     source: session.structuredSession
-      ? { kind: 'structured', ...session.structuredSession }
+      ? {
+          kind: 'structured',
+          sessionId: session.structuredSession.sessionId,
+          workspaceId: session.structuredSession.workspaceId
+        }
       : {
           kind: 'transcript',
           agent: session.agent,

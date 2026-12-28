@@ -1,3 +1,4 @@
+import { movePendingConversationReferences } from './native-chat-pending-conversation-references'
 import {
   appendToNativeChatComposerDraft,
   readNativeChatComposerDraft
@@ -194,6 +195,7 @@ export function trackPaneDraftMove(
 }
 
 function movePendingInput(from: string, to: string): void {
+  movePendingConversationReferences(from, to)
   moveNativeChatStagedFiles(from, to)
   if (nativeChatPendingAttachmentSnapshot(from).length) {
     moveNativeChatPendingAttachments(from, to)

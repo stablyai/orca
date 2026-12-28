@@ -18,7 +18,10 @@ import {
   historyRowOwnershipLookup
 } from './structured-sessions/history-row-ownership-lookup'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { collectConversationReferencePage } from './conversation-reference-page'
+import {
+  collectConversationReferencePage,
+  conversationProject
+} from './conversation-reference-page'
 import {
   saveConversationReference,
   loadConversationReference
@@ -227,11 +230,21 @@ export async function readLocalConversationReference(
     )
     const submissions = await loadJournalSubmissions(reads, items, signal)
     feedJournalItems(items, submissions, page)
+    const directory =
+      record.launchDirectory ??
+      (await host.deps.resolveWorkspacePath?.(record.location.workspaceId).catch(() => undefined))
     const after = await reads.cursor()
     if (cursor.epoch !== after.epoch || cursor.sequence !== after.sequence) {
       throw new Error('The conversation changed while reading it. Retry without --cursor.')
     }
-    return { reference, ...page.finish() }
+    await assertStructuredSessionAccess?.(record.sessionId)
+    if (
+      host.deps.store.getRecord(record.sessionId)?.location.workspaceId !==
+      stored.source.workspaceId
+    ) {
+      throw new Error('The source chat is unavailable.')
+    }
+    return { reference, ...conversationProject(directory), ...page.finish() }
   }
   const source = stored.source
   await assertTranscriptAccess(source, assertStructuredSessionAccess, ensureHost)
@@ -239,16 +252,15 @@ export async function readLocalConversationReference(
     throw new Error('The reference has no saved source location. Attach it again.')
   }
   const roots = isWslUncPath(source.filePath) ? await localAiVaultScanRoots() : null
-  return {
-    reference,
-    ...(await readConversationTranscriptInService(
-      {
-        id: identity.id,
-        source,
-        request,
-        ...(roots ? { wslOpenCodeReaders: roots.wslOpenCodeReaders } : {})
-      },
-      signal
-    ))
-  }
+  const page = await readConversationTranscriptInService(
+    {
+      id: identity.id,
+      source,
+      request,
+      ...(roots ? { wslOpenCodeReaders: roots.wslOpenCodeReaders } : {})
+    },
+    signal
+  )
+  await assertTranscriptAccess(source, assertStructuredSessionAccess)
+  return { ...page, reference }
 }

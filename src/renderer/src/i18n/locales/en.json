@@ -23278,7 +23278,12 @@
     "native-chat": {
       "conversationReference": {
         "reference": "Reference conversation",
-        "source": "Referenced conversation",
+        "source": "Preview only. The agent can read the linked conversation after you send the message, if it has access.",
+        "preview": "Preview conversation “{{title}}”",
+        "changed": "The source changed. Retry to preview it from the beginning.",
+        "readFailed": "Unable to read this conversation. Check your access and the source connection, then retry.",
+        "range": "Showing messages {{first}}–{{last}}",
+        "shortened": "Some source content may be incomplete.",
         "differentHost": "This agent cannot reach the conversation on its source host. Open the chat on that host to reference it.",
         "loading": "Reading conversation",
         "retry": "Retry",

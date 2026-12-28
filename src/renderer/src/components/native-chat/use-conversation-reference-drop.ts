@@ -9,14 +9,18 @@ import {
   type DragEvent,
   type RefObject
 } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { readConversationReferenceDrag } from '@/lib/conversation-reference-drag'
 import { CONVERSATION_REFERENCE_DRAG_TYPE } from '#shared/conversation-reference'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
 import {
-  addConversationReferenceToComposer,
   isConversationReferencePending,
+  subscribeToConversationReferencePending
+} from '@/store/native-chat/drafts/native-chat-pending-conversation-references'
+import {
+  addConversationReferenceToComposer,
   registerConversationReferenceComposer,
-  subscribeToConversationReferencePending,
   type ConversationReferenceComposer
 } from './conversation-reference-insertion'
 
@@ -94,6 +98,13 @@ export function useConversationReferenceDrop({
       const source = readConversationReferenceDrag(event.dataTransfer)
       if (source) {
         void addConversationReferenceToComposer(composer, source)
+      } else {
+        toast.error(
+          translate(
+            'components.native-chat.conversationReference.unavailable',
+            'This conversation cannot be referenced.'
+          )
+        )
       }
     }
   }

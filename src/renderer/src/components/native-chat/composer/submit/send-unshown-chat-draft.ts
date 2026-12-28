@@ -1,3 +1,5 @@
+import { withConversationReferenceInstructions } from '#shared/conversation-reference'
+import { isConversationReferencePending } from '@/store/native-chat/drafts/native-chat-pending-conversation-references'
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { nativeChatPendingAttachmentSnapshot } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
@@ -43,6 +45,7 @@ export async function sendUnshownChatDraft(
   const scope = structuredAgentSessionDraftScopeKey(sessionId)
   const draft = readNativeChatComposerDraft(scope)
   if (
+    isConversationReferencePending(scope) ||
     !isPlainMessage(draft) ||
     nativeChatPendingAttachmentSnapshot(scope).length > 0 ||
     nativeChatPastedTextAdmission(scope) !== null ||
@@ -56,7 +59,7 @@ export async function sendUnshownChatDraft(
   const { status } = await sendMessageToAgent({
     worktreeId,
     target: { kind: 'structured-session', sessionId },
-    prompt: draft.text
+    prompt: withConversationReferenceInstructions(draft.text)
   }).catch(() => ({ status: 'not-writable' }))
   // An unconfirmed send keeps its own row in the chat.
   const taken = status === 'sent' || status === 'unconfirmed'

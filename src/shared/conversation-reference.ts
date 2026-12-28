@@ -82,6 +82,12 @@ export const ConversationReferenceMessageSchema = lazyZodSchema(() =>
 export const ConversationReferencePageSchema = lazyZodSchema(() =>
   z.object({
     reference: ConversationReferenceSchema,
+    project: z
+      .string()
+      .min(1)
+      .max(255)
+      .regex(/^[^\\/\r\n]+$/)
+      .optional(),
     messages: z.array(ConversationReferenceMessageSchema).max(100),
     nextCursor: z.string().nullable(),
     warnings: z.array(z.string())

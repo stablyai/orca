@@ -16,6 +16,18 @@ const base = {
 
 afterEach(clearAiVaultSessionDragData)
 
+it('keeps a switched chat reference readable without passing the history-only agent to the strict source parser', () => {
+  const transfer = new DataTransfer()
+  const structuredSession = { sessionId: 'chat', workspaceId: 'project', agent: 'codex' }
+  writeAiVaultSessionDragData(transfer, { ...base, structuredSession })
+  expect(readConversationReferenceDrag(transfer)?.source).toEqual({
+    kind: 'structured',
+    sessionId: 'chat',
+    workspaceId: 'project'
+  })
+  expect(readAiVaultSessionDragData(transfer)?.structuredSession).toEqual(structuredSession)
+})
+
 it('keeps complete Unicode characters at the reference title limit without changing resume metadata', () => {
   const transfer = new DataTransfer()
   const prefix = 'a'.repeat(1023)

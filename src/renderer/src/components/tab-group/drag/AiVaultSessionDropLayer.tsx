@@ -32,6 +32,31 @@ import {
 import { translate } from '@/i18n/i18n'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 
+function handleReferenceDrop(
+  event: DragEvent,
+  transfer: DataTransfer,
+  clearDragState: () => void
+): boolean {
+  if (forwardConversationReferenceDrop(event)) {
+    clearDragState()
+    return true
+  }
+  if (hasAiVaultSessionDragData(transfer)) {
+    return false
+  }
+  if (hasConversationReferenceDragData(transfer) && !event.defaultPrevented) {
+    event.preventDefault()
+    event.stopPropagation()
+    toast.error(
+      translate(
+        'components.native-chat.conversationReference.drag',
+        'Drag into a message to reference this conversation'
+      )
+    )
+  }
+  return true
+}
+
 export default function AiVaultSessionDropLayer({
   worktreeId,
   enabled
@@ -299,24 +324,7 @@ export default function AiVaultSessionDropLayer({
     }
 
     const handleWindowDrop = (event: DragEvent): void => {
-      if (!event.dataTransfer) {
-        return
-      }
-      if (forwardConversationReferenceDrop(event)) {
-        clearDragState()
-        return
-      }
-      if (!hasAiVaultSessionDragData(event.dataTransfer)) {
-        if (hasConversationReferenceDragData(event.dataTransfer) && !event.defaultPrevented) {
-          event.preventDefault()
-          event.stopPropagation()
-          toast.error(
-            translate(
-              'components.native-chat.conversationReference.drag',
-              'Drag into a message to reference this conversation'
-            )
-          )
-        }
+      if (!event.dataTransfer || handleReferenceDrop(event, event.dataTransfer, clearDragState)) {
         return
       }
       // Electron sometimes accepts dragover on the overlay but skips React's

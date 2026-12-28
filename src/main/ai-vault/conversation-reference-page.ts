@@ -6,6 +6,15 @@ import type {
 import type { TranscriptMessage } from './transcripts/session-transcript-consumers'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
+/** Only a folder name from the verified source may leave the reader. */
+export function conversationProject(cwd: string | null | undefined): { project?: string } {
+  if (!cwd || /^(?:[a-z]:)?[\\/](?:users|home)[\\/][^\\/]+[\\/]*$/i.test(cwd)) {
+    return {}
+  }
+  const project = cwd.split(/[\\/]/).findLast(Boolean)
+  return project && project.length <= 255 && !/[:\r\n]|^\.{1,2}$/.test(project) ? { project } : {}
+}
+
 const PAGE_CHARACTERS = 24 * 1024
 // The scanner runs in a separate process whose startup graph excludes Zod.
 function parseCursor(encoded: string) {

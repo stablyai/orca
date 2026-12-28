@@ -21989,7 +21989,12 @@
     "native-chat": {
       "conversationReference": {
         "reference": "引用对话",
-        "source": "引用的对话",
+        "source": "这里仅供预览。发送消息后，助手有权访问时才能读取原对话。",
+        "preview": "预览对话“{{title}}”",
+        "changed": "原对话已变化，重试后将从头预览。",
+        "readFailed": "无法读取对话，请检查访问权限和来源主机的连接后重试。",
+        "range": "正在显示第 {{first}}–{{last}} 条消息",
+        "shortened": "部分原文可能不完整。",
         "differentHost": "当前智能体无法访问该对话所在的主机，请在来源主机上打开聊天后引用。",
         "loading": "正在读取对话",
         "retry": "重试",

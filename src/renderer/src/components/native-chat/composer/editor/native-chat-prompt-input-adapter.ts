@@ -8,7 +8,10 @@ import { readNativeChatDraftSnapshot } from '@/store/native-chat/drafts/native-c
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { removePromptImages } from './native-chat-image-history'
 import { closeImageReferenceGaps } from './native-chat-attachment-removal'
-import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
+import {
+  isNativeChatComposerEditorDisposed,
+  readCommittedSelection
+} from './native-chat-composer-editor-owner'
 import {
   attachmentOrder,
   attachmentPointsTouch,
@@ -78,9 +81,24 @@ export function createNativeChatPromptInput({
     let next = 0
     const active = () => entry.active() && !isNativeChatComposerEditorDisposed(editor)
     const insertText = (at: number, value: string): boolean => {
-      const { tr } = editor.state
+      const view = mountedEditorView(editor)
+      if (!view || view.composing) {
+        return false
+      }
+      // Chromium can move the selection before ProseMirror receives selectionchange.
+      if (view.hasFocus() && view.state.selection instanceof TextSelection) {
+        readCommittedSelection(view)
+      }
+      const { tr, selection } = view.state
+      // Keep the selected words together, even when a backward selection starts at the drop point.
+      if (selection.from <= at && at < selection.to) {
+        at = selection.to
+      }
       tr.insert(at, editor.schema.nodeFromJSON(promptTextContent(value)).firstChild!.content)
-      editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
+      if (!selection.empty && at === selection.to) {
+        tr.setSelection(selection.getBookmark().resolve(tr.doc))
+      }
+      view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
       return true
     }
     const insertion: AttachmentInsertion = {

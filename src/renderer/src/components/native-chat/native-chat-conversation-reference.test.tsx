@@ -119,6 +119,7 @@ it('preserves a selection made while async reference creation is pending', async
     deferred.resolve({ uri, title: 'Earlier work', agent: 'claude' })
     await pending
     expect(text).toBe(`Keep my draft[Earlier work](${uri}) `)
+    expect(text.slice(selectionStart, selectionEnd)).toBe('Keep my draft')
 
     // When captureInsertion is available, it inserts via the tracked position without calling insertText.
     const captured = Promise.withResolvers<ConversationReference>()

@@ -43,6 +43,39 @@ import { useAiVaultSessionDisplayTitle } from './use-ai-vault-session-display-ti
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 
+function writeSessionDrag(
+  transfer: DataTransfer,
+  session: AiVaultSession,
+  title: string,
+  resumeStartup: AiVaultResumeStartup,
+  realHomeResumeStartup: AiVaultResumeStartup
+): void {
+  const providerTitle = session.title.trim()
+  writeAiVaultSessionDragData(transfer, {
+    agent: session.agent,
+    sessionId: session.sessionId,
+    // Keep the provider title separate from `title`, which can reflect a manual tab rename.
+    ...(providerTitle
+      ? {
+          sessionTitle: providerTitle,
+          ...(session.titleKind ? { sessionTitleKind: session.titleKind } : {})
+        }
+      : {}),
+    ...(session.structuredSession ? { structuredSession: session.structuredSession } : {}),
+    title,
+    command: resumeStartup.command,
+    sessionFilePath: session.filePath,
+    sessionExecutionHostId: session.executionHostId,
+    codexHome: session.codexHome,
+    // Send null for missing cwd so consumers can distinguish absence from older payloads without repinning support.
+    sessionCwd: session.cwd ?? null,
+    ...(resumeStartup.env ? { env: resumeStartup.env } : {}),
+    ...(resumeStartup.envToDelete ? { envToDelete: resumeStartup.envToDelete } : {}),
+    ...(resumeStartup.launchConfig ? { launchConfig: resumeStartup.launchConfig } : {}),
+    ...(session.structuredSession ? {} : { realHomeStartup: realHomeResumeStartup })
+  })
+}
+
 export function VaultSessionRow({
   session,
   liveState,
@@ -173,30 +206,7 @@ export function VaultSessionRow({
         )
         return
       }
-      const providerTitle = session.title.trim()
-      writeAiVaultSessionDragData(event.dataTransfer, {
-        agent: session.agent,
-        sessionId: session.sessionId,
-        // Keep the provider title separate from `title`, which can reflect a manual tab rename.
-        ...(providerTitle
-          ? {
-              sessionTitle: providerTitle,
-              ...(session.titleKind ? { sessionTitleKind: session.titleKind } : {})
-            }
-          : {}),
-        ...(session.structuredSession ? { structuredSession: session.structuredSession } : {}),
-        title,
-        command: resumeStartup.command,
-        sessionFilePath: session.filePath,
-        sessionExecutionHostId: session.executionHostId,
-        codexHome: session.codexHome,
-        // Send null for missing cwd so consumers can distinguish absence from older payloads without repinning support.
-        sessionCwd: session.cwd ?? null,
-        ...(resumeStartup.env ? { env: resumeStartup.env } : {}),
-        ...(resumeStartup.envToDelete ? { envToDelete: resumeStartup.envToDelete } : {}),
-        ...(resumeStartup.launchConfig ? { launchConfig: resumeStartup.launchConfig } : {}),
-        ...(session.structuredSession ? {} : { realHomeStartup: realHomeResumeStartup })
-      })
+      writeSessionDrag(event.dataTransfer, session, title, resumeStartup, realHomeResumeStartup)
       window.dispatchEvent(new Event(AI_VAULT_SESSION_DRAG_START_EVENT))
     },
     [draggable, resumeDisabled, realHomeResumeStartup, session, resumeStartup, title]

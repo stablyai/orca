@@ -148,7 +148,11 @@ export function writeAiVaultSessionDragData(
 ): void {
   writeConversationReferenceDrag(dataTransfer, {
     source: payload.structuredSession
-      ? { kind: 'structured', ...payload.structuredSession }
+      ? {
+          kind: 'structured',
+          sessionId: payload.structuredSession.sessionId,
+          workspaceId: payload.structuredSession.workspaceId
+        }
       : {
           kind: 'transcript',
           agent: payload.agent,

@@ -11,7 +11,10 @@ import {
   type SqliteSessionAgent
 } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { isMissingTranscriptPathError } from './discovery/session-path-absence'
-import { collectConversationReferencePage } from './conversation-reference-page'
+import {
+  collectConversationReferencePage,
+  conversationProject
+} from './conversation-reference-page'
 import { withOpenCodeSqliteScanScope } from './scanners/opencode/sqlite/session-scanner-opencode-sqlite-scan-scope'
 import { withDevinSessionsDbScan } from './scanners/devin/session-scanner-devin-db'
 import { withFullTranscriptText } from './transcripts/session-transcript-message-content'
@@ -109,7 +112,7 @@ export async function readConversationTranscript(
     if (before.signature !== after.signature) {
       throw new Error('The conversation changed while reading it. Retry without --cursor.')
     }
-    return result.page
+    return { ...result.page, ...conversationProject(result.session.cwd) }
   }
   const page = collectConversationReferencePage(id, version, request)
   const session = await withFullTranscriptText(() =>
@@ -144,5 +147,5 @@ export async function readConversationTranscript(
   if (before.signature !== after.signature) {
     throw new Error('The conversation changed while reading it. Retry without --cursor.')
   }
-  return page.finish()
+  return { ...page.finish(), ...conversationProject(session.cwd) }
 }

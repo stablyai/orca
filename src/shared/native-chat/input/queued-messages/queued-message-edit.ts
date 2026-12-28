@@ -1,3 +1,7 @@
+import {
+  withConversationReferenceInstructions,
+  withoutConversationReferenceInstructions
+} from '../../../conversation-reference'
 import type {
   AgentJournalMessageItem,
   AgentJournalSkillRef,
@@ -70,6 +74,14 @@ export function queuedMessageEditableText(body: AgentJournalMessageItem): string
   ) {
     return null
   }
+  return queuedMessageText(body)
+}
+
+export function queuedMessageText(body: AgentJournalMessageItem): string {
+  return withoutConversationReferenceInstructions(queuedMessageWireText(body))
+}
+
+function queuedMessageWireText(body: AgentJournalMessageItem): string {
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
@@ -156,7 +168,8 @@ export function queuedMessageWithEdit(
   body: AgentJournalMessageItem,
   edit: QueuedMessageEdit
 ): QueuedMessageEditResult {
-  const { text, images } = edit
+  const { images } = edit
+  const text = withConversationReferenceInstructions(edit.text)
   const skills =
     edit.skills === undefined ? undefined : pickedSkillsInText(text, edit.skills, ['$', '/'])
   const editable = queuedMessageEditableText(body)
@@ -171,7 +184,8 @@ export function queuedMessageWithEdit(
   }
   // Unchanged text and images keep their blocks, so a Save that changes nothing is a no-op.
   if (
-    text === editable &&
+    edit.text === editable &&
+    text === queuedMessageWireText(body) &&
     (!images || sameImages(images, imageBlocks(body))) &&
     (skills === undefined || JSON.stringify(skills) === JSON.stringify(body.skills ?? []))
   ) {

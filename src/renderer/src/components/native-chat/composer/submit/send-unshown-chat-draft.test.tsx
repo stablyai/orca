@@ -169,6 +169,25 @@ it('sends the landed words once, to the chat Enter was pressed in', async () => 
   expect(toast.message).not.toHaveBeenCalled()
 })
 
+it('keeps the original draft on dictation refusal and sends the reference once on retry', async () => {
+  const link =
+    '[Prior](orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=local)'
+  setDraft(A, link)
+  hostAnswers(false)
+  await pressEnterThenShow([B], 'review this')
+  expect(readNativeChatComposerDraft(A).text).toBe(`${link} review this`)
+  hostAnswers(true)
+  await pressEnterThenShow([B], 'again')
+  expect(sends).toHaveLength(2)
+  for (const [index, send] of sends.entries()) {
+    expect(send.to).toBe('chat-a')
+    expect(JSON.stringify(send.blocks).split('orca conversation read')).toHaveLength(2)
+    expect(JSON.stringify(send.blocks)).toContain(`${link} review this${index ? ' again' : ''}`)
+  }
+  expect(readNativeChatComposerDraft(B).text).toBe('B draft')
+  expect(readNativeChatComposerDraft(A).text).toBe('')
+})
+
 it('gives the words back to that chat when its host refuses them', async () => {
   hostAnswers(false)
   await pressEnterThenShow([B], 'review this')

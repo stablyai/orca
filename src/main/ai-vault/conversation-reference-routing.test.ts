@@ -58,6 +58,29 @@ describe('remote conversation references', () => {
     ).rejects.toThrow('not available on this host')
   })
 
+  it('rejects a valid page and a created link for a different host', async () => {
+    const other = {
+      uri: conversationReferenceUri('12345678-1234-4234-8234-123456789abc'),
+      title: 'Other',
+      agent: 'claude'
+    }
+    remote.call.mockResolvedValueOnce({
+      ok: true,
+      result: { reference: other, messages: [], nextCursor: null, warnings: [] }
+    })
+    await expect(forwardConversationReference('conversation.read', { reference })).rejects.toThrow(
+      'source conversation changed'
+    )
+    remote.call.mockResolvedValueOnce({ ok: true, result: other })
+    await expect(
+      forwardConversationReference('conversation.createReference', {
+        source: { kind: 'structured', workspaceId: 'project', sessionId: 'chat' },
+        title: 'Project',
+        executionHostId: 'runtime:source-host'
+      })
+    ).rejects.toThrow('source host changed')
+  })
+
   it('keeps a legacy WSL reference bound to the pairing admitted before dispatch', async () => {
     remote.findRelayable.mockResolvedValue({
       environment: { id: 'source-host', createdAt: 41 },

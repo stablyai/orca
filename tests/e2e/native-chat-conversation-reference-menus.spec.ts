@@ -1,7 +1,9 @@
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
+import { ConversationReferencePageSchema } from '../../src/shared/conversation-reference'
 import { test } from './desktop/electron-fixtures/orca-app'
 import {
   ensureTerminalVisible,
@@ -17,6 +19,35 @@ import {
 
 const closedTitle = 'Closed reference history source'
 const closedAnswer = 'Only the archived source contains this sentence.'
+
+function readReference(
+  userData: string,
+  uri: string,
+  operation: 'read' | 'search',
+  ...args: string[]
+) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith('ORCA_'))
+  )
+  const result = execFileSync(
+    process.execPath,
+    [
+      join(process.cwd(), 'out', 'cli', 'index.js'),
+      'conversation',
+      operation,
+      uri,
+      ...args,
+      '--json'
+    ],
+    {
+      env: { ...env, ORCA_BACKGROUND_LAUNCH: '1', ORCA_USER_DATA_PATH: userData },
+      windowsHide: true,
+      encoding: 'utf8',
+      timeout: 30_000
+    }
+  )
+  return ConversationReferencePageSchema.parse(JSON.parse(result).result)
+}
 
 function seedClosedConversation(home: string): void {
   const id = randomUUID()
@@ -69,7 +100,7 @@ async function referenceClosedConversation(
     .dragTo(input, { sourcePosition: { x: 12, y: 8 } })
   await expect(pills).toHaveCount(existingPills + 3)
   await pills.filter({ hasText: closedTitle }).first().click()
-  await expect(orcaPage.getByRole('dialog')).toContainText(closedAnswer)
+  await expect(orcaPage.getByRole('dialog')).toContainText(closedAnswer, { timeout: 30_000 })
   await orcaPage.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
   await expect(root.getByText(closedAnswer, { exact: true })).toHaveCount(0)
   await expect(input.locator('[data-native-chat-conversation-reference]')).toHaveCount(
@@ -224,13 +255,30 @@ test('real sidebar and history menus insert readable references without sending 
   await capture('01-left-reference-menu', true)
   await orcaPage.getByRole('menuitem', { name: 'Reference conversation', exact: true }).click()
   const pills = root.locator('[data-native-chat-conversation-reference]')
-  await expect(pills).toHaveCount(1)
+  // A cold full-history scan can finish after Playwright's default 10 s assertion deadline.
+  await expect(pills).toHaveCount(1, { timeout: 30_000 })
   await expect(input).toContainText('Keep my existing draft.')
   await capture('02-left-reference-inserted')
   await pills.first().click()
-  await expect(orcaPage.getByRole('dialog')).toContainText(sourceAnswer)
+  await expect(orcaPage.getByRole('dialog')).toContainText(sourceAnswer, { timeout: 30_000 })
   await capture('03-left-reference-preview')
   await orcaPage.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+
+  const uri = await pills.first().getAttribute('data-native-chat-conversation-reference')
+  if (!uri) {
+    throw new Error('Missing reference URI')
+  }
+  const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+  const first = readReference(userData, uri, 'read', '--limit', '1')
+  expect(first.messages.map((message) => message.text)).toEqual([sourceTitle])
+  if (!first.nextCursor) {
+    throw new Error('Missing second page')
+  }
+  const next = readReference(userData, uri, 'read', '--cursor', first.nextCursor)
+  expect(next.messages.map((message) => message.text)).toEqual([sourceAnswer])
+  const found = readReference(userData, uri, 'search', '--query', 'real transcript')
+  expect(found.messages.map((message) => message.messageIndex)).toEqual([1])
+  expect(readReference(userData, uri, 'read', '--from', '1').messages).toEqual(found.messages)
 
   await referenceClosedConversation(orcaPage, 1, capture)
   await expect(input).toContainText('Keep my existing draft.')
@@ -240,6 +288,21 @@ test('real sidebar and history menus insert readable references without sending 
     )
   ).toBe(initialTabs)
   await capture('07-right-drag-reference-inserted')
+  unlinkSync(transcriptPath)
+  await pills.first().click()
+  const preview = orcaPage.getByRole('dialog')
+  await expect(preview.getByRole('alert')).toBeVisible()
+  await expect(preview).not.toContainText(sourceAnswer)
+  await expect(preview.getByRole('button', { name: 'Load more' })).toHaveCount(0)
+  const restored = 'The source is available again.'
+  writeFileSync(
+    transcriptPath,
+    claudeTranscriptLines({ sessionId, userText: sourceTitle, assistantText: restored })
+  )
+  await preview.getByRole('button', { name: 'Retry' }).click()
+  await expect(preview).toContainText(restored)
+  await expect(preview).not.toContainText(sourceAnswer)
+  await preview.getByRole('button', { name: 'Close', exact: true }).click()
   expect(
     await electronApp.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows().every((window) => !window.isVisible() && !window.isFocused())

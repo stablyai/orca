@@ -8,7 +8,9 @@ import {
   type ConversationReferenceCreate
 } from '#shared/conversation-reference'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
-import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
+import { insertNativeChatComposerDraftText } from '@/store/native-chat/drafts/native-chat-composer-draft-insertion'
+import { beginConversationReference } from '@/store/native-chat/drafts/native-chat-pending-conversation-references'
+import { resolveNativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { nativeChatComposerDraftWriteSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { focusedNativeChatRoot } from './composer/focus/use-native-chat-root-input-routing'
 
@@ -25,10 +27,6 @@ export type ConversationReferenceComposer = {
 }
 
 const composers = new Set<ConversationReferenceComposer>()
-// Keyed by draft, so a reference still being created follows its draft across remounts.
-const pendingByScope = new Map<string, number>()
-const pendingListeners = new Set<() => void>()
-
 export function registerConversationReferenceComposer(
   composer: ConversationReferenceComposer
 ): () => void {
@@ -36,27 +34,6 @@ export function registerConversationReferenceComposer(
   return () => {
     composers.delete(composer)
   }
-}
-
-export function subscribeToConversationReferencePending(listener: () => void): () => void {
-  pendingListeners.add(listener)
-  return () => {
-    pendingListeners.delete(listener)
-  }
-}
-
-export function isConversationReferencePending(scope: string): boolean {
-  return (pendingByScope.get(scope) ?? 0) > 0
-}
-
-function trackPending(scope: string, delta: 1 | -1): void {
-  const count = (pendingByScope.get(scope) ?? 0) + delta
-  if (count > 0) {
-    pendingByScope.set(scope, count)
-  } else {
-    pendingByScope.delete(scope)
-  }
-  pendingListeners.forEach((listener) => listener())
 }
 
 function shownOnScreen(composer: ConversationReferenceComposer): boolean {
@@ -128,16 +105,32 @@ export function addConversationReferenceToComposer(
     return Promise.resolve()
   }
   const scope = composer.scope()
+  const owner = resolveNativeChatComposerDraftOwner(scope)
   const input = composer.input.current
   const insertion = input?.captureInsertion?.()
   const initialSelection = input ? { start: input.selectionStart, end: input.selectionEnd } : null
-  trackPending(scope, 1)
+  const target = beginConversationReference(scope)
   return window.api.aiVault
     .createConversationReference(source)
     .then(async (reference) => {
       const token = `${conversationReferenceToken(reference)} `
+      if (!target.active) {
+        return
+      }
+      const current = resolveNativeChatComposerDraftOwner(target.scope)
+      if (
+        owner &&
+        current &&
+        (owner.workspaceId !== current.workspaceId ||
+          owner.executionHostId !== current.executionHostId ||
+          (owner.panePtyId && current.panePtyId && owner.panePtyId !== current.panePtyId))
+      ) {
+        reportDifferentHost()
+        return
+      }
       const editor = composer.input.current
-      const sameEditor = editor !== null && editor === input && composer.scope() === scope
+      const sameEditor =
+        target.scope === scope && editor !== null && editor === input && composer.scope() === scope
       if (sameEditor && composer.environmentId() !== environmentId) {
         reportDifferentHost()
         return
@@ -149,32 +142,34 @@ export function addConversationReferenceToComposer(
       const onScreen = sameEditor && shownOnScreen(composer)
       if (onScreen && stillFocused && !composer.disabled() && !composer.composing()) {
         if (insertion?.text && insertion.active() && insertion.text(token)) {
-          editor.focus()
+          await nativeChatComposerDraftWriteSettled(target.scope)
           return
         }
-        if (editor.insertText) {
-          // Do not replace a selection made while async reference creation was pending.
-          const hasSelection =
-            editor.selectionStart !== null &&
-            editor.selectionEnd !== null &&
-            editor.selectionStart !== editor.selectionEnd
-          if (hasSelection) {
-            const safeOffset =
-              initialSelection !== null &&
-              initialSelection.start !== null &&
-              initialSelection.start === initialSelection.end &&
-              initialSelection.start <= editor.value.length
-                ? initialSelection.start
+        if (!insertion?.text && editor.insertText) {
+          const start = editor.selectionStart
+          const end = editor.selectionEnd
+          if (start !== null && end !== null && start !== end) {
+            const original = initialSelection?.start
+            const at =
+              original != null && original === initialSelection?.end && original <= start
+                ? original
                 : editor.value.length
-            editor.setSelectionRange(safeOffset, safeOffset)
+            editor.setSelectionRange(at, at)
+            editor.insertText(token)
+            const shift = at <= start ? token.length : 0
+            editor.setSelectionRange(start + shift, end + shift)
+          } else {
+            editor.insertText(token)
           }
-          editor.focus()
-          editor.insertText(token)
+          await nativeChatComposerDraftWriteSettled(target.scope)
           return
         }
       }
-      const saved = appendNativeChatDraftCache(scope, token)
-      const durable = saved && (await nativeChatComposerDraftWriteSettled(scope))
+      insertNativeChatComposerDraftText(target.scope, token, {
+        draftOnly: true,
+        owner: current ?? owner
+      })
+      const durable = await nativeChatComposerDraftWriteSettled(target.scope)
       if (!durable) {
         toast.error(
           translate(
@@ -194,7 +189,7 @@ export function addConversationReferenceToComposer(
     .catch(reportError)
     .finally(() => {
       insertion?.dispose()
-      trackPending(scope, -1)
+      target.finish()
     })
 }
 

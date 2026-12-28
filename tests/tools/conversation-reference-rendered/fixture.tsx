@@ -1,4 +1,14 @@
 import { Toaster } from 'sonner'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { moveNativeChatPaneDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
+import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
+import {
+  flushNativeChatComposerDrafts,
+  nativeChatComposerDraftWritesSettled
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import { NativeChatConversationReference } from '@/components/native-chat/NativeChatConversationReference'
+import zh from '@/i18n/locales/zh.json'
+import { i18n, setRendererUiLanguage } from '@/i18n/i18n'
 import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import React, { useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -36,11 +46,14 @@ const api = {
     }),
     getFirstUserPrompt: async () => ({ prompt: 'Original history question.' }),
     listSubagentSessions: async () => ({ sessions: [], issues: [] }),
-    readConversationReference: async () => ({
+    readConversationReference: async ({ reference }: { reference: string }) => ({
+      reference: { uri: reference, title: 'Earlier work', agent: 'claude' },
+      project: 'example',
       messages: [
         {
           role: 'assistant',
           text: 'The earlier conversation contains this source answer.',
+          timestamp: '2026-07-12T12:10:00Z',
           messageIndex: 0,
           textOffset: 0
         }
@@ -106,6 +119,12 @@ useAppStore.setState({
   unifiedTabsByWorktree: { [workspaceId]: [] }
 })
 
+const leafId = '11111111-1111-4111-8111-111111111111'
+const params = new URLSearchParams(location.search)
+const tabId = params.get('tab')
+const first = conversationReferenceUri('12345678-1234-4234-8234-123456789abc')
+const second = conversationReferenceUri('12345678-1234-4234-8234-123456789abd')
+
 function Fixture() {
   const mode = new URLSearchParams(location.search).get('refusal')
   const input = useRef<NativeChatComposerInput | null>(null)
@@ -126,8 +145,11 @@ function Fixture() {
   const [detailsExpanded, setDetailsExpanded] = useState(false)
   const [resumed, setResumed] = useState(0)
   const [target, setTarget] = useState<AgentRowMenuTarget | null>(null)
+  const [tab, setTab] = useState(tabId)
+  const [source, setSource] = useState(first)
+  const scope = tab ? `${tab}:${leafId}` : 'rendered-reference'
   const drop = useConversationReferenceDrop({
-    scope: 'rendered-reference',
+    scope,
     input,
     disabled: mode === 'disabled',
     composing: () => mode === 'composing'
@@ -166,6 +188,42 @@ function Fixture() {
           data-native-chat-root="true"
           className="relative flex min-w-0 flex-1 flex-col justify-end gap-3 p-6 native-chat-appearance"
         >
+          {tab && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  moveNativeChatPaneDraft({
+                    worktreeId: workspaceId,
+                    sourceTabId: tab,
+                    targetTabId: 'new',
+                    leafId,
+                    ptyId: 'live'
+                  })
+                  setTab('new')
+                }}
+              >
+                Move pane
+              </button>
+              <button type="button" onClick={() => setTab('other')}>
+                Switch tab
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  flushNativeChatComposerDrafts()
+                  await nativeChatComposerDraftWritesSettled()
+                  document.body.dataset.saved = 'true'
+                }}
+              >
+                Save drafts
+              </button>
+              <button type="button" data-testid="switch-source" onClick={() => setSource(second)}>
+                Switch source
+              </button>
+              <NativeChatConversationReference uri={source} title="Same title" />
+            </>
+          )}
           <div
             ref={drop.ref}
             data-conversation-reference-drop
@@ -175,8 +233,10 @@ function Fixture() {
             className="rounded-xl border border-chat-composer-border bg-chat-composer-surface p-3"
           >
             <NativeChatPromptEditor
+              key={scope}
+              scopeKey={tab ? scope : undefined}
               inputRef={input}
-              initialValue=""
+              initialValue={tab ? readNativeChatDraftCache(scope) : ''}
               placeholder="Message"
               disabled={false}
               className="min-h-20 text-sm text-chat-foreground-strong outline-none"
@@ -234,4 +294,14 @@ function Fixture() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<Fixture />)
+async function mount(): Promise<void> {
+  if (tabId) {
+    await hydrateNativeChatComposerDrafts()
+    if (params.has('zh')) {
+      i18n.addResourceBundle('zh', 'translation', zh)
+      await setRendererUiLanguage('zh')
+    }
+  }
+  createRoot(document.getElementById('root')!).render(<Fixture />)
+}
+void mount()
