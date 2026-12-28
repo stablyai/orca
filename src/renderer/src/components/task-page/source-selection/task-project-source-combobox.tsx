@@ -297,7 +297,7 @@ export default function TaskProjectSourceCombobox({
                 <div
                   key={group.projectKey}
                   onMouseEnter={() => {
-                    setCommandValue(group.repo.id)
+                    setCommandValue(group.projectKey)
                     if (hasSourceMenu) {
                       setSourceMenuHover(group.projectKey, 'row', true)
                     }
@@ -309,11 +309,11 @@ export default function TaskProjectSourceCombobox({
                   }}
                   className={cn(
                     'group/source-row flex items-stretch transition-colors hover:bg-accent hover:text-accent-foreground',
-                    commandValue === group.repo.id && 'bg-accent text-accent-foreground'
+                    commandValue === group.projectKey && 'bg-accent text-accent-foreground'
                   )}
                 >
                   <CommandItem
-                    value={group.repo.id}
+                    value={group.projectKey}
                     density="flush"
                     className="min-w-0 flex-1"
                     onSelect={() => toggleProject(group)}
@@ -365,7 +365,10 @@ export default function TaskProjectSourceCombobox({
                               'Choose task source'
                             )}
                             onClick={(event) => {
-                              event.preventDefault()
+                              // Pointing opens the menu, so a click must not close it. Keys may toggle it.
+                              if (event.detail !== 0) {
+                                event.preventDefault()
+                              }
                               event.stopPropagation()
                             }}
                             onMouseDown={(event) => event.preventDefault()}
