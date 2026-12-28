@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { BotItemRegisteredWorktree } from '#shared/bots/items/bot-item-open-work'
 import { BotItemsStore } from './bot-items-store'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
@@ -88,11 +89,13 @@ describe('bot item close guard', () => {
       prCache?: PersistedState['githubCache']['pr']
       automations?: TestAutomation[]
       refreshPr?: (ref: string) => Promise<LivePrCheckResult | null>
+      registeredWorktrees?: BotItemRegisteredWorktree[]
     } = {}
   ) {
     let cache: PersistedState['githubCache'] = { pr: options.prCache ?? {}, issue: {} }
     const automations = options.automations ?? []
     const refreshPr = vi.fn(options.refreshPr ?? (async () => null))
+    const listRegisteredWorktrees = vi.fn(async () => options.registeredWorktrees ?? [])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise real BotItemLinkJoin with in-memory DB.
     const workRuntime = {
       getOrchestrationDb: () => db,
@@ -125,7 +128,8 @@ describe('bot item close guard', () => {
             }
           })
         ),
-      refreshPrState: (ref: string) => refreshPr(ref)
+      refreshPrState: (ref: string) => refreshPr(ref),
+      listRegisteredWorktrees
     }
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only access these runtime fields.
@@ -166,6 +170,7 @@ describe('bot item close guard', () => {
     return {
       context,
       refreshPr,
+      listRegisteredWorktrees,
       listAutomations,
       addItem,
       getCache: () => cache,
@@ -269,5 +274,147 @@ describe('bot item close guard', () => {
     const ctxWithSignal = { ...h.context, signal: ac.signal }
     await expect(doneMethod.handler({ item: String(item.number) }, ctxWithSignal)).rejects.toThrow()
     expect(store.getStatus(item.uid)).toBe('working')
+  })
+
+  it('blocks done, set --status done, and cancel when a linked file: child worktree is still open and allows --force --reason override', async () => {
+    const wtPath = '/nonexistent/orca/workspaces/orca/feat-child'
+    const h = createHarness({
+      registeredWorktrees: [
+        {
+          id: `repo-1::${wtPath}`,
+          path: wtPath,
+          branch: 'feat/child',
+          displayName: 'feat-child',
+          isMainWorktree: false,
+          hostId: 'local'
+        }
+      ]
+    })
+    const item = h.addItem('Child worktree item', [{ kind: 'file', ref: wtPath }])
+
+    await expect(
+      doneMethod.handler({ item: String(item.number) }, h.context)
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      message: expect.stringMatching(
+        /Open worktree: file:\/nonexistent\/orca\/workspaces\/orca\/feat-child \(feat-child\) \[id:repo-1::\/nonexistent\/orca\/workspaces\/orca\/feat-child\][\s\S]*--force --reason/
+      )
+    })
+    expect(store.getStatus(item.uid)).toBe('working')
+
+    await expect(
+      setMethod.handler({ item: String(item.number), status: 'done' }, h.context)
+    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+    expect(store.getStatus(item.uid)).toBe('working')
+
+    await expect(
+      cancelMethod.handler({ item: String(item.number), reason: 'Dropped' }, h.context)
+    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+    expect(store.getStatus(item.uid)).toBe('working')
+
+    await doneMethod.handler(
+      { item: String(item.number), force: true, reason: 'Keeping worktree for follow-up' },
+      h.context
+    )
+    expect(store.getStatus(item.uid)).toBe('done')
+
+    const cancelable = h.addItem('Force cancel item', [{ kind: 'file', ref: wtPath }])
+    await cancelMethod.handler(
+      { item: String(cancelable.number), force: true, reason: 'Superseded' },
+      h.context
+    )
+    expect(store.getStatus(cancelable.uid)).toBe('canceled')
+  })
+
+  it('excludes main checkouts, folder workspaces, non-worktree file paths, and already-removed worktrees', async () => {
+    const mainPath = '/Users/dev/repos/orca'
+    const folderPath = '/Users/dev/folders/scratch'
+    const childPath = '/Users/dev/workspaces/orca/wt-open'
+    const removedPath = '/Users/dev/workspaces/orca/wt-removed'
+    const h = createHarness({
+      registeredWorktrees: [
+        {
+          id: `repo-1::${mainPath}`,
+          path: mainPath,
+          branch: 'main',
+          isMainWorktree: true
+        },
+        {
+          id: 'folder:folder-1',
+          path: folderPath,
+          workspaceKind: 'folder-workspace',
+          isMainWorktree: false
+        },
+        {
+          id: `repo-1::${childPath}`,
+          path: childPath,
+          branch: 'fix/open',
+          isMainWorktree: false
+        }
+      ]
+    })
+
+    const item = h.addItem('Excluded file refs', [
+      { kind: 'file', ref: mainPath },
+      { kind: 'file', ref: folderPath },
+      { kind: 'file', ref: `${childPath}/README.md` },
+      { kind: 'file', ref: '/tmp/notes.md' },
+      { kind: 'file', ref: removedPath }
+    ])
+
+    await doneMethod.handler({ item: String(item.number) }, h.context)
+    expect(store.getStatus(item.uid)).toBe('done')
+  })
+
+  it('matches cross-platform file:// URLs, Windows/WSL paths, and remote SSH worktrees purely via the registry', async () => {
+    const h = createHarness({
+      registeredWorktrees: [
+        {
+          id: 'repo-win::C:\\Users\\Dev\\workspaces\\wt-win',
+          path: 'C:\\Users\\Dev\\workspaces\\wt-win',
+          branch: 'fix/win',
+          isMainWorktree: false
+        },
+        {
+          id: 'repo-wsl::\\\\wsl.localhost\\Ubuntu\\home\\dev\\wt-wsl',
+          path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\wt-wsl',
+          branch: 'fix/wsl',
+          isMainWorktree: false
+        },
+        {
+          id: 'repo-ssh::/srv/remote-only/wt-ssh',
+          path: '/srv/remote-only/wt-ssh',
+          branch: 'fix/ssh',
+          displayName: 'wt-ssh',
+          isMainWorktree: false,
+          hostId: 'ssh:box-1'
+        }
+      ]
+    })
+
+    // `parseItemLink('file:///c:/Users/Dev/workspaces/wt-win/')` stores `///c:/Users/Dev/workspaces/wt-win/`
+    const winItem = h.addItem('Windows file URL', [
+      { kind: 'file', ref: '///c:/Users/Dev/workspaces/wt-win/' }
+    ])
+    await expect(
+      doneMethod.handler({ item: String(winItem.number) }, h.context)
+    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+
+    const wslItem = h.addItem('WSL UNC spelling', [
+      { kind: 'file', ref: '//wsl$/ubuntu/home/dev/sub/../wt-wsl' }
+    ])
+    await expect(
+      doneMethod.handler({ item: String(wslItem.number) }, h.context)
+    ).rejects.toMatchObject({ code: 'item_has_open_work' })
+
+    const sshItem = h.addItem('Remote SSH worktree', [
+      { kind: 'file', ref: '//localhost/srv/remote-only/wt-ssh/' }
+    ])
+    await expect(
+      doneMethod.handler({ item: String(sshItem.number) }, h.context)
+    ).rejects.toMatchObject({
+      code: 'item_has_open_work',
+      message: expect.stringMatching(/wt-ssh · host:ssh:box-1/)
+    })
   })
 })

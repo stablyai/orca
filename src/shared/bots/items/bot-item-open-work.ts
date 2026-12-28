@@ -1,5 +1,12 @@
-// Open work still attached to a bot item: open/draft PRs, live workers, and active wait automations.
+// Open work still attached to a bot item: open/draft PRs, live workers, active waits, and open child worktrees.
 import { botItemLinksOnePerChain, isLiveBotItemWorker, type BotItemLinkView } from './bot-items'
+import {
+  matchOpenLinkedWorktrees,
+  type BotItemOpenWorktree,
+  type BotItemRegisteredWorktree
+} from './bot-item-open-worktrees'
+
+export type { BotItemOpenWorktree, BotItemRegisteredWorktree } from './bot-item-open-worktrees'
 
 export type BotItemOpenPullRequest = {
   ref: string
@@ -19,10 +26,14 @@ export type BotItemOpenWork = {
   pullRequests: BotItemOpenPullRequest[]
   workers: BotItemOpenWorker[]
   automations: BotItemOpenAutomation[]
+  worktrees: BotItemOpenWorktree[]
 }
 
-/** Derives open/draft PRs, live workers, and active waits from joined item links. */
-export function botItemOpenWork(links: readonly BotItemLinkView[]): BotItemOpenWork {
+/** Derives open/draft PRs, live workers, active waits, and open child worktrees from joined item links. */
+export function botItemOpenWork(
+  links: readonly BotItemLinkView[],
+  registeredWorktrees: readonly BotItemRegisteredWorktree[] = []
+): BotItemOpenWork {
   const pullRequests: BotItemOpenPullRequest[] = []
   const workers: BotItemOpenWorker[] = []
   const automations: BotItemOpenAutomation[] = []
@@ -58,8 +69,12 @@ export function botItemOpenWork(links: readonly BotItemLinkView[]): BotItemOpenW
       automations.push({ ref: link.ref, name: link.name })
     }
   }
-  return { pullRequests, workers, automations }
+  const worktrees = matchOpenLinkedWorktrees(links, registeredWorktrees)
+  return { pullRequests, workers, automations, worktrees }
 }
 
 export const hasBotItemOpenWork = (w: BotItemOpenWork): boolean =>
-  w.pullRequests.length > 0 || w.workers.length > 0 || w.automations.length > 0
+  w.pullRequests.length > 0 ||
+  w.workers.length > 0 ||
+  w.automations.length > 0 ||
+  w.worktrees.length > 0

@@ -2,6 +2,7 @@ import type { StructuredAgentSessionBotRequest } from '../../agent-session/reque
 import type { DictationTerm } from '../../speech/dictation/dictation-dictionary'
 import type { SmartTier } from '../../sidebar-list/sorting/sort-stamps'
 import type {
+  AgentStatusOrchestrationContext,
   AgentStatusState,
   AgentType,
   AgentWorkingMode
@@ -27,6 +28,12 @@ import type {
 import type { RuntimeListingHostScope } from '../../execution-host/runtime-listing-host-scope'
 import type { GitWorktreeInfo, Worktree } from '../types'
 import type { WorktreeStatus } from '../row-display/worktree-status-rollup'
+import type {
+  WorktreeCompletionReason,
+  WorktreeWorkState
+} from '../row-display/worktree-work-state'
+
+export type { WorktreeCompletionReason, WorktreeWorkState }
 
 export type RuntimeWorktreeAgentRow = {
   paneKey: string
@@ -39,6 +46,8 @@ export type RuntimeWorktreeAgentRow = {
   restoredParent?: true
   state: AgentStatusState
   workingMode?: AgentWorkingMode
+  /** Authoritative orchestration dispatch lifecycle when this pane is a dispatched worker; older hosts omit it. */
+  dispatchStatus?: AgentStatusOrchestrationContext['dispatchStatus']
   agentType: AgentType | null
   prompt: string
   taskTitle: string | null
@@ -137,6 +146,10 @@ export type RuntimeWorktreePsSummary = {
   lastOutputAt: number | null
   preview: string
   status: RuntimeWorktreeStatus
+  /** Additive work-lifecycle verdict separating completed worktrees from parked/waiting ones; older hosts omit it. */
+  workState?: WorktreeWorkState
+  /** Why `workState` is `'completed'`, when known; omitted unless completed. */
+  completionReason?: WorktreeCompletionReason
   /** Optional discriminator for a working workspace; older clients fall back to ordinary working. */
   workingMode?: AgentWorkingMode
   /** The desktop sidebar dot, including failed/interrupted/unconfirmed; older hosts omit it. */

@@ -63,6 +63,7 @@ export function WorktreeCardStatusLane({
         reviewChecks={card.reviewChecks.total > 0 ? card.reviewChecks : undefined}
         newCardStyle={card.newCardStyle}
         hasBranchIdentity={Boolean(card.branchIdentityDisplay)}
+        isMainWorktree={card.worktree.isMainWorktree}
         reviewStale={reviewStale}
       />
     </div>

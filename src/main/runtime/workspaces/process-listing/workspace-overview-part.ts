@@ -73,7 +73,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
-    const { host, records, catalog, events, input, bots, mail } = this.deps
+    const { host, records, catalog, events, input, bots, mail, orchestration } = this.deps
     const { worktrees: resolvedWorktrees, platformByRepoId } =
       catalog.visibleResolvedWorktreeSnapshot(
         await catalog.listResolvedWorktreeSnapshot(),
@@ -114,6 +114,35 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     if (!agentInventory && worktreeId === undefined) {
       dropClosedThreadFolders(summaries)
     }
+    const candidateWorktrees = [...summaries.values()].filter(
+      (row) => !row.isMainWorktree && row.workspaceKind !== 'folder-workspace' && !row.botHome
+    )
+    const dispatchStatesByWorktreeId = ps.readWorktreeDispatchStates(
+      orchestration?.getExistingOrchestrationDb() ?? null,
+      candidateWorktrees.map((row) => row.worktreeId)
+    )
+    const itemStatesByWorktreeId =
+      candidateWorktrees.length > 0
+        ? await bots.botItems
+            .existingStore(false)
+            .then((itemsStore) =>
+              itemsStore
+                ? itemsStore.worktreeItemStates(
+                    candidateWorktrees.map((row) => ({
+                      id: row.worktreeId,
+                      path: row.path,
+                      dispatchIds: dispatchStatesByWorktreeId.get(row.worktreeId)?.dispatchIds
+                    }))
+                  )
+                : {}
+            )
+            .catch(() => ({}))
+        : {}
+    ps.applyRuntimeWorktreeWorkStates({
+      summaries: summaries.values(),
+      dispatchStatesByWorktreeId,
+      itemStatesByWorktreeId
+    })
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
     const page = buildWorktreeListingPage(

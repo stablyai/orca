@@ -120,6 +120,8 @@ export class BotItemsStore {
   linksTo: BotItemsReads['linksTo'] = (...args) => this.reads.linksTo(...args)
   activeCleanupHolds: BotItemsReads['activeCleanupHolds'] = (...args) =>
     this.reads.activeCleanupHolds(...args)
+  worktreeItemStates: BotItemsReads['worktreeItemStates'] = (...args) =>
+    this.reads.worktreeItemStates(...args)
   nextWaitingCheckBackAt: BotItemsReads['nextWaitingCheckBackAt'] = (...args) =>
     this.reads.nextWaitingCheckBackAt(...args)
   itemsLinking: BotItemsReads['itemsLinking'] = (...args) => this.reads.itemsLinking(...args)

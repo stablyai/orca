@@ -3,6 +3,7 @@ import type { PaneAgents } from '../../agent-session/status/pane-agents-contract
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { AgentMail } from '../../orchestration/mailbox/agent-mail-contract'
+import type { RuntimeOrchestration } from '../../orchestration/runtime-orchestration-contract'
 import type { Late } from '../../parts/late'
 import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
@@ -25,6 +26,7 @@ export type WorkspaceOverviewDeps = {
   agents: PaneAgents
   bots: RuntimeBots
   mail: AgentMail
+  orchestration?: Pick<RuntimeOrchestration, 'getExistingOrchestrationDb'>
 
   registry: Late<PtyRegistry, 'refreshPtyWorktreeRecordsFromController'>
 }

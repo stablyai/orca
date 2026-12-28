@@ -57,6 +57,20 @@ export function agentStateWords(state: string): string {
   return AGENT_STATE_WORDS[state] ?? state
 }
 
+/** Human-readable agent row state; differentiates settled `worker_done` agents from idle turns. */
+export function agentRowStateWords(
+  agent: Pick<RuntimeWorktreeAgentRow, 'state' | 'dispatchStatus' | 'address' | 'hasLivePty'>
+): string {
+  // A live terminal Orca has no handle for (a row restored after a restart) can't be messaged yet.
+  if (!agent.address && agent.hasLivePty) {
+    return 'open, no handle yet'
+  }
+  if (agent.state === 'done' && agent.dispatchStatus === 'completed') {
+    return 'completed'
+  }
+  return AGENT_STATE_WORDS[agent.state] ?? agent.state
+}
+
 /** Hosts up to v1.4.72 send rows without `agents`, which does not mean that none is open. */
 export function reportsAgents(row: RuntimeWorktreePsSummary): boolean {
   return Array.isArray(row.agents)
@@ -124,11 +138,7 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
 }
 
 function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: number): string[] {
-  // A live terminal Orca has no handle for (a row restored after a restart) can't be messaged yet.
-  const state =
-    !agent.address && agent.hasLivePty
-      ? 'open, no handle yet'
-      : (AGENT_STATE_WORDS[agent.state] ?? agent.state)
+  const state = agentRowStateWords(agent)
   const when = ago(agent.updatedAt, now)
   const address = agent.address ? ` (--terminal ${agent.address})` : ''
   const asked = oneLine(agent.prompt)
@@ -161,6 +171,17 @@ function lineageLines(row: RuntimeWorktreePsSummary, names: ReadonlyMap<string, 
   ]
 }
 
+function formatWorkStateField(
+  row: Pick<RuntimeWorktreePsSummary, 'workState' | 'completionReason'>
+): string {
+  if (!row.workState) {
+    return ''
+  }
+  return row.workState === 'completed' && row.completionReason
+    ? `  work:completed (${row.completionReason})`
+    : `  work:${row.workState}`
+}
+
 function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>): string {
   const owner = row.botHome ? `home of bot ${row.bot}` : row.bot ? `under bot ${row.bot}` : null
   const active = ago(worktreePsLastActive(row), now)
@@ -181,7 +202,7 @@ function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>):
     // What its agents are doing now leads; a branch's PR can be long merged while they moved on.
     ...(agents.length ? agents.flatMap((agent) => agentLines(agent, now)) : [noAgentLine(row)]),
     ...(links ? [links] : []),
-    `${formatWorktreePsTerminalFields(row)}  unread:${row.unread ? 'yes' : 'no'}${formatWorktreePsProgramStatus(agents)}`,
+    `${formatWorktreePsTerminalFields(row)}  unread:${row.unread ? 'yes' : 'no'}${formatWorkStateField(row)}${formatWorktreePsProgramStatus(agents)}`,
     // An agent's own words say more than its terminal's last line (often a spinner or an error).
     ...(row.preview && !agents.some((agent) => agent.lastAssistantMessage)
       ? [`preview: ${row.preview}`]

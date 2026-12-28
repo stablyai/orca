@@ -11,6 +11,10 @@ export type WorktreeAgentActivitySummary = {
   /** A fresh end Orca cannot prove, likewise never a clean done. */
   hasUnconfirmed: boolean
   hasLiveDone: boolean
+  /** At least one orchestration worker in this worktree settled as `completed` (`worker_done`). */
+  hasCompletedWorker: boolean
+  /** At least one orchestration worker in this worktree still has an unsettled dispatch. */
+  hasUnsettledWorker: boolean
   agentStatusPaneIdsByTabId: Record<string, ReadonlySet<string>>
   /** Stale rows suppress generated permission labels while preserving native title fallback. */
   stalePaneIdsByTabId: Record<string, ReadonlySet<string>>

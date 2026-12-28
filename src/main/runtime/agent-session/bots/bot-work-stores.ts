@@ -34,7 +34,8 @@ export class BotWorkStores {
       notify: (scope) => this.journal(scope),
       announcedQuestions: deps.events.mobileNotifications,
       sendMail: (mail) => botSessions().sendItemMail(mail),
-      orchestrationDb: () => deps.orchestration.getExistingOrchestrationDb()
+      orchestrationDb: () => deps.orchestration.getExistingOrchestrationDb(),
+      listRegisteredWorktrees: () => deps.catalog.listResolvedWorktrees()
     })
   }
 

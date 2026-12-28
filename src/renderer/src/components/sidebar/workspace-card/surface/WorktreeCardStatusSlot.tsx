@@ -1,11 +1,14 @@
 import React from 'react'
-import { Bell, GitBranch, Moon } from 'lucide-react'
+import { Bell, CircleCheck, GitBranch, Moon } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
-import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
+import {
+  getCompletedWorktreeStatusLabel,
+  getWorktreeStatusLabel
+} from '@/lib/workspace/activity/worktree-status'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { FilledBellIcon } from '../identity/worktree-card-glyphs'
 import StatusIndicator from './StatusIndicator'
@@ -42,12 +45,94 @@ type WorktreeCardStatusSlotProps = {
   newCardStyle?: boolean
   hasBranchIdentity?: boolean
   branchIdentityLabel?: string
+  /** Main checkouts never render the completed-worker badge. */
+  isMainWorktree?: boolean
   /** The review status is the last known one (its WSL host is off). */
   reviewStale?: boolean
   className?: string
 }
 
 const QUIET_REVIEW_REPLACEABLE_STATUSES = new Set<WorktreeStatus>(['active', 'done', 'inactive'])
+
+type PassiveStatusDisplay = {
+  completed: boolean
+  statusLabel: string
+  canShowReviewStatus: boolean
+  canShowSleepingStatus: boolean
+  canShowCompletedStatus: boolean
+  canShowBranchStatus: boolean
+  passiveStatusLabel: string
+}
+
+function resolvePassiveStatusDisplay(args: {
+  status: WorktreeStatus
+  statusOverride: WorktreeStatus | undefined
+  isCompleted: boolean
+  isSleeping: boolean
+  newCardStyle: boolean
+  showStatus: boolean
+  hasBranchIdentity: boolean
+  branchIdentityLabel: string | undefined
+  prDisplay: WorktreeCardPrDisplay | null
+  collectionChecks: WorkspaceReviewChecksSummary | undefined
+  t: Translate
+}): PassiveStatusDisplay {
+  const {
+    status,
+    statusOverride,
+    isCompleted,
+    isSleeping,
+    newCardStyle,
+    showStatus,
+    hasBranchIdentity,
+    branchIdentityLabel,
+    prDisplay,
+    collectionChecks,
+    t
+  } = args
+  const isQuiet = QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
+  const completed = statusOverride === undefined && isCompleted && isQuiet
+  const statusLabel = completed
+    ? getCompletedWorktreeStatusLabel()
+    : getWorktreeStatusLabel(status) || status
+  const canShowReviewStatus =
+    newCardStyle && showStatus && (prDisplay !== null || Boolean(collectionChecks)) && isQuiet
+  // Review outranks sleep: the dimmed row already shows sleep, only the glyph can show the PR.
+  const canShowSleepingStatus =
+    newCardStyle && showStatus && isSleeping && !canShowReviewStatus && isQuiet
+  const canShowCompletedStatus =
+    newCardStyle && showStatus && completed && !canShowReviewStatus && !canShowSleepingStatus
+  const canShowBranchStatus =
+    newCardStyle &&
+    showStatus &&
+    hasBranchIdentity &&
+    prDisplay === null &&
+    !collectionChecks &&
+    !canShowSleepingStatus &&
+    !canShowCompletedStatus &&
+    isQuiet
+  let passiveStatusLabel = statusLabel
+  if (canShowSleepingStatus) {
+    passiveStatusLabel = getSleepingStatusLabel(t)
+  } else if (canShowReviewStatus && collectionChecks) {
+    passiveStatusLabel = workspaceReviewChecksLabel(collectionChecks, t)
+  } else if (canShowReviewStatus && prDisplay) {
+    passiveStatusLabel = getReviewStatusLabel(prDisplay, t)
+  } else if (canShowCompletedStatus) {
+    passiveStatusLabel = getCompletedWorktreeStatusLabel()
+  } else if (canShowBranchStatus) {
+    passiveStatusLabel = branchIdentityLabel ?? getDefaultBranchIdentityLabel(t)
+  }
+  return {
+    completed,
+    statusLabel,
+    canShowReviewStatus,
+    canShowSleepingStatus,
+    canShowCompletedStatus,
+    canShowBranchStatus,
+    passiveStatusLabel
+  }
+}
 // Missing provider state cannot prove no review exists; label only the branch identity.
 function getDefaultBranchIdentityLabel(t: Translate = translate): string {
   return t('auto.components.sidebar.WorktreeCardStatusSlot.branchIdentity', 'Branch')
@@ -107,46 +192,41 @@ export function WorktreeCardStatusSlot({
   newCardStyle = false,
   hasBranchIdentity = false,
   branchIdentityLabel,
+  isMainWorktree = false,
   reviewStale = false,
   className
 }: WorktreeCardStatusSlotProps): React.JSX.Element | null {
   const t = useTranslate()
   const collectionChecks = reviewChecks && reviewChecks.total > 1 ? reviewChecks : undefined
   const isReviewStale = reviewStale || Boolean(collectionChecks?.stale)
-  const { activity, isSleeping, vmRuntime, vmWaking } = useWorktreeCardSlotState(worktreeId)
+  const { activity, isCompleted, isSleeping, vmRuntime, vmWaking } = useWorktreeCardSlotState(
+    worktreeId,
+    { isMainWorktree, linkedPrState: prDisplay?.state ?? null }
+  )
   const status = statusOverride ?? laneStatusWithLineage(activity, lineageStatus)
+  const {
+    completed,
+    statusLabel,
+    canShowReviewStatus,
+    canShowSleepingStatus,
+    canShowCompletedStatus,
+    canShowBranchStatus,
+    passiveStatusLabel
+  } = resolvePassiveStatusDisplay({
+    status,
+    statusOverride,
+    isCompleted,
+    isSleeping,
+    newCardStyle,
+    showStatus,
+    hasBranchIdentity,
+    branchIdentityLabel,
+    prDisplay,
+    collectionChecks,
+    t
+  })
   const vmState = vmRuntime ? getEphemeralVmHostState(vmRuntime.status, vmWaking) : null
   const vmFailure = vmRuntime?.failure ?? null
-  const statusLabel = getWorktreeStatusLabel(status) || status
-  const canShowReviewStatus =
-    newCardStyle &&
-    showStatus &&
-    (prDisplay !== null || Boolean(collectionChecks)) &&
-    QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
-  // Review outranks sleep: the dimmed row already shows sleep, only the glyph can show the PR.
-  const canShowSleepingStatus =
-    newCardStyle &&
-    showStatus &&
-    isSleeping &&
-    !canShowReviewStatus &&
-    QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
-  const canShowBranchStatus =
-    newCardStyle &&
-    showStatus &&
-    hasBranchIdentity &&
-    prDisplay === null &&
-    !collectionChecks &&
-    !canShowSleepingStatus &&
-    QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
-  const passiveStatusLabel = canShowSleepingStatus
-    ? getSleepingStatusLabel(t)
-    : canShowReviewStatus && collectionChecks
-      ? workspaceReviewChecksLabel(collectionChecks, t)
-      : canShowReviewStatus && prDisplay
-        ? getReviewStatusLabel(prDisplay, t)
-        : canShowBranchStatus
-          ? (branchIdentityLabel ?? getDefaultBranchIdentityLabel(t))
-          : statusLabel
   const reviewLabel =
     isReviewStale && canShowReviewStatus && (collectionChecks || prDisplay)
       ? `${passiveStatusLabel} · ${t('workspace.links.lastKnownStatus', 'Last known status')}`
@@ -178,6 +258,9 @@ export function WorktreeCardStatusSlot({
     isReviewStale && STALE_REVIEW_SHIMMER
   )
   const branchStatusIcon = <GitBranch className={branchStatusIconClassName} aria-hidden="true" />
+  const completedStatusIcon = (
+    <CircleCheck className="size-[13px] text-status-success" strokeWidth={2.2} aria-hidden="true" />
+  )
   const sleepingStatusIcon = <Moon className={sleepingStatusIconClassName} aria-hidden="true" />
   const passiveStatus = canShowSleepingStatus ? (
     <span className={cn('inline-flex size-5 items-center justify-center p-0.5', className)}>
@@ -199,6 +282,14 @@ export function WorktreeCardStatusSlot({
       ) : null}
       <span className="sr-only">{passiveStatusAnnouncement}</span>
     </span>
+  ) : canShowCompletedStatus ? (
+    <span
+      data-worktree-status-completed=""
+      className={cn('inline-flex size-5 items-center justify-center p-0.5', className)}
+    >
+      {completedStatusIcon}
+      <span className="sr-only">{passiveStatusAnnouncement}</span>
+    </span>
   ) : canShowBranchStatus ? (
     <span className={cn('inline-flex size-5 items-center justify-center p-0.5', className)}>
       {branchStatusIcon}
@@ -207,7 +298,12 @@ export function WorktreeCardStatusSlot({
   ) : newCardStyle && showStatus ? (
     <>
       <span className={cn('inline-flex size-5 items-center justify-center', className)}>
-        <StatusIndicator status={status} aria-hidden="true" tooltipSide="right" />
+        <StatusIndicator
+          status={status}
+          completed={completed}
+          aria-hidden="true"
+          tooltipSide="right"
+        />
       </span>
       <span className="sr-only">{passiveStatusAnnouncement}</span>
     </>
@@ -215,6 +311,7 @@ export function WorktreeCardStatusSlot({
     <>
       <StatusIndicator
         status={status}
+        completed={completed}
         aria-hidden="true"
         className={className}
         tooltipSide="right"
@@ -315,12 +412,24 @@ export function WorktreeCardStatusSlot({
                     variant="generic"
                   />
                 </span>
+              ) : showStatus && canShowCompletedStatus ? (
+                <span
+                  data-worktree-status-completed=""
+                  className="inline-flex size-5 items-center justify-center p-0.5"
+                >
+                  {completedStatusIcon}
+                </span>
               ) : showStatus && canShowBranchStatus ? (
                 <span className="inline-flex size-5 items-center justify-center p-0.5">
                   {branchStatusIcon}
                 </span>
               ) : showStatus ? (
-                <StatusIndicator status={status} aria-hidden="true" showTooltip={false} />
+                <StatusIndicator
+                  status={status}
+                  completed={completed}
+                  aria-hidden="true"
+                  showTooltip={false}
+                />
               ) : (
                 <span className="sr-only">{actionLabel}</span>
               )
@@ -338,6 +447,7 @@ export function WorktreeCardStatusSlot({
                 ) : (
                   <StatusIndicator
                     status={status}
+                    completed={completed}
                     aria-hidden="true"
                     showTooltip={false}
                     className="transition-opacity group-hover/unread:opacity-0 group-focus-within/unread:opacity-0"

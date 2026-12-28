@@ -35,6 +35,8 @@ import {
   type WorktreeStatus
 } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { hasUnsettledOrchestrationDispatch } from '#shared/agent-status/contracts/agent-status-types'
+import { resolveWorktreeWorkState } from '#shared/worktree/row-display/worktree-work-state'
 
 const SEAM_BROWSER_TAB_FIELDS = ['browserTabsByWorktree'] as const
 export const worktreeActivityFields = [
@@ -261,6 +263,48 @@ function resolveMemoizedStatus(
     hasLiveDone: flags.hasLiveDone
   })
   return { inputs, status, titleStatus: heuristic }
+}
+
+export function selectWorktreeCompletedState(
+  statusInputs: WorktreeActivityInputs,
+  worktreeId: string,
+  options: {
+    hostId?: ExecutionHostId
+    isMainWorktree?: boolean
+    linkedPrState?: string | null
+  } = {}
+): boolean {
+  const sidebarStatus = selectWorktreeActivityStatus(statusInputs, worktreeId, options.hostId)
+  const summary = selectWorktreeAgentActivitySummary(statusInputs, worktreeId)
+  let hasCompletedWorker = summary.hasCompletedWorker
+  let hasUnsettledWorker = summary.hasUnsettledWorker
+  if (options.hostId) {
+    const agents = getSharedWorktreeAgentRowsSelector(worktreeId, options.hostId)(statusInputs)
+    hasCompletedWorker = false
+    hasUnsettledWorker = false
+    for (const { entry } of agents) {
+      if (hasUnsettledOrchestrationDispatch(entry.orchestration)) {
+        hasUnsettledWorker = true
+      } else if (
+        entry.orchestration?.dispatchStatus === 'completed' &&
+        entry.state === 'done' &&
+        !entry.interrupted &&
+        !entry.restoredUnconfirmed
+      ) {
+        hasCompletedWorker = true
+      }
+    }
+  }
+  return (
+    resolveWorktreeWorkState({
+      worktreeId,
+      sidebarStatus,
+      isMainWorktree: options.isMainWorktree,
+      linkedPrState: options.linkedPrState,
+      hasUnsettledDispatch: hasUnsettledWorker,
+      latestDispatchStatus: hasCompletedWorker ? 'completed' : null
+    }).workState === 'completed'
+  )
 }
 
 export function useWorktreeActivityStatus(worktreeId: string): WorktreeStatus {

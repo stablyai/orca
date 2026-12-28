@@ -216,6 +216,7 @@ export function createWorkParts(
     agents,
     bots,
     mail,
+    orchestration,
     registry: later.registry
   })
   const hostMoves = new HostMovesPart({

@@ -37,7 +37,8 @@ export async function checkBotItemCloseGuard(args: {
     links,
     botItems.refreshPrState,
     Date.now,
-    context.signal
+    context.signal,
+    botItems.listRegisteredWorktrees
   )
   context.signal?.throwIfAborted()
   assertBotItemCloseAllowed(item, to, openWork)

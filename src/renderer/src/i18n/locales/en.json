@@ -29360,6 +29360,7 @@
       "interrupted": "Interrupted",
       "unconfirmed": "Couldn’t confirm",
       "done": "Done",
+      "completed": "Completed",
       "inactive": "Inactive",
       "unreadLabel": "{{status}} · Unread"
     },

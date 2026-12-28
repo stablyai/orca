@@ -30,7 +30,8 @@ export async function loadWorktreePsHelpers() {
     { applyRuntimeWorktreePsUnverifiableTerminals },
     { attachRuntimeWorktreeAgentRows },
     { attachRuntimeWorktreeAgentRowWaits },
-    { compareWorktreePs }
+    { compareWorktreePs },
+    { applyRuntimeWorktreeWorkStates, readWorktreeDispatchStates }
   ] = await Promise.all([
     import('./runtime-worktree-agent-sources'),
     import('./runtime-worktree-ps-summaries'),
@@ -38,7 +39,8 @@ export async function loadWorktreePsHelpers() {
     import('./runtime-worktree-ps-unverifiable-terminals'),
     import('./runtime-worktree-agent-rows'),
     import('./runtime-worktree-agent-row-waits'),
-    import('./runtime-worktree-status-projection')
+    import('./runtime-worktree-status-projection'),
+    import('./runtime-worktree-work-state')
   ])
   return {
     collectRuntimeWorktreeAgentSources,
@@ -48,6 +50,8 @@ export async function loadWorktreePsHelpers() {
     applyRuntimeWorktreePsUnverifiableTerminals,
     attachRuntimeWorktreeAgentRows,
     attachRuntimeWorktreeAgentRowWaits,
-    compareWorktreePs
+    compareWorktreePs,
+    applyRuntimeWorktreeWorkStates,
+    readWorktreeDispatchStates
   }
 }

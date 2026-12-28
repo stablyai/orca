@@ -13,6 +13,7 @@ import {
 } from '@/lib/workspace/sleep/use-worktree-sleep-state'
 import {
   selectWorktreeActivityStatus,
+  selectWorktreeCompletedState,
   subscribeWorktreeActivity
 } from '../activity/use-worktree-activity-status'
 
@@ -62,12 +63,25 @@ const subscribeSleepAndVm = shareCardSubscription((update) =>
   subscribeAppStoreKeys(sleepAndVmFields, update)
 )
 
-export function useWorktreeCardSlotState(worktreeId: string) {
+export function useWorktreeCardSlotState(
+  worktreeId: string,
+  options: { isMainWorktree?: boolean; linkedPrState?: string | null } = {}
+) {
+  const { isMainWorktree, linkedPrState } = options
   // The sidebar follows live activity even while the workspace view retains a snapshot.
   const activity = useSyncExternalStore(
     subscribeActivity,
     () => selectWorktreeActivityStatus(useAppStore.getState(), worktreeId),
     () => selectWorktreeActivityStatus(useAppStore.getInitialState(), worktreeId)
+  )
+  const isCompleted = useSyncExternalStore(
+    subscribeActivity,
+    () =>
+      selectWorktreeCompletedState(useAppStore.getState(), worktreeId, {
+        isMainWorktree,
+        linkedPrState
+      }),
+    () => false
   )
   const readSleepAndVm = useShallow((state: SleepAndVmInputs) => ({
     isSleeping: selectIsSleepingWorktree(state, worktreeId),
@@ -79,5 +93,5 @@ export function useWorktreeCardSlotState(worktreeId: string) {
     () => readSleepAndVm(useAppStore.getState()),
     () => readSleepAndVm(useAppStore.getInitialState())
   )
-  return { activity, isSleeping, vmRuntime, vmWaking }
+  return { activity, isCompleted, isSleeping, vmRuntime, vmWaking }
 }

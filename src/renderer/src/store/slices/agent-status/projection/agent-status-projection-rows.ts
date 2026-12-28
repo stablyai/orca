@@ -10,6 +10,11 @@ import { liveEntryWorktreeId } from '@/store/slices/agent-status/projection/work
 import { buildExplicitWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
 import { tabFromWorktreeAttributedStatusEntry } from '@/store/slices/agent-status/projection/worktree-agent-row-fallback-tab'
 import { agentEntrySessionStartedAt } from '../../../../../../shared/agent-session/lifecycle/resume/agent-session-start-time'
+import {
+  hasUnsettledOrchestrationDispatch,
+  type AgentStatusEntry,
+  type AgentStatusOrchestrationContext
+} from '#shared/agent-status/contracts/agent-status-types'
 import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { applyAgentPaneActivityFlags } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
@@ -32,6 +37,25 @@ import type { AgentStatusProjectionState } from './agent-status-projection-state
 import type { ProjectionTopology } from './agent-status-projection-topology'
 
 const EMPTY_ROWS: DashboardAgentRow[] = []
+
+function applyOrchestrationWorkerFlags(
+  flags: ReturnType<typeof emptySummary>,
+  entry: Pick<AgentStatusEntry, 'state' | 'interrupted' | 'restoredUnconfirmed'>,
+  orchestration: AgentStatusOrchestrationContext | undefined
+): void {
+  if (hasUnsettledOrchestrationDispatch(orchestration)) {
+    flags.hasUnsettledWorker = true
+    return
+  }
+  if (
+    orchestration?.dispatchStatus === 'completed' &&
+    entry.state === 'done' &&
+    !entry.interrupted &&
+    !entry.restoredUnconfirmed
+  ) {
+    flags.hasCompletedWorker = true
+  }
+}
 
 export function stageProjectionRows(
   data: AgentStatusProjectionState,
@@ -165,6 +189,7 @@ export function stageProjectionRows(
           panes.push(`${parent.tabId}\0${parent.paneId}`)
         }
       }
+      applyOrchestrationWorkerFlags(flags, entry, orchestration)
       const activeFlags: (typeof FLAGS)[number][] = []
       for (let i = 0; i < FLAGS.length; i += 1) {
         const flag = FLAGS[i]

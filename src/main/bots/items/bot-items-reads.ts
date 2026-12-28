@@ -34,6 +34,10 @@ import {
   readActiveBotItemCleanupHolds,
   type BotItemsCleanupHoldsQuery
 } from './bot-items-cleanup-holds-read'
+import {
+  readWorktreeBotItemStates,
+  type WorktreeBotItemQueryEntry
+} from './bot-items-worktree-states-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
 import { readItemSlackOrigin } from './bot-item-slack-intents'
@@ -75,6 +79,10 @@ export class BotItemsReads {
   /** Active (open or owed-mail) item links matching the requested cleanup refs, plus active file links. */
   activeCleanupHolds = (query: BotItemsCleanupHoldsQuery) =>
     readActiveBotItemCleanupHolds(this.db, query)
+
+  /** Open/done bot item presence per queried worktree for `worktree.ps` completion projection. */
+  worktreeItemStates = (worktrees: readonly WorktreeBotItemQueryEntry[]) =>
+    readWorktreeBotItemStates(this.db, worktrees)
 
   /** Earliest timestamp when any eligible unchecked Waiting item will be due, or null. */
   nextWaitingCheckBackAt = (activeBotIds: readonly string[], skipUids: readonly string[] = []) =>
