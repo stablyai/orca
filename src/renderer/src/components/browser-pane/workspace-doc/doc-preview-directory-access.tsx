@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type RefObject } from 'react'
+import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DocPreviewFileFailure } from '../../../../../shared/document-preview/doc-preview-scheme'
@@ -43,7 +43,7 @@ export function useDocPreviewDirectoryAccess({
 } {
   // Dismiss must fence same-batch offers synchronously; a state update is visible one render too late.
   const requestsByDirectoryRef = useRef(new Map<string, DocPreviewFileFailure>())
-  const [, setRequestsVersion] = useState(0)
+  const [requestsVersion, setRequestsVersion] = useState(0)
   const [busy, setBusy] = useState(false)
   const dismissedDirectoriesRef = useRef(new Set<string>())
   const offer = useCallback((failure: DocPreviewFileFailure) => {
@@ -92,14 +92,11 @@ export function useDocPreviewDirectoryAccess({
       setBusy(false)
     }
   }, [busy, grantId, reloadRef])
-  return {
-    requests: [...requestsByDirectoryRef.current.values()],
-    busy,
-    offer,
-    reset,
-    dismiss,
-    allow
-  }
+  const requests = useMemo(
+    () => [...requestsByDirectoryRef.current.values()],
+    [requestsVersion]
+  )
+  return { requests, busy, offer, reset, dismiss, allow }
 }
 
 function requestedFolderSentence(labels: string[], t: Translate = translate): string {
