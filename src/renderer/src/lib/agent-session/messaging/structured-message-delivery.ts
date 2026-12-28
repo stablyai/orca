@@ -28,8 +28,6 @@ import { structuredAgentSteerInterrupts } from '@/runtime/native-chat/agent-cata
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import {
   executionHostIdForStructuredTarget,
-  resolveStructuredAgentSessionOwner,
-  structuredAgentSessionTargetForHost,
   structuredAgentSessionTargetForTab
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
@@ -47,7 +45,6 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { structuredAgentSessionLaunchHasRetainedInput } from '../launch/structured-agent-session-launch-input'
 import { getStructuredAgentSessionLaunchLifecycle } from '../launch/structured-agent-session-launch-registry'
-import type { StructuredSessionOtherWindowFallback } from './agent-message-target'
 
 export type ResolvedStructuredMessageDelivery =
   | { kind: 'resolved'; delivery: 'queue-if-active' | undefined; runtime: RuntimeClientTarget }
@@ -56,26 +53,14 @@ export type ResolvedStructuredMessageDelivery =
 
 export function resolveStructuredSessionTab(
   worktreeId: string,
-  sessionId: string,
-  otherWindow?: StructuredSessionOtherWindowFallback
-): { tab: Pick<Tab, 'entityId' | 'agentSessionAgent'>; runtime: RuntimeClientTarget } | null {
+  sessionId: string
+): { tab: Tab; runtime: RuntimeClientTarget } | null {
   const state = useAppStore.getState()
   const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
     (candidate) => candidate.contentType === 'agent-session' && candidate.entityId === sessionId
   )
-  if (tab) {
-    const runtime = structuredAgentSessionTargetForTab(state, tab)
-    return runtime ? { tab, runtime } : null
-  }
-  if (!otherWindow) {
-    return null
-  }
-  const runtime =
-    structuredAgentSessionTargetForHost(otherWindow.hostId) ??
-    structuredAgentSessionTargetForHost(resolveStructuredAgentSessionOwner(state, worktreeId))
-  return runtime
-    ? { tab: { entityId: sessionId, agentSessionAgent: otherWindow.agentSessionAgent }, runtime }
-    : null
+  const runtime = tab ? structuredAgentSessionTargetForTab(state, tab) : null
+  return tab && runtime ? { tab, runtime } : null
 }
 
 export function isStructuredSessionStarting(worktreeId: string, sessionId: string): boolean {
@@ -227,8 +212,7 @@ export function resolveStructuredMessageDelivery(
   sessionId: string,
   tab: Pick<Tab, 'entityId' | 'agentSessionAgent'>,
   runtime: RuntimeClientTarget,
-  canReenter = true,
-  otherWindow?: StructuredSessionOtherWindowFallback
+  canReenter = true
 ): ResolvedStructuredMessageDelivery | Promise<ResolvedStructuredMessageDelivery> {
   const continueWithTarget = (
     targetTab: Pick<Tab, 'entityId' | 'agentSessionAgent'>,
@@ -249,7 +233,7 @@ export function resolveStructuredMessageDelivery(
       }
     }
     return probeHostQueuesMessages(targetRuntime).then((probe) => {
-      const current = resolveStructuredSessionTab(worktreeId, sessionId, otherWindow)
+      const current = resolveStructuredSessionTab(worktreeId, sessionId)
       if (!current) {
         return { kind: 'not-writable' }
       }
@@ -263,8 +247,7 @@ export function resolveStructuredMessageDelivery(
             sessionId,
             current.tab,
             current.runtime,
-            false,
-            otherWindow
+            false
           )
         }
         const stillQueues = wantsStructuredMessageQueue(
@@ -306,7 +289,7 @@ export function resolveStructuredMessageDelivery(
     return continueWithTarget(tab, runtime, queueFollowUps)
   }
   return queueFollowUps.then((resolvedPreference) => {
-    const current = resolveStructuredSessionTab(worktreeId, sessionId, otherWindow)
+    const current = resolveStructuredSessionTab(worktreeId, sessionId)
     if (!current) {
       return { kind: 'not-writable' }
     }
@@ -314,14 +297,7 @@ export function resolveStructuredMessageDelivery(
       return { kind: 'not-ready' }
     }
     return !sameRuntimeTarget(current.runtime, runtime) && canReenter
-      ? resolveStructuredMessageDelivery(
-          worktreeId,
-          sessionId,
-          current.tab,
-          current.runtime,
-          false,
-          otherWindow
-        )
+      ? resolveStructuredMessageDelivery(worktreeId, sessionId, current.tab, current.runtime, false)
       : continueWithTarget(current.tab, current.runtime, resolvedPreference)
   })
 }

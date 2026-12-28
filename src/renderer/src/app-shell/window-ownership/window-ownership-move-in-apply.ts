@@ -47,43 +47,6 @@ function hydrateScopedWorkspaces(
   })
 }
 
-function mergeSavedBrowserPagesAndAnnotations(
-  fresh: AppState,
-  workspaceKeys: readonly string[],
-  session: WorkspaceSessionState,
-  patch: Partial<AppState>
-): void {
-  const bwIds = new Set(
-    workspaceKeys.flatMap((ws) => (session.browserTabsByWorktree?.[ws] ?? []).map((t) => t.id))
-  )
-  let nextBrowserPages: AppState['browserPagesByWorkspace'] | null = null
-  let nextBrowserAnnotations: AppState['browserAnnotationsByPageId'] | null = null
-  const existingBrowserAnnotations = fresh.browserAnnotationsByPageId ?? {}
-  for (const bwId of bwIds) {
-    const savedPages = session.browserPagesByWorkspace?.[bwId]
-    if (!savedPages || savedPages.length === 0) {
-      continue
-    }
-    if (!(bwId in fresh.browserPagesByWorkspace)) {
-      nextBrowserPages ??= { ...fresh.browserPagesByWorkspace }
-      // The store keeps a page's unsent notes beside its record, not on it.
-      nextBrowserPages[bwId] = savedPages.map(({ annotations: _annotations, ...page }) => page)
-    }
-    for (const savedPage of savedPages) {
-      if (savedPage.annotations?.length && !(savedPage.id in existingBrowserAnnotations)) {
-        nextBrowserAnnotations ??= { ...existingBrowserAnnotations }
-        nextBrowserAnnotations[savedPage.id] = savedPage.annotations
-      }
-    }
-  }
-  if (nextBrowserPages) {
-    patch.browserPagesByWorkspace = nextBrowserPages
-  }
-  if (nextBrowserAnnotations) {
-    patch.browserAnnotationsByPageId = nextBrowserAnnotations
-  }
-}
-
 function mergeNonClobberingMainOwnedState(
   store: RehydrationStore,
   workspaceKeys: readonly string[],
@@ -154,7 +117,28 @@ function mergeNonClobberingMainOwnedState(
     const stranded = fresh.strandedEditorDrafts
     patch.strandedEditorDrafts = withSavedStrandedDrafts(stranded, workspaceKeys, session)
   }
-  mergeSavedBrowserPagesAndAnnotations(fresh, workspaceKeys, session, patch)
+  const bwIds = new Set(
+    workspaceKeys.flatMap((ws) => (session.browserTabsByWorktree?.[ws] ?? []).map((t) => t.id))
+  )
+  let nextBrowserPages: AppState['browserPagesByWorkspace'] | null = null
+  const savedNotes: AppState['browserAnnotationsByPageId'] = {}
+  for (const bwId of bwIds) {
+    const savedPages = session.browserPagesByWorkspace?.[bwId]
+    if (savedPages && savedPages.length > 0 && !(bwId in fresh.browserPagesByWorkspace)) {
+      nextBrowserPages ??= { ...fresh.browserPagesByWorkspace }
+      // The store keeps a page's notes beside its record.
+      nextBrowserPages[bwId] = savedPages.map(({ annotations, ...page }) => {
+        if (annotations?.length) {
+          savedNotes[page.id] = annotations
+        }
+        return page
+      })
+    }
+  }
+  if (nextBrowserPages) {
+    patch.browserPagesByWorkspace = nextBrowserPages
+    patch.browserAnnotationsByPageId = { ...fresh.browserAnnotationsByPageId, ...savedNotes }
+  }
   let nextFrontmatter: AppState['markdownFrontmatterVisible'] | null = null
   for (const [fileId, visible] of Object.entries(session.markdownFrontmatterVisible ?? {})) {
     if (!(fileId in fresh.markdownFrontmatterVisible)) {

@@ -1,5 +1,6 @@
 import { forgetBrowserAgentPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
+import { recordDraft } from '../../record-transitions/keyed-record-transitions'
 import type { AppState } from '../../types'
 import { shownOutside } from './frame-records-shown-outside'
 import { browserPagesServerTakesBack } from './paired-desktop-browser-tabs'
@@ -16,8 +17,8 @@ type BrowserPagesPatch = Partial<
   >
 >
 
-/** Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
- *  those of a tab main closed, or that its server takes back from a paired desktop. */
+/** Pages, their notes and handles are this window's: a frame brings those of a tab it has not seen
+ *  and drops those of a tab main closed, or that its server takes back from a paired desktop. */
 export function browserPagesPatch(
   state: LayoutFrameStoreState,
   built: LayoutFrameSlices,
@@ -77,22 +78,30 @@ export function browserPagesPatch(
       state.remoteBrowserPageHandlesByPageId
     )
   }
-  // Drop annotations for browser tabs that closed or moved to another window so stale notes
-  // cannot shadow edits made in the other window if the tab later moves back (#88854).
-  if (closedPageIds.size > 0 && state.browserAnnotationsByPageId) {
-    const remainingAnnotations = Object.entries(state.browserAnnotationsByPageId).filter(
-      ([id]) => !closedPageIds.has(id)
-    )
-    if (remainingAnnotations.length !== Object.keys(state.browserAnnotationsByPageId).length) {
-      patch.browserAnnotationsByPageId = Object.fromEntries(remainingAnnotations)
+  if (closedPageIds.size > 0 || addedPages.length > 0) {
+    // Main saved a tab's notes before the tab left, and its next window's frame brings them.
+    const notes = recordDraft(state.browserAnnotationsByPageId)
+    const markers = recordDraft(state.browserAnnotationMarkerIdsByPageId)
+    const addedPageIds = new Set(addedPages.flatMap(([, list]) => list.map((page) => page.id)))
+    for (const id of closedPageIds) {
+      if (!addedPageIds.has(id)) {
+        notes.delete(id)
+        markers.delete(id)
+      }
     }
-  }
-  if (closedPageIds.size > 0 && state.browserAnnotationMarkerIdsByPageId) {
-    const remainingMarkers = Object.entries(state.browserAnnotationMarkerIdsByPageId).filter(
-      ([id]) => !closedPageIds.has(id)
-    )
-    if (remainingMarkers.length !== Object.keys(state.browserAnnotationMarkerIdsByPageId).length) {
-      patch.browserAnnotationMarkerIdsByPageId = Object.fromEntries(remainingMarkers)
+    for (const id of addedPageIds) {
+      const arrived = built.browserAnnotationsByPageId[id]
+      if (arrived && !closedPageIds.has(id)) {
+        notes.set(id, arrived)
+      }
+    }
+    const nextNotes = notes.finish()
+    const nextMarkers = markers.finish()
+    if (nextNotes !== state.browserAnnotationsByPageId) {
+      patch.browserAnnotationsByPageId = nextNotes
+    }
+    if (nextMarkers !== state.browserAnnotationMarkerIdsByPageId) {
+      patch.browserAnnotationMarkerIdsByPageId = nextMarkers
     }
   }
   return patch

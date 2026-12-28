@@ -18,7 +18,6 @@ import {
 } from './running-agent-targets'
 import type { RunningAgentSendTarget, RunningAgentTargetState } from './running-agent-targets'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AgentMessageTarget } from './agent-message-target'
@@ -34,8 +33,6 @@ export type NotesSendAgentTarget = {
   tabTitle: string
   status: 'eligible' | 'disabled'
   disabledReason?: string
-  /** Set when the target tab lives in another window of a split workspace (#88854). */
-  otherWindow?: { hostId: ExecutionHostId }
 }
 
 type AgentTitleEvidence = {

@@ -70,9 +70,10 @@ export type LayoutFrameStoreState = Pick<
   | 'terminalLayoutsByTabId'
   | 'openFiles'
   | 'browserPagesByWorkspace'
+  | 'browserAnnotationsByPageId'
+  | 'browserAnnotationMarkerIdsByPageId'
   | 'remoteBrowserPageHandlesByPageId'
 > &
-  Partial<Pick<AppState, 'browserAnnotationsByPageId' | 'browserAnnotationMarkerIdsByPageId'>> &
   RuntimeEnvironmentCatalogState &
   FrameEditorDraftStoreState
 

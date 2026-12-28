@@ -1,12 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
+import { useMemo } from 'react'
 import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import {
-  isTabWindow,
-  useWindowOwnershipSnapshot
-} from '@/lib/workspace/ownership/window-ownership-client'
 import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
 import { useRuntimeStatusesViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { shallow, useShallow } from '@/store/shallow'
@@ -24,7 +18,6 @@ import {
   deriveNotesSendAgentTargets,
   type NotesSendAgentTarget
 } from '@/lib/agent-session/messaging/notes-send-agent-targets'
-import { deriveOtherWindowNotesSendTargets } from '@/lib/agent-session/messaging/other-window-notes-send-targets'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import {
   orderSendTargetsByWorktreeAgentRows,
@@ -136,65 +129,8 @@ export function useNotesSendTargets(worktreeId: string): OrderedSendTarget[] {
     ],
     selectTargets
   )
-  const ownershipSnapshot = useWindowOwnershipSnapshot()
-  const hasSplitWorkspaces =
-    ownershipSnapshot.splitByWorkspace !== undefined &&
-    Object.keys(ownershipSnapshot.splitByWorkspace).length > 0
-  const shouldQueryOtherWindows = hasSplitWorkspaces || isTabWindow()
-  const splitRequestKey = shouldQueryOtherWindows
-    ? `${worktreeId}\0${JSON.stringify(ownershipSnapshot.splitByWorkspace ?? null)}`
-    : null
-  const [otherWindowData, setOtherWindowData] = useState<{
-    requestKey: string
-    tabs: readonly OtherWindowTabOverview[]
-    statuses: readonly AgentStatusIpcPayload[]
-  } | null>(null)
-
-  useEffect(() => {
-    if (!splitRequestKey) {
-      return
-    }
-    const listOtherWindowTabs =
-      typeof window !== 'undefined' ? window.api?.ownership?.listOtherWindowTabs : undefined
-    if (!listOtherWindowTabs) {
-      return
-    }
-    const getStatusSnapshot =
-      typeof window !== 'undefined' ? window.api?.agentStatus?.getSnapshot : undefined
-    let cancelled = false
-    void Promise.all([
-      listOtherWindowTabs().catch(() => []),
-      getStatusSnapshot ? getStatusSnapshot().catch(() => []) : Promise.resolve([])
-    ]).then(([tabs, statuses]) => {
-      if (!cancelled) {
-        setOtherWindowData({
-          requestKey: splitRequestKey,
-          tabs: Array.isArray(tabs) ? tabs : [],
-          statuses: Array.isArray(statuses) ? statuses : []
-        })
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [splitRequestKey])
-
-  const allTargets = useMemo(() => {
-    if (!splitRequestKey || otherWindowData?.requestKey !== splitRequestKey) {
-      return sendTargets
-    }
-    const extra = deriveOtherWindowNotesSendTargets({
-      worktreeId,
-      otherWindowTabs: otherWindowData.tabs,
-      statusSnapshot: otherWindowData.statuses,
-      localPaneKeys: new Set(sendTargets.map((target) => target.paneKey)),
-      localTabIds: new Set(sendTargets.map((target) => target.tabId))
-    })
-    return extra.length > 0 ? [...sendTargets, ...extra] : sendTargets
-  }, [otherWindowData, sendTargets, splitRequestKey, worktreeId])
-
   return useMemo(
-    () => orderSendTargetsByWorktreeAgentRows(allTargets, agentRows),
-    [agentRows, allTargets]
+    () => orderSendTargetsByWorktreeAgentRows(sendTargets, agentRows),
+    [agentRows, sendTargets]
   )
 }

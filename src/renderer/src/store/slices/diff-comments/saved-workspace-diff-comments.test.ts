@@ -1,6 +1,4 @@
-// Regression test for #88854: prevents Markdown preview review annotations saved from a detached
-// window from being invisible in the Main Window when the tab moves back.
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { Worktree } from '#shared/worktree/types'
@@ -11,7 +9,6 @@ import {
 } from './saved-workspace-diff-comments'
 
 const WS_ID = 'repo-1::/work/repo-1/main'
-const OTHER_WS_ID = 'repo-1::/work/repo-1/other'
 
 function makeComment(id: string, body: string): DiffComment {
   return {
@@ -72,46 +69,29 @@ function makeState(worktrees: Worktree[]) {
   }
 }
 
-describe('adoptSavedWorkspaceDiffComments (#88854)', () => {
-  it('updates diffComments on the matching worktree without modifying sibling worktrees', () => {
-    const existingOther = [makeComment('other-1', 'Untouched')]
-    const harness = makeState([makeWorktree(WS_ID, []), makeWorktree(OTHER_WS_ID, existingOther)])
-    const incoming = [makeComment('c-1', 'Added in detached window')]
+it('defers adopting announced diffComments while a local write for the same worktree is in flight', async () => {
+  const optimistic = [makeComment('c-local', 'Optimistic local edit')]
+  const announced = [makeComment('c-remote', 'Final host state')]
+  const harness = makeState([makeWorktree(WS_ID, optimistic)])
 
-    adoptSavedWorkspaceDiffComments(harness.setState, {
-      worktreeId: WS_ID,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      diffComments: incoming
-    })
+  let resolveWrite: (() => void) | undefined
+  const pending = new Promise<void>((resolve) => {
+    resolveWrite = resolve
+  })
+  trackWorkspaceDiffCommentsWrite(WS_ID, pending)
 
-    expect(harness.getWorktree(WS_ID)?.diffComments).toEqual(incoming)
-    expect(harness.getWorktree(OTHER_WS_ID)?.diffComments).toEqual(existingOther)
+  adoptSavedWorkspaceDiffComments(harness.setState, {
+    worktreeId: WS_ID,
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    diffComments: announced
   })
 
-  it('defers adopting announced diffComments while a local write for the same worktree is in flight', async () => {
-    const optimistic = [makeComment('c-local', 'Optimistic local edit')]
-    const announced = [makeComment('c-remote', 'Final host state')]
-    const harness = makeState([makeWorktree(WS_ID, optimistic)])
+  // While local write is in flight, optimistic state must not be clobbered.
+  expect(harness.getWorktree(WS_ID)?.diffComments).toEqual(optimistic)
 
-    let resolveWrite: (() => void) | undefined
-    const pending = new Promise<void>((resolve) => {
-      resolveWrite = resolve
-    })
-    trackWorkspaceDiffCommentsWrite(WS_ID, pending)
+  resolveWrite?.()
+  await pending
+  await Promise.resolve()
 
-    adoptSavedWorkspaceDiffComments(harness.setState, {
-      worktreeId: WS_ID,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      diffComments: announced
-    })
-
-    // While local write is in flight, optimistic state must not be clobbered.
-    expect(harness.getWorktree(WS_ID)?.diffComments).toEqual(optimistic)
-
-    resolveWrite?.()
-    await pending
-    await Promise.resolve()
-
-    expect(harness.getWorktree(WS_ID)?.diffComments).toEqual(announced)
-  })
+  expect(harness.getWorktree(WS_ID)?.diffComments).toEqual(announced)
 })

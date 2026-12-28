@@ -81,7 +81,7 @@ export async function sendMessageToAgent(args: {
   if (!submit) {
     return { status: 'not-writable', code: 'session-send-refused' }
   }
-  const resolved = resolveStructuredSessionTab(worktreeId, target.sessionId, target.otherWindow)
+  const resolved = resolveStructuredSessionTab(worktreeId, target.sessionId)
   if (!resolved) {
     return { status: 'not-writable', code: 'session-send-refused' }
   }
@@ -110,9 +110,7 @@ export async function sendMessageToAgent(args: {
     worktreeId,
     target.sessionId,
     resolved.tab,
-    resolved.runtime,
-    true,
-    target.otherWindow
+    resolved.runtime
   )
   if (!(deliveryOrPromise instanceof Promise)) {
     if (deliveryOrPromise.kind === 'not-writable') {

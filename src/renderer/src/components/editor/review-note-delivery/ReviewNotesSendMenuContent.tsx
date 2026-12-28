@@ -261,18 +261,6 @@ function resolveCurrentSendTargetEligibility(
         }
   }
 
-  // A split-workspace target owned by another window is absent from this window's local tab maps (#88854).
-  if (target.otherWindow) {
-    return target.status === 'eligible'
-      ? { status: 'eligible' }
-      : {
-          status: 'disabled',
-          disabledReason: target.disabledReason
-            ? agentSendDisabledReasonLabel(target.disabledReason)
-            : goneReason
-        }
-  }
-
   return { status: 'disabled', disabledReason: goneReason }
 }
 
