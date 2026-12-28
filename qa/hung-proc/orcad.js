@@ -1,0 +1,15 @@
+// Stand-in for a server that never gets ready. Lies in each slot as orcad.js, so its command line is that of the slot's server; QA_ROLE says how it behaves
+const fs = require('node:fs'), { spawn } = require('node:child_process'), role = process.env.QA_ROLE, GO = '/home/u/qa-hung/go'
+const burn = (ms) => { const t = process.cpuUsage(); for (;;) { const u = process.cpuUsage(t); if (u.user + u.system >= ms * 1000) return } }
+const light = () => setInterval(() => burn(50), 1000), rest = () => setInterval(() => {}, 1 << 30)
+const start = (r, o) => spawn(process.execPath, [__filename], { env: { PATH: process.env.PATH, QA_ROLE: r }, stdio: 'ignore', ...o })
+/** seconds after the check began */
+const after = (s, f) => { const i = setInterval(() => { if (fs.existsSync(GO)) { clearInterval(i); setTimeout(f, s * 1000) } }, 500) }
+const roles = {
+  idle: rest, paused: rest, ready: rest, light,
+  parent: () => { start('light'); rest() },
+  orphan: () => { start('middle'); rest(); after(16, light) },
+  middle: () => { start('helper', { detached: true }); after(10, () => process.exit(0)) },
+  helper: () => { burn(6000); after(15, () => process.exit(0)) }
+}
+roles[role]()

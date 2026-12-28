@@ -68,6 +68,47 @@ jobs:
         run: ./qa/distros.ps1
       - name: Where a WSL pane opens
         run: node qa/pane-cd.mjs
+  hungproc:
+    name: hung-proc
+    if: contains(github.event.head_commit.message, '[hung-proc]')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: sha
+        run: Add-Content $env:GITHUB_OUTPUT "sha=$((Get-Content qa/hung-proc/sha -Raw).Trim())"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.sha.outputs.sha }}
+          path: pr
+          sparse-checkout: |
+            src
+            config
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: pr/config/.bun-version
+          no-cache: true
+      - name: Runner facts and WSL2 distros
+        timeout-minutes: 12
+        run: ./qa/distros.ps1
+      - name: The check for a hung server against a real /proc
+        timeout-minutes: 15
+        run: |
+          $env:QA_SHA=$(git -C pr rev-parse HEAD); bun qa/hung-proc/run.ts pr
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: hung-proc-round1
+          path: qa-out/r1
+          retention-days: 3
   heldfile:
     name: held-file
     if: contains(github.event.head_commit.message, '[held-file]')
