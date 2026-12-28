@@ -1,6 +1,5 @@
 // `orca mcp add` and `orca mcp remove`. The host stops both until the call carries the approval code
 // it gave (mcp-cli-approval.ts); this side only reads what to send and never prints a value back.
-import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { McpServer, McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
 import { MCP_SERVERS_CLI_APPROVAL_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers-capability'
 import {
@@ -11,7 +10,7 @@ import { parseMcpServersPaste } from '#shared/bot-tool-paste'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { MCP_SERVER_SOURCE_MAX_LENGTH } from '#shared/rpc-contract/mcp-servers-params'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeRepoList } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readBodyFile } from '../arguments/command-body-input'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -81,10 +80,10 @@ async function onlyProjects(
   { client }: HandlerContext,
   selectors: readonly string[]
 ): Promise<McpServerWorkspaces> {
-  const { repos } = (await client.call<RuntimeRepoList>('repo.list')).result
-  const { folderWorkspaces } = (
-    await client.call<{ folderWorkspaces: FolderWorkspace[] }>('folderWorkspace.list')
+  const { repos } = (
+    await client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
   ).result
+  const { folderWorkspaces } = (await client.call('folderWorkspace.list')).result
   const known = [
     ...repos.map((repo) => ({ key: repo.id, name: repo.displayName })),
     ...folderWorkspaces.map((folder) => ({ key: folderWorkspaceKey(folder.id), name: folder.name }))
