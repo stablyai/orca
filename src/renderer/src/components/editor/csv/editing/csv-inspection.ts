@@ -1,6 +1,7 @@
 import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { csvSelectionBounds, type CsvCellSelection } from '../grid/csv-cell-selection'
 import { uiCollator } from '@/i18n/ui-intl-formatters'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
@@ -170,10 +171,10 @@ export function csvInspectionRows(
   if (!filter && !sort) {
     return null
   }
-  const query = filter.toLocaleLowerCase()
+  const query = foldSearchText(filter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
-    if (!query || rows[row]!.some((cell) => cell.toLocaleLowerCase().includes(query))) {
+    if (!query || rows[row]!.some((cell) => foldSearchText(cell).includes(query))) {
       result.push(row)
     }
   }
