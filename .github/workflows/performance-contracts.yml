@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check translation extraction across CLI runtimes
+run-name: Check Vitest CLI filters and isolated file selection
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare full and scoped translation extraction and evidence digests
+    name: Compare isolated Vitest discovery and fallback paths
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,47 +25,69 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 5101d6dab89724abf71f614cd7fff498481a1766
+          ref: 09a526d36f64acbfa38ea2176b24fa0a5f45b3a3
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: none
+          native-runtime: node
           node-version: '24'
 
-      - name: Run CLI with identical renderer edits and compare extraction results
+      - name: Compare CLI file lists and time the same isolated test
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 5101d6dab89724abf71f614cd7fff498481a1766
-          test "$(git rev-parse HEAD^)" = b83de3e1bfecfe334ed85a963fd6284f71e67e29
-          export RUNDIR="$RUNNER_TEMP/translation-scan"
+          test "$(git rev-parse HEAD)" = 09a526d36f64acbfa38ea2176b24fa0a5f45b3a3
+          test "$(git rev-parse HEAD^)" = dc64f294d6066e54f2b7504c7fc1c6a64264a115
+          export RUNDIR="$RUNNER_TEMP/test-filter"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          cat > "$CANDIDATES/evidence.mjs" <<'PROBE'
-          import { registerHooks } from 'node:module'
+          cat > "$CANDIDATES/probe.mjs" <<'PROBE'
+          import { parseCLI } from 'vitest/node'
           import { resolve } from 'node:path'
-          import { createHash } from 'node:crypto'
-          import { readFileSync } from 'node:fs'
-          import assert from 'node:assert/strict'
-          const root = process.cwd()
-          const hook=registerHooks({load(url,opts,load){
-           const o=load(url,opts)
-           if(url.endsWith('/verify-localization-extraction.mjs'))return {...o,source:o.source.toString()+'\nexport { collectSourceKeyEvidence,selectChangedCallFiles }\n'}
-           return o
-          }})
-          const {collectSourceKeyEvidence,selectChangedCallFiles}=await import(resolve('config/scripts/localization/source-extraction/verify-localization-extraction.mjs'))
-          hook.deregister()
-          const en=JSON.parse(readFileSync('src/renderer/src/i18n/locales/en.json','utf8'))
-          const evidence=await collectSourceKeyEvidence(root)
-          const selected=selectChangedCallFiles(root,en,evidence)
-          assert(Array.isArray(selected))
-          assert(selected.includes('src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx'))
-          for (const [k,items] of Object.entries({...evidence,selected})){
-           const sorted=Array.from(items,v=>JSON.stringify(v)).sort()
-           console.log('MATCH',k,sorted.length,createHash('sha256').update(JSON.stringify(sorted)).digest('hex'))
+          import { pathToFileURL } from 'node:url'
+          import { deepStrictEqual, strictEqual } from 'node:assert'
+          const old=process.env.VARIANT==='old'
+          const {parseRunFilters,selectedUnitFiles}=await import(pathToFileURL(resolve('config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs')).href)
+          let scoped=0,full=0
+          const names=['--dangerouslyIgnoreUnhandledErrors','--dangerously-ignore-unhandled-errors','--no-dangerouslyIgnoreUnhandledErrors','--no-dangerously-ignore-unhandled-errors']
+          const file='config/scripts/test-runtime/execution-policy/scope-filter.test.ts'
+          const other='other-file.test.ts'
+          const rows=[]
+          for(const flag of names)for(const parts of [[flag,file],[file,flag],[flag+'=true',file],[flag+'=false',file],[flag,'true',file],[flag,'false',file],[flag,file,other],[file,flag,'invalid'],[flag+'=0',file]]){
+           const argv=['run','--config','config/vitest.config.ts',...parts,'--maxWorkers=2']
+
+           const parsed=parseCLI(['vitest',...argv])
+           const expected=!old && typeof parsed.options.dangerouslyIgnoreUnhandledErrors==='boolean' && parsed.filter.length>0 && parsed.filter.every(v=>typeof v==='string'&&v!=='')
+           const result=parseRunFilters(argv)
+           deepStrictEqual(result,expected?parsed.filter:undefined,JSON.stringify([argv,result,parsed.filter]))
+           if(expected)scoped++;else full++
           }
+          const prefix=['run','--config','config/vitest.config.ts','--maxWorkers=2']
+          const extra=['--watch','--project=unit','--dir=src','--root=src','--shard=1/2','--changed','--related','--typecheck','--unknown','--exclude=*.ts','--coverage']
+          for(const opt of extra)strictEqual(parseRunFilters([...prefix,file,names[0],opt]),undefined,opt)
+          for(const args of [[...prefix,names[0]],['related',file,names[0]],['watch',file,names[0]],[...prefix,'',names[0]]])strictEqual(parseRunFilters(args),undefined,JSON.stringify(args))
+          const digit=[...prefix,'0',file]
+          deepStrictEqual(parseRunFilters(digit),parseCLI(['vitest',...digit]).filter)
+          const input=['node',resolve('node_modules/vitest/vitest.mjs'),...prefix]
+          const ordinary=selectedUnitFiles(input.concat(file))
+          deepStrictEqual(ordinary,[file])
+          for (const args of [[file],[file+':2'],[resolve(file)],[file.replaceAll('/','\\')],['scope-filter.test']]){
+           const base=selectedUnitFiles(input.concat(args))
+           deepStrictEqual(base,[file])
+           deepStrictEqual(selectedUnitFiles([...input,...args,names[0]]),old?undefined:base)
+          }
+          strictEqual(selectedUnitFiles([...input,names[1],file,other]),undefined)
+          strictEqual(selectedUnitFiles(['node','other',...prefix,file,names[0]]),undefined)
+          console.log('PASS',old?'prior':'candidate',scoped,'scoped',full,'conservative',extra.length+4,'fallbacks and 5 comparable path shapes')
+          PROBE
+          cat > "$CANDIDATES/ran.ts" <<'PROBE'
+          import { expect, test, vi } from 'vitest'
+          test('runs the isolated selection', () => {
+            vi.resetModules()
+            expect(globalThis.__vitest_worker__.config.isolate).toBe(true)
+          })
           PROBE
           cat > "$CANDIDATES/report.py" <<'PROBE'
           import json,os
@@ -73,15 +95,14 @@ jobs:
           from statistics import mean
           d=Path(os.environ['RUNDIR'])
           rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
-          summary=['### Translation extraction on one hosted runner',
-          'Two CPUs. Node and Bun on an identical single renderer edit in both orders, plus one CI full pass on each revision. Full evidence compared with Node. Memory is anonymous, swapped and shared process tree PSS.','',
+          summary=['### Vitest file filtering on one hosted runner',
+          'Two CPUs. Same isolated test via pnpm test. First and paired repeats supply a boolean reporting flag. Explicit uses false. Control leaves the flag out. Memory is anonymous, swapped and shared process tree PSS.','',
           '| Check | Version | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for label in ['full','bun','node']:
-           for v in ('before','after'):
+          for label in ['first','repeat','explicit','control']:
+           for v in ('old','new'):
             rr=[r for r in rows if r['kind']==v and r['label']==label]
-            assert len(rr)==(1 if label=='full' else 2)
+            assert len(rr)==(2 if label=='repeat' else 1)
             summary.append(f'| {label} | {v} | {len(rr)} | '+' | '.join(f'{mean(r[k]for r in rr):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
-          summary+=['','~~~',(d/'before.facts').read_text().strip(),(d/'before-bun.log.out').read_text().strip(),(d/'before-full.log.out').read_text().strip(),'~~~']
           print(*summary,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
           PROBE
@@ -136,48 +157,51 @@ jobs:
           PROBE
           cat > "$CANDIDATES/bench.sh" <<'PROBE'
           set -euo pipefail
-          entry=config/scripts/localization/source-extraction/verify-localization-extraction.mjs
-          src=src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx
-          test "$(git diff --name-only HEAD^ HEAD)" = "$entry"
-          test "$(grep -o addedCount "$src"|wc -l)" = 6
+          f=config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs
+          t=${f%/*}/scope-filter.test.ts
+          test "$(git diff --name-only HEAD^ HEAD)" = "$f"
+          test ! -e "$t"
           head=$(git rev-parse HEAD)
           base=$(git rev-parse HEAD^)
-          export ORCA_CODE_QUALITY_BASE=HEAD
-          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2
-          trap 'git restore --worktree -- "$src"; git switch --detach "$head"' EXIT
-          switch(){
-           git restore --worktree -- "$src"
-           if [[ "$1" == before ]];then git switch --detach "$base";else git switch --detach "$head";fi
-           test -z "$(git status --porcelain)"
-           sed -i 's/addedCount/addedLines/g' "$src"
-           test "$(git diff --name-only HEAD)" = "$src"
-          }
-          run(){
-           local v=$1 label=$2 rt=$3
-           shift 3
-           local log="$RUNDIR/$v-$label.log"
-           echo "Measure $v $label"
-           timeout 200s python3 "$RUNDIR/meter.py" "$v" "$label" "$rt" "$entry" "$@" >"$log" 2>&1 || { tail -20 "$log";exit 1; }
-           tail -3 "$log"
-           head -n -1 "$log" >"$log.out"
-          }
-          for v in before after;do
-           switch "$v"
-           timeout 110s node "$RUNDIR/evidence.mjs" >"$RUNDIR/$v.facts"
-           cat "$RUNDIR/$v.facts"
-           cmp "$RUNDIR/before.facts" "$RUNDIR/$v.facts"
-           run "$v" full node_modules/.bin/bun
-           cmp "$RUNDIR/before-full.log.out" "$RUNDIR/$v-full.log.out"
-          done
+          trap 'git restore --source="$head" --worktree -- "$f";mv "$t" "$RUNDIR/finished.ts"' EXIT
+          cp "$RUNDIR/ran.ts" "$t"
+          timeout 100s pnpm run build:packages
           unset CI GITHUB_ACTIONS
-          for v in before after after before;do
-           switch "$v"
-           for rt in node_modules/.bin/bun node;do
-            run "$v" "${rt##*/}" "$rt" --changed-only
-            grep -q '^Reading ' "$RUNDIR/$v-${rt##*/}.log.out"
-            cmp "$RUNDIR/before-bun.log.out" "$RUNDIR/$v-${rt##*/}.log.out"
+          export NO_COLOR=1
+          select_variant(){
+           if [ "$1" = old ];then git restore --source="$base" --worktree -- "$f";else git restore --source="$head" --worktree -- "$f";fi
+          }
+          for v in old new;do
+           select_variant "$v"
+           for rt in node node_modules/.bin/bun;do
+            echo "$rt parsing $v"
+            VARIANT=$v timeout 60s "$rt" --input-type=module - <"$RUNDIR/probe.mjs"
            done
           done
+          run_probe(){
+           local v=$1 label=$2
+           local log="$RUNDIR/$v-$label.log"
+           local -a flags=(--dangerouslyIgnoreUnhandledErrors)
+           if [ "$label" = control ];then flags=();fi
+           if [ "$label" = explicit ];then flags=(--dangerouslyIgnoreUnhandledErrors=false);fi
+           select_variant "$v"
+           echo "Measure $v $label"
+           timeout 95s python3 "$RUNDIR/meter.py" "$v" "$label" pnpm test "$t" --maxWorkers=2 "${flags[@]}" >"$log" 2>&1 || { tail -22 "$log";exit 1; }
+           tail -8 "$log"
+           grep -Eq 'Test Files +1 passed' "$log"
+           grep -Eq 'Tests +1 passed' "$log"
+           if grep -Eq '[0-9]+ unhandled error|[0-9]+ failed' "$log";then exit 1;fi
+          }
+          run_probe old first
+          run_probe new first
+          run_probe new repeat
+          run_probe old repeat
+          run_probe old repeat
+          run_probe new repeat
+          run_probe new explicit
+          run_probe old explicit
+          run_probe old control
+          run_probe new control
           python3 "$RUNDIR/report.py"
           PROBE
 
