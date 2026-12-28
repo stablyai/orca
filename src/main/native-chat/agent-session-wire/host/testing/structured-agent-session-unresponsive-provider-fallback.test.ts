@@ -19,6 +19,7 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { moveBotChatOffUnresponsiveAgent } from '../../../../bots/bot-agent-fallback'
 
 const ORDER: readonly StructuredAgentId[] = ['claude', 'codex']
 const CLAUDE_HOME = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' } as const
@@ -68,7 +69,7 @@ async function appendTurn(journal: AgentSessionJournal, fence: number, turn: Tur
 }
 
 /** A claude chat whose bot lists [claude, codex]: it may only move forward through that order. */
-async function botChat() {
+async function botChat(onRequestFailure?: StructuredAgentSessionHostDeps['onRequestFailure']) {
   const events: string[] = []
   const usageLimitProviderFallback: StructuredAgentSessionHostDeps['usageLimitProviderFallback'] = {
     candidates: (record) => {
@@ -81,6 +82,7 @@ async function botChat() {
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
+    ...(onRequestFailure ? { onRequestFailure } : {}),
     usageLimitAutoContinue: {
       isEnabled: () => true,
       isWorkspaceAsleep: () => false,
@@ -249,6 +251,16 @@ it.each([
     expect((await journal.reads.pendingSubmissions()).map(({ origin }) => origin)).toEqual(['host'])
   }
 )
+
+it('moves a bot chat on the refused send its failed-request hook reports', async () => {
+  const { store, events } = await botChat((failure) =>
+    moveBotChatOffUnresponsiveAgent(failure, rig!.host)
+  )
+  await refusedSend(agentSessionFailureFact('providerStartFailed', { neverReachedAgent: true }))
+
+  await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
+  expect(events).toEqual([`begin ${SESSION} codex`])
+})
 
 it.each([
   [
