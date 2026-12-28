@@ -68,15 +68,22 @@ export function resolveWorkspaceIssueReferenceProps(
   }
   const current = currentIssue(workspace)
   if (!current) {
-    return propsFromLink(workspace.linkedWorkItem) ?? propsFromLink(review) ?? {}
+    const { linkedWorkItem: item, linkedIssue, linkedGitLabIssue } = workspace
+    const isCleared =
+      item?.type === 'issue' &&
+      item.number !== (item.provider === 'gitlab' ? linkedGitLabIssue : linkedIssue)
+    return (isCleared ? null : propsFromLink(item)) ?? propsFromLink(review) ?? {}
   }
-  const item = [workspace.linkedWorkItem, ...(workspace.linkedItems ?? [])].find(
-    (candidate) =>
-      candidate?.type === 'issue' &&
-      candidate.provider === current.provider &&
-      candidate.number === current.number &&
-      candidate.url
-  )
   // A review can live in another project than the issue, so it does not say where `#N` points.
-  return propsFromLink(item) ?? {}
+  return (
+    [workspace.linkedWorkItem, ...(workspace.linkedItems ?? [])]
+      .filter(
+        (item) =>
+          item?.type === 'issue' &&
+          item.provider === current.provider &&
+          item.number === current.number
+      )
+      .map(propsFromLink)
+      .find((props) => props !== null) ?? {}
+  )
 }

@@ -38,6 +38,30 @@ describe('resolveWorkspaceIssueReferenceProps', () => {
     expect(resolveWorkspaceIssueReferenceProps(workspace, review)).toEqual({})
   })
 
+  it('uses the review, not a creation issue whose link was cleared', () => {
+    const workspace = { linkedIssue: null, linkedGitLabIssue: null, linkedWorkItem: githubItem }
+    const review = { provider: 'gitlab', url: 'https://git.acme.dev/team/app/-/merge_requests/3' }
+    expect(resolveWorkspaceIssueReferenceProps(workspace, review)).toEqual({
+      gitlabProject: { host: 'git.acme.dev', path: 'team/app' }
+    })
+  })
+
+  it('uses a matching https link saved behind an http one', () => {
+    const httpItem = { ...githubItem, url: 'http://ghe.acme.dev/acme/old/issues/12' }
+    const httpsItem = { ...githubItem, url: 'https://ghe.acme.dev/acme/old/issues/12' }
+    expect(
+      resolveWorkspaceIssueReferenceProps(
+        {
+          linkedIssue: 12,
+          linkedGitLabIssue: null,
+          linkedWorkItem: httpItem,
+          linkedItems: [httpItem, httpsItem]
+        },
+        null
+      )
+    ).toEqual({ githubRepo: { owner: 'acme', repo: 'old', host: 'ghe.acme.dev' } })
+  })
+
   it('ignores a same-forge item from another project after a number-only relink', () => {
     const staleItem = {
       provider: 'gitlab' as const,
