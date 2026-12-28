@@ -17,7 +17,7 @@ import {
 import { isPlainShellWord } from '../../../shared/shell/launch/shell-argument-quoting'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
-import { sshRouteKey, type SshRoute } from './ssh-target-identity'
+import { meaningfulSshAlias, sshRouteKey, type SshRoute } from './ssh-target-identity'
 import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import {
   appendSshTargetDestinationArgs,
@@ -284,6 +284,51 @@ function proxyIsPlainWords(target: SshTarget, resolved: SshResolvedConfig): bool
     .trim()
     .split(/\s+/)
     .every((word) => isPlainShellWord(word.replace(/%[hpr]|=/g, (token) => inserted[token]!)))
+}
+
+/**
+ * Whether VS Code's plain `ssh <authority>` (`[user@]host`) takes the same endpoint and proxy
+ * route as Orca for a manual port-22 target.
+ */
+export async function checkDirectAuthorityRoute(
+  target: SshTarget,
+  authority: string
+): Promise<{ matches: true } | { matches: false; effectivePort: number }> {
+  const hasAlias = Boolean(meaningfulSshAlias(target))
+  const hasSavedProxy = Boolean(target.jumpHost || target.proxyCommand)
+  const [direct, aliasResolved] = await Promise.all([
+    runSshG(['-G', '--', authority]),
+    hasAlias && target.configHost
+      ? resolveWithSshG(target.configHost, { username: explicitSshUsername(target) })
+      : Promise.resolve(null)
+  ])
+  const effectiveResolved = hasAlias ? aliasResolved : direct
+  const endpoint = resolveEffectiveSshEndpoint(target, effectiveResolved)
+  const effectiveProxy = resolveEffectiveProxy(target, effectiveResolved)
+  if (!direct) {
+    return hasAlias || hasSavedProxy
+      ? { matches: false, effectivePort: endpoint.port }
+      : { matches: true }
+  }
+  if (!hasAlias && !hasSavedProxy) {
+    return direct.port !== 22 ? { matches: false, effectivePort: 22 } : { matches: true }
+  }
+  if (hasAlias && !aliasResolved) {
+    return { matches: false, effectivePort: endpoint.port }
+  }
+  if (
+    effectiveProxy &&
+    (process.env.ORCA_SYSTEM_SSH_PATH || !proxyIsPlainWords(target, effectiveResolved!))
+  ) {
+    return { matches: false, effectivePort: endpoint.port }
+  }
+  const targetAlias = target.configHost || target.host
+  const targetKey = sshRouteKey({ alias: targetAlias, ...endpoint, proxy: effectiveProxy }, 'ssh2')
+  const directKey = systemSshRouteKey(target.host.trim(), direct)
+  if (targetKey !== '' && targetKey === directKey) {
+    return { matches: true }
+  }
+  return { matches: false, effectivePort: endpoint.port }
 }
 
 /** Whether an editor's plain `ssh <configHost>` takes the saved target's route; false when unknown. */
