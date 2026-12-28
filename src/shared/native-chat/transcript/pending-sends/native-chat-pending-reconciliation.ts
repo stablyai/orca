@@ -39,6 +39,8 @@ export type PendingReconcileEntry = {
   exactSeen: number
   gluedReduced: number
   retired: boolean
+  /** Transcript row that replaced this echo. Folded matches have separate occurrence rules. */
+  matchedRowId?: string
   foldedMatchId?: string
   piece?: GluedPendingPiece
 }
@@ -221,6 +223,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
       }
       matchedWholeSend = true
       if (state.exactSeen >= needed) {
+        state.matchedRowId = row.id
         if (skillKeys || state.gluedReduced > 0) {
           state.foldedMatchId = row.id
         }
@@ -236,6 +239,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
     }
     // A prompt card can interrupt the write after Enter landed. Prefer a live duplicate if present.
     if (!matchedWholeSend && rejectedMatch && !claimedExactRows.has(row.id)) {
+      rejectedMatch.matchedRowId = row.id
       rejectedMatch.retired = true
       claimedGluedRows.add(row.id)
       continue
@@ -289,6 +293,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
       if (!piece) {
         continue
       }
+      entries[piece.index]!.matchedRowId = row.id
       // A rejected write already reduced its later duplicates when the failure arrived.
       if (pending[piece.index]!.delivery === 'rejected') {
         entries[piece.index]!.retired = true

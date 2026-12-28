@@ -63,6 +63,7 @@ export type MobileNativeChatController = {
   setChatComposerText: Dispatch<SetStateAction<string>>
   getChatComposerEditGeneration: () => number
   chatPending: MobileNativeChatPendingMessage[]
+  chatLandedEchoes?: ReadonlyMap<string, string>
   chatImagePreviewsByMessageId: Record<string, string[]>
   nativeChatSession: ReturnType<typeof useMobileNativeChatSession>
   nativeChatStructured: boolean

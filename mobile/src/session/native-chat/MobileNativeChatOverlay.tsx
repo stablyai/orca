@@ -330,6 +330,7 @@ export function MobileNativeChatOverlayContent({
                       getSendCompletionGeneration={getSendCompletionGeneration}
                       getComposerEditGeneration={controller.getChatComposerEditGeneration}
                       pending={controller.chatPending}
+                      landedEchoes={controller.chatLandedEchoes}
                       imagePreviewsByMessageId={controller.chatImagePreviewsByMessageId}
                       composerScopeKey={controller.chatComposerScopeKey}
                       draftKey={controller.chatDraftKey}

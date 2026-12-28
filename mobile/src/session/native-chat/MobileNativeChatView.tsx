@@ -103,6 +103,7 @@ export function MobileNativeChatView({
   getSendCompletionGeneration,
   getComposerEditGeneration,
   pending,
+  landedEchoes,
   imagePreviewsByMessageId,
   draftKey,
   composerScopeKey,
@@ -285,7 +286,13 @@ export function MobileNativeChatView({
   })
 
   const workerReceipts = useMobileWorkerApprovalReceiptPlacement(turns, workerApprovals?.receipts)
-  const rowKeys = useMobileNativeChatRowKeys(folded, messages, sendSurfaceId, turns.presentation)
+  const rowKeys = useMobileNativeChatRowKeys(
+    folded,
+    messages,
+    sendSurfaceId,
+    turns.presentation,
+    keepPlaceOnSend ? landedEchoes : undefined
+  )
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const renderItem = useMobileNativeChatRowRenderer({

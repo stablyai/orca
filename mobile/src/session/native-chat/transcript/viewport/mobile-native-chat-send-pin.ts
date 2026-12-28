@@ -148,8 +148,15 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
   }
 
   // The room keeps the key it was pinned under; a saved message has since taken a new one.
-  const pinnedRow = (): string | null =>
-    room && (deps.latest().rowKeys.current(room.key) ?? room.key)
+  const pinnedRow = (): string | null => {
+    if (!room) {
+      return null
+    }
+    const { keys, rowKeys } = deps.latest()
+    const next = rowKeys.current(room.key)
+    // A touch hold still draws the echo even after the live transcript has replaced it.
+    return next && next !== room.key && !keys.includes(room.key) ? next : room.key
+  }
 
   const fitRoom = (s: S): void => {
     const box = deps.rowBox()
