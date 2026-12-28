@@ -21,6 +21,7 @@ import type {
   ServerWorktreeRows
 } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
+import type { WorkspaceSearchServer } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
 import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 import { fetchPairedServerEntry } from './paired-server-rows-fetch'
 
@@ -296,6 +297,38 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   /** Each server's catalog as last fetched, kept like its rows while it is out of contact. */
   catalogs(): PairedServerCatalog[] {
     return [...this.servers.values()].flatMap((entry) => entry.catalog ?? [])
+  }
+
+  searchRowsCurrent(environmentId: string, fence: string): boolean {
+    const entry = this.servers.get(environmentId)
+    return entry?.fence === fence && entry.inContact && entry.confirmed && !entry.refreshAgain
+  }
+
+  /** A retained catalog or a read that predates a change cannot justify clearing shared filters. */
+  workspaceSearchServers() {
+    if (this.listingDirty || this.refreshListing) {
+      return []
+    }
+    type Rows = { rows: WorkspaceSearchServer['rows'] }
+    const publishedRows = (entry: Rows | { fetched: Rows | null }) =>
+      'fetched' in entry ? (entry.fetched?.rows ?? null) : entry.rows
+    return [...this.servers.values()].flatMap<WorkspaceSearchServer>((entry) =>
+      entry.inContact &&
+      entry.confirmed &&
+      entry.catalog &&
+      !entry.catalogStale &&
+      !entry.refreshing &&
+      !entry.refreshAgain &&
+      entry.watch?.current() !== false
+        ? [{ hostId: entry.catalog.hostId, catalog: entry.catalog, rows: publishedRows(entry) }]
+        : entry.catalog
+          ? [{ hostId: entry.catalog.hostId, catalog: entry.catalog, rows: null }]
+          : []
+    )
+  }
+
+  workspaceSearchFeedRows() {
+    return this.snapshotFromListing(this.lastListing).servers
   }
 
   private unconfirm(entry: ServerEntry): void {

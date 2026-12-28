@@ -10,6 +10,10 @@ import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { hostUnionArms, salvagedOptional, salvagingArray } from '../../validation/zod-salvage'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
+export const MobileProjectSectionsParams = lazyZodSchema(() =>
+  z.object({ workspaceSearch: z.boolean().optional() }).optional()
+)
+
 // Read sidebar-feed/mobileRelay.projectSections catalogs; MobileProjectSectionCatalog is the sender shape.
 
 const SETUP_METHOD_ARMS = hostUnionArms<ProjectHostSetupMethod>({
@@ -89,6 +93,12 @@ export const ProjectSectionCatalogSchema = lazyZodSchema(() =>
     // Until the phone has read the shared UI value (projectOrderBy, ui.get), it orders by this.
     projectOrderBy: z.enum(PROJECT_ORDER_BY_ARMS).catch('manual'),
     retainedWindowSnapshot: salvagedOptional('retainedWindowSnapshot', z.boolean()),
+    unconfirmedHosts: salvagedOptional('unconfirmedHosts', z.array(hostIdSchema)),
+    unconfirmedGroupHosts: salvagedOptional('unconfirmedGroupHosts', z.array(hostIdSchema)),
+    unconfirmedMembershipHosts: salvagedOptional(
+      'unconfirmedMembershipHosts',
+      z.array(hostIdSchema)
+    ),
     // Every host's project groups, which the phone's list nests under; older desktops omit it.
     projectGroups: salvagedOptional('projectGroups', salvagingArray(ProjectGroupSchema))
   })

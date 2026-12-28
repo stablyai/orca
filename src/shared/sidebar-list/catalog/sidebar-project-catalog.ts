@@ -27,6 +27,7 @@ export type PairedServerCatalog = {
   hostId: ExecutionHostId
   repos: Repo[]
   projectGroups: ProjectGroup[]
+  groupsUnconfirmed?: true
   projection: ProjectHostSetupProjection
 }
 
@@ -62,7 +63,7 @@ export function buildSidebarProjectCatalog(
   for (const { hostId, projection } of hosts) {
     rows = mergeFetchedHostProjectCatalog({ previous: rows, fetched: projection, repos, hostId })
   }
-  return buildMobileProjectSectionCatalog(
+  const catalog = buildMobileProjectSectionCatalog(
     repos,
     resolveProjectHostSetupProjection(repos, rows.projects, rows.projectHostSetups),
     ui?.projectOrderBy ?? 'manual',
@@ -76,4 +77,8 @@ export function buildSidebarProjectCatalog(
       ...servers.flatMap((server) => server.projectGroups)
     ]
   )
+  const unconfirmedGroupHosts = servers
+    .filter((server) => server.groupsUnconfirmed)
+    .map((server) => server.hostId)
+  return unconfirmedGroupHosts.length ? { ...catalog, unconfirmedGroupHosts } : catalog
 }

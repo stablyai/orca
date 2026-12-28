@@ -9,6 +9,7 @@ import type { ZodType } from 'zod'
 import type { AgentLaunchResult } from '../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { TerminalStreamFrame } from '../../../shared/terminal/stream/terminal-stream-protocol'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import type { MobileRelayHostCatalog } from '../mobile-desktop-relay/mobile-relay-host-catalog'
 import type { RelayPhoneReader } from '../mobile-desktop-relay/mobile-relay-host-rows-announcer'
 import type { OrchestrationCompatibilityCallerAuthority } from '../orchestration/terminal-authority/orchestration-compatibility-authority'
 import type { StructuredAgentCliSourceEvidence } from '../../native-chat/conversation-adoption/structured-agent-cli-source'
@@ -19,7 +20,6 @@ import type {
   PairingProvisionRelayParams
 } from '../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
-import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
 import type {
   MobileRelayHostsListResult,
   MobileRelayHostWorktreesResult,
@@ -233,7 +233,8 @@ export type RpcContext = {
       reader?: RelayPhoneReader,
       options?: RelayHostWorktreesOptions
     ): Promise<MobileRelayHostWorktreesResult>
-    projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]>
+    workspaceSearchServers?: MobileRelayHostCatalog['workspaceSearchServers']
+    projectCatalogs: MobileRelayHostCatalog['projectCatalogs']
     pauseProjectCatalogs?(): void
     releaseRowHolds?(connectionId: string): void
   }

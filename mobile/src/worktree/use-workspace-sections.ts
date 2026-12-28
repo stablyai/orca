@@ -27,7 +27,10 @@ import type {
 } from './workspace-list/workspace-list-types'
 import { buildFilterRepos, type WorkspaceSectionRepo } from './repositories/workspace-filter-repos'
 import type { WorktreeHostContextOf } from './row-presentation/worktree-host-context-labels'
-import type { MobileLineageStores } from './agent-lineage/mobile-workspace-lineage'
+import {
+  getMobileWorkspaceLineageChildren,
+  type MobileLineageStores
+} from './agent-lineage/mobile-workspace-lineage'
 
 export function indexSearchHiddenAt(repos: readonly HostRepoCatalogRow[]) {
   const hidden = new Map<HostScopedRepoKey, number>()
@@ -66,7 +69,12 @@ export function useWorkspaceSections(args: {
 }): {
   sections: Section[]
   rawSections: Section[]
-  searchWithFilters: (filters: FilterState) => Section[]
+  searchWithFilters: (
+    filters: FilterState,
+    visible?: Set<string>,
+    ignoreGroupNames?: boolean,
+    inherited?: Set<string>
+  ) => Section[]
   uniqueRepos: WorkspaceSectionRepo[]
   repoById: ReadonlyMap<string, SectionRepo>
 } {
@@ -145,11 +153,44 @@ export function useWorkspaceSections(args: {
       const host = normalizeExecutionHostId(row.hostId) ?? owners.get(row.repoId)
       return !host || hosts.has(host)
     }
-    return { shown: displayWorktrees.filter(counts), all: allHostRows?.filter(counts) }
+    const shown = displayWorktrees.filter(counts)
+    return { shown, all: allHostRows === displayWorktrees ? shown : allHostRows?.filter(counts) }
   }, [isSearching, groupMode, filters.visibleHostIds, searchRepos, displayWorktrees, allHostRows])
 
+  const listedCatalog = useMemo(
+    () =>
+      withoutProjectsListedElsewhere(projectCatalog, placeholderRows.shown, placeholderRows.all),
+    [projectCatalog, placeholderRows]
+  )
+  // The visible list and relaxed search can have different parents, but typing changes neither.
+  const lineageFor = useMemo(() => {
+    const byProjects = new WeakMap<readonly string[], Map<string, Worktree[]>>()
+    const hasParents = displayWorktrees.some(
+      (row) => row.parentWorktreeId || row.workspaceLineage || row.crossStoreParent
+    )
+    return (...args: Parameters<typeof getMobileWorkspaceLineageChildren<Worktree>>) => {
+      const [rows, stores, ids, ...overrides] = args
+      if (
+        rows !== displayWorktrees ||
+        stores !== lineageStores ||
+        !ids ||
+        overrides.some(Boolean)
+      ) {
+        return getMobileWorkspaceLineageChildren(...args)
+      }
+      let children = byProjects.get(ids)
+      if (!children) {
+        children = hasParents
+          ? getMobileWorkspaceLineageChildren(...args)
+          : new Map<string, Worktree[]>()
+        byProjects.set(ids, children)
+      }
+      return children
+    }
+  }, [displayWorktrees, lineageStores])
+
   const buildPlan = useCallback(
-    (rowFilters: FilterState, allowUnconfirmed = false) =>
+    (rowFilters: FilterState, allowUnconfirmed = false, inherited?: Set<string>) =>
       buildMobileWorkspacePlan({
         t,
         worktrees: displayWorktrees,
@@ -160,20 +201,19 @@ export function useWorkspaceSections(args: {
         pinnedIds,
         isSearchPlaceholderHidden,
         allowUnconfirmed,
+        inherited,
         placeholderWorktrees: placeholderRows.shown,
         sharedRepoIds,
-        projectCatalog: withoutProjectsListedElsewhere(
-          projectCatalog,
-          placeholderRows.shown,
-          placeholderRows.all
-        ),
+        projectCatalog: listedCatalog,
         workspaceStatuses,
         showPinnedInGroups,
         repoHostIdByRepoId,
-        lineageStores
+        lineageStores,
+        lineageFor
       }),
     [
       repoHostIdByRepoId,
+      lineageFor,
       lineageStores,
       displayWorktrees,
       placeholderRows,
@@ -182,7 +222,7 @@ export function useWorkspaceSections(args: {
       search,
       groupMode,
       pinnedIds,
-      projectCatalog,
+      listedCatalog,
       isSearchPlaceholderHidden,
       workspaceStatuses,
       showPinnedInGroups,
@@ -195,8 +235,12 @@ export function useWorkspaceSections(args: {
     [buildPlan, filters, projectVisibilityOnly]
   )
   const searchWithFilters = useCallback(
-    (next: FilterState) =>
-      buildPlan(next, projectVisibilityOnly).render(collapsedGroups, hostContextOf),
+    (
+      next: FilterState,
+      _visible?: Set<string>,
+      _ignoreGroupNames?: boolean,
+      inherited?: Set<string>
+    ) => buildPlan(next, projectVisibilityOnly, inherited).render(collapsedGroups, hostContextOf),
     [buildPlan, projectVisibilityOnly, collapsedGroups, hostContextOf]
   )
   const rawSections = useMemo(

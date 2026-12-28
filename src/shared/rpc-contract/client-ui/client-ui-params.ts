@@ -303,6 +303,9 @@ export const UiUpdateFields = lazyZodSchema(() =>
 // Keep the condition outside value tolerance. A malformed guard must never become a plain edit.
 const WorkspaceSearchCondition = lazyZodSchema(() =>
   z.strictObject({
+    headingAt: z
+      .strictObject({ generation: z.string().min(1), revision: z.number().int().nonnegative() })
+      .optional(),
     filters: UiUpdateFields.pick({
       hideSleepingWorkspaces: true,
       alwaysShowDefaultBranchWorkspace: true,
@@ -313,11 +316,36 @@ const WorkspaceSearchCondition = lazyZodSchema(() =>
       hideWorkspacesFromOtherDevices: true,
       filterRepoIds: true,
       visibleWorkspaceHostIds: true,
+      groupBy: true,
+      workspaceStatuses: true,
       workspaceHostScope: true
     }),
-    projects: z.array(z.strictObject({ repoId: z.string(), hostId: z.string() }))
+    projects: z.array(
+      z.strictObject({
+        repoId: z.string(),
+        hostId: z.string(),
+        empty: z.literal(true).optional(),
+        direct: z.literal(true).optional(),
+        displayName: z.string(),
+        groups: z.array(z.strictObject({ id: z.string(), name: z.string().nullable() }))
+      })
+    ),
+    worktrees: z.array(
+      z.strictObject({
+        key: z.string().min(1),
+        repoId: z.string(),
+        displayName: z.string(),
+        branch: z.string(),
+        instanceId: z.string().optional(),
+        active: z.boolean().optional(),
+        pinned: z.boolean().optional(),
+        relay: z.strictObject({ repo: z.string(), flags: z.array(z.string()) }).optional()
+      })
+    )
   })
 )
+
+export type WorkspaceSearchSnapshot = z.infer<typeof WorkspaceSearchCondition>
 
 export const UiUpdate = lazyZodSchema(() =>
   z.preprocess(

@@ -38,10 +38,9 @@ export type HostFeedListSources = {
   rows: readonly HostSectionRow[]
   /** The phone's own highlight; null while unread or never opened, when nothing is lit. */
   lastVisited: LastVisitedWorktreeOnHost | null
-  liveRows: readonly Worktree[]
+  liveRowOf: ReturnType<typeof indexLiveRows>
   hostContextOf: WorktreeHostContextOf
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
-  search: string
   projectGroups?: readonly ProjectGroup[]
   repos?: readonly SectionRepo[]
   workspaceLabel?: (row: Worktree) => string | undefined
@@ -64,7 +63,7 @@ function headerTitle(row: GroupHeaderRow): string {
   }
 }
 
-function indexLiveRows(
+export function indexLiveRows(
   rows: readonly Worktree[],
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
 ): (id: string, hostId: ExecutionHostId) => Worktree | undefined {
@@ -95,6 +94,7 @@ function drawnRow(
   return {
     ...(live ?? NO_LIVE_CONTENT),
     worktreeId: worktree.id,
+    worktreeInstanceId: worktree.instanceId,
     repoId: worktree.repoId,
     hostId,
     workspaceKind,
@@ -121,9 +121,8 @@ function hostSectionKeys(
     : { key: collapseKey }
 }
 
-export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
-  const liveRowOf = indexLiveRows(sources.liveRows, sources.repoHostIdByRepoId)
-  const query = sources.search.trim().toLowerCase()
+export function prepareHostFeedSections(sources: HostFeedListSources) {
+  const { liveRowOf } = sources
   const sections: Section[] = []
   let sectionHostId: ExecutionHostId | null = null
   const itemOf = (
@@ -271,21 +270,24 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
         break
     }
   }
-  if (!query) {
-    return sections
+  return (search: string, ignoreGroupNames = false, inherited?: Set<string>): Section[] => {
+    const query = search.trim().toLowerCase()
+    if (!query) {
+      return sections
+    }
+    const groupSearch = ignoreGroupNames
+      ? undefined
+      : buildProjectGroupSearchScope(sources.projectGroups ?? [], sources.repos ?? [], query)
+    return narrowFeedSections(
+      sections,
+      query,
+      hostHeaderKeys,
+      groupSearch?.matchesRow,
+      sources.workspaceLabel,
+      ignoreGroupNames,
+      inherited
+    )
   }
-  const groupSearch = buildProjectGroupSearchScope(
-    sources.projectGroups ?? [],
-    sources.repos ?? [],
-    query
-  )
-  return narrowFeedSections(
-    sections,
-    query,
-    hostHeaderKeys,
-    groupSearch.matchesRow,
-    sources.workspaceLabel
-  )
 }
 
 // Older hosts with unreadable feeds still list filtered worktree.ps rows in served order without headers.

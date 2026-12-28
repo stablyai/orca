@@ -24,6 +24,16 @@ export class CachedScan<T> {
     return this.value
   }
 
+  /** Retained rows can be displayed while a change is pending, but cannot confirm membership. */
+  get isCurrent(): boolean {
+    return (
+      this.value !== null &&
+      !this.stale &&
+      !this.rescanQueued &&
+      this.appliedVersion === this.version
+    )
+  }
+
   request(force = false): void {
     if (!force && !this.deps.demand()) {
       this.stale = this.value !== null

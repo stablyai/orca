@@ -1,3 +1,4 @@
+import { MobileProjectSectionsParams } from '#shared/sidebar-list/catalog/project-section-catalog-schema'
 import { defineMethod } from '../../core'
 import {
   MOBILE_PROJECT_SECTIONS_METHOD,
@@ -24,9 +25,9 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
     share: 'not-shared',
     // The desktop window publishes these, so only the desktop can answer.
     callers: { phone: 'paired-desktop', teammate: 'refused' },
-    params: null,
+    params: MobileProjectSectionsParams,
     // Switch point: for a page that predates the feed's projectCatalog domain, main's own catalog.
-    handler: async (_params, { runtime, mobileRelayHosts }) => {
+    handler: async (params, { runtime, mobileRelayHosts }) => {
       if (ORCA_SIDEBAR_INPUTS_IS_MAIN) {
         return {
           catalog: readSidebarProjectCatalog(
@@ -49,12 +50,13 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
       if (!store) {
         return { catalog: retainedCatalog(snapshot.catalog) }
       }
+      const unconfirmedHosts = params?.workspaceSearch ? new Set<string>() : undefined
       const servers = await (mobileRelayHosts
         ?.projectCatalogs(() => {
           if (!isLiveSnapshot(readMobileProjectSectionsWithWindow())) {
             runtime.parts.events.notifyReposChangedForRemoteClients()
           }
-        })
+        }, unconfirmedHosts)
         .catch(() => []) ?? Promise.resolve([]))
       // If the renderer published while server catalogs were in flight, prefer its authoritative snapshot.
       const latest = readMobileProjectSectionsWithWindow()
@@ -65,8 +67,11 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
       if (servers.length === 0 && latest.catalog !== null) {
         return { catalog: retainedCatalog(latest.catalog) }
       }
+      const catalog = readCachedSidebarProjectCatalog(store, servers)
       return {
-        catalog: readCachedSidebarProjectCatalog(store, servers)
+        catalog: unconfirmedHosts?.size
+          ? { ...catalog, unconfirmedHosts: [...unconfirmedHosts] }
+          : catalog
       }
     }
   })

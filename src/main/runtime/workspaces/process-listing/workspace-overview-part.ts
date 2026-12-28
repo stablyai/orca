@@ -1,3 +1,4 @@
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { RuntimeWorktreePsResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
@@ -22,6 +23,12 @@ type OverviewDraft = {
 
 export class WorkspaceOverviewPart implements WorkspaceOverview {
   constructor(private readonly deps: WorkspaceOverviewDeps) {}
+
+  private readonly ownerActivity = new Map<string, boolean>()
+
+  workspaceSearchActivity(key: string): boolean | undefined {
+    return this.ownerActivity.get(key)
+  }
 
   async getWorktreePs(
     limit = 200,
@@ -81,6 +88,18 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       agentListFallbacks: events.agentList.readFallbacks(),
       hostMarks: hostReadMarks ? events.readWindowlessMarks() : null
     })
+
+    // A newer owner listing can change sleeping status without changing a Git scan.
+    // Keep just its activity bits before pagination, never teammate or single-row reads.
+    if (viewer === 'owner' && !agentInventory && !worktreeId) {
+      this.ownerActivity.clear()
+      for (const row of summaries.values()) {
+        this.ownerActivity.set(
+          composeWorktreeHostIdentity(row.hostId, row.worktreeId),
+          row.hasHostSidebarActivity === true
+        )
+      }
+    }
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
     const page = buildWorktreeListingPage(

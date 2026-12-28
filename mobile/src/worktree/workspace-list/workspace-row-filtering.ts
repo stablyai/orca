@@ -134,7 +134,8 @@ export function filterWorktrees(
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS,
   /** The list's nesting; a hidden project's row under a folder workspace stays listed. */
   childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
-  extraSearchMatch?: (worktree: Worktree) => boolean
+  extraSearchMatch?: (worktree: Worktree) => boolean,
+  inherited?: Set<string>
 ): Worktree[] {
   const result = filterWorkspaceRows(
     worktrees,
@@ -159,12 +160,22 @@ export function filterWorktrees(
       }
     }
   }
+  // A descendant shown only to give a group match context must not
+  // authorize clearing a filter when its parent is no longer current.
+  const matchesParent = (row: Worktree) => {
+    const key = getWorktreeRowIdentity(row)
+    if (!extraDescendants?.has(key)) {
+      return false
+    }
+    inherited?.add(key)
+    return true
+  }
   return result.filter(
     (w) =>
       includesComposedSearchText(w.displayName.toLowerCase(), q) ||
       includesComposedSearchText(w.branch.toLowerCase(), q) ||
       includesComposedSearchText(w.repo.toLowerCase(), q) ||
       extraSearchMatch?.(w) === true ||
-      extraDescendants?.has(getWorktreeRowIdentity(w))
+      (!!extraDescendants && matchesParent(w))
   )
 }

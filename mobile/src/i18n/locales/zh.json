@@ -6817,6 +6817,7 @@
       "working": "工作中"
     },
     "hostWorkspaceListStates": {
+      "updateForSearch": "请更新电脑上的 Orca 以显示这些匹配项。",
       "hiddenMatches_one": "有 {{count}} 个匹配项被筛选条件隐藏",
       "hiddenMatches_other": "有 {{count}} 个匹配项被筛选条件隐藏",
       "show": "显示",

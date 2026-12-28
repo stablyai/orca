@@ -26,7 +26,12 @@ import {
   isCheckoutScopedProjectSetup,
   type ProjectGroupingIndex
 } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import type { WorkspaceRow } from '../../../../src/shared/sidebar-list/feed-facts/workspace-rows'
+import {
+  composeWorktreeHostIdentity,
+  getExecutionHostIdFromWorktreeHostIdentity,
+  type HostScopedWorktreeKey
+} from '../../../../src/shared/worktree/host-qualified-identity'
 import { isWorktreeRetiredByRemoval } from '../../../../src/shared/worktree/removal/removal-visibility'
 import type { indexSearchHiddenAt } from '../../worktree/use-workspace-sections'
 import type { ProjectGroupSearchScope } from '../../worktree/workspace-list/workspace-list-search'
@@ -330,4 +335,96 @@ export function searchFeedCatalog(
       projectGrouping: grouping
     }
   }
+}
+
+type LocalSearchRow = {
+  key: HostScopedWorktreeKey
+  row: WorkspaceRow
+  name: string
+  branch: string
+}
+
+// The feed replaces the workspace map on edits. Reuse only row facts across queries;
+// project membership, labels and filters can change independently of that map.
+const localRows = new WeakMap<SidebarFeedDomains['workspaces'], LocalSearchRow[] | null>()
+
+function localSearchRows(workspaces: SidebarFeedDomains['workspaces']) {
+  const cached = localRows.get(workspaces)
+  if (cached !== undefined) {
+    return cached
+  }
+  const rows: LocalSearchRow[] = []
+  for (const [key, row] of workspaces) {
+    if (
+      row.kind !== 'git' ||
+      row.isPinned ||
+      row.lineage ||
+      row.crossStoreParent ||
+      row.workspaceLineage ||
+      row.hostId !== LOCAL_EXECUTION_HOST_ID ||
+      key !== composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, row.id)
+    ) {
+      localRows.set(workspaces, null)
+      return null
+    }
+    rows.push({ key, row, name: row.displayName.toLowerCase(), branch: row.branch.toLowerCase() })
+  }
+  localRows.set(workspaces, rows)
+  return rows
+}
+
+/** For independent local rows, only a matching title can bring in a nonmatching workspace.
+ * Keep the full feed when a header can be qualified, inherited or shared. The desktop
+ * planner still decides which candidate rows survive the trial filters. */
+export function localSearchCandidates(
+  domains: SidebarFeedDomains,
+  catalog: SidebarFeedCatalog,
+  view: SidebarFeedView,
+  query: string
+): SidebarFeedDomains {
+  if (
+    view.groupBy !== 'repo' ||
+    view.defaultHostId !== LOCAL_EXECUTION_HOST_ID ||
+    domains.creations.size ||
+    domains.pairedServerRows.size ||
+    domains.pairedServerHosts.size ||
+    catalog.projectGroups.length ||
+    buildFeedHostOptions(domains, catalog.repos, view).length !== 1
+  ) {
+    return domains
+  }
+  const needle = toComposedSearchQuery(query)
+  const matches = (text: string) => includesComposedSearchText(text.toLowerCase(), needle)
+  const names = new Set<string>()
+  const projects = buildProjectGroupingIndex(catalog.projectGrouping)
+  const repos = new Map(catalog.repos.map((repo) => [repo.id, repo]))
+  if (repos.size !== catalog.repos.length) {
+    return domains
+  }
+  for (const repo of catalog.repos) {
+    if (
+      !repo.displayName ||
+      matches(repo.displayName) ||
+      names.has(repo.displayName) ||
+      getProjectGroupingForRepo(repo.id, repos, projects).label !== repo.displayName ||
+      getRepoExecutionHostIdOrDefault(repo, view.defaultHostId) !== LOCAL_EXECUTION_HOST_ID
+    ) {
+      return domains
+    }
+    names.add(repo.displayName)
+  }
+  const rows = localSearchRows(domains.workspaces)
+  if (!rows) {
+    return domains
+  }
+  const workspaces = new Map<HostScopedWorktreeKey, WorkspaceRow>()
+  for (const { key, row, name, branch } of rows) {
+    if (!repos.has(row.repoId)) {
+      return domains
+    }
+    if (includesComposedSearchText(name, needle) || includesComposedSearchText(branch, needle)) {
+      workspaces.set(key, row)
+    }
+  }
+  return { ...domains, workspaces }
 }

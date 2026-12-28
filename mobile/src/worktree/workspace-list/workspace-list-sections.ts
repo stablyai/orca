@@ -83,6 +83,7 @@ export function isWorktreePinned(w: Worktree, localPins: Set<string>): boolean {
 }
 
 type MobileWorkspacePlanOptions = {
+  lineageFor?: typeof getMobileWorkspaceLineageChildren<Worktree>
   t: Translate
   worktrees: Worktree[]
   placeholderWorktrees?: readonly Worktree[]
@@ -95,6 +96,7 @@ type MobileWorkspacePlanOptions = {
   projectCatalog?: ProjectSectionCatalog
   isSearchPlaceholderHidden?: (repo: SectionRepo) => boolean
   allowUnconfirmed?: boolean
+  inherited?: Set<string>
   workspaceStatuses?: readonly WorkspaceStatusDefinition[]
   showPinnedInGroups?: boolean
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
@@ -102,6 +104,7 @@ type MobileWorkspacePlanOptions = {
 }
 
 export function buildMobileWorkspacePlan({
+  lineageFor,
   t,
   worktrees,
   placeholderWorktrees = worktrees,
@@ -114,6 +117,7 @@ export function buildMobileWorkspacePlan({
   projectCatalog = NO_PROJECT_SECTION_CATALOG,
   isSearchPlaceholderHidden,
   allowUnconfirmed,
+  inherited,
   workspaceStatuses = DEFAULT_WORKSPACE_STATUSES,
   showPinnedInGroups = false,
   repoHostIdByRepoId = new Map(),
@@ -130,7 +134,7 @@ export function buildMobileWorkspacePlan({
   )
   const hiddenProjects = indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID)
   const listedFilterIds = withoutHiddenFilterRepoIds(filters.filterRepoIds, hiddenProjects)
-  const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
+  const childrenByParentIdentity = (lineageFor ?? getMobileWorkspaceLineageChildren)(
     worktrees,
     lineageStores,
     listedFilterIds
@@ -143,7 +147,8 @@ export function buildMobileWorkspacePlan({
       repoHostIdByRepoId,
       hiddenProjects,
       childrenByParentIdentity,
-      groupSearch.matchesRow
+      groupSearch.matchesRow,
+      inherited
     )
   const filtered = listRows(filters, search)
   const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)

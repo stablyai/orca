@@ -188,6 +188,10 @@ export type RepoSlice = {
   projects: readonly Project[]
   projectHostSetups: readonly ProjectHostSetup[]
   projectGroups: readonly ProjectGroup[]
+  /** Only a completed read for this pairing can confirm a retained group name. */
+  projectGroupCatalogByHost?: Partial<Record<ExecutionHostId, HostCatalogIdentity>>
+  /** Group membership comes from a separate repo read. */
+  projectRepoCatalogByHost?: Partial<Record<ExecutionHostId, HostCatalogIdentity>>
   folderWorkspaces: readonly FolderWorkspace[]
   repoCatalogByHost: Partial<Record<ExecutionHostId, HostCatalogIdentity>>
   folderWorkspaceCatalogByHost: Partial<Record<ExecutionHostId, HostCatalogIdentity>>

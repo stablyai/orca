@@ -22,6 +22,7 @@ import type {
 type FilteredMatches = {
   scope: string
   result: NonNullable<ReturnType<typeof filteredWorkspaceMatches>>
+  canShow: boolean
   onShow: (change: SearchFilterChange, isCurrent: () => boolean) => void
 }
 
@@ -35,7 +36,11 @@ function FilteredSearchState({
   bottomInset: number
 }) {
   const t = useMobileTranslation()
-  const { result, onShow } = matches
+  const { result, onShow, canShow } = matches
+  const clearSearch = {
+    label: t('common.noMatch.clearSearch', 'Clear search'),
+    onPress: onClearSearch
+  }
   const { count } = result
   const [pending, setPending] = useState<SearchFilterChange | null>(null)
   // A delayed press from a dismissed sheet must not confirm this or a later request.
@@ -78,14 +83,23 @@ function FilteredSearchState({
                 { count }
               )
         }
-        action={{
-          label: t('worktree.hostWorkspaceListStates.show', 'Show'),
-          onPress: () => setPending(result.prepare())
-        }}
-        secondaryAction={{
-          label: t('common.noMatch.clearSearch', 'Clear search'),
-          onPress: onClearSearch
-        }}
+        message={
+          canShow
+            ? null
+            : t(
+                'worktree.hostWorkspaceListStates.updateForSearch',
+                'Update Orca on your computer to show these matches.'
+              )
+        }
+        action={
+          canShow
+            ? {
+                label: t('worktree.hostWorkspaceListStates.show', 'Show'),
+                onPress: () => setPending(result.prepare())
+              }
+            : clearSearch
+        }
+        secondaryAction={canShow ? clearSearch : null}
         bottomInset={bottomInset}
       />
       <ConfirmModal
@@ -97,7 +111,7 @@ function FilteredSearchState({
         )}
         confirmLabel={t('worktree.hostWorkspaceListStates.clearFilters', 'Clear filters')}
         onConfirm={() => {
-          if (pending && active.current === pending) {
+          if (canShow && pending && active.current === pending) {
             onShow(pending, () => latest.current?.isCurrent(pending) === true)
           }
         }}
@@ -203,7 +217,7 @@ export function HostWorkspaceListStates(
     if (props.filteredMatches) {
       return (
         <FilteredSearchState
-          key={props.filteredMatches.scope}
+          key={JSON.stringify([props.filteredMatches.scope, props.filteredMatches.canShow])}
           matches={props.filteredMatches}
           onClearSearch={props.onClearSearch}
           bottomInset={bottomInset}

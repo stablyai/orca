@@ -70,7 +70,10 @@ export function useRuntimeGraphSync(): void {
           state.projects !== previousState.projects ||
           state.projectHostSetups !== previousState.projectHostSetups ||
           state.projectOrderBy !== previousState.projectOrderBy ||
-          state.projectGroups !== previousState.projectGroups
+          state.projectGroups !== previousState.projectGroups ||
+          state.projectGroupCatalogByHost !== previousState.projectGroupCatalogByHost ||
+          state.projectRepoCatalogByHost !== previousState.projectRepoCatalogByHost ||
+          state.removedRuntimeEnvironmentIds !== previousState.removedRuntimeEnvironmentIds
         ) {
           scheduleRuntimeGraphSync()
         }

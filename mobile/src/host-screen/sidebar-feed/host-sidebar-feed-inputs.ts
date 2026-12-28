@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import { NON_ASCII } from '../../../../src/shared/quick-open/quick-open-path-search'
 import { changedWorkspaceRowFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
@@ -43,13 +44,22 @@ import {
 import { getRowHostId } from '../../../../src/shared/sidebar-list/hosts/host-section-rows'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import {
+  localSearchCandidates,
   matchesSelectedHost,
   searchFeedCatalog,
   sharedPlaceholders,
   sharesProjectSection
 } from './host-sidebar-search-catalog'
-import { buildHostFeedSections, type HostFeedListSources } from './host-sidebar-feed-sections'
-import type { FilterState, SectionRepo } from '../../worktree/workspace-list/workspace-list-types'
+import {
+  indexLiveRows,
+  prepareHostFeedSections,
+  type HostFeedListSources
+} from './host-sidebar-feed-sections'
+import type {
+  FilterState,
+  SectionRepo,
+  Worktree
+} from '../../worktree/workspace-list/workspace-list-types'
 
 export function useHostFeedRepoMap(
   repos: readonly SectionRepo[],
@@ -108,8 +118,10 @@ export function buildHostFeedView(args: {
 
 type HostFeedSectionInputs = Omit<
   HostFeedListSources,
-  'rows' | 'projectGroups' | 'repos' | 'workspaceLabel'
+  'rows' | 'projectGroups' | 'repos' | 'workspaceLabel' | 'liveRowOf'
 > & {
+  liveRows: readonly Worktree[]
+  search: string
   domains: SidebarFeedDomains | null
   searchRepos: readonly HostRepoCatalogRow[]
   projectVisibilityOnly: boolean
@@ -176,7 +188,7 @@ function useFeedSearchCatalog({
     view.visibleWorkspaceHostIds,
     view.workspaceHostScope
   ])
-  const resolve = useMemo(() => {
+  const scopeFor = useMemo(() => {
     if (!candidates?.shared?.size) {
       return null
     }
@@ -186,7 +198,24 @@ function useFeedSearchCatalog({
       hosts,
       view.defaultHostId
     )
-    const scope = buildProjectGroupSearchScope(groups, allProjects.repos, query)
+    const copies = allProjects.repos.filter((repo) => shared.has(repo.id))
+    // A different query only reassigns copies when a group or checkout name match changes.
+    let last: { key: string; scope: ReturnType<typeof buildProjectGroupSearchScope> } | undefined
+    return (term: string) => {
+      const scope = buildProjectGroupSearchScope(groups, allProjects.repos, term)
+      const key = JSON.stringify([[...scope.matchedGroupIds], copies.map(scope.matchesRepoName)])
+      if (!last || last.key !== key) {
+        last = { key, scope }
+      }
+      return last.scope
+    }
+  }, [candidates, allProjects, view.defaultHostId])
+  const scope = useMemo(() => scopeFor?.(query), [scopeFor, query])
+  const resolve = useMemo(() => {
+    if (!scope || !candidates?.shared) {
+      return null
+    }
+    const { shared, hosts } = candidates
     const hiddenAt = indexSearchHiddenAt(searchRepos)
     // Trial filters need the same listed projects as the display, even with restored hide markers.
     return (preferred?: ReadonlySet<string>) =>
@@ -200,7 +229,7 @@ function useFeedSearchCatalog({
         projectVisibilityOnly,
         preferred
       )
-  }, [candidates, allProjects, view, query, searchRepos, projectVisibilityOnly])
+  }, [candidates, allProjects, view, scope, searchRepos, projectVisibilityOnly])
   const resolved = useMemo(() => resolve?.(), [resolve])
   const hasGroupedCopies = !!(resolved?.groupedPlaceholderRepos.size || candidates?.merged)
   const searchesHost = !!(
@@ -209,6 +238,109 @@ function useFeedSearchCatalog({
     matchesSelectedHost(domains, allProjects, view, query)
   )
   return { searching, botListedIdentities, resolve, resolved, hasGroupedCopies, searchesHost }
+}
+
+function useFeedRows(
+  inputs: HostFeedSectionInputs,
+  searchCatalog: ReturnType<typeof useFeedSearchCatalog>
+) {
+  const { domains, catalog: allProjects, view } = inputs
+  const { searching, botListedIdentities, resolved, hasGroupedCopies } = searchCatalog
+  const catalog = resolved?.catalog ?? allProjects
+  const scopeEmptyProjectsToVisibleHosts =
+    searching &&
+    (view.visibleWorkspaceHostIds !== null || view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE)
+  const buildRows = useCallback(
+    (
+      filters: FilterState,
+      source = resolved,
+      preferredPlaceholderIds?: ReadonlySet<string>,
+      feed = domains
+    ) =>
+      feed
+        ? buildSidebarFeedRows(
+            feed,
+            source?.catalog ?? allProjects,
+            {
+              ...view,
+              filters,
+              scopeEmptyProjectsToVisibleHosts,
+              groupedPlaceholderRepos: source?.groupedPlaceholderRepos,
+              fallbackPlaceholderIds: source?.fallbackIds,
+              preferredPlaceholderIds
+            },
+            {
+              acceptLegacyLineage: true,
+              botListedWorktreeIdentities: botListedIdentities
+            }
+          ).sectionRows
+        : null,
+    [domains, allProjects, view, botListedIdentities, scopeEmptyProjectsToVisibleHosts, resolved]
+  )
+  const rowsFor = useMemo(() => {
+    type Rows = HostFeedListSources['rows']
+    let visible: Rows | undefined
+    let trial:
+      | {
+          prefix: string
+          feed: SidebarFeedDomains
+          empty?: boolean
+          projection?: { filters: FilterState; rows: Rows }
+        }
+      | undefined
+    return (query: string, filters?: FilterState): Rows => {
+      if (!query) {
+        trial = undefined
+      }
+      if (!filters && visible) {
+        return visible
+      }
+      if (!domains || !query) {
+        return (visible ??= buildRows(view.filters) ?? [])
+      }
+      // A composed character can change a previous match. Only a plain ASCII
+      // extension is guaranteed to keep the same candidates or a subset.
+      if (
+        !trial ||
+        (trial.prefix &&
+          query !== trial.prefix &&
+          (NON_ASCII.test(query) || !query.startsWith(trial.prefix)))
+      ) {
+        const feed =
+          resolved || hasGroupedCopies
+            ? domains
+            : localSearchCandidates(domains, catalog, view, query)
+        trial = { feed, prefix: feed === domains ? '' : query }
+      }
+      const { feed, projection } = trial
+      const project = (next: FilterState) =>
+        feed !== domains && !feed.workspaces.size
+          ? []
+          : (buildRows(next, resolved, undefined, feed) ?? [])
+      if (!filters) {
+        // A cold search can skip a full replan only when the desktop filters
+        // leave no possible match. Real rows always use the full section order.
+        if (
+          feed !== domains &&
+          (trial.empty || !project(view.filters).some((row) => row.type === 'item'))
+        ) {
+          trial.empty = true
+          return []
+        }
+        return (visible ??= buildRows(view.filters) ?? [])
+      }
+      if (
+        projection &&
+        !Object.keys(changedWorkspaceRowFilters(projection.filters, filters)).length
+      ) {
+        return projection.rows
+      }
+      const rows = project(filters)
+      trial.projection = { filters, rows }
+      return rows
+    }
+  }, [domains, view, buildRows, resolved, hasGroupedCopies, catalog])
+  return { catalog, buildRows, rowsFor }
 }
 
 export function useHostFeedSections(inputs: HostFeedSectionInputs) {
@@ -222,36 +354,19 @@ export function useHostFeedSections(inputs: HostFeedSectionInputs) {
     search,
     lastVisited
   } = inputs
-  const { searching, botListedIdentities, resolve, resolved, hasGroupedCopies, searchesHost } =
-    useFeedSearchCatalog(inputs)
-  const catalog = resolved?.catalog ?? allProjects
-  const buildRows = useCallback(
-    (filters: FilterState, source = resolved, preferredPlaceholderIds?: ReadonlySet<string>) =>
-      domains
-        ? buildSidebarFeedRows(
-            domains,
-            source?.catalog ?? allProjects,
-            {
-              ...view,
-              filters,
-              scopeEmptyProjectsToVisibleHosts: searching,
-              groupedPlaceholderRepos: source?.groupedPlaceholderRepos,
-              fallbackPlaceholderIds: source?.fallbackIds,
-              preferredPlaceholderIds
-            },
-            {
-              acceptLegacyLineage: true,
-              botListedWorktreeIdentities: botListedIdentities
-            }
-          ).sectionRows
-        : null,
-    [domains, allProjects, view, botListedIdentities, searching, resolved]
+  const searchCatalog = useFeedSearchCatalog(inputs)
+  const { resolve, resolved, hasGroupedCopies, searchesHost } = searchCatalog
+  const { catalog, buildRows, rowsFor } = useFeedRows(inputs, searchCatalog)
+  const query = search.trim().toLowerCase()
+  const rows = domains ? rowsFor(query) : null
+  const ready = domains !== null
+  const liveRowOf = useMemo(
+    () => indexLiveRows(ready ? liveRows : [], repoHostIdByRepoId),
+    [ready, liveRows, repoHostIdByRepoId]
   )
-  // Resolve same-id registrations before building project headers.
-  const rows = useMemo(() => buildRows(view.filters), [buildRows, view.filters])
-  const narrow = useCallback(
+  const prepare = useCallback(
     (items: HostFeedListSources['rows'], source = resolved) =>
-      buildHostFeedSections({
+      prepareHostFeedSections({
         // A filtered-out group can still have an empty project header with no rows to name it.
         rows:
           source && (source.names.size || source.workspaceLabels.size)
@@ -272,18 +387,39 @@ export function useHostFeedSections(inputs: HostFeedSectionInputs) {
               )
           : undefined,
         lastVisited,
-        liveRows,
+        liveRowOf,
         hostContextOf,
         repoHostIdByRepoId,
-        search,
         projectGroups: (source?.catalog ?? allProjects).projectGroups,
         repos: (source?.catalog ?? allProjects).repos
       }),
-    [lastVisited, liveRows, hostContextOf, repoHostIdByRepoId, search, allProjects, resolved]
+    [lastVisited, liveRowOf, hostContextOf, repoHostIdByRepoId, allProjects, resolved]
   )
+  // Reuse the phone rows while typing. Live data and catalog changes invalidate the projection.
+  const narrow = useMemo(() => {
+    const projections = new WeakMap<HostFeedListSources['rows'], ReturnType<typeof prepare>>()
+    return (
+      items: HostFeedListSources['rows'],
+      query: string,
+      ignoreGroupNames = false,
+      inherited?: Set<string>
+    ) => {
+      let filter = projections.get(items)
+      if (!filter) {
+        filter = prepare(items)
+        projections.set(items, filter)
+      }
+      return filter(query, ignoreGroupNames, inherited)
+    }
+  }, [prepare])
   const searchSections = useCallback(
-    (items: HostFeedListSources['rows'], filters: FilterState) => {
-      const shown = narrow(items)
+    (
+      items: HostFeedListSources['rows'],
+      filters: FilterState,
+      ignoreGroupNames = false,
+      inherited?: Set<string>
+    ) => {
+      const shown = narrow(items, search, ignoreGroupNames, inherited)
       if (!resolved?.matchingFallbacks.size) {
         return shown
       }
@@ -327,7 +463,12 @@ export function useHostFeedSections(inputs: HostFeedSectionInputs) {
         }
       }
       // Regrouping can rename a project or remove the host header its workspaces matched.
-      const retried = narrow(buildRows(filters, retry, matches) ?? [], retry)
+      const retriedInherited = inherited && new Set<string>()
+      const retried = prepare(buildRows(filters, retry, matches) ?? [], retry)(
+        search,
+        ignoreGroupNames,
+        retriedInherited
+      )
       for (const { repo, data } of retried) {
         if (repo) {
           projectsToKeep.delete(getRepoHostIdentity(repo))
@@ -336,27 +477,31 @@ export function useHostFeedSections(inputs: HostFeedSectionInputs) {
           workspacesToKeep.delete(composeWorktreeHostIdentity(row.hostId, row.worktreeId))
         }
       }
-      return projectsToKeep.size || workspacesToKeep.size ? shown : retried
+      if (projectsToKeep.size || workspacesToKeep.size) {
+        return shown
+      }
+      if (inherited && retriedInherited) {
+        inherited.clear()
+        for (const key of retriedInherited) {
+          inherited.add(key)
+        }
+      }
+      return retried
     },
-    [narrow, resolved, resolve, catalog, buildRows]
+    [narrow, search, resolved, resolve, catalog, buildRows, prepare]
   )
   const sections = useMemo(
     () => (rows ? searchSections(rows, view.filters) : null),
     [rows, searchSections, view.filters]
   )
-  // Typing changes the search, but normally not the rows behind the relaxed filters.
-  const searchRowsFor = useMemo(() => {
-    let previous: { filters: FilterState; rows: HostFeedListSources['rows'] } | undefined
-    return (filters: FilterState) => {
-      if (!previous || Object.keys(changedWorkspaceRowFilters(previous.filters, filters)).length) {
-        previous = { filters, rows: buildRows(filters) ?? [] }
-      }
-      return previous.rows
-    }
-  }, [buildRows])
   const searchWithFilters = useCallback(
-    (filters: FilterState, visible?: Set<string>) => {
-      const items = searchRowsFor(filters)
+    (
+      filters: FilterState,
+      visible?: Set<string>,
+      ignoreGroupNames = false,
+      inherited?: Set<string>
+    ) => {
+      const items = rowsFor(query, filters)
       if (visible) {
         for (const row of items) {
           if (row.type === 'item' || row.type === 'folder-workspace') {
@@ -367,9 +512,9 @@ export function useHostFeedSections(inputs: HostFeedSectionInputs) {
           }
         }
       }
-      return searchSections(items, filters)
+      return searchSections(items, filters, ignoreGroupNames, inherited)
     },
-    [searchRowsFor, searchSections]
+    [rowsFor, searchSections, query]
   )
   return { sections, searchWithFilters, hasGroupedCopies, searchesHost }
 }

@@ -1,7 +1,8 @@
 import { defineMethod, type RpcContext } from '../../core'
 import {
   resolveWorktreeCatalogSnapshot,
-  WorktreeCatalogRowHashes
+  WorktreeCatalogRowHashes,
+  type WorktreeCatalogSnapshotParams
 } from '../../workspace-client-views/worktree-catalog-snapshot'
 import {
   MOBILE_RELAY_HOST_WORKTREES_METHOD,
@@ -23,6 +24,19 @@ function serverRowHashes(hostId: string): WorktreeCatalogRowHashes {
     rowHashesByServer.set(hostId, rowHashes)
   }
   return rowHashes
+}
+
+// An unchanged snapshot describes row content only. A refresh failure can
+// change which rows a phone may offer to reveal without changing that content.
+function serverRowsSnapshot<Result extends { worktrees: unknown[]; unconfirmedForSearch?: true }>(
+  result: Result,
+  params: WorktreeCatalogSnapshotParams,
+  hashes: WorktreeCatalogRowHashes
+) {
+  const snapshot = resolveWorktreeCatalogSnapshot(result, params, hashes)
+  return result.unconfirmedForSearch && 'unchanged' in snapshot
+    ? { ...snapshot, unconfirmedForSearch: true as const }
+    : snapshot
 }
 
 // Holds a watch for this phone until it disconnects; a phone that can't hear the events costs none.
@@ -77,7 +91,7 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
       if (!snapshotPoll) {
         return result
       }
-      const snapshot = resolveWorktreeCatalogSnapshot(
+      const snapshot = serverRowsSnapshot(
         { ...result, worktrees: result.worktrees },
         params,
         serverRowHashes(params.hostId)

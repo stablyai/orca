@@ -100,6 +100,8 @@ export const PairedServerRowsSnapshotSchema = lazyZodSchema(() =>
       z.object({
         hostId: z.string(),
         freshness: z.enum(['live', 'unverifiable']),
+        /** A row read can succeed while its project catalog is still a fallback. */
+        catalogStale: z.literal(true).optional(),
         /** Null while the desktop does not show the server (a managed one folded into its SSH host). */
         host: PairedServerHostFactsSchema.nullable(),
         rows: z.array(PairedServerWorkspaceRowSchema)

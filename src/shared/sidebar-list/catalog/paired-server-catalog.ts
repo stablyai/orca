@@ -75,6 +75,7 @@ export async function fetchPairedServerCatalog(
     hostId,
     repos,
     projectGroups: groups ?? previous?.projectGroups ?? [],
+    ...(!groups && { groupsUnconfirmed: true as const }),
     // Why the derived projection: an older server answers repo.list but not the project reads.
     projection:
       projects && setups

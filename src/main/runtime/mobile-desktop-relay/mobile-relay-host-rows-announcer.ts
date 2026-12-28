@@ -151,8 +151,8 @@ export class RelayHostRowsAnnouncer {
     }
   }
 
-  /** The phone's read fetched this server's rows: one that landed before the stream was ready may miss a change. */
-  refreshed(environmentId: string): void {
+  /** A read sent before ready may miss a change even if the reply arrives after ready. */
+  refreshStarted(environmentId: string): void {
     const server = this.servers.get(environmentId)
     if (server?.open && !server.open.ready && !server.earlyReadAnnounced) {
       server.earlyReadAnnounced = true

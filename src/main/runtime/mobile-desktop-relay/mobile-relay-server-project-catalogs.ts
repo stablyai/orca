@@ -51,7 +51,7 @@ export class MobileRelayServerProjectCatalogs {
   ) {
     this.tracker = new RelayServerCatalogHostTracker(hosts, hostLabelOverrides, {
       onServerReturned: (environmentId) => {
-        this.cache.bumpDirty(environmentId)
+        this.invalidate(environmentId)
         void this.refreshReturnedServer(environmentId).catch(() => {})
       },
       onEnvironmentRetired: (environmentId) => {
@@ -61,16 +61,26 @@ export class MobileRelayServerProjectCatalogs {
       },
       onFencesPruned: (fences) => this.cache.pruneFences(fences),
       onCatalogChanged: (environmentId, host, fence) => {
-        this.cache.bumpDirty(environmentId)
+        this.invalidate(environmentId)
         if (host) {
           this.enqueueForHost(host, fence)
         }
       },
-      onWatchDropped: (environmentId) => this.cache.bumpDirty(environmentId)
+      onWatchDropped: (environmentId) => this.invalidate(environmentId)
     })
   }
 
-  async read(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]> {
+  private invalidate(environmentId: string): void {
+    if (this.cache.bumpDirty(environmentId)) {
+      // A slow refresh must not leave Show offering rows the desktop already rejects.
+      this.markNotifyPending()
+    }
+  }
+
+  async read(
+    onCatalogsChanged?: () => void,
+    unconfirmedHosts?: Set<string>
+  ): Promise<PairedServerCatalog[]> {
     if (this.disposed) {
       return []
     }
@@ -84,16 +94,47 @@ export class MobileRelayServerProjectCatalogs {
       const fence = relayHostFence(host.identity)
       if (host.health !== 'available') {
         if (this.tracker.closeWatch(host.environmentId)) {
-          this.cache.bumpDirty(host.environmentId)
+          this.invalidate(host.environmentId)
         }
         continue
       }
       const readyWatch = this.tracker.readyWatch(host.environmentId, fence)
-      if (this.cache.needsFetch(host.environmentId, fence, readyWatch, now, this.ttlMs)) {
+      const stale = this.cache.needsFetch(host.environmentId, fence, readyWatch, now, this.ttlMs)
+      const cached = unconfirmedHosts && this.cache.get(host.environmentId, fence)
+      if (unconfirmedHosts && cached?.catalog) {
+        cached.searchState = stale || !cached.succeeded ? 'stale' : 'confirmed'
+        if (cached.searchState === 'stale') {
+          unconfirmedHosts.add(cached.catalog.hostId)
+        } else if (!readyWatch || cached.coveredByWatch !== readyWatch) {
+          // A phone can keep searching this reply past its TTL, before the next 60 s poll.
+          // Use the existing change signal once, at the earliest uncovered expiry.
+          this.armNotify(cached.attemptedAt + this.ttlMs - now)
+        }
+      }
+      if (stale) {
         this.enqueueForHost(host, fence)
       }
     }
     return this.cache.collect(snapshot.described, snapshot.fences)
+  }
+
+  retained(environmentId: string, fence: string): PairedServerCatalog | null {
+    return this.cache.get(environmentId, fence)?.catalog ?? null
+  }
+
+  confirmed(environmentId: string, fence: string): PairedServerCatalog | null {
+    const cached = this.cache.get(environmentId, fence)
+    if (
+      !this.tracker.isActive ||
+      !cached?.succeeded ||
+      !this.tracker.fenceMatchesCached(environmentId, fence)
+    ) {
+      return null
+    }
+    const watch = this.tracker.readyWatch(environmentId, fence)
+    return this.cache.needsFetch(environmentId, fence, watch, this.now(), this.ttlMs)
+      ? null
+      : cached.catalog
   }
 
   /** Pause background watches/listeners while a live desktop window owns project sections. */
@@ -190,7 +231,7 @@ export class MobileRelayServerProjectCatalogs {
           this.activeWorkers -= 1
           this.pumpQueue()
           if (this.notifyPending && this.activeWorkers === 0 && this.pendingQueue.length === 0) {
-            this.armNotify(DRAINED_NOTIFY_COALESCE_MS, true)
+            this.armNotify(DRAINED_NOTIFY_COALESCE_MS)
           }
         })
     }
@@ -283,18 +324,15 @@ export class MobileRelayServerProjectCatalogs {
     }
     this.notifyPending = true
     const idle = this.activeWorkers <= 1 && this.pendingQueue.length === 0
-    this.armNotify(idle ? DRAINED_NOTIFY_COALESCE_MS : BATCH_NOTIFY_COALESCE_MS, false)
+    this.armNotify(idle ? DRAINED_NOTIFY_COALESCE_MS : BATCH_NOTIFY_COALESCE_MS)
   }
 
-  private armNotify(delayMs: number, shorten: boolean): void {
+  private armNotify(delayMs: number): void {
     if (!this.tracker.isActive || this.disposed || !this.onCatalogsChanged) {
       return
     }
     const deadline = this.now() + delayMs
-    if (
-      this.notifyTimer &&
-      (!shorten || (this.notifyDeadline !== null && this.notifyDeadline <= deadline))
-    ) {
+    if (this.notifyTimer && this.notifyDeadline !== null && this.notifyDeadline <= deadline) {
       return
     }
     clearTimeout(this.notifyTimer ?? undefined)

@@ -23,7 +23,8 @@ import {
 } from '../host-screen-operations'
 import {
   WORKSPACE_FILTER_UI_FIELDS,
-  workspaceFilterSnapshot
+  workspaceFilterSnapshot,
+  workspaceSearchRowFlags
 } from '../../../../src/shared/workspace-view/workspace-view-ui-fields'
 import type { SearchFilterChange } from '../workspace-list/filtered-workspace-matches'
 import { hostListSettingsRead } from './host-list-settings-operations'
@@ -34,7 +35,7 @@ import type {
 } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { getWorktreeCardModeUpdates } from '../../../../src/shared/worktree/row-display/card-properties'
 import type { HostScreenState } from '../use-host-screen-state'
-import { applyCollapse, applyViewPatch, withPendingViewChanges } from './host-view-pending-changes'
+import { applyCollapse, withPendingViewChanges } from './host-view-pending-changes'
 import {
   useSwitchedHostPendingViewChanges,
   type PendingViewStatus
@@ -72,7 +73,10 @@ function useClearSearchFilters(
   const { clientRef, viewRef, setActionError } = state
   const inFlight = useRef<RpcClient | null>(null)
   return useCallback(
-    async ({ filters, projects }: SearchFilterChange, isCurrent: () => boolean) => {
+    async (
+      { filters, projects, worktrees, headingAt }: SearchFilterChange,
+      isCurrent: () => boolean
+    ) => {
       if (!client || connState !== 'connected' || inFlight.current === client) {
         return
       }
@@ -84,7 +88,11 @@ function useClearSearchFilters(
       if (!current() || client.getState() !== 'connected' || filtersChanged()) {
         return
       }
-      const patch = { filters }
+      // A pending layout edit can settle during either request. Only patch the filters.
+      const revealedView = () => ({
+        ...viewRef.current,
+        filters: { ...viewRef.current.filters, ...filters }
+      })
       const unconfirmed = () => {
         setActionError(
           translate(
@@ -114,10 +122,18 @@ function useClearSearchFilters(
           refused()
           return
         }
-        const expected = workspaceFilterSnapshot(read.value)
+        const checkStatuses = !!headingAt && viewRef.current.groupBy === 'workspace-status'
+        const expected = workspaceFilterSnapshot(read.value, checkStatuses)
         const desktop = applyDesktopViewSettings(INITIAL_MOBILE_VIEW, expected)
         if (
           filtersChanged() ||
+          (checkStatuses &&
+            (desktop.workspaceStatuses.length !== viewRef.current.workspaceStatuses.length ||
+              desktop.workspaceStatuses.some(({ id, label }, index) => {
+                const shown = viewRef.current.workspaceStatuses[index]
+                return shown?.id !== id || shown.label !== label
+              }))) ||
+          (expected.groupBy !== undefined && desktop.groupBy !== viewRef.current.groupBy) ||
           Object.keys(
             changedWorkspaceRowFilters(
               rowFiltersForView(viewRef.current),
@@ -129,13 +145,26 @@ function useClearSearchFilters(
           return
         }
         // Confirmation applies to this snapshot only. Never replay a clear on reconnect.
-        const payload = buildWorkspaceViewSettingsUpdate(
-          patch,
-          applyViewPatch(viewRef.current, patch)
-        )
+        const payload = buildWorkspaceViewSettingsUpdate({ filters }, revealedView())
         const reply = await hostViewSettingsWrite.request(client, {
           ...payload,
-          ifWorkspaceSearch: { filters: expected, projects }
+          ifWorkspaceSearch: {
+            filters: expected,
+            projects,
+            ...(headingAt && { headingAt }),
+            worktrees: worktrees.map(({ key, row, relay, active, pinned }) => ({
+              key,
+              repoId: row.repoId,
+              displayName: row.displayName,
+              branch: row.branch,
+              instanceId: row.worktreeInstanceId,
+              active,
+              pinned,
+              ...(relay
+                ? { relay: { repo: row.repo, flags: workspaceSearchRowFlags(row, expected) } }
+                : {})
+            }))
+          }
         })
         if (!current()) {
           return
@@ -149,7 +178,7 @@ function useClearSearchFilters(
           return
         }
         localEditsRef.current += 1
-        applyViewState(applyViewPatch(viewRef.current, patch))
+        applyViewState(revealedView())
       } catch {
         if (current()) {
           unconfirmed()

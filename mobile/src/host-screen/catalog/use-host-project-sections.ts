@@ -29,7 +29,11 @@ export const hostProjectSectionsQuery = defineHostQuery({
     _target,
     _input: typeof NO_HOST_LIST_INPUT
   ): Promise<HostProjectSections> => {
-    const reply = await projectSectionsRead.request(client).catch(() => null)
+    // The desktop can serve this page to a shell that predates search.
+    // Request freshness with the catalog, independently of the socket's capabilities.
+    const reply = await projectSectionsRead
+      .request(client, { workspaceSearch: true })
+      .catch(() => null)
     const sections = readServedProjectSections(reply)
     if (sections.kind !== 'answered') {
       throw new Error('project sections unavailable')

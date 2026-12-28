@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Platform, RefreshControl, SectionList, View } from 'react-native'
+import { MOBILE_WORKSPACE_SEARCH_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
 import type { MobileBotGroupEditor } from '../../bots/use-mobile-bot-group-editor'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
@@ -328,6 +329,9 @@ export function HostWorkspaceList({
                   state.view.sharesOtherClientFilter
                 ]),
                 result: filteredMatches,
+                canShow: controller.hostCapabilities.includes(
+                  MOBILE_WORKSPACE_SEARCH_RUNTIME_CAPABILITY
+                ),
                 onShow: settings.clearSearchFilters
               }
             : null

@@ -22,6 +22,9 @@ export type RowsRefresh = { published: boolean; listing?: MobileDesktopRelayList
 /** Sidebar live rows or per-phone-request fetches, always read as the desktop. Mode defaults to exact. */
 export type ServerWorktreeRows = {
   sync: (listing?: MobileDesktopRelayListing) => void | Promise<void>
+  /** A failed refresh keeps browsing rows but cannot justify a shared filter change. */
+  searchRowsCurrent?: (environmentId: string, fence: string, sentAt: number) => boolean
+  invalidateSearchRows?: (environmentId: string) => void
   /** Fetch now or join the in-flight fetch. */
   refresh: (
     environmentId: string,
@@ -78,7 +81,6 @@ export async function refreshRelayedRows(
   if (deferred) {
     announcer?.announceAfterRead(host, notice)
     // A watch opened now still announces its ready; the notice goes out after the floor's read.
-    announcer?.refreshed(host.environmentId)
     return
   }
   let settled = false
@@ -91,7 +93,6 @@ export async function refreshRelayedRows(
   if (!settled) {
     announcer?.announceAfterRead(host, notice)
   }
-  announcer?.refreshed(host.environmentId)
   return refreshed?.listing
 }
 
@@ -111,11 +112,15 @@ export function announceRowChanges(
   }
   const announcer = new RelayHostRowsAnnouncer(sources, changed)
   // A removed, re-paired or unreachable server starts its reads over: no floor, and a refusal is probed again.
+  const forget = (environmentId: string) => {
+    serverRows.invalidateSearchRows?.(environmentId)
+    serverRows.reads?.forget(environmentId)
+  }
   const stops = [
-    hosts.onEnvironmentRetired((environmentId) => serverRows.reads?.forget(environmentId)),
+    hosts.onEnvironmentRetired(forget),
     hosts.onStatusChanged((contact) => {
       if (contact && !contact.inContact) {
-        serverRows.reads?.forget(contact.environmentId)
+        forget(contact.environmentId)
       }
     })
   ]

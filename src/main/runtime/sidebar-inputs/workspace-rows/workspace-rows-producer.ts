@@ -144,6 +144,11 @@ export class WorkspaceRowsProducer {
     return joined ? { revision: joined.revision, rows: joined.rows } : null
   }
 
+  confirmedRows(): WorkspaceRowsSnapshot['rows'] | null {
+    const rows = this.snapshot()?.rows
+    return rows && this.scans.isCurrent ? rows : null
+  }
+
   /** Every resolved workspace (before visibility) from the cached scan; null before the first. */
   resolvedWorktrees(): readonly ResolvedWorktree[] | null {
     return this.join()?.all ?? null

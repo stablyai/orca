@@ -1,8 +1,15 @@
+import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
+import { workspaceSearchProject } from '../../../../src/shared/workspace-view/workspace-view-ui-fields'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../src/shared/quick-open/quick-open-path-search'
 import { useCallback, useMemo, useState } from 'react'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { filteredWorkspaceMatches } from './filtered-workspace-matches'
+import { useKeptByKey } from '../../hooks/use-kept-by-key'
+import { filteredWorkspaceMatches, type PublishedProjects } from './filtered-workspace-matches'
 import { useHostProjectCatalog } from './use-host-project-catalog'
 import { useWorkspaceSections } from '../../worktree/use-workspace-sections'
 import {
@@ -39,6 +46,7 @@ import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidd
 import { getRepoHostIdentityForParts } from '../../../../src/shared/repository/repo-host-identity'
 import {
   getRepoExecutionHostIdOrDefault,
+  normalizeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
@@ -86,14 +94,19 @@ type BaseListInputs = HostListSectionsInputs & {
 export type HostListSections = {
   sections: Section[]
   rawSections: Section[]
-  searchWithFilters: (filters: FilterState, visible?: Set<string>) => Section[]
+  searchWithFilters: (
+    filters: FilterState,
+    visible?: Set<string>,
+    ignoreGroupNames?: boolean,
+    inherited?: Set<string>
+  ) => Section[]
   hasGroupedCopies?: boolean
   searchesHost?: boolean
   filteredMatches?: ReturnType<typeof filteredWorkspaceMatches>
   uniqueRepos: WorkspaceSectionRepo[]
   hiddenProjects: ReturnType<typeof indexHiddenProjects>
   /** Null when only a closed window’s grouping is available. */
-  publishedProjects: ReadonlySet<string> | null
+  publishedProjects: PublishedProjects | null
   repoById: ReadonlyMap<string, SectionRepo>
   collapsedGroups: Set<string>
   projectOrderBy: ProjectOrderBy
@@ -108,21 +121,21 @@ function useCollapsedGroups(state: HostScreenState): Set<string> {
 }
 
 function usePublishedProjects(
-  repos: readonly Pick<SectionRepo, 'id' | 'connectionId' | 'executionHostId'>[],
+  repos: readonly SectionRepo[],
+  groups: PublishedProjects['groups'],
   defaultHostId: ExecutionHostId,
   retainedWindowSnapshot: boolean | undefined
-): ReadonlySet<string> | null {
+): PublishedProjects | null {
   return useMemo(() => {
-    if (retainedWindowSnapshot) {
-      return null
-    }
-    const projects = new Set<string>()
+    // A closed window can still supply the names and groups used by search.
+    // Keep those exact labels for comparison against the live project store.
+    const projects = new Map<string, SectionRepo>()
     for (const repo of repos) {
       const hostId = getRepoExecutionHostIdOrDefault(repo, defaultHostId)
-      projects.add(getRepoHostIdentityForParts(repo.id, hostId))
+      projects.set(getRepoHostIdentityForParts(repo.id, hostId), repo)
     }
-    return projects
-  }, [repos, defaultHostId, retainedWindowSnapshot])
+    return { repos: projects, groups, retained: retainedWindowSnapshot === true }
+  }, [repos, groups, defaultHostId, retainedWindowSnapshot])
 }
 
 function useFilterRepos(
@@ -165,7 +178,7 @@ function useLegacyHostListSections(inputs: BaseListInputs): HostListSections {
     showPinnedInGroups: state.showPinnedInGroups,
     projectCatalog,
     searchRepos: inputs.repoCatalog.repos,
-    projectVisibilityOnly: state.servedProjectSections !== null && !inputs.repoCatalog.confirmed,
+    projectVisibilityOnly: !inputs.repoCatalog.confirmed,
     filterCatalogRepos: state.servedProjectSections?.repos ?? state.desktopRepos,
     collapsedGroups,
     workspaceStatuses: state.view.workspaceStatuses,
@@ -179,6 +192,7 @@ function useLegacyHostListSections(inputs: BaseListInputs): HostListSections {
     hiddenProjects: indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID),
     publishedProjects: usePublishedProjects(
       projectCatalog.repos,
+      state.servedProjectSections?.projectGroups ?? projectCatalog.projectGroups,
       LOCAL_EXECUTION_HOST_ID,
       state.servedProjectSections?.retainedWindowSnapshot
     )
@@ -211,7 +225,7 @@ function useFeedHostListSections({
     () => buildSidebarFeedCatalog(served, state.desktopRepos, state.hostProjectGroups),
     [served, state.desktopRepos, state.hostProjectGroups]
   )
-  const isSearching = state.search.trim().length > 0
+  const ignoreCollapsed = collapsedGroups.size > 0 && state.search.trim().length > 0
   const view = useMemo(
     () =>
       buildHostFeedView({
@@ -219,9 +233,9 @@ function useFeedHostListSections({
         projectOrderBy,
         desktop: domains?.desktop ?? null,
         hostPlatform,
-        ignoreCollapsed: isSearching
+        ignoreCollapsed
       }),
-    [state.view, projectOrderBy, domains, hostPlatform, isSearching]
+    [state.view, projectOrderBy, domains, hostPlatform, ignoreCollapsed]
   )
   const {
     sections: feedSections,
@@ -234,7 +248,7 @@ function useFeedHostListSections({
     view,
     botListedIdentities,
     searchRepos: repoCatalog.repos,
-    projectVisibilityOnly: served != null && !repoCatalog.confirmed,
+    projectVisibilityOnly: !repoCatalog.confirmed,
     liveRows: displayWorktrees,
     hostContextOf,
     repoHostIdByRepoId: state.repoHostIdByRepoId,
@@ -288,6 +302,7 @@ function useFeedHostListSections({
     hiddenProjects,
     publishedProjects: usePublishedProjects(
       catalog.repos,
+      catalog.projectGroups,
       catalogHostId,
       served?.retainedWindowSnapshot
     )
@@ -299,7 +314,22 @@ const useBaseHostListSections = ORCA_SIDEBAR_INPUTS_IS_MAIN
   : useLegacyHostListSections
 
 export function useHostListSections(inputs: HostListSectionsInputs): HostListSections {
-  const { bots, displayWorktrees, state } = inputs
+  const { bots, state } = inputs
+  // A refreshed listing can keep every immutable row. Reuse the list only if
+  // the objects and their order are unchanged, including live row content.
+  const retainRows = useMemo(() => {
+    let prior: Worktree[] | undefined
+    return (rows: Worktree[]) => {
+      if (
+        prior !== rows &&
+        (prior?.length !== rows.length || rows.some((row, i) => row !== prior?.[i]))
+      ) {
+        prior = rows
+      }
+      return prior ?? rows
+    }
+  }, [])
+  const displayWorktrees = retainRows(inputs.displayWorktrees)
   const collapsedGroups = useCollapsedGroups(state)
   const lastVisited = useLastVisitedWorktreeOnHost(inputs.hostId)
   const lineageStores = useLineageStores(inputs)
@@ -325,20 +355,24 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
   const shownAll = useHostBotsShownAll(inputs.hostId)
   const showPausedBots = useCallback(() => setShowPausedFor(state.search), [state.search])
   // Left out before the list is planned, as the desktop's are, so counts and empty sections follow its rules.
+  const botListedIdentities = useKeptByKey(
+    JSON.stringify([...botSections.listedIdentities]),
+    botSections.listedIdentities
+  )
   const listRows = useMemo(
     () =>
-      botSections.listedIdentities.size === 0
+      botListedIdentities.size === 0
         ? displayWorktrees
         : displayWorktrees.filter((row) =>
-            isProjectListRow(row, botSections.listedIdentities, state.repoHostIdByRepoId)
+            isProjectListRow(row, botListedIdentities, state.repoHostIdByRepoId)
           ),
-    [displayWorktrees, botSections, state.repoHostIdByRepoId]
+    [displayWorktrees, botListedIdentities, state.repoHostIdByRepoId]
   )
   const base = useBaseHostListSections({
     ...inputs,
     displayWorktrees: listRows,
     allHostRows: displayWorktrees,
-    botListedIdentities: botSections.listedIdentities,
+    botListedIdentities,
     lastVisited
   })
   const canSearchFilters =
@@ -351,30 +385,104 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     !botSections.pausedMatches &&
     botSections.sections.length === 0 &&
     base.sections.length === 0
-  const filteredMatches = useMemo(
-    () =>
-      canSearchFilters
-        ? filteredWorkspaceMatches(
-            state.view,
-            base.searchWithFilters,
-            inputs.repoCatalog,
-            base.hiddenProjects,
-            base.publishedProjects,
-            base.hasGroupedCopies,
-            base.searchesHost
-          )
-        : null,
-    [
-      canSearchFilters,
+  // Keep disconnected servers browsable, but only promise matches the desktop can confirm.
+  const domains = inputs.feed?.kind === 'ready' ? inputs.feed.domains : undefined
+  const position = inputs.feed?.kind === 'ready' ? inputs.feed.position : undefined
+  const servers = domains?.pairedServerHosts
+  const { hosts: relayHosts, unconfirmedHostIds } = state.serverWorkspaces
+  const catalog = domains?.projectCatalog ?? state.servedProjectSections
+  const unconfirmedHosts = catalog?.unconfirmedHosts
+  const memberships = catalog?.unconfirmedMembershipHosts
+  const groupHosts = catalog?.unconfirmedGroupHosts
+  const filteredMatches = useMemo(() => {
+    if (!canSearchFilters) {
+      return null
+    }
+    const unavailable = new Set<string>(servers ? undefined : unconfirmedHosts)
+    // A project catalog can arrive before the first batch of server workspaces.
+    const listed = new Set<string>()
+    if (servers) {
+      for (const [id, server] of servers) {
+        if (server.freshness === 'unverifiable' || server.catalogStale) {
+          unavailable.add(id)
+        }
+      }
+    } else {
+      for (const id of unconfirmedHostIds ?? []) {
+        unavailable.add(id)
+      }
+      for (const host of relayHosts) {
+        if (host.health === 'available') {
+          listed.add(host.hostId)
+        }
+      }
+    }
+    // A live project can inherit a group from a disconnected copy on another server.
+    const query =
+      groupHosts?.length || unavailable.size > 0 ? toComposedSearchQuery(state.search.trim()) : null
+    const reliesOnCachedGroup = (hostId: ExecutionHostId, repoId: string, row?: Worktree) => {
+      const projects = base.publishedProjects
+      if (!query || !projects) {
+        return false
+      }
+      const folder = projectGroupIdFromRepoId(repoId)
+      const repo = folder
+        ? { displayName: row?.repo ?? '', projectGroupId: folder }
+        : projects.repos.get(getRepoHostIdentityForParts(repoId, hostId))
+      if (!repo?.projectGroupId) {
+        return false
+      }
+      const matches = (text: string) => includesComposedSearchText(text.toLowerCase(), query)
+      // A direct row match needs no group label. A folder's repo label
+      // is itself the group name.
+      if (
+        (row && (matches(row.displayName) || matches(row.branch))) ||
+        (!folder && (!row || row.repo === repo.displayName) && matches(repo.displayName))
+      ) {
+        return false
+      }
+      const groupById = (id: string) => projects.groups.find((group) => group.id === id)
+      return workspaceSearchProject(repo, groupById).groups.some(({ id }) => {
+        const source = normalizeExecutionHostId(groupById(id)?.executionHostId)
+        return source && (unavailable.has(source) || groupHosts?.includes(source))
+      })
+    }
+    return filteredWorkspaceMatches(
       state.view,
       base.searchWithFilters,
       inputs.repoCatalog,
       base.hiddenProjects,
       base.publishedProjects,
       base.hasGroupedCopies,
-      base.searchesHost
-    ]
-  )
+      base.searchesHost,
+      (hostId, repoId, row) =>
+        unavailable.has(hostId) ||
+        (memberships?.includes(hostId) && !projectGroupIdFromRepoId(repoId)) ||
+        reliesOnCachedGroup(hostId, repoId, row) ||
+        (!servers && hostId.startsWith('runtime:') && !listed.has(hostId)),
+      domains,
+      state.search,
+      position
+    )
+  }, [
+    canSearchFilters,
+    state.search,
+    position,
+    state.view,
+    base.searchWithFilters,
+    inputs.repoCatalog,
+    base.hiddenProjects,
+    base.publishedProjects,
+    base.hasGroupedCopies,
+    base.searchesHost,
+    relayHosts,
+    unconfirmedHostIds,
+    unconfirmedHosts,
+    memberships,
+    groupHosts,
+    servers,
+    domains
+  ])
   return useMemo(() => {
     const paused = botSections.pausedMatches
       ? { pausedBotMatches: botSections.pausedMatches, showPausedBots }

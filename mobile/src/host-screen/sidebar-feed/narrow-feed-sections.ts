@@ -3,6 +3,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../src/shared/quick-open/quick-open-path-search'
+import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
 
 const matchesRow = (row: Worktree, query: ComposedSearchQuery): boolean =>
@@ -18,7 +19,9 @@ export function narrowFeedSections(
   query: string,
   hostHeaderKeys: ReadonlySet<string>,
   extraRowMatch?: (worktree: Worktree) => boolean,
-  workspaceLabel?: (row: Worktree) => string | undefined
+  workspaceLabel?: (row: Worktree) => string | undefined,
+  ignoreGroupNames = false,
+  inherited?: Set<string>
 ): Section[] {
   const searchQuery = toComposedSearchQuery(query)
   const result: Section[] = []
@@ -126,7 +129,9 @@ export function narrowFeedSections(
       groups.pop()
     }
     const title = commonTitle(section, section.data)
-    const matchedByTitle = inMatchedAncestor() || (title !== null && matchesTitle(title))
+    const matchedByTitle =
+      inMatchedAncestor() ||
+      (!(section.isProjectGroup && ignoreGroupNames) && title !== null && matchesTitle(title))
     if (section.isProjectGroup) {
       const data = filterData(section, matchedByTitle)
       const folderCount = data.filter(
@@ -156,6 +161,16 @@ export function narrowFeedSections(
       const visible = matchedByTitle ? section : narrowed(section, false, data, data.length)
       const label = title ?? commonTitle(section, data) ?? section.title
       result.push(label === section.title ? visible : { ...visible, title: label })
+    }
+  }
+  if (inherited) {
+    // Children shown only for context cannot justify a filter change on another computer.
+    for (const { data } of result) {
+      for (const { row, view } of data) {
+        if (view.lineageDepth && !matchesRow(row, searchQuery) && !extraRowMatch?.(row)) {
+          inherited.add(getWorktreeRowIdentity(row))
+        }
+      }
     }
   }
   return result

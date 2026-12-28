@@ -195,14 +195,22 @@ export function hostServerWorkspacesInput(hostCapabilities: readonly string[] | 
   }
 }
 
+function browsingOnly(data: ServerWorkspaces): ServerWorkspaces {
+  if (!data.hosts.length || data.unconfirmedHostIds?.length === data.hosts.length) {
+    return data
+  }
+  return { ...data, unconfirmedHostIds: data.hosts.map((host) => host.hostId) }
+}
+
 // Workspaces on the servers this desktop relays to; a server whose read fails keeps its rows.
 export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, ServerWorkspaces>({
   family: 'relayHosts.workspaces',
-  fetch: async (client, _target, input, previous) => {
+  fetch: async (client, _target, input, stored) => {
     // Yield a microtask so relayHostsFeed processes relayHostsChanged before readAll() reads its snapshot.
     await Promise.resolve()
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
+    const previous = !fetched && stored ? browsingOnly(stored) : stored
     const held = previous ?? NO_SERVER_WORKSPACES
     return fetched ? applyServerWorkspaces(held, fetched) : held
   },
@@ -215,13 +223,15 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
   },
   persist: {
     version: 1,
-    dataSchema: z.object({
-      hosts: z.array(
-        z.custom<MobileRelayHost>((host) => storedRelayHostSchema.safeParse(host).success)
-      ),
-      worktrees: z.array(storedWorktreeRow),
-      hiddenHostIds: z.array(z.string()).optional()
-    }),
+    dataSchema: z
+      .object({
+        hosts: z.array(
+          z.custom<MobileRelayHost>((host) => storedRelayHostSchema.safeParse(host).success)
+        ),
+        worktrees: z.array(storedWorktreeRow),
+        hiddenHostIds: z.array(z.string()).optional()
+      })
+      .transform(browsingOnly),
     strip: (data) => ({
       hosts: data.hosts,
       worktrees: data.worktrees.map(withoutAgentState),

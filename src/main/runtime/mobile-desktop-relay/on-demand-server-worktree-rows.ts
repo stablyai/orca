@@ -48,6 +48,8 @@ export function newerServerRows(
   return serverRows.rows(environmentId, fence, coarser ? 'coarse' : 'exact')
 }
 
+type SearchRead = { fence: string; sentAt: number | null }
+
 /** Fetch only on phone requests; preserve last-known rows between them. */
 export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   // Exact and coarse rows never share a slot, a join or a delta base.
@@ -57,6 +59,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   }
   // Identity-scoped fetches prevent re-pairing from joining old-server work.
   private readonly refreshing = new Map<string, Promise<RowsRefresh | undefined>>()
+  private readonly latestRead = new Map<string, SearchRead>()
   // Why: such a server pays a full scan per read and still answers nothing, so a notice must not read it again.
   // Only a new epoch or a phone's retryTooLarge (its user opened the server's screen) reads it once more.
   private readonly tooLargeEpochs = new Map<string, string>()
@@ -78,6 +81,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     const configured = new Set(resolved.environments.map((environment) => environment.id))
     for (const cached of [
       ...Object.values(this.slots),
+      this.latestRead,
       this.tooLargeEpochs,
       this.structureRefusals
     ]) {
@@ -129,9 +133,24 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
         return undefined
       }
     }
-    const refresh = this.fetchAsDesktop(host, mode).finally(() => this.refreshing.delete(key))
+    // A polling server has no change event. Only this read's publication can
+    // confirm rows. A late reply after a disconnect updates a detached record.
+    const attempt: SearchRead = { fence: relayHostFence(host.identity), sentAt: null }
+    this.latestRead.set(host.environmentId, attempt)
+    const refresh = this.fetchAsDesktop(host, mode, attempt).finally(() =>
+      this.refreshing.delete(key)
+    )
     this.refreshing.set(key, refresh)
     return refresh
+  }
+
+  searchRowsCurrent(environmentId: string, fence: string, sentAt: number): boolean {
+    const read = this.latestRead.get(environmentId)
+    return read?.fence === fence && sentAt === read.sentAt
+  }
+
+  invalidateSearchRows(environmentId: string): void {
+    this.latestRead.delete(environmentId)
   }
 
   tooLarge(environmentId: string, listing: MobileDesktopRelayListing): boolean {
@@ -165,7 +184,8 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
 
   private async fetchAsDesktop(
     host: DescribedRelayHost,
-    mode: ServerRowsMode
+    mode: ServerRowsMode,
+    attempt: SearchRead
   ): Promise<RowsRefresh | undefined> {
     const slot = this.slots[mode]
     const fence = relayHostFence(host.identity)
@@ -255,6 +275,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
       // A late reply never replaces an entry it was not sent against.
       const published = slot.get(host.environmentId) === held
       if (published) {
+        attempt.sentAt = fetched.sentAt
         // Capture identity before dispatch; transport checks cannot see later re-pairing.
         slot.set(host.environmentId, { fence, ...fetched })
       }
