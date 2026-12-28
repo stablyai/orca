@@ -13,6 +13,10 @@ import { resolveDrawnTerminalTab } from '@/runtime/web-session-tabs-sync/frame-d
 import { followFrameDrawnTargetWhenDrawn } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-workspace-follow'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { waitForShownTerminalPane } from './shown-terminal-pane'
+import {
+  isStructuredAgentSessionHostTabId,
+  structuredAgentSessionHostTabId
+} from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 
 type TerminalPaneRevealStart = 'refused' | 'sent-to-owner-window' | 'started-here'
@@ -55,22 +59,36 @@ function startTerminalPaneReveal(
   if (activated === false) {
     return 'refused'
   }
-  activateTabAndFocusPane(target.tabId, target.leafId, {
-    flashFocusedPane: true,
-    collapseExpandedPane: true
-  })
-  activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
+  const isChat = isStructuredAgentSessionHostTabId(target.tabId)
+  if (!isChat) {
+    activateTabAndFocusPane(target.tabId, target.leafId, {
+      flashFocusedPane: true,
+      collapseExpandedPane: true
+    })
+    activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
+  }
   const state = useAppStore.getState()
   const host = parseExecutionHostId(hostId)
   if (
     host?.kind === 'runtime' &&
     !resolveDrawnTerminalTab(state, target.worktreeId, target.tabId, target.leafId)
   ) {
-    followFrameDrawnTargetWhenDrawn(state, host.environmentId, target.worktreeId, {
-      kind: 'terminal',
-      desktopTabId: target.tabId,
-      ...(target.leafId ? { leafId: target.leafId } : {})
-    })
+    followFrameDrawnTargetWhenDrawn(
+      state,
+      host.environmentId,
+      target.worktreeId,
+      isChat
+        ? {
+            kind: 'agent-session',
+            hostTabId: target.tabId,
+            sessionId: target.tabId.slice(structuredAgentSessionHostTabId('').length)
+          }
+        : {
+            kind: 'terminal',
+            desktopTabId: target.tabId,
+            ...(target.leafId ? { leafId: target.leafId } : {})
+          }
+    )
   }
   return 'started-here'
 }

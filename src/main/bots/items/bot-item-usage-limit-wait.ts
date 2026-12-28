@@ -165,6 +165,7 @@ export class BotItemUsageLimitWaits {
       unsubscribe?.()
       unsubscribe = getStructuredAgentSessionHost()?.subscribeStatus({
         id: 'bot-item-usage-limit-waits',
+        rowsOnly: true,
         emit: (event) => this.saw(event)
       })
     }

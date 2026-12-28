@@ -57,10 +57,11 @@ function reopenedChatSnapshot(snapshotVersion: number): RuntimeMobileSessionTabs
   )
 }
 
+const WHOLE = { replace: true, last: true } as const
 /** A naming frame giving each chat a `[workspace, updatedAt]` place, or none. */
 function namingFrame(
   places: Record<string, [string, number] | null>,
-  replace?: true
+  marks: { replace?: true; last?: true } = {}
 ): Extract<AgentSessionStatusEvent, { type: 'snapshot' }> {
   const ids = Object.keys(places)
   const workspaces = [...new Set(ids.flatMap((id) => places[id]?.[0] ?? []))]
@@ -79,7 +80,7 @@ function namingFrame(
         const place = places[id]
         return place ? [workspaces.indexOf(place[0]), place[1]] : [-1, 0]
       }),
-      ...(replace ? { replace } : {})
+      ...marks
     }
   }
 }
@@ -150,10 +151,12 @@ describe('beginStructuredAgentSessionTabClose', () => {
 
   it('keeps saved chat places true to the host across replays, deletes and late statuses', async () => {
     let emit = (_result: unknown, _runtimeId?: string): void => {}
+    let opened = 0
     vi.stubGlobal('window', {
       api: {
         runtime: {
           subscribe: (_request: unknown, onResponse: (response: unknown) => void) => {
+            opened += 1
             emit = (result, runtimeId = 'runtime-1') =>
               onResponse({ ok: true, result, _meta: { runtimeId } })
             return { unsubscribe: () => {} }
@@ -176,7 +179,7 @@ describe('beginStructuredAgentSessionTabClose', () => {
     feed.activate()
     await Promise.resolve()
 
-    emit(namingFrame({ a: ['ws-1', 1], b: ['ws-2', 2], draft: null }, true))
+    emit(namingFrame({ a: ['ws-1', 1], b: ['ws-2', 2], draft: null }, WHOLE))
     emit(statusFrame('a', 'ws-1', 5))
     emit(statusFrame('draft', 'ws-1', 5))
     emit({ type: 'removed', sessionIds: ['a'] })
@@ -201,14 +204,33 @@ describe('beginStructuredAgentSessionTabClose', () => {
     emit(statusFrame('b', '', 9))
 
     // A bad patch changes nothing; a bad replacement on the same subscription leaves nothing stale.
-    const bad = namingFrame({ b: ['ws-9', 9] }, true)
+    const bad = namingFrame({ b: ['ws-9', 9] }, WHOLE)
     bad.chatPlaces!.positions = [4, 9]
     emit({ ...bad, chatPlaces: { ...bad.chatPlaces, replace: undefined } })
     expect(read()).toEqual({ b: ['ws-1', 8], draft: ['ws-3', 6] })
     emit(bad)
     expect(read()).toBeNull()
-    emit(namingFrame({ b: ['ws-1', 9] }, true))
+    emit(namingFrame({ b: ['ws-1', 9] }, WHOLE))
     expect(read()).toEqual({ b: ['ws-1', 9] })
+
+    // A list sent in parts takes over with its last one, and nothing sent in between is undone.
+    emit(namingFrame({ a: ['ws-1', 1], b: ['ws-1', 9], c: ['ws-3', 3] }, WHOLE))
+    emit(namingFrame({ a: ['ws-1', 1] }, { replace: true }))
+    emit(statusFrame('b', 'ws-1', 20))
+    emit(namingFrame({ c: ['ws-4', 3] }))
+    emit({ type: 'removed', sessionIds: ['a'], deletedSessionIds: ['a'] })
+    expect(read()).toEqual({ b: ['ws-1', 20], c: ['ws-4', 3] })
+    emit({ type: 'end' })
+    expect(read()).toEqual({ b: ['ws-1', 20], c: ['ws-4', 3] })
+    feed.activate()
+    await vi.waitFor(() => expect(opened).toBe(2))
+    emit(namingFrame({ c: ['ws-4', 3] }, { replace: true }))
+    emit(statusFrame('d', 'ws-0', 30))
+    emit(statusFrame('gone', 'ws-0', 30))
+    expect(read()).toHaveProperty('b')
+    emit(namingFrame({ d: ['ws-5', 4] }, { last: true }))
+    expect(read()).toEqual({ c: ['ws-4', 3], d: ['ws-5', 30] })
+
     emit({ type: 'snapshot', sessions: [] }, 'runtime-2')
     expect(read()).toBeNull()
   })

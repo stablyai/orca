@@ -41,6 +41,7 @@ import { useStructuredAgentSessionQueuedMessages } from '../../queue/use-structu
 import { structuredConversationCommandRunner } from './writes/structured-conversation-command-send'
 import { useSharedBotHeldMessages } from './delivery/shared-bot-held-messages'
 import { hostStatesTurnScopes } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { queuedMessagesBlockRewind } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 
@@ -60,6 +61,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     state,
     stateRef,
     readCurrent,
+    catchUpFailed,
     loadingOlder,
     olderHistoryGeneration,
     initialHistoryAutoLoad,
@@ -170,8 +172,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     state,
     support: transportEnabled ? options.rewind : undefined,
     contextFloor,
-    // The host also refuses a rewind behind its queued cards, paused ones included.
-    blocked: conversationBusy || commandPending.current || queuedMessageIds.length > 0,
+    blocked:
+      conversationBusy ||
+      commandPending.current ||
+      queuedMessagesBlockRewind(transportState.queuedMessages),
     write,
     capturePresentation
   })
@@ -234,6 +238,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     contextClear: transcript.contextClear,
     /** The transcript has caught up with the host since this pane last started reading. */
     readCurrent: transportEnabled && readCurrent,
+    catchUpFailed,
     rewind,
     conversationCommands: options.conversationCommands,
     accountUsage: options.accountUsage,

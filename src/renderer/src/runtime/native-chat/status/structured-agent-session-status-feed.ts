@@ -28,7 +28,8 @@ import {
 } from '../../rpc/environment-revisions/runtime-environment-revision'
 import {
   applyStructuredAgentSessionChatPlaces,
-  type StructuredAgentSessionChatPlaces
+  type StructuredAgentSessionChatPlaces,
+  type StructuredAgentSessionChatPlacesFold
 } from './structured-agent-session-chat-places'
 import {
   createStructuredAgentSessionStatusDispatch,
@@ -76,7 +77,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   const snapshot = new Map<string, AgentSessionStatusSummary>()
   const names = new Map<string, AgentSessionConversationName>()
   let namingRevision = 0
-  let places: StructuredAgentSessionChatPlaces | null = null
+  const placesFold: StructuredAgentSessionChatPlacesFold = { places: null, opening: null }
   let placesRuntimeId: string | undefined
   const placesDispatch = createStructuredAgentSessionStatusDispatch()
   const associations = new AgentSessionAssociationObservation()
@@ -95,8 +96,9 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   let held: (() => void) | null = null
 
   const dropChatPlaces = (): void => {
-    if (places) {
-      places = null
+    placesFold.opening = null
+    if (placesFold.places) {
+      placesFold.places = null
       placesDispatch.emit(null)
     }
   }
@@ -143,9 +145,10 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       return
     }
     associations.observe(event)
-    const heldPlaces = places
+    const heldPlaces = placesFold.places
     const placesChanged: string[] = []
-    places = applyStructuredAgentSessionChatPlaces(places, event, placesChanged)
+    applyStructuredAgentSessionChatPlaces(placesFold, event, placesChanged)
+    const { places } = placesFold
     // Mutate in place with a revision counter so a single rename never clones tens of thousands of entries.
     const onRenamed =
       places && places === heldPlaces ? (id: string) => placesChanged.push(id) : undefined
@@ -193,6 +196,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       return
     }
     generation += 1
+    placesFold.opening = null
     namingActiveSessionIds = null
     confirmedSessions.clear()
     revokeAgentSessionStatusLiveInPlace(snapshot)
@@ -290,6 +294,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     // Teardown has no active readers; next subscription owns re-confirmation.
     const observed = confirmedSessions.size > 0 || namingActiveSessionIds !== null
     namingActiveSessionIds = null
+    placesFold.opening = null
     confirmedSessions.clear()
     // Readers that outlive activation (hooks that activate conditionally) must see lost observation too.
     if (revokeAgentSessionStatusLiveInPlace(snapshot).length > 0 || observed) {
@@ -314,7 +319,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     getSnapshot: () => snapshot,
     getNamingSnapshot: () => names,
     getNamingRevision: () => namingRevision,
-    getChatPlaces: () => places,
+    getChatPlaces: () => placesFold.places,
     subscribeChatPlaces: placesDispatch.subscribe,
     getAssociationRevision: () => associations.revision,
     getSessionSleepState: (sessionId) => {

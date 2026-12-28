@@ -277,6 +277,7 @@ function connectorReplyOutbox(
     // Every end of a usage-limit pause publishes the chat's status (its continue's state).
     unwatchStatus = host?.subscribeStatus({
       id: 'connector-reply-pauses',
+      rowsOnly: true,
       emit: (e) => {
         const list = e.type === 'status' ? [e.session] : e.type === 'snapshot' ? e.sessions : []
         list.forEach((s) => recovery.statusChanged(s.sessionId))
