@@ -2,7 +2,6 @@ import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import type { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
 import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
-import { BackendRuntimeCoreIpcInvokeParamsSchema } from '#shared/backend/backend-runtime-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { desktopRuntimeDispatchOptions } from '../runtime/client/desktop-renderer-runtime-capabilities'
@@ -13,6 +12,7 @@ import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BackendRuntimeCallParamsSchema,
+  BackendRuntimeCoreIpcInvokeParamsSchema,
   BackendRuntimeSubscribeParamsSchema
 } from '#shared/backend/backend-runtime-contract'
 
