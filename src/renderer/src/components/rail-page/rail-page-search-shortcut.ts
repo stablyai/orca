@@ -11,7 +11,6 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 const NON_PAGE_FOCUS = [
   OVERLAY_LAYER_SELECTOR,
-  '[inert]',
   '[data-right-sidebar-open]',
   '[data-native-chat-root]',
   '[data-native-chat-rail-panel]',
@@ -74,6 +73,11 @@ export function shouldFocusRailPageSearch({
   }
   if (element.closest(NON_PAGE_FOCUS)) {
     return false
+  }
+  // Why: a control in a closing section of this page keeps focus until the next frame.
+  const inertSection = element.closest('[inert]')
+  if (inertSection) {
+    return root.contains(inertSection)
   }
   // A text field other than the search keeps every key, as Tasks' own handler did.
   if (element !== input && isTextEntry(element)) {

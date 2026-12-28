@@ -2,7 +2,10 @@ import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import type * as ChildProcessModule from 'node:child_process'
 import { once } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import {
+  childProcessHasExited,
+  posixProcessGroupQuiet
+} from '@orca/process-host/process-tree-termination'
 import { runAutomationPrecheck } from './precheck-runner'
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -47,7 +50,10 @@ const ROOTS = {
   )}], { stdio: "inherit" }).unref(); setInterval(() => {}, 1000)`
 }
 
-async function startPrecheckWithOrphan(orphan: keyof typeof ROOTS = 'holds-pipes'): Promise<{
+async function startPrecheckWithOrphan(
+  orphan: keyof typeof ROOTS = 'holds-pipes',
+  signal?: AbortSignal
+): Promise<{
   result: ReturnType<typeof runAutomationPrecheck>
   root: ChildProcess
 }> {
@@ -65,7 +71,8 @@ async function startPrecheckWithOrphan(orphan: keyof typeof ROOTS = 'holds-pipes
   })
   const result = runAutomationPrecheck({
     precheck: { command: 'start /b npm run dev', timeoutSeconds: 5 },
-    target: { type: 'local', cwd: process.cwd() }
+    target: { type: 'local', cwd: process.cwd() },
+    signal
   })
   const root = await spawned
   if (!root.stdout) {
@@ -110,5 +117,18 @@ it.skipIf(process.platform === 'win32')(
 
     passKillGrace()
     await expect(result).resolves.toMatchObject({ timedOut: true })
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'kills a descendant that ignores SIGTERM when the precheck is aborted',
+  async () => {
+    const controller = new AbortController()
+    const { result, root } = await startPrecheckWithOrphan('holds-pipes', controller.signal)
+
+    controller.abort(new Error('removed'))
+    passKillGrace()
+    await expect(result).resolves.toMatchObject({ timedOut: false, error: 'removed' })
+    expect(await posixProcessGroupQuiet(root.pid!)).toBe(true)
   }
 )

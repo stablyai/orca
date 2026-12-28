@@ -88,6 +88,10 @@ export async function buildRuntimePtySpawnOptions(
     ctx.deps.runtime?.parts.crew.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
+  if (launch.resumeArgvDropped) {
+    // Only saved restores drop, so a manual restart's exact-resume check never sees this.
+    ctx.codexResumeArgvDropped = true
+  }
   ctx.terminalMcp = launch.terminalMcp
   ctx.antigravityAccountNotice = ctx.preAdoptedStablePane
     ? undefined

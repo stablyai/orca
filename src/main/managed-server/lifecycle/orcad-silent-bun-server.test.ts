@@ -1,0 +1,232 @@
+// Which silence may stop a Bun server: only silence on the port that server itself published.
+import { runInNewContext } from 'node:vm'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { FakeOrcadHost } from '../activation/orcad-activation-host-test-harness'
+import {
+  emptyOrcadActivationRecord,
+  withActivatedVersion
+} from '../activation/orcad-activation-record'
+import type { OrcadHostTransport } from '../install/orcad-host-transport'
+import type * as PreflightModule from '../install/orcad-remote-preflight'
+import type * as InstallLockModule from '../install/remote-install-lock'
+import { leaveSilentBunServer } from './orcad-managed-serving'
+
+const BUN = '0.2.0+bb01bb01bb01'
+const NODE = '0.2.0+cc01cc01cc01'
+const PID = 9999
+const CHILD_PID = 10_000
+const PREFERRED_PORT = 6768
+const PUBLISHED_PORT = 6801
+
+type FakeRemote = {
+  host: FakeOrcadHost | null
+  answering: number[]
+  /** Null: the file is missing. */
+  readiness: string | null
+  readinessError: string | null
+  uptimeSeconds: number
+  serverCpuPerSecond: number
+  childCpu: number
+  childCpuPerSecond: number
+  childLeavesAfterMs: number
+  threadState: string
+}
+const remote = vi.hoisted((): FakeRemote => ({
+  host: null,
+  answering: [],
+  readiness: null,
+  readinessError: null,
+  uptimeSeconds: 1000,
+  serverCpuPerSecond: 0,
+  childCpu: 0,
+  childCpuPerSecond: 0,
+  childLeavesAfterMs: Infinity,
+  threadState: 'S'
+}))
+
+function readyLine(pid: number): string {
+  return `${JSON.stringify({
+    type: 'orca_server_ready',
+    boundEndpoint: `ws://127.0.0.1:${PUBLISHED_PORT}`,
+    health: { pid }
+  })}\n`
+}
+
+/** Runs the host's own check for real, against files, ports and a clock that only exist here. */
+function runHostCheck(script: string): Promise<string> {
+  const { promise, resolve } = Promise.withResolvers<string>()
+  let now = 0
+  let said = ''
+  let exited = false
+  const stat = (state: string, parent: number, cpu: number) =>
+    `1 (orcad) ${state} ${parent} ${Array(9).fill('0').join(' ')} ${cpu} ${Array(8).fill('0').join(' ')}`
+  const readFileSync = (path: string): string => {
+    if (path === 'readiness-file' && (remote.readinessError || remote.readiness === null)) {
+      throw Object.assign(new Error(path), { code: remote.readinessError ?? 'ENOENT' })
+    }
+    const files: Record<string, string> = {
+      'pid-file': `${PID}\n`,
+      'readiness-file': remote.readiness ?? '',
+      '/proc/uptime': `${remote.uptimeSeconds} 0`,
+      [`/proc/${PID}/stat`]: stat('S', 1, (now / 1000) * remote.serverCpuPerSecond),
+      [`/proc/${CHILD_PID}/stat`]: stat(
+        'S',
+        PID,
+        remote.childCpu + (now / 1000) * remote.childCpuPerSecond
+      ),
+      [`/proc/${PID}/task/${PID}/stat`]: stat('S', 1, 0),
+      [`/proc/${PID}/task/77/stat`]: stat(remote.threadState, 1, 0)
+    }
+    return files[path]
+  }
+  const readdirSync = (path: string): string[] => {
+    const own = path === `/proc/${PID}/task` ? [`${PID}`, '77'] : []
+    const child = now > remote.childLeavesAfterMs ? [] : [`${CHILD_PID}`]
+    return path === '/proc' ? ['uptime', `${PID}`, ...child] : own
+  }
+  const get = ({ port }: { port: number }, onAnswer: () => void) => ({
+    on: (event: string, listener: () => void) => {
+      if (event === 'error' && !exited) {
+        queueMicrotask(remote.answering.includes(port) ? onAnswer : listener)
+      }
+    }
+  })
+  runInNewContext(script, {
+    URL,
+    require: (name: string) => (name === 'node:http' ? { get } : { readFileSync, readdirSync }),
+    process: {
+      argv: ['node', 'pid-file', 'readiness-file'],
+      exit: () => {
+        exited = true
+        resolve(said)
+      }
+    },
+    console: { log: (word: string) => (said ||= word) },
+    Date: { now: () => now },
+    setTimeout: (task: () => void, delayMs: number) => {
+      now += delayMs
+      queueMicrotask(task)
+    }
+  })
+  return promise
+}
+
+vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
+  ...(await original<typeof ExecCommandModule>()),
+  execCommand: async (_conn: unknown, command: string) => {
+    const check = /"\$orcad_runtime" -e '(const (?:http|fs) = [\s\S]+? (?:ask|look)\(\);)' '/u.exec(
+      command
+    )?.[1]
+    if (check) {
+      return runHostCheck(check.replaceAll(`'\\''`, `'`))
+    }
+    const write = /printf %s '([\s\S]+)' > '[^']+' && \{ .+ mv -f '[^']+' '([^']+)'; \}$/u.exec(
+      command
+    )
+    if (write?.[1] && write[2]) {
+      remote.host?.write(write[2], write[1])
+      return ''
+    }
+    return remote.host?.exec(command)
+  }
+}))
+vi.mock('../install/remote-install-lock', async (original) => ({
+  ...(await original<typeof InstallLockModule>()),
+  acquireInstallLock: async (...args: Parameters<typeof InstallLockModule.acquireInstallLock>) => {
+    remote.host?.acquireFence(args[3])
+  }
+}))
+vi.mock('../install/orcad-remote-preflight', async (original) => ({
+  ...(await original<typeof PreflightModule>()),
+  preflightInstalledOrcad: async () => ({})
+}))
+
+beforeEach(() => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const host = new FakeOrcadHost()
+  host.record = JSON.stringify(
+    withActivatedVersion(emptyOrcadActivationRecord(), BUN, null, new Date(0))
+  )
+  host.alive.add(BUN)
+  host.pidFiles.add(BUN)
+  host.runtimeFallback = JSON.stringify({
+    schemaVersion: 1,
+    pairs: [{ bun: BUN, node: NODE, bunRuntime: '1.5.0' }],
+    crashes: [],
+    failed: null
+  })
+  remote.host = host
+  Object.assign(remote, {
+    answering: [],
+    readiness: `starting\n${readyLine(PID)}`,
+    readinessError: null,
+    uptimeSeconds: 1000,
+    serverCpuPerSecond: 0,
+    childCpu: 0,
+    childCpuPerSecond: 0,
+    childLeavesAfterMs: Infinity,
+    threadState: 'S'
+  })
+})
+afterEach(() => vi.restoreAllMocks())
+
+function leaveServerAskedForAtPreferredPort(): Promise<boolean> {
+  const target = { id: 'box', label: 'box', host: 'box', port: 22, username: 'u' }
+  return leaveSilentBunServer(
+    {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the simulated host answers every command.
+      conn: { getConnectGeneration: () => 1, getTarget: () => target } as OrcadHostTransport,
+      host: getRemoteHostPlatform('linux-x64'),
+      remoteHome: '/home/u',
+      userDataDir: '/home/u/.orca',
+      nodePath: '',
+      bindHost: '127.0.0.1',
+      port: PREFERRED_PORT
+    },
+    'box'
+  )
+}
+
+it('keeps a healthy Bun server that serves another port than the preferred one', async () => {
+  remote.answering = [PUBLISHED_PORT]
+  expect(await leaveServerAskedForAtPreferredPort()).toBe(false)
+  expect(remote.host?.alive.has(BUN)).toBe(true)
+  expect(remote.host?.activeVersion()).toBe(BUN)
+})
+
+it('moves to the Node server when the Bun server is silent, whoever answers the preferred port', async () => {
+  remote.answering = [PREFERRED_PORT]
+  expect(await leaveServerAskedForAtPreferredPort()).toBe(true)
+  expect(remote.host?.alive.has(BUN)).toBe(false)
+  expect(remote.host?.activeVersion()).toBe(NODE)
+})
+
+it.each([null, '', 'starting\n'])(
+  'moves on when it hangs before publishing a port: %j',
+  async (file) => {
+    remote.readiness = file
+    expect(await leaveServerAskedForAtPreferredPort()).toBe(true)
+    expect(remote.host?.alive.has(BUN)).toBe(false)
+    expect(remote.host?.activeVersion()).toBe(NODE)
+  }
+)
+
+// Stopping a start in the middle of a data upgrade could damage that data.
+it.each([
+  ['its child process works', { readiness: '', childCpuPerSecond: 2 }],
+  [
+    'it works on after a busy child left it',
+    { readiness: '', childCpu: 600, childLeavesAfterMs: 10_000, serverCpuPerSecond: 4 }
+  ],
+  ['a thread waits for the disk', { readiness: '', threadState: 'D' }],
+  ['a thread waits for its turn on a busy host', { readiness: '', threadState: 'R' }],
+  ['it is younger than 3 minutes', { readiness: '', uptimeSeconds: 170 }],
+  ['its port file cannot be read', { readinessError: 'EACCES' }],
+  ['its port file names another process', { readiness: readyLine(PID + 1) }]
+])('keeps a server without a known port while %s', async (_what, state) => {
+  Object.assign(remote, state)
+  expect(await leaveServerAskedForAtPreferredPort()).toBe(false)
+  expect(remote.host?.alive.has(BUN)).toBe(true)
+})

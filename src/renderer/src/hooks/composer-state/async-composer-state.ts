@@ -18,11 +18,10 @@ export function useComposerAsyncState(
     'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const { initialGitHubWorkItem, initialName, initialRepoId } = groups.composerTargetStore
-  const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
+  const { initialChoices, initialGitHubWorkItem, initialName, initialNote, initialRepoId } =
+    groups.composerTargetStore
+  const { selectedRepo } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
-
-  const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
 
   const [creating, setCreating] = useState(false)
 
@@ -41,25 +40,25 @@ export function useComposerAsyncState(
   }, [])
   const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
 
-  const [sparseEnabled, setSparseEnabled] = useState(false)
-
-  const [sparseDirectories, setSparseDirectories] = useState('')
-
-  const [sparseSelectedPresetId, setSparseSelectedPresetId] = useState<string | null>(null)
-
-  const lastAutoNameRef = useRef<string>(undefined!)
-  lastAutoNameRef.current ??= getInitialAutoManagedWorkspaceName({
-    initialName,
-    initialLinkedWorkItem: initialLinkedWorkItemSeed,
-    ...getJiraIssueKeyCasingSeedOptions()
-  })
+  const [initialAutoName] = useState(() =>
+    initialChoices
+      ? initialChoices.autoName
+        ? initialName
+        : ''
+      : getInitialAutoManagedWorkspaceName({
+          initialName,
+          initialLinkedWorkItem: initialLinkedWorkItemSeed,
+          ...getJiraIssueKeyCasingSeedOptions()
+        })
+  )
+  const lastAutoNameRef = useRef<string>(initialAutoName)
 
   const nameRef = useRef<string>(name)
 
-  const branchAutoNameRef = useRef<string>('')
+  const branchAutoNameRef = useRef<string>(initialChoices?.branchAutoName ?? '')
 
   // Track auto-prefilled PR notes separately so source changes never overwrite user text.
-  const lastAutoNoteRef = useRef<string>('')
+  const lastAutoNoteRef = useRef<string>(initialChoices?.autoNote ? initialNote : '')
 
   // Read the latest note without rebuilding PR-selection callbacks on every keystroke.
   const noteRef = useRef<string>(note)
@@ -104,15 +103,7 @@ export function useComposerAsyncState(
 
   const nameInputRef = useRef<HTMLInputElement | null>(null)
 
-  const selectedRepoConnectionIdRef = useRef(selectedRepoConnectionId)
-
-  useEffect(() => {
-    selectedRepoConnectionIdRef.current = selectedRepoConnectionId
-  }, [selectedRepoConnectionId])
-
   return {
-    setupDecision,
-    setSetupDecision,
     creating,
     setCreating,
     createError,
@@ -124,19 +115,12 @@ export function useComposerAsyncState(
     setupChoiceRevealRequest,
     revealSetupChoice,
     clearSetupChoiceReveal,
-    sparseEnabled,
-    setSparseEnabled,
-    sparseDirectories,
-    setSparseDirectories,
-    sparseSelectedPresetId,
-    setSparseSelectedPresetId,
     lastAutoNameRef,
     branchAutoNameRef,
     lastAutoNoteRef,
     noteRef,
     smartSourceSelectionRef,
     composerRef,
-    nameInputRef,
-    selectedRepoConnectionIdRef
+    nameInputRef
   }
 }

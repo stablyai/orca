@@ -18,6 +18,7 @@ import {
 import { createEditorSaveQueue } from '../save/queue/editor-save-queue'
 import type { AppStoreApi } from '../save/queue/editor-save-queue-contract'
 import {
+  EDITOR_NOT_SAVED_MESSAGE,
   EDITOR_NOT_UTF8_SAVE_MESSAGE,
   EDITOR_STALE_SAVE_MESSAGE
 } from '../save/queue/editor-save-disk-precondition'
@@ -35,7 +36,6 @@ import {
 } from '../../../../../shared/updater/updater-renderer-events'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
-const NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
 // Hot-exit prep clears scheduled autosaves; re-arm them when the restart or reload is abandoned.
 const HOT_EXIT_ABORT_EVENTS = [
   ORCA_APP_RESTART_ABORTED_EVENT,
@@ -122,7 +122,9 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       }
 
       const trigger = detail.overwrite
-        ? 'overwrite'
+        ? detail.convertToUtf8
+          ? 'overwrite-convert'
+          : 'overwrite'
         : detail.convertToUtf8
           ? 'convert'
           : detail.beforeStage
@@ -135,7 +137,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
             ? EDITOR_STALE_SAVE_MESSAGE
             : result === 'not-utf8'
               ? EDITOR_NOT_UTF8_SAVE_MESSAGE
-              : NOT_SAVED_MESSAGE
+              : EDITOR_NOT_SAVED_MESSAGE
         )
         return
       }
@@ -160,8 +162,8 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       const discard = 'fileId' in detail && detail.discard === true
       if ('fileId' in detail) {
         matchingFiles = state.openFiles.filter((file) => file.id === detail.fileId)
-        // Views can republish discarded text while writes drain; keep autosave held until cleanup finishes.
-        if (discard) {
+        // Views can republish discarded text while writes drain, and a moving file must not be written at its old path; hold autosave until the caller is done.
+        if (discard || detail.hold) {
           release = holdAutoSave(new Set(matchingFiles.map((f) => editorFileHoldKey(state, f))))
         }
       } else {

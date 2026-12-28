@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStore } from '@/store/index'
+import { useRuntimeStatusesView } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
@@ -21,12 +20,16 @@ import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { appStoreActions } from '@/store/actions'
+import type { ComposerChoices } from '../composer-choices'
 
 /** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
 export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
+
+/** Why the form is done: its workspace is on its way or there, or one that exists answers it. On the start
+ *  page `sending` comes first where what was sent can still fail, then `created` or `unsent`. */
+export type ComposerSubmitOutcome = 'creating' | 'created' | 'elsewhere' | 'sending' | 'unsent'
 
 export type ComposerStateInput = {
   initialRepoId?: string
@@ -42,8 +45,17 @@ export type ComposerStateInput = {
   initialBaseBranch?: string
   initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
-  onCreated?: () => void
+  /** A saved draft's own choices, which stand in for the form's defaults. */
+  initialChoices?: ComposerChoices
+  /** The form stays open after a create, so its Run setup answer outlives a new look at the script. */
+  preparingWorkspace?: boolean
+  keepsSetupChoice?: boolean
+  onCreated?: (outcome: ComposerSubmitOutcome) => void
   isSubmissionCancelled?: () => boolean
+  /** Set by the start page, which can be left while it creates; the dialog holds the view until then. */
+  isInFront?: () => boolean
+  /** Set by the start page too, whose picks of repos are its own. */
+  draftScopeKey?: string
   telemetrySource?: WorkspaceCreateTelemetrySource
   enableIssueAutomation?: boolean
 }
@@ -57,8 +69,7 @@ const COMPOSER_TARGET_ACTIONS = {
   openSettingsTarget: appStoreActions.openSettingsTarget,
   setActiveRuntimeEnvironmentPreference: appStoreActions.setActiveRuntimeEnvironmentPreference,
   prefetchWorktreeCreateBase: appStoreActions.prefetchWorktreeCreateBase,
-  prefetchWorkItems: appStoreActions.prefetchWorkItems,
-  fetchSparsePresets: appStoreActions.fetchSparsePresets
+  prefetchWorkItems: appStoreActions.prefetchWorkItems
 }
 
 export function useComposerTargetStore(options: ComposerStateInput) {
@@ -75,8 +86,12 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialBaseBranch,
     initialBaseBranchStartPoint,
     initialParentWorktreeId,
+    initialChoices,
+    keepsSetupChoice = false,
     onCreated,
     isSubmissionCancelled = NEVER_CANCEL_COMPOSER_SUBMIT,
+    isInFront,
+    draftScopeKey = null,
     telemetrySource,
     enableIssueAutomation = true,
     initialProjectGroupId
@@ -98,12 +113,11 @@ export function useComposerTargetStore(options: ComposerStateInput) {
 
   const rawDefaultWorktreeHostId = normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId)
 
-  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-
-  const sparsePresetsByRepo = useAppStoreKey('sparsePresetsByRepo')
-
   // Every paired host's columns too, so a host-only lane's + keeps its status; submit scopes it to the target.
-  const workspaceStatuses = useAppStore(useShallow(selectAllKnownWorkspaceStatuses))
+  const workspaceStatuses = useAppStoreFields(
+    ['workspaceStatuses', 'hostWorkspaceStatuses'],
+    useShallow(selectAllKnownWorkspaceStatuses)
+  )
 
   const sshConnectionStates = useAppStoreKey('sshConnectionStates')
 
@@ -113,7 +127,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
 
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
 
-  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const runtimeStatusByEnvironmentId = useRuntimeStatusesView()
 
   const eligibleRepos = useMemo(() => getNewWorkspaceDialogEligibleRepos(repos), [repos])
 
@@ -188,8 +202,13 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialBaseBranch,
     initialBaseBranchStartPoint,
     initialParentWorktreeId,
+    initialChoices,
+    preparingWorkspace: options.preparingWorkspace ?? true,
+    keepsSetupChoice,
     onCreated,
     isSubmissionCancelled,
+    isInFront,
+    draftScopeKey,
     telemetrySource,
     enableIssueAutomation,
     initialProjectGroupId,
@@ -202,8 +221,6 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     activeWorkspaceExecutionHostId,
     defaultWorktreeHostId,
     settings,
-    worktreesByRepo,
-    sparsePresetsByRepo,
     workspaceStatuses,
     sshConnectionStates,
     sshConnectedGeneration,

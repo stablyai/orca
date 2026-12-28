@@ -22,6 +22,11 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../src/shared/quick-open/quick-open-path-search'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
 import { automationRunPrecheckSkipText } from './automation-run-precheck-text'
 
@@ -143,16 +148,15 @@ export function AutomationRunsView(props: {
 }) {
   const t = useMobileTranslation()
   const { history, outcome } = props
-  const query = props.query.trim().toLocaleLowerCase()
-  const visible = useMemo(
-    () =>
-      history.runs.filter(
-        (run) =>
-          runMatchesOutcome(run, outcome) &&
-          (!query || run.title.toLocaleLowerCase().includes(query))
-      ),
-    [history.runs, outcome, query]
-  )
+  const query = foldSearchText(props.query.trim())
+  const visible = useMemo(() => {
+    const composed = toComposedSearchQuery(query)
+    return history.runs.filter(
+      (run) =>
+        runMatchesOutcome(run, outcome) &&
+        includesComposedSearchText(foldSearchText(run.title), composed)
+    )
+  }, [history.runs, outcome, query])
   const rows = useAutomationRunRows(visible, props.live, props.onSelect)
   const loadMore =
     history.cursor && props.connected

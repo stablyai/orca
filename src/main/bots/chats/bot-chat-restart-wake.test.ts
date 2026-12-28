@@ -39,10 +39,14 @@ function runtimeAfter(
   return {
     runtime: {
       bots: { list: () => [], enabled },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isBotOwnChat is mocked and never reads the database.
-      getOrchestrationDb: () => ({}) as never,
-      parts: { chats: { structuredAgentSessionLaunchContinuation: { continued } } },
-      redriveRestoredStructuredMail
+      parts: {
+        orchestration: {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isBotOwnChat is mocked and never reads the database.
+          getOrchestrationDb: () => ({}) as never
+        },
+        chats: { structuredAgentSessionLaunchContinuation: { continued } },
+        mail: { redriveRestoredStructuredMail }
+      }
     },
     redriveRestoredStructuredMail
   }
