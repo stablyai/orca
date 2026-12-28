@@ -6,8 +6,9 @@ import {
   bumpKeyMutationRevision,
   clearAccessibilityMigrationMarker,
   getKeyMutationRevision,
-  keychainAccessibleFor,
   maybeMigrateToAfterFirstUnlock,
+  pairingKeychainOptionsForGeneration as optionsForGeneration,
+  resolvePairingKeychainAccessibility,
   syncAccessibilityMigrationMarker,
   type PairingKeychainAccessibility,
   type PairingKeychainOptions
@@ -17,24 +18,8 @@ export type { PairingKeychainAccessibility, PairingKeychainOptions }
 
 const GENERATION_STORAGE_KEY = 'orca:pairing-keychain-generation'
 const PRESENCE_STORAGE_PREFIX = 'orca:pairing-keychain-presence:'
-const SERVICE_PREFIX = 'orca.pairing.v'
 // Why: every generation adds one read probe per miss; bound pathological recovery cost.
 const MAX_GENERATION = 8
-
-// A new keychain service selects a fresh Android alias to recover alias-local encryption faults (#6600).
-function serviceForGeneration(generation: number): string | undefined {
-  // Why: generation 0 must keep expo's default service so existing credentials stay readable.
-  return generation <= 0 ? undefined : `${SERVICE_PREFIX}${generation}`
-}
-
-function optionsForGeneration(
-  generation: number,
-  accessibility: PairingKeychainAccessibility = 'when-unlocked'
-): SecureStore.SecureStoreOptions {
-  const keychainAccessible = keychainAccessibleFor(accessibility)
-  const keychainService = serviceForGeneration(generation)
-  return keychainService ? { keychainAccessible, keychainService } : { keychainAccessible }
-}
 
 type LoadedGeneration =
   | { generation: number; pending: boolean; reliable: true }
@@ -216,7 +201,7 @@ export async function readPairingKeychainItem(
   signal?: AbortSignal,
   options?: PairingKeychainOptions
 ): Promise<string | null> {
-  const accessibility = options?.accessibility ?? 'when-unlocked'
+  const accessibility = resolvePairingKeychainAccessibility(key, options)
   const pendingForKey = pendingMutationsByKey.get(key)
   if (pendingForKey) {
     await pendingForKey
@@ -328,7 +313,7 @@ export function writePairingKeychainItem(
   value: string,
   options?: PairingKeychainOptions
 ): Promise<void> {
-  const accessibility = options?.accessibility ?? 'when-unlocked'
+  const accessibility = resolvePairingKeychainAccessibility(key, options)
   return enqueueKeychainMutation(key, () => writePairingKeychainItemImpl(key, value, accessibility))
 }
 
