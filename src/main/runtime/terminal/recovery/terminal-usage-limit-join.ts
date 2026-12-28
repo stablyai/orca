@@ -296,7 +296,7 @@ export async function continueLimitedTerminal(
     )
   }
   if (outcome.outcome === 'moved' && !outcome.continued) {
-    const account = translate('settings.linkedAccounts.anotherAccount', 'another account', {})
+    const account = translate('settings.linkedAccounts.anotherAccount', 'Another account', {})
     const moved = translate(
       'components.native-chat.notices.automaticSwitchMoved',
       'Moved to {{account}}',
