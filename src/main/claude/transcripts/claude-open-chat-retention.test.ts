@@ -85,3 +85,24 @@ it("follows the user's own period, and leaves an administrator's alone", async (
   await keepOpenClaudeConversations(open, NOW)
   expect(await ageOf('tab')).toBe(5)
 })
+
+it('does not extend retention when a managed drop-in sets the period or cannot be read', async () => {
+  const open = chats({ visible: [], background: ['bot-home'] })
+  const dir = join(root, 'managed-settings.d')
+  await mkdir(dir)
+  await writeFile(join(dir, '10-unrelated.json'), '{}')
+  await writeFile(join(dir, '.disabled.json'), '{"cleanupPeriodDays":25}')
+  await conversation('bot-home', 31)
+  await keepOpenClaudeConversations(open, NOW)
+  expect(await ageOf('bot-home')).toBe(15)
+
+  const policy = join(dir, '20-retention.json')
+  await writeFile(policy, '{"cleanupPeriodDays":25}')
+  await conversation('bot-home', 31)
+  await keepOpenClaudeConversations(open, NOW)
+  expect(await ageOf('bot-home')).toBe(31)
+
+  await writeFile(policy, '{')
+  await keepOpenClaudeConversations(open, NOW)
+  expect(await ageOf('bot-home')).toBe(31)
+})

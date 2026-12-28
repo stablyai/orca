@@ -1,13 +1,19 @@
-import { lstat, readdir, utimes } from 'node:fs/promises'
+import { lstat, readdir, readFile, stat, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import { agentSessionAccountHomePath } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import type { ChatFileCleanupEntry } from '../../native-chat/chat-files/chat-file-cleanup'
-import { readClaudeSettingsFile } from '../../rate-limits/providers/claude/claude-settings-proxy'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
-import { claudeManagedSettingsFile } from '../configuration/claude-managed-settings-file'
+import {
+  claudeManagedSettingsDir,
+  claudeManagedSettingsFile
+} from '../configuration/claude-managed-settings-file'
+import { MAX_CLAUDE_POLICY_BYTES } from '../configuration/claude-os-policy-settings'
 
 const DAY_MS = 24 * 60 * 60_000
 const DEFAULT_CLEANUP_PERIOD_DAYS = 30
@@ -40,6 +46,41 @@ function openChatConversations(store: OpenChatStore): Map<string, Set<string>> {
   return byHome
 }
 
+async function readCleanupPeriod(file: string): Promise<unknown> {
+  const info = await stat(file)
+  if (!info.isFile() || info.size > MAX_CLAUDE_POLICY_BYTES) {
+    throw new Error('Unreadable Claude settings')
+  }
+  const settings = parseJsonWithoutByteOrderMark(await readFile(file, 'utf8'))
+  if (!isPlainRecord(settings)) {
+    throw new Error('Invalid Claude settings')
+  }
+  return settings.cleanupPeriodDays
+}
+
+function ignoreMissing(error: unknown): undefined {
+  if (!isENOENT(error)) {
+    throw error
+  }
+}
+
+async function hasManagedCleanupPeriod(): Promise<boolean> {
+  if ((await readCleanupPeriod(claudeManagedSettingsFile()).catch(ignoreMissing)) !== undefined) {
+    return true
+  }
+  const dir = join(claudeManagedSettingsDir(), 'managed-settings.d')
+  for (const name of (await readdir(dir).catch(ignoreMissing)) ?? []) {
+    if (
+      !name.startsWith('.') &&
+      name.endsWith('.json') &&
+      (await readCleanupPeriod(join(dir, name))) !== undefined
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Claude deletes every conversation file untouched for `cleanupPeriodDays`, soon after any session
  *  starts, and spares only its own desktop app's chats. A chat can't resume without its file, so an
  *  open one's is dated back into the period. Never to now: `claude --continue` opens the newest. */
@@ -47,13 +88,12 @@ export async function keepOpenClaudeConversations(
   store: OpenChatStore,
   now = Date.now()
 ): Promise<void> {
-  // An administrator's period is policy, for Claude's own desktop app too.
-  const managed = await readClaudeSettingsFile(claudeManagedSettingsFile())
-  if (managed.cleanupPeriodDays !== undefined) {
+  // Never extend retention if an administrator chose the period or we can't verify the policy.
+  if (await hasManagedCleanupPeriod().catch(() => true)) {
     return
   }
   for (const [home, conversations] of openChatConversations(store)) {
-    const { cleanupPeriodDays: days } = await readClaudeSettingsFile(join(home, 'settings.json'))
+    const days = await readCleanupPeriod(join(home, 'settings.json')).catch(() => undefined)
     const periodMs = (typeof days === 'number' ? days : DEFAULT_CLEANUP_PERIOD_DAYS) * DAY_MS
     const projects = join(home, 'projects')
     for (const folder of await readdir(projects).catch(() => [])) {
@@ -73,10 +113,7 @@ async function keepWithinPeriod(path: string, periodMs: number, now: number): Pr
   }
 }
 
-/** Keeps them with every chat file sweep, and once right away: the sweep first runs after two
- *  minutes, while Claude deletes 5 s after a chat starts. */
 export function createOpenClaudeConversationEntry(store: OpenChatStore): ChatFileCleanupEntry {
-  keepOpenClaudeConversations(store).catch(() => {})
   return {
     name: 'open-claude-conversations',
     removeForChat: async () => undefined,
