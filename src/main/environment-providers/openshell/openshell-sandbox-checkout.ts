@@ -130,13 +130,21 @@ export async function checkOutRepoInSandbox(
   }
 }
 
+/** Agents in the sandbox can read its git config, so tokens and passwords in a URL stay on this
+ *  computer. An SSH user name is part of the address and stays. */
+export function remoteUrlWithoutSecrets(url: string): string {
+  return url
+    .replace(/^((?:https?|ftps?):\/\/)[^/?#]*@/i, '$1')
+    .replace(/^((?:git\+)?ssh:\/\/[^/?#:@]*):[^/?#]*@/i, '$1@')
+}
+
 async function buildRemoteCheckoutCommand(repoPath: string, projectRoot: string): Promise<string> {
   const git = (gitArgs: string[]): Promise<string> =>
     gitExecFileAsync(gitArgs, { cwd: repoPath })
       .then((result) => String(result.stdout).trim())
       .catch(() => '')
   // Project setup matches the checkout by its identity remote: `upstream` in a fork, else usually
-  // origin. Others stay behind, since a remote URL can carry a token.
+  // origin. The sandbox needs no others.
   const remoteList = await git(['remote', '-v'])
   const identityRemote = deriveGitRemoteIdentity(remoteList)?.remoteName
   const remotes = parseGitRemoteVerboseOutput(remoteList).filter(
@@ -155,7 +163,7 @@ async function buildRemoteCheckoutCommand(repoPath: string, projectRoot: string)
     // Mirror every ref, including origin/*, so Orca finds the base branch offline.
     'git fetch -q --update-head-ok "$bundle" "+refs/*:refs/*"',
     ...remotes.map((remote) => {
-      const target = `${quotePosixShell(remote.name)} ${quotePosixShell(remote.url)}`
+      const target = `${quotePosixShell(remote.name)} ${quotePosixShell(remoteUrlWithoutSecrets(remote.url))}`
       return `git remote add ${target} 2>/dev/null || git remote set-url ${target}`
     }),
     `git checkout -q -f ${quotePosixShell(headRef || 'HEAD')}`,
