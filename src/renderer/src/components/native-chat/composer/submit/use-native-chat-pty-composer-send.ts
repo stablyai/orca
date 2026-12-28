@@ -1,4 +1,8 @@
-import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import {
+  finishNativeChatComposerSubmission,
+  readNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { captureNativeChatComposerSubmission } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
@@ -129,8 +133,9 @@ export function useNativeChatPtyComposerSend(args: {
       }
       let pendingId: string | undefined
       let pendingHandle: NativeChatSendHandle | null = null
+      // Observed writes report a refusal; a slash send has no pending row, so its outcome must.
       const sendOptions =
-        args.agent === 'claude' && classification === 'chat'
+        args.agent === 'claude' || classification !== 'chat'
           ? {
               ...launchSendOptions,
               onWriteRejected: () => {
@@ -194,16 +199,31 @@ export function useNativeChatPtyComposerSend(args: {
       })
       args.onSubmitted?.()
       if (!retry) {
-        // A shown message returns as "not sent → Edit" with its quote; without one, nothing returns
-        // the text, so a rejected write at least puts the reply back.
-        if (settleNativeChatReplySend(args.draftScopeKey, reply?.id) && reply && !pendingId) {
-          const takenAt = nativeChatReplyCustody(args.draftScopeKey)
-          void pendingHandle?.outcome?.then((outcome) => {
-            if (outcome === 'not-submitted') {
-              restoreNativeChatReplyTarget(args.draftScopeKey, reply, takenAt)
-            }
-          })
-        }
+        // A shown message returns as "not sent → Edit" with its quote; without one, an unsent
+        // message puts the reply back, and an unsent slash send its whole draft too.
+        const unshownReply =
+          settleNativeChatReplySend(args.draftScopeKey, reply?.id) && !pendingId ? reply : null
+        const takenAt = nativeChatReplyCustody(args.draftScopeKey)
+        const submission =
+          classification !== 'chat' && pendingHandle?.outcome
+            ? captureNativeChatComposerSubmission(args.draftScopeKey)
+            : null
+        void pendingHandle?.outcome?.then((outcome) => {
+          // Canceled between its body and Enter, a send is uncertain, but the agent never got it.
+          const unsent =
+            outcome === 'not-submitted' ||
+            (submission !== null &&
+              outcome === 'uncertain' &&
+              pendingHandle?.enterSent?.() === false)
+          if (submission) {
+            const current = readNativeChatComposerDraft(args.draftScopeKey)
+            const isEmpty = current.text.trim() === '' && current.images.length === 0
+            finishNativeChatComposerSubmission(args.draftScopeKey, submission, unsent && isEmpty)
+          }
+          if (unsent && unshownReply) {
+            restoreNativeChatReplyTarget(args.draftScopeKey, unshownReply, takenAt)
+          }
+        })
         args.setDraft('')
         args.setCaret(0)
         args.clearSkillOrigin()

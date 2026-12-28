@@ -147,7 +147,8 @@ export function sendNativeChatTypedCommand(
   return enqueueNativeChatPtySend(
     ptyId,
     (command.length + 1) * AGENT_TUI_COMMAND_KEY_INTERVAL_MS + clearConfirmDurationMs(options),
-    ({ isCancelled, delay, markSubmitted }) => {
+    ({ isCancelled, delay, markSubmitted, markWriteStarted, markEnterSent }) => {
+      let enterAdmitted = false
       const finish = (outcome: 'accepted' | 'rejected' | 'unknown'): void => {
         if (!isCancelled() && outcome !== 'accepted') {
           clearUnsubmittedAgentInput(ptyId)
@@ -168,11 +169,23 @@ export function sendNativeChatTypedCommand(
             if (isCancelled()) {
               return 'rejected'
             }
-            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', { isCancelled }))
+            const onAdmitted = (): void => {
+              if (key === '\r') {
+                enterAdmitted = true
+                markWriteStarted()
+                markEnterSent()
+              }
+            }
+            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
+              isCancelled,
+              onAdmitted
+            }))
               ? 'accepted'
               : 'rejected'
           }
-        }).then(finish, () => finish('rejected'))
+        })
+          // A lost acknowledgment of Enter may hide a command the agent ran.
+          .then(finish, () => finish(enterAdmitted ? 'unknown' : 'rejected'))
       }
       if (options?.clearInput !== undefined && options.clearInput !== '') {
         clearThenWrite(
