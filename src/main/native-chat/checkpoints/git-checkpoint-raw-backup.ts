@@ -5,6 +5,7 @@ import {
   assertParentContainedInRoot,
   copyFileNoFollow,
   filesHaveSameBytes,
+  findLinkedParent,
   gitPathFingerprint,
   pathStatFingerprint,
   resolveContainedHostTarget,
@@ -256,6 +257,15 @@ export class RawWorkspaceBackup {
       this.verified.add(hostPath)
       if (entry.kind === 'moved') {
         continue
+      }
+      const linkedParent = entry.kind === 'absent' ? await findLinkedParent(entry) : null
+      if (linkedParent) {
+        const link = this.entries.get(linkedParent)
+        const backedUp = link?.kind === 'symlink' ? link.preFingerprint : null
+        // Git replaces the link, so it must be the one that rollback puts back.
+        if ((await pathStatFingerprint(linkedParent)) !== backedUp) {
+          throw new Error(`Workspace folder changed concurrently before restore: ${linkedParent}`)
+        }
       }
       const current =
         entry.kind === 'absent'

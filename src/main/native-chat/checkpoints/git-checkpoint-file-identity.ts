@@ -23,28 +23,31 @@ export async function pathStatFingerprint(hostPath: string): Promise<string> {
   }
 }
 
+type HostLocation = { hostBaseDir: string; hostPath: string; wslDistro?: string | null }
+
+/** The topmost linked folder above the path, inside the workspace. */
+export async function findLinkedParent(entry: HostLocation): Promise<string | null> {
+  let linked: string | null = null
+  let folder = path.dirname(entry.hostPath)
+  while (folder !== entry.hostBaseDir && folder !== path.dirname(folder)) {
+    const info = await lstat(folder).catch(() => null)
+    if (info?.isSymbolicLink()) {
+      linked = folder
+    }
+    folder = path.dirname(folder)
+  }
+  return linked
+}
+
 /**
  * Like `pathStatFingerprint`, but as Git sees the path: nothing exists beyond a linked folder.
  * Git for Windows can write through a junction, so there the file behind the link counts.
  */
-export async function gitPathFingerprint(entry: {
-  hostBaseDir: string
-  hostPath: string
-  wslDistro?: string | null
-}): Promise<string> {
-  const { hostBaseDir, hostPath, wslDistro } = entry
-  if (process.platform === 'win32' && !wslDistro) {
-    return pathStatFingerprint(hostPath)
-  }
-  let folder = path.dirname(hostPath)
-  while (folder !== hostBaseDir && folder !== path.dirname(folder)) {
-    const info = await lstat(folder).catch(() => null)
-    if (info?.isSymbolicLink()) {
-      return 'absent'
-    }
-    folder = path.dirname(folder)
-  }
-  return pathStatFingerprint(hostPath)
+export async function gitPathFingerprint(entry: HostLocation): Promise<string> {
+  const nativeWindows = process.platform === 'win32' && !entry.wslDistro
+  return !nativeWindows && (await findLinkedParent(entry))
+    ? 'absent'
+    : pathStatFingerprint(entry.hostPath)
 }
 
 /** Verify `targetPath`'s parent directory resolves inside `rootDir` (rejecting symlink escapes). */

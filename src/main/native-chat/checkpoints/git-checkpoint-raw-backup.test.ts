@@ -54,3 +54,24 @@ it.skipIf(process.platform === 'win32')(
     expect(await readFile(moved, 'utf8')).toBe('guide\n')
   }
 )
+
+// Creating a symlink on Windows needs extra permissions.
+it.skipIf(process.platform === 'win32')(
+  'stops before the restore when a folder was replaced by a symlink after the backup',
+  async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
+    roots.push(root)
+    const workspace = path.join(root, 'workspace')
+    await mkdir(path.join(workspace, 'manual', 'old'), { recursive: true })
+    await symlink('old', path.join(workspace, 'manual', 'new'))
+    await symlink('manual', path.join(workspace, 'backed-up'))
+
+    const backup = await RawWorkspaceBackup.create(path.join(root, 'backups'), 'op')
+    await backup.capturePath(workspace, 'backed-up/new/guide.txt')
+    await expect(backup.verifyPreRestoreUnchanged()).resolves.toBeUndefined()
+
+    await backup.capturePath(workspace, 'docs/guide.txt')
+    await symlink('manual', path.join(workspace, 'docs'))
+    await expect(backup.verifyPreRestoreUnchanged()).rejects.toThrow(/changed concurrently/)
+  }
+)
