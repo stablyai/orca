@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
@@ -137,7 +138,12 @@ function StartPageContent({
     const state = useAppStore.getState()
     return selectStartPageShown(state) && shownStartPage(state.startPages)?.id === id
   }, [id])
-  const [modalData] = useState(() => withoutRemovedProject(page.data, useAppStore.getState().repos))
+  const [modalData] = useState(() => {
+    const state = useAppStore.getState()
+    return state.repoCatalogByHost[LOCAL_EXECUTION_HOST_ID]
+      ? withoutRemovedProject(page.data, state.repos)
+      : page.data
+  })
   return (
     <>
       {shown ? (
