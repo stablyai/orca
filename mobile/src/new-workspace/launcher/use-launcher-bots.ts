@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { agentSessionRowId } from '../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { botSessionStart } from '../../bots/core/bot-sheet-operations'
 import { botHomeWorktreeId, hostBotsKey, readHostBots } from '../../bots/core/host-bots-read'
-import { useAllListedHostBots, useListedHostBots } from '../../bots/core/host-bot-store'
+import { useListedHostBots } from '../../bots/core/host-bot-store'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -15,7 +15,13 @@ import { sendMobileStructuredAgentSessionMessage } from '../../session/native-ch
 import { agentPromptNotSentMessage } from '../../session/agent-launch/mobile-prompted-agent-launch'
 import { seedMobileCreatedChatDraft } from '../../session/native-chat/composer/drafts/mobile-created-chat-draft'
 import { translate } from '../../i18n/mobile-i18n'
+import { HOST_LIST_TARGET } from '../../host-screen/catalog/host-list-queries'
+import { defineHostQuery, useHostQueries } from '../../query/host-query'
+import { ReadCrossedReconnectError } from '../../query/host-query-errors'
+import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { lostReplyOrFailure, type LauncherThreadStart } from './start-launcher-thread'
 
 type ListedBots = NonNullable<ReturnType<typeof useListedHostBots>>
@@ -33,17 +39,46 @@ export type LauncherBot = {
 export const launcherBotFullName = ({ name, computer }: LauncherBot): string =>
   [name, computer].filter(Boolean).join(', ')
 
-function botsOn(
-  listed: ListedBots | undefined,
-  place: Pick<LauncherBot, 'hostKey' | 'executionHost' | 'computer'>
-): LauncherBot[] {
-  return (listed ?? []).map((bot) => ({
-    ...place,
-    key: `${place.hostKey}\n${bot.id}`,
-    name: bot.name,
-    bot
-  }))
+type BotListing = {
+  /** The computer's Bots switch. */
+  enabled: boolean
+  bots: ListedBots
+  needsYou: Readonly<Record<string, number>>
 }
+
+// Each computer answers for itself, so a slow server never holds back the others' bots.
+const launcherBotsQuery = defineHostQuery<{ server: ExecutionHostId }, BotListing>({
+  family: 'bots.launcher',
+  fetch: async (client, _target, { server }, _previous, { hostId }) => {
+    const epoch = hostConnectionEpoch(client)
+    const read = await readHostBots(
+      server === LOCAL_EXECUTION_HOST_ID ? client : scopeRpcClientToExecutionHost(client, server),
+      hostBotsKey(hostId, server)
+    )
+    if (hostConnectionEpoch(client) !== epoch) {
+      throw new ReadCrossedReconnectError()
+    }
+    if (read.kind === 'unreadable') {
+      throw new Error('bots_unreadable')
+    }
+    return read.kind === 'bots'
+      ? { enabled: read.enabled, bots: read.bots, needsYou: read.needsYou }
+      : { enabled: false, bots: [], needsYou: {} }
+  },
+  staleTime: 3000,
+  gcTime: 30 * 60_000,
+  signal: {
+    events: ['botsChanged'],
+    floorMs: 3000,
+    // A bot's own turns change nothing listed here.
+    matches: (event) =>
+      event.type !== 'botsChanged' ||
+      !event.kinds ||
+      event.kinds.some((kind) => !['status', 'chats', 'workers', 'threads'].includes(kind))
+  }
+})
+
+const listings = (results: readonly { data?: BotListing }[]) => results.map(({ data }) => data)
 
 /** The bots of the paired computer and of the servers it reaches, as something the launcher can talk to instead of an agent. */
 export function useLauncherBots(args: {
@@ -52,54 +87,75 @@ export function useLauncherBots(args: {
   hostId: string | undefined
   serverClients: ReadonlyMap<ExecutionHostId, RpcClient> | undefined
   hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
+  /** The paired computer's workspaces, which date its bots' last activity. */
+  rows: readonly Pick<Worktree, 'worktreeId' | 'lastActivityAt'>[] | undefined
 }) {
-  const { client, enabled, hostId, serverClients, hostLabelById } = args
-  const key = enabled && hostId ? hostBotsKey(hostId) : null
-  const listed = useListedHostBots(key)
-  const onServers = useAllListedHostBots(key !== null && !!serverClients?.size)
-  useEffect(() => {
-    if (key && client) {
-      // Publishes an empty list where bots are off.
-      void readHostBots(client, key)
+  const { enabled, hostId, serverClients, hostLabelById, rows } = args
+  const inputs = useMemo(() => {
+    const servers: ExecutionHostId[] = [LOCAL_EXECUTION_HOST_ID, ...(serverClients?.keys() ?? [])]
+    return servers.map((server) => ({ server }))
+  }, [serverClients])
+  const answers = useHostQueries(
+    launcherBotsQuery,
+    { hostId: hostId ?? '', client: enabled && hostId ? args.client : null },
+    HOST_LIST_TARGET,
+    inputs,
+    listings
+  )
+  // What this page already listed shows while the first read is out.
+  const held = useListedHostBots(enabled && hostId ? hostBotsKey(hostId) : null)
+  const { bots, answered } = useMemo(() => {
+    const own = answers[0] ?? (held && { enabled: true, bots: held, needsYou: {} })
+    const answered = new Set<string>()
+    if (!enabled || !hostId) {
+      return { bots: [], answered }
     }
-  }, [client, key])
-  useEffect(() => {
-    if (key && hostId) {
-      serverClients?.forEach((server, id) => void readHostBots(server, hostBotsKey(hostId, id)))
-    }
-  }, [hostId, key, serverClients])
-  const bots = useMemo(() => {
-    if (!key || !hostId) {
-      return []
-    }
-    const all = botsOn(listed, {
-      hostKey: key,
-      executionHost: LOCAL_EXECUTION_HOST_ID,
-      computer: undefined
+    const activity = new Map(rows?.map((row) => [row.worktreeId, row.lastActivityAt ?? 0]))
+    const ranked = inputs.flatMap(({ server }, index) => {
+      const listing = index === 0 ? own : answers[index]
+      const hostKey = hostBotsKey(hostId, server)
+      if (listing) {
+        answered.add(hostKey)
+      }
+      // The computer's Bots switch covers its servers too, as on Home.
+      return listing && own?.enabled !== false
+        ? listing.bots.map((bot) => ({
+            bot: {
+              key: `${hostKey}\n${bot.id}`,
+              name: bot.name,
+              bot,
+              hostKey,
+              executionHost: server,
+              computer: index === 0 ? undefined : (hostLabelById?.get(server) ?? server)
+            } satisfies LauncherBot,
+            asks: (listing.needsYou[bot.id] ?? 0) > 0,
+            at: index === 0 ? (activity.get(botHomeWorktreeId(bot)) ?? 0) : 0
+          }))
+        : []
     })
-    for (const executionHost of serverClients?.keys() ?? []) {
-      const hostKey = hostBotsKey(hostId, executionHost)
-      all.push(
-        ...botsOn(onServers.get(hostKey), {
-          hostKey,
-          executionHost,
-          computer: hostLabelById?.get(executionHost) ?? executionHost
-        })
-      )
-    }
-    // Paused ones can still be written to, after those that work.
-    return all.sort((a, b) => Number(a.bot.paused) - Number(b.bot.paused))
-  }, [hostId, hostLabelById, key, listed, onServers, serverClients])
-  const [pickedKey, setPickedKey] = useState<string | null>(null)
-  const bot = bots.find((candidate) => candidate.key === pickedKey) ?? null
+    // As Home: what needs you, then the latest; paused ones can still be written to, after those that work.
+    ranked.sort(
+      (a, b) =>
+        Number(a.bot.bot.paused) - Number(b.bot.bot.paused) ||
+        Number(b.asks) - Number(a.asks) ||
+        b.at - a.at
+    )
+    return { bots: ranked.map(({ bot }): LauncherBot => bot), answered }
+  }, [answers, enabled, held, hostId, hostLabelById, inputs, rows])
+  const [picked, setPicked] = useState<LauncherBot | null>(null)
+  const listedNow = picked && bots.find(({ key }) => key === picked.key)
+  // Its message must never go to a coding agent instead, whatever became of it.
+  const missing = picked !== null && !listedNow && answered.has(picked.hostKey)
   return {
     bots,
-    bot,
+    bot: missing ? null : (listedNow ?? picked),
+    /** Its server can't be asked right now; it may be back. */
+    away: picked !== null && !listedNow && !missing,
     /** Stays set when that bot goes away, until something else is picked. */
-    pickedKey,
-    /** The picked bot was removed: its message must not go to a coding agent instead. */
-    missing: pickedKey !== null && listed !== undefined && bot === null,
-    pick: setPickedKey
+    pickedKey: picked?.key ?? null,
+    /** The picked bot was removed. */
+    missing,
+    pick: (key: string | null) => setPicked(bots.find((bot) => bot.key === key) ?? null)
   }
 }
 

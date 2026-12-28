@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Search } from 'lucide-react-native'
 import type { SessionOptionDescriptor } from '../../../../src/shared/native-chat/input/native-chat-session-options'
+import { matchBotSearchText } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { searchAgentPickerModels } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-search'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
@@ -181,7 +182,12 @@ export function LauncherModelPicker(props: {
       return words.every((word) => parts.some((part) => part.startsWith(word)))
     }
     return [
-      ...bots.filter((bot) => named(`${bot.name} ${bot.computer ?? ''}`)).map(botRow),
+      ...bots
+        .filter(
+          (bot) =>
+            matchBotSearchText(bot.name, query) || matchBotSearchText(bot.computer ?? '', query)
+        )
+        .map(botRow),
       ...agents.filter((agent) => named(agent.label)).map((agent) => agentRow(agent)),
       ...modelMatches(searched, query)
     ]

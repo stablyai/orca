@@ -70,7 +70,8 @@ export function useLauncher(args: {
     client: desktopClient,
     hostId,
     serverClients: args.serverClients,
-    hostLabelById: args.hostLabelById
+    hostLabelById: args.hostLabelById,
+    rows: args.desktopRows
   })
   const threadStart = useLauncherThreadStart({
     client,

@@ -35,14 +35,19 @@ export function useLauncherPlace(args: {
   const { enabled, desktopRows = NO_ROWS, repo, repoServer } = args
   const projectKey = repo ? `${getRepoExecutionHostId(repo)}\n${repo.id}` : ''
   const [found, setFound] = useState('')
+  const [picked, setPicked] = useState<{ projectKey: string; worktreeId: string } | null>(null)
   const servers = useHostQuery(
     hostServerWorkspacesQuery,
     { hostId: args.hostId ?? '', client: args.desktopClient },
     HOST_LIST_TARGET,
     hostServerWorkspacesInput(args.hostCapabilities ?? null),
-    // Its rows change with every agent turn there, so once found they are read again only to be picked from.
+    // Its rows change with every agent turn there, so once found they are read only while picked from.
     {
-      enabled: enabled && !!args.hostId && !!repoServer && (args.browsing || found !== projectKey)
+      enabled:
+        enabled &&
+        !!args.hostId &&
+        !!repoServer &&
+        (args.browsing || picked?.projectKey === projectKey || found !== projectKey)
     }
   )
   const rows = repoServer ? (servers.data?.worktrees ?? NO_ROWS) : desktopRows
@@ -50,7 +55,6 @@ export function useLauncherPlace(args: {
   if (repoServer && servers.isFetchedAfterMount && places.length > 0 && found !== projectKey) {
     setFound(projectKey)
   }
-  const [picked, setPicked] = useState<{ projectKey: string; worktreeId: string } | null>(null)
   if (args.hasSource && picked) {
     // Dropped rather than hidden, so clearing the source later doesn't bring it back.
     setPicked(null)

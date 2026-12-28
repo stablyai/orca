@@ -147,7 +147,7 @@ export function launcherBoxState(args: {
   const startsNew = !bot && !bots.missing && !place && !placement.missing
   const typed = prompt.trim() !== ''
   const canSubmit = bot
-    ? !busy && args.reachable.desktop
+    ? !busy && args.reachable.desktop && !bots.away
     : placement.missing || bots.missing
       ? false
       : place
@@ -392,11 +392,13 @@ export function launcherBoxState(args: {
           'newWorkspace.launcher.botGone',
           'That bot is no longer available. Choose who should do this.'
         )
-      : !bot && placement.missing
-        ? t(
-            'newWorkspace.launcher.placeGoneNotice',
-            'That workspace is no longer there. Choose where to start.'
-          )
-        : args.error
+      : bots.away
+        ? t('projectAdmission.hostUnavailable', 'That computer isn’t reachable')
+        : !bot && placement.missing
+          ? t(
+              'newWorkspace.launcher.placeGoneNotice',
+              'That workspace is no longer there. Choose where to start.'
+            )
+          : args.error
   }
 }

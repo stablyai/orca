@@ -5,7 +5,9 @@ import {
   useWindowDimensions,
   View,
   type HostInstance,
-  type TextInputInstance
+  type StyleProp,
+  type TextInputInstance,
+  type ViewStyle
 } from 'react-native'
 import { ChevronDown, Plus, Settings2, X } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
@@ -177,18 +179,20 @@ export function LauncherBox({
         locked={locked}
         dictation={model.dictation}
         controls={
-          model.mentioned && agent.icon ? (
+          model.mentioned ? (
             <>
               {/* Still who Start sends it to, until a bot is picked. */}
-              <Pressable
-                style={({ pressed }) => [styles.agentIconButton, pressed && styles.pressed]}
-                accessibilityRole="button"
-                accessibilityLabel={agentLabel}
-                disabled={agent.disabled || locked}
-                onPress={leaving(agent.onPress)}
-              >
-                {agent.icon}
-              </Pressable>
+              {agent.icon ? (
+                <Pressable
+                  style={({ pressed }) => [styles.agentIconButton, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={agentLabel}
+                  disabled={agent.disabled || locked}
+                  onPress={leaving(agent.onPress)}
+                >
+                  {agent.icon}
+                </Pressable>
+              ) : null}
               <LauncherMentionedBots {...model.mentioned} disabled={locked} />
             </>
           ) : (
@@ -277,7 +281,7 @@ export function LauncherBox({
       ) : null}
 
       {project || place || details ? (
-        <View style={styles.whereRow}>
+        <View style={[styles.whereRow, runTarget && styles.whereRowWraps]}>
           {project ? (
             <WhereLabel
               anchorRef={anchors.project}
@@ -285,7 +289,7 @@ export function LauncherBox({
                 name: project.label
               })}
               label={project.label}
-              keepsName
+              nameStyle={runTarget ? styles.whereProjectWraps : styles.whereProject}
               icon={
                 <View
                   style={[styles.dot, { backgroundColor: project.badgeColor ?? colors.textMuted }]}
@@ -307,36 +311,38 @@ export function LauncherBox({
               onPress={runTarget.onPress && leaving(runTarget.onPress)}
             />
           ) : null}
-          {place ? (
-            <WhereLabel
-              anchorRef={anchors.place}
-              accessibilityLabel={t('newWorkspace.launcher.startIn', 'Start in: {{name}}', {
-                name: place.label
-              })}
-              label={place.label}
-              icon={place.icon}
-              open={menu === 'place'}
-              disabled={locked}
-              onPress={place.menu ? openMenu('place') : undefined}
-            />
-          ) : null}
-          {details ? (
-            <Pressable
-              style={({ pressed }) => [styles.detailsButton, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={
-                details.changed
-                  ? t('newWorkspace.launcher.detailsChanged', 'Workspace settings, changed')
-                  : t('newWorkspace.launcher.details', 'Workspace settings')
-              }
-              disabled={locked}
-              hitSlop={4}
-              onPress={leaving(details.onPress)}
-            >
-              <Settings2 size={18} color={colors.textSecondary} strokeWidth={2} />
-              {details.changed ? <View style={styles.changedDot} /> : null}
-            </Pressable>
-          ) : null}
+          <View style={styles.whereEnd}>
+            {place ? (
+              <WhereLabel
+                anchorRef={anchors.place}
+                accessibilityLabel={t('newWorkspace.launcher.startIn', 'Start in: {{name}}', {
+                  name: place.label
+                })}
+                label={place.label}
+                icon={place.icon}
+                open={menu === 'place'}
+                disabled={locked}
+                onPress={place.menu ? openMenu('place') : undefined}
+              />
+            ) : null}
+            {details ? (
+              <Pressable
+                style={({ pressed }) => [styles.detailsButton, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  details.changed
+                    ? t('newWorkspace.launcher.detailsChanged', 'Workspace settings, changed')
+                    : t('newWorkspace.launcher.details', 'Workspace settings')
+                }
+                disabled={locked}
+                hitSlop={4}
+                onPress={leaving(details.onPress)}
+              >
+                <Settings2 size={18} color={colors.textSecondary} strokeWidth={2} />
+                {details.changed ? <View style={styles.changedDot} /> : null}
+              </Pressable>
+            ) : null}
+          </View>
         </View>
       ) : null}
     </View>
@@ -381,7 +387,7 @@ function WhereLabel({
   accessibilityLabel,
   icon,
   open = false,
-  keepsName = false,
+  nameStyle,
   disabled,
   onPress
 }: {
@@ -390,8 +396,7 @@ function WhereLabel({
   accessibilityLabel: string
   icon: ReactNode
   open?: boolean
-  /** Gives way last. */
-  keepsName?: boolean
+  nameStyle?: StyleProp<ViewStyle>
   disabled: boolean
   onPress: (() => void) | undefined
 }) {
@@ -402,7 +407,7 @@ function WhereLabel({
       ref={anchorRef}
       style={({ pressed }) => [
         styles.whereLabel,
-        keepsName && styles.whereProject,
+        nameStyle,
         (open || pressed) && styles.whereLabelOpen
       ]}
       accessibilityRole={onPress ? 'button' : 'text'}

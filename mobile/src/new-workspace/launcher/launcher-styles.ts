@@ -11,6 +11,17 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xxs,
     marginTop: spacing.xs
   },
+  // A computer's name makes three labels, too many for one line of a phone.
+  whereRowWraps: { flexWrap: 'wrap' },
+  // Together, so the options button never wraps alone.
+  whereEnd: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs
+  },
   whereLabel: {
     flexShrink: 1,
     minWidth: 0,
@@ -23,6 +34,7 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
   },
   // A short project name stays whole; a long one still leaves room for the workspace.
   whereProject: { flexShrink: 0, maxWidth: '45%' },
+  whereProjectWraps: { flexShrink: 0, maxWidth: '60%' },
   whereLabelOpen: { backgroundColor: colors.translucentFill },
   whereText: {
     ...type.chatRow,
