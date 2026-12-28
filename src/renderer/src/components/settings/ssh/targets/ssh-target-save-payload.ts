@@ -70,20 +70,21 @@ export function buildSshTargetSavePayload(
     allowRemoteCliControl: form.allowRemoteCliControl
   }
 
-  const { port: _port, ...updatesWithoutPort } = target
+  const { port: _port, gssapiAuthentication, ...otherFields } = target
   const portEdited = !openedForm || port !== getSshTargetDraftConnectionFields(openedForm).port
+  const gssapiEdited = form.gssapiAuthentication !== openedForm?.gssapiAuthentication
 
   return {
     ok: true,
     payload: {
       target,
       updates: {
-        ...updatesWithoutPort,
-        // A config sync can change the saved port while the form is open.
+        ...otherFields,
+        // A config sync can change these settings while the form is open.
         ...(portEdited ? { port } : {}),
+        ...(gssapiEdited ? { gssapiAuthentication } : {}),
         // Partial updates need explicit undefined to clear fields inherited from SSH config.
         identityFile,
-        gssapiAuthentication: form.gssapiAuthentication || undefined,
         proxyCommand,
         jumpHost,
         systemSshConnectionReuse,
