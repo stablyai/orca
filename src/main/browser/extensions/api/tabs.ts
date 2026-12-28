@@ -40,6 +40,7 @@ import {
   findBrowserExtensionCallerAgentPage,
   placeBrowserExtensionCallerTab
 } from '../tabs-and-windows/browser-extension-agent-caller'
+import { canExtensionSeeTabUrl } from '../permissions/browser-extension-tab-url-access'
 import { captureVisibleTabMethod } from './tabs-capture'
 import { tabsPageMethods } from './tabs-page-methods'
 import {
@@ -223,7 +224,8 @@ export function registerTabsNamespace(): void {
         const target = requireOpenableUrl(
           caller,
           isBlankBrowserUrl(url) ? undefined : url,
-          caller.session
+          caller.session,
+          canExtensionSeeTabUrl(caller.extension, caller.session, url, tabId) ? url : ''
         )
         return createTab(caller, target, true, tabId)
       }),
