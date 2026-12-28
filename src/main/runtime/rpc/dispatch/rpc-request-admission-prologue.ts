@@ -194,7 +194,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       admitted.params.page.length > 0
         ? admitted.params.page
         : undefined
-    return runtime.callerTabLists
+    return runtime.parts.tabs.callerTabLists
       .browserListOf(target, callerScope)
       .then(async (ownList) => {
         // Resolve copied tab aliases before the host-window fence so they cannot bypass client-page ownership checks.

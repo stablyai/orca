@@ -7,6 +7,8 @@ const device = vi.hoisted(() => ({
   keychain: new Map<string, string>(),
   storage: new Map<string, string>(),
   locked: false,
+  failsOnce: false,
+  beforeWrite: async (): Promise<void> => {},
   sheet: async (_pageUrl: string): Promise<{ type: string; url?: string }> => ({ type: 'cancel' })
 }))
 
@@ -20,7 +22,8 @@ vi.mock('expo-web-browser', () => ({
 }))
 vi.mock('expo-secure-store', () => {
   const unlocked = () => {
-    if (device.locked) {
+    if (device.locked || device.failsOnce) {
+      device.failsOnce = false
       throw new Error('keychain is locked')
     }
   }
@@ -28,6 +31,7 @@ vi.mock('expo-secure-store', () => {
     WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
     getItemAsync: async (key: string) => (unlocked(), device.keychain.get(key) ?? null),
     setItemAsync: async (key: string, value: string) => (
+      await device.beforeWrite(),
       unlocked(),
       void device.keychain.set(key, value)
     ),
@@ -181,6 +185,7 @@ beforeEach(() => {
   device.keychain.clear()
   device.storage.clear()
   device.locked = false
+  device.beforeWrite = async () => {}
   Object.assign(service, { online: true, refreshToken: '', ended: false, issued: 0 })
   service.beforeRefreshAnswer = async () => {}
   service.beforeSessionAnswer = async () => {}
@@ -286,9 +291,25 @@ it('stays signed out when the sign-out comes during a refresh', async () => {
   service.beforeRefreshAnswer = () => account.signOut()
   expect(await account.freshToken()).toEqual({ status: 'signed-out' })
   expect(await settled(account)).toBe('signed out')
+  expect(account.getState()).toMatchObject({ signedOutByService: false })
   await vi.waitFor(() => expect(service.ended).toBe(true))
   await vi.waitFor(() => expect(device.keychain.size).toBe(0))
   expect(await settled(await startApp())).toBe('signed out')
+})
+
+it('finishes a sign-in that was started while the sign-out was still being stored', async () => {
+  const account = await signedInApp()
+  const write = Promise.withResolvers<void>()
+  device.beforeWrite = () => write.promise
+  const left = account.signOut()
+  await vi.waitFor(() => expect(account.getState()).toMatchObject({ account: null }))
+  const { PhoneAccountStore } = await import('./phone-account-store')
+  const change = vi.spyOn(PhoneAccountStore.prototype, 'change')
+  const again = account.signIn({ method: 'google' })
+  await vi.waitFor(() => expect(change).toHaveBeenCalled())
+  write.resolve()
+  await left
+  expect(await again).toBe('signed-in')
 })
 
 it('signs out without a connection, and tells the service once there is one', async () => {
@@ -324,6 +345,10 @@ it('stays signed in while the service cannot be reached, and ends only on its wo
   expect(await account.freshToken()).toEqual({ status: 'signed-out' })
   expect(account.heldSession()).toBeNull()
   expect(await settled(account)).toBe('signed out')
+  expect(account.getState()).toMatchObject({ signedOutByService: true })
+  const restarted = await startApp()
+  expect(await settled(restarted)).toBe('signed out')
+  expect(restarted.getState()).toMatchObject({ signedOutByService: false })
 })
 
 it('does not take an unreadable keychain for signed out', async () => {
@@ -335,6 +360,24 @@ it('does not take an unreadable keychain for signed out', async () => {
   device.locked = false
   expect(await account.freshToken()).toMatchObject({ status: 'ok', accessToken: 'access-1' })
   expect(await settled(account)).toBe('alex@example.com')
+})
+
+it('tries once more by itself when the keychain can’t be read for a moment', async () => {
+  await signedInApp()
+  device.failsOnce = true
+  const account = await startApp()
+  expect(await settled(account)).toBe('alex@example.com')
+})
+
+it('tells everybody of the account when another reader is faster than its own second try', async () => {
+  await signedInApp()
+  device.failsOnce = true
+  const account = await startApp()
+  const heard = vi.fn()
+  account.subscribe(heard)
+  while (!(await account.load())) {}
+  expect(heard).toHaveBeenCalled()
+  expect(account.getState()).toMatchObject({ account: { email: 'alex@example.com' } })
 })
 
 it('does not bring back an account from before the app was reinstalled', async () => {
@@ -525,6 +568,15 @@ it.each([
   await deletion
   next.close({ type: 'success', url: returnFor(next.page) })
   expect(await next.result).toBe(end)
+})
+
+it('counts a team as a reason to stop, whatever else the service says', async () => {
+  const account = await signedInApp()
+  service.deletionAnswer = async () =>
+    Response.json({ email: 'alex@example.com', blocked: false, teams: [{ name: ' ' }] })
+  expect(await account.previewDeletion()).toMatchObject({
+    preview: { blocked: true, teams: [{ name: null, role: 'member' }] }
+  })
 })
 
 it('sends one deletion for a double tap', async () => {

@@ -17,6 +17,7 @@ import {
 } from '../sharing/skill-share-version-summary'
 import { SkillBundleInstallFlow } from './SkillBundleInstallFlow'
 import { useSkillInstallHostBlock } from './use-skill-install-host-block'
+import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
 import { SkillInstallTargetFields } from './SkillInstallTargetFields'
 import { defaultSelectedSkillProviders } from './skill-install-provider-groups'
 import { useSkillInstallDetectedAgents } from './use-skill-install-detected-agents'
@@ -311,13 +312,19 @@ export function SkillInstallDialog({
             onBusyChange={setBundleBusy}
           />
         ) : result && result.status !== 'conflict' ? (
-          <SkillInstallOutcome result={result} />
+          <>
+            <SkillInstallOutcome result={result} />
+            {hostBlock && ['partial', 'failed', 'cancelled'].includes(result.status) ? (
+              <SkillInstallHostBlockNotice block={hostBlock} busy={busy} onLeave={close} />
+            ) : null}
+          </>
         ) : (
           <SkillInstallReview
             preview={preview}
             destinationPreview={destinationPreview}
             result={result}
             busy={busy}
+            hostBlocked={hostBlock !== null}
             riskSummary={installRisk!}
             onDiscard={() => void install(true)}
           >
