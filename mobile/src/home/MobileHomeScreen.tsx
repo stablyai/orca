@@ -244,7 +244,13 @@ export function MobileHomeScreen() {
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   if (atStart) {
-    return <AccountStartScreen />
+    return (
+      <>
+        {/* Clears the widget once the last desktop is removed. */}
+        <UsageWidgetSync data={data} />
+        <AccountStartScreen />
+      </>
+    )
   }
 
   return (
