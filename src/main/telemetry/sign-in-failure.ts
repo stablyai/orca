@@ -31,17 +31,10 @@ export function signInReason(error: unknown): SignInReason {
   if (error instanceof HostCopyError) {
     return tagged ?? hostReasons[error.data.hostCopy.code] ?? 'unknown'
   }
-  if (tagged) {
-    return tagged
-  }
   const syscall = 'syscall' in error && typeof error.syscall === 'string' ? error.syscall : ''
-  if (syscall.startsWith('spawn')) {
-    return 'cli_unrunnable'
-  }
-  return STORAGE.test(syscall) ? 'storage' : 'unknown'
+  return tagged ?? (syscall.startsWith('spawn') ? 'cli_unrunnable' : 'unknown')
 }
 
-const STORAGE = /^(open|mkdir|rename|copyfile|unlink|read|write|stat|lstat|rmdir|chmod)$/
 const NETWORK =
   /\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|ENETUNREACH|EAI_AGAIN|ETIMEDOUT|auth error 502|bad gateway|connection refused|dns error|tls handshake|proxy authentication required)\b/i
 const UNSUPPORTED =
@@ -50,7 +43,6 @@ const UNSUPPORTED =
 const failures: [RegExp, SignInReason][] = [
   [/Port 127\.0\.0\.1:\d+ is already in use|\bEADDRINUSE\b/i, 'callback_busy'],
   [NETWORK, 'network'],
-  [/credentials could not be saved locally/i, 'storage'],
   [UNSUPPORTED, 'unsupported_cli']
 ]
 

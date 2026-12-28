@@ -1,4 +1,3 @@
-import { withSignInReason } from '../../telemetry/sign-in-failure'
 import { hasChatGptCredential } from './codex-credential-fields'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { readFileSync } from 'node:fs'
@@ -76,10 +75,7 @@ export class CodexAccountIdentity {
       if (isDefinitiveAbsence(error)) {
         throw error
       }
-      throw withSignInReason(
-        new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error }),
-        'storage'
-      )
+      throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
     }
     if (validate && !validate(contents)) {
       throw new Error('The selected Codex account no longer has a subscription sign-in.')
@@ -89,7 +85,7 @@ export class CodexAccountIdentity {
       parsed = JSON.parse(contents)
     } catch {
       // Raw SyntaxError messages may expose credential bytes.
-      throw withSignInReason(new Error('Codex auth.json is corrupt or not valid JSON'), 'storage')
+      throw new Error('Codex auth.json is corrupt or not valid JSON')
     }
     if (!hasChatGptTokenIdentity(resolveStoredAuthMode(parsed))) {
       return {

@@ -157,7 +157,7 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
       publish(current, { phase: 'failed', ...failure }, undefined, outcome)
     }
   } catch (error) {
-    current.reason = signedIn ? 'storage' : reasons.signInReason(error)
+    current.reason = reasons.signInReason(error)
     if (!current.ended.signal.aborted) {
       const message =
         (!host.profile && error instanceof Error && error.message) || signInFailure.SIGN_IN_FAILED

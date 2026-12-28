@@ -222,8 +222,12 @@ export async function runClaudeCommandProcess(
           code,
           missingCli: Boolean(interactiveLogin && hostClaudeCommand() === 'claude')
         })
-        const reason =
-          typeof relayExitCode === 'string' ? relayExitCode : loginFailureReason(output)
+        let reason = typeof relayExitCode === 'string' ? relayExitCode : loginFailureReason(output)
+        if (configDir.wslDistro && code === 127) {
+          reason = /env: [‘']?claude[’']?: No such file or directory/i.test(output)
+            ? 'cli_missing'
+            : 'unknown'
+        }
         rejectPromise(withSignInReason(failure, reason))
       })
     }

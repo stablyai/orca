@@ -285,7 +285,7 @@ async function runCodexLoginProcess(
         if (hasOAuthDenialText(output)) {
           Object.assign(failure, { signInOutcome: 'refused' })
         } else if (/^Error logging in: Login cancelled$/m.test(output)) {
-          Object.assign(failure, { signInOutcome: 'cancelled' })
+          withSignInReason(failure, 'taken_over')
         } else {
           withSignInReason(
             failure,

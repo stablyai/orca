@@ -78,6 +78,32 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
     roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
   })
 
+  it.each([
+    ['env: ‘claude’: No such file or directory', 'cli_missing'],
+    ['env: ‘node’: No such file or directory', 'unknown']
+  ])(
+    'checks which command failed in WSL before labeling exit 127 for %s',
+    async (diagnostic, reason) => {
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter()
+      })
+      spawnProcess.mockImplementationOnce(() => {
+        queueMicrotask(() => {
+          child.stderr.emit('data', Buffer.from(diagnostic))
+          child.emit('close', 127)
+        })
+        return child
+      })
+      const failure = await runClaudeCommandProcess(
+        ['auth', 'login'],
+        { windowsPath: createTempDir(), linuxPath: '/home/test', wslDistro: 'Ubuntu' },
+        60000
+      ).catch((error: unknown) => error)
+      expect(signInReason(failure)).toBe(reason)
+    }
+  )
+
   it('distinguishes launch failures from a real exit 1 with the same user message', async () => {
     for (const [relayExitCode, reason] of [
       ['cli_missing', 'cli_missing'],

@@ -94,8 +94,11 @@ export async function copyCodexLoginLink(options: {
       if (isCodexMethodRefusal(error)) {
         throw withSignInReason(error, 'unsupported_cli')
       }
+      if ('code' in error && (error.code === 'EPIPE' || error.code === 'ECONNRESET')) {
+        throw withSignInReason(error, 'process_exit')
+      }
       if (error.message.startsWith('codex app-server exited before completing the session')) {
-        throw withSignInReason(error, loginFailureReason(error.message, 'process_exit'))
+        throw withSignInReason(error, loginFailureReason(error.message))
       }
       if (!loginId && !('syscall' in error)) {
         throw withSignInReason(error, loginFailureReason(error.message, 'link_failed'))
@@ -111,7 +114,7 @@ function completionError(detail: string): Error {
     return Object.assign(error, { signInOutcome: 'refused' })
   }
   if (detail === 'Login server error: Login cancelled') {
-    return Object.assign(error, { signInOutcome: 'cancelled' })
+    return withSignInReason(error, 'taken_over')
   }
   return withSignInReason(error, loginFailureReason(detail, 'unknown'))
 }

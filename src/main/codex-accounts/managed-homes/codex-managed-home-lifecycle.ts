@@ -124,9 +124,13 @@ export class CodexManagedHomeLifecycle {
     }
 
     const managedHomePath = join(this.paths.getRoot(), accountId, 'home')
-    mkdirSync(managedHomePath, { recursive: true })
-    // Cleanup requires this ownership marker before deleting the home.
-    writeFileSync(join(managedHomePath, '.orca-managed-home'), `${accountId}\n`, 'utf-8')
+    try {
+      mkdirSync(managedHomePath, { recursive: true })
+      // Cleanup requires this ownership marker before deleting the home.
+      writeFileSync(join(managedHomePath, '.orca-managed-home'), `${accountId}\n`, 'utf-8')
+    } catch (error) {
+      throw withSignInReason(error, 'storage')
+    }
     return {
       managedHomePath: await this.paths.assert(managedHomePath, accountId),
       managedHomeRuntime: 'host',

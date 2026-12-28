@@ -359,6 +359,7 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
           'link_failed',
           'network',
           'process_exit',
+          'taken_over',
           'identity_missing',
           'storage',
           'unknown'

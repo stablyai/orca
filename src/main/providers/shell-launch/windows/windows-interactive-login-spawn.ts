@@ -43,11 +43,11 @@ function buildPidRelayScript(
     `$Command = Read-OrcaValue '${encodeUtf8(command)}'`,
     `$Arguments = @(${encodedArgs})`,
     `[IO.File]::WriteAllText((Read-OrcaValue '${encodeUtf8(pidFilePath)}'), [string]$PID)`,
-    // Only a waited native program sets $LASTEXITCODE. Keep launch failures distinct from exit 1.
-    "$OrcaExitCode = 'cli_unrunnable'",
-    "try { & $Command @Arguments; if ($null -ne $LASTEXITCODE) { $OrcaExitCode = $LASTEXITCODE } } catch [System.Management.Automation.CommandNotFoundException] { $OrcaExitCode = 'cli_missing'; Write-Error $_ } catch { Write-Error $_ }",
+    // A try block here would stop a .ps1 shim at its first failed inner command.
+    '& $Command @Arguments',
+    "$OrcaExitCode = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($Error[0].Exception -is [System.Management.Automation.CommandNotFoundException] -and $Error[0].Exception.CommandName -eq $Command) { 'cli_missing' } else { 'cli_unrunnable' }",
     `[IO.File]::WriteAllText((Read-OrcaValue '${encodeUtf8(exitCodeFilePath)}'), [string]$OrcaExitCode)`,
-    'if ($OrcaExitCode -is [string]) { exit 1 }; exit $OrcaExitCode'
+    "if ($OrcaExitCode -eq 'cli_missing') { exit 127 }; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE"
   ].join('; ')
 }
 
