@@ -293,6 +293,43 @@ describe('settled Run retention', () => {
     expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
   })
 
+  it('keeps a settled Run while an owner answer moved out of its mailbox waits unread', () => {
+    const { run } = createRunWithWorker('answered')
+    const asker = {
+      worktreeId: 'wt',
+      paneKey: null,
+      orcaSessionId: 'sess_asker',
+      processIncarnation: null,
+      launchTokenHash: null,
+      askerHost: null
+    }
+    const question = db!.ownerMessages.add(asker, {
+      kind: 'question',
+      title: 'Merge?',
+      body: '',
+      agent: null,
+      model: null
+    })
+    db!.ownerQuestionAnswers.answer(question.id, 'yes', 1, 'msg_answer')
+    // As keepAnswerMailWithAsker leaves it: at the worker's own address, still in the Run.
+    db!.messages.insertMessage({
+      id: 'msg_answer',
+      runId: run.id,
+      from: 'orca:questions',
+      to: 'term_gone_worker',
+      subject: 'Answer: Merge?',
+      orcaAuthored: 'question-answer'
+    })
+    settle(run.id)
+    ageEveryTimestamp()
+
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(false)
+    expect(db!.inbox.getMessageById('msg_answer')).toBeDefined()
+
+    db!.ownerQuestionAnswers.noteRead([question.id])
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
+  })
+
   function askChatDirectly(ownership: 'owned' | 'external') {
     const { run, dispatchId } = createRunWithWorker('asking')
     const { message } = db!.questions.createQuestion({
