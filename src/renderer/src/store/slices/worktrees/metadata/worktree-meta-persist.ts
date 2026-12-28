@@ -17,6 +17,7 @@ import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runti
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
+import type { WorkspaceStatusRelocation } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { encodeMetaClearsForRuntimeRpc } from './hosted-review-link-update-encoding'
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -89,6 +90,33 @@ export function isManualOrderPersistencePending(
   executionHostId?: ExecutionHostId
 ): boolean {
   return hasPendingWorktreeMetaWrite(pendingManualOrderWrites, worktreeId, executionHostId)
+}
+
+export async function relocateWorktreeStatus(
+  target: RuntimeClientTarget,
+  worktreeId: string,
+  executionHostId: ExecutionHostId | undefined,
+  identityKey: string | undefined,
+  relocateStatus: WorkspaceStatusRelocation
+): Promise<Pick<WorktreeMeta, 'instanceId' | 'workspaceStatus'> | null> {
+  if (target.kind === 'local') {
+    return window.api.worktrees.updateMeta({
+      worktreeId,
+      executionHostId,
+      updates: {},
+      relocateStatus
+    })
+  }
+  const { worktree } = await callRuntimeRpc(
+    target,
+    'worktree.set',
+    {
+      worktree: identityKey ? `identity:${identityKey}` : toRuntimeWorktreeSelector(worktreeId),
+      relocateStatus
+    },
+    { timeoutMs: 15_000 }
+  )
+  return worktree
 }
 
 export function persistWorktreeMeta(

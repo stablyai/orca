@@ -228,7 +228,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         beforeSend
       )
     },
-    updateMeta: async ({ worktreeId, updates }) => {
+    updateMeta: async ({ worktreeId, updates, relocateStatus }) => {
       if (updates.linkedItems !== undefined) {
         await assertAttachmentWriteSupported(updates)
       }
@@ -247,6 +247,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
           : updates
       const owned = await callRuntimeResultWithOwner<{ worktree: Worktree }>('worktree.set', {
         worktree: toRuntimeWorktreeSelector(worktreeId),
+        ...(relocateStatus ? { relocateStatus } : {}),
         ...rpcUpdates
       })
       return withRuntimeWorktreeOwner(owned.result.worktree, owned.hostId)

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { WorkspaceStatusRelocation } from './workspace-status-relocation'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WorkspaceLinkedItemSchema } from '../../workspace-attachments/workspace-linked-item-schema'
 import { WorkspaceAttachmentsSchema } from '../../workspace-attachments/workspace-attachment-schema'
@@ -95,6 +96,7 @@ export const FolderWorkspaceUpdate = lazyZodSchema(() =>
   z.object({
     folderWorkspaceId: requiredString('Missing folder workspace id'),
     requireUniqueId: RequireUniqueId,
+    relocateStatus: WorkspaceStatusRelocation.optional(),
     updates: z
       .object({
         name: OptionalString,

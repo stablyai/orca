@@ -46,26 +46,34 @@ import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
 import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+import { workspaceStatusHostKey } from '@/web/runtime/client/web-active-environment-ref'
 
 function createWorkspaceStatusActions(
   set: AppStoreSet,
   get: AppStoreGet
-): Pick<UISlice, 'workspaceStatuses' | 'committedWorkspaceStatuses' | 'setWorkspaceStatuses'> {
+): Pick<
+  UISlice,
+  | 'workspaceStatuses'
+  | 'committedWorkspaceStatuses'
+  | 'pendingWorkspaceStatusHost'
+  | 'setWorkspaceStatuses'
+  | 'refreshWorkspaceStatuses'
+> {
   const initialStatuses = cloneDefaultWorkspaceStatuses()
   const pendingStatuses: UISlice['workspaceStatuses'][] = []
 
   function reconcilePendingStatuses(): void {
     // Hydration can replace the catalog while the previous host's replies are in flight.
-    if (pendingStatuses.length && pendingStatuses.at(-1) !== get().workspaceStatuses) {
+    if (pendingStatuses.length && get().pendingWorkspaceStatusHost !== workspaceStatusHostKey()) {
       pendingStatuses.length = 0
     }
   }
 
-  function settleStatuses(edit: UISlice['workspaceStatuses'], saved: boolean): void {
+  function settleStatuses(edit: UISlice['workspaceStatuses'], saved: boolean): boolean {
     reconcilePendingStatuses()
     const index = pendingStatuses.indexOf(edit)
     if (index === -1) {
-      return
+      return false
     }
     const state = get()
     // A saved replacement supersedes every earlier edit, even if its reply arrives first.
@@ -76,19 +84,45 @@ function createWorkspaceStatusActions(
     }
     const committedWorkspaceStatuses = saved ? edit : state.committedWorkspaceStatuses
     const workspaceStatuses = pendingStatuses.at(-1) ?? committedWorkspaceStatuses
-    if (saved || workspaceStatuses !== state.workspaceStatuses) {
-      set({ committedWorkspaceStatuses, workspaceStatuses })
-    }
+    set({
+      committedWorkspaceStatuses,
+      workspaceStatuses,
+      pendingWorkspaceStatusHost: pendingStatuses.length ? state.pendingWorkspaceStatusHost : null
+    })
+    return saved
   }
 
   return {
     workspaceStatuses: initialStatuses,
     committedWorkspaceStatuses: initialStatuses,
+    pendingWorkspaceStatusHost: null,
+    refreshWorkspaceStatuses: async () => {
+      const host = workspaceStatusHostKey()
+      const before = get().committedWorkspaceStatuses
+      try {
+        const statuses = window.api.ui.readHostWorkspaceStatuses
+          ? await window.api.ui.readHostWorkspaceStatuses()
+          : (await window.api.ui.get()).workspaceStatuses
+        if (
+          !statuses?.length ||
+          host !== workspaceStatusHostKey() ||
+          get().pendingWorkspaceStatusHost ||
+          before !== get().committedWorkspaceStatuses
+        ) {
+          return false
+        }
+        const workspaceStatuses = normalizeWorkspaceStatuses(statuses)
+        set({ workspaceStatuses, committedWorkspaceStatuses: workspaceStatuses })
+        return true
+      } catch {
+        return false
+      }
+    },
     setWorkspaceStatuses: async (statuses) => {
       const normalized = normalizeWorkspaceStatuses(statuses)
       reconcilePendingStatuses()
       pendingStatuses.push(normalized)
-      set({ workspaceStatuses: normalized })
+      set({ workspaceStatuses: normalized, pendingWorkspaceStatusHost: workspaceStatusHostKey() })
       const persist = window.api.ui.setWithAck ?? window.api.ui.set
       try {
         await persist({ workspaceStatuses: normalized })
@@ -97,8 +131,7 @@ function createWorkspaceStatusActions(
         console.error(error)
         return false
       }
-      settleStatuses(normalized, true)
-      return true
+      return settleStatuses(normalized, true)
     }
   }
 }

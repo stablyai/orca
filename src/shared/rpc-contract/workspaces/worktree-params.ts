@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { WorkspaceStatusRelocation } from './workspace-status-relocation'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   OptionalBoolean,
@@ -64,6 +65,7 @@ export const WorktreeSet = lazyZodSchema(() =>
     sparsePresetId: OptionalString,
     baseRef: OptionalString.nullable().optional(),
     workspaceStatus: OptionalString,
+    relocateStatus: WorkspaceStatusRelocation.optional(),
     pushTarget: z
       .object({
         remoteName: z.string(),

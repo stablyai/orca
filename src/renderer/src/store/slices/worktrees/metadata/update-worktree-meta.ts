@@ -20,7 +20,8 @@ import {
   hasHostedReviewLinkUpdates
 } from './hosted-review-link-mutation'
 import { resolveGitHubReviewPushTarget } from './hosted-review-push-target'
-import { persistWorktreeMeta } from './worktree-meta-persist'
+import { persistWorktreeMeta, relocateWorktreeStatus } from './worktree-meta-persist'
+import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
 import { buildWorktreeMetaStateUpdate } from './worktree-meta-state-update'
 import {
   branchNameOf,
@@ -60,9 +61,17 @@ export function createUpdateWorktreeMeta(
       return { ok: true }
     }
     const mutation = withAttachmentBase(updates, existingWorktree)
+    const guardedStatus =
+      shouldApply && Object.keys(updates).length === 1 ? mutation.workspaceStatus : undefined
     const workspaceScope = parseWorkspaceKey(worktreeId)
     if (workspaceScope?.type === 'folder') {
-      return updateFolderMeta(get, workspaceScope.folderWorkspaceId, mutation, executionHostId)
+      return updateFolderMeta(
+        get,
+        workspaceScope.folderWorkspaceId,
+        mutation,
+        executionHostId,
+        guardedStatus ? existingWorktree?.workspaceStatus : undefined
+      )
     }
     const lookup = linkedPullRequestLookup(get(), existingWorktree, mutation, {
       workspaceId: worktreeId,
@@ -90,7 +99,6 @@ export function createUpdateWorktreeMeta(
     })
 
     // A retry must still see the original column until the guarded relocation succeeds.
-    const guardedStatus = !!shouldApply && mutation.workspaceStatus !== undefined
     const showOnlyOnceSaved =
       guardedStatus ||
       (mutation.firstAgentMessageRenameError === null && mutation.displayName === undefined)
@@ -113,13 +121,43 @@ export function createUpdateWorktreeMeta(
     }
 
     try {
-      await persistWorktreeMeta(
-        runtimeTargetForWorktreeOwner(get(), worktreeId, executionHostId),
-        worktreeId,
-        getWorkspaceReviewPersistenceUpdates(mutation, plan.updates),
-        executionHostId ?? existingWorktree?.hostId,
-        worktree?.identity?.key
-      )
+      const target = runtimeTargetForWorktreeOwner(get(), worktreeId, executionHostId)
+      if (guardedStatus && worktree) {
+        const from = worktree.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
+        if (from === guardedStatus) {
+          return { ok: true }
+        }
+        const saved = await relocateWorktreeStatus(
+          target,
+          worktreeId,
+          executionHostId,
+          worktree.identity?.key,
+          {
+            from,
+            to: guardedStatus,
+            instanceId: worktree.instanceId
+          }
+        )
+        if (saved && saved.instanceId !== worktree.instanceId) {
+          await get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId), {
+            executionHostId,
+            forceFresh: true
+          })
+          return { ok: true }
+        }
+        if (!saved || (saved.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID) === from) {
+          throw new Error('Workspace status relocation was not applied')
+        }
+        plan.updates.workspaceStatus = saved.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
+      } else {
+        await persistWorktreeMeta(
+          target,
+          worktreeId,
+          getWorkspaceReviewPersistenceUpdates(mutation, plan.updates),
+          executionHostId ?? existingWorktree?.hostId,
+          worktree?.identity?.key
+        )
+      }
       if (showOnlyOnceSaved) {
         set(applyPlan)
       }
@@ -189,7 +227,8 @@ async function updateFolderMeta(
   get: AppStoreGet,
   folderWorkspaceId: string,
   mutation: WorktreeMetaMutation,
-  executionHostId: ExecutionHostId | undefined
+  executionHostId: ExecutionHostId | undefined,
+  previousStatus?: string
 ): ReturnType<WorktreeSlice['updateWorktreeMeta']> {
   const folderUpdates = getFolderWorkspaceMetaUpdates(mutation)
   if (Object.keys(folderUpdates).length === 0) {
@@ -198,7 +237,8 @@ async function updateFolderMeta(
   try {
     // Rejected folder updates revert optimistic state; report failure or the dialog closes on an undone save.
     const updated = await get().updateFolderWorkspace(folderWorkspaceId, folderUpdates, {
-      executionHostId
+      executionHostId,
+      previousStatus
     })
     return updated
       ? { ok: true }

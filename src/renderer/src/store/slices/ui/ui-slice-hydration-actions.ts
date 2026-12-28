@@ -1,5 +1,6 @@
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice } from './ui-slice-contract'
+import { workspaceStatusHostKey } from '@/web/runtime/client/web-active-environment-ref'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'
 import {
@@ -98,6 +99,10 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
             ? ('settled' as const)
             : s.agentsReadFilterStartupState
         const workspaceStatuses = normalizeWorkspaceStatuses(ui.workspaceStatuses)
+        const pendingWorkspaceStatusHost =
+          s.pendingWorkspaceStatusHost === workspaceStatusHostKey()
+            ? s.pendingWorkspaceStatusHost
+            : null
         const hydrated = {
           // Why: persisted widths may be stale/corrupt/hand-edited; clamp during hydration so invalid values can't break layout.
           sidebarWidth: sanitizePersistedSidebarWidth(
@@ -154,7 +159,8 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           _worktreeCardModeDefaulted: ui._worktreeCardModeDefaulted === true,
           showAgentModels: ui.showAgentModels === true,
           agentActivityDisplayMode: normalizeAgentActivityDisplayMode(ui.agentActivityDisplayMode),
-          workspaceStatuses,
+          pendingWorkspaceStatusHost,
+          workspaceStatuses: pendingWorkspaceStatusHost ? s.workspaceStatuses : workspaceStatuses,
           committedWorkspaceStatuses: workspaceStatuses,
           workspaceBoardOpacity: clampWorkspaceBoardOpacity(ui.workspaceBoardOpacity),
           workspaceBoardColumnWidth: clampWorkspaceBoardColumnWidth(ui.workspaceBoardColumnWidth),

@@ -1,4 +1,6 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
+import { WorkspaceStatusRelocation } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
+import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
 import { worktreeLineageRevision } from './worktree-lineage-revision'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
@@ -44,6 +46,7 @@ export function registerWorktreeMetadataHandlers(
       _event,
       args: {
         worktreeId: string
+        relocateStatus?: WorkspaceStatusRelocation
         executionHostId?: string
         updates: Partial<WorktreeMeta> & DiffCommentBaseMutation
       }
@@ -86,6 +89,17 @@ export function registerWorktreeMetadataHandlers(
         : resolveWorktreeMetaOwner(store, args.worktreeId)
       if (!target) {
         return null
+      }
+      if (args.relocateStatus) {
+        const move = WorkspaceStatusRelocation.parse(args.relocateStatus)
+        const current = store.getWorktreeMetaForHost(target.id, target.hostId)
+        if (
+          current?.instanceId !== move.instanceId ||
+          (current?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID) !== move.from
+        ) {
+          return current ?? null
+        }
+        sanitizedUpdates.workspaceStatus = move.to
       }
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)
       if (sanitizedUpdates.isUnread !== undefined) {

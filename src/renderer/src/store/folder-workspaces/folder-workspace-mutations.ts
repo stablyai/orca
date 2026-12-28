@@ -119,18 +119,36 @@ export function createFolderWorkspaceMutationActions(
         Object.keys(updates) as FolderWorkspaceUpdateField[]
       )
       try {
+        if (options?.previousStatus && !sourceWorkspace) {
+          return false
+        }
+        const relocateStatus =
+          options?.previousStatus && updates.workspaceStatus
+            ? {
+                from: options.previousStatus,
+                to: updates.workspaceStatus,
+                createdAt: sourceWorkspace?.createdAt
+              }
+            : undefined
         const updated =
-          target.kind === 'local'
+          target.kind === 'local' && !relocateStatus
             ? await window.api.folderWorkspaces.update({ folderWorkspaceId, updates })
             : (
                 await callRuntimeRpc(
                   target,
                   'folderWorkspace.update',
-                  { folderWorkspaceId, updates },
+                  relocateStatus
+                    ? { folderWorkspaceId, updates: {}, relocateStatus, requireUniqueId: true }
+                    : { folderWorkspaceId, updates },
                   { timeoutMs: 15_000 }
                 )
               ).folderWorkspace
-        if (!updated) {
+        if (
+          !updated ||
+          (relocateStatus &&
+            (updated.workspaceStatus === relocateStatus.from ||
+              updated.createdAt !== relocateStatus.createdAt))
+        ) {
           await reconcileFailedFolderWorkspaceUpdate({
             target,
             folderWorkspaceId,

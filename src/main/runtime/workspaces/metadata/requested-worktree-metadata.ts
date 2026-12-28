@@ -1,4 +1,5 @@
 import type { MobileDiffReviewMutation } from '../../../../shared/file-review/diff-comment-types'
+import type { WorkspaceStatusRelocation } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
 import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { GitPushTarget, WorkspaceBotOwner } from '../../../../shared/worktree/types'
@@ -10,6 +11,7 @@ export type RequestedWorktreeMetadata = Omit<Partial<WorktreeMeta>, 'pushTarget'
   handedOverBotOwner?: WorkspaceBotOwner
   /** `displayName` is written only while nobody named the workspace. */
   onlyIfNameAutomatic?: boolean
+  relocateStatus?: WorkspaceStatusRelocation
   lineage?: {
     parentWorktree?: string
     /** path: and name: in parentWorktree may name a folder workspace. */

@@ -53,6 +53,7 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 function createWebUiPersistence(): Pick<
   WebUiApi,
   | 'get'
+  | 'readHostWorkspaceStatuses'
   | 'set'
   | 'setWithAck'
   | 'setPersistedUIWithAck'
@@ -90,6 +91,20 @@ function createWebUiPersistence(): Pick<
     return result
   }
   const catalog = createWebWorkspaceStatusCache(activeHostKey)
+  const readHostWorkspaceStatuses = async () => {
+    const host = activeHostKey()
+    const save = catalog.begin()
+    const snapshot = await callRuntimeResult<PairedUiSnapshot>('ui.get', undefined, 15_000)
+    const statuses = snapshot.ui.workspaceStatuses
+    if (!statuses?.length || host !== activeHostKey()) {
+      throw new Error('Workspace statuses unavailable for this host')
+    }
+    await save('read', statuses, snapshot.workspaceStatusesRevision)
+    if (host !== activeHostKey()) {
+      throw new Error('The active host changed while reading workspace statuses')
+    }
+    return catalog.read()
+  }
   const readLocal = (): PersistedUIState => ({
     ...readLocalWebUIState(),
     workspaceStatuses: catalog.read()
@@ -138,6 +153,7 @@ function createWebUiPersistence(): Pick<
     return cacheHostState(next)
   }
   return {
+    readHostWorkspaceStatuses,
     getZoomLevel: () => zoomLevel,
     setZoomLevel: (level) => {
       zoomLevel = level
@@ -193,13 +209,7 @@ function createWebUiPersistence(): Pick<
         result?.workspaceStatusesRevision
       )
       if (cached === 'refresh' && host === activeHostKey()) {
-        const refresh = catalog.begin()
-        const latest = await callRuntimeResult<PairedUiSnapshot>('ui.get', undefined, 15_000).catch(
-          () => undefined
-        )
-        if (latest?.ui?.workspaceStatuses) {
-          await refresh('read', latest.ui.workspaceStatuses, latest.workspaceStatusesRevision)
-        }
+        await readHostWorkspaceStatuses().catch(() => undefined)
       }
       if (host !== activeHostKey()) {
         throw new Error('The active host changed while saving workspace statuses')

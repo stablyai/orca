@@ -13,3 +13,8 @@ export function getActiveWebEnvironmentOrNull(
 ): StoredWebRuntimeEnvironment | null {
   return readActiveEnvironment ? readActiveEnvironment(mode) : null
 }
+
+export function workspaceStatusHostKey(): string {
+  const web = getActiveWebEnvironmentOrNull('loaded')
+  return web ? `web:${web.id}:${web.pairingRevision ?? web.createdAt}` : 'local'
+}

@@ -1,4 +1,5 @@
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
+import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
 import type { WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
@@ -54,7 +55,8 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   ports: RuntimeManagedWorktreeMetadataPorts
 }): Promise<Worktree> {
   const worktree = await args.ports.resolveWorktree(args.selector)
-  const { lineage, handedOverBotOwner, onlyIfNameAutomatic, ...metaUpdates } = args.updates
+  const { lineage, handedOverBotOwner, onlyIfNameAutomatic, relocateStatus, ...metaUpdates } =
+    args.updates
   const folderParent = lineage?.parentWorktree ? folderParentKey(lineage.parentWorktree) : undefined
   const previousParentRepoId = lineage
     ? splitWorktreeId(args.store.getWorktreeLineage(worktree.id)?.parentWorktreeId ?? '')?.repoId
@@ -190,6 +192,17 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   const written = onlyIfNameAutomatic
     ? withoutNameOnceChosen(args.store, target, worktree.branch, metadataUpdates)
     : metadataUpdates
+  if (relocateStatus) {
+    const current = args.store.getWorktreeMetaForHost(target.id, target.hostId)
+    const status = current?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID
+    if (current?.instanceId !== relocateStatus.instanceId) {
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+    }
+    if (status !== relocateStatus.from) {
+      return { ...worktree, workspaceStatus: status }
+    }
+    written.workspaceStatus = relocateStatus.to
+  }
   args.store.setWorktreeMeta(target, written)
   // Push explicitly for CLI mutations outside renderer optimistic updates.
   args.ports.invalidateResolved()

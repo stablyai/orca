@@ -278,7 +278,7 @@ export type RepoSlice = {
   updateFolderWorkspace: (
     folderWorkspaceId: string,
     updates: FolderWorkspaceUpdates,
-    options?: { executionHostId?: ExecutionHostId }
+    options?: { executionHostId?: ExecutionHostId; previousStatus?: string }
   ) => Promise<boolean>
   deleteFolderWorkspace: (
     folderWorkspaceId: string,

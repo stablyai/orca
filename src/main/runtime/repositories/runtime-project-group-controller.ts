@@ -1,4 +1,5 @@
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import type { WorkspaceStatusRelocation } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
 import { THREAD_HOME_REQUEST } from '../../../shared/folder-workspaces/thread-home'
 import { createThreadWorkspace, isThreadHomeAllocation } from './thread-home'
 import type {
@@ -270,7 +271,7 @@ export class RuntimeProjectGroupController {
   async updateFolderWorkspace(
     folderWorkspaceId: string,
     updates: FolderWorkspaceUpdates,
-    options: FolderWorkspaceMutationOptions = {}
+    options: FolderWorkspaceMutationOptions & { relocateStatus?: WorkspaceStatusRelocation } = {}
   ): Promise<FolderWorkspace | null> {
     const store = this.deps.getStore()
     if (!store) {
@@ -304,6 +305,18 @@ export class RuntimeProjectGroupController {
       assertFolderWorkspacePathUsable(status)
       // The path check awaited; a twin added meanwhile must not receive this update.
       assertUniqueIdWhenRequired(store, folderWorkspaceId, options)
+    }
+    const move = options.relocateStatus
+    if (move) {
+      const current = store.getFolderWorkspaces().find((entry) => entry.id === folderWorkspaceId)
+      if (
+        !current ||
+        current.createdAt !== move.createdAt ||
+        current.workspaceStatus !== move.from
+      ) {
+        return current ?? null
+      }
+      updates = { ...updates, workspaceStatus: move.to }
     }
     const updated = store.updateFolderWorkspace(folderWorkspaceId, updates)
     if (updated) {

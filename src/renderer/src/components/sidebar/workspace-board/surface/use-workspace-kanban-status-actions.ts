@@ -9,7 +9,10 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
+import {
+  getActiveWebEnvironmentOrNull,
+  workspaceStatusHostKey as editHost
+} from '@/web/runtime/client/web-active-environment-ref'
 import { withWebBoardPairing } from '@/web/runtime/client/web-board-pairing-operations'
 import {
   getWorkspaceStatus,
@@ -32,12 +35,6 @@ const edits = new Map<BoardActions['setWorkspaceStatuses'], Promise<void>>()
 type BoardActions = {
   setWorkspaceStatuses: ReturnType<typeof useAppStore.getState>['setWorkspaceStatuses']
   updateWorktreeMeta: ReturnType<typeof useAppStore.getState>['updateWorktreeMeta']
-}
-
-function editHost() {
-  const web = getActiveWebEnvironmentOrNull()
-  // Desktop columns belong to the local UI store regardless of which server has focus.
-  return web ? `web:${web.id}:${web.pairingRevision ?? web.createdAt}` : 'local'
 }
 
 function runBoardEdit(
@@ -67,9 +64,53 @@ function reportFailure(retry?: () => void) {
   toast.error(
     translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again."),
     {
+      ...(retry ? { duration: Infinity } : {}),
       action: retry ? { label: translate('common.retry', 'Retry'), onClick: retry } : undefined
     }
   )
+}
+
+async function reconcileRemoval(
+  actions: BoardActions,
+  cards: readonly Worktree[],
+  statusId: string,
+  index: number,
+  host: string,
+  retryRemoval = false
+): Promise<void> {
+  if (host !== editHost()) {
+    reportFailure()
+    return
+  }
+  const refreshed = await useAppStore.getState().refreshWorkspaceStatuses()
+  if (host !== editHost()) {
+    reportFailure()
+    return
+  }
+  const state = useAppStore.getState()
+  const current = state.committedWorkspaceStatuses
+  const position = current.findIndex((status) => status.id === statusId)
+  if (refreshed && position === -1) {
+    await moveRemovedCards(actions, cards, statusId, index, host)
+    return
+  }
+  // Only an explicit retry may repeat a deletion, using the catalog as it stands now.
+  if (refreshed && current.length <= 1) {
+    reportFailure()
+    return
+  }
+  if (refreshed && retryRemoval) {
+    const remaining = current.filter((status) => status.id !== statusId)
+    const latestCards = cardsInColumn(state, statusId)
+    return (await actions.setWorkspaceStatuses(remaining))
+      ? moveRemovedCards(actions, latestCards, statusId, position, host)
+      : reconcileRemoval(actions, latestCards, statusId, position, host)
+  }
+  reportFailure(() => {
+    void runBoardEdit(host, actions.setWorkspaceStatuses, () =>
+      reconcileRemoval(actions, cards, statusId, index, host, true)
+    )
+  })
 }
 
 async function moveRemovedCards(
@@ -114,6 +155,7 @@ async function moveRemovedCards(
             !!current &&
             current.identity?.key === worktree.identity?.key &&
             current.instanceId === worktree.instanceId &&
+            current.createdAt === worktree.createdAt &&
             current.runtimeOwnerEnvironmentId === worktree.runtimeOwnerEnvironmentId &&
             current.workspaceStatus === worktree.workspaceStatus
         }
@@ -154,19 +196,18 @@ export function useWorkspaceKanbanStatusActions(args: BoardActions) {
         return
       }
       const cards = removedId === undefined ? [] : cardsInColumn(state, removedId)
+      const index = current.findIndex((status) => status.id === removedId)
       if (!(await args.setWorkspaceStatuses(next)) || editHost() !== host) {
+        if (removedId !== undefined && cards.length && host === editHost()) {
+          await reconcileRemoval(args, cards, removedId, index, host)
+          return
+        }
         reportFailure()
         return
       }
       useAppStore.getState().recordFeatureInteraction('workspace-board-actions')
       if (removedId !== undefined) {
-        await moveRemovedCards(
-          args,
-          cards,
-          removedId,
-          current.findIndex((status) => status.id === removedId),
-          host
-        )
+        await moveRemovedCards(args, cards, removedId, index, host)
       }
     })
   }

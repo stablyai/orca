@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { getDefaultUIState } from '#shared/orca-profiles/constants'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { createWebUiApi } from '@/web/preload-api/preferences/web-ui-api'
@@ -112,12 +113,31 @@ it.each(['success first', 'failure first'])(
   }
 )
 
+it('commits a pending deletion after a pre-deletion snapshot hydrates', async () => {
+  const store = createTestStore()
+  const ack = Promise.withResolvers<void>()
+  vi.stubGlobal('window', {
+    location: { protocol: 'file:', href: 'file:///index.html' },
+    api: { ui: { set: async () => undefined, setWithAck: () => ack.promise } }
+  })
+  const todo = { id: 'todo', label: 'Todo' }
+  const old = { ...getDefaultUIState(), workspaceStatuses: [todo, { id: 'qa', label: 'QA' }] }
+  store.getState().hydratePersistedUI(old)
+  const saving = store.getState().setWorkspaceStatuses([todo])
+  store.getState().hydratePersistedUI(old)
+  expect(store.getState().workspaceStatuses.map(({ id }) => id)).toEqual(['todo'])
+  expect(store.getState().committedWorkspaceStatuses.map(({ id }) => id)).toEqual(['todo', 'qa'])
+  ack.resolve()
+  expect(await saving).toBe(true)
+  expect(store.getState().committedWorkspaceStatuses.map(({ id }) => id)).toEqual(['todo'])
+})
+
 it('keeps a failed relocation eligible for retry without undoing a later drag', async () => {
   const store = createTestStore()
   const row = makeWorktree({ id: 'repo1::/tmp/wt', repoId: 'repo1', workspaceStatus: 'qa' })
   seedStore(store, { worktreesByRepo: { repo1: [row] } })
   const first = Promise.withResolvers<void>()
-  const retry = Promise.withResolvers<void>()
+  const retry = Promise.withResolvers<typeof row>()
   const updateMeta = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(retry.promise)
   vi.stubGlobal('window', { api: { worktrees: { updateMeta } } })
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -136,16 +156,16 @@ it('keeps a failed relocation eligible for retry without undoing a later drag', 
   expect((await saving).ok).toBe(false)
   expect(status()).toBe('qa')
   const retrying = relocate()
-  retry.resolve()
+  retry.resolve({ ...row, workspaceStatus: 'todo' })
   expect((await retrying).ok).toBe(true)
   expect(status()).toBe('todo')
 
-  const late = Promise.withResolvers<void>()
+  const late = Promise.withResolvers<typeof row>()
   updateMeta.mockReturnValueOnce(late.promise)
   seedStore(store, { worktreesByRepo: { repo1: [row] } })
   const pending = relocate()
   seedStore(store, { worktreesByRepo: { repo1: [{ ...row, workspaceStatus: 'done' }] } })
-  late.resolve()
+  late.resolve({ ...row, workspaceStatus: 'todo' })
   await pending
   expect(status()).toBe('done')
 })
@@ -162,6 +182,23 @@ function stubWebStorage() {
   })
   return vi.spyOn(runtime, 'callRuntimeResult').mockRejectedValue(new Error('offline'))
 }
+
+it('confirms a lost deletion reply only from a successful host read', async () => {
+  const rpc = stubWebStorage()
+  const ui = createWebUiApi()
+  Object.assign(window, { api: { ui } })
+  const store = createTestStore()
+  const todo = { id: 'todo', label: 'Todo' }
+  const before = [todo, { id: 'qa', label: 'QA' }]
+  store.setState({ workspaceStatuses: before, committedWorkspaceStatuses: before })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  expect(await store.getState().setWorkspaceStatuses([todo])).toBe(false)
+  expect(await store.getState().refreshWorkspaceStatuses()).toBe(false)
+  expect(store.getState().committedWorkspaceStatuses).toEqual(before)
+  rpc.mockResolvedValueOnce({ ui: { workspaceStatuses: [todo] } })
+  expect(await store.getState().refreshWorkspaceStatuses()).toBe(true)
+  expect(store.getState().committedWorkspaceStatuses.map(({ id }) => id)).toEqual(['todo'])
+})
 
 it('keeps only acknowledged status edits in the offline catalog across late replies', async () => {
   const rpc = stubWebStorage()

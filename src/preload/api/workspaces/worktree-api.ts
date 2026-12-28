@@ -1,4 +1,5 @@
 import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
+import type { WorkspaceStatusRelocation } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
@@ -159,6 +160,7 @@ export type WorktreeApi = {
   ) => Promise<ForceDeleteWorktreeBranchResult>
   updateMeta: (args: {
     worktreeId: string
+    relocateStatus?: WorkspaceStatusRelocation
     executionHostId?: ExecutionHostId
     updates: Partial<WorktreeMeta> & DiffCommentBaseMutation
   }) => Promise<Worktree | null>
