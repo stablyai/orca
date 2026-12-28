@@ -150,7 +150,7 @@ function sidebarStatusDropOrder(
       : { ...group, worktreeIds: group.worktreeIds.filter((key) => dragged.has(key)) }
   )
   const ranks = new Map<string, number>()
-  for (const key of groups.find((group) => group.key === targetGroupKey)?.worktreeIds ?? []) {
+  for (const key of groups.flatMap((group) => group.worktreeIds)) {
     const [row, duplicate] = rowsFor.orderByKey(key)
     if (row && !duplicate) {
       ranks.set(key, row.manualOrder ?? row.sortOrder)
