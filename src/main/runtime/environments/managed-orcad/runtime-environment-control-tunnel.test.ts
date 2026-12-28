@@ -1,3 +1,6 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { reopenSshTunnelBeforeControlDial } from './runtime-environment-control-tunnel'
 import { resolveManagedRuntimeEnvironment } from './runtime-environment-managed-tunnel'
@@ -9,12 +12,17 @@ const ssh = vi.hoisted(() => {
   const heldDuringPreparation: unknown[] = []
   const connection = {
     getState: () => ({ status: ssh.status }),
+    getConnectGeneration: () => 1,
+    getTarget: () => ({ id: 'box', label: 'box', host: 'box', port: 22, username: 'me' }),
+    getSystemSshBuildArgsOptions: () => ({ env: { SSH_ASKPASS: '/asks-the-user' } }),
+    usesSystemSshTransport: () => ssh.usesSystemSsh,
     hasCachedCredential: () => ssh.signInCached,
     retryAfterNetworkReturn: (nowMs: number) => rearms.push(nowMs) > 0
   }
   const ssh = {
     targetId: 'box',
     status: 'reconnection-failed',
+    usesSystemSsh: false,
     signInAsks: false,
     signInCached: false,
     rearms,
@@ -45,6 +53,8 @@ vi.mock('./runtime-environment-managed-tunnel', () => ({
 
 afterEach(() => {
   ssh.targetId = 'box'
+  ssh.usesSystemSsh = false
+  vi.unstubAllEnvs()
   vi.useRealTimers()
 })
 
@@ -106,3 +116,32 @@ it('rebuilds the tunnel over the live SSH connection alone', async () => {
   expect(ssh.heldDuringPreparation).toEqual([ssh.connection])
   expect(sshConnectionHeldForReuse('box')).toBeNull()
 })
+
+// Catches a background redial opening a password dialog once system SSH's shared login has died.
+it.runIf(process.platform !== 'win32')(
+  'prepares over system SSH only while the host accepts a login without asking',
+  async () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'orca-control-tunnel-'))
+    const installSsh = (script: string): void => {
+      writeFileSync(join(scratch, 'ssh'), `#!/bin/sh\n${script}\n`)
+      chmodSync(join(scratch, 'ssh'), 0o700)
+    }
+    vi.stubEnv('ORCA_SYSTEM_SSH_PATH', join(scratch, 'ssh'))
+    ssh.status = 'connected'
+    ssh.usesSystemSsh = true
+    vi.mocked(resolveManagedRuntimeEnvironment).mockClear()
+    try {
+      installSsh('echo "Permission denied (password)." >&2; exit 255')
+      await reopenSshTunnelBeforeControlDial('/user-data', 'env')
+      expect(resolveManagedRuntimeEnvironment).not.toHaveBeenCalled()
+
+      installSsh(
+        'case "$*" in *BatchMode=yes*) [ -z "$SSH_ASKPASS" ] && echo ORCA-SYSTEM-SSH-OK ;; *) exit 255 ;; esac'
+      )
+      await reopenSshTunnelBeforeControlDial('/user-data', 'env')
+      expect(resolveManagedRuntimeEnvironment).toHaveBeenCalledTimes(1)
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
+  }
+)
