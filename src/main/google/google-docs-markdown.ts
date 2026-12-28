@@ -2,7 +2,6 @@
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
 import { createMarkdownFenceTracker } from '../../shared/markdown/markdown-fence-scanner'
-import { splitTableCells } from '../../shared/markdown/markdown-plain-text'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
@@ -142,16 +141,10 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
   return { text: text + line.slice(last), spans }
 }
 
-function startsTable(header: string, next: string): boolean {
-  if (!next.includes('|')) {
-    return false
-  }
-  const cells = splitTableCells(next.trim())
-  return (
-    cells.length > 0 &&
-    cells.every((cell) => /^:?-+:?$/.test(cell)) &&
-    cells.length === splitTableCells(header).length
-  )
+const TABLE_DELIMITER = /^[\s:|-][\s:-]*\|[\s:|-]*$/
+
+function startsTable(header = '', next = ''): boolean {
+  return header.includes('|') && TABLE_DELIMITER.test(next.trim())
 }
 
 /** Where a line's indentation ends, up to `limit` columns, with tabs at stops of four. */
@@ -192,7 +185,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   let pending: { line: string; style: ParagraphStyle } | undefined
   // Only a paragraph outside a quote or table takes a `===` or `---` line under it as its heading mark.
   let underlinable = false
-  let table: 'header' | 'body' | undefined
+  let inTable = false
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? { text: line, spans: [] } : inline(line, start)
@@ -222,7 +215,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       fence.consume(trimmed.startsWith('```') ? trimmed : line.trimEnd())
     }
     if (inCode !== fence.insideFence) {
-      table = undefined
+      inTable = false
       fenceIndent = indentation(line).column
       open = false
       continue
@@ -236,14 +229,13 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
-    const delimiter = table === 'header'
-    if (delimiter) {
-      table = 'body'
-    } else if (!trimmed.includes('|') || heading || item || trimmed.startsWith('>')) {
-      table = undefined
-    } else if (!table && startsTable(trimmed, lines[index + 1] ?? '')) {
-      table = 'header'
+    const rule = /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed)
+    if (startsTable(lines[index - 1], trimmed)) {
+      inTable = true
+    } else if (!trimmed || heading || item || rule || trimmed.startsWith('>')) {
+      inTable = false
     }
+    const tableRow = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
     const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
       underline &&
@@ -255,7 +247,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     ) {
       pending.style = { heading: underline[1] ? 1 : 2 }
       open = false
-    } else if (!trimmed || /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) || delimiter) {
+    } else if (!trimmed || rule || TABLE_DELIMITER.test(trimmed)) {
       open = false
     } else if (heading) {
       // The optional closing run of #s is syntax; `C#` and `\#` stay text.
@@ -277,8 +269,9 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     } else if (
       open &&
       pending &&
-      !table &&
-      !trimmed.startsWith('|') &&
+      !tableRow &&
+      !startsTable(trimmed, lines[index + 1]) &&
+      // A quote or an empty item under a list item doesn't wrap it.
       !(open === 'item' && /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed))
     ) {
       // A vertical tab is Docs' line break inside the same paragraph.
@@ -289,8 +282,13 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       continue
     } else {
       push(trimmed.replace(/^>\s?/, ''))
-      open = table || trimmed.startsWith('|') ? false : 'paragraph'
-      underlinable = !trimmed.startsWith('>')
+      open = tableRow ? false : 'paragraph'
+      const above = lines[index - 1]?.trim() ?? ''
+      // A short row under a table row without outer pipes is still a row, not a heading.
+      underlinable =
+        !trimmed.startsWith('>') &&
+        !TABLE_DELIMITER.test(above) &&
+        !(inTable && !above.startsWith('|'))
     }
     // An unindented block that is no list item ends the list.
     if (!item && /^\S/.test(line)) {
