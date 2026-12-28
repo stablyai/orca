@@ -12,15 +12,16 @@ import { decodeSessionMessage } from '../../transcripts/session-decoded-message'
 const MESSAGE_ENVELOPE = /^\s*<(teammate-message|agent-message)(?:\s[^>]*)?>([\s\S]*?)(?:<\/\1>|$)/
 // One turn can deliver several messages; sticky, so malformed text is not searched again and again.
 const NEXT_MESSAGE_ENVELOPE =
-  /\s*(?:Another Claude session sent a message[^:\n]*:\s*)?<(teammate-message|agent-message|cross-session-message|channel(?=\s+source=))(?:\s([^>]*))?>([\s\S]*?)(?:<\/\1>|$)/gy
+  /\s*(?:(?:Another Claude session sent a message|A message arrived from )[^\n]*?:\s*)?<(teammate-message|agent-message|cross-session-message|channel(?=\s+source=))(?:\s([^>]*))?>([\s\S]*?)(?:<\/\1>|$)/gy
 // Claude's own state reports between teammates; any other JSON is what an agent wrote.
 const TEAMMATE_STATUS =
   /^\s*\{\s*"type"\s*:\s*"(?:idle_notification|teammate_terminated|mode_set_request|task_(?:assignment|completed)|shutdown_(?:request|response|approved|rejected)|(?:plan_approval|(?:sandbox_)?permission)_(?:request|response))"[\s\S]*\}\s*$/
 // Another session's `from` is an address, so its name goes first.
 const MESSAGE_SENDER =
   /^(?:(?:[^>]*?\s)?(?:teammate_id|from-name|user)|(?:[^>]*?\s)?from)="([^"]+)"/
-// Claude answers with this text, so a longer user turn that starts with it was typed.
-const TYPED_AFTER_NO_RESPONSE = /^\s*no response requested\.\s*\S/i
+// A typed prompt can open with the same words as one of Claude's own notices.
+const TYPED_NOTICE_WORDS =
+  /^\s*(?:no response requested\.\s*\S|another claude session sent a message(?!(?: while you were working)?:)|a message arrived from (?![^\n]*while you were working:))/i
 // Claude can also save a `!` command and its output as one text.
 const BASH_INPUT_WITH_OUTPUT = /^\s*<bash-input>([\s\S]*?)<\/bash-input>\s*<bash-std(?:out|err)>/
 
@@ -61,7 +62,7 @@ export function claudeHarnessTurnPreview(content: unknown): string {
   return dropClaudeLeadingSystemReminders(texts)
     .flatMap((block) => (block.type === 'text' ? [block.text] : []))
     .map((text) =>
-      isKnownHarnessInjectedUserTurnText(text) && !TYPED_AFTER_NO_RESPONSE.test(text)
+      isKnownHarnessInjectedUserTurnText(text) && !TYPED_NOTICE_WORDS.test(text)
         ? (claudeShellText(text) ?? claudeCommandText(text) ?? claudeMessageTexts(text))
         : text
     )
