@@ -17,7 +17,7 @@ import {
   type ClaudeProfileReport,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
-import { personalKeybindings } from './claude-profile-keybindings'
+import { keepAccountShortcut, personalKeybindings } from './claude-profile-keybindings'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
 import {
   nextCopiedServers,
@@ -273,11 +273,15 @@ export async function provisionClaudeProfile(args: {
         return 'absent'
       }
       const memoryImport = name === 'CLAUDE.md' && imported
-      const withoutShortcut = (raw: Buffer, home: string): Buffer =>
-        personalKeybindings(raw, readClaudeProfileObject(join(home, markerName)))
-      let render: ((raw: Buffer) => Buffer) | undefined
+      const marker = (home: string) => readClaudeProfileObject(join(home, markerName))
+      let render: ((raw: Buffer, current?: Buffer) => Buffer) | undefined
       if (personalOnly) {
-        render = (raw) => withoutShortcut(raw, defaultHome)
+        render = (raw, current) => {
+          const personal = personalKeybindings(raw, marker(defaultHome))
+          return current
+            ? keepAccountShortcut(personal, current, marker(args.profileHome))
+            : personal
+        }
       } else if (memoryImport) {
         render = () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT)
       }
@@ -289,7 +293,7 @@ export async function provisionClaudeProfile(args: {
       if (name.toLowerCase() === 'keybindings.json') {
         // Adding and removing Orca's shortcut can leave other whitespace behind.
         record.userText = (raw, home) =>
-          withoutShortcut(raw, home).toString('utf8').replace(/\s/g, '')
+          personalKeybindings(raw, marker(home)).toString('utf8').replace(/\s/g, '')
       }
       // The marker is Orca's own state, so it holds no edits to keep.
       return copyClaudeProfileFile(source, target, render, name === markerName ? undefined : record)

@@ -393,6 +393,31 @@ it('keeps files edited in the account folder and updates only untouched copies',
   }
 })
 
+it('syncs personal keys without importing or losing the account’s Agent View shortcut', async () => {
+  const fixture = profileFixture()
+  const personal = join(fixture.defaultHome, 'keybindings.json')
+  const account = join(fixture.profileHome, 'keybindings.json')
+  const sync = () => provisionClaudeProfile({ ...fixture, skipManagedHooks: true })
+  const keys = () => JSON.parse(readFileSync(account, 'utf8')).bindings
+  writeFileSync(personal, '{"bindings":[{"context":"Chat","bindings":{"ctrl+alt+g":"mine"}}]}')
+  await reconcileClaudeAgentViewConfig(join(fixture.defaultHome, 'settings.json'), true)
+  await sync()
+  expect(keys()).toEqual([{ context: 'Chat', bindings: { 'ctrl+alt+g': 'mine' } }])
+
+  await reconcileClaudeAgentViewConfig(join(fixture.profileHome, 'settings.json'), true)
+  await sync()
+  writeFileSync(personal, '{"bindings":[{"context":"Chat","bindings":{"ctrl+a":"mine"}}]}')
+  await sync()
+  expect(keys()).toEqual([
+    { context: 'Chat', bindings: { 'ctrl+a': 'mine' } },
+    { context: 'Chat', bindings: { 'ctrl+alt+h': 'command:orca-agent-view' } }
+  ])
+
+  writeFileSync(account, readFileSync(personal))
+  await sync()
+  expect(keys()).toEqual([{ context: 'Chat', bindings: { 'ctrl+a': 'mine' } }])
+})
+
 it('drops copied project MCP servers when default omits mcpServers or removes project', async () => {
   const fixture = profileFixture()
   const source = join(fixture.userHome, '.claude.json')

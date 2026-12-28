@@ -1,5 +1,6 @@
 import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { serializeClaudeAgentViewConfig } from '../../../claude/agent-view/agent-view-config-lock'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -44,6 +45,18 @@ export async function runClaudeProfileSetupInWorker(
   timeoutMs = 60_000
 ): Promise<ClaudeProfileSetupReport> {
   const entry = path ?? (await workerPath())
+  const run = () => startSetupWorker(entry, job, timeoutMs)
+  // A keybindings copy must not overwrite a concurrent Agent View install or removal.
+  return job.resumeHooksOnly
+    ? run()
+    : serializeClaudeAgentViewConfig(join(job.profile.home, 'settings.json'), run)
+}
+
+function startSetupWorker(
+  entry: string,
+  job: ClaudeProfileSetupJob,
+  timeoutMs: number
+): Promise<ClaudeProfileSetupReport> {
   return new Promise((resolve, reject) => {
     const worker = spawnWorkerThread(entry, { name: 'orca-claude-profile-setup', workerData: job })
     // Bound the wait for launches blocked on this setup.

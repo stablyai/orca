@@ -233,14 +233,14 @@ async function readCopyRecord(path: string): Promise<string | undefined> {
 export async function copyClaudeProfileFile(
   source: string,
   target: string,
-  render: (sourceText: Buffer) => Buffer = (sourceText) => sourceText,
+  render?: (sourceText: Buffer, current?: Buffer) => Buffer,
   record?: ClaudeProfileCopyRecord
 ): Promise<ClaudeProfileSurfaceOutcome> {
   const last = record && (await readCopyRecord(record.path))
-  let desired: Buffer
+  let raw: Buffer
   let personal: Stats
   try {
-    desired = render(readFileSync(source))
+    raw = readFileSync(source)
     personal = statSync(source)
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
@@ -250,17 +250,25 @@ export async function copyClaudeProfileFile(
   }
   const digest = (contents: Buffer, file: string): string =>
     digestFileContent(record?.userText?.(contents, dirname(file)) ?? contents)
-  const desiredDigest = digest(desired, source)
-  let unchanged = false
+  let existing: { current: Buffer; entry: Stats } | undefined
   try {
     const entry = lstatSync(target)
     if (entry.isSymbolicLink()) {
       return 'user-owned'
     }
-    const current = readFileSync(target)
-    unchanged = current.equals(desired)
+    existing = { entry, current: readFileSync(target) }
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  }
+  const desired = render ? render(raw, existing?.current) : raw
+  const desiredDigest = digest(desired, render ? target : source)
+  const unchanged = existing?.current.equals(desired)
+  if (existing && record && !unchanged) {
+    const { current, entry } = existing
     const currentDigest = digest(current, target)
-    if (record && currentDigest !== desiredDigest) {
+    if (currentDigest !== desiredDigest) {
       // An untouched copy is never newer than the personal change it lacks.
       const edited =
         last === undefined
@@ -270,10 +278,6 @@ export async function copyClaudeProfileFile(
       if (edited) {
         return 'user-owned'
       }
-    }
-  } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
-      throw error
     }
   }
   if (!unchanged) {
