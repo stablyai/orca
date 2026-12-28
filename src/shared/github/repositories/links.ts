@@ -1,7 +1,8 @@
 // Share URL parsing between main terminal side-effect PR facts and renderer link pickers.
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
 // Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation out.
-const HTTP_URL_IN_TEXT_RE = /https?:\/\/[^\s/<>()[\]"'`]+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}]/gi
+const HTTP_URL_IN_TEXT_RE =
+  /https?:\/\/(?:\[[\da-f:.]+\]|[^\s/<>()[\]"'`])+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}]/gi
 
 export type RepoSlug = {
   owner: string
