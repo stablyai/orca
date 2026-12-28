@@ -59,6 +59,20 @@ function apiBaseUrlFromWebBase(webBaseUrl: string): string {
   return `${webBaseUrl.replace(/\/+$/, '')}/api/v1`
 }
 
+// Mirror proxies embed a scheme or forge host inside the path (e.g. /https://github.com/org/repo).
+function isMirrorProxyBasePath(basePath: string): boolean {
+  if (!basePath) {
+    return false
+  }
+  return basePath.split('/').some((segment) => {
+    const lower = decodeURIComponentOrOriginal(segment).toLowerCase()
+    if (lower === 'http:' || lower === 'https:' || lower === 'ssh:' || lower === 'git:') {
+      return true
+    }
+    return getPublicForgeProviderForHost(lower) !== null
+  })
+}
+
 function makeRepoRef(
   host: string,
   path: string,
@@ -72,7 +86,7 @@ function makeRepoRef(
   }
 
   const parsed = parsePath(path)
-  if (!parsed) {
+  if (!parsed || isMirrorProxyBasePath(parsed.basePath)) {
     return null
   }
 
