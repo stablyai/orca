@@ -164,7 +164,7 @@ async function codexRestoredAsDone(shown: string) {
   runtime.parts.screens.seedHeadlessTerminal(PTY_ID, screen, size)
   runtime.parts.screens.seedTerminalRestoreTail(PTY_ID, { text: screen })
   runtime.startReattachedOutputClock(PTY_ID)
-  runtime.restoreReattachedAgentStatus(PTY_ID)
+  runtime.parts.agents.restoreReattachedAgentStatus(PTY_ID)
   return { db, runtime, write }
 }
 
