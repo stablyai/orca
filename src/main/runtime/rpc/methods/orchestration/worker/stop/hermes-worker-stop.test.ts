@@ -266,7 +266,7 @@ it.each([true, false])(
     const stopping = stop()
     await vi.advanceTimersByTimeAsync(0)
     leaveUnreadMail()
-    runtime.deliverPendingMessagesForHandle(`dispatch:${dispatchId}`)
+    runtime.parts.mail.deliverPendingMessagesForHandle(`dispatch:${dispatchId}`)
     if (keptOpen) {
       db.terminalListing.keepWorkerTerminalOpen(workerPaneKey)
     }
