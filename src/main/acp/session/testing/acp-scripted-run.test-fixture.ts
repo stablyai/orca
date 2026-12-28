@@ -24,7 +24,6 @@ export async function removeScriptedAcpRunFolders(): Promise<void> {
 export async function acquireScriptedAcpRun(input: {
   toolFree: boolean
   spec?: AcpLaunchSpec
-  handoffFrom?: AcpLaunchSpec['agent']
   permissionMode?: 'full-access'
   initializeMeta?: Record<string, unknown>
   script?: (child: FakeAcpChild) => void
@@ -51,7 +50,6 @@ export async function acquireScriptedAcpRun(input: {
       envToDelete: [],
       fullAccess: false,
       resume: null,
-      handoffFrom: input.handoffFrom,
       ...(input.toolFree ? { toolFree: { cwd: runFolder } } : {})
     }),
     dataDirectory,
