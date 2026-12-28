@@ -52,17 +52,10 @@ export function indexCodeSpans(text: string, allOpeners = false): Map<number, nu
     list.push(start)
   }
   const cursorByLength = new Map<number, number>()
-  const lastCommentClose = !allOpeners && text.includes('<!--') ? text.lastIndexOf('-->') : -1
-  let commentAt = lastCommentClose === -1 ? -1 : text.indexOf('<!--')
+  const comments = !allOpeners && text.includes('<!--')
   let minStart = 0
   for (const { start, length, escaped } of runs) {
     const openStart = escaped ? start + 1 : start
-    while (commentAt !== -1 && commentAt < openStart) {
-      if (commentAt >= minStart && !isEscapedAt(text, commentAt)) {
-        minStart = Math.max(minStart, findHtmlCommentEnd(text, commentAt, lastCommentClose))
-      }
-      commentAt = text.indexOf('<!--', Math.max(commentAt + 4, minStart))
-    }
     const openLength = start + length - openStart
     const list = openStart >= minStart && openLength > 0 ? runsByLength.get(openLength) : undefined
     if (!list) {
@@ -76,12 +69,68 @@ export function indexCodeSpans(text: string, allOpeners = false): Map<number, nu
     if (cursor < list.length) {
       const closeEnd = list[cursor] + openLength
       spans.set(openStart, closeEnd)
-      if (!allOpeners) {
+      if (!allOpeners && !comments) {
         minStart = closeEnd
       }
     }
   }
-  return spans
+  return comments ? outsideComments(text, spans) : spans
+}
+
+// Only real code, after excluding pairs that cross a fence, can hide a comment opener.
+function outsideComments(text: string, spans: Map<number, number>): Map<number, number> {
+  const lastCommentClose = text.lastIndexOf('-->')
+  let commentAt = lastCommentClose === -1 ? -1 : text.indexOf('<!--')
+  let minStart = 0
+  const visible = new Map<number, number>()
+  for (const [openStart, closeEnd] of spans) {
+    while (commentAt !== -1 && commentAt < openStart) {
+      if (commentAt >= minStart && !isEscapedAt(text, commentAt)) {
+        minStart = Math.max(minStart, findHtmlCommentEnd(text, commentAt, lastCommentClose))
+      }
+      commentAt = text.indexOf('<!--', Math.max(commentAt + 4, minStart))
+    }
+    if (openStart >= minStart) {
+      visible.set(openStart, closeEnd)
+      minStart = closeEnd
+    }
+  }
+  return visible
+}
+
+// A tick pair spanning a fence can hide the next link/table or the end of a preceding link.
+export function foldedProseSpans(
+  text: string,
+  spans: Map<number, number>,
+  marker: '[' | '|'
+): Map<number, number> {
+  if (!spans.size || !text.includes(marker)) {
+    return spans
+  }
+  const rowBreak = /\|\s*\|/y
+  let nextStart = text.length
+  let nextFence = text.length
+  let limit = text.length
+  let filtered: Map<number, number> | undefined
+  for (let i = text.length - 1; i >= 0; i--) {
+    if (text.startsWith('~~~', i) && (!i || /\s/.test(text[i - 1]))) {
+      nextFence = i
+      limit = Math.min(limit, nextStart)
+    } else if (
+      text[i] === marker &&
+      !isEscapedAt(text, i) &&
+      (marker === '[' || execAt(rowBreak, text, i))
+    ) {
+      nextStart = i
+    } else if (marker === '[' && text[i] === ')' && !isEscapedAt(text, i)) {
+      limit = Math.min(limit, nextFence)
+    } else if (text[i] === '`' && (spans.get(i) ?? 0) > limit) {
+      filtered ??= new Map(spans)
+      filtered.delete(i)
+    }
+  }
+  const candidates = filtered ?? spans
+  return text.includes('<!--') ? outsideComments(text, candidates) : candidates
 }
 
 function adjacentChar(text: string, index: number, dir: -1 | 1): string {

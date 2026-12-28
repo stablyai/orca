@@ -8,6 +8,7 @@ import {
 import { createMarkdownIndentedCodeCursor } from './markdown-indented-code-cursor'
 import {
   findHtmlCommentEnd,
+  foldedProseSpans,
   indexCodeSpans,
   isEscapedAt,
   matchAngleToken
@@ -190,51 +191,110 @@ function appendProse(blocks: BlockLine[], text: string): void {
   }
 }
 
-// A folded table starts at its header, even if an earlier code block also contains pipes.
-function foldedTableSpan(text: string): [number, number] | null {
-  const pipes = findUnescapedPipes(text)
+// Use each delimiter to recover its own header and width after earlier tables or code.
+function foldedTableSpans(text: string, spans: Map<number, number>) {
+  const pipes = findUnescapedPipes(text, spans)
+  const tables: { start: number; firstContent: number; firstCellEnd: number; end: number }[] = []
   let row = 0
   let width = 0
-  let start = -1
-  let end = -1
   for (let i = 0; i < pipes.length; i++) {
     if (i + 1 < pipes.length && /\S/.test(text.slice(pipes[i] + 1, pipes[i + 1]))) {
       continue
     }
-    if (width) {
-      end = pipes[Math.min(i, row + width)] + 1
-      if (i > row + width) {
-        break
-      }
-    } else if (row && i > row && isTableDelimiter(text.slice(pipes[row], pipes[i] + 1))) {
+    // A dash after an empty cell can look like a narrower delimiter row.
+    if (row && i - row >= (width || 1) && isTableDelimiter(text.slice(pipes[row], pipes[i] + 1))) {
       width = i - row
-      start = pipes[Math.max(0, row - 1 - width)]
-      end = pipes[i] + 1
+      let header = Math.max(0, row - 1 - width)
+      // A header missing its leading pipe cannot borrow the previous table's closing pipe.
+      if (tables.at(-1)?.end === pipes[header] + 1) {
+        header++
+      }
+      const start = pipes[header]
+      let firstContent = start + 1
+      while (firstContent < pipes[header + 1] && /\s/.test(text[firstContent])) {
+        firstContent++
+      }
+      tables.push({ start, firstContent, firstCellEnd: pipes[header + 1], end: pipes[i] + 1 })
+    } else if (width) {
+      tables.at(-1)!.end = pipes[Math.min(i, row + width)] + 1
+      if (i > row + width) {
+        width = 0
+      }
     }
     row = i + 1
   }
-  return width ? [start, end] : null
-}
-
-function surroundedByPipes(text: string, start: number, end: number): boolean {
-  while (start > 0 && /\s/.test(text[start - 1])) {
-    start--
-  }
-  while (end < text.length && /\s/.test(text[end])) {
-    end++
-  }
-  return text[start - 1] === '|' && text[end] === '|'
+  return tables
 }
 
 // Recover code before inline markup can pair across it. Each search resumes after the last fence.
 function appendFoldedFences(blocks: BlockLine[], text: string): void {
-  const table = foldedTableSpan(text)
-  const cell = (at: number) => table && table[0] <= at && at < table[1]
   // A literal backtick inside a tilde fence can't consume an opening backtick in later prose.
   const spans = indexCodeSpans(text, true)
+  const tables = foldedTableSpans(text, foldedProseSpans(text, spans, '|'))
+  const following = /~{3,}/g
+  following.lastIndex = tables[0]?.end ?? text.length
+  const wrapsTable = following.test(text) && !/\S/.test(text[following.lastIndex] ?? '')
+  const lastMarker = text.lastIndexOf('~~~')
+  let tableIndex = 0
+  const cell = (at: number, body = at, markdownFence = false) => {
+    while (tableIndex < tables.length && tables[tableIndex].end <= at) {
+      tableIndex++
+    }
+    const table = tables[tableIndex]
+    if (!table || table.start > at) {
+      return false
+    }
+    // An incomplete header may borrow a command pipe. Its first cell is then still code.
+    return (
+      at >= table.firstCellEnd ||
+      (at === table.firstContent &&
+        (body >= table.start || /^~+\s*$/.test(text.slice(at, table.firstCellEnd)))) ||
+      (tableIndex === 0 && (body >= table.start || wrapsTable)) ||
+      ((body === table.start || markdownFence) && table.end <= lastMarker)
+    )
+  }
+  const proseSpans = foldedProseSpans(text, spans, '[')
   const links = precomputeLinks(text, text, spans, false)
+  let localLinks: typeof links | undefined
+  const linkAt = (at: number, index: typeof links) => {
+    const close = index.closeBracket.get(at)
+    return close === undefined ? -1 : linkEndOf(text, at, close, index, text.length, undefined)
+  }
   const lastCommentClose = text.lastIndexOf('-->')
   const closes = /\s(~{3,})(?=\s|$)/g
+  const findClose = (body: number, length: number, explicit: boolean, markdownFence: boolean) => {
+    const afterTable = tableIndex > 0
+    const tableStart = tables[tableIndex]?.start
+    closes.lastIndex = body - 1
+    for (let match = closes.exec(text); match; match = closes.exec(text)) {
+      const at = match.index + 1
+      if (match[1].length < length || cell(at, explicit ? body : at, markdownFence)) {
+        continue
+      }
+      if (text[body] !== '|') {
+        return at
+      }
+      let left = at
+      let right = closes.lastIndex
+      while (left > 0 && /\s/.test(text[left - 1])) {
+        left--
+      }
+      while (right < text.length && /\s/.test(text[right])) {
+        right++
+      }
+      // A marker between pipes can end a command just before the next table.
+      if (
+        text[left - 1] === '|' &&
+        text[right] === '|' &&
+        (tableStart === undefined ||
+          (right !== tableStart && (left - 1 === body || (afterTable && body < tableStart))))
+      ) {
+        continue
+      }
+      return at
+    }
+    return -1
+  }
   let start = 0
   let skipUntil = 0
   for (const { index, 0: marker } of text.matchAll(/<|\[|`+|~{3,}/g)) {
@@ -258,9 +318,10 @@ function appendFoldedFences(blocks: BlockLine[], text: string): void {
       continue
     }
     if (marker === '[') {
-      const close = links.closeBracket.get(index)
-      if (close !== undefined) {
-        skipUntil = linkEndOf(text, index, close, links, text.length, undefined)
+      skipUntil = linkAt(index, links)
+      if (skipUntil < 0 && proseSpans !== spans) {
+        localLinks ??= precomputeLinks(text, text, proseSpans, false)
+        skipUntil = linkAt(index, localLinks)
       }
       continue
     }
@@ -278,23 +339,8 @@ function appendFoldedFences(blocks: BlockLine[], text: string): void {
     if (attached && body === end) {
       continue
     }
-    closes.lastIndex = body - 1
-    let closing = -1
-    for (let match = closes.exec(text); match; match = closes.exec(text)) {
-      const at = match.index + 1
-      if (match[1].length < marker.length || cell(at)) {
-        continue
-      }
-      if (
-        text[body] === '|' &&
-        (!table || table[0] < body) &&
-        surroundedByPipes(text, at, closes.lastIndex)
-      ) {
-        continue
-      }
-      closing = at
-      break
-    }
+    const markdown = attached && /^(?:md|markdown)$/i.test(text.slice(info, body).trimEnd())
+    const closing = findClose(body, marker.length, attached || index === 0, markdown)
     const knownLanguage = attached && fenceLanguageEnd(text, info) > info
     if (closing < 0 && !knownLanguage && (attached || index > 0)) {
       // Searching the same suffix again for a shorter fence could become quadratic.
@@ -318,11 +364,11 @@ function appendFoldedFences(blocks: BlockLine[], text: string): void {
   }
 }
 
-function findUnescapedPipes(text: string): number[] {
+function findUnescapedPipes(text: string, spans?: Map<number, number>): number[] {
   if (!text.includes('|')) {
     return []
   }
-  const codeSpans = indexCodeSpans(text)
+  const codeSpans = spans ?? indexCodeSpans(text)
   const positions: number[] = []
   for (let index = 0; index < text.length;) {
     const skip = text[index] === '\\' && index + 1 < text.length ? index + 2 : codeSpans.get(index)

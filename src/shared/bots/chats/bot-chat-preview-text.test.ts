@@ -24,6 +24,10 @@ describe('botChatPreviewText', () => {
     [
       '| **Check** | [Logs](https://example.com) |\n|---|---|\n| `lint` | Passed |\n\nAll good.',
       'Check Logs lint Passed All good.'
+    ],
+    [
+      '| Status |\n|---|\n| OK |\n\n<!-- literal ` -->\n| Marker | Meaning |\n|---|---|\n| ~~~ | `close` |\n~~~bash\necho hi\n~~~',
+      'Status OK Marker Meaning ~~~ close echo hi'
     ]
   ])('keeps plain text when the saved reply starts with a table: %j', (reply, preview) => {
     expect(botChatPreviewText(savedReply(reply))).toBe(preview)
