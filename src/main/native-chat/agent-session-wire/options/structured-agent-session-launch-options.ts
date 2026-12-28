@@ -82,7 +82,12 @@ async function applyLaunchDefault(
     if (row.declaredDefaultEffort) {
       nextOptions.effort ??= row.declaredDefaultEffort
     }
-  } else if (agent === 'antigravity' || agent === 'claude' || agent === 'codex') {
+  } else if (agent === 'claude') {
+    nextOptions.model = options.model
+    if (options.effort !== undefined) {
+      nextOptions.effort ??= options.effort
+    }
+  } else if (agent === 'antigravity' || agent === 'codex') {
     nextOptions.model = options.model
     if (options.effort !== undefined) {
       nextOptions.effort = options.effort

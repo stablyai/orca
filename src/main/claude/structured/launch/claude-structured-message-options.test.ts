@@ -26,15 +26,9 @@ const ROOT = { session_id: SESSION, parent_tool_use_id: null }
 function openHarness() {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
   const sent: Record<string, unknown>[] = []
-  const writtenModels: (string | undefined)[] = []
-  const writtenFlags: Record<string, unknown>[] = []
-  const setModel = vi.fn(async (model?: string) => {
-    writtenModels.push(model)
-  })
+  const setModel = vi.fn(async (_model?: string) => {})
   const setPermissionMode = vi.fn(async (_mode: string) => {})
-  const applyFlagSettings = vi.fn(async (settings: Record<string, unknown>) => {
-    writtenFlags.push(settings)
-  })
+  const applyFlagSettings = vi.fn(async (_settings: Record<string, unknown>) => {})
   const backgroundTask = vi.fn(async (_taskId: string) => false)
 
   const sink: StructuredAgentSessionEventSink = {
@@ -206,8 +200,6 @@ function openHarness() {
   return {
     adapter,
     sent,
-    writtenModels,
-    writtenFlags,
     setModel,
     setPermissionMode,
     applyFlagSettings,
@@ -341,7 +333,9 @@ describe('dispatchClaudeMessage session-resetting slash commands', () => {
       fence: 1
     })
     expect.soft(outcome.state).toBe('admitted')
-    expect.soft(h.writtenModels).toEqual(['claude-opus-5-6'])
-    expect.soft(h.writtenFlags).toEqual([{ effortLevel: 'high' }])
+    expect.soft(h.setModel.mock.calls.map(([model]) => model)).toEqual(['claude-opus-5-6'])
+    expect
+      .soft(h.applyFlagSettings.mock.calls.map(([settings]) => settings))
+      .toEqual([{ effortLevel: 'high' }])
   })
 })

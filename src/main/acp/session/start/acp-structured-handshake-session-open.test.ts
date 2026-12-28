@@ -6,8 +6,8 @@ import { releaseUnprovenAgentSessionOwner } from '../../../runtime/agent-session
 import type { AgentSessionOptionsReplacement } from '#shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AgentModelCatalogReadParams } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
-import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
-import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
+import { CODEX_STRUCTURED_AGENT as CODEX } from '../../../codex/structured/launch/codex-structured-agent-definition'
+import { CLAUDE_STRUCTURED_AGENT as CLAUDE } from '../../../claude/structured/claude-structured-agent-definition'
 import { startCodexTurn } from '../../../codex/structured/turns/codex-structured-turn-start'
 import { createCodexDispatchEchoes } from '../../../codex/structured/turns/codex-structured-dispatch-echo'
 import { createCodexTurnOpenWaits } from '../../../codex/structured/turns/codex-structured-turn-open-wait'
@@ -534,7 +534,7 @@ describe('clearing a pinned bot model', () => {
   const firstId = 'chat-1'
   const old = { model: 'old' }
   const acp = acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC)
-  const defs = { codex: CODEX_STRUCTURED_AGENT, claude: CLAUDE_STRUCTURED_AGENT }
+  const defs: Record<string, typeof acp> = { codex: CODEX, claude: CLAUDE }
   function launchSyncHarness(
     provider: string,
     initialOptions: Record<string, string>,
@@ -544,7 +544,7 @@ describe('clearing a pinned bot model', () => {
     const lease = agentSessionLeaseFixture({ sessionId: firstId, ...released })
     const record = { ...agentSessionRecordFixture(lease), provider, options: initialOptions }
     const records = new Map<string, AgentSessionRecord>([[firstId, record]])
-    const definition = provider in defs ? defs[provider as keyof typeof defs] : acp
+    const definition = defs[provider] ?? acp
     const store = {
       deletedChats: { hasSession: () => false },
       isSessionUnreadable: () => false,
@@ -664,15 +664,18 @@ describe('clearing a pinned bot model', () => {
   saved.models.push({ id: 'old', label: 'Previous name', isDefault: false, efforts: [] })
   const labels = { fromModelLabel: 'Previous name', toModelLabel: 'Default new' }
 
-  it.each(['codex', 'claude'])(
-    'keeps saved labels when %s cannot resolve a login',
-    async (agent) => {
-      const { records, deps, clear } = launchSyncHarness(agent, old, () => saved)
-      deps.launchAccountHome = () => Promise.reject(new Error('offline'))
-      await clear({ model: 'new' })
-      expect(records.get(firstId)?.pendingModelChange).toMatchObject(labels)
+  it.each(['codex', 'claude'])('keeps labels or options when %s login fails', async (agent) => {
+    const run = async (initial: Record<string, string>, next: Record<string, string>) => {
+      const h = launchSyncHarness(agent, initial, () => saved)
+      h.deps.launchAccountHome = () => Promise.reject(new Error('offline'))
+      await h.clear(next)
+      return h.records.get(firstId)!
     }
-  )
+    expect((await run(old, { model: 'new' })).pendingModelChange).toMatchObject(labels)
+    const cleared = await run({ model: 'old', effort: 'low' }, {})
+    expect(cleared).toMatchObject({ options: { model: 'old', effort: 'low' } })
+    expect(cleared.pendingModelChange).toBeUndefined()
+  })
 
   it('retries a clear after a slow start during a failed login read', async () => {
     vi.useFakeTimers({ now: 0, toFake: ['Date'] })
@@ -815,22 +818,20 @@ describe('clearing a pinned bot model', () => {
     }
   })
 
-  it.each(['antigravity', 'claude', 'codex', 'grok'])(
-    'handles a missing default for %s',
-    async (provider) => {
-      const initial = { model: 'old', effort: 'low' }
-      const { records, clear } = launchSyncHarness(provider, initial, (p) =>
-        p.verifiedOnly === false && p.workspacePath === '/project' ? saved : { origin: 'unknown' }
+  it.each(['antigravity', 'claude', 'codex', 'grok'])('missing default for %s', async (p) => {
+    const initial = { model: 'old', effort: 'low' }
+    const edits: Record<string, string>[] = [{}, { effort: 'high' }]
+    for (const next of edits) {
+      const { records, clear } = launchSyncHarness(p, initial, (q) =>
+        q.verifiedOnly === false && q.workspacePath === '/project' ? saved : { origin: 'unknown' }
       )
       records.set(firstId, { ...records.get(firstId)!, launchDirectory: '/project' })
-      await clear()
-      const record = records.get(firstId)!
-      expect(record.options).toEqual(provider === 'grok' ? {} : initial)
-      if (provider === 'grok') {
-        expect(record.pendingModelChange).toMatchObject(labels)
-      } else {
-        expect(record.pendingModelChange).toBeUndefined()
-      }
+      await clear(next)
+      const r = records.get(firstId)!
+      const want = p === 'grok' ? next : p === 'claude' ? { ...initial, ...next } : initial
+      const notice = p === 'grok' ? expect.objectContaining(labels) : undefined
+      expect(r.options).toEqual(want)
+      expect(r.pendingModelChange).toEqual(notice)
     }
-  )
+  })
 })
