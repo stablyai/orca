@@ -55,15 +55,7 @@ export class SshConnection {
     credentials?: SshCachedCredentials
   ) {
     const { attempts } = this
-    this.signIn = new SshSignIn(
-      {
-        target,
-        attempts,
-        callbacks: () => this.callbacks,
-        isSilentRedial: () => this.reconnector.isSilent
-      },
-      credentials
-    )
+    this.signIn = new SshSignIn({ target, attempts, callbacks: () => this.callbacks }, credentials)
     this.ssh2 = new Ssh2Session({
       target,
       attempts,
@@ -268,11 +260,6 @@ export class SshConnection {
   /** Wake or network return; see SshConnectionReconnector.retryAfterNetworkReturn. */
   retryAfterNetworkReturn(nowMs = Date.now()): boolean {
     return this.reconnector.retryAfterNetworkReturn(nowMs)
-  }
-
-  /** Redials a given-up host for nobody: it never asks for a sign-in; see SshConnectionReconnector. */
-  retrySilently(): boolean {
-    return this.reconnector.retrySilently()
   }
 
   /** `quiet` tears down without publishing 'disconnected', keeping a failed startup's error. */

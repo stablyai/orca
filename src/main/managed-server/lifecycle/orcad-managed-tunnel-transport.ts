@@ -3,7 +3,6 @@ import { OrcadStdioBridgePortForwardProvider } from './orcad-stdio-bridge-provid
 import { rememberOrcadTunnelTransport } from './orcad-tunnel-transport-memo'
 import { OrcadStdioBridgeUnavailableError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
-import { isBackgroundSshWork } from '../../ssh/connection/ssh-connection-reuse-scope'
 import { SSH_CREDENTIAL_TIMEOUT_MS } from '../../ssh/connection/ssh-connection-timing'
 import type {
   PortForwardStartOptions,
@@ -57,8 +56,6 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
   private readonly bridgedGenerations = new WeakMap<SshConnection, number>()
   // Outlives a successful answer too, so no tunnel rebuild asks again.
   private readonly askedGenerations = new WeakMap<SshConnection, number>()
-  // Only a login that may ask is left, and so far only a background redial needed it.
-  private readonly unaskedGenerations = new WeakMap<SshConnection, number>()
 
   constructor(
     private readonly dependencies: OrcadManagedTunnelTransportDependencies = {
@@ -83,9 +80,6 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     // Replies from a replaced transport cannot decide the new generation's route.
     const generation = conn.getConnectGeneration()
     if (this.bridgedGenerations.get(conn) === generation) {
-      if (this.unaskedGenerations.get(conn) === generation) {
-        return this.startBridgeOrAsk(conn, options, generation)
-      }
       return this.startBridge(conn, options, generation)
     }
     // Unverifiable probes do not prove forwarding refusal.
@@ -104,21 +98,10 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
       return outcome
     }
     console.warn(`[ssh] Managed Orca server tunnel takes the stdio bridge: ${outcome.failure}`)
-    return silent && outcome.loginFailed
-      ? this.startBridgeOrAsk(conn, options, generation, outcome.failure)
-      : this.startBridge(conn, options, generation, outcome.failure)
-  }
-
-  private async startBridgeOrAsk(
-    conn: SshConnection,
-    options: PortForwardStartOptions,
-    generation: number,
-    forwardFailure?: string
-  ): Promise<StartedPortForward> {
     try {
-      return await this.startBridge(conn, options, generation, forwardFailure)
+      return await this.startBridge(conn, options, generation, outcome.failure)
     } catch (error) {
-      if (error instanceof OrcadStdioBridgeUnavailableError) {
+      if (silent && outcome.loginFailed && error instanceof OrcadStdioBridgeUnavailableError) {
         return this.startAskingForward(conn, options, generation, error)
       }
       throw error
@@ -132,10 +115,6 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     generation: number,
     bridgeError: OrcadStdioBridgeUnavailableError
   ): Promise<StartedPortForward> {
-    if (isBackgroundSshWork()) {
-      this.unaskedGenerations.set(conn, generation)
-      throw bridgeError
-    }
     if (
       conn.getConnectGeneration() !== generation ||
       this.askedGenerations.get(conn) === generation

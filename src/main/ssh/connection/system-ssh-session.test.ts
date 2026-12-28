@@ -1,4 +1,4 @@
-import { EventEmitter, once } from 'node:events'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { join } from 'node:path'
@@ -6,12 +6,6 @@ import { Server as SshServer, utils } from 'ssh2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { SshConnection } from './ssh-connection'
-import type * as SshConnectionTiming from './ssh-connection-timing'
-
-vi.mock('./ssh-connection-timing', async (importOriginal) => ({
-  ...(await importOriginal<typeof SshConnectionTiming>()),
-  RECONNECT_BACKOFF_MS: Array(9).fill(1)
-}))
 
 const SSH = 'ssh -F /dev/null -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$@"'
 
@@ -166,86 +160,5 @@ describe.runIf(process.platform !== 'win32')('commands after a lost connection',
     await runTwoCommands(connection)
     expect(logins).toBe(3)
     await connection.disconnect()
-  })
-})
-
-// Catches an account lockout: a jump host's refused logins look like a lost network, which a redial repeats.
-describe.runIf(process.platform !== 'win32')('a silent redial', () => {
-  it.each([
-    { method: 'password' as const, expectedLogins: 1 },
-    // The second reads the refusal, which ssh hides while it shares a login.
-    { method: 'publickey' as const, expectedLogins: 2 }
-  ])('stops after a jump host refuses $method', async ({ method, expectedLogins }) => {
-    const scratch = mkdtempSync('/tmp/orca-ssh-session-')
-    const config = join(scratch, 'config')
-    const identityFile = method === 'publickey' ? join(scratch, 'key') : 'none'
-    if (method === 'publickey') {
-      writeFileSync(identityFile, utils.generateKeyPairSync('ed25519').private, { mode: 0o600 })
-    }
-    writeFileSync(
-      config,
-      `StrictHostKeyChecking no\nUserKnownHostsFile /dev/null\nIdentityFile ${identityFile}\nIdentityAgent none\n`
-    )
-    writeFileSync(join(scratch, 'ssh'), `#!/bin/sh\nexec /usr/bin/ssh -F ${config} "$@"\n`, {
-      mode: 0o700
-    })
-    vi.stubEnv('ORCA_SYSTEM_SSH_PATH', join(scratch, 'ssh'))
-    vi.stubEnv('XDG_RUNTIME_DIR', scratch)
-
-    let isDown = true
-    let logins = 0
-    const jumpHost = new SshServer(
-      { hostKeys: [utils.generateKeyPairSync('ecdsa', { bits: 256 }).private] },
-      (client) => {
-        logins += 1
-        client.on('error', () => {})
-        client.on('authentication', (ctx) => ctx.reject([method]))
-      }
-    )
-    const listener = createServer((socket) => {
-      if (isDown) {
-        socket.destroy()
-        return
-      }
-      jumpHost.injectSocket(socket)
-    })
-    listener.listen(0, '127.0.0.1')
-    await once(listener, 'listening')
-    const address = listener.address()
-    if (!address || typeof address === 'string') {
-      throw new Error('jump host has no port')
-    }
-    const onCredentialRequest = vi.fn(async () => null)
-    const states = new EventEmitter()
-    const connection = new SshConnection(
-      {
-        id: 'behind-jump',
-        label: 'behind-jump',
-        source: 'manual',
-        host: '127.0.0.1',
-        port: 9,
-        username: 'dev',
-        jumpHost: `dev@127.0.0.1:${address.port}`
-      },
-      { onStateChange: (_targetId, { status }) => states.emit(status), onCredentialRequest }
-    )
-    try {
-      const gaveUp = once(states, 'reconnection-failed')
-      await connection.reconnect()
-      await gaveUp
-
-      isDown = false
-      const gaveUpAgain = once(states, 'reconnection-failed')
-      expect(connection.retrySilently()).toBe(true)
-      await gaveUpAgain
-      expect(logins).toBe(expectedLogins)
-      expect(onCredentialRequest).not.toHaveBeenCalled()
-      expect(connection.retrySilently()).toBe(false)
-    } finally {
-      await connection.disconnect()
-      listener.close()
-      vi.unstubAllEnvs()
-      rmSync(scratch, { recursive: true, force: true })
-    }
   })
 })

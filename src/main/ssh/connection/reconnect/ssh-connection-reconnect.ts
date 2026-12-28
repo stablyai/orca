@@ -31,15 +31,11 @@ export type SshConnectionReconnectHost = {
   setState: (status: SshConnectionStatus, error?: string) => void
 }
 
-const GAVE_UP_MESSAGE = 'Max reconnection attempts reached'
-
 /** Background redial after a drop, a wake or a network return, with its backoff timer and ladder. */
 export class SshConnectionReconnector {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private readonly reconnectLadder = new SshReconnectLadder()
   private backgroundAttemptStartedAtMs: number | null = null
-  private silent = false
-  private refusedSilently = false
 
   constructor(private readonly host: SshConnectionReconnectHost) {}
 
@@ -67,29 +63,9 @@ export class SshConnectionReconnector {
     await this.restartReconnect()
   }
 
-  /** True while the current ladder runs for nobody and so may not ask for a sign-in. */
-  get isSilent(): boolean {
-    return this.silent
-  }
-
-  /** Restarts a spent ladder without ever asking. Once the host refuses that, it waits for a person: repeated refused logins can lock an account. */
-  retrySilently(): boolean {
-    if (!this.mayRedial() || this.refusedSilently || this.host.status() !== 'reconnection-failed') {
-      return false
-    }
-    void this.restartReconnect(true)
-    return true
-  }
-
   /** Restart spent/backoff/pre-wake attempts with a fresh budget; failures while asleep or in dark wake do not prove current unreachability. */
   retryAfterNetworkReturn(nowMs: number): boolean {
-    if (!this.mayRedial()) {
-      return false
-    }
-    // Someone is back, so an attempt left running (an agent's window is open) may ask from here on.
-    const wasSilent = this.silent
-    this.silent = false
-    if (this.host.isAwaitingCredential()) {
+    if (!this.mayRedial() || this.host.isAwaitingCredential()) {
       return false
     }
     const status = this.host.status()
@@ -98,7 +74,8 @@ export class SshConnectionReconnector {
       status === 'reconnection-failed' ||
       (status === 'reconnecting' && this.reconnectTimer !== null) ||
       (status === 'connecting' &&
-        (wasSilent || (startedAt !== null && nowMs - startedAt >= STALE_BACKGROUND_ATTEMPT_MS)))
+        startedAt !== null &&
+        nowMs - startedAt >= STALE_BACKGROUND_ATTEMPT_MS)
     if (!stalled) {
       return false
     }
@@ -106,9 +83,7 @@ export class SshConnectionReconnector {
     return true
   }
 
-  private async restartReconnect(silent = false): Promise<void> {
-    this.silent = silent
-    this.refusedSilently = false
+  private async restartReconnect(): Promise<void> {
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer)
       this.reconnectTimer = null
@@ -137,7 +112,7 @@ export class SshConnectionReconnector {
     }
     const decision = this.reconnectLadder.next(Date.now())
     if (decision.kind === 'give-up') {
-      this.host.setState('reconnection-failed', GAVE_UP_MESSAGE)
+      this.host.setState('reconnection-failed', 'Max reconnection attempts reached')
       return
     }
     this.host.setReconnectAttempt(decision.attemptIndex)
@@ -166,7 +141,6 @@ export class SshConnectionReconnector {
       }
       // Only real completed handshakes clear failures; system-SSH probe status alone cannot.
       this.reconnectLadder.markConnected(Date.now())
-      this.silent = false
     } catch (err) {
       // A superseded attempt cannot publish over its replacement.
       if (!this.host.isCurrentAttempt(connectGeneration)) {
@@ -174,11 +148,6 @@ export class SshConnectionReconnector {
       }
       const error = err instanceof Error ? err : new Error(String(err))
       if (isCancelledConnectAttemptError(error)) {
-        return
-      }
-      if (this.silent && !isTransientReconnectError(error)) {
-        this.refusedSilently = true
-        this.host.setState('reconnection-failed', GAVE_UP_MESSAGE)
         return
       }
       if (isAuthError(error) || isPassphraseError(error)) {

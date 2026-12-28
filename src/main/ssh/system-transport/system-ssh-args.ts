@@ -24,22 +24,6 @@ export type SystemSshBuildArgsOptions = {
   env?: NodeJS.ProcessEnv
 }
 
-/** Asks nowhere, not even for a jump host's ssh, which BatchMode does not reach; `never` would ask on a terminal. */
-export const SILENT_SSH_ASKPASS_ENV = { SSH_ASKPASS: '', SSH_ASKPASS_REQUIRE: 'force' }
-
-/** The same login, but one that fails at once instead of asking. */
-export function silentSystemSshOptions(
-  options: SystemSshBuildArgsOptions
-): SystemSshBuildArgsOptions {
-  return {
-    ...options,
-    nonInteractive: true,
-    // `sshPath` marks a host with an `-sk` identity; any other host's ssh may predate the option.
-    skipSecurityKeys: options.sshPath !== undefined,
-    env: SILENT_SSH_ASKPASS_ENV
-  }
-}
-
 export type SystemSshLoopbackRouteArgs = {
   localPort: number
   hostKeyAlias: string
@@ -206,9 +190,6 @@ export function getSystemSshBuildArgsFromOperationOptions(
   }
   if (options?.nonInteractive === true) {
     buildArgsOptions.nonInteractive = true
-  }
-  if (options?.skipSecurityKeys === true) {
-    buildArgsOptions.skipSecurityKeys = true
   }
   if (options?.aliasClaimedByConfig === false) {
     buildArgsOptions.aliasClaimedByConfig = false

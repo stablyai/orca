@@ -32,7 +32,6 @@ import { OrcadManagedTunnelTransportProvider } from './orcad-managed-tunnel-tran
 import { findSystemSsh } from '../../ssh/system-transport/system-ssh-binary'
 
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { runOverLiveSshConnection } from '../../ssh/connection/ssh-connection-reuse-scope'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import type { RemoteCommandChannel } from '../install/remote-install-transport'
 
@@ -271,7 +270,6 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a
     } as unknown as SshConnection
     const provider = new OrcadManagedTunnelTransportProvider()
     return {
-      conn,
       start: () =>
         provider.start(conn, {
           id: 'tunnel',
@@ -295,18 +293,6 @@ describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a
     await tunnel.close()
     expect(prompts()).toBe(1)
     await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
-    expect(prompts()).toBe(1)
-  })
-
-  // Catches a background redial opening a prompt, or using up the one the user's own request gets.
-  it('leaves the question of a background redial to the next request', async () => {
-    const { conn, start, prompts } = await connectToHost('key-passphrase')
-    const redial = () => runOverLiveSshConnection('box', conn, start)
-    await expect(redial()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
-    await expect(redial()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
-    expect(prompts()).toBe(0)
-    const tunnel = await start()
-    await tunnel.close()
     expect(prompts()).toBe(1)
   })
 

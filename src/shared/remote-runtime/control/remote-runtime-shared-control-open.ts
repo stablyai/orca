@@ -157,7 +157,7 @@ async function prepareSharedControlTransport(
   options: Pick<RemoteRuntimeSharedControlConnectionOptions, 'prepareTransport'>
 ): Promise<RemoteRuntimeClientError | null> {
   try {
-    // Its serving probes check the rebuilt transport, not the connection still waiting on them.
+    // Its identity check goes over the rebuilt transport, not the connection still waiting on it.
     await runWithRemoteRuntimeOneLinksWithheld(async () => await options.prepareTransport?.())
     return null
   } catch (error) {

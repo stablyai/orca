@@ -15,14 +15,11 @@ import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry
 import { recordSshSignInRequirement } from './ssh-sign-in-requirement'
 import { restoreManagedHostPortForwards } from '../../ssh/port-forwarding/ssh-managed-port-forward-restore'
 import { requestCredential } from './ssh-passphrase'
-import { resetSshRearms } from '../../ssh/connection/reconnect/ssh-reconnect-rearm-budget'
 import { broadcastSshState } from '../../ssh/application/ssh-renderer-broadcast'
 
 export function handleSshConnectionStateChange(targetId: string, state: SshConnectionState): void {
   if (state.status === 'connected') {
     clearSshCredentialDeclined(targetId)
-    // Whether or not a control socket redial saw it connect, its next outage starts a fresh count.
-    resetSshRearms(targetId)
     recordSshSignInRequirement(targetId, getSshTargetRegistryStore(), connectionManager)
   }
   if (testingTargets.has(targetId)) {

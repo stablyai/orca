@@ -88,8 +88,7 @@ export function spawnProxyCommand(
   proxy: EffectiveProxy,
   host: string,
   port: number,
-  user: string,
-  envOverrides?: NodeJS.ProcessEnv
+  user: string
 ): { process: ChildProcess; sock: NetSocket } {
   const proc =
     proxy.kind === 'jump-host'
@@ -98,7 +97,7 @@ export function spawnProxyCommand(
           // Resolved from the inherited PATH, so the merged one cannot select another ssh.
           program: resolveWindowsPathExecutable('ssh'),
           args: jumpHostSpawnArgs(proxy.jumpHost, host, port),
-          env: createSystemSshEnv(envOverrides)
+          env: createSystemSshEnv()
         })
       : (() => {
           const escape = process.platform === 'win32' ? cmdEscape : quotePosixShell
@@ -114,7 +113,7 @@ export function spawnProxyCommand(
             stdio: ['pipe', 'pipe', 'pipe'],
             windowsHide: true,
             windowsVerbatimArguments: shell.windowsVerbatimArguments,
-            env: createSystemSshEnv(envOverrides)
+            env: createSystemSshEnv()
           })
         })()
 

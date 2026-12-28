@@ -5,7 +5,6 @@ import type {
   SshConnectionCallbacks,
   SshCredentialKind
 } from '../connection/ssh-connection-callbacks'
-import { isBackgroundSshWork } from '../connection/ssh-connection-reuse-scope'
 import {
   collectKeyboardInteractiveResponses,
   type KeyboardInteractiveSession
@@ -20,8 +19,6 @@ type SshSignInHost = {
   target: SshTarget
   attempts: Pick<SshConnectAttempts, 'isCurrent'>
   callbacks: () => SshConnectionCallbacks
-  /** The connection is redialling in the background, for nobody. */
-  isSilentRedial: () => boolean
 }
 
 /** What the user typed to sign in, whether the host accepted it, and the prompts still open. */
@@ -65,21 +62,13 @@ export class SshSignIn {
     return Boolean(this.host.callbacks().onCredentialRequest)
   }
 
-  /** False for work no person started: it may replay a sign-in, never ask for one. */
-  get mayAsk(): boolean {
-    return !this.host.isSilentRedial() && !isBackgroundSshWork()
-  }
-
   get isChallengeCancelled(): boolean {
     return this.challengeCancelled
   }
 
   cachePassword(value: string | null): void {
     this.password = value
-    // An attempt that may not ask can only drop the password; a passphrase it leaves is still proven.
-    if (this.mayAsk) {
-      this.verified = false
-    }
+    this.verified = false
   }
 
   cachePassphrase(value: string | null): void {
@@ -164,9 +153,6 @@ export class SshSignIn {
     if (!this.host.attempts.isCurrent(connectGeneration)) {
       return undefined
     }
-    if (!this.mayAsk) {
-      return null
-    }
     this.openPrompts += 1
     try {
       return await this.host
@@ -213,13 +199,8 @@ export class SshSignIn {
           }
         },
         markCachedPasswordRejected: () => {
-          if (!isCurrent()) {
-            return
-          }
-          if (this.mayAsk) {
+          if (isCurrent()) {
             this.verified = false
-          } else {
-            this.cachePassword(null)
           }
         },
         markCancelled: () => {

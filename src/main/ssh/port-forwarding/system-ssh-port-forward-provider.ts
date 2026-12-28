@@ -3,10 +3,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 import type { SshConnection } from '../connection/ssh-connection'
 import { controlSocketExists } from '../system-transport/ssh-control-socket'
-import {
-  silentSystemSshOptions,
-  type SystemSshBuildArgsOptions
-} from '../system-transport/system-ssh-args'
+import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import {
   startSystemSshPortForwardProcess,
   systemSshForwardError
@@ -33,7 +30,15 @@ export function systemSshForwardBuildArgsOptions(conn: SshConnection): SystemSsh
 export function silentSystemSshForwardBuildArgsOptions(
   conn: SshConnection
 ): SystemSshBuildArgsOptions {
-  return silentSystemSshOptions(systemSshForwardBuildArgsOptions(conn))
+  const options = systemSshForwardBuildArgsOptions(conn)
+  return {
+    ...options,
+    nonInteractive: true,
+    // `sshPath` marks a host with an `-sk` identity; any other host's ssh may predate the option.
+    skipSecurityKeys: options.sshPath !== undefined,
+    // A jump host's ssh inherits this but not BatchMode. An empty askpass asks nowhere; `never` would ask on a terminal.
+    env: { SSH_ASKPASS: '', SSH_ASKPASS_REQUIRE: 'force' }
+  }
 }
 
 class RefusedSystemSshLoginError extends Error {}
@@ -207,15 +212,6 @@ async function mayShareLogin(conn: SshConnection): Promise<boolean> {
     process.platform !== 'win32' &&
     conn.getTarget().systemSshConnectionReuse !== false &&
     Boolean(userSocket)
-  )
-}
-
-/** Whether commands can run now without a new login, which could prompt. Without a persistent shared login, a managed tunnel's forward may ask. */
-export async function hasLiveSharedLogin(conn: SshConnection): Promise<boolean> {
-  return (
-    conn.sharedLoginSocketPath() !== null &&
-    (await mayShareLogin(conn)) &&
-    (await findCommandMaster(conn)) !== null
   )
 }
 
