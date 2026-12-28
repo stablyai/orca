@@ -229,7 +229,10 @@ it('follows the host login marker without overriding a personal login choice', a
   const windows = { agy_unified_login: '0' }
   defaultAgyUnifiedLogin(windows, 'win32')
   expect(windows).toEqual({ agy_unified_login: '0' })
+})
+
+it('keeps Windows-only login choices out of WSL', () => {
   const guest = { WSLENV: 'OTHER' }
   defaultAgyUnifiedLogin(guest, 'win32')
-  expect(guest).toEqual({ AGY_UNIFIED_LOGIN: '1', WSLENV: 'OTHER:AGY_UNIFIED_LOGIN/u' })
+  expect(guest).toEqual({ AGY_UNIFIED_LOGIN: '1', WSLENV: 'OTHER' })
 })

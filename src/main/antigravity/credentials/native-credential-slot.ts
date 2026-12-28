@@ -6,7 +6,6 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { envValue } from '../chat/antigravity-chat-credential'
-import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
@@ -49,17 +48,29 @@ export const isAgyLoginTempFileName = (name: string): boolean => TEMP.test(name)
 export const isAgyLoginArtifactFileName = (name: string): boolean =>
   ARTIFACT.test(name) || TEMP.test(name)
 
-// Let the session marker choose the login, even on agy builds that default to legacy.
-export function defaultAgyUnifiedLogin(
-  env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform = process.platform
-): void {
-  if (envValue(env, 'AGY_UNIFIED_LOGIN', platform)?.trim()) {
+let suppliedHostDefault = false
+
+export function inheritsAgyDefault(env: NodeJS.ProcessEnv): boolean {
+  return suppliedHostDefault && env.AGY_UNIFIED_LOGIN === '1'
+}
+
+// A surviving terminal daemon may predate the app's login default.
+export function applyAgyTerminalLogin(env: NodeJS.ProcessEnv, project: NodeJS.ProcessEnv): void {
+  if (inheritsAgyDefault(process.env) && envValue(project, 'AGY_UNIFIED_LOGIN')) {
     return
   }
-  env.AGY_UNIFIED_LOGIN = '1'
-  if (platform === 'win32') {
-    addWslEnvKeys(env, ['AGY_UNIFIED_LOGIN/u'])
+  if (process.env.AGY_UNIFIED_LOGIN && !envValue(env, 'AGY_UNIFIED_LOGIN')?.trim()) {
+    env.AGY_UNIFIED_LOGIN = process.env.AGY_UNIFIED_LOGIN
+  }
+}
+
+// Let the session marker choose the login, even on agy builds that default to legacy.
+export function defaultAgyUnifiedLogin(env: NodeJS.ProcessEnv, platform = process.platform): void {
+  if (!envValue(env, 'AGY_UNIFIED_LOGIN', platform)?.trim()) {
+    env.AGY_UNIFIED_LOGIN = '1'
+    if (env === process.env) {
+      suppliedHostDefault = true
+    }
   }
 }
 
