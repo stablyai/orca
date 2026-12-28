@@ -56,11 +56,11 @@ jobs:
     needs: [plan, packages]
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 12
       matrix:
         {
-          mode: '${{ fromJSON(needs.plan.outputs.modes) }}',
-          part: '${{ fromJSON(needs.plan.outputs.parts) }}'
+          part: '${{ fromJSON(needs.plan.outputs.parts) }}',
+          mode: '${{ fromJSON(needs.plan.outputs.modes) }}'
         }
     runs-on: ubuntu-24.04
     timeout-minutes: 90

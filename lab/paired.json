@@ -4,5 +4,5 @@
   "trace": false,
   "app": { "base": 52211829485, "patched": 52211829485 },
   "server": { "base": 52211829481, "patched": 52211829481 },
-  "restart": true, "same": false
+  "restart": 2, "same": false
 }
