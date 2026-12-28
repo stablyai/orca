@@ -30,7 +30,7 @@ export const readPhoneSpeech = async (locale: string): Promise<PhoneSpeechStatus
 export async function downloadPhoneSpeech(
   locale: string,
   onProgress: (fraction: number) => void
-): Promise<void> {
+): Promise<boolean> {
   const poll = setInterval(() => {
     void ask(locale).then(
       ({ downloaded }) => downloaded !== null && onProgress(downloaded),
@@ -38,7 +38,7 @@ export async function downloadPhoneSpeech(
     )
   }, PROGRESS_POLL_MS)
   try {
-    await askApp({ action: 'phone-speech-download', locale })
+    return await askApp({ action: 'phone-speech-download', locale })
   } finally {
     clearInterval(poll)
   }
