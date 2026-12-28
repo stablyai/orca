@@ -1,4 +1,3 @@
-import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { getPresentStringFlag } from '../../arguments/flags'
 import { RuntimeClient } from '../../runtime/client'
 import type { RuntimeClient as RuntimeClientType } from '../../runtime/client'
@@ -26,7 +25,7 @@ export async function resolveOrchestrationWorktreeId(
 ): Promise<string> {
   const selector = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
   const showClient = await worktreeShowClient(client, on)
-  const shown = await showClient.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+  const shown = await showClient.call('worktree.show', {
     worktree: selector,
     matchFolderWorkspaces: true
   })
@@ -84,7 +83,7 @@ export async function listWorkersForOrchestrationWorktree(
   const workers: WorkerListResult['workers'] = []
   let cursor: string | undefined
   for (;;) {
-    const list = await client.call<WorkerListResult>('orchestration.workerList', {
+    const list = await client.call('orchestration.workerList', {
       paginate: true,
       worktreeId,
       ...(cursor ? { cursor } : {})
