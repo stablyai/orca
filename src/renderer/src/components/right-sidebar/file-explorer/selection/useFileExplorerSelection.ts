@@ -1,9 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
+import { onFileExplorerPathMove } from '@/lib/files/explorer/file-explorer-path-moves'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
+import { rebasePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import {
   createEmptyFileExplorerSelection,
   createSingleFileExplorerSelection,
@@ -34,7 +36,8 @@ type UseFileExplorerSelectionResult = {
 export function useFileExplorerSelection(
   rowProjection: FileExplorerRowProjection,
   isMac: boolean,
-  pathOwner: LocalPathOpenOwner
+  pathOwner: LocalPathOpenOwner,
+  activeWorktreeId: string | null
 ): UseFileExplorerSelectionResult {
   const [selectionState, setSelectionState] = useState(createEmptyFileExplorerSelection)
   const selectionStateRef = useRef(selectionState)
@@ -45,6 +48,21 @@ export function useFileExplorerSelection(
   useLayoutEffect(() => {
     pathOwnerRef.current = pathOwner
   }, [pathOwner])
+
+  useEffect(
+    () =>
+      onFileExplorerPathMove(({ worktreeId, fromPath, toPath }) => {
+        if (worktreeId === activeWorktreeId) {
+          setSelectionState((prev) =>
+            updateFileExplorerSelectionPaths(
+              prev,
+              (path) => rebasePathInsideRoot(path, fromPath, toPath) ?? path
+            )
+          )
+        }
+      }),
+    [activeWorktreeId]
+  )
 
   const setSingleSelectedPath = useCallback((value: React.SetStateAction<string | null>) => {
     setSelectionState((prev) => {

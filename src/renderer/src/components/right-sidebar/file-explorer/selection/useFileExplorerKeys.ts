@@ -74,6 +74,14 @@ export function useFileExplorerKeys(opts: {
   selectedPathsRef.current = opts.selectedPaths
   const selectedNodeRef = useRef(opts.selectedNode)
   selectedNodeRef.current = opts.selectedNode
+  const lastSelectedIndexRef = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (opts.selectedNode || opts.selectedPaths.size === 0) {
+      lastSelectedIndexRef.current = opts.selectedNode
+        ? opts.rowProjection.getIndexByPath(opts.selectedNode.path)
+        : null
+    }
+  }, [opts.selectedNode, opts.selectedPaths, opts.rowProjection])
   const pathOwnerRef = useRef(opts.pathOwner)
   const onOpenSearchRef = useRef(opts.onOpenSearch)
   useLayoutEffect(() => {
@@ -193,6 +201,7 @@ export function useFileExplorerKeys(opts: {
             rowProjection: rowProjectionRef.current,
             activeWorktreeId: activeWorktreeIdRef.current,
             selectedNode: selectedNodeRef.current,
+            lastSelectedIndex: lastSelectedIndexRef.current,
             isExpanded: isDirExpanded,
             canToggleDirectories: canToggleDirectoriesRef.current,
             findFocusedIndex,
