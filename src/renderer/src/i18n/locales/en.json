@@ -8693,6 +8693,7 @@
           "placementsChecked_other": "{{count}} placements checked."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} host",
           "8e6a972229": "No workspaces are known on this machine.",
           "7a366323e7": "Folder",
           "d628c416a2": "Git worktree",
@@ -9024,6 +9025,7 @@
         },
         "managedRemoval": {
           "hostOwns": "The {{distro}} host manages this skill now. Remove it there.",
+          "recordUnreadable": "Orca can’t read this install record: {{path}}. Close the program that is using it, or repair its permissions. If that doesn’t help, delete this file. Orca then no longer lists the skill it belongs to, but keeps that skill’s files.",
           "removed": "{{removed}} removed.",
           "removedPreserved_one": "{{removed}} removed · {{count}} modified skill preserved.",
           "removedPreserved_other": "{{removed}} removed · {{count}} modified skills preserved."
@@ -9953,6 +9955,7 @@
               "0899ebdb28": "Git already forgot this workspace, but its directory is still on disk. Use Force Delete to remove the orphaned directory.",
               "locked": "This workspace is locked by Git. Run git worktree unlock <worktree-path> from its repository, then retry deletion.",
               "lockedReason": "This workspace is locked by Git. Git reported: {{value0}}. Run git worktree unlock <worktree-path> from its repository, then retry deletion.",
+              "partialRemoval": "Orca moved this checkout aside and may already have deleted some files.",
               "unstoppedPty": "Orca could not confirm every terminal in this workspace has exited, so it stopped before deleting any files. Use Force Delete to remove it anyway.",
               "unstoppedPtyLive": "This workspace still has running terminals, so Orca stopped before deleting any files. Force Delete will kill them and discard any uncommitted work they hold.",
               "runningAgentSession": "Orca could not confirm every agent session in this workspace has closed. Use Force Delete to remove it anyway.",
@@ -16365,7 +16368,11 @@
           "add": "Add",
           "noServers": "No servers",
           "makeLocalDefault": "Open new projects on this computer",
-          "updateArrow": "→ {{version}}"
+          "updateArrow": "→ {{version}}",
+          "wslProjectsMoved": "Some WSL projects open only in its Orca app",
+          "wslProjectsMovedHelp": "The Orca app on that computer moved some projects to a WSL host, and orca serve can’t open them. Stop orca serve there and open the Orca app to use them.",
+          "wslProjectsNeedApp": "Its WSL projects need the Orca app",
+          "wslProjectsNeedAppHelp": "This server has projects inside a WSL distro. WSL hosts run only in the Orca app, so for these projects use the Orca app on that computer as the server instead of orca serve."
         },
         "sshBulkRemove": {
           "removedCount": "{{count}} removed",
@@ -23815,6 +23822,9 @@
         "uploadingLabel": "Uploading",
         "waitingForUpload": "Waiting for upload to finish…",
         "pasteSaving": "Saving pasted text…",
+        "preparingDrop": "Preparing dropped files…",
+        "imageReorderHint": "Drag to reorder, or press Shift with the Left or Right arrow key.",
+        "imageMoved": "Image moved to position {{position}} of {{total}}.",
         "mentionUnavailable": "Can't send to this chat",
         "mentionChecking": "Checking the bot's chat…",
         "clearingHold": "Clearing this chat…",
@@ -31369,9 +31379,7 @@
       "missing": "The saved device is no longer on this computer. Choose another device.",
       "unavailable": "The saved device runtime is unavailable. Choose another device or install its runtime.",
       "askPrompt": "Choose a device to open.",
-      "firstUse": "Choose your first device. Orca will remember successful selections on this computer.",
-      "missingOnServer": "The saved device is no longer on {{host}}. Choose another device.",
-      "firstUseOnServer": "Choose your first device. Orca will remember successful selections on {{host}}."
+      "missingOnServer": "The saved device is no longer on {{host}}. Choose another device."
     },
     "clipboard": {
       "label": "Copy from Android to this computer",
@@ -31427,7 +31435,9 @@
       "listDevicesFailed": "Could not list emulator devices.",
       "noDevices": "No emulator devices found. Add an iOS Simulator in Xcode, or an Android Virtual Device in Android Studio.",
       "startFailed": "Could not start the emulator. Make sure Xcode (iOS) or Android Studio (Android) is set up, then try another device.",
-      "shutdownFailed": "Could not shut down the emulator. Try again, or stop it from your emulator manager."
+      "shutdownFailed": "Could not shut down the emulator. Try again, or stop it from your emulator manager.",
+      "retry": "Retry",
+      "loading": "Loading…"
     },
     "settings": {
       "availabilityCheckFailed": "Could not check emulator availability."
@@ -36922,7 +36932,8 @@
       "pathTooLong": "The new path would be too long for Windows: {{path}}.",
       "targetNotOnDrive": "New workspaces of this project don’t go to a Windows drive. Change the folder in project settings first.",
       "noFreeFolder": "Orca found no free folder name for it.",
-      "checkFailed": "Orca couldn’t finish checking it."
+      "checkFailed": "Orca couldn’t finish checking it.",
+      "checkFailedGit": "Orca couldn’t finish checking it. Git’s message: {{detail}}"
     },
     "closeChatsFirst": "Close these chats first: {{names}}.",
     "untitledChat": "Untitled chat",

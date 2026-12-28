@@ -3,7 +3,8 @@
 import { readFile } from 'node:fs/promises'
 import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
 } from '#shared/agent-session/agent-session-attachments'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -20,6 +21,7 @@ import type {
   StructuredAgentSessionLifecycleEvent
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import type { MspConnection } from './msp-connection'
 import { buildMuseSessionConfig, type MuseMspResolvedLaunch } from './msp-launch'
 import { buildMuseReportedOptions, parseMuseModelCatalog } from './msp-options'
@@ -27,6 +29,7 @@ import type { MuseMspPrompts } from './msp-prompts'
 import {
   MSP_ERROR_CODES,
   MspRpcError,
+  isMspAuthError,
   mspSessionResumeResultSchema,
   mspSessionStartResultSchema,
   type MspSessionConfig,
@@ -42,6 +45,7 @@ export async function buildMspTurnInputParts(
 ): Promise<MspTurnInputPart[]> {
   const parts: MspTurnInputPart[] = []
   let imageCount = 0
+  let totalImageBytes = 0
   for (const block of body.blocks) {
     if (block.type === 'text') {
       if (block.text.length > 0) {
@@ -63,6 +67,10 @@ export async function buildMspTurnInputParts(
       const bytes = await readFile(block.path)
       if (bytes.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
         throw new Error('Image attachment exceeds maximum size for Muse')
+      }
+      totalImageBytes += bytes.byteLength
+      if (totalImageBytes > AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES) {
+        throw new Error('Image attachments exceed maximum total size for Muse')
       }
       parts.push({
         type: 'image',
@@ -106,6 +114,14 @@ export async function openOrResumeMuseSession(input: {
     return startNew()
   }
 
+  const parseResumed = (result: unknown) => {
+    const parsed = mspSessionResumeResultSchema.parse(result)
+    if (parsed.session.sessionId !== launch.resumeSessionId) {
+      throw new Error('Muse resumed a different session id than requested')
+    }
+    return { session: parsed.session, viewCursor: parsed.viewCursor, newConversation: false }
+  }
+
   try {
     const { result } = await connection.command(
       'session/resume',
@@ -117,8 +133,7 @@ export async function openOrResumeMuseSession(input: {
       },
       { timeoutMs: OPEN_TIMEOUT_MS, signal }
     )
-    const parsed = mspSessionResumeResultSchema.parse(result)
-    return { session: parsed.session, viewCursor: parsed.viewCursor, newConversation: false }
+    return parseResumed(result)
   } catch (error) {
     if (
       !(error instanceof MspRpcError) ||
@@ -138,8 +153,7 @@ export async function openOrResumeMuseSession(input: {
         },
         { timeoutMs: OPEN_TIMEOUT_MS, signal }
       )
-      const parsed = mspSessionResumeResultSchema.parse(result)
-      return { session: parsed.session, viewCursor: parsed.viewCursor, newConversation: false }
+      return parseResumed(result)
     }
     return startNew()
   }
@@ -261,7 +275,13 @@ export async function initializeAndOpenMuseSession(input: {
       sessionConfig,
       signal
     })
+    noteProfileSignIn('muse', launch.env, true)
     return { ...opened, catalog }
+  } catch (error) {
+    if (isMspAuthError(error)) {
+      noteProfileSignIn('muse', launch.env, false)
+    }
+    throw error
   } finally {
     if (startingMcp.length > 0) {
       onStartingMcpServers?.([])
