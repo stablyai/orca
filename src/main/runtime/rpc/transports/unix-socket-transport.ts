@@ -10,8 +10,12 @@ import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../../shared/remote-r
 const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
 // Drop non-critical streaming binary frames when the local socket buffer backs up.
 const UNIX_STREAM_BINARY_HIGH_WATER_BYTES = 512 * 1024
+// Disconnect stalled local JSON stream subscribers before buffered frames grow unboundedly.
+const UNIX_STREAM_JSON_HIGH_WATER_BYTES = 4 * 1024 * 1024
 // Each CLI wait holds its own connection, so leave room for new calls beside a waiting fleet.
 const MAX_RUNTIME_RPC_CONNECTIONS = 512
+// Cap concurrent local JSON stream subscriptions so streams cannot starve unary RPCs.
+const LOCAL_STREAM_CONNECTION_HEADROOM = 32
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 10_000
 
 export type UnixSocketTransportOptions = {
@@ -21,6 +25,8 @@ export type UnixSocketTransportOptions = {
   keepaliveIntervalMs?: number
   // Only browser-engine sidecars accept local NDJSON+base64 screencast streams.
   allowStreaming?: boolean
+  // Main runtime socket accepts local NDJSON JSON streaming subscriptions (e.g. agentSession.subscribe).
+  allowJsonStreaming?: boolean
 }
 
 type MessageHandler = (
@@ -34,16 +40,29 @@ export class UnixSocketTransport implements RpcTransport {
   private readonly kind: 'unix' | 'named-pipe'
   private readonly keepaliveIntervalMs: number
   private readonly allowStreaming: boolean
+  private readonly allowJsonStreaming: boolean
   private server: Server | null = null
   private messageHandler: MessageHandler | null = null
   private readonly activeSockets = new Set<Socket>()
+  private activeJsonStreams = 0
   private nextConnectionSeq = 0
 
-  constructor({ endpoint, kind, keepaliveIntervalMs, allowStreaming }: UnixSocketTransportOptions) {
+  activeJsonStreamCount(): number {
+    return this.activeJsonStreams
+  }
+
+  constructor({
+    endpoint,
+    kind,
+    keepaliveIntervalMs,
+    allowStreaming,
+    allowJsonStreaming
+  }: UnixSocketTransportOptions) {
     this.endpoint = endpoint
     this.kind = kind
     this.keepaliveIntervalMs = keepaliveIntervalMs ?? DEFAULT_KEEPALIVE_INTERVAL_MS
     this.allowStreaming = allowStreaming === true
+    this.allowJsonStreaming = allowJsonStreaming === true
   }
 
   onMessage(handler: MessageHandler): void {
@@ -178,21 +197,45 @@ export class UnixSocketTransport implements RpcTransport {
     inflight: Set<() => void>,
     rearmIdleTimer: () => void
   ): void {
-    const streaming =
-      this.allowStreaming &&
-      rawMessage.includes('"browser.screencast"') &&
-      /"stream"\s*:\s*true/.test(rawMessage) &&
-      hasStreamOptIn(rawMessage)
+    const streamReq =
+      (this.allowStreaming || this.allowJsonStreaming) && /"stream"\s*:\s*true/.test(rawMessage)
+        ? parseStreamOptIn(rawMessage)
+        : null
+    const binaryStreaming =
+      streamReq !== null && this.allowStreaming && rawMessage.includes('"browser.screencast"')
+    const jsonStreaming = streamReq !== null && !binaryStreaming && this.allowJsonStreaming
+    if (jsonStreaming && this.activeJsonStreams >= LOCAL_STREAM_CONNECTION_HEADROOM) {
+      // Reserve baseline connection headroom for ordinary unary RPCs under stream load.
+      const err = JSON.stringify({
+        id: streamReq.id,
+        ok: false,
+        error: {
+          code: 'too_many_streams',
+          message: 'Too many active local streaming subscriptions.'
+        }
+      })
+      if (!socket.destroyed && socket.writable) {
+        socket.write(`${err}\n`)
+      }
+      return
+    }
+    const streaming = binaryStreaming || jsonStreaming
     let replied = false
     let keepaliveTimer: NodeJS.Timeout | null = null
     // Each dispatch owns abort/timer cleanup; socket close runs all without affecting already-completed siblings.
     const abortController = new AbortController()
     let cleanedUp = false
+    if (jsonStreaming) {
+      this.activeJsonStreams += 1
+    }
     const cleanupDispatch = (abort: boolean): void => {
       if (cleanedUp) {
         return
       }
       cleanedUp = true
+      if (jsonStreaming) {
+        this.activeJsonStreams = Math.max(0, this.activeJsonStreams - 1)
+      }
       if (keepaliveTimer) {
         clearInterval(keepaliveTimer)
         keepaliveTimer = null
@@ -214,6 +257,10 @@ export class UnixSocketTransport implements RpcTransport {
         }
         replied = true
         cleanupDispatch(false)
+      }
+      if (jsonStreaming && socket.writableLength > UNIX_STREAM_JSON_HIGH_WATER_BYTES) {
+        socket.destroy()
+        return
       }
       if (!socket.destroyed && socket.writable) {
         socket.write(`${response}\n`)
@@ -252,27 +299,40 @@ export class UnixSocketTransport implements RpcTransport {
       }
     }
 
+    // Abort on JSON stream end/failure so pre-registered subscription cleanups never leak.
+    const endStream = (): void => cleanupDispatch(jsonStreaming)
     const result = this.messageHandler?.(rawMessage, reply, {
       signal: abortController.signal,
       startKeepalive,
       connectionId,
-      ...(streaming ? { sendBinary } : {})
+      ...(streaming ? { streaming: true, endStream } : {}),
+      ...(binaryStreaming ? { sendBinary } : {})
     })
-    if (streaming) {
+    if (binaryStreaming) {
       Promise.resolve(result)
         .catch(() => {})
-        .finally(() => cleanupDispatch(false))
+        .finally(endStream)
+    } else if (jsonStreaming) {
+      // JSON subscriptions resolve at registration and stay open until endStream() or socket close.
+      Promise.resolve(result).catch(endStream)
     }
   }
 }
 
-function hasStreamOptIn(rawMessage: string): boolean {
+function parseStreamOptIn(rawMessage: string): { id: string } | null {
   try {
     const parsed: unknown = JSON.parse(rawMessage)
-    return (
-      typeof parsed === 'object' && parsed !== null && 'stream' in parsed && parsed.stream === true
-    )
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'stream' in parsed &&
+      parsed.stream === true
+    ) {
+      const id = 'id' in parsed && typeof parsed.id === 'string' ? parsed.id : 'unknown'
+      return { id }
+    }
+    return null
   } catch {
-    return false
+    return null
   }
 }
