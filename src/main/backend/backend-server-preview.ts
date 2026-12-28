@@ -8,9 +8,9 @@ import {
 import { REMOTE_PREVIEW_CLIENT_PREFIX } from '#shared/terminal/replay/terminal-preview'
 import { TerminalMultiplexSubscribeFrame } from '../runtime/rpc/methods/terminal/stream-schemas'
 
-// The server resolves the live leaf as for a pane. Only one read-only slot can bind to this card.
+// The server resolves the live leaf as for a pane. Only one slot can bind to this card.
 export class BackendServerPreview {
-  private streamId?: number
+  private streamId?: number | null
 
   constructor(
     readonly subscriptionId: string,
@@ -23,12 +23,24 @@ export class BackendServerPreview {
       return null
     }
     if (this.streamId !== undefined) {
-      return frame.streamId === this.streamId &&
-        (frame.opcode === TerminalStreamOpcode.Ack ||
-          frame.opcode === TerminalStreamOpcode.SnapshotRequest ||
-          frame.opcode === TerminalStreamOpcode.Unsubscribe)
-        ? encodeTerminalStreamFrame(frame)
-        : null
+      if (frame.streamId !== this.streamId) {
+        return null
+      }
+      switch (frame.opcode) {
+        case TerminalStreamOpcode.Unsubscribe:
+          // Detach releases the viewport. No later frame can reuse this slot.
+          this.streamId = null
+          return encodeTerminalStreamFrame(frame)
+        case TerminalStreamOpcode.Input:
+          return frame.seq === 0 && !frame.flags ? encodeTerminalStreamFrame(frame) : null
+        case TerminalStreamOpcode.ClaimViewport:
+        case TerminalStreamOpcode.Resize:
+        case TerminalStreamOpcode.Ack:
+        case TerminalStreamOpcode.SnapshotRequest:
+          return encodeTerminalStreamFrame(frame)
+        default:
+          return null
+      }
     }
     if (frame.streamId !== 0 || frame.opcode !== TerminalStreamOpcode.Subscribe) {
       return null
@@ -58,6 +70,9 @@ export class BackendServerPreview {
         capabilities: {
           ackOutput: capabilities?.ackOutput,
           ackOutputSourceRanges: capabilities?.ackOutputSourceRanges,
+          desktopViewportClaims: capabilities?.desktopViewportClaims,
+          inputQueryReplyFlag: capabilities?.inputQueryReplyFlag,
+          writeUnavailable: capabilities?.writeUnavailable,
           endpointLossNotice: capabilities?.endpointLossNotice
         }
       })

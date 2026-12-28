@@ -434,7 +434,7 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
   }
 })
 
-it('confines dashboard server controls to one read-only terminal', () => {
+it('confines dashboard server controls to one attached terminal', () => {
   const preview = new BackendServerPreview('sub', 'shown')
   const frame = (opcode: TerminalStreamOpcode, streamId: number, terminal = 'shown') =>
     encodeTerminalStreamFrame({
@@ -447,11 +447,19 @@ it('confines dashboard server controls to one read-only terminal', () => {
         client: { type: 'desktop', id: 'dashboard-preview:one' }
       })
     })
+  const input = frame(TerminalStreamOpcode.Input, 1)
+  expect(preview.control(input)).toBeNull()
   expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0, 'other'))).toBeNull()
   expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0))).toBeTruthy()
   expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0))).toBeNull()
-  expect(preview.control(frame(TerminalStreamOpcode.Input, 1))).toBeNull()
-  expect(preview.control(frame(TerminalStreamOpcode.Resize, 1))).toBeNull()
+  expect(preview.control(input)).toEqual(input)
+  expect(preview.control(frame(TerminalStreamOpcode.Input, 2))).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.ClaimViewport, 1))).toBeTruthy()
+  expect(preview.control(frame(TerminalStreamOpcode.Resize, 1))).toBeTruthy()
+  expect(preview.control(frame(TerminalStreamOpcode.SetOutputPaused, 1))).toBeNull()
   expect(preview.control(frame(TerminalStreamOpcode.SnapshotRequest, 2))).toBeNull()
   expect(preview.control(frame(TerminalStreamOpcode.Ack, 1))).toBeTruthy()
+  expect(preview.control(frame(TerminalStreamOpcode.Unsubscribe, 1))).toBeTruthy()
+  expect(preview.control(input)).toBeNull()
+  expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0))).toBeNull()
 })

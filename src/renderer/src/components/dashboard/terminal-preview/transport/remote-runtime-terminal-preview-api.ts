@@ -332,16 +332,17 @@ export const remoteRuntimeTerminalPreviewApi: TerminalPreviewApi = {
     }
     return openSession(ptyId, parts.environmentId, parts.handle)
   },
-  input: (ptyId, data) =>
-    Promise.resolve(
-      !window.api.runtimeEnvironments.previewOnly &&
-        (sessions.get(ptyId)?.stream?.sendInput(data) ?? false)
-    ),
+  input: (ptyId, data) => {
+    const session = sessions.get(ptyId)
+    return Promise.resolve(
+      session && !session.ended && !session.opening
+        ? (session.stream?.sendInput(data) ?? false)
+        : false
+    )
+  },
   fit: (ptyId, cols, rows) => {
     // Why: the host answers the claim with a fit-override event, which triggers the resync repaint.
-    const claimed =
-      !window.api.runtimeEnvironments.previewOnly &&
-      sessions.get(ptyId)?.stream?.claimViewport(cols, rows)
+    const claimed = sessions.get(ptyId)?.stream?.claimViewport(cols, rows)
     return Promise.resolve(claimed ? { cols, rows } : null)
   },
   // Why in order: the preview acknowledges chunks as xterm parses them, which is emit order.
