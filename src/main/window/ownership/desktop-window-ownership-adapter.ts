@@ -83,7 +83,7 @@ export function installDesktopWindowOwnershipAdapter(
     const ptyOwner = ptyId ? runtime.windowOwnership.groups.ownerOfPty(ptyId) : undefined
     return ptyOwner
       ? appWindowByKey(ptyOwner)
-      : ownerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
+      : ownerWindow(runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId))
   })
 
   const unsubscribeOwnershipState = runtime.windowOwnership.onStateChanged(() => {
