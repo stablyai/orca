@@ -47,6 +47,8 @@ export type ComposerStateInput = {
   initialParentWorktreeId?: string
   /** A saved draft's own choices, which stand in for the form's defaults. */
   initialChoices?: ComposerChoices
+  /** After Reopen: the only project copy (`getRepoRowIdentity`) the restored PR and Run or Skip count on. */
+  restoredRow?: string
   /** The form stays open after a create, so its Run setup answer outlives a new look at the script. */
   preparingWorkspace?: boolean
   keepsSetupChoice?: boolean
@@ -87,6 +89,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialBaseBranchStartPoint,
     initialParentWorktreeId,
     initialChoices,
+    restoredRow,
     keepsSetupChoice = false,
     onCreated,
     isSubmissionCancelled = NEVER_CANCEL_COMPOSER_SUBMIT,
@@ -203,6 +206,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialBaseBranchStartPoint,
     initialParentWorktreeId,
     initialChoices,
+    restoredRow,
     preparingWorkspace: options.preparingWorkspace ?? true,
     keepsSetupChoice,
     onCreated,

@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 // Loaded up front: the first save would otherwise wait for this chunk.
 import '@/store/repos/repo-deferred-actions'
-import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
@@ -297,11 +296,13 @@ it('looks a pull request up after Reopen as it was picked, and only on that proj
   }
 })
 
-it('looks a reopened pull request up only on its project copy, also from a saved draft', async () => {
+it('looks a reopened pull request up only on its project copy, and never from a draft', async () => {
   addTwinCopies()
-  for (const [host, asks] of [
-    ['local', 1],
-    ['ssh:box', 0]
+  for (const [host, fromDraft, asks] of [
+    ['local', false, 1],
+    ['ssh:box', false, 0],
+    ['local', true, 0],
+    ['ssh:box', true, 0]
   ] as const) {
     useAppStore.setState({ pendingWorktreeCreations: {} })
     store().openModal('new-workspace-composer', onThisComputer)
@@ -309,24 +310,29 @@ it('looks a reopened pull request up only on its project copy, also from a saved
     await pass(10)
     act(() => form.card().onQuickAgentChange(null))
     act(() => form.card().onSmartGitHubItemSelect(pullRequest))
-    ;(await reopenAfterFailedCreate(form)).close()
-
-    let draft: StartPageDraft | undefined
-    const page = openForm((reported) => (draft = reported))
+    act(() => form.card().onNoteChange('mind the totals'))
+    let reopened = await reopenAfterFailedCreate(form)
+    if (fromDraft) {
+      reopened.close()
+      let draft: StartPageDraft | undefined
+      const page = openForm((reported) => (draft = reported))
+      await pass(10)
+      page.close()
+      store().openModal('new-workspace-composer', JSON.parse(JSON.stringify(draft!.resume)))
+      reopened = openForm()
+      await pass(10)
+    }
+    act(() => reopened.card().onProjectHostSetupChange?.(`setup-${host}`))
     await pass(10)
-    page.close()
-    store().openModal('new-workspace-composer', JSON.parse(JSON.stringify(draft!.resume)))
-    const resumed = openForm()
-    await pass(10)
-    act(() => resumed.card().onProjectHostSetupChange?.(`setup-${host}`))
-    await pass(10)
-    act(() => resumed.card().onCreate())
+    act(() => reopened.card().onCreate())
     await pass(10)
     expect(lookups).toHaveLength(asks)
     lookups.splice(0).forEach(({ fail }) => fail())
     await pass(100)
-    expect(requests()).toMatchObject(asks ? [] : [{ linkedPR: 7, baseBranch: undefined }])
-    resumed.close()
+    expect(requests()).toMatchObject(
+      asks ? [] : [{ linkedPR: 7, baseBranch: undefined, note: 'mind the totals' }]
+    )
+    reopened.close()
   }
 })
 
@@ -417,7 +423,7 @@ it('takes no branch to the copy that is left when its own is gone by the time of
   expect(reopened.card().baseBranch).toBeUndefined()
 })
 
-it('keeps a Run answer for the copy it was given on, not for the same project elsewhere', async () => {
+it('keeps a Run answer for the copy it was given on, not for the same project elsewhere or a draft', async () => {
   addTwinCopies(askEachTime)
   store().openModal('new-workspace-composer', onThisComputer)
   const form = openForm()
@@ -434,32 +440,33 @@ it('keeps a Run answer for the copy it was given on, not for the same project el
     selectedRepoExecutionHostId: 'ssh:box',
     setupDecision: null
   })
+  act(() => reopened.card().onProjectHostSetupChange?.('setup-local'))
+  await pass(10)
+  act(() => reopened.card().onSetupDecisionChange('skip'))
+  act(() => reopened.card().onProjectHostSetupChange?.('setup-ssh:box'))
+  await pass(10)
+  act(() => reopened.card().onProjectHostSetupChange?.('setup-local'))
+  await pass(10)
+  expect(reopened.card().setupDecision).not.toBe('run')
   reopened.close()
 
-  // A draft from before answers knew their copy names at most its host.
-  const oldDraft = {
-    initialRepoId: 'shop',
-    resumed: {
-      places: {},
-      command: '',
-      projectless: false,
-      choices: { setupDecision: 'run' as const }
-    }
-  }
-  store().openModal('new-workspace-composer', { ...oldDraft, ...onThisComputer })
-  const named = openForm()
+  // No draft can say which copy it was for, so only what is chosen after Reopen is saved.
+  let draft: StartPageDraft | undefined
+  const page = openForm((reported) => (draft = reported))
   await pass(10)
-  expect(named.card().setupDecision).toBe('run')
-  act(() => named.card().onProjectHostSetupChange?.('setup-ssh:box'))
+  expect(page.card().setupDecision).toBe('run')
+  expect(draft!.resume).toMatchObject({
+    initialGitHubWorkItem: undefined,
+    resumed: { choices: { setupDecision: undefined } }
+  })
+  act(() => page.card().onSetupDecisionChange('skip'))
+  act(() => page.card().onSmartGitHubItemSelect(pullRequest))
+  lookups.shift()!.answer({ baseBranch: 'refs/pull/7/head' })
   await pass(10)
-  expect(named.card().setupDecision).toBeNull()
-  named.close()
-
-  store().openModal('new-workspace-composer', oldDraft)
-  const ambiguous = openForm()
-  await pass(10)
-  expect(ambiguous.card().selectedRepoExecutionHostId).toBeTruthy()
-  expect(ambiguous.card().setupDecision).toBeNull()
+  expect(draft!.resume).toMatchObject({
+    initialGitHubWorkItem: { number: 7 },
+    resumed: { choices: { setupDecision: 'skip' } }
+  })
 })
 
 it('waits for the save Create was pressed with before it reads the form', async () => {
@@ -559,25 +566,6 @@ it('keeps an answer for one of two copies that differ only by SSH connection', a
     repos: [selected!, twin!],
     sshConnectionStates: new Map([online('one'), online('two')])
   })
-  for (const [copy, decision] of [
-    [selected!, 'skip'],
-    [twin!, null]
-  ] as const) {
-    store().openModal('new-workspace-composer', {
-      initialRepoId: 'shop',
-      resumed: {
-        places: {},
-        command: '',
-        projectless: false,
-        choices: { setupDecision: 'skip', setupDecisionRow: getRepoRowIdentity(copy) }
-      }
-    })
-    const form = openForm()
-    await pass(10)
-    expect(form.card().setupDecision).toBe(decision)
-    form.close()
-  }
-
   store().openModal('new-workspace-composer', { initialRepoId: 'shop' })
   const form = openForm()
   await pass(10)
