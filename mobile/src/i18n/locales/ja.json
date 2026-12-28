@@ -1261,6 +1261,7 @@
       "restoreFilesDescription": "このターン以降の Agent および手動によるファイル編集を元に戻します。",
       "checkingSnapshot": "ファイルスナップショットを確認中…",
       "filesRestoreFailedAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルを復元できませんでした。ディスク上のファイル変更は保持されています。",
+      "filesKeptAfterRewind": "このメッセージより前から存在していたかを Orca が判断できなかったため、一部のファイルは残されています。",
       "filesPartlyRestored": "チャットは巻き戻されましたが、{{folder}} のファイルは一部しか復元されていない可能性があります。以前のファイルのバックアップは {{backupDir}} に保持されています。",
       "filesRestorePartialAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルの復元とロールバックが正常に完了しませんでした。以前のファイルのバックアップがディスク上に保持されています。"
     },
@@ -6725,7 +6726,8 @@
       "closeIssueTitle": "Issue を閉じる",
       "closeIssueConfirm": "Issue #{{number}} を閉じますか？",
       "reopenIssueTitle": "Issue を再オープン",
-      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？"
+      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？",
+      "detailsNotLoaded": "詳細はまだ読み込まれていません。"
     },
     "repositories": {
       "count_one": "{{count}} 件のリポジトリ",
@@ -9337,7 +9339,7 @@
       "toolNameTakenByCodexStdio": "Codex にはすでに {{name}} という名前のツールがあります。このボットの {{name}} ツールの名前を変更してください。",
       "toolNotUpdated": "ツールは更新されませんでした。",
       "toolSignInAddressIncomplete": "サインインページが最後に表示したアドレスを丸ごと貼り付けてください。",
-      "toolSignInAddressWrong": "サインイン完了後に表示されるアドレスではありません。サインインを最初からやり直し、完了後にブラウザに表示されたアドレスを貼り付けてください。",
+      "toolSignInAddressWrong": "このアドレスは今回のサインインと一致しません。サインイン後にブラウザが最後に表示したアドレスを貼り付けるか、サインインをやり直してください。",
       "toolSignInEnded": "サインインはすでに終了したか、タイムアウトしました。サインインを最初からやり直してください。",
       "toolNotFound": "このボットには {{name}} という名前のツールがありません。",
       "toolNeedsNoSignIn": "{{name}} は保存済みの値を使うため、サインインは不要です。",

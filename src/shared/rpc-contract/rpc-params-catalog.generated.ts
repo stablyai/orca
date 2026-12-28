@@ -1836,6 +1836,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teams.file': BotTeamsCompany,
   'bots.teams.linkMe': BotTeamsLinkMe,
   'bots.teams.name': BotTeamsCompany,
+  'bots.teams.offered': null,
   'bots.teams.people': BotTeamsPeople,
   'bots.teams.setUp': BotTeamsSetUp,
   'bots.teams.state': BotTeamsBot,

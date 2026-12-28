@@ -7,7 +7,10 @@ import type {
 import { nativeChatOptionValuesLabel } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import type { NativeChatComposerPickedSwitch } from './native-chat-harness-switcher-options'
-import { effortSliderLevels, ULTRACODE_EFFORT } from './native-chat-effort-levels'
+import {
+  effortSliderLevels,
+  ULTRACODE_EFFORT
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import './native-chat-effort-label.css'
 
 type EffortStep = { value: string; previous: string; direction: 1 | -1 }
