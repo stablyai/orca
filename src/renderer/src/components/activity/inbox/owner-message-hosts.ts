@@ -19,6 +19,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { OWNER_MESSAGES_RUNTIME_CAPABILITY } from '#shared/owner-messages/owner-messages-runtime-capability'
 
 /** A computer whose agent messages Activity reads; `name` is null for this app's own. */
@@ -77,8 +78,12 @@ export function computeOwnerMessageHosts(
       name: input.labelOverrides?.get(hostId) ?? environment.name
     }
     // Checked and not verified: no connection, or a connected server whose status check keeps failing.
-    const snapshot = input.runtimeStatusByEnvironmentId.get(environment.id)?.snapshot
-    const unverified = Boolean(snapshot?.checkedAt && snapshot.verification !== 'verified')
+    // One whose last answer listed no agent messages has none to miss.
+    const entry = input.runtimeStatusByEnvironmentId.get(environment.id)
+    const answered = lastVerifiedRuntimeStatus(entry)
+    const unverified =
+      Boolean(entry?.snapshot?.checkedAt && entry.snapshot.verification !== 'verified') &&
+      answered?.capabilities?.includes(OWNER_MESSAGES_RUNTIME_CAPABILITY) !== false
     if (!shared) {
       if (sharedAnswered && (serves || unverified)) {
         listing.unreadable.push(host)
