@@ -83,6 +83,8 @@ export function useEditorPanelActiveTabContentLoad({
       ? ''
       : conflictOverviewViewsKey(state, overviewWorktreeId, overviewPaths)
   )
+  // Why: any tab change drops the text of overview files that have no tab, so this must read it again.
+  const overviewContents = overviewPaths.length === 0 ? null : fileContents
   const encodingKey = useAppStoreFields(['settings'], ({ settings }) =>
     gitDiffEncodingKey(
       getGitDiffEncodingOptions(settings?.diffFileEncoding, settings?.diffGuessFileEncoding)
@@ -197,6 +199,7 @@ export function useEditorPanelActiveTabContentLoad({
     gitStatusEntries,
     encodingKey,
     overviewViewsKey,
+    overviewContents,
     selectedDiff?.encodingKey,
     hasSelectedDiff,
     refusalsForgotten
