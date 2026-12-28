@@ -1,6 +1,7 @@
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../validation/plain-record'
 import type {
   TerminalAgentQuickCommand,
   TerminalCommandQuickCommand,
@@ -143,6 +144,35 @@ export function normalizeTerminalQuickCommands(input: unknown): TerminalQuickCom
   }
 
   return normalized
+}
+
+/** Sets aside commands for agents this version can't run, so removing an agent or a rollback can't delete them. */
+export function loadTerminalQuickCommands(settings: {
+  terminalQuickCommands?: unknown
+  terminalQuickCommandsUnavailable?: unknown
+}): {
+  terminalQuickCommands: TerminalQuickCommand[]
+  terminalQuickCommandsUnavailable?: unknown[]
+} {
+  const saved = [settings.terminalQuickCommands, settings.terminalQuickCommandsUnavailable].flatMap(
+    (list): unknown[] => (Array.isArray(list) ? list : [])
+  )
+  const unavailable = saved.filter(isUnavailableAgentQuickCommand)
+  return {
+    terminalQuickCommands: normalizeTerminalQuickCommands(
+      saved.filter((item) => !isUnavailableAgentQuickCommand(item))
+    ),
+    terminalQuickCommandsUnavailable: unavailable.length > 0 ? unavailable : undefined
+  }
+}
+
+function isUnavailableAgentQuickCommand(item: unknown): boolean {
+  return (
+    isPlainRecord(item) &&
+    item.action === 'agent-prompt' &&
+    typeof item.agent === 'string' &&
+    !supportsTerminalAgentQuickCommand(item.agent)
+  )
 }
 
 function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {

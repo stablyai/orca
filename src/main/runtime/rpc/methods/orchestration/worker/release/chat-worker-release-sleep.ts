@@ -1,11 +1,15 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH,
+  type RuntimeMobileSessionTabsResult
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import {
   WORKER_DISPATCH_WORKTREE_EXPR,
   workerEffectsCreatedWorktree
 } from '../../../../../orchestration/db/worker-dispatch/worker-created-worktrees'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
+import type { SessionTabLists } from '../../../../../session-tabs/publication/session-tab-lists-contract'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { requireRunningStructuredWorker } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
@@ -58,12 +62,14 @@ export type ChatWorkerReleaseSleep = 'slept' | 'refused' | 'unproven' | 'not_app
 /** Whether the workspace provably holds nothing but this worker's chat: Sleep stops and hides
  *  everything in it, so anything Orca cannot see for certain counts as something else. */
 async function workspaceHoldsOnlyWorkerChat(
-  runtime: Pick<WorkerTerminalReleaseRuntime, 'listMobileSessionTabs' | 'savedTabsForWorktree'>,
+  runtime: Pick<WorkerTerminalReleaseRuntime, 'savedTabsForWorktree'> & {
+    parts: { tabs: Pick<SessionTabLists, 'listMobileSessionTabs'> }
+  },
   worktreeId: string,
   workerSessionIds: ReadonlySet<string>
 ): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
-  if (!host || !runtime.listMobileSessionTabs || !runtime.savedTabsForWorktree) {
+  if (!host || !runtime.savedTabsForWorktree) {
     return false
   }
   const otherChat =
@@ -80,9 +86,9 @@ async function workspaceHoldsOnlyWorkerChat(
   if (otherChat || !runtime.savedTabsForWorktree(worktreeId).every(workerChatTab)) {
     return false
   }
-  let snapshot: Awaited<ReturnType<NonNullable<typeof runtime.listMobileSessionTabs>>>
+  let snapshot: RuntimeMobileSessionTabsResult
   try {
-    snapshot = await runtime.listMobileSessionTabs(`id:${worktreeId}`, undefined, {
+    snapshot = await runtime.parts.tabs.listMobileSessionTabs(`id:${worktreeId}`, undefined, {
       includeAgentSenders: false
     })
   } catch {

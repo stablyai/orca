@@ -66,7 +66,7 @@ export type RuntimeHostDeps = {
   records: Late<TerminalRecords, 'leaves' | 'windowTabs'>
   events: Late<RuntimeEvents, 'mobileNotifications'>
   agents: Late<PaneAgents, 'agentProjections'>
-  browser: Late<RuntimeBrowser, 'browserHostBindings'>
+  browser: Late<RuntimeBrowser, 'browserHostBindings' | 'hostLeases'>
   layout: Late<WorkspaceLayouts, 'remoteServerLayouts'>
   chats: Late<ChatTabs, 'teammateHomeBots'>
   commands: Late<

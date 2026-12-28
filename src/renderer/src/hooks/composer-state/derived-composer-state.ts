@@ -30,6 +30,8 @@ export function useDerivedComposerState(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
+    | 'selectedRepoSlug'
+    | 'setupHookCheck'
   >
 ) {
   const t = useTranslate()
@@ -43,17 +45,12 @@ export function useDerivedComposerState(
     selectedRepoHookContextKey,
     selectedRepoIsGit
   } = groups.runtimeTargetSelection
-  const { agentPrompt, name } = groups.sourceContextState
+  const { name } = groups.sourceContextState
   const { linkedGitLabMR, linkedIssue, linkedPR } = groups.workspaceIdentityState
-  const {
-    checkedHooksContextKey,
-    selectedRepoSlug,
-    setupDecision,
-    sparseDirectories,
-    sparseEnabled,
-    sparseSelectedPresetId,
-    yamlHooks
-  } = groups.asyncComposerState
+  const { setupDecision, sparseDirectories, sparseEnabled, sparseSelectedPresetId } =
+    groups.asyncComposerState
+  const { selectedRepoSlug } = groups
+  const { checkedHooksContextKey, yamlHooks } = groups.setupHookCheck
 
   const groupSetup = useProjectGroupSetup(isProjectGroupTarget ? selectedProjectGroup : null)
 
@@ -183,13 +180,12 @@ export function useDerivedComposerState(
     () =>
       getWorkspaceSeedName({
         explicitName: name,
-        prompt: agentPrompt,
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
         linkedGitLabMR,
         fallbackName: fallbackCreatureName
       }),
-    [agentPrompt, fallbackCreatureName, linkedGitLabMR, linkedPR, name, parsedLinkedIssueNumber]
+    [fallbackCreatureName, linkedGitLabMR, linkedPR, name, parsedLinkedIssueNumber]
   )
 
   return {

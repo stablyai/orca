@@ -147,7 +147,7 @@ const CLOSING_FENCE_ROOM = '\n```'
 
 /** The fence that closes the code block the text ends inside, or '' when it ends outside one. A
  *  block closes only on a fence of its own character, at least as long, with nothing after it. */
-function openFence(text: string): string {
+export function openFence(text: string): string {
   let open: string | null = null
   for (const line of text.split(/\r?\n/)) {
     const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
