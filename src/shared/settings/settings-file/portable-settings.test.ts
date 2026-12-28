@@ -23,6 +23,7 @@ describe('portable settings', () => {
       'agentCmdOverrides',
       'agentDefaultArgs',
       'agentDefaultEnv',
+      'agentHookRemovalPending',
       'agentPermissionDefault',
       'agentPermissionOverrides',
       'allowedUncHosts',

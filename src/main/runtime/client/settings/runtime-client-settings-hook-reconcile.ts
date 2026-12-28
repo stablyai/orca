@@ -1,6 +1,7 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
+  agentHookRemovalPendingPatch,
   isAgentStatusHooksEnabledForAgent,
   needsFullHookReconcile,
   type AgentStatusHooksSettings
@@ -25,6 +26,8 @@ type HookReconcileSettings = AgentLaunchProfileSettings & NonNullable<AgentStatu
 type AgentViewSettings = Parameters<ReturnType<typeof getClaudeAgentViewService>['reconcile']>[0]
 type HookStore = {
   getSettings?: () => HookReconcileSettings & AgentViewSettings
+  updateSettings?: RuntimeStore['updateSettings']
+  updateSettingsAndFlush?: RuntimeStore['updateSettingsAndFlush']
   isWritesFrozen?: () => boolean
 }
 
@@ -38,6 +41,7 @@ export type SettingsStore = Pick<
   | 'runDurableMutation'
   | 'isWritesFrozen'
 >
+export { agentHookRemovalPendingPatch }
 export { loadAgentHookEdit } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 export { trackAgentHookMasterSettingUpdate as trackHookSetting } from '../../../telemetry/agent-hook-controls-telemetry'
 
@@ -71,7 +75,7 @@ export async function runManagedHookReconcile(args: {
   ) {
     return
   }
-  const { applyAgentStatusHooksEnabled } =
+  const { applyAgentStatusHooksEnabled, clearAgentHookRemovalPending } =
     await import('../../../agent-hooks/installation/managed-agent-hook-controls')
   const statuses = await applyAgentStatusHooksEnabled(enabled, settings, {
     cleanupOnly,
@@ -89,7 +93,23 @@ export async function runManagedHookReconcile(args: {
           !isHookStartupQuitting(store ?? undefined)) &&
         isAgentStatusHooksEnabledForAgent(current, agent)
       )
-    }
+    },
+    shouldContinueRemoval: (agent) => {
+      const current = store?.getSettings?.()
+      return current !== undefined && !isAgentStatusHooksEnabledForAgent(current, agent)
+    },
+    onRemoved: (cleared) =>
+      store?.getSettings
+        ? clearAgentHookRemovalPending(
+            {
+              getSettings: () => store.getSettings!(),
+              isWritesFrozen: store.isWritesFrozen,
+              updateSettings: store.updateSettings,
+              updateSettingsAndFlush: store.updateSettingsAndFlush
+            },
+            cleared
+          )
+        : undefined
   })
   if (heldProof && hermesOnly) {
     releaseHeldHermesRepair(heldProof, claimOwner, statuses)

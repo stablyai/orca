@@ -126,11 +126,13 @@ export async function applySettingsUpdateSideEffects(args: {
           claimHeldHermesRepair(birthProof, store, latestSettings))))
   if (!args.managedHooksDispatched && (hookSettingChanged || hermesOnly) && hookDirectionCurrent) {
     try {
-      const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
-        await Promise.all([
-          import('../../agent-hooks/installation/managed-agent-hook-controls'),
-          import('../../agent-hooks/installation/install-telemetry')
-        ])
+      const [
+        { applyAgentStatusHooksEnabled, clearAgentHookRemovalPending },
+        { recordManagedHookInstallFailure }
+      ] = await Promise.all([
+        import('../../agent-hooks/installation/managed-agent-hook-controls'),
+        import('../../agent-hooks/installation/install-telemetry')
+      ])
       const statuses = await applyAgentStatusHooksEnabled(
         latestSettings.agentStatusHooksEnabled,
         latestSettings,
@@ -142,7 +144,10 @@ export async function applySettingsUpdateSideEffects(args: {
           onInstallError: recordManagedHookInstallFailure,
           shouldContinue: (agent) =>
             ((!birthProof && !admitted) || quittingAfterProof || !isHookStartupQuitting(store)) &&
-            isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+            isAgentStatusHooksEnabledForAgent(store.getSettings(), agent),
+          shouldContinueRemoval: (agent) =>
+            !isAgentStatusHooksEnabledForAgent(store.getSettings(), agent),
+          onRemoved: (cleared) => clearAgentHookRemovalPending(store, cleared)
         }
       )
       if (birthProof && hermesOnly) {

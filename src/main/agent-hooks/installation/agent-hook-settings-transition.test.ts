@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { cursorHookService } from '../../cursor/hook-service'
 import { kimiHookService } from '../../kimi/hook-service'
 import {
   closeTestStores,
@@ -14,6 +15,7 @@ import {
 import { setAgentHookRow } from './agent-hook-enable-result'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import * as controls from './managed-agent-hook-controls'
+import { reconcileStartupManagedAgentHooks } from './managed-agent-hook-startup'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../../claude/agent-view/agent-view-service'
 import '../../opencode/status-hooks/hook-service'
@@ -109,4 +111,33 @@ it('Try again never turns hooks back on after the user turned them off', async (
     install.mockRestore()
   }
   expect(kimiHookService.getStatus().state).toBe('not_installed')
+})
+
+it('a later on wins over an unfinished off', async () => {
+  const store = installedKimiStore()
+  expect(cursorHookService.install().state).toBe('installed')
+  // Cut off removal right after the switch-off commits to disk.
+  vi.spyOn(controls, 'applyAgentStatusHooksEnabled').mockResolvedValueOnce([])
+  const off = await saveAgentHookEdit(store, { agentStatusHooksEnabled: false })
+  await off.hookResult
+  expect(readPersistedState().settings.agentHookRemovalPending).toContain('kimi')
+  expect(readPersistedState().settings.agentHookRemovalPending).toContain('cursor')
+  expect(kimiHookService.getStatus().state).toBe('installed')
+  expect(cursorHookService.getStatus().state).toBe('installed')
+
+  // Turning kimi back on before restart clears only kimi from the pending list.
+  expect(await setAgentHookRow(store, { agents: ['kimi'], enabled: true })).toEqual([])
+  expect(readPersistedState().settings.agentHookRemovalPending).not.toContain('kimi')
+  expect(readPersistedState().settings.agentHookRemovalPending).toContain('cursor')
+
+  // Next start finishes removing cursor (still off) and keeps kimi (now on).
+  await reconcileStartupManagedAgentHooks({
+    getSettings: () => store.getSettings(),
+    clearPendingRemovals: (agents) => controls.clearAgentHookRemovalPending(store, agents),
+    isQuitting: () => false,
+    shouldHydrateShellPath: false
+  })
+  expect(kimiHookService.getStatus().state).toBe('installed')
+  expect(cursorHookService.getStatus().state).toBe('not_installed')
+  expect(readPersistedState().settings.agentHookRemovalPending).toBeUndefined()
 })

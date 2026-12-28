@@ -13,6 +13,8 @@ import {
 import {
   type AgentStatusHooksSettings,
   agentHookMasterPatch,
+  agentHookRemovalPendingListPatch,
+  agentHookRemovalPendingPatch,
   isAgentHookEditWanted,
   needsFullHookReconcile,
   isAgentStatusHooksEnabledForAgent
@@ -29,8 +31,10 @@ import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windo
 import { hermesLaunchNeedsPlugin } from '../../hermes/hermes-arguments-profile'
 import {
   applyAgentStatusHooksEnabled,
+  clearAgentHookRemovalPending,
   installManagedAgentHooks,
-  removeManagedAgentHooks
+  removeManagedAgentHooks,
+  type PendingRemovalStore
 } from './managed-agent-hook-controls'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { errorStatus } from './managed-agent-hook-status-report'
@@ -73,8 +77,10 @@ export function agentHookTransition(
   }
   const { agentHookAdmission, agentStatusHooksEnabled } = before
   if (typeof edit.agentStatusHooksEnabled === 'boolean') {
-    const patch = agentHookMasterPatch(admission, edit.agentStatusHooksEnabled)
-    return { patch, targets: [] }
+    const masterPatch = agentHookMasterPatch(admission, edit.agentStatusHooksEnabled)
+    const after = { ...before, ...edit, ...masterPatch }
+    const pendingPatch = agentHookRemovalPendingPatch(before, after, edit)
+    return { patch: { ...masterPatch, ...pendingPatch }, targets: [] }
   }
   const enabled = agentStatusHooksEnabled !== false && admission.phase !== 'waiting'
   if (
@@ -83,7 +89,11 @@ export function agentHookTransition(
       (!enabled && !(agentHookAdmission?.version === 3 && agentHookAdmission.autoOff === true)) ||
       !('nativeChatProviders' in edit || 'agentDefaultSurface' in edit))
   ) {
-    return unchanged
+    const pendingPatch =
+      'disabledTuiAgents' in edit
+        ? agentHookRemovalPendingPatch(before, { ...before, ...edit }, edit)
+        : {}
+    return { patch: pendingPatch, targets: [] }
   }
 
   // Temporary agent disablement affects installation, not the saved selection.
@@ -100,16 +110,26 @@ export function agentHookTransition(
       )
   const remove = row?.enabled === false
   if (!targets.length) {
-    return unchanged
+    const pendingPatch =
+      'disabledTuiAgents' in edit
+        ? agentHookRemovalPendingPatch(before, { ...before, ...edit }, edit)
+        : {}
+    return { patch: pendingPatch, targets: [] }
   }
+  const hookTargets = targets.filter(isAgentHookTarget)
+  const pendingPatch = agentHookRemovalPendingListPatch(
+    before.agentHookRemovalPending,
+    remove ? hookTargets : [],
+    remove ? [] : hookTargets
+  )
   if (remove && !targets.some((agent) => selected.includes(agent))) {
     // Hooks can outlive the saved choice, so off always removes them.
     const patch = enabled || selected.length ? {} : agentHookMasterPatch(admission, false)
-    return { patch, targets, remove }
+    return { patch: { ...patch, ...pendingPatch }, targets, remove }
   }
   // Already selected: nothing to save, but the install still repairs hooks missing on disk.
   if (!remove && (row || enabled) && targets.every((agent) => selected.includes(agent))) {
-    return { patch: {}, targets }
+    return { patch: pendingPatch, targets }
   }
   const selectedHookIds = remove
     ? selected.filter((agent) => !targets.includes(agent))
@@ -119,7 +139,8 @@ export function agentHookTransition(
   return {
     patch: {
       agentStatusHooksEnabled: enabled || !remove,
-      agentHookAdmission: { version: 3, phase, selectedHookIds }
+      agentHookAdmission: { version: 3, phase, selectedHookIds },
+      ...pendingPatch
     },
     targets,
     remove
@@ -141,10 +162,11 @@ function fullHookTargets(settings: GlobalSettings): readonly AgentHookTarget[] {
   )
 }
 
-type HookStore = Partial<Pick<Store, 'updateSettingsAndFlush'>> & {
-  getSettings: () => NonNullable<AgentStatusHooksSettings> & NativeChatDefaultSettings
-  isWritesFrozen?: () => boolean
-}
+type HookStore = Partial<Pick<Store, 'updateSettingsAndFlush'>> &
+  Pick<PendingRemovalStore, 'updateSettings'> & {
+    getSettings: () => NonNullable<AgentStatusHooksSettings> & NativeChatDefaultSettings
+    isWritesFrozen?: () => boolean
+  }
 
 export function prepareAgentHookEdit(
   store: HookStore,
@@ -182,7 +204,10 @@ export function prepareAgentHookEdit(
         ? removeManagedAgentHooks({
             agents,
             launchSettings: result,
-            keepSharedEntries: isWslHostOrcadProcessAsync
+            keepSharedEntries: isWslHostOrcadProcessAsync,
+            shouldContinue: (agent) =>
+              !isAgentStatusHooksEnabledForAgent(store.getSettings(), agent),
+            onRemoved: (cleared) => clearAgentHookRemovalPending(store, cleared)
           })
         : []
     }
@@ -196,6 +221,9 @@ export function prepareAgentHookEdit(
     if (full) {
       return applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
         ...options,
+        shouldContinueRemoval: (agent) =>
+          !isAgentStatusHooksEnabledForAgent(store.getSettings(), agent),
+        onRemoved: (cleared) => clearAgentHookRemovalPending(store, cleared),
         ...(source === 'runtime'
           ? { keepSharedEntries: isWslHostOrcadProcessAsync }
           : { userInitiated: explicitEnable })

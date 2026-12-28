@@ -94,6 +94,11 @@ export function startOrcadManagedAgentHooks(
     void adoptLoginShellAgentHomes().then(() =>
       reconcileStartupManagedAgentHooks({
         getSettings,
+        clearPendingRemovals: async (agents) => {
+          const { clearAgentHookRemovalPending } =
+            await import('../../agent-hooks/installation/managed-agent-hook-controls')
+          await clearAgentHookRemovalPending(store, agents)
+        },
         isQuitting: () => stopping,
         shouldHydrateShellPath
       })

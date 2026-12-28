@@ -1,10 +1,13 @@
 import {
+  normalizeAgentHookRemovalPending,
   readAgentHookAdmissionPhase,
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type {
-  AgentHookInstallStatus,
-  AgentHookTarget
+import {
+  AGENT_HOOK_TARGETS,
+  isAgentHookTarget,
+  type AgentHookInstallStatus,
+  type AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   getManagedAgentHookTarget,
@@ -15,7 +18,9 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
   type AgentStatusHooksSettings,
-  isAgentStatusHooksEnabledForAgent
+  clearedAgentHookRemovalTargets,
+  isAgentStatusHooksEnabledForAgent,
+  nextAgentHookRemovalPending
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { probeClaudeHookInstall } from '../../claude/hooks/windows-hook-files'
@@ -62,25 +67,97 @@ type ApplyOptions = InstallOptions & {
   cleanupOnly?: boolean
   /** Off means skip, never remove: another Orca's panes run on these same user-global entries. */
   keepSharedEntries?: boolean | (() => Promise<boolean>)
+  shouldContinueRemoval?: (agent: AgentHookTarget) => boolean
+  onRemoved?: (cleared: readonly AgentHookTarget[]) => void | Promise<void>
 }
 
 type RemoveOptions = Pick<InstallOptions, 'agents'> & {
   /** Removes the copies installs made where these launch settings run an agent, too. */
   launchSettings?: NonNullable<ManagedHookSettings>
+  shouldContinue?: (agent: AgentHookTarget) => boolean
+  onRemoved?: (cleared: readonly AgentHookTarget[]) => void | Promise<void>
+}
+
+export type PendingRemovalStore = {
+  getSettings: () => Pick<GlobalSettings, 'agentHookRemovalPending'>
+  isWritesFrozen?: () => boolean
+  updateSettings?: (
+    updates: Pick<GlobalSettings, 'agentHookRemovalPending'>,
+    options?: { notifyListeners?: boolean }
+  ) => unknown
+  updateSettingsAndFlush?: (
+    updates: Partial<Pick<GlobalSettings, 'agentHookRemovalPending'>>,
+    options?: {
+      notifyListeners?: boolean
+      shouldUpdate?: (current: Pick<GlobalSettings, 'agentHookRemovalPending'>) => boolean
+      deriveUpdates?: (
+        current: Pick<GlobalSettings, 'agentHookRemovalPending'>
+      ) => Pick<GlobalSettings, 'agentHookRemovalPending'>
+    }
+  ) => Promise<unknown>
+}
+
+export async function clearAgentHookRemovalPending(
+  store: PendingRemovalStore,
+  cleared: readonly AgentHookTarget[]
+): Promise<void> {
+  if (cleared.length === 0 || store.isWritesFrozen?.()) {
+    return
+  }
+  const current = normalizeAgentHookRemovalPending(store.getSettings().agentHookRemovalPending)
+  if (!current || !cleared.some((agent) => current.includes(agent))) {
+    return
+  }
+  const derive = (settings: Pick<GlobalSettings, 'agentHookRemovalPending'>) => ({
+    agentHookRemovalPending: nextAgentHookRemovalPending(
+      settings.agentHookRemovalPending,
+      [],
+      cleared
+    )
+  })
+  try {
+    if (store.updateSettingsAndFlush) {
+      await store.updateSettingsAndFlush(
+        {},
+        {
+          notifyListeners: false,
+          shouldUpdate: (latest) => {
+            const pending = normalizeAgentHookRemovalPending(latest.agentHookRemovalPending)
+            return Boolean(pending && cleared.some((agent) => pending.includes(agent)))
+          },
+          deriveUpdates: derive
+        }
+      )
+    } else {
+      store.updateSettings?.(derive(store.getSettings()), { notifyListeners: false })
+    }
+  } catch (error) {
+    console.warn('[agent-hooks] failed to clear pending hook removals:', error)
+  }
 }
 
 let managedWork = Promise.resolve()
+let activeManagedWork = 0
 
 // Queue only the outer command. Cleanup must drain earlier writes even if one failed.
 export function serializeManagedAgentHookWork<T>(
   settings: ManagedHookSettings,
-  run: () => Promise<T>
+  run: () => Promise<T>,
+  force = false
 ): Promise<T> {
-  if (readAgentHookAdmissionPhase(settings) === null) {
+  if (
+    !force &&
+    activeManagedWork === 0 &&
+    readAgentHookAdmissionPhase(settings) === null &&
+    !normalizeAgentHookRemovalPending(settings?.agentHookRemovalPending)
+  ) {
     return run()
   }
+  activeManagedWork += 1
   const result = managedWork.then(run)
-  managedWork = Promise.allSettled([result]).then(() => undefined)
+  managedWork = Promise.allSettled([result]).then(() => {
+    activeManagedWork -= 1
+  })
   void managedWork.then(() => managedAgentHookEvents.emit('changed'))
   return result
 }
@@ -226,8 +303,62 @@ async function installHooks(
 export function removeManagedAgentHooks(
   options: RemoveOptions & { keepSharedEntries?: () => Promise<boolean> } = {}
 ): Promise<AgentHookInstallStatus[]> {
-  return serializeManagedAgentHookWork(options.launchSettings ?? null, async () =>
-    options.keepSharedEntries && (await options.keepSharedEntries()) ? [] : removeHooks(options)
+  return serializeManagedAgentHookWork(options.launchSettings ?? null, async () => {
+    if (options.keepSharedEntries && (await options.keepSharedEntries())) {
+      const skipped = (options.agents ?? AGENT_HOOK_TARGETS).filter(isAgentHookTarget)
+      await options.onRemoved?.(skipped)
+      return []
+    }
+    const statuses = await removeHooks(options)
+    const cleared = clearedAgentHookRemovalTargets(statuses)
+    if (cleared.length > 0) {
+      await options.onRemoved?.(cleared)
+    }
+    return statuses
+  })
+}
+
+export function removePendingManagedAgentHooks(options: {
+  getSettings: () => ManagedHookSettings
+  isQuitting?: () => boolean
+  keepSharedEntries?: () => Promise<boolean>
+  onRemoved?: (cleared: readonly AgentHookTarget[]) => void | Promise<void>
+}): Promise<AgentHookInstallStatus[]> {
+  return serializeManagedAgentHookWork(
+    options.getSettings(),
+    async () => {
+      if (options.isQuitting?.()) {
+        return []
+      }
+      const current = options.getSettings()
+      const pending = normalizeAgentHookRemovalPending(current?.agentHookRemovalPending)
+      if (!pending) {
+        return []
+      }
+      const turnedOn = pending.filter((agent) => isAgentStatusHooksEnabledForAgent(current, agent))
+      const toRemove = pending.filter((agent) => !isAgentStatusHooksEnabledForAgent(current, agent))
+      if (toRemove.length === 0) {
+        await options.onRemoved?.(turnedOn)
+        return []
+      }
+      if (options.keepSharedEntries && (await options.keepSharedEntries())) {
+        await options.onRemoved?.(pending)
+        return []
+      }
+      const statuses = await removeHooks({
+        agents: toRemove,
+        launchSettings: current ?? undefined,
+        shouldContinue: (agent) =>
+          !options.isQuitting?.() &&
+          !isAgentStatusHooksEnabledForAgent(options.getSettings(), agent)
+      })
+      const cleared = [...turnedOn, ...clearedAgentHookRemovalTargets(statuses)]
+      if (cleared.length > 0) {
+        await options.onRemoved?.(cleared)
+      }
+      return statuses
+    },
+    true
   )
 }
 
@@ -235,9 +366,12 @@ async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStat
   clearManagedAgentHookOutcomes(options.agents)
   const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
-  const { launchSettings } = options
+  const { launchSettings, shouldContinue } = options
   for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {
     if (allowed !== null && !allowed.has(agent)) {
+      continue
+    }
+    if (shouldContinue && !shouldContinue(agent)) {
       continue
     }
     try {
@@ -303,9 +437,21 @@ async function applyHooks(
   const keepSharedEntries = () => (typeof guard === 'function' ? guard() : guard)
   const launchSettings = settings ?? undefined
   if (!enabled && !waiting && !automaticOff) {
-    return (await keepSharedEntries())
-      ? await getManagedAgentHookStatuses()
-      : await removeHooks({ agents: options.agents, launchSettings })
+    if (await keepSharedEntries()) {
+      const skipped = (options.agents ?? AGENT_HOOK_TARGETS).filter(isAgentHookTarget)
+      await options.onRemoved?.(skipped)
+      return await getManagedAgentHookStatuses()
+    }
+    const statuses = await removeHooks({
+      agents: options.agents,
+      launchSettings,
+      shouldContinue: options.shouldContinueRemoval
+    })
+    const cleared = clearedAgentHookRemovalTargets(statuses)
+    if (cleared.length > 0) {
+      await options.onRemoved?.(cleared)
+    }
+    return statuses
   }
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
     .filter(isManagedAgentHookTarget)
@@ -314,10 +460,22 @@ async function applyHooks(
   const disabledToRemove = options.shouldContinue
     ? disabled.filter((agent) => !options.shouldContinue?.(agent))
     : disabled
-  if (disabledToRemove.length === 0 || (await keepSharedEntries())) {
+  if (disabledToRemove.length === 0) {
     return installed
   }
-  const statuses = await removeHooks({ agents: disabledToRemove, launchSettings })
+  if (await keepSharedEntries()) {
+    await options.onRemoved?.(disabledToRemove)
+    return installed
+  }
+  const statuses = await removeHooks({
+    agents: disabledToRemove,
+    launchSettings,
+    shouldContinue: options.shouldContinueRemoval
+  })
+  const cleared = clearedAgentHookRemovalTargets(statuses)
+  if (cleared.length > 0) {
+    await options.onRemoved?.(cleared)
+  }
   const removed = new Map(statuses.map((status) => [status.agent, status]))
   return installed.map((status) => removed.get(status.agent) ?? status)
 }

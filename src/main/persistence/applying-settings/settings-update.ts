@@ -47,6 +47,7 @@ import {
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
+import { normalizeAgentHookRemovalPending } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 
 export type SettingsMutationOperations = {
   state: PersistedState
@@ -131,6 +132,11 @@ export function updateSettings(
   }
   if ('disabledTuiAgents' in updates) {
     sanitizedUpdates.disabledTuiAgents = normalizeDisabledTuiAgents(updates.disabledTuiAgents)
+  }
+  if ('agentHookRemovalPending' in updates) {
+    sanitizedUpdates.agentHookRemovalPending = normalizeAgentHookRemovalPending(
+      updates.agentHookRemovalPending
+    )
   }
   if ('agentDefaultSurface' in updates) {
     sanitizedUpdates.agentDefaultSurface = normalizeAgentDefaultSurface(updates.agentDefaultSurface)
@@ -295,6 +301,9 @@ export function updateSettings(
       ...sanitizedUpdates.notifications
     }),
     ...(mergedTelemetry !== undefined ? { telemetry: mergedTelemetry } : {})
+  }
+  if (operations.state.settings.agentHookRemovalPending === undefined) {
+    delete operations.state.settings.agentHookRemovalPending
   }
   publishSettingsUpdate(operations, updates, sanitizedUpdates, previousSettings, options)
   return operations.state.settings

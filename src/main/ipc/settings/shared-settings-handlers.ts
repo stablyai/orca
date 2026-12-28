@@ -23,21 +23,26 @@ type SettledSettingsReader = {
   readSettledSettings: () => Promise<GlobalSettings>
 }
 
-function withoutClaudeUsers<T extends Partial<GlobalSettings>>(settings: T): T {
+function withoutInternalSettings<T extends Partial<GlobalSettings>>(settings: T): T {
   const accounts = settings.claudeManagedAccounts?.map((row) => ({ ...row, claudeUser: undefined }))
-  return accounts ? { ...settings, claudeManagedAccounts: accounts } : settings
+  if (!accounts && !('agentHookRemovalPending' in settings)) {
+    return settings
+  }
+  const next = { ...settings, ...(accounts ? { claudeManagedAccounts: accounts } : {}) }
+  delete next.agentHookRemovalPending
+  return next
 }
 
 /** The settings a window may read. */
 export function windowSettings(settings: GlobalSettings): GlobalSettings {
-  return withoutClaudeUsers(withEffectiveSharedCodexServersSetting(settings))
+  return withoutInternalSettings(withEffectiveSharedCodexServersSetting(settings))
 }
 
 export function settingsChangedPayload(
   updates: Partial<GlobalSettings>,
   settings: GlobalSettings
 ): Partial<GlobalSettings> {
-  const shown = withoutClaudeUsers(updates)
+  const shown = withoutInternalSettings(updates)
   return 'experimentalSharedCodexServers' in updates ||
     'experimentalSharedCodexServersUserSet' in updates
     ? { ...shown, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }

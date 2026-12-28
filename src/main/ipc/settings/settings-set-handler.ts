@@ -31,6 +31,7 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
+import { agentHookRemovalPendingPatch } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { trackAgentHookMasterSettingUpdate } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type SettingsSetHostEffects = {
@@ -162,9 +163,15 @@ export async function handleSettingsSet(
     typeof sanitizedArgs.agentStatusHooksEnabled === 'boolean' ? pendingAgentHookBirthProof() : null
   const pending = loadAgentHookEdit(store, sanitizedArgs, proof)
   const hooks = pending ? (await pending)?.prepareAgentHookEdit(store, sanitizedArgs) : undefined
+  const legacyHookPending =
+    !hooks && ('agentStatusHooksEnabled' in sanitizedArgs || 'disabledTuiAgents' in sanitizedArgs)
+      ? (current: GlobalSettings) =>
+          agentHookRemovalPendingPatch(current, { ...current, ...sanitizedArgs }, sanitizedArgs)
+      : undefined
+  const deriveUpdates = hooks?.deriveUpdates ?? legacyHookPending
   const initial = store.getSettings()
   const updateOptions = {
-    deriveUpdates: hooks?.deriveUpdates,
+    deriveUpdates,
     notifyListeners: true,
     originWebContentsId: event.sender.id
   }
@@ -172,7 +179,7 @@ export async function handleSettingsSet(
     sanitizedArgs.experimentalAppRail === true && sanitizedArgs.experimentalActivityCenter === true
   let result: GlobalSettings
   if (saveConsent) {
-    result = await saveConsent(event.sender.id, hooks?.deriveUpdates)
+    result = await saveConsent(event.sender.id, deriveUpdates)
   } else if (enablingRailAndInbox) {
     // A native menu edit can land while this write waits for an earlier profile save.
     const edited = new Set<string>()
@@ -210,6 +217,7 @@ export async function handleSettingsSet(
     }
   } else if (
     hooks ||
+    legacyHookPending ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
   ) {

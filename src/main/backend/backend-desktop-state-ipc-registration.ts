@@ -89,11 +89,13 @@ async function applyBackendSettingsSideEffects(args: {
     }
   }
   if (!args.managedHooksDispatched && (hookChanged || hermesOnly)) {
-    const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
-      await Promise.all([
-        import('../agent-hooks/installation/managed-agent-hook-controls'),
-        import('../agent-hooks/installation/install-telemetry')
-      ])
+    const [
+      { applyAgentStatusHooksEnabled, clearAgentHookRemovalPending },
+      { recordManagedHookInstallFailure }
+    ] = await Promise.all([
+      import('../agent-hooks/installation/managed-agent-hook-controls'),
+      import('../agent-hooks/installation/install-telemetry')
+    ])
     await applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
       agents: hermesOnly ? ['hermes'] : undefined,
       userInitiated: true,
@@ -101,7 +103,10 @@ async function applyBackendSettingsSideEffects(args: {
       onInstallError: recordManagedHookInstallFailure,
       shouldContinue: (agent) =>
         (!admitted || !isHookStartupQuitting(store)) &&
-        isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+        isAgentStatusHooksEnabledForAgent(store.getSettings(), agent),
+      shouldContinueRemoval: (agent) =>
+        !isAgentStatusHooksEnabledForAgent(store.getSettings(), agent),
+      onRemoved: (cleared) => clearAgentHookRemovalPending(store, cleared)
     }).catch((err) => console.warn('[settings] failed to reconcile managed agent hooks:', err))
   }
   if ('uiLanguage' in sanitizedArgs && before.uiLanguage !== result.uiLanguage) {
@@ -130,7 +135,10 @@ export async function registerBackendDesktopStateIpcHandlers(
     if (!hasLiveDesktopRenderer()) {
       return
     }
-    void hostSend(originId ?? null, 'settings:changed', [settingsChangedPayload(updates, settings)])
+    const payload = settingsChangedPayload(updates, settings)
+    if (Object.keys(payload).length > 0) {
+      void hostSend(originId ?? null, 'settings:changed', [payload])
+    }
   })
 
   const unsubscribeAgentHooks = registerSharedAgentHookSettingsHandlers(store, registrar, () => {

@@ -181,6 +181,7 @@ export type RuntimeStore = {
     floatingTerminalCwd?: GlobalSettings['floatingTerminalCwd']
     floatingTerminalTrustedCwds?: GlobalSettings['floatingTerminalTrustedCwds']
     agentHookAdmission?: GlobalSettings['agentHookAdmission']
+    agentHookRemovalPending?: GlobalSettings['agentHookRemovalPending']
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
     theme?: GlobalSettings['theme']

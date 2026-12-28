@@ -146,8 +146,25 @@ export class RuntimeClientSettingsController {
       if (!hookReconcile.isModeOnlyHookEdit(updates)) {
         await saved.hookResult
       }
+    } else if (
+      this.store.updateSettingsAndFlush &&
+      ('agentStatusHooksEnabled' in patch || 'disabledTuiAgents' in patch)
+    ) {
+      await this.store.updateSettingsAndFlush(patch, {
+        notifyListeners: true,
+        deriveUpdates: (current) =>
+          hookReconcile.agentHookRemovalPendingPatch(current, { ...current, ...patch }, patch)
+      })
     } else {
-      this.store.updateSettings(patch, { notifyListeners: true })
+      const pendingPatch =
+        'agentStatusHooksEnabled' in patch || 'disabledTuiAgents' in patch
+          ? hookReconcile.agentHookRemovalPendingPatch(
+              beforeSettings,
+              { ...beforeSettings, ...patch },
+              patch
+            )
+          : {}
+      this.store.updateSettings({ ...patch, ...pendingPatch }, { notifyListeners: true })
     }
     const settings = this.store.getSettings()
     hookReconcile.trackHookSetting(beforeSettings, settings, updates, hooks ? null : undefined)
@@ -187,7 +204,16 @@ export class RuntimeClientSettingsController {
     const heldProof = hookReconcile.pendingBirthProof()
     const committed = await store.runDurableMutation(() => {
       const before = store.getSettings()
-      const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
+      const baseUpdates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
+      const pendingPatch =
+        baseUpdates.disabledTuiAgents !== undefined
+          ? hookReconcile.agentHookRemovalPendingPatch(
+              before,
+              { ...before, ...baseUpdates },
+              baseUpdates
+            )
+          : {}
+      const updates = { ...baseUpdates, ...pendingPatch }
       applySettings(updates, { notifyListeners: true })
       const applied = store.getSettings()
       return {

@@ -1,10 +1,17 @@
 import type { Store } from '../../persistence/loading-store/store'
-import { AGENT_HOOK_TARGETS } from '#shared/agent-hook-listener/configuration/agent-hook-types'
-import { readAgentHookAdmissionPhase } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  AGENT_HOOK_TARGETS,
+  type AgentHookTarget
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import {
+  normalizeAgentHookRemovalPending,
+  readAgentHookAdmissionPhase
+} from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
 } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import {
   startCodexHooks,
   reconcileCodexHooks
@@ -19,46 +26,64 @@ import { watchClaudePermissionHookSettings } from './claude-permission-hook-reco
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { pluginAgents } from './managed-agent-hook-status-report'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
-import type { installManagedAgentHooks } from './managed-agent-hook-controls'
+import type { installManagedAgentHooks, PendingRemovalStore } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
 
 export function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings
+  clearPendingRemovals?: (agents: readonly AgentHookTarget[]) => Promise<void>
   isQuitting: () => boolean
   birthProof?: boolean
   shouldHydrateShellPath: boolean
 }): Promise<void> {
   return import('./managed-agent-hook-controls')
-    .then(async ({ installManagedAgentHooks: installHooks, refreshManagedAgentHookScripts }) => {
-      if (host.isQuitting()) {
-        return
+    .then(
+      async ({
+        installManagedAgentHooks: installHooks,
+        refreshManagedAgentHookScripts,
+        removePendingManagedAgentHooks
+      }) => {
+        if (host.isQuitting()) {
+          return
+        }
+        if (normalizeAgentHookRemovalPending(host.getSettings().agentHookRemovalPending)) {
+          await removePendingManagedAgentHooks({
+            getSettings: host.getSettings,
+            isQuitting: host.isQuitting,
+            keepSharedEntries: isWslHostOrcadProcessAsync,
+            onRemoved: host.clearPendingRemovals
+          })
+          if (host.isQuitting()) {
+            return
+          }
+        }
+        const settings = host.getSettings()
+        const phase = readAgentHookAdmissionPhase(settings)
+        if (!phase && !isAgentStatusHooksEnabled(settings)) {
+          await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
+          return
+        }
+        // Desktop Codex has its own startup pass, including the selected account.
+        const agents = phase
+          ? [...AGENT_HOOK_TARGETS, ...pluginAgents].filter(
+              (agent) => agent !== 'codex' && isAgentStatusHooksEnabledForAgent(settings, agent)
+            )
+          : undefined
+        if (agents?.length === 0) {
+          return
+        }
+        await installHooks(settings, {
+          agents,
+          birthProof: host.birthProof,
+          probeHelper: true,
+          shouldHydrateShellPath: host.shouldHydrateShellPath,
+          onInstallError: recordManagedHookInstallFailure,
+          shouldContinue: (agent) =>
+            !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
+        })
       }
-      const settings = host.getSettings()
-      const phase = readAgentHookAdmissionPhase(settings)
-      if (!phase && !isAgentStatusHooksEnabled(settings)) {
-        await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
-        return
-      }
-      // Desktop Codex has its own startup pass, including the selected account.
-      const agents = phase
-        ? [...AGENT_HOOK_TARGETS, ...pluginAgents].filter(
-            (agent) => agent !== 'codex' && isAgentStatusHooksEnabledForAgent(settings, agent)
-          )
-        : undefined
-      if (agents?.length === 0) {
-        return
-      }
-      await installHooks(settings, {
-        agents,
-        birthProof: host.birthProof,
-        probeHelper: true,
-        shouldHydrateShellPath: host.shouldHydrateShellPath,
-        onInstallError: recordManagedHookInstallFailure,
-        shouldContinue: (agent) =>
-          !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
-      })
-    })
+    )
     .catch((error: unknown) =>
       console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
     )
@@ -66,10 +91,11 @@ export function reconcileStartupManagedAgentHooks(host: {
 
 /** Register desktop Codex and managed agent hook passes behind any pending new-profile check. */
 export function startDesktopAgentHooks(host: {
-  store: BirthProofStore & {
-    getSettings: () => StartupHookSettings
-    onSettingsChanged?: Store['onSettingsChanged']
-  }
+  store: BirthProofStore &
+    PendingRemovalStore & {
+      getSettings: () => StartupHookSettings
+      onSettingsChanged?: Store['onSettingsChanged']
+    }
   providerMaintenanceReady: Promise<void>
   isPackaged: boolean
   installManagedHooks: boolean
@@ -89,6 +115,10 @@ export function startDesktopAgentHooks(host: {
   const startManaged = () => {
     void reconcileStartupManagedAgentHooks({
       getSettings: () => host.store.getSettings(),
+      clearPendingRemovals: async (agents) => {
+        const { clearAgentHookRemovalPending } = await import('./managed-agent-hook-controls')
+        await clearAgentHookRemovalPending(host.store, agents)
+      },
       birthProof: !!birthProof,
       isQuitting: birthProof ? () => isHookStartupQuitting(host.store) : host.isQuitting,
       shouldHydrateShellPath: host.isPackaged

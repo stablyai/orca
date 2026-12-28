@@ -72,6 +72,9 @@ export function registerSettingsHandlers(
       })
     }
     const payload = settingsChangedPayload(updates, settings)
+    if (Object.keys(payload).length === 0) {
+      return
+    }
     for (const window of BrowserWindow.getAllWindows()) {
       const isOrigin =
         originWebContentsId !== undefined && window.webContents.id === originWebContentsId

@@ -1,9 +1,15 @@
 import {
+  normalizeAgentHookRemovalPending,
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission,
   parseAgentHookAdmission
 } from './agent-hook-consent'
-import type { AgentHookInstallStatus } from './agent-hook-types'
+import {
+  AGENT_HOOK_TARGETS,
+  isAgentHookTarget,
+  type AgentHookInstallStatus,
+  type AgentHookTarget
+} from './agent-hook-types'
 import type { AgentHookEdit } from './agent-hook-notice'
 import {
   nativeChatPreferenceFor,
@@ -13,12 +19,19 @@ import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import {
   haveSameDisabledTuiAgents,
-  isTuiAgentEnabled
+  isTuiAgentEnabled,
+  normalizeDisabledTuiAgents
 } from '../../agent-launch/catalog/tui-agent-selection'
 
 export type AgentStatusHooksSettings =
   | Partial<
-      Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'>
+      Pick<
+        GlobalSettings,
+        | 'agentStatusHooksEnabled'
+        | 'disabledTuiAgents'
+        | 'agentHookAdmission'
+        | 'agentHookRemovalPending'
+      >
     >
   | null
   | undefined
@@ -117,4 +130,91 @@ export function agentHookMasterPatch(
       phase: enabled && admission.phase === 'awaiting_launch' ? 'awaiting_launch' : 'settled'
     }
   }
+}
+
+function sameAgentHookTargetList(
+  a: readonly AgentHookTarget[] | undefined,
+  b: readonly AgentHookTarget[] | undefined
+): boolean {
+  if (!a && !b) {
+    return true
+  }
+  if (!a || !b || a.length !== b.length) {
+    return false
+  }
+  return a.every((agent, index) => agent === b[index])
+}
+
+export function nextAgentHookRemovalPending(
+  current: unknown,
+  add: readonly AgentHookTarget[],
+  clear: readonly AgentHookTarget[]
+): AgentHookTarget[] | undefined {
+  const set = new Set(normalizeAgentHookRemovalPending(current) ?? [])
+  for (const agent of clear) {
+    set.delete(agent)
+  }
+  for (const agent of add) {
+    set.add(agent)
+  }
+  return set.size > 0 ? [...set] : undefined
+}
+
+export function agentHookRemovalPendingListPatch(
+  current: unknown,
+  add: readonly AgentHookTarget[],
+  clear: readonly AgentHookTarget[]
+): Partial<Pick<GlobalSettings, 'agentHookRemovalPending'>> {
+  const before = normalizeAgentHookRemovalPending(current)
+  const next = nextAgentHookRemovalPending(before, add, clear)
+  return sameAgentHookTargetList(before, next) ? {} : { agentHookRemovalPending: next }
+}
+
+export function agentHookRemovalPendingPatch(
+  before: NonNullable<AgentStatusHooksSettings>,
+  after: NonNullable<AgentStatusHooksSettings>,
+  edit: Partial<Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents'>>
+): Partial<Pick<GlobalSettings, 'agentHookRemovalPending'>> {
+  const add: AgentHookTarget[] = []
+  const clear: AgentHookTarget[] = []
+  if (edit.agentStatusHooksEnabled === false) {
+    if (readAgentHookAdmission(before) || before.agentStatusHooksEnabled !== false) {
+      add.push(...AGENT_HOOK_TARGETS)
+    }
+  } else if (edit.agentStatusHooksEnabled === true) {
+    for (const agent of AGENT_HOOK_TARGETS) {
+      if (isAgentStatusHooksEnabledForAgent(after, agent)) {
+        clear.push(agent)
+      }
+    }
+  }
+  if ('disabledTuiAgents' in edit) {
+    const beforeDisabled = new Set(normalizeDisabledTuiAgents(before.disabledTuiAgents))
+    const afterDisabled = new Set(normalizeDisabledTuiAgents(after.disabledTuiAgents))
+    for (const agent of AGENT_HOOK_TARGETS) {
+      if (
+        afterDisabled.has(agent) &&
+        !beforeDisabled.has(agent) &&
+        isAgentStatusHooksEnabledForAgent(before, agent)
+      ) {
+        add.push(agent)
+      } else if (
+        beforeDisabled.has(agent) &&
+        !afterDisabled.has(agent) &&
+        isAgentStatusHooksEnabledForAgent(after, agent)
+      ) {
+        clear.push(agent)
+      }
+    }
+  }
+  return agentHookRemovalPendingListPatch(before.agentHookRemovalPending, add, clear)
+}
+
+export function clearedAgentHookRemovalTargets(
+  statuses: readonly AgentHookInstallStatus[]
+): AgentHookTarget[] {
+  return statuses
+    .filter((status) => status.state !== 'error' && !hasAgentHooksOnDisk(status))
+    .map((status) => status.agent)
+    .filter(isAgentHookTarget)
 }

@@ -18,7 +18,7 @@ export type SettingsFlushOptions = {
 
 type AgentHookSettings = Pick<
   GlobalSettings,
-  'agentHookAdmission' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'
+  'agentHookAdmission' | 'agentHookRemovalPending' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'
 >
 
 /** Settings writes that wait for disk, and take the change back when it cannot be saved. */
@@ -74,10 +74,12 @@ export class SettingsFlush {
       // Launches and startup can read settings while a durable save is still tentative.
       if (
         updates.agentHookAdmission?.version === 3 ||
+        'agentHookRemovalPending' in updates ||
         (previous.agentHookAdmission?.version === 3 && 'disabledTuiAgents' in updates)
       ) {
         this.committedHooks = {
           agentHookAdmission: previous.agentHookAdmission,
+          agentHookRemovalPending: previous.agentHookRemovalPending,
           agentStatusHooksEnabled: previous.agentStatusHooksEnabled,
           disabledTuiAgents: previous.disabledTuiAgents
         }

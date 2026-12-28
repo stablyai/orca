@@ -116,6 +116,16 @@ export type AgentHookConsentGlobalSettings = {
   agentHookPrompt?: AgentHookPrompt
   /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
   agentHookConsent?: AgentHookConsent
+  /** Internal: agents whose hooks an explicit switch-off still needs to remove. */
+  agentHookRemovalPending?: AgentHookTarget[]
+}
+
+export function normalizeAgentHookRemovalPending(value: unknown): AgentHookTarget[] | undefined {
+  if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
+    return undefined
+  }
+  const targets = [...new Set(value.filter(isAgentHookTarget))]
+  return targets.length > 0 ? targets : undefined
 }
 
 type ConsentSettings = AgentHookConsentGlobalSettings | null | undefined
@@ -165,11 +175,13 @@ export function agentHookSettingsForOtherHost<T extends ConsentSettings>(
 ): T | (Omit<NonNullable<T>, 'agentHookAdmission'> & { agentHookAdmission: undefined }) {
   if (
     !settings ||
-    (!isAgentHookConsentProfile(settings, active) && readAgentHookAdmissionPhase(settings) === null)
+    (!isAgentHookConsentProfile(settings, active) &&
+      readAgentHookAdmissionPhase(settings) === null &&
+      settings.agentHookRemovalPending === undefined)
   ) {
     return settings
   }
-  return { ...settings, agentHookAdmission: undefined }
+  return { ...settings, agentHookAdmission: undefined, agentHookRemovalPending: undefined }
 }
 
 /** A paired client sends only the agents it decided; answers already on the host stay. */

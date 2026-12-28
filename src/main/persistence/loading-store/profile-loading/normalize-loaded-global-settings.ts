@@ -45,6 +45,7 @@ import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-qu
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
+import { normalizeAgentHookRemovalPending } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -103,17 +104,21 @@ export function normalizeLoadedGlobalSettings(
     leftSidebarAppearanceMode: parsed.settings?.leftSidebarAppearanceMode
   }
   const loadedTaskViewPreset: unknown = parsed.settings?.defaultTaskViewPreset
+  const { agentHookRemovalPending: rawAgentHookRemovalPending, ...loadedSettings } =
+    stripRetiredGlobalSettings(parsed.settings) ?? {}
+  const agentHookRemovalPending = normalizeAgentHookRemovalPending(rawAgentHookRemovalPending)
 
   return {
     ...defaults.settings,
     // Legacy stored booleans cannot distinguish opt-in from the old default; retain explicit true.
     ...normalizeLoadedWorkspaceDirSetting(
       {
-        ...stripRetiredGlobalSettings(parsed.settings),
+        ...loadedSettings,
         workspaceDirHistory: normalizeWorkspaceDirHistory(parsed.settings?.workspaceDirHistory)
       },
       defaults.settings
     ),
+    ...(agentHookRemovalPending ? { agentHookRemovalPending } : {}),
     defaultTuiAgent: normalizeDefaultTuiAgent(parsed.settings?.defaultTuiAgent),
     defaultWorktreeHostId: normalizeDefaultWorktreeHostId(parsed.settings?.defaultWorktreeHostId),
     agentDefaultSurface: normalizeAgentDefaultSurface(parsed.settings?.agentDefaultSurface),
