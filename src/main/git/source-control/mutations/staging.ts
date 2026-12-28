@@ -5,6 +5,7 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
+import { withoutVanishedPaths } from './vanished-stage-paths'
 import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
 import {
   getConflictResolutions,
@@ -142,13 +143,22 @@ export async function bulkStageFiles(
     return
   }
   try {
-    await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-      ...gitOptionsForWorktree(worktreePath, options),
-      stdin: encodeGitPathspecs(
-        filePaths.map((filePath) => literalPathspec(filePath, worktreePath, options))
-      )
-    })
-    await redoWriteForDriveCheckoutSuspects(worktreePath, filePaths, STAGE_WRITE, options)
+    let remaining = filePaths
+    while (remaining.length > 0) {
+      try {
+        await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
+          ...gitOptionsForWorktree(worktreePath, options),
+          stdin: encodeGitPathspecs(
+            remaining.map((filePath) => literalPathspec(filePath, worktreePath, options))
+          )
+        })
+        break
+      } catch (error) {
+        // One path deleted since the listing makes Git stage nothing; each retry has fewer paths.
+        remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
+      }
+    }
+    await redoWriteForDriveCheckoutSuspects(worktreePath, remaining, STAGE_WRITE, options)
   } finally {
     invalidateGitReadCaches()
   }

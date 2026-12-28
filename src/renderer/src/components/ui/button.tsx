@@ -57,6 +57,9 @@ const buttonVariants = cva(
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         'chat-ghost':
           'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[Highlight]',
+        // The mic while dictating: a faint grey under a strong icon, so it never competes with Send.
+        'dictation-active':
+          'bg-muted-foreground/25 text-foreground hover:bg-muted-foreground/35 dark:bg-muted-foreground/18 dark:hover:bg-muted-foreground/28 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
         // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
@@ -128,10 +131,7 @@ const buttonVariants = cva(
         // Monochrome primary action inside the floating dock at rest (switches to `media-note` when active).
         'media-dock-cta':
           'bg-media-paper-foreground/10 text-media-paper-foreground hover:bg-media-paper-foreground/16 focus-visible:ring-media-note-ring aria-disabled:opacity-40',
-        // A secondary action on the viewer's notes panel.
-        'media-paper':
-          'border border-media-paper-border bg-media-paper text-media-paper-foreground hover:bg-media-paper-hover focus-visible:ring-media-note/50',
-        // A quiet action on the notes panel.
+        // A quiet action in a note's box.
         'media-paper-ghost':
           'text-media-paper-muted hover:bg-media-paper-hover hover:text-media-paper-foreground focus-visible:ring-media-note/50',
         // A pull request's Merge: the one solid green action, in both themes.

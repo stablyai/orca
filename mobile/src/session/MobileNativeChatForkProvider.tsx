@@ -153,6 +153,7 @@ export type MobileNativeChatForkProviderController = Pick<
   | 'nativeChat'
   | 'terminalCreate'
   | 'nativeSessions'
+  | 'fileActions'
 > &
   prepareMessageDraftController &
   MobileStructuredChatForkScope
@@ -168,6 +169,7 @@ export function MobileNativeChatForkProvider({
   const { client } = controller.connection
   const { nativeChatController: chat } = controller.nativeChat
   const { openNativeSession } = controller.nativeSessions
+  const { rememberItemChat } = controller.fileActions.itemReturn
   const { worktreeId } = controller.route
   const { statusPending } = useHostProtocolGates()
   const supportsPasteId = useOptionalRouteCapability(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY)
@@ -339,12 +341,15 @@ export function MobileNativeChatForkProvider({
     () =>
       client
         ? (sourceSessionId: string) =>
-            void openNativeSession({
-              kind: 'history',
-              structuredSession: { sessionId: sourceSessionId, workspaceId: worktreeId }
-            })
+            void openNativeSession(
+              {
+                kind: 'history',
+                structuredSession: { sessionId: sourceSessionId, workspaceId: worktreeId }
+              },
+              { onOpened: (chat) => rememberItemChat(chat, null) }
+            )
         : undefined,
-    [client, openNativeSession, worktreeId]
+    [client, openNativeSession, rememberItemChat, worktreeId]
   )
   return (
     <MobileNativeChatForkContext.Provider value={forkContext}>

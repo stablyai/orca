@@ -8,6 +8,7 @@ import {
   releaseAssetPolicyChannelForAppVersion,
   type ReleaseAssetPolicyChannel
 } from '../remote-policies/release-asset-policy-live-update'
+import { bunAotRuntimeInstallPath } from './bun-aot-runtime-download'
 
 function defaultIsPidAlive(pid: number): boolean {
   try {
@@ -84,6 +85,8 @@ export async function pruneBunAotRuntimes(options: {
   keepVersions: ReadonlySet<string>
   keepNewerThanVersion?: string
   pruneTempFiles?: boolean
+  /** Windows: older apps left an unsigned copy beside the CLI marker, which is still needed. */
+  pruneDownloadedBinary?: boolean
   /** When set (policy pause rather than explicit user opt-out), only prune entries in this channel. */
   pruneChannel?: ReleaseAssetPolicyChannel
   isPidAlive?: (pid: number) => boolean
@@ -143,6 +146,11 @@ export async function pruneBunAotRuntimes(options: {
         // Ignore EBUSY/EPERM on Windows if an older helper is still exiting; next boot removes it.
         await rm(entryPath, { recursive: true, force: true }).catch(() => {})
         return
+      }
+      if (options.pruneDownloadedBinary && entry.isDirectory()) {
+        await rm(bunAotRuntimeInstallPath(options.userDataPath, entry.name), {
+          force: true
+        }).catch(() => {})
       }
       if (options.pruneTempFiles && entry.isDirectory()) {
         const inner = await readdir(entryPath).catch((): string[] => [])

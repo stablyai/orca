@@ -5,8 +5,8 @@ import type { z } from 'zod'
 import {
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
-} from '../../../../shared/file-content/node-bounded-file-reader'
-import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
+} from '#shared/file-content/node-bounded-file-reader'
+import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file'
 import {
   ORCAD_STOP_RECEIPTS_DIRNAME,
   OrcadCompletedStopReceiptSchema,
@@ -18,8 +18,8 @@ import {
   type OrcadDaemonRetirementRecord,
   type OrcadManagedStopDecision,
   type OrcadManagedStopRequest
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const RECEIPT_MAX_BYTES = 64 * 1024
 

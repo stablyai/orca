@@ -3,9 +3,9 @@ import type { JournalInputIndexStorage, JournalInputPlaceStorage } from './journ
 import type { JournalKeyedMap } from '../in-memory/journal-keyed-storage'
 import { memoryJournalMap } from '../in-memory/journal-memory-collections'
 import type { JournalReducerState } from '../projection/journal-reducer'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isAgentSessionContextClear } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { isAgentSessionContextClear } from '#shared/agent-session/conversation-context/agent-session-context-clear'
 
 /** What the echo claimant reads on every provider user message, kept per row instead of rescanned. */
 export class JournalEchoClaimIndex {

@@ -19,7 +19,6 @@ import type { NativeChatOptionPickerRequest } from './session/options/controls/n
 import type { NativeChatHarnessSwitchControl } from './session/options/structured/use-native-chat-harness-switch'
 
 export type NativeChatComposerFieldProps = {
-  dock?: React.ReactNode
   editSession?: { cancel: () => void; saveBlockedReason?: string }
   /** Own draft persistence and native-drop routing by this pane so drops cannot land in another composer. */
   draftScopeKey: string
@@ -42,6 +41,7 @@ export type NativeChatComposerFieldProps = {
   imageAttachments: readonly NativeChatComposerImageAttachment[]
   /** A structured chat numbers its images, as its chips in the prompt read. */
   numberImages?: boolean
+  acceptsImages?: boolean
   /** The paired server a structured chat runs on, which reads back files stored there. */
   attachmentEnvironmentId?: string
   terminalHost?: NativeChatImageRuntimeContext

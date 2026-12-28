@@ -212,7 +212,7 @@ describe('teammate access from the share list', () => {
           bots: { list: () => [shared] },
           configureNotificationDismissalStore: () => {},
           onBotsWritten: () => () => {},
-          republishClientHostedBrowserRows: () => {}
+          parts: { browser: { republishClientHostedBrowserRows: () => {} }, sidebar: {} }
         } as never,
         userDataPath: dir
       })

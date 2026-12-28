@@ -1,8 +1,8 @@
 // What this host's saved session and its windows say about a workspace: unsaved editors and saved agents.
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { holdsUnsavedText } from '../../../shared/workspace-session/repeated-editor-files'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { holdsUnsavedText } from '#shared/workspace-session/repeated-editor-files'
+import { worktreeIdentityKey } from '#shared/worktree/id'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { listClientUnsavedEditorWorktreeIds } from './workspace-cleanup-client-unsaved-editors'

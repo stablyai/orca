@@ -18,7 +18,7 @@ import {
 } from '../../../runtime/orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { storeOf } from '../../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { clearProviderPtyState } from '../provider/state-cleanup'
@@ -45,7 +45,7 @@ it('lists a new terminal under its own handle while its pane binding is still sa
     }
   })
   const listedHandle = async (): Promise<unknown> => {
-    const { tabs } = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+    const { tabs } = await runtime.parts.tabs.listMobileSessionTabs(`id:${WORKTREE_ID}`)
     const tab = tabs.find((row) => row.type === 'terminal' && row.parentTabId === TAB_ID)
     return tab?.type === 'terminal' ? tab.terminal : undefined
   }
@@ -70,14 +70,14 @@ it('lists a new terminal under its own handle while its pane binding is still sa
       getForegroundProcess: async () => null,
       listProcesses: async () => [{ id: PTY_ID, cwd: '/workspace', title: 'shell' }]
     })
-    runtime.onPtySpawned(PTY_ID)
+    runtime.parts.registry.onPtySpawned(PTY_ID)
     await commit(runtime, { tabId: TAB_ID, leafId: LEAF_B, worktreeId: WORKTREE_ID }, HANDLE, store)
 
     expect(listedDuringSave).toEqual(HANDLE)
     expect(await listedHandle()).toEqual(HANDLE)
   } finally {
     clearProviderPtyState(PTY_ID, { exitProven: true })
-    await runtime.onPtyExit(PTY_ID, 0)
+    await runtime.parts.exits.onPtyExit(PTY_ID, 0)
   }
 })
 
@@ -107,7 +107,9 @@ async function sleepingWorker() {
     'reversible',
     'mailbox-incarnation'
   )
-  await runtime.onPtyExit(WORKER_PTY_ID, 0, 'mailbox-incarnation', { providerExitObserved: true })
+  await runtime.parts.exits.onPtyExit(WORKER_PTY_ID, 0, 'mailbox-incarnation', {
+    providerExitObserved: true
+  })
   settleStop(true)
   const sessions = storeOf(runtime)!
   const session = sessions.getWorkspaceSession('local')
@@ -160,7 +162,7 @@ it.each([
 ])('keeps the Dispatch of a sleeping worker whose resume never commits: %s', async (_, ends) => {
   const worker = await sleepingWorker()
   const { runtime } = worker
-  const resumed = runtime.sleptAgents.handleForSpawn(PANE_KEY)
+  const resumed = runtime.parts.resume.sleptAgents.handleForSpawn(PANE_KEY)
   expect(resumed).toBe(worker.handle)
   expect(worker.dispatchStatus()).toBe('dispatched')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a commit with a pane binding reads the session and saves the binding, nothing else.
@@ -177,7 +179,7 @@ it.each([
       }
     }
   } as unknown as Store
-  runtime.onPtySpawned(PTY_ID)
+  runtime.parts.registry.onPtySpawned(PTY_ID)
 
   await expect(commit(runtime, WORKER_PANE, worker.handle, store)).rejects.toThrow()
 
@@ -197,7 +199,7 @@ function stoppingProvider(runtime: OrcaRuntimeService): IPtyProvider {
 }
 
 async function endProcess(runtime: OrcaRuntimeService): Promise<void> {
-  await runtime.onPtyExit(PTY_ID, 0, INCARNATION, { providerExitObserved: true })
+  await runtime.parts.exits.onPtyExit(PTY_ID, 0, INCARNATION, { providerExitObserved: true })
 }
 
 function commit(

@@ -47,7 +47,7 @@ export const REPO_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: RepoList,
     handler: async (params, context) => {
-      context.runtime.enrichMissingRepoGitRemoteIdentities?.()
+      context.runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
       // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
       const listed = (await teammateWorkspaceLists(context))?.set.repoIds
       const repos = context.runtime
@@ -62,11 +62,11 @@ export const REPO_METHODS = [
         // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
         repoIconIds: listed
           ? Object.fromEntries(
-              Object.entries(context.runtime.repoIconDataUrls.idsByRepo()).filter(([repoId]) =>
-                listed.has(repoId)
+              Object.entries(context.runtime.parts.sidebar.repoIconDataUrls.idsByRepo()).filter(
+                ([repoId]) => listed.has(repoId)
               )
             )
-          : context.runtime.repoIconDataUrls.idsByRepo()
+          : context.runtime.parts.sidebar.repoIconDataUrls.idsByRepo()
       }
       return resolveReplySnapshot(reply, params.afterSnapshotId)
     }
@@ -241,7 +241,7 @@ export const REPO_METHODS = [
     params: RepoSearchRefs,
     handler: async (params, { runtime, clientCapabilities, signal }) =>
       projectRepoSearchRefsForClient(
-        await runtime.searchRepoRefs(
+        await runtime.parts.projects.searchRepoRefs(
           params.repo,
           params.query,
           params.limit,

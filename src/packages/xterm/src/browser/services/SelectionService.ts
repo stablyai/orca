@@ -6,6 +6,7 @@
 import { IBufferRange, ILinkifier2 } from '../Types';
 import { getCoordsRelativeToElement } from '../input/Mouse';
 import { moveToCellSequence } from '../input/MoveToCell';
+import { withKittyCellsAsSpaces } from '../selection/KittyCellsAsSpaces';
 import { SelectionModel } from '../selection/SelectionModel';
 import { ISelectionRedrawRequestEvent, ISelectionRequestScrollLinesEvent } from '../selection/Types';
 import { ICoreBrowserService, IMouseCoordsService, IRenderService, ISelectionService } from './Services';
@@ -215,7 +216,8 @@ export class SelectionService extends Disposable implements ISelectionService {
       return '';
     }
 
-    const buffer = this._bufferService.buffer;
+    // Orca: image cells copy as spaces, not as their coordinate characters.
+    const buffer = withKittyCellsAsSpaces(this._bufferService.buffer);
     const result: string[] = [];
 
     if (this._activeSelectionMode === SelectionMode.COLUMN) {
