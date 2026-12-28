@@ -71,6 +71,16 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
       void syncSshConfigTargetsPassively()
     }
   })
+  if (window.api.ssh.onBackendDisconnected) {
+    unsubs.push(
+      window.api.ssh.onBackendDisconnected(() => {
+        const store = useAppStore.getState()
+        for (const { requestId } of store.sshCredentialQueue) {
+          store.removeSshCredentialRequest(requestId)
+        }
+      })
+    )
+  }
   unsubs.push(
     window.api.ssh.onCredentialRequest((data) => {
       useAppStore.getState().enqueueSshCredentialRequest(data)
