@@ -5,6 +5,7 @@ import type {
 } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { sshHostServerReassurance } from '@/ssh/ssh-host-server-setup-copy'
 import { trackSshConnect } from '@/ssh/ssh-connect-in-flight'
 import { Button } from '../ui/button'
@@ -67,7 +68,7 @@ export function SshHostMoveAnywayDialog({
       onChanged()
     } catch (cause) {
       if (mountedRef.current) {
-        setError(cause instanceof Error ? cause.message : String(cause))
+        setError(readIpcErrorDetail(cause) ?? String(cause))
       }
     } finally {
       if (mountedRef.current) {

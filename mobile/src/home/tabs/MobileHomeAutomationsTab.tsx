@@ -31,11 +31,7 @@ import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeAutomationRow, MobileHomeAutomationRunRow } from './MobileHomeAutomationRows'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { useHomeTabHost } from './home-tab-host'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 
 const RECENT_RUN_LIMIT = 5
@@ -101,7 +97,6 @@ export function MobileHomeAutomationsTab(props: {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={host ? computer : null} />
         <View style={styles.content}>
           {loading ? (
             <MobileStateView
@@ -141,7 +136,7 @@ function HostAutomations(props: {
   const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const desktop = useHostDisplay(props.host).title
-  const { client } = useHostClient(props.host.id)
+  const { client } = useHostClient(props.host.id, { passive: true })
   const catalog = useAutomationCatalog(props.host.id, client)
   const history = useAutomationRuns(
     client,
@@ -210,7 +205,7 @@ function HostAutomations(props: {
               row={row}
               project={projectName(row.automation)}
               enabled={enabled.valueOf(row)}
-              disabled={!catalog.connected}
+              disabled={!catalog.connected || catalog.busy}
               onToggle={enabled.toggle}
               onOpen={props.onOpen}
             />

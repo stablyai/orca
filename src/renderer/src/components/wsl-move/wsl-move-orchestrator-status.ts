@@ -1,5 +1,5 @@
 /**
- * The general migration's per-distro state (D3a-2), as main publishes it. Read only while WSL
+ * The general migration's per-distro state, as main publishes it. Read only while WSL
  * hosts are on in this window: with them off nothing subscribes and no IPC is made. A toast
  * marks a live change to done or parked, never a state that was already there on load.
  */
@@ -9,12 +9,35 @@ import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
 import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
+import {
+  showWslAutoMoveNotices,
+  wslAutoMoveNoticesGainNames,
+  type WslAutoMoveNoticeProjectName
+} from './wsl-move-auto-move-notice'
+import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+import { useAppStore } from '@/store'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+
+/** A skipped project's name, from this computer's row: another host's can carry the same id. */
+const projectName: WslAutoMoveNoticeProjectName = (id, kind) => {
+  const state = useAppStore.getState()
+  return kind === 'folder'
+    ? selectFolderWorkspaceOnHost(state, id, LOCAL_EXECUTION_HOST_ID)?.name
+    : state.repos.find(
+        (repo) => repo.id === id && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      )?.displayName
+}
 
 /** `choicesLoaded`: main read the saved choices, so a missing record means none, not one unread. */
 type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; choicesLoaded: boolean }
 
 export const useWslMoveOrchestratorStatus = create<StatusState>(() => ({
-  records: {},
+  records: byDistro([]),
   choicesLoaded: false
 }))
 
@@ -33,9 +56,13 @@ export function wslMoveOrchestratorRecordFor(
   return records[wslMoveOrchestratorDistroKey(distro)]
 }
 
-function byDistro(list: readonly WslMoveOrchestratorRecord[]) {
-  return Object.fromEntries(
-    list.map((record) => [wslMoveOrchestratorDistroKey(record.distro), record])
+/** Without a prototype: a distro may be called "constructor". */
+function byDistro(
+  list: readonly WslMoveOrchestratorRecord[]
+): Record<string, WslMoveOrchestratorRecord> {
+  return Object.setPrototypeOf(
+    Object.fromEntries(list.map((record) => [wslMoveOrchestratorDistroKey(record.distro), record])),
+    null
   )
 }
 
@@ -47,6 +74,10 @@ function announce(
   for (const [key, record] of Object.entries(next)) {
     const before = previous[key]?.state.kind
     if (record.state.kind === before) {
+      continue
+    }
+    // Orca's own moves have a notice that stays until dismissed instead.
+    if (wslMoveVisibleNotice(record)) {
       continue
     }
     if (record.state.kind === 'done') {
@@ -80,6 +111,7 @@ export function followWslMoveOrchestratorStatus(): () => void {
     }
     loaded = true
     useWslMoveOrchestratorStatus.setState({ records: next, choicesLoaded })
+    showWslAutoMoveNotices(list, projectName)
   })
   void window.api.wslMove.listOrchestrator().then((list) => {
     // A live update that arrived first is newer; null means main's first publish is the snapshot.
@@ -87,11 +119,30 @@ export function followWslMoveOrchestratorStatus(): () => void {
       loaded = true
       // Main answers a list only once the saved choices are read.
       useWslMoveOrchestratorStatus.setState({ records: byDistro(list), choicesLoaded: true })
+      showWslAutoMoveNotices(list, projectName)
+    }
+  })
+  // After the move's reload the repo lists load after the notice (the host's rows first): redraw
+  // when a repo it could not name gains a name. A repo removed since never redraws it.
+  const stopNames = useAppStore.subscribe((state, previous) => {
+    if (
+      live &&
+      loaded &&
+      (state.repos !== previous.repos ||
+        state.projectGroups !== previous.projectGroups ||
+        selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous)) &&
+      wslAutoMoveNoticesGainNames(projectName)
+    ) {
+      showWslAutoMoveNotices(
+        Object.values(useWslMoveOrchestratorStatus.getState().records),
+        projectName
+      )
     }
   })
   return () => {
     live = false
     stop()
-    useWslMoveOrchestratorStatus.setState({ records: {}, choicesLoaded: false })
+    stopNames()
+    useWslMoveOrchestratorStatus.setState({ records: byDistro([]), choicesLoaded: false })
   }
 }

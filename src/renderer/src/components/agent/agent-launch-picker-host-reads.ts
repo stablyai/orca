@@ -15,6 +15,10 @@ import {
   readModelMenuCatalog,
   type ModelMenuReadScope
 } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
+import {
+  forgetHostModelCatalogSnapshots,
+  recordHostModelCatalogSnapshot
+} from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { subscribeModelMenuInvalidation } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
 import { parseStructuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -32,6 +36,8 @@ export function agentPickerModelCatalogReads(
   const { target, cliDiscoveryRuntime } = input
   const canDiscoverEfforts =
     input.hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
+  const pendingRelist = new Map<string, number>()
+  let nextRelistToken = 1
   return {
     catalog: async (
       entry: AgentPickerEntry,
@@ -39,13 +45,31 @@ export function agentPickerModelCatalogReads(
       signal: AbortSignal,
       relist = false,
       selectedModel?: string
-    ) =>
-      cliDiscoveryRuntime && agentPickerListsCliModels(entry)
-        ? readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
-        : !target
-          ? undefined
-          : entry.agent === 'antigravity'
-            ? callStructuredAgentSession<AgentSessionModelCatalogResult>(
+    ) => {
+      if (cliDiscoveryRuntime && agentPickerListsCliModels(entry)) {
+        return readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
+      }
+      if (!target) {
+        return undefined
+      }
+      const supportsRelist =
+        relist &&
+        (await structuredAgentSessionHostSupports(
+          target,
+          AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY
+        ))
+      let trackedToken: number | undefined
+      if (supportsRelist) {
+        trackedToken = nextRelistToken++
+        pendingRelist.set(entry.agent, trackedToken)
+      } else if (waitForListing) {
+        trackedToken = pendingRelist.get(entry.agent)
+      }
+      let result: AgentSessionModelCatalogResult | undefined
+      try {
+        result =
+          entry.agent === 'antigravity'
+            ? await callStructuredAgentSession<AgentSessionModelCatalogResult>(
                 target,
                 'agentSession.modelCatalog',
                 {
@@ -53,16 +77,10 @@ export function agentPickerModelCatalogReads(
                   agent: entry.agent,
                   ...(waitForListing ? { waitForListing } : {}),
                   // The catalog this read answers from, on its host, lists again.
-                  ...(relist &&
-                  (await structuredAgentSessionHostSupports(
-                    target,
-                    AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY
-                  ))
-                    ? { relist: true }
-                    : {})
+                  ...(supportsRelist ? { relist: true } : {})
                 }
               )
-            : readModelMenuCatalog(
+            : await readModelMenuCatalog(
                 {
                   ...input,
                   target,
@@ -71,11 +89,33 @@ export function agentPickerModelCatalogReads(
                   selectedModel &&
                   usesModelSpecificAcpEfforts(entry.agent)
                     ? { selectedModel }
-                    : {})
+                    : {}),
+                  ...(supportsRelist ? { relist: true } : {})
                 },
                 waitForListing,
                 signal
-              ),
+              )
+      } catch (error) {
+        if (trackedToken !== undefined && pendingRelist.get(entry.agent) === trackedToken) {
+          pendingRelist.delete(entry.agent)
+        }
+        throw error
+      }
+      if (trackedToken !== undefined && pendingRelist.get(entry.agent) === trackedToken) {
+        if (signal.aborted || !result) {
+          // The host relist may finish in the background; drop stale snapshots so chats re-read.
+          pendingRelist.delete(entry.agent)
+          forgetHostModelCatalogSnapshots(target, [entry.agent], { refreshChats: true })
+        } else if (!result.listingInProgress && !result.waitExpired) {
+          pendingRelist.delete(entry.agent)
+          forgetHostModelCatalogSnapshots(target, [entry.agent], { refreshChats: true })
+          if (result.origin !== 'unknown') {
+            recordHostModelCatalogSnapshot(target, entry.agent, input.worktree ?? null, result)
+          }
+        }
+      }
+      return result
+    },
     canDiscoverEfforts,
     refreshOnInvalidation: (entry: Pick<AgentPickerEntry, 'agent'>) =>
       !!target &&

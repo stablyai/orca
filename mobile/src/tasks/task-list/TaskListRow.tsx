@@ -1,0 +1,113 @@
+import { memo } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
+import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { taskKindLabel } from '../item-detail/mobile-tasks-item-comments'
+import { formatUpdatedAt, taskStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import { taskItemStateGlyph } from '../item-detail/mobile-tasks-item-state-glyph'
+import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { TaskWorkspace } from '../task-workspaces/task-workspaces'
+import { getLinearPriorityLabel } from '../hosted-review/mobile-tasks-hosted-review'
+import { taskOpenedAt } from './task-entries'
+import { taskPriority } from './task-priority'
+import { TaskPriorityIcon } from './TaskPriorityIcon'
+import { taskRowLine } from './task-row-lines'
+import type { TaskSection } from './task-streams'
+
+/** One task, shaped like the Sessions rows: its state, its title, one grey line, the agent on it and its age. */
+export const TaskListRow = memo(function TaskListRow(props: {
+  item: TaskItem
+  section?: TaskSection
+  workspace: TaskWorkspace | null
+  onPress: (item: TaskItem) => void
+}) {
+  const { item, workspace } = props
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const glyph = taskItemStateGlyph(item, colors)
+  const line = taskRowLine(item, { workspace, section: props.section }, t, colors)
+  const priority = taskPriority(item)
+  const age = formatUpdatedAt(new Date(taskOpenedAt(item)).toISOString(), t)
+  return (
+    <Pressable
+      accessibilityRole={item.provider === 'gitlabTodo' ? 'link' : 'button'}
+      accessibilityLabel={[
+        item.title,
+        taskKindLabel(item, t),
+        taskStatusLabel(item, t),
+        priority &&
+          `${t('tasks.options.priority', 'Priority')}: ${getLinearPriorityLabel(t, priority)}`,
+        line.lead?.text,
+        line.text,
+        age
+      ]
+        .filter(Boolean)
+        .join(', ')}
+      onPress={() => props.onPress(item)}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <View style={styles.lane}>
+        <glyph.icon size={18} color={glyph.color} strokeWidth={2} />
+      </View>
+      <View style={styles.text}>
+        <View style={styles.titleLine}>
+          <Text style={styles.title} numberOfLines={2}>
+            {item.title}
+          </Text>
+          {workspace?.agentType ? (
+            <View style={styles.agent}>
+              <MobileAgentIcon agentId={workspace.agentType} size={14} />
+            </View>
+          ) : null}
+        </View>
+        <View style={styles.line}>
+          {priority ? (
+            <View style={[styles.priority, priority === 1 && styles.priorityUrgent]}>
+              <TaskPriorityIcon priority={priority} />
+            </View>
+          ) : null}
+          <Text style={styles.where} numberOfLines={1}>
+            {line.lead ? (
+              <Text style={{ color: line.lead.color }}>{`${line.lead.text} · `}</Text>
+            ) : null}
+            {line.text}
+          </Text>
+          <Text style={styles.age}>{age}</Text>
+        </View>
+      </View>
+    </Pressable>
+  )
+})
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 11
+  },
+  pressed: { backgroundColor: colors.translucentFill },
+  lane: {
+    width: LIST_LEADING_SLOT,
+    height: type.rowTitle.lineHeight,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  text: { flex: 1, minWidth: 0, gap: 1 },
+  titleLine: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  title: { ...type.rowTitle, flex: 1, minWidth: 0, fontWeight: '400', color: colors.textPrimary },
+  // Toned down like the Sessions marks, on the title's first line.
+  agent: { height: type.rowTitle.lineHeight, justifyContent: 'center', opacity: 0.55 },
+  line: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  // The bars stand on the text's baseline; the taller Urgent square centres on its capitals.
+  priority: { marginRight: -spacing.xxs },
+  priorityUrgent: { top: 2 },
+  where: { ...type.rowSubtitle, flex: 1, minWidth: 0, color: colors.textMuted },
+  age: { ...type.meta, flexShrink: 0, color: colors.textMuted }
+}))

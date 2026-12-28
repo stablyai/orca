@@ -1,9 +1,10 @@
 import { open, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { openDirectory } from '../../../../shared/open-directory'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { openDirectory } from '#shared/open-directory'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 // Batch refills to avoid libuv round-trip timeouts without large DT_UNKNOWN sync-stat bursts.
 const PACK_INDEX_PROBE_BUFFER_SIZE = 1_024
@@ -66,8 +67,36 @@ export async function probeRepoPackIndexDirectoryCached(
   return result
 }
 
-export function isMissingPackIndexPath(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+/** Filesystem-only gate on an already-resolved common dir so small stores skip every Git probe. */
+export async function readPackStoreCount(
+  commonDir: string,
+  packThreshold: number,
+  signal: AbortSignal,
+  kind: 'all' | 'eligible'
+): Promise<number | undefined> {
+  const directory = (isWindowsAbsolutePathLike(commonDir) ? win32 : posix).join(
+    commonDir,
+    'objects',
+    'pack'
+  )
+  const stamp = await readRepoPackDirectoryStamp(directory)
+  if (!stamp) {
+    return 0
+  }
+  const probe = await probeRepoPackIndexDirectoryCached(directory, stamp, packThreshold, signal)
+  if (probe.timedOut || probe.protected) {
+    return undefined
+  }
+  return kind === 'eligible' ? probe.eligiblePackCountExact : probe.packCountFloor
+}
+
+export async function isPackStoreBelowThreshold(
+  commonDir: string,
+  packThreshold: number,
+  signal: AbortSignal
+): Promise<boolean> {
+  const count = await readPackStoreCount(commonDir, packThreshold, signal, 'all')
+  return count !== undefined && count < packThreshold
 }
 
 export async function readRepoPackDirectoryStamp(directory: string): Promise<string | undefined> {
@@ -75,7 +104,7 @@ export async function readRepoPackDirectoryStamp(directory: string): Promise<str
     const value = await stat(directory, { bigint: true })
     return `${value.dev}:${value.ino}:${value.mtimeNs}:${value.ctimeNs}`
   } catch (error) {
-    if (isMissingPackIndexPath(error)) {
+    if (isFileMissing(error)) {
       return undefined
     }
     throw error
@@ -86,7 +115,7 @@ async function hasUnsupportedPackIndex(directory: string): Promise<boolean> {
   const paths = isWindowsAbsolutePathLike(directory) ? win32 : posix
   const handle = await open(paths.join(directory, 'multi-pack-index'), 'r').catch(
     (error: unknown) => {
-      if (isMissingPackIndexPath(error)) {
+      if (isFileMissing(error)) {
         return undefined
       }
       throw error

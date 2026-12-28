@@ -42,6 +42,18 @@ const frames = (page, ms) =>
     ms
   )
 
+// As the real message box does: it takes Escape (to stop a turn) and prevents the default.
+const countComposerEscapes = (page) =>
+  page.locator('[data-fixture-composer]').evaluate((element) => {
+    window.__composerEscapes = 0
+    element.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        window.__composerEscapes++
+      }
+    })
+  })
+
 export async function runPopoverChecks({ check, scene, assert }) {
   await check('a resting pointer opens the panel after a beat; a passing one does not', () =>
     scene('twentyFolded720', {}, async (page) => {
@@ -190,16 +202,7 @@ export async function runPopoverChecks({ check, scene, assert }) {
 
   await check('Escape closes a pointer-opened panel before the message box takes it', () =>
     scene('twentyFolded720', {}, async (page) => {
-      // As the real message box does: it takes Escape (to stop a turn) and prevents the default.
-      await page.locator('[data-fixture-composer]').evaluate((element) => {
-        window.__composerEscapes = 0
-        element.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            window.__composerEscapes++
-          }
-        })
-      })
+      await countComposerEscapes(page)
       await page.locator('[data-fixture-composer]').focus()
       await hoverOpen(page, assert)
       await page.keyboard.press('Escape')
@@ -214,6 +217,35 @@ export async function runPopoverChecks({ check, scene, assert }) {
       assert((await page.evaluate(() => window.__composerEscapes)) === 1, 'Escape stayed taken')
     })
   )
+
+  for (const { held, target } of [
+    {
+      held: 'Jump to latest',
+      target: (page) => page.getByRole('button', { name: 'Jump to latest' })
+    },
+    { held: 'the chip', target: chip }
+  ]) {
+    await check(`Escape closes a key-opened panel the pointer on ${held} holds open`, () =>
+      scene('jumpFolded720', {}, async (page) => {
+        await away(page)
+        await page.waitForTimeout(400)
+        await countComposerEscapes(page)
+        await toggle(page).focus()
+        await page.keyboard.press('Enter')
+        await page.waitForTimeout(300)
+        await target(page).hover()
+        await page.locator('[data-fixture-composer]').focus()
+        await page.waitForTimeout(600)
+        assert(await expanded(page), 'the pointer did not hold it open')
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(400)
+        assert((await page.evaluate(() => window.__composerEscapes)) === 0, 'the box took it too')
+        assert(!(await expanded(page)), 'Escape did not close it')
+        await page.keyboard.press('Escape')
+        assert((await page.evaluate(() => window.__composerEscapes)) === 1, 'Escape stayed taken')
+      })
+    )
+  }
 
   await check('Escape from a row returns focus to the chip; Tab order follows the chip', () =>
     scene('twentyFolded720', {}, async (page) => {

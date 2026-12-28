@@ -1,29 +1,28 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import type React from 'react'
-import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { formatFileExplorerPathsForClipboard } from './file-explorer-selection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import {
-  fileExplorerHasRedo,
-  fileExplorerHasUndo,
-  redoFileExplorer,
-  undoFileExplorer
-} from '../mutations/fileExplorerUndoRedo'
-import {
   applyFileExplorerNavigation,
+  createFileExplorerRowFocusController,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import { translate } from '@/i18n/i18n'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
+import {
+  tryHandleFileExplorerUndoShortcut,
+  tryHandleUndoAfterFileOperation
+} from './file-explorer-undo-shortcut'
 import {
   tryHandleFileExplorerFindShortcut,
   tryHandleFileExplorerSearchShortcut,
@@ -58,10 +57,10 @@ export function useFileExplorerKeys(opts: {
   activeWorktreeId: string | null
   pathOwner: LocalPathOpenOwner
 }): void {
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
 
   const rowProjectionRef = useRef(opts.rowProjection)
   rowProjectionRef.current = opts.rowProjection
@@ -135,13 +134,10 @@ export function useFileExplorerKeys(opts: {
       )
     }
 
-    const focusRowAtIndex = (index: number): void => {
-      const wrapper = opts.containerRef.current?.querySelector<HTMLElement>(
-        `[data-index="${index}"]`
-      )
-      const button = wrapper?.querySelector<HTMLButtonElement>('button')
-      button?.focus()
-    }
+    const rowFocus = createFileExplorerRowFocusController(
+      () => opts.containerRef.current,
+      focusInExplorer
+    )
 
     const isDirExpanded = (path: string): boolean => expandedPathsRef.current.has(path)
 
@@ -161,7 +157,11 @@ export function useFileExplorerKeys(opts: {
       ) {
         return
       }
-      if (rightSidebarExplorerView !== 'files' || shouldIgnoreFileExplorerKeyTarget(e.target)) {
+      if (
+        rightSidebarExplorerView !== 'files' ||
+        tryHandleUndoAfterFileOperation({ event: e, platform, keybindings }) ||
+        shouldIgnoreFileExplorerKeyTarget(e.target)
+      ) {
         return
       }
 
@@ -180,28 +180,13 @@ export function useFileExplorerKeys(opts: {
       ) {
         return
       }
-      const wantUndo =
-        keybindingMatchesAction('fileExplorer.undo', e, platform, keybindings) &&
-        fileExplorerHasUndo()
-      const wantRedo =
-        keybindingMatchesAction('fileExplorer.redo', e, platform, keybindings) &&
-        fileExplorerHasRedo()
-      if (wantUndo || wantRedo) {
-        e.preventDefault()
-        const run = wantRedo ? redoFileExplorer() : undoFileExplorer()
-        void run.catch((err: unknown) => {
-          toast.error(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.right.sidebar.useFileExplorerKeys.8adb953095',
-                  'Operation failed'
-                )
-          )
-        })
+      if (tryHandleFileExplorerUndoShortcut({ event: e, platform, keybindings })) {
         return
       }
 
+      const focusedButton = document.activeElement
+      const segmentPath =
+        focusedButton instanceof HTMLElement ? focusedButton.dataset.compactPath : undefined
       if (
         applyFileExplorerNavigation(
           {
@@ -215,7 +200,7 @@ export function useFileExplorerKeys(opts: {
               moveSelection: moveSelectionRef.current,
               toggleDir: toggleDirRef.current,
               scrollToIndex: scrollToIndexRef.current,
-              focusRowAtIndex
+              focusRowAtIndex: rowFocus.focusRowAtIndex
             }
           },
           e
@@ -233,6 +218,7 @@ export function useFileExplorerKeys(opts: {
         document.activeElement.closest('[data-explorer-toolbar]') !== null
       const focused = findFocusedIndex()
       const node =
+        (segmentPath ? rowProjectionRef.current.getRowByPath(segmentPath) : null) ??
         (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
         selectedNodeRef.current
       if (!inToolbar && e.key === ' ' && !e.shiftKey && node) {
@@ -242,19 +228,19 @@ export function useFileExplorerKeys(opts: {
       }
 
       // Rows listed through an outside folder link are browse-only; main refuses their writes.
-      if (node && !node.outsideProject) {
-        if (
-          !inToolbar &&
-          e.key === 'Enter' &&
-          !e.metaKey &&
-          !e.ctrlKey &&
-          !e.altKey &&
-          !e.shiftKey
-        ) {
-          e.preventDefault()
-          startRenameRef.current(node)
-          return
-        }
+      if (
+        node &&
+        !node.outsideProject &&
+        !inToolbar &&
+        e.key === 'Enter' &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.shiftKey
+      ) {
+        e.preventDefault()
+        startRenameRef.current(node)
+        return
       }
 
       const wantsDelete = keybindingMatchesAction('fileExplorer.delete', e, platform, keybindings)
@@ -290,20 +276,23 @@ export function useFileExplorerKeys(opts: {
       }
       if (wantsCopyRelativePath) {
         e.preventDefault()
-        window.api.ui.writeClipboardText(
+        void copyPathText(
           formatFileExplorerPathsForClipboard(targetNodes, 'relative', pathOwnerRef.current)
         )
         return
       }
       if (wantsCopyPath) {
         e.preventDefault()
-        window.api.ui.writeClipboardText(
+        void copyPathText(
           formatFileExplorerPathsForClipboard(targetNodes, 'absolute', pathOwnerRef.current)
         )
       }
     }
 
     addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
+    return () => {
+      rowFocus.cancel()
+      removeAppKeyListener('keydown', onKeyDown)
+    }
   }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
 }

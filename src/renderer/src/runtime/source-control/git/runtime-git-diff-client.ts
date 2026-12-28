@@ -7,6 +7,7 @@ import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { GIT_DIFF_TOO_LARGE_CODE } from '../../../../../shared/git/diff/git-diff-transport-budget'
+import { fromRemoteGitDiffReply } from '../../../../../shared/git/diff/git-diff-symlink-reply'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import {
   getGitDiffEncodingOptions,
@@ -21,7 +22,7 @@ export function gitDiffEncodingFromSettings(
 }
 
 type GitDiffReadOptions = {
-  /** Showing a diff tab or its Retry may start a stopped WSL distro. Local only. */
+  /** Showing a diff tab or its Retry may start a stopped WSL distro. */
   wakeWslDistro?: boolean
   encoding?: GitDiffEncodingOptions
 }
@@ -31,6 +32,10 @@ function localWakeArgs(
   options: GitDiffReadOptions | undefined
 ): { wakeWslDistro?: true } {
   return options?.wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {}
+}
+
+function rpcWakeArgs(options: GitDiffReadOptions | undefined): { wakeWslDistro?: true } {
+  return options?.wakeWslDistro ? { wakeWslDistro: true } : {}
 }
 
 function encodingArgs(options: GitDiffReadOptions | undefined): {
@@ -63,7 +68,13 @@ async function orTooLargeForConnection(read: Promise<GitDiffResult>): Promise<Gi
 
 export async function getRuntimeGitDiff(
   context: RuntimeGitContext,
-  args: { filePath: string; staged: boolean; compareAgainstHead?: boolean; oldPath?: string },
+  args: {
+    filePath: string
+    staged: boolean
+    stagedInSubmodule?: boolean
+    compareAgainstHead?: boolean
+    oldPath?: string
+  },
   options?: GitDiffReadOptions & { taskFolderWorktreeId?: string }
 ): Promise<GitDiffResult> {
   const target = context.target
@@ -73,6 +84,7 @@ export async function getRuntimeGitDiff(
         worktreePath: resolveLocalWorktreePath(context),
         filePath: args.filePath,
         staged: args.staged,
+        ...(args.stagedInSubmodule ? { stagedInSubmodule: true } : {}),
         compareAgainstHead: args.compareAgainstHead,
         ...(args.oldPath ? { oldPath: args.oldPath } : {}),
         connectionId: context.connectionId,
@@ -85,16 +97,17 @@ export async function getRuntimeGitDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.diff',
       {
         worktree: toRuntimeWorktreeSelector(context.worktreeId),
         ...args,
-        ...encodingArgs(options)
+        ...encodingArgs(options),
+        ...rpcWakeArgs(options)
       },
       { timeoutMs: 15_000 }
-    )
+    ).then(fromRemoteGitDiffReply)
   )
 }
 
@@ -112,7 +125,7 @@ export async function getRuntimeGitBranchCompare(
       admissionTier
     })
   }
-  return callRuntimeRpc<GitBranchCompareResult>(
+  return callRuntimeRpc(
     target,
     'git.branchCompare',
     {
@@ -136,10 +149,11 @@ export async function getRuntimeGitCommitCompare(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitCommitCompareResult>(
+  return callRuntimeRpc(
     target,
     'git.commitCompare',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
+    // Only opening a commit asks, a user act; the local twin is ungated.
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId, wakeWslDistro: true },
     { timeoutMs: 15_000 }
   )
 }
@@ -168,13 +182,14 @@ export async function getRuntimeGitBranchDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.branchDiff',
       {
         worktree: toRuntimeWorktreeSelector(context.worktreeId),
         ...args,
-        ...encodingArgs(options)
+        ...encodingArgs(options),
+        ...rpcWakeArgs(options)
       },
       { timeoutMs: 15_000 }
     )
@@ -207,13 +222,14 @@ export async function getRuntimeGitCommitDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.commitDiff',
       {
         worktree: toRuntimeWorktreeSelector(context.worktreeId),
         ...args,
-        ...encodingArgs(options)
+        ...encodingArgs(options),
+        ...rpcWakeArgs(options)
       },
       { timeoutMs: 15_000 }
     )

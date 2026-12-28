@@ -21,6 +21,7 @@ export class RepoMaintenanceSchedule {
   private readonly refCooldownUntil = new BoundedMap<string, number>({ maxEntries: 256 })
   private readonly indexCooldownUntil = new BoundedMap<string, number>({ maxEntries: 256 })
   private readonly repackCooldownUntil = new BoundedMap<string, number>({ maxEntries: 256 })
+  private readonly severeDueAt = new BoundedMap<string, number>({ maxEntries: 256 })
   // Survives across attempts so an expired standalone repair attempt still retries until confirmed.
   private readonly pendingIndexRepair = new BoundedMap<string, true>({ maxEntries: 256 })
 
@@ -39,14 +40,7 @@ export class RepoMaintenanceSchedule {
     return this.pendingIndexRepair.has(key)
   }
 
-  dueSnapshot(target: RepoRefMaintenanceTarget): {
-    now: number
-    refDue: boolean
-    repackDue: boolean
-    indexDue: boolean
-    idleDueAt: number
-    nextDueAt: number
-  } {
+  dueSnapshot(target: RepoRefMaintenanceTarget) {
     const now = this.now()
     const refDueAt = this.refDueAt(target.key)
     const repackDueAt = target.repackPacks ? this.repackDueAt(target.key) : refDueAt
@@ -56,6 +50,8 @@ export class RepoMaintenanceSchedule {
       now,
       refDue: now >= refDueAt,
       repackDue: Boolean(target.repackPacks) && now >= repackDueAt,
+      severeDue:
+        Boolean(target.repackSeverePacks) && now >= (this.severeDueAt.get(target.key) ?? 0),
       indexDue: Boolean(target.maintainPackIndex) && now >= indexDueAt,
       idleDueAt,
       nextDueAt: Math.min(idleDueAt, indexDueAt)
@@ -80,6 +76,7 @@ export class RepoMaintenanceSchedule {
     this.refCooldownUntil.clear()
     this.indexCooldownUntil.clear()
     this.repackCooldownUntil.clear()
+    this.severeDueAt.clear()
     this.pendingIndexRepair.clear()
   }
 
@@ -90,21 +87,42 @@ export class RepoMaintenanceSchedule {
     cooldownMs: number
   ): void {
     span.setAttribute('repo.maintenance_outcome', outcome)
-    const nextUntil = this.now() + cooldownMs
-    const existingUntil = this.refCooldownUntil.peek(key) ?? 0
-    this.refCooldownUntil.set(key, Math.max(existingUntil, nextUntil))
+    this.refCooldownUntil.set(
+      key,
+      Math.max(this.refCooldownUntil.peek(key) ?? 0, this.now() + cooldownMs)
+    )
   }
 
-  settleDeadline(
+  planDeadlineFollowUp(
     key: string,
     target: RepoRefMaintenanceTarget,
     span: RefMaintenanceSpan,
-    duringRepack: boolean
-  ): void {
-    if (duringRepack && target.repackPacks && this.now() >= this.repackDueAt(key)) {
+    packYield?: { duringRepack: boolean; repackDeferred: boolean; needsIndexRetry: boolean }
+  ): { kind: 'rearm'; delayMs: number } | { kind: 'defer_activity' } | { kind: 'none' } {
+    if (packYield?.duringRepack && target.repackPacks && this.now() >= this.repackDueAt(key)) {
       this.postponeRepack(key, PACK_REPACK_FAILURE_COOLDOWN_MS)
     }
     this.settleRefs(key, span, 'timed_out', REF_MAINTENANCE_FAILURE_COOLDOWN_MS)
+    const retry = Boolean(packYield?.needsIndexRetry || this.pendingIndexRepair.has(key))
+    const delay = retry ? this.indexDueAt(key) - this.now() : 0
+    if (delay > 0) {
+      return { kind: 'rearm', delayMs: delay }
+    }
+    return retry || packYield?.repackDeferred || this.dueSnapshot(target).repackDue
+      ? { kind: 'defer_activity' }
+      : { kind: 'none' }
+  }
+
+  hasEligibleWork(
+    target: RepoRefMaintenanceTarget,
+    canWriteIdle: boolean,
+    canWriteIndex: boolean
+  ): boolean {
+    const due = this.dueSnapshot(target)
+    return (
+      (canWriteIdle && (due.refDue || due.repackDue)) ||
+      (canWriteIndex && (due.indexDue || (due.repackDue && due.severeDue)))
+    )
   }
 
   async probeOptOut(
@@ -169,12 +187,14 @@ export class RepoMaintenanceSchedule {
     target: RepoRefMaintenanceTarget,
     signal: AbortSignal,
     span: RefMaintenanceSpan,
-    canWrite: () => boolean
+    canWrite: () => boolean,
+    severeOnly = false
   ): Promise<PackRepackMaintenanceOutcome | void> {
-    if (!target.repackPacks || this.now() < this.repackDueAt(target.key)) {
+    const runner = severeOnly ? target.repackSeverePacks : target.repackPacks
+    if (!runner || this.now() < this.repackDueAt(target.key)) {
       return
     }
-    const outcome = await target.repackPacks(signal, span, canWrite)
+    const outcome = await runner(signal, span, canWrite)
     // Preserve failure and no-progress cooldowns even if superseded or activity began after the writer launched.
     if (outcome === 'failed' || outcome === 'no_progress' || outcome === 'probe_timed_out') {
       this.postponeRepack(target.key, PACK_REPACK_FAILURE_COOLDOWN_MS)
@@ -196,6 +216,11 @@ export class RepoMaintenanceSchedule {
     }
     if (signal.aborted || outcome === 'deferred' || !canWrite()) {
       return 'deferred'
+    }
+    if (outcome === 'below_severe_threshold') {
+      // Recheck on the index cadence without delaying ordinary repacks once the agent goes idle.
+      this.severeDueAt.set(target.key, this.now() + PACK_INDEX_MAINTENANCE_COOLDOWN_MS)
+      return outcome
     }
     this.postponeRepack(target.key, REF_MAINTENANCE_CLEAN_COOLDOWN_MS)
     return outcome
@@ -229,9 +254,14 @@ export class RepoMaintenanceSchedule {
       repackDeferred,
       needsIndexRetry: this.pendingIndexRepair.has(target.key)
     })
-    let repackOutcome = canWrite()
-      ? await this.repackPacks(target, signal, span, canWrite)
-      : undefined
+    let ranNormalRepack = false
+    let repackOutcome: PackRepackMaintenanceOutcome | void = undefined
+    if (canWrite()) {
+      ranNormalRepack = true
+      repackOutcome = await this.repackPacks(target, signal, span, canWrite, false)
+    } else if (canWritePackIndex() && this.dueSnapshot(target).severeDue) {
+      repackOutcome = await this.repackPacks(target, signal, span, canWritePackIndex, true)
+    }
     if (signal.aborted || (repackOutcome === 'deferred' && !canWritePackIndex())) {
       return repackYield(repackOutcome)
     }
@@ -239,8 +269,8 @@ export class RepoMaintenanceSchedule {
     if (indexOutcome === 'deferred' || signal.aborted) {
       return indexYield(repackOutcome === 'deferred')
     }
-    if (repackOutcome === undefined && canWrite()) {
-      repackOutcome = await this.repackPacks(target, signal, span, canWrite)
+    if (!ranNormalRepack && canWrite()) {
+      repackOutcome = await this.repackPacks(target, signal, span, canWrite, false)
       if (repackOutcome === 'deferred' || signal.aborted) {
         return repackYield(repackOutcome)
       }

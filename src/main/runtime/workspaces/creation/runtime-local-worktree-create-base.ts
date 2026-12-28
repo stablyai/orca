@@ -1,11 +1,14 @@
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import type { WorktreeCreateBaseFallback } from '../../../../shared/worktree/create-types'
 import {
-  hasLocalWorktreeBaseRef,
   probeLocalExactCommitRef,
+  probeLocalWorktreeBaseRef,
   resolveExactLocalBranchRef
 } from '../../../git/worktrees/creation/worktree-base-ref-probe'
+import type { VerifiedWorktreeBase } from '../../../git/worktrees/worktree-operation-options'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
+import { resolveRemoteOnlyBase } from '../../repositories/remote-tracking-base-resolution'
+import { missingRemoteTrackingBaseError } from '../../repositories/runtime-remote-tracking-base-fetch'
 import type {
   RemoteFetchResult,
   RemoteTrackingBase
@@ -15,9 +18,10 @@ export type RuntimeLocalWorktreeCreateBase = {
   /** The base the add uses: the request's, or the local branch it fell back to. */
   baseBranch: string
   remoteTrackingBase: RemoteTrackingBase | null
-  /** Refresh after naming without changing base: tracking ref if present, otherwise fetch origin for nonlocal bases. */
-  deferredRefresh: 'tracking_ref' | 'origin' | null
+  /** Refresh after naming without changing base: tracking ref if present, otherwise fetch origin, then the recorded remote, for nonlocal bases. */
+  deferredRefresh: 'tracking_ref' | 'remote' | null
   baseFallback?: WorktreeCreateBaseFallback
+  verifiedBase?: VerifiedWorktreeBase
 }
 
 export type PreprobedTrackingBase = {
@@ -41,6 +45,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
     base: RemoteTrackingBase,
     options?: LocalGitExecOptions
   ) => Promise<boolean>
+  fetchMissingBase: (baseBranch: string, options?: LocalGitExecOptions) => Promise<void>
   refreshRemoteTrackingBase: (
     repoPath: string,
     base: RemoteTrackingBase,
@@ -58,8 +63,33 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   }
   const remoteTrackingBase = await args.resolveRemoteTrackingBase(repoPath, baseBranch, options)
   if (!remoteTrackingBase) {
-    const hasBase = await hasLocalWorktreeBaseRef(repoPath, baseBranch, options)
-    return { baseBranch, remoteTrackingBase: null, deferredRefresh: hasBase ? null : 'origin' }
+    const { usable, verified } = await probeLocalWorktreeBaseRef(repoPath, baseBranch, options)
+    let fetchedRemote = false
+    const remoteOnly = usable
+      ? null
+      : await resolveRemoteOnlyBase(
+          repoPath,
+          baseBranch,
+          options,
+          (base) => args.refreshRemoteTrackingBase(repoPath, base, options),
+          async () => {
+            fetchedRemote = true
+            await args.fetchMissingBase(baseBranch, options).catch(() => undefined)
+          }
+        )
+    if (remoteOnly) {
+      return {
+        baseBranch: remoteOnly.base,
+        remoteTrackingBase: remoteOnly,
+        deferredRefresh: 'tracking_ref'
+      }
+    }
+    return {
+      baseBranch,
+      remoteTrackingBase: null,
+      deferredRefresh: usable || fetchedRemote ? null : 'remote',
+      ...(verified ? { verifiedBase: verified } : {})
+    }
   }
   // Avoid probing local fallback refs when the remote-tracking ref is already present.
   if (await args.hasRemoteTrackingRef(repoPath, remoteTrackingBase, options)) {
@@ -108,11 +138,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
         baseFallback: { requestedRef: remoteTrackingBase.base, localRef: remoteTrackingBase.branch }
       }
     }
-    throw new Error(
-      !refresh.ok
-        ? `Could not refresh base ref "${baseBranch}" from "${remoteTrackingBase.remote}". Check your network and try again.`
-        : `Base ref "${baseBranch}" was not found after fetching.`
-    )
+    throw missingRemoteTrackingBaseError(refresh, baseBranch, remoteTrackingBase.remote)
   }
   if (!trackingRefPresentAfterRefresh) {
     throw new Error(`Base ref "${baseBranch}" was not found after fetching.`)
@@ -125,7 +151,7 @@ export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
   repoPath: string
   base: RuntimeLocalWorktreeCreateBase
   remoteTrackingBase: RemoteTrackingBase
-  refreshOk: boolean
+  refresh: RemoteFetchResult
   allowLocalBaseFallback?: boolean
   localWorktreeGitOptions: LocalGitExecOptions
 }): Promise<boolean> {
@@ -133,7 +159,7 @@ export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
     repoPath,
     base,
     remoteTrackingBase,
-    refreshOk,
+    refresh,
     allowLocalBaseFallback,
     localWorktreeGitOptions
   } = args
@@ -171,9 +197,5 @@ export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
       return true
     }
   }
-  throw new Error(
-    !refreshOk
-      ? `Could not refresh base ref "${base.baseBranch}" from "${remoteTrackingBase.remote}". Check your network and try again.`
-      : `Base ref "${base.baseBranch}" was not found after fetching.`
-  )
+  throw missingRemoteTrackingBaseError(refresh, base.baseBranch, remoteTrackingBase.remote)
 }

@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
+import { getGeneralEditorSettingKeywords } from './general-editor-search'
 import type React from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
@@ -27,7 +28,7 @@ export function MarkdownDefaultViewSetting({
   )
   const description = t(
     'auto.components.settings.GeneralEditorSettingsSection.markdownDefaultViewDesc',
-    'The view Markdown files open in. Right-click the view switcher in a Markdown tab to change it there.'
+    'Right-click a Markdown tab’s view switcher to change its opening view.'
   )
 
   return (
@@ -35,10 +36,10 @@ export function MarkdownDefaultViewSetting({
       id={GENERAL_SETTING_ANCHORS.markdownView}
       title={title}
       description={description}
-      keywords={['markdown', 'default', 'view', 'source', 'rich', 'editor', 'raw']}
-      className="flex items-center justify-between gap-4 py-3"
+      keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.markdownView)}
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
     >
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="min-w-0 grow basis-44 space-y-0.5">
         <Label>{title}</Label>
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>

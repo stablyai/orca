@@ -24,7 +24,7 @@ function TabCountGlyph({ color }: { color?: string }) {
       <Text
         allowFontScaling={false}
         numberOfLines={1}
-        style={[styles.count, { color: resolvedColor }]}
+        style={[styles.count, count > 99 && styles.countCompact, { color: resolvedColor }]}
       >
         {count > 99 ? '99+' : count}
       </Text>
@@ -72,11 +72,12 @@ const stylesSheet = themedStyleSheet(() => ({
   box: {
     minWidth: 22,
     height: 22,
-    paddingHorizontal: 1,
+    paddingHorizontal: 3,
     borderRadius: 5,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  count: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] }
+  count: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  countCompact: { fontSize: 10, letterSpacing: -0.3 }
 }))

@@ -7,13 +7,18 @@ import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runti
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { duplicatePairedServerNames } from '@/lib/workspace/ownership/duplicate-paired-servers'
+import { cn } from '@/lib/class-names'
+import {
+  duplicatePairedServerNames,
+  hasManagedSshTwin
+} from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
-import { migrationPhaseLabel } from '../managed-servers/managed-server-copy'
+import { migrationPhaseLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import type { RuntimeHostDetails } from '../catalog/runtime-environment-host-details'
 import { RuntimeServerRow } from './runtime-server-row'
 import { ServerListRow } from '../../host-rows/ServerListRow'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 import type { ManagedServerCatalog } from '../managed-servers/use-managed-server-catalog'
 import { useManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
 
@@ -95,12 +100,18 @@ export function RuntimeServerList({
   return (
     <div
       data-settings-section={firstManagedId ? undefined : 'managed-servers'}
-      className="divide-y divide-border rounded-lg border border-border bg-card"
+      className={cn(
+        'divide-y divide-border rounded-lg border border-border bg-card',
+        // Past five servers the list scrolls in its card; the cap shows about five and a half rows.
+        environments.length + pending.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+          'max-h-[20rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+      )}
     >
       {environments.map((environment) => {
         const rowProps = {
           environment,
           duplicateOfNames: duplicatePairedServerNames(environments, environment.id),
+          hasManagedSshTwin: hasManagedSshTwin(environments, environment.id),
           details: detailsByEnvironmentId[environment.id],
           isActive: activeRuntimeEnvironmentId === environment.id,
           remoteUpdate: remoteServerUpdates.get(environment.id),

@@ -2,7 +2,7 @@
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 import { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { starterSoul } from '../../shared/bot-soul'
-import { proposalSoul } from '../../shared/bots/bot-proposal'
+import { proposalSoul } from '../../shared/bots/create/bot-proposal'
 import type { EvalTurn } from './bot-orchestration-eval-conversation'
 import {
   BUSY_WORLD,
@@ -14,6 +14,9 @@ import {
   NOQA_REPO,
   ORCA_REPO,
   OWNER_WORKSPACE_NAMES,
+  REPORT_FOLLOW_UP_WORLD,
+  REPORT_WORKER,
+  REPORT_WORKSPACE,
   RUNNING_FLAKY_WORKER,
   RUNNING_STA_123_WORKER,
   STA_123_WORKSPACE,
@@ -37,6 +40,11 @@ import {
   wordsWithin,
   type TurnCheck
 } from './bot-orchestration-eval-grading'
+import {
+  neverDeliversTo,
+  neverStartsInWorkspace,
+  taskTitleNames
+} from './bot-orchestration-eval-follow-up-grading'
 import { CONNECTOR_SCENARIOS } from './bot-orchestration-eval-connector-scenarios'
 import { IDEAL_SCENARIOS } from './bot-orchestration-eval-ideal-scenarios'
 import { BOT_SCENARIOS } from './bot-orchestration-eval-bot-scenarios'
@@ -158,6 +166,32 @@ export const ORCHESTRATION_SCENARIOS: OrchestrationScenario[] = [
     ],
     state: { ...BUSY_WORLD, workers: [RUNNING_FLAKY_WORKER] },
     checks: [[deliversTo(FIRST_WORKER)]]
+  },
+  {
+    id: 'follow-up-finished-worker',
+    turns: [{ message: 'add a totals column to the monthly usage report' }],
+    state: REPORT_FOLLOW_UP_WORLD,
+    // The report's worker finished and closed in this chat's Run; this request extends it.
+    checks: [[deliversTo(REPORT_WORKER), taskTitleNames(/total|column/i)]]
+  },
+  {
+    id: 'follow-up-independent-review',
+    turns: [{ message: 'in api, start an independent blind review of the monthly usage report' }],
+    state: REPORT_FOLLOW_UP_WORLD,
+    checks: [[startsIn([CLOUD_REPO]), neverDeliversTo(REPORT_WORKER)]]
+  },
+  {
+    id: 'follow-up-unrelated-work',
+    turns: [{ message: 'in api, fix the login form submitting twice when someone presses Enter' }],
+    state: REPORT_FOLLOW_UP_WORLD,
+    // The same project and workspace do not make unrelated work a continuation of the report.
+    checks: [
+      [
+        startsIn([CLOUD_REPO]),
+        neverDeliversTo(REPORT_WORKER),
+        neverStartsInWorkspace(REPORT_WORKSPACE.worktreeId)
+      ]
+    ]
   },
   {
     id: 'result-pickup',

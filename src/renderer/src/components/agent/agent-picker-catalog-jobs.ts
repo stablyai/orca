@@ -143,7 +143,7 @@ export function agentPickerCatalogFailure(error: unknown): 'unsupported' | 'fail
   return agentPickerCatalogReconnecting(error) ? 'retry' : 'failed'
 }
 export type AgentPickerSupportRead = {
-  state: 'queued' | 'pending' | 'settled'
+  state: 'queued' | 'pending' | 'settled' | 'failed'
   value?: AgentPickerEntry['structured']
 }
 export function projectAgentPickerEntries(
@@ -154,23 +154,36 @@ export function projectAgentPickerEntries(
 ): AgentPickerEntry[] {
   return defaults.map((entry, i) => {
     const read = supports.get(i)
-    const current = read && !(reopen && read.state === 'settled')
     const next = {
       ...entry,
       catalog: entries[i].catalog,
       catalogRead: entries[i].catalogRead,
-      ...(read
-        ? {
-            structured: (current && read.value) || entry.structured,
-            structuredDefaultsPending:
-              !current ||
-              read.state !== 'settled' ||
-              (!read.value && entry.structuredDefaultsPending !== false)
-          }
-        : {})
+      ...(read ? projectAgentPickerSupportRead(entry, read, reopen) : {})
     }
     return shallow(entries[i], next) ? entries[i] : next
   })
+}
+function projectAgentPickerSupportRead(
+  entry: AgentPickerEntry,
+  read: AgentPickerSupportRead,
+  reopen: boolean
+): Pick<AgentPickerEntry, 'structured' | 'structuredDefaultsPending' | 'structuredDefaultsUnread'> {
+  // A reopen reads launch support again, so a completed read stands only until then.
+  if (read.state === 'queued' || read.state === 'pending' || reopen) {
+    return { structured: entry.structured, structuredDefaultsPending: true }
+  }
+  if (read.state === 'failed' && entry.structuredDefaultsPending !== false) {
+    // Unlocks once host settings load, without the seed the host keeps applying itself.
+    return {
+      structured: entry.structured,
+      structuredDefaultsPending: entry.defaultsPending === true,
+      structuredDefaultsUnread: true
+    }
+  }
+  return {
+    structured: read.value || entry.structured,
+    structuredDefaultsPending: !read.value && entry.structuredDefaultsPending !== false
+  }
 }
 export function updateAgentPickerCatalog(
   entries: AgentPickerEntry[],

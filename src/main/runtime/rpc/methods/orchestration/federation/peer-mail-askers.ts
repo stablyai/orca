@@ -1,9 +1,9 @@
 // Whom peer mail's sending turn acts for, as the receiving Orca reads it.
 import * as z from 'zod'
-import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
-import { distinctAskers, type BotRequestAsker } from '../../../../../../shared/bots/bot-acts-for'
-import type { ConnectorSource } from '../../../../../../shared/connectors/external-conversation-link'
-import { CONNECTOR_ASKER_PLACE_KINDS } from '../../../../../../shared/connector-asker-contract'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { distinctAskers, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
+import { CONNECTOR_ASKER_PLACE_KINDS } from '#shared/connector-asker-contract'
 
 // A person is read by their user id; a field or value a newer Orca added or changed is left out, never
 // the person, so their ask is never read as the owner's alone.

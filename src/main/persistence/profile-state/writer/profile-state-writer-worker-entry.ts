@@ -23,7 +23,8 @@ if (!parentPort) {
   throw new Error('Profile state writer requires a worker thread')
 }
 const port = parentPort
-const IDLE_SHRINK_MS = 30_000
+// Run incremental vacuum before the desktop writer retires.
+const IDLE_SHRINK_MS = 15_000
 const IDLE_FORGET_DOMAINS_MS = 5 * 60_000
 const IDLE_RECLAIM_MIN_FREE_PAGES = 64
 const IDLE_RECLAIM_PAGES = 256

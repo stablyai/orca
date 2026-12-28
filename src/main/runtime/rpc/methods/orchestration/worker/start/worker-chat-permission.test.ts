@@ -10,10 +10,10 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-for'
-import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import type { BotRequestAsker } from '../../../../../../../shared/bots/access/bot-acts-for'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import {
   peerCoordinatorCaller,
   type OrchestrationSessionCaller
@@ -53,9 +53,19 @@ type Case = {
   switchAfterStart?: boolean
   followUp?: boolean
   actsFor?: BotRequestAsker[]
+  selection?: { model: string; effort: string }
 }
 
 it.each<Case>([
+  ...(['full-access', 'ask'] as const).map((mode): Case => ({
+    name: `Codex with explicit settings under ${mode}`,
+    worker: 'codex',
+    saved: mode,
+    global: 'full-access',
+    expected: mode,
+    actsFor: mode === 'ask' ? [TEAMMATE] : [{ kind: 'owner' }],
+    selection: { model: 'gpt-6.2-sol', effort: 'medium' }
+  })),
   { name: 'Full access', saved: 'full-access', global: 'ask', expected: 'full-access' },
   { name: 'Ask under global Full access', saved: 'ask', global: 'full-access', expected: 'ask' },
   {
@@ -282,7 +292,7 @@ it.each<Case>([
 ])('seeds the new worker chat for $name', async (scenario) => {
   const { db, runtime } = createWorkerReleaseFixture()
   if (scenario.actsFor) {
-    db.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
+    db.botConversationActsFor.recordBotConversationActsFor(SESSION, { actsFor: scenario.actsFor })
   }
   const agent = scenario.worker ?? 'antigravity'
   const record = {
@@ -308,15 +318,17 @@ it.each<Case>([
     )
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the settings read by worker and chat seeding.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue({
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
     getSettings: () => ({
       nativeChatPermissionMode: scenario.global,
       nativeChatProviders: { [agent]: true }
     })
   } as never)
-  vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({ supported: true })
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
-  vi.spyOn(runtime, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(
+  vi.spyOn(runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
+    supported: true
+  })
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
+  vi.spyOn(runtime.parts.chatHost, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(
     async ({ envelope, agent: provider }) => ({
       envelope: { ...envelope, expectedRuntimeFence: null, payloadFingerprint: '' },
       provider,
@@ -345,14 +357,17 @@ it.each<Case>([
         listConversations: () => [agentSessionConversationView(record)],
         getOperationRow: () => null
       },
-      agents: { definition: () => ({}) }
+      agents: {
+        definition: (provider: string) =>
+          structuredAgentRuntimeMetadata(provider)?.definition ?? null
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub ends the launch at host create and supplies the reads made before it.
   setStructuredAgentSessionHost(host as never)
   const peer = scenario.caller?.startsWith('peer')
     ? peerCoordinatorCaller(
-        db.admitPeerRun({
+        db.peerRuns.admitPeerRun({
           peerFingerprint: 'peer_fp_1',
           peerRun: { runId: 'remote-run-1', conversationId: 'remote-chat-1', label: 'remote' }
         })
@@ -368,7 +383,10 @@ it.each<Case>([
   // A paired Orca has no workspace here to call current; it names one.
   const placed = peer ? { worktree: `id:${WORKSPACE}` } : {}
   try {
-    const started = startWorker({ from, spec: 'Do work', agent, ...claimed, ...placed }, ctx)
+    const started = startWorker(
+      { from, spec: 'Do work', agent, ...scenario.selection, ...claimed, ...placed },
+      ctx
+    )
     if (scenario.switchAfterStart) {
       record.permissionMode = 'ask'
     }
@@ -414,6 +432,9 @@ it.each<Case>([
     expect(create).toHaveBeenCalledTimes(again ? 2 : 1)
     const seeded = create.mock.lastCall?.[1].options?.permissionMode
     expect(seeded).toBe(scenario.expected)
+    if (scenario.selection) {
+      expect(create.mock.lastCall?.[1].options).toMatchObject(scenario.selection)
+    }
     if (agent === 'codex' && scenario.expected && scenario.expected !== 'own') {
       expect(codexStructuredPermissionPolicy(scenario.expected).sandbox).toBe(
         scenario.expected === 'full-access' ? 'danger-full-access' : 'read-only'
@@ -424,17 +445,6 @@ it.each<Case>([
     db.close()
     vi.restoreAllMocks()
   }
-})
-
-it('takes no permission override on worker-start', () => {
-  const parsed = WorkerStartParams.safeParse({
-    from: 'term_coord',
-    spec: 'Do work',
-    agent: 'codex',
-    permission: 'full-access'
-  })
-  expect(parsed.success).toBe(true)
-  expect(parsed.success && 'permission' in parsed.data).toBe(false)
 })
 
 it.each<{

@@ -6,10 +6,10 @@ import type { RefMaintenanceSpan } from '../../../../shared/git/maintenance/repo
 import {
   PACK_INDEX_TIMEOUT_MS,
   clearRepoPackIndexProbeCache,
+  isPackStoreBelowThreshold,
   probeRepoPackIndexDirectoryCached,
   readRepoPackDirectoryStamp
 } from './repo-pack-index-state'
-export { PACK_INDEX_TIMEOUT_MS } from './repo-pack-index-state'
 import {
   hasActiveGcPid,
   hasActiveMaintenanceLock,
@@ -23,14 +23,15 @@ import {
   isRepoPackRepackActive,
   verifyGitDirMatchesCommonDir
 } from './repo-pack-repack-store'
+import { reclaimOrphanedMaintenanceLock } from './orphaned-maintenance-lock'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { hasRelocatingGitEnv } from '../../source-control/resolve-git-dir'
 import { acquireGitCatFileBatchPoolSuspension } from '../../source-control/diffs/git-cat-file-batch-pool'
 
 // Git's default auto-GC pack limit is 50; defer indexing until fragmentation is clear.
-export const PACK_INDEX_THRESHOLD = 64
-export const PACK_INDEX_FORCE_REFRESH_MS = 6 * 60 * 60_000
+const PACK_INDEX_THRESHOLD = 64
+const PACK_INDEX_FORCE_REFRESH_MS = 6 * 60 * 60_000
 
 const indexedDirectories = new BoundedMap<string, { stamp: string; writtenAt: number }>({
   maxEntries: 64
@@ -101,6 +102,15 @@ export async function maintainRepoPackIndex(
   }
   const gitOptions = { ...routeOptions, signal }
   try {
+    if (
+      !args.forceRepair &&
+      !pendingPromisorMidxRepairs.has(packIndexCacheKey(args.commonDir, args.wslDistro)) &&
+      (await isPackStoreBelowThreshold(args.commonDir, PACK_INDEX_THRESHOLD, signal).catch(
+        () => false
+      ))
+    ) {
+      return outcome('below_threshold')
+    }
     // Re-resolve git-dir, common-dir, and objects path on every attempt (Git 2.25+ compatible) and reject redirected object stores.
     const { stdout: dirMetaOut } = await gitExecFileAsync(
       ['rev-parse', '--git-dir', '--git-common-dir', '--git-path', 'objects'],
@@ -156,6 +166,9 @@ export async function maintainRepoPackIndex(
       Date.now() - previous.writtenAt < PACK_INDEX_FORCE_REFRESH_MS
     ) {
       return outcome('unchanged')
+    }
+    if (args.canWrite() && (await reclaimOrphanedMaintenanceLock(commonDir))) {
+      span.setAttribute('git.orphaned_maintenance_lock_removed', true)
     }
     if (
       signal.aborted ||

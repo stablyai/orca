@@ -3,10 +3,7 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentSessionCommandsResult } from '../../../../../../shared/agent-session/agent-session-wire'
-import {
-  COMMAND_MENU_QUERY_ATTEMPTS,
-  startAgentSessionCommandMenuQuery
-} from '../../../../../../shared/agent-session/requests/agent-session-command-menu-query'
+import { startAgentSessionCommandMenuQuery } from '../../../../../../shared/agent-session/requests/agent-session-command-menu-query'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 
@@ -73,28 +70,20 @@ export function useNativeChatPickedAgentCommands(
     if (!scope || !open) {
       return
     }
-    const run = { failures: 0 }
     setReply((previous) =>
       previous?.scope === scope && previous.failed ? { ...previous, failed: false } : previous
     )
+    // Failed or still-pending reads keep checking until the query gives up; an earlier answer stays shown.
     const query = startAgentSessionCommandMenuQuery(
-      async () => {
-        try {
-          const result = await read(scope)
-          run.failures = 0
-          return result
-        } catch (error) {
-          // Only the query's last attempt stops checking; an earlier answer stays shown.
-          run.failures += 1
-          if (run.failures >= COMMAND_MENU_QUERY_ATTEMPTS && live.current === scope) {
-            setReply((previous) =>
-              previous?.scope === scope ? { ...previous, failed: true } : { scope, failed: true }
-            )
-          }
-          throw error
+      () => read(scope),
+      () => {},
+      () => {
+        if (live.current === scope) {
+          setReply((previous) =>
+            previous?.scope === scope ? { ...previous, failed: true } : { scope, failed: true }
+          )
         }
-      },
-      () => {}
+      }
     )
     return () => query.dispose()
   }, [open, read, scope])

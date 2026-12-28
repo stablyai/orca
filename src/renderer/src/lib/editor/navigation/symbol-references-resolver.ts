@@ -113,7 +113,6 @@ export async function resolveSymbolReferences(
   }
 
   // 2. Cross-file ripgrep + tree-sitter AST filtering (drops comments, strings, and keywords).
-  const normalizedCurrentRel = request.relativePath.replace(/\\/g, '/').replace(/^\/+/, '')
   const includePattern = getFamilyIncludePattern(grammar.family)
   const searchResult = await host
     .searchFiles(
@@ -123,7 +122,7 @@ export async function resolveSymbolReferences(
         caseSensitive: true,
         wholeWord: true,
         includePattern: includePattern || undefined,
-        excludePattern: buildRipgrepExcludePattern(normalizedCurrentRel),
+        excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
         maxResults: MAX_RIPGREP_REFERENCE_RESULTS,
         searchLane: 'navigation'
       },

@@ -27,6 +27,7 @@ import {
 import { mcpPanelStylesSheet as stylesSheet } from './mobile-native-chat-mcp-panel-styles'
 import { McpStatusMark as StatusMark } from './mobile-native-chat-mcp-status-mark'
 import { McpButton } from './mobile-native-chat-mcp-button'
+import { hostCopyMessageText } from '../host-copy-text'
 import { MobileNativeChatMcpPasteBox } from './MobileNativeChatMcpPasteBox'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useSignInLinkCopy } from '../../../bots/tools/use-sign-in-link-copy'
@@ -338,7 +339,9 @@ function McpServerRow({
                 )
             : refusal.kind === 'stillFailing'
               ? t('chat.mcp.stillFailing', 'Still failing after reconnecting.')
-              : (refusal.message ?? t('chat.mcp.actionFailed', "Couldn't do that. Try again."))}
+              : refusal.message === null
+                ? t('chat.mcp.actionFailed', "Couldn't do that. Try again.")
+                : hostCopyMessageText(refusal.message, t)}
         </Text>
       ) : null}
       {signingIn?.finish === 'callback' ? (

@@ -14,7 +14,6 @@ import {
   selectClaudeProviderAccount
 } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { toast } from 'sonner'
-import { getClaudeAccountErrorDescription } from '../../../lib/provider-accounts/provider-account-action-errors'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getWindowsTerminalCapabilityOwnerKey,
@@ -36,7 +35,7 @@ import {
   normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
-import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
+import { handleRunningClaudeSessionsAfterSwitchLazily } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
@@ -48,10 +47,10 @@ import { claudeSwitcherScope } from './claude-switcher-scope'
 import { getOwnerAccountRows } from './owner-account-rows'
 import {
   claudeAccountCardSignIn,
+  toastClaudeSwitchFailure,
   useClaudeAccountSignIn,
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
-import { useClaudeResetSlots } from './claude-reset-slots'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
@@ -61,7 +60,6 @@ export function ClaudeSwitcherForOwner({
   iconOnly,
   asSubmenu = false,
   triggerContent,
-  renderTriggerContent,
   chatAction,
   ownerUsage,
   owner
@@ -174,7 +172,7 @@ export function ClaudeSwitcherForOwner({
           }
           const nextActiveAccountId = getClaudeStatusActiveId(next, target)
           if (runningSessions || (!chatAction && previousActiveAccountId !== nextActiveAccountId)) {
-            void handleRunningClaudeSessionsAfterSwitch({
+            handleRunningClaudeSessionsAfterSwitchLazily({
               owner: runtimeTarget,
               target,
               before: { state: accountState, accountId: previousActiveAccountId ?? null },
@@ -184,9 +182,11 @@ export function ClaudeSwitcherForOwner({
           }
         } catch (error) {
           console.error('Failed to switch Claude account from status bar:', error)
-          toast.error(
-            t('auto.components.settings.AccountsPane.2743cdc0af', 'Claude account update failed.'),
-            { description: getClaudeAccountErrorDescription(error) }
+          // Why Settings for a server: hidden sign-in runs on this device; the server's login prompt lives there.
+          toastClaudeSwitchFailure(error, () =>
+            hasActiveRuntimeEnvironment || !accountId
+              ? openAccountSettings()
+              : void handleSignIn(accountId)
           )
         }
       },
@@ -235,20 +235,6 @@ export function ClaudeSwitcherForOwner({
     : (switchGroups.find((group) => group.key === selectedRuntimeKey) ?? switchGroups[0])
   const activeTarget = selectedGroup?.targets.find((target) => target.active)
   const panelShowsActiveAccount = !chatAction || !hasActiveRuntimeEnvironment
-  const resetSlots = useClaudeResetSlots({
-    claude,
-    hostEnvironmentId: activeRuntimeEnvironmentId,
-    hostSnapshot: hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
-    hostLabel: providerAccountHostLabel,
-    menuOpen: open,
-    asSubmenu,
-    disabled: Boolean(chatAction),
-    isWsl: wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl',
-    needsSignIn: Boolean(activeTarget?.needsSignIn),
-    activeAccountLabel: rosterKnown ? activeTarget?.label : undefined,
-    resolveHostAccountLabel: (id) =>
-      selectedGroup?.targets.find((target) => target.id === id)?.label
-  })
 
   const accountControl = providerChatAccountControl(
     'claude',
@@ -292,6 +278,12 @@ export function ClaudeSwitcherForOwner({
       label={target.label}
       detail={target.detail ?? target.hint}
       active={target.active}
+      paused={
+        owner.wslHostDistro === null &&
+        target.runtimeTarget.runtime === 'host' &&
+        target.id !== null &&
+        ownerUsage.pausedAccounts?.claude?.has(target.id)
+      }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       aria-description={
         !signInId &&
@@ -342,11 +334,7 @@ export function ClaudeSwitcherForOwner({
       provider={claude}
       iconOnly={iconOnly}
       asSubmenu={asSubmenu}
-      triggerContent={
-        renderTriggerContent ? renderTriggerContent(resetSlots.rowAction) : triggerContent
-      }
-      dialog={resetSlots.dialog}
-      panelFooter={resetSlots.panelFooter}
+      triggerContent={triggerContent}
       trigger={accountControl?.button}
       ariaLabel={t(
         'auto.components.status.bar.StatusBar.3dd7ddfae1',

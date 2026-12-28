@@ -2,9 +2,9 @@ import { NativeChatActionButton } from '../composer/controls/NativeChatActionBut
 import {
   isNativeChatFailureRowResolved,
   isNativeChatSetupFailureKind,
-  nativeChatSetupAction,
   useNativeChatHostSetupView
 } from './native-chat-host-setup'
+import { nativeChatSetupAction } from './native-chat-sign-in-notice'
 import { useTranslate } from '../../../i18n/use-translate'
 
 export function NativeChatSetupButton({

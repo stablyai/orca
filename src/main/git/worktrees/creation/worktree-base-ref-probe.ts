@@ -1,6 +1,7 @@
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { canQueryRemoteBranchName } from '../../refs/resolution/branch-conflict-ref-probes'
 import {
   hasCommitObjectViaGitExec,
   isFullGitObjectId
@@ -11,6 +12,7 @@ import {
   parseExactRefLine,
   resolveWorktreeAddBaseRef
 } from '../../../../shared/worktree/base-refs/base-ref'
+import type { VerifiedWorktreeBase } from '../worktree-operation-options'
 
 type GitExecOptions = {
   wslDistro?: string
@@ -177,13 +179,13 @@ export async function resolveEffectiveWorktreeBase(
   return { effectiveBase, effectiveBaseOid }
 }
 
-/** Peel raw full commit OIDs with ^{commit} so an OID-named tag cannot hijack `branch`/`checkout`. */
+/** Peel with ^{commit} so an OID-named tag or a remote's branch cannot hijack `worktree add`. */
 export function formatWorktreeStartPoint(effectiveBase: string, effectiveBaseOid?: string): string {
   if (effectiveBaseOid) {
     return `${effectiveBaseOid}^{commit}`
   }
   const trimmed = effectiveBase.trim()
-  return isFullGitObjectId(trimmed) ? `${trimmed}^{commit}` : effectiveBase
+  return canQueryRemoteBranchName(trimmed) ? `${trimmed}^{commit}` : effectiveBase
 }
 
 export async function hasWorktreeBaseCommitRef(
@@ -211,29 +213,42 @@ export async function hasLocalWorktreeBaseRef(
   baseRef: string,
   options: GitExecOptions = {}
 ): Promise<boolean> {
+  return (await probeLocalWorktreeBaseRef(repoPath, baseRef, options)).usable
+}
+
+/** Like hasLocalWorktreeBaseRef, plus the exact ref and commit it verified so `addWorktree` can skip re-probing. */
+export async function probeLocalWorktreeBaseRef(
+  repoPath: string,
+  baseRef: string,
+  options: GitExecOptions = {}
+): Promise<{ usable: boolean; verified?: VerifiedWorktreeBase }> {
   const execGit = (gitArgs: string[]) => gitExecFileAsync(gitArgs, { cwd: repoPath, ...options })
   if (isFullGitObjectId(baseRef)) {
-    return hasCommitObjectViaGitExec(execGit, baseRef)
+    return { usable: await hasCommitObjectViaGitExec(execGit, baseRef) }
   }
+  let verified: VerifiedWorktreeBase | undefined
   const refUsable = async (qualifiedRef: string): Promise<boolean> => {
     if (isSafeGitRefName(qualifiedRef)) {
       const probe = await probeLocalExactCommitRef(repoPath, qualifiedRef, options)
+      if (probe.status === 'present') {
+        verified = { baseBranch: baseRef, effectiveBase: qualifiedRef, effectiveBaseOid: probe.oid }
+      }
       return probe.status !== 'absent'
     }
     return hasWorktreeBaseCommitRef(repoPath, qualifiedRef, options)
   }
   const resolvedBaseRef = await resolveWorktreeAddBaseRef(baseRef, refUsable)
   if (resolvedBaseRef !== baseRef) {
-    return true
+    return { usable: true, verified }
   }
   if (baseRef.startsWith('refs/')) {
-    return refUsable(baseRef)
+    return { usable: await refUsable(baseRef), verified }
   }
   // Only non-literal revision expressions (e.g. HEAD~1) fall back to rev-parse; deleted literal branch names must not match tags or remote HEADs.
   if (!isSafeGitRefName(`refs/heads/${baseRef}`)) {
-    return hasWorktreeBaseCommitRef(repoPath, baseRef, options)
+    return { usable: await hasWorktreeBaseCommitRef(repoPath, baseRef, options) }
   }
-  return hasCommitObjectViaGitExec(execGit, baseRef)
+  return { usable: await hasCommitObjectViaGitExec(execGit, baseRef) }
 }
 
 /** Verify an exact local branch under `refs/heads/` and return its qualified ref; retry transient errors and throw if still unreadable. */
@@ -281,22 +296,4 @@ export async function isTrackingCandidateFallbackUsable(
     trackingRef
   )
   return probe.status !== 'absent'
-}
-
-export type WorktreeBaseRefPresence = 'present' | 'absent' | 'unknown'
-
-/** Exact ref probes preserve unknown on execution failure; inject the runner to support relay hosts too. */
-export async function probeWorktreeBaseRefPresence(
-  runGit: (args: string[]) => Promise<{ stdout: string }>,
-  qualifiedRef: string
-): Promise<WorktreeBaseRefPresence> {
-  if (!isSafeGitRefName(qualifiedRef)) {
-    return 'unknown'
-  }
-  try {
-    await runGit(['show-ref', '--verify', '--quiet', '--', qualifiedRef])
-    return 'present'
-  } catch (error) {
-    return isShowRefNoMatchError(error) ? 'absent' : 'unknown'
-  }
 }

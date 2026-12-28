@@ -1,7 +1,7 @@
 import TabBar from '@/components/tab-bar/TabBar'
 import type { TabBarProps } from '@/components/tab-bar/tab-bar-props'
 import { useTabGroupCreationCommands } from '@/components/tab-group/workspace-model/useTabGroupCreationCommands'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 
 const EMPTY_TABS: TabBarProps['tabs'] = []
@@ -11,8 +11,9 @@ const NOOP = (): void => {}
 
 /** The empty panel has no group strip, so this "+" keeps the create menu and agent picker reachable. */
 export function FloatingTerminalEmptyTabBar(): React.JSX.Element {
-  const mobileEmulatorEnabled = useAppStore(
-    (state) => state.settings?.mobileEmulatorEnabled !== false
+  const mobileEmulatorEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.mobileEmulatorEnabled !== false
   )
   // The floating ID stands in for the missing group; creation falls back to a live or new floating group.
   const commands = useTabGroupCreationCommands({

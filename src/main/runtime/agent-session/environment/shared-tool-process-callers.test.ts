@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { SharedToolProcessSession, sharedToolProcessCaller } from './shared-tool-process-callers'
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 
@@ -13,7 +13,7 @@ const SEALED = {
   ORCA_ENVIRONMENT: ''
 }
 
-function launched(sealed = SEALED) {
+function launched(sealed: Readonly<Record<string, string>> = SEALED, visualsPrompt?: string) {
   const writes: Record<string, string | null>[] = []
   const withdrawn: string[] = []
   const session = SharedToolProcessSession.forLaunch(
@@ -27,7 +27,9 @@ function launched(sealed = SEALED) {
         }
       }
     },
-    sealed
+    sealed,
+    undefined,
+    visualsPrompt
   )!
   return { session, writes, withdrawn }
 }
@@ -79,6 +81,8 @@ describe('SharedToolProcessSession', () => {
     const second = launched(secondSealed)
     await first.session.publishFor({ link: { handle: { nativeId: 'first' } } })
     await second.session.publishFor({ link: { handle: { nativeId: 'second' } } })
+    // A real spawn consumes both pins. This fixture stops before the spawn.
+    onTestFinished(() => pinProviderRelayFront(SEALED.ORCA_AGENT_SESSION_ID, null))
     pinProviderRelayFront({ chatKey: 'chat-a', spawnToken: 'spawn-1' }, 'daemon-a')
     expect(first.session.keepWith('chat-a', 'owner')).toBe(true)
     first.session.started()

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SpeechModelUpdateTarget } from './speech-model-update-target'
 import { appStoreActions } from '@/store/actions'
@@ -24,7 +24,9 @@ export function useSpeechModelUpdateDownload(
   onClose: () => void
 ): SpeechModelUpdateDownload {
   const t = useTranslate()
-  const state = useAppStore((s) => s.modelStates.find((m) => m.id === model.id))
+  const state = useAppStoreKey('modelStates', (modelStates) =>
+    modelStates.find((m) => m.id === model.id)
+  )
   const refreshModelStates = appStoreActions.refreshModelStates
   const [failed, setFailed] = useState(false)
   // Set from the click, so ✕ cancels a download whose first progress hasn't arrived yet.

@@ -2,7 +2,7 @@ import { assertAgentBrowserOperands } from './agent-browser-operands'
 import {
   BROWSER_WAIT_DEFAULT_TIMEOUT_MS,
   isBrowserWaitPause
-} from '../../../../shared/browser/automation/browser-wait-timeout'
+} from '#shared/browser/automation/browser-wait-timeout'
 import { AGENT_BROWSER_EXEC_TIMEOUT_MS } from '../helper-process/agent-browser-exec-options'
 
 // Lets agent-browser report its own wait timeout before Orca kills the process.

@@ -47,12 +47,77 @@ const COPILOT_LOGIN_FIELDS_AWK = String.raw`BEGIN { in_blk = 0; pkey = ""; colon
   }
 }`
 
+// The same tokenizer for distros that ship no awk (#65477). A character loop in shell is
+// quadratic in line length, so a line longer than this fails the read like a broken awk would.
+const SH_MAX_LINE_BYTES = 4096
+const SECTION_KEYS = `'"lastLoggedInUser"' | '"loggedInUsers"' | '"logged_in_users"'`
+const COPILOT_LOGIN_FIELDS_SH = String.raw`copilot_login_fields_sh() (
+  LC_ALL=C; export LC_ALL
+  in_blk=0; pkey=; colon=0; tab=$(printf '\t'); cr=$(printf '\r')
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ "${'$'}{#line}" -le ${SH_MAX_LINE_BYTES} ] || exit 1
+    in_str=0; esc=0; str=; keep=0
+    while [ -n "$line" ]; do
+      rest=${'$'}{line#?}; c=${'$'}{line%"$rest"}; line=$rest
+      if [ "$in_blk" = 1 ]; then
+        if [ "$c" = '*' ] && [ "${'$'}{line%"${'$'}{line#?}"}" = / ]; then in_blk=0; line=${'$'}{line#?}; fi
+        continue
+      fi
+      if [ "$in_str" = 1 ]; then
+        if [ "$keep" = 1 ]; then
+          if [ "${'$'}{#str}" -lt 2048 ]; then str=$str$c; else keep=0; str=; fi
+        fi
+        if [ "$esc" = 1 ]; then esc=0
+        elif [ "$c" = '\' ]; then esc=1
+        elif [ "$c" = '"' ]; then
+          in_str=0
+          if [ "$colon" = 1 ]; then
+            if [ "$keep" = 1 ]; then printf 'field:%s:%s\n' "$pkey" "$str"; fi
+            pkey=; colon=0
+          else
+            case "$str" in (${SECTION_KEYS} | '"login"' | '"host"') pkey=$str;; (*) pkey=;; esac
+          fi
+        fi
+        continue
+      fi
+      case "$c" in (' ' | "$tab" | "$cr") continue;; esac
+      if [ "$c" = / ]; then
+        nxt=${'$'}{line%"${'$'}{line#?}"}
+        if [ "$nxt" = / ]; then break; fi
+        if [ "$nxt" = '*' ]; then in_blk=1; line=${'$'}{line#?}; continue; fi
+      fi
+      if [ "$c" = '"' ]; then
+        in_str=1; esc=0
+        if [ "$colon" = 0 ] || [ "$pkey" = '"login"' ] || [ "$pkey" = '"host"' ]; then keep=1; str='"'; else keep=0; str=; fi
+        continue
+      fi
+      if [ "$c" = : ]; then colon=1; continue; fi
+      case "$c" in
+        ('{' | '[')
+          section=0
+          if [ "$colon" = 1 ]; then case "$pkey" in (${SECTION_KEYS}) section=1;; esac; fi
+          if [ "$section" = 1 ]; then printf 'field:%s:%s\n' "$pkey" "$c"; else printf 'field:%s\n' "$c"; fi
+          pkey=; colon=0; continue;;
+        ('}' | ']') printf 'field:%s\n' "$c"; pkey=; colon=0; continue;;
+      esac
+      pkey=; colon=0
+    done
+  done
+)`
+
 /**
- * Tokenizes JSONC stdin in one POSIX awk pass and emits only structure braces/brackets, the
- * sign-in section keys, and `login`/`host` string values prefixed with `field:`; no tokens or
- * other config keys/values leave the distro. LC_ALL=C keeps byte indexing O(n) in GNU awk.
+ * Tokenizes JSONC on stdin in one POSIX awk pass, or the same pass in shell where the distro has
+ * no awk (exit 127). Emits only structure braces/brackets, the sign-in section keys, and
+ * `login`/`host` string values prefixed with `field:`; no tokens or other config keys/values
+ * leave the distro. LC_ALL=C keeps byte indexing O(n) in GNU awk.
  */
-export const COPILOT_LOGIN_FIELDS_FILTER = `LC_ALL=C awk '${COPILOT_LOGIN_FIELDS_AWK}'`
+export const COPILOT_LOGIN_FIELDS_FUNCTIONS = `${COPILOT_LOGIN_FIELDS_SH}
+copilot_login_fields() {
+  LC_ALL=C awk '${COPILOT_LOGIN_FIELDS_AWK}' < "$1"
+  copilot_awk_status=$?
+  [ "$copilot_awk_status" -eq 127 ] || return "$copilot_awk_status"
+  copilot_login_fields_sh < "$1"
+}`
 
 const SECTIONS = ['lastLoggedInUser', 'loggedInUsers', 'logged_in_users'] as const
 type Section = (typeof SECTIONS)[number]

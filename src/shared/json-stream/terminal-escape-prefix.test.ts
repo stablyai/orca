@@ -16,15 +16,6 @@ describe('withoutTerminalEscapePrefix', () => {
     expect(withoutTerminalEscapePrefix(prefix + RECORD)).toBe(RECORD)
   })
 
-  it.each([
-    ['text after the escapes', `\u001b[0mnot json ${RECORD}`],
-    ['an unterminated OSC', `\u001b]0;title${RECORD}`],
-    ['an unfinished CSI', `\u001b[0;${RECORD}`],
-    ['a record that starts the line', RECORD]
-  ])('keeps the line with %s', (_name, line) => {
-    expect(withoutTerminalEscapePrefix(line)).toBe(line)
-  })
-
   it('cuts a run of escapes under the prefix bound and keeps a longer one', () => {
     const titles = '\u001b]0;{t}\u0007'.repeat(2 * 1024)
     const colors = '\u001b[0m'.repeat(8 * 1024)

@@ -22,12 +22,12 @@ function sequenceEnd(line: string, index: number, csi: boolean): number {
   return unit >= (csi ? 0x40 : 0x30) && unit <= 0x7e ? index + 1 : -1
 }
 
-/** A Command that sets the tab color or title before starting its agent glues those escapes to the agent's first JSON line. */
-export function withoutTerminalEscapePrefix(line: string): string {
-  if (line.charCodeAt(0) !== ESC) {
-    return line
+/** End of the complete escape sequences that open the text, or -1 when none or one is unfinished. */
+function escapePrefixEnd(text: string): number {
+  if (text.charCodeAt(0) !== ESC) {
+    return -1
   }
-  const prefix = line.slice(0, MAX_ESCAPE_PREFIX_CHARS)
+  const prefix = text.slice(0, MAX_ESCAPE_PREFIX_CHARS)
   let end = 0
   while (prefix.charCodeAt(end) === ESC) {
     const introducer = classifyTerminalEscapeIntroducer(prefix.charCodeAt(end + 1))
@@ -39,9 +39,21 @@ export function withoutTerminalEscapePrefix(line: string): string {
       end = sequenceEnd(prefix, csi ? end + 2 : end + 1, csi)
     }
     if (end === -1) {
-      return line
+      return -1
     }
   }
+  return end
+}
+
+/** A Command that sets the tab color or title before starting its agent glues those escapes to the agent's first JSON line. */
+export function withoutTerminalEscapePrefix(line: string): string {
+  const end = escapePrefixEnd(line)
   // Why: only complete leading escapes are cut, so a brace in a title or a record's own controls stay put.
-  return prefix.charCodeAt(end) === OPEN_BRACE ? line.slice(end) : line
+  return end !== -1 && line.charCodeAt(end) === OPEN_BRACE ? line.slice(end) : line
+}
+
+/** The same cut for a plain-text model listing, whose first line holds a model id instead of `{`. */
+export function withoutLeadingTerminalEscapes(text: string): string {
+  const end = escapePrefixEnd(text)
+  return end === -1 ? text : text.slice(end)
 }

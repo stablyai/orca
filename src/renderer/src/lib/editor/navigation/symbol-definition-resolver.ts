@@ -1,15 +1,25 @@
 import type {
+  SearchFileResult,
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
-import { findNamedReexportAtCursor } from './ecmascript-module-exports'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
+  buildDeclarationPattern,
   buildRipgrepExcludePattern,
   createTimedLruCache,
   mapWithBoundedConcurrency,
+  MAX_DECLARATION_RESULTS,
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
+import {
+  isImportedDirectory,
+  matchesGoPackageQualifier,
+  type GoPackageQualifier
+} from './go-package-qualifier'
+import { toModuleStartTarget } from './import-candidate-paths'
 import {
   extractImportSpecifierAtColumn,
   isImportOrExportLine,
@@ -18,8 +28,11 @@ import {
 import {
   getFamilyIncludePattern,
   resolveGrammarForFile,
+  type LanguageFamilyId,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
+import { findNamedReexportAtCursor } from './named-reexport-specifiers'
+import { extractGoPackageName } from './package-sibling-resolver'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
@@ -35,6 +48,8 @@ export type SymbolDefinitionTarget = {
   endLine: number
   /** 1-based end column. */
   endColumn: number
+  /** True when the target is the start of a whole module rather than a declaration. */
+  isModule?: boolean
 }
 
 export type DefinitionSearchHost = {
@@ -80,6 +95,12 @@ const MAX_CANDIDATE_FILES = 24
 const READ_CONCURRENCY = 6
 const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5_000
+const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
+  'ecmascript',
+  'php',
+  'python',
+  'rust'
+])
 
 const resolutionCache = createTimedLruCache<SymbolDefinitionTarget[]>(
   CACHE_MAX_ENTRIES,
@@ -139,7 +160,7 @@ export async function resolveSymbolDefinitions(
       return []
     }
     if (resolvedImport) {
-      const results = [{ ...resolvedImport, line: 1, column: 1, endLine: 1, endColumn: 1 }]
+      const results = [toModuleStartTarget(resolvedImport)]
       resolutionCache.set(cacheKey, results)
       return results
     }
@@ -176,18 +197,28 @@ export async function resolveSymbolDefinitions(
     return sameFile.ownDeclTargets.length > 0 ? [sameFile.ownDeclTargets[0]] : null
   }
 
-  let sameFile = cursorOnImportLine ? null : await lookupSameFile()
+  // An import line's own binding is not its definition, so its same-file sites wait until direct imports miss.
+  // These families' import resolvers read the parsed import text, which excludes commented-out imports.
+  let sameFile =
+    cursorOnImportLine && !PARSED_IMPORT_TEXT_FAMILIES.has(grammar.family)
+      ? null
+      : await lookupSameFile()
   if (request.signal?.aborted) {
     return []
   }
-  const sameFileResult = sameFile && pickSameFileResult(sameFile)
+  const goPackage = sameFile?.goPackageQualifier ?? null
+  // `store.New` names the imported package's `New`, never one in this file or package.
+  if (sameFile && goPackage) {
+    sameFile = { ...sameFile, targets: [], ownDeclTargets: [], outOfScopeTargets: [] }
+  }
+  const sameFileResult = sameFile && !cursorOnImportLine ? pickSameFileResult(sameFile) : null
   if (sameFileResult) {
     resolutionCache.set(cacheKey, sameFileResult)
     return sameFileResult
   }
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
-  if (hasWorktree) {
+  if (hasWorktree && !goPackage) {
     const directHits = await resolveDirectImportDefinitions({
       worktreePath: request.worktreePath,
       relativePath: request.relativePath,
@@ -211,8 +242,8 @@ export async function resolveSymbolDefinitions(
     }
   }
 
-  if (!sameFile) {
-    sameFile = await lookupSameFile()
+  if (!sameFile || cursorOnImportLine) {
+    sameFile ??= await lookupSameFile()
     if (request.signal?.aborted) {
       return []
     }
@@ -235,78 +266,127 @@ export async function resolveSymbolDefinitions(
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
-  const normalizedCurrentRel = request.relativePath.replace(/\\/g, '/').replace(/^\/+/, '')
-  const includePattern = getFamilyIncludePattern(grammar.family)
-  const searchResult = await host
-    .searchFiles(
-      {
-        query: request.symbolName,
-        rootPath: request.worktreePath,
-        caseSensitive: true,
-        wholeWord: true,
-        includePattern: includePattern || undefined,
-        excludePattern: buildRipgrepExcludePattern(normalizedCurrentRel),
-        maxResults: MAX_RIPGREP_RESULTS,
-        searchLane: 'navigation'
-      },
-      request.signal
-    )
-    .catch(() => null)
-
-  if (!searchResult || searchResult.files.length === 0 || request.signal?.aborted) {
-    return []
+  const textSearch: SearchOptions = {
+    query: request.symbolName,
+    rootPath: request.worktreePath,
+    caseSensitive: true,
+    wholeWord: true,
+    includePattern: getFamilyIncludePattern(grammar.family) || undefined,
+    excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
+    maxResults: MAX_RIPGREP_RESULTS,
+    searchLane: 'navigation'
   }
-
-  const candidates = selectRankedCrossFileCandidates(
-    searchResult.files,
-    request.filePath,
-    request.relativePath,
-    request.worktreePath,
-    grammar.family,
-    request.symbolName,
-    MAX_CANDIDATE_FILES
-  )
-  if (candidates.length === 0) {
-    return []
-  }
-
   let hadReadFailure = false
-  const perCandidateResults = await mapWithBoundedConcurrency(
-    candidates,
-    READ_CONCURRENCY,
-    async (candidate): Promise<SymbolDefinitionTarget[]> => {
-      if (request.signal?.aborted) {
-        return []
+  const readCandidates = new Set<string>()
+  const isInImportedDirectory = (file: SearchFileResult): boolean =>
+    goPackage !== null &&
+    isImportedDirectory(
+      goPackage,
+      directoryOf(normalizeRelativePath(file.relativePath, request.worktreePath))
+    )
+  const rankCandidates = (files: SearchFileResult[]) =>
+    selectRankedCrossFileCandidates(
+      files,
+      request.filePath,
+      request.relativePath,
+      request.worktreePath,
+      grammar.family,
+      request.symbolName,
+      MAX_CANDIDATE_FILES
+    )
+  const findInFiles = async (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> => {
+    const unread = files.filter((file) => !readCandidates.has(file.filePath))
+    // Files nearer the caller can fill the candidate cap, so the imported directory goes first.
+    const candidates = [
+      ...rankCandidates(unread.filter(isInImportedDirectory)),
+      ...rankCandidates(unread.filter((file) => !isInImportedDirectory(file)))
+    ].slice(0, MAX_CANDIDATE_FILES)
+    const perCandidateResults = await mapWithBoundedConcurrency(
+      candidates,
+      READ_CONCURRENCY,
+      async (candidate): Promise<SymbolDefinitionTarget[]> => {
+        if (request.signal?.aborted) {
+          return []
+        }
+        readCandidates.add(candidate.filePath)
+        const fileData = await host.readFile(candidate.filePath).catch(() => {
+          hadReadFailure = true
+          return null
+        })
+        if (
+          !fileData ||
+          fileData.isBinary ||
+          fileData.content.length > MAX_PARSE_BYTES ||
+          request.signal?.aborted
+        ) {
+          return []
+        }
+        if (!canDeclareInGoPackage(goPackage, request, candidate.relativePath, fileData.content)) {
+          return []
+        }
+        const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
+        return sites.map((site) => ({
+          filePath: candidate.filePath,
+          relativePath: candidate.relativePath,
+          ...site
+        }))
       }
-      const fileData = await host.readFile(candidate.filePath).catch(() => {
-        hadReadFailure = true
-        return null
-      })
-      if (
-        !fileData ||
-        fileData.isBinary ||
-        fileData.content.length > MAX_PARSE_BYTES ||
-        request.signal?.aborted
-      ) {
-        return []
-      }
-      const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
-      return sites.map((site) => ({
-        filePath: candidate.filePath,
-        relativePath: candidate.relativePath,
-        ...site
-      }))
+    )
+    return perCandidateResults.flat()
+  }
+
+  const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
+  if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
+    return []
+  }
+  let results = await findInFiles(mentions.files)
+  const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
+  // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
+  if (results.length === 0 && reachedCap && !request.signal?.aborted) {
+    const declarationSearch: SearchOptions = {
+      ...textSearch,
+      query: buildDeclarationPattern(escapeRegex(request.symbolName), grammar.family),
+      useRegex: true,
+      wholeWord: false,
+      maxResults: MAX_DECLARATION_RESULTS
     }
-  )
+    const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
+    if (!declarations) {
+      return []
+    }
+    results = await findInFiles(declarations.files)
+  }
 
   if (request.signal?.aborted) {
     return []
   }
-  const results = perCandidateResults.flat()
   if (results.length > 0 || !hadReadFailure) {
     resolutionCache.set(cacheKey, results)
   }
   return results
+}
+
+/** Every file can, unless the symbol is qualified by an imported package that the file is not part of. */
+function canDeclareInGoPackage(
+  qualifier: GoPackageQualifier | null,
+  request: ResolveDefinitionRequest,
+  relativePath: string,
+  content: string
+): boolean {
+  if (!qualifier) {
+    return true
+  }
+  const packageName = extractGoPackageName(content)
+  const directory = directoryOf(relativePath)
+  // An external test (`package store_test`) shares its directory with the package it imports.
+  const isOwnPackage =
+    directory === directoryOf(normalizeRelativePath(request.relativePath, request.worktreePath)) &&
+    packageName === extractGoPackageName(request.sourceText)
+  return !isOwnPackage && matchesGoPackageQualifier(qualifier, packageName, directory)
+}
+
+function directoryOf(relativePath: string): string {
+  return relativePath.slice(0, Math.max(relativePath.lastIndexOf('/'), 0))
 }
 
 function buildCacheKey(request: ResolveDefinitionRequest): string {

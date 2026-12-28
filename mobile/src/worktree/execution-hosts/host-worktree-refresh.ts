@@ -7,12 +7,7 @@ import {
   botChangeConcerns,
   readBotChangeScope,
   type BotChangeInterest
-} from '../../../../src/shared/bots/bot-change-scope'
-
-/** Which hosts' bots the Bots section re-reads: only this host's (with their threads' facts when the
- *  change may touch chats or threads, or only whose work is whose after a worker change), or every
- *  host's it lists. */
-export type BotsChangeScope = 'host' | 'host-threads' | 'host-own-work' | 'every-host'
+} from '../../../../src/shared/bots/core/bot-change-scope'
 
 // The kinds of change that can move a bot's new-thread count or its threads' links.
 const THREAD_KINDS: BotChangeInterest = { kinds: ['chats', 'threads'] }
@@ -20,7 +15,7 @@ const THREAD_KINDS: BotChangeInterest = { kinds: ['chats', 'threads'] }
 const WORKER_KINDS: BotChangeInterest = { kinds: ['workers'] }
 
 /** What a host's own botsChanged makes the Bots section re-read. */
-export function botsChangeScopeOf(event: unknown): Exclude<BotsChangeScope, 'every-host'> {
+export function botsChangeScopeOf(event: unknown): 'host' | 'host-threads' | 'host-own-work' {
   const scope = readBotChangeScope(event)
   return botChangeConcerns(scope, THREAD_KINDS)
     ? 'host-threads'
@@ -48,8 +43,6 @@ type HostWorktreeRefreshArgs = {
   sidebarFeed?: HostSidebarFeedTriggers | null
   /** React Native's AppState; passed in so the lifecycle also runs off the device. */
   appState: HostAppState
-  /** The host's bots changed (`host`), or any host's may have while the phone was away (`every-host`). */
-  onBotsChanged?: (scope: BotsChangeScope) => void
 }
 
 /**
@@ -61,8 +54,7 @@ export function startHostWorktreeRefresh({
   refreshWorktrees,
   syncViewSettings,
   sidebarFeed,
-  appState,
-  onBotsChanged
+  appState
 }: HostWorktreeRefreshArgs): () => void {
   let stale = false
   // Set when a buried or backgrounded page skips a notice; coming back then re-reads the options once.
@@ -74,7 +66,6 @@ export function startHostWorktreeRefresh({
       return
     }
     sidebarFeed?.refresh()
-    onBotsChanged?.('every-host')
     if (owed) {
       owed = false
       void syncViewSettings({ resend: true })
@@ -93,7 +84,6 @@ export function startHostWorktreeRefresh({
           owed = true
         } else {
           void syncViewSettings({ resend: true })
-          onBotsChanged?.('every-host')
         }
       }
       return
@@ -110,9 +100,6 @@ export function startHostWorktreeRefresh({
     } else if (event.type === 'sidebarInputsChanged' && !hidden()) {
       // Coming back to the foreground refreshes the feed anyway.
       sidebarFeed?.changed(event)
-    } else if (event.type === 'botsChanged' && !hidden()) {
-      // In the background it waits for the foreground re-read. It speaks for this host's bots only.
-      onBotsChanged?.(botsChangeScopeOf(event))
     }
   })
 

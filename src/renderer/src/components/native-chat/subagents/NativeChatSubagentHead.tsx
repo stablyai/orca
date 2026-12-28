@@ -19,7 +19,7 @@ export function NativeChatSubagentHead({
   const content = (
     <>
       <Bot aria-hidden className="size-3.5 shrink-0" />
-      {state === null ? null : <NativeChatSubagentStatusIcon state={state} />}
+      {state === null ? null : <NativeChatSubagentStatusIcon state={state} staticWorking />}
       <code className="min-w-0 truncate font-mono text-2xs text-chat-foreground">
         {entry?.label ?? t('components.native-chat.subagents.unnamed', 'Subagent')}
       </code>

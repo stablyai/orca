@@ -61,6 +61,8 @@ export type EventLoopStallSummaryOptions = {
   syncCalls?: { longest: () => SyncCallRecord | null; reset: (nextTickDueAtMs: number) => void }
   /** System power counters and event timestamps used to tag sleep-overlapping gaps. */
   power?: EventLoopPowerSource
+  /** Called at every window boundary (including quiet windows) so per-window deltas stay scoped. */
+  onWindowReset?: () => void
 }
 
 function overlapsPowerPeriod(
@@ -132,6 +134,7 @@ export function createEventLoopStallSummary(
     maxGapSuspendsSinceLastTick = undefined
     pendingRecheck = null
     deferredFlushAtMs = null
+    options.onWindowReset?.()
   }
   const emitWindow = (endMs: number): void => {
     report(

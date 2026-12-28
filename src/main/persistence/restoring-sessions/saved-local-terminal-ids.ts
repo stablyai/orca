@@ -1,5 +1,5 @@
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { decodeSavedLocalPtyId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { decodeSavedLocalPtyId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 
 export function decodeSavedLocalPtyReference<T extends { ptyId: string | null }>(row: T): T {
   if (row.ptyId === null) {

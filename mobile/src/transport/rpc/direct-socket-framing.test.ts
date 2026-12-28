@@ -13,7 +13,11 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 
 vi.mock('expo-crypto', () => ({
-  getRandomBytes: (length: number) => new Uint8Array(nodeRandomBytes(length))
+  getRandomBytes: (length: number) => new Uint8Array(nodeRandomBytes(length)),
+  getRandomValues: <T extends Uint8Array>(array: T): T => {
+    array.set(nodeRandomBytes(array.byteLength))
+    return array
+  }
 }))
 
 vi.mock('../connection/mobile-runtime-capability-negotiation', () => ({

@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { readGitCommandFailureMessage } from '../commit/git-command-failure-message'
 import type { GitCommitCompareResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
 
@@ -13,12 +14,13 @@ export type CommitCompareReads = {
 export const COMMIT_COMPARE_JOIN_WINDOW_MS = 15_000
 
 export function commitDiffErrorMessage(error?: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : translate(
-        'auto.components.right.sidebar.SourceControl.8a5ba6a988',
-        'Failed to load commit diff'
-      )
+  return (
+    readGitCommandFailureMessage(error) ??
+    translate(
+      'auto.components.right.sidebar.SourceControl.8a5ba6a988',
+      'Failed to load commit diff'
+    )
+  )
 }
 
 /**

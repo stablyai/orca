@@ -29,13 +29,6 @@ export type BrowserClientPageMetadataParams = z.infer<typeof BrowserClientPageMe
 export const BrowserClientPageMetadataAck = lazyZodSchema(() => z.object({ accepted: z.boolean() }))
 export type BrowserClientPageMetadataAck = z.infer<typeof BrowserClientPageMetadataAck>
 
-/** accepted:false means the runtime already has a newer revision, not failure; report it so the renderer can distinguish acknowledged URL state from the creation URL. */
-export type BrowserClientPageMetadataPublishOutcome =
-  | { status: 'published'; accepted: boolean }
-  /** Main declined to forward it at all: untrusted sender or malformed params. */
-  | { status: 'refused' }
-  | { status: 'failed'; errorCode: string }
-
 const CHROME_EXTENSION_SCHEME_PREFIX = /^chrome-extension:/i
 
 export function isChromeExtensionSchemeUrl(url: string | null | undefined): boolean {

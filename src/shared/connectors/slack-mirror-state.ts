@@ -8,6 +8,12 @@ import type {
   SlackMirrorBlocked,
   SlackMirrorPost
 } from './external-conversation-link'
+import {
+  parseSlackPlace,
+  slackPlaceOfConversation,
+  type SlackConversationLike
+} from './slack-place'
+export * from './slack-place'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 /** The posts a link keeps, newest first by when they were made; older ones lose their badge. */
@@ -28,10 +34,10 @@ export function conversationOpener(asker: ConnectorAsker): ExternalConversationO
 /** A Slack thread or DM's own chat, which can post back. The bot's Chat (`bot-chat`), which answers
  *  whichever DM wrote last, never does: what the owner types there is theirs. */
 export function slackMirrorAvailable(
-  link: Pick<ExternalConversationLink, 'source' | 'bot' | 'externalId'>
+  link: Pick<ExternalConversationLink, 'source' | 'bot' | 'externalId' | 'slackPlace'>
 ): boolean {
   return (
-    link.source === 'slack' && link.bot?.kind === 'bot' && slackPlaceOf(link.externalId) !== null
+    link.source === 'slack' && link.bot?.kind === 'bot' && slackPlaceOfConversation(link) !== null
   )
 }
 
@@ -51,7 +57,7 @@ export function slackMirrorMayPost(link: SlackMirrorGate): boolean {
 }
 
 /** Whether a message posts now: a default-on chat waits until the thread is known not to be
- *  Slack Connect (Q3), so an unread status never posts outside the workspace. */
+ *  Slack Connect, so an unread status never posts outside the workspace. */
 export function slackMirrorPosts(link: SlackMirrorGate): boolean {
   return slackMirrorMayPost(link) && (link.mirrorChosen === true || link.mirrorExternal === false)
 }
@@ -85,27 +91,10 @@ export function withSlackMirrorPost(
   )
 }
 
-type SlackPlace = { teamId: string; channelId: string; threadTs: string | null }
-
-const SLACK_ID = /^[A-Z0-9]+$/
-const SLACK_TS = /^\d+(?:\.\d+)?$/
-
-/** A Slack conversation's team, channel and thread from its external id (`T:C:ts:UBOT` for a
- *  thread, `T:D:D:UBOT` for a DM); null for an id this build can't read. Group DMs never arrive: the
- *  app has no mpim scope. */
-export function slackPlaceOf(externalId: string): SlackPlace | null {
-  const parts = externalId.split(':')
-  const [teamId, channelId] = parts
-  if (!teamId || !channelId || !SLACK_ID.test(teamId) || !SLACK_ID.test(channelId)) {
-    return null
-  }
-  const threadTs = SLACK_TS.test(parts[2] ?? '') ? parts[2]! : null
-  return channelId.startsWith('D') || threadTs ? { teamId, channelId, threadTs } : null
-}
-
 /** Where a mirrored post opens: its thread (or DM) in Slack. */
-export function slackThreadUrl(externalId: string): string | null {
-  const place = slackPlaceOf(externalId)
+export function slackThreadUrl(target: string | SlackConversationLike): string | null {
+  const place =
+    typeof target === 'string' ? parseSlackPlace(target) : slackPlaceOfConversation(target)
   if (!place) {
     return null
   }
@@ -125,16 +114,23 @@ export function slackThreadRefOfLink(link: string): string | null {
 
 /** The "You · Slack" tag's facts for the owner's message posted to the thread from Orca. */
 export function slackMirrorPostedAsker(
-  link: Pick<ExternalConversationLink, 'externalId' | 'opener'>
+  link: Pick<ExternalConversationLink, 'externalId' | 'opener' | 'slackPlace'> & {
+    source?: string
+  }
 ): ConnectorMessageAsker {
-  const url = slackThreadUrl(link.externalId)
+  const conversation: SlackConversationLike = {
+    source: link.source ?? 'slack',
+    externalId: link.externalId,
+    ...(link.slackPlace ? { slackPlace: link.slackPlace } : {})
+  }
+  const url = slackThreadUrl(conversation)
   return {
     source: 'slack',
     userId: 'owner',
     role: 'owner',
     place: {
       kind: link.opener?.dm ? 'direct_message' : 'channel',
-      id: slackPlaceOf(link.externalId)?.channelId ?? 'slack'
+      id: slackPlaceOfConversation(conversation)?.channelId ?? 'slack'
     },
     ...(url ? { url } : {})
   }

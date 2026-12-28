@@ -30,6 +30,8 @@ import {
   getPRFileSectionKey,
   gitHubPRFileToBranchEntry,
   indexPRFiles,
+  usePRFileCommentableLines,
+  getPRFilesViewKey,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
@@ -83,12 +85,7 @@ export function PRFilesCombinedDiffViewer({
     [diffEntrySignature]
   )
   const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
-  // Why: an inline arrow here re-keys every mounted row's comment decorator on every render.
-  const getCommentableLineNumbers = useCallback(
-    (section: DiffSection): readonly number[] | undefined =>
-      fileByPath.get(section.path)?.reviewCommentLineNumbers,
-    [fileByPath]
-  )
+  const getCommentableLineNumbers = usePRFileCommentableLines(fileByPath)
   const inlineReviewComments = useMemo(
     () => buildInlineReviewComments(comments, repoId, prNumber),
     [comments, prNumber, repoId]
@@ -109,11 +106,8 @@ export function PRFilesCombinedDiffViewer({
     [baseSha, diffEntrySignature, headSha, prNumber, prRepo, repoId, sourceScope]
   )
   const viewStateKey = useMemo(
-    () =>
-      [repoId || repoPath, prNumber, prRepo ? githubRepoIdentityKey(prRepo) : '', sourceScope].join(
-        '\0'
-      ),
-    [prNumber, prRepo, repoId, repoPath, sourceScope]
+    () => getPRFilesViewKey({ repoId, repoPath, prNumber, prRepo, sourceContext }),
+    [prNumber, prRepo, repoId, repoPath, sourceContext]
   )
   const [sections, setSections] = useState<DiffSection[]>([])
   const [sideBySide, setSideBySide] = useState(false)
@@ -127,6 +121,7 @@ export function PRFilesCombinedDiffViewer({
   const pendingRestoreScrollTopRef = useRef<number | null>(null)
   const loadedIndicesRef = useRef<Set<number>>(new Set())
   const loadingIndicesRef = useRef<Set<number>>(new Set())
+  const wakeIndicesRef = useRef<Set<number>>(new Set())
   const sectionsRef = useRef<DiffSection[]>([])
   const generationRef = useRef(0)
   const modifiedEditorsRef = useRef<Map<number, monacoEditor.IStandaloneCodeEditor>>(new Map())
@@ -145,6 +140,7 @@ export function PRFilesCombinedDiffViewer({
   useEffect(() => {
     // Why: bump generation so stale async diff loads from the previous view can't patch the restored sections.
     generationRef.current += 1
+    wakeIndicesRef.current.clear()
     setEntryRevision((revision) => revision + 1)
     const cached = prFilesDiffViewStateCache.get(viewStateKey)
     if (cached && cached.entrySignature === entrySignature) {
@@ -195,6 +191,7 @@ export function PRFilesCombinedDiffViewer({
     sectionsRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    wakeIndicesRef,
     generationRef,
     fileByPath,
     repoPath,
@@ -225,6 +222,16 @@ export function PRFilesCombinedDiffViewer({
       ? activeTreeSectionKey
       : null
 
+  const getItemKey = useCallback(
+    (index: number) => {
+      const section = sections[index]
+      return section
+        ? `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}:${entryRevision}`
+        : `${index}:${entryRevision}`
+    },
+    [entryRevision, sections]
+  )
+
   const virtualizer = useVirtualizer({
     count: sections.length,
     getScrollElement: () => scrollContainerRef.current,
@@ -236,12 +243,7 @@ export function PRFilesCombinedDiffViewer({
       return getDiffSectionRowEstimatedHeight(section, sectionHeights[index])
     },
     overscan: PR_DIFF_OVERSCAN,
-    getItemKey: (index) => {
-      const section = sections[index]
-      return section
-        ? `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}:${entryRevision}`
-        : `${index}:${entryRevision}`
-    }
+    getItemKey
   })
 
   useLayoutEffect(() => {
@@ -283,7 +285,7 @@ export function PRFilesCombinedDiffViewer({
     (index: number) => {
       const path = sectionsRef.current[index]?.path
       if (path) {
-        void openPullRequestFileOnGitHub(prUrl, path)
+        openPullRequestFileOnGitHub(prUrl, path)
       }
     },
     [prUrl]
@@ -395,6 +397,7 @@ export function PRFilesCombinedDiffViewer({
                     openSectionTitle={openOnGitHubTitle}
                     renderHeaderTrailingContent={renderViewedCheckbox}
                     imageUploadAddress={imageUploadAddress}
+                    draftScope={viewStateKey}
                     onAddLineComment={handleAddLineComment}
                     addLineCommentLabel={addCommentLabel}
                     addLineCommentPlaceholder={addCommentPlaceholder}
