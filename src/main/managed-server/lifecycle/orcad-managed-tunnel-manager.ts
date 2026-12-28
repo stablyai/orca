@@ -28,6 +28,11 @@ import {
 import { checkManagedTunnelServing, type OrcadTunnelServing } from './orcad-managed-tunnel-serving'
 import type { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
+  OrcadManagedIdentityError,
+  OrcadManagedPairingRejectedError
+} from './orcad-managed-tunnel-identity'
+import { UNBINDABLE_LOCAL_PORT_CODES } from './orcad-managed-tunnel-local-port'
+import {
   environmentForwardChecks,
   forwardToVerifiedOrcad,
   PERSISTED_PORT_TARGETING,
@@ -45,10 +50,26 @@ type OrcadManagedTunnelDependencies = {
   ensureServing?: OrcadManagedServingCheck
 }
 
+type RefusedLiveRebuild = Pick<
+  ActiveOrcadTunnel,
+  'connection' | 'transportGeneration' | 'pairingRevision'
+>
+
+/** Repeating these over the same connection and pairing gives the same answer. */
+function isStandingRebuildRefusal(error: unknown): boolean {
+  return (
+    error instanceof OrcadManagedIdentityError ||
+    error instanceof OrcadManagedPairingRejectedError ||
+    (error instanceof Error && UNBINDABLE_LOCAL_PORT_CODES.has(error.cause))
+  )
+}
+
 export class OrcadManagedTunnelManager {
   private readonly active = new Map<string, ActiveOrcadTunnel>()
   private readonly inFlight = new Map<string, Promise<void>>()
   private readonly ownershipGenerations = new Map<string, number>()
+  // Only unattended redials consult this; a request always builds.
+  private readonly refusedLiveRebuilds = new Map<string, RefusedLiveRebuild>()
   // Track in-flight build targets so Disconnect can supersede unrecorded forwards.
   private readonly buildTargets = new Map<string, string>()
   private readonly forwards: SshPortForwardManager
@@ -129,12 +150,32 @@ export class OrcadManagedTunnelManager {
     if (!connection?.getClient() || connection.getState().status !== 'connected') {
       return
     }
-    // A build under way may itself wait on the control socket that is asking.
-    if (!this.inFlight.has(environment.id)) {
+    const transportGeneration = connection.getConnectGeneration()
+    const pairingRevision = environment.pairingRevision ?? environment.createdAt
+    const refused = this.refusedLiveRebuilds.get(environment.id)
+    if (
+      // A build under way may itself wait on the control socket that is asking.
+      this.inFlight.has(environment.id) ||
+      (refused?.connection === connection &&
+        refused.transportGeneration === transportGeneration &&
+        refused.pairingRevision === pairingRevision)
+    ) {
+      return
+    }
+    try {
       await this.trackBuild(
         environment.id,
         this.ensureManagedTunnel(environment, resolveCurrent, { liveConnection: connection })
       )
+    } catch (error) {
+      if (isStandingRebuildRefusal(error)) {
+        this.refusedLiveRebuilds.set(environment.id, {
+          connection,
+          transportGeneration,
+          pairingRevision
+        })
+      }
+      throw error
     }
   }
 
@@ -191,6 +232,7 @@ export class OrcadManagedTunnelManager {
       await (forward && this.forwards.removeForwardAndWait(forward.id))
       throw supersededTunnelError()
     }
+    this.refusedLiveRebuilds.delete(environmentId)
     recordActiveOrcadTunnel(this.active, environmentId, forward, {
       connection,
       preferredPort: checks.preferredPort ?? remotePort,
@@ -233,6 +275,7 @@ export class OrcadManagedTunnelManager {
     this.active.clear()
     this.inFlight.clear()
     this.ownershipGenerations.clear()
+    this.refusedLiveRebuilds.clear()
     this.release.dispose()
     this.buildTargets.clear()
     this.resumeRecovery.dispose()
@@ -321,6 +364,7 @@ export class OrcadManagedTunnelManager {
     if (!forward) {
       throw supersededTunnelError()
     }
+    this.refusedLiveRebuilds.delete(environment.id)
     recordActiveOrcadTunnel(this.active, environment.id, forward, {
       pairingRevision: environment.pairingRevision ?? environment.createdAt,
       connection,

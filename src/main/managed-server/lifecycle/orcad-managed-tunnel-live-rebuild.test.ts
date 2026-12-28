@@ -126,6 +126,19 @@ it('does not start a stopped server whose port another process answers, unlike a
   expect(startServer).toHaveBeenCalledTimes(1)
 })
 
+it('does not repeat a refused rebuild until SSH reconnects or a request builds', async () => {
+  const { rebuild, ensure, opened, generation, verifyIdentity } = setup()
+  verifyIdentity.mockResolvedValue({ verdict: 'unpaired', detail: 'device removed' })
+  await expect(rebuild()).rejects.toThrow('orcad_pairing_rejected')
+  await rebuild()
+  expect(opened).toHaveLength(1)
+  await expect(ensure()).rejects.toThrow('orcad_pairing_rejected')
+  expect(opened).toHaveLength(2)
+  generation.mockReturnValue(2)
+  await expect(rebuild()).rejects.toThrow('orcad_pairing_rejected')
+  expect(opened).toHaveLength(3)
+})
+
 it('does not wait on a build whose own identity check may be waiting on the redial', async () => {
   const { rebuild, ensure, opened, verifyIdentity } = setup()
   const identity = Promise.withResolvers<OrcadTunnelIdentity>()
