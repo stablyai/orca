@@ -145,6 +145,18 @@ export function wireStructuredAgentSessionQueuedMessages(
   return {
     drain,
     refresh,
+    /** An open task holds a queued agent switch; its end writes nothing here, so the queue looks again. */
+    onWorkerTaskChanged: (sessionId: string) => {
+      const journal = sessions.get(sessionId)?.journal
+      if (!journal || journal.queuedMessages.waitingCount() === 0) {
+        return
+      }
+      const { store, hasOpenDispatch } = context().deps
+      const record = store.getRecord(sessionId)
+      if (record && hasOpenDispatch?.(record) !== true) {
+        refresh(sessionId)
+      }
+    },
     onOpened: (sessionId: string) => {
       const journal = sessions.get(sessionId)?.journal
       if (journal) {

@@ -202,3 +202,42 @@ it('separates table rows without outer pipes and resumes wrapping after the tabl
   expect(text).toBe('Items\nItem | Qty\nA | 1\nB | 2\nshort\nX | Y continues')
   expect(paragraphs.some((paragraph) => paragraph.heading)).toBe(false)
 })
+
+it('skips only the header separator and keeps dash-only table body rows', async () => {
+  const { text } = await markdownToDocText(
+    [
+      '| A | B | C |',
+      '| --- | --- | --- |',
+      '| - | - | - |',
+      '| 1 | 2 | 3 |',
+      '| --- | --- | --- |'
+    ].join('\n')
+  )
+
+  expect(text).toBe('| A | B | C |\n| - | - | - |\n| 1 | 2 | 3 |\n| --- | --- | --- |')
+
+  const headerless = await markdownToDocText('Totals | Q1\n| | |\n|---|---|\n| a | b |')
+  expect(headerless.text).toBe('Totals | Q1\n| a | b |')
+})
+
+it('keeps a dash-only row without outer pipes as table data', async () => {
+  const { text, paragraphs } = await markdownToDocText('A | B\n--- | ---\n- | -\nx | y')
+
+  expect(text).toBe('A | B\n- | -\nx | y')
+  expect(paragraphs.map(({ list }) => list)).toEqual([undefined, undefined, undefined])
+})
+
+it('preserves consecutive dash-only rows until a real bullet starts a list', async () => {
+  const { text, paragraphs } = await markdownToDocText(
+    'A | B\n--- | ---\n- | -\n--- | ---\n- | -\n- Compare\n  x | y'
+  )
+
+  expect(text).toBe('A | B\n- | -\n--- | ---\n- | -\nCompare x | y')
+  expect(paragraphs.map(({ list }) => list)).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    'bullet'
+  ])
+})

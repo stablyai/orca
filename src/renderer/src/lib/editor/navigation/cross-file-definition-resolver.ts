@@ -1,7 +1,8 @@
 import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 import type {
   SearchFileResult,
-  SearchOptions
+  SearchOptions,
+  SearchResult
 } from '../../../../../shared/file-search/code-search-types'
 import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
@@ -22,6 +23,7 @@ import {
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { extractGoPackageName } from './package-sibling-resolver'
+import { findJavaTypeImport } from './polyglot-import-resolvers'
 import type {
   DefinitionSearchHost,
   ResolveDefinitionRequest,
@@ -78,7 +80,10 @@ export async function resolveCrossFileDefinitions(
       request.symbolName,
       MAX_CANDIDATE_FILES
     )
-  const findInFiles = async (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> => {
+  const findInFiles = async (
+    files: SearchFileResult[],
+    canDeclare: (fileText: string) => boolean = () => true
+  ): Promise<SymbolDefinitionTarget[]> => {
     const unread = files.filter((file) => !readCandidates.has(file.filePath))
     // Files nearer the caller can fill the candidate cap, so the imported directory goes first.
     const candidates = [
@@ -105,7 +110,10 @@ export async function resolveCrossFileDefinitions(
         ) {
           return []
         }
-        if (!canDeclareInGoPackage(goPackage, request, candidate.relativePath, fileData.content)) {
+        if (
+          !canDeclare(fileData.content) ||
+          !canDeclareInGoPackage(goPackage, request, candidate.relativePath, fileData.content)
+        ) {
           return []
         }
         const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
@@ -123,18 +131,40 @@ export async function resolveCrossFileDefinitions(
   if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
     return null
   }
-  let targets = await findInFiles(mentions.files)
-  const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
+  const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
+  const declarationSearch: SearchOptions = {
+    ...textSearch,
+    query: buildDeclarationPattern(escapeRegex(request.symbolName), family),
+    useRegex: true,
+    wholeWord: false,
+    maxResults: MAX_DECLARATION_RESULTS
+  }
+  let declarationResult: Promise<SearchResult | null> | undefined
+  const searchDeclarations = (): Promise<SearchResult | null> =>
+    (declarationResult ??= host.searchFiles(declarationSearch, request.signal).catch(() => null))
+
+  const importedTypes =
+    family === 'java'
+      ? await findImportedJavaTypes(
+          request,
+          mentions.files,
+          reachedCap,
+          searchDeclarations,
+          findInFiles
+        )
+      : []
+  if (request.signal?.aborted) {
+    return null
+  }
+  if (importedTypes.length > 0) {
+    return { targets: importedTypes, hadReadFailure }
+  }
+  readCandidates.clear()
+
+  let targets = await findInFiles(mentions.files)
   if (targets.length === 0 && reachedCap && !request.signal?.aborted) {
-    const declarationSearch: SearchOptions = {
-      ...textSearch,
-      query: buildDeclarationPattern(escapeRegex(request.symbolName), family),
-      useRegex: true,
-      wholeWord: false,
-      maxResults: MAX_DECLARATION_RESULTS
-    }
-    const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
+    const declarations = await searchDeclarations()
     if (!declarations) {
       return null
     }
@@ -145,6 +175,36 @@ export async function resolveCrossFileDefinitions(
     return null
   }
   return { targets, hadReadFailure }
+}
+
+/** `import b.B;` names one type, so a same-named type of another package is not a match. */
+async function findImportedJavaTypes(
+  request: ResolveDefinitionRequest,
+  mentions: SearchFileResult[],
+  reachedCap: boolean,
+  searchDeclarations: () => Promise<SearchResult | null>,
+  findInFiles: (
+    files: SearchFileResult[],
+    canDeclare: (fileText: string) => boolean
+  ) => Promise<SymbolDefinitionTarget[]>
+): Promise<SymbolDefinitionTarget[]> {
+  const javaImport = findJavaTypeImport(request)
+  if (!javaImport) {
+    return []
+  }
+  const findImported = (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> =>
+    findInFiles(
+      files.filter((file) =>
+        javaImport.isNamedLike(normalizeRelativePath(file.relativePath, request.worktreePath))
+      ),
+      javaImport.isDeclaredIn
+    )
+  let imported = await findImported(mentions)
+  if (imported.length === 0 && reachedCap && !request.signal?.aborted) {
+    const declarations = await searchDeclarations()
+    imported = await findImported(declarations?.files ?? [])
+  }
+  return request.signal?.aborted ? [] : imported
 }
 
 /** Every file can, unless the symbol is qualified by an imported package that the file is not part of. */
