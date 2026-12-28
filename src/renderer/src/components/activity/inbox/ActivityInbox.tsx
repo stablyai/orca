@@ -36,7 +36,7 @@ import { useActivityInboxOpenedEntry } from './use-activity-inbox-opened-entry'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
-import { ActivityInboxEmpty } from './ActivityInboxEmpty'
+import { ActivityInboxNoRows } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
@@ -56,11 +56,13 @@ import {
   useActivityInboxPickedKeys
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
+import { buildAccessEntries } from './activity-inbox-access-entries'
 import { buildMessageEntries } from './activity-inbox-message-entries'
 import { useOwnerMessageReadFailures, useOwnerMessages } from './owner-messages'
 import { ActivityInboxMessagesReadFailed } from './ActivityInboxMessagesReadFailed'
 import { ActivityInboxViewSwitch } from './ActivityInboxViewSwitch'
 import { ActivityInboxGuide } from './ActivityInboxGuide'
+import { useActivityInboxGuide } from './use-activity-inbox-guide'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { orderActivityInboxEntries } from './activity-inbox-order'
 import { appStoreActions } from '@/store/actions'
@@ -147,25 +149,12 @@ export default function ActivityInbox({
   )
   const listedEntries = useMemo(
     () =>
-      recomputeOn([seenVersion], () => {
-        const all: ActivityInboxEntry[] = [
-          ...agentEntries,
-          ...messageEntries,
-          ...buildBotItemEntries(itemsByBot, countedBotsByKey, itemMarks, openedKey)
-        ]
-        // A request is a to-do: listed until it is decided or expires, opened or not.
-        for (const request of sources.requests) {
-          all.push({
-            kind: 'access',
-            key: `access:${request.hostId}:${request.requestId}`,
-            at: request.createdAt,
-            request,
-            bot:
-              bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId) ?? null
-          })
-        }
-        return all
-      }),
+      recomputeOn([seenVersion], (): ActivityInboxEntry[] => [
+        ...agentEntries,
+        ...messageEntries,
+        ...buildBotItemEntries(itemsByBot, countedBotsByKey, itemMarks, openedKey),
+        ...buildAccessEntries(sources.requests, bots)
+      ]),
     [
       agentEntries,
       messageEntries,
@@ -204,7 +193,6 @@ export default function ActivityInbox({
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const view = useAppStoreKey('activityInboxView')
   const messagesOnly = view === 'messages'
-  const guideHidden = useAppStoreKey('activityGuideHidden')
   // A computer whose messages could not be read says so; an empty list would claim there are none.
   const messageReadFailures = useOwnerMessageReadFailures()
   const messagesUnknown = view !== 'chats' && messageReadFailures.length > 0
@@ -390,17 +378,13 @@ export default function ActivityInbox({
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
   const statusApplied = !messagesOnly && statusFilter !== 'all'
   const filtersApplied = statusApplied || searchQuery.trim().length > 0
-  const guideShown = !guideHidden && view !== 'chats' && !filtersApplied
-  const showGuide = (): void => {
-    appStoreActions.setActivityGuideHidden(false)
-    setSearchQuery('')
-    scrollRef.current?.scrollTo({ top: 0 })
-  }
-  const closeGuide = (): void => {
-    appStoreActions.setActivityGuideHidden(true)
-    // Its close button goes with it: keep focus in Activity.
-    scrollRef.current?.focus({ preventScroll: true })
-  }
+  const guide = useActivityInboxGuide({
+    view,
+    filtersApplied,
+    hasRows,
+    scrollRef,
+    clearSearch: () => setSearchQuery('')
+  })
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
@@ -416,7 +400,7 @@ export default function ActivityInbox({
       <ActivityInboxViewSwitch
         view={view}
         onChange={appStoreActions.setActivityInboxView}
-        onShowGuide={messagesOnly ? showGuide : undefined}
+        onShowGuide={guide.show}
       />
       {messagesUnknown ? <ActivityInboxMessagesReadFailed hosts={messageReadFailures} /> : null}
       {hasRows || statusApplied ? (
@@ -444,7 +428,7 @@ export default function ActivityInbox({
         tabIndex={-1}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-1.5 pb-2 outline-none scrollbar-sleek"
       >
-        {guideShown ? <ActivityInboxGuide onClose={closeGuide} /> : null}
+        {guide.shown ? <ActivityInboxGuide onClose={guide.close} /> : null}
         {shownEntries.length > 0 ? (
           <ActivityInboxRowHandlersContext.Provider value={actions.rowHandlers}>
             <div
@@ -471,14 +455,14 @@ export default function ActivityInbox({
               />
             </div>
           </ActivityInboxRowHandlersContext.Provider>
-        ) : (itemsPending && !messagesOnly) ||
-          messagesUnknown ||
-          // The guide already says what appears here.
-          (guideShown && messagesOnly && !hasRows) ? null : (
-          <ActivityInboxEmpty
+        ) : (
+          <ActivityInboxNoRows
+            silent={(itemsPending && !messagesOnly) || messagesUnknown || guide.replacesEmpty}
             messagesOnly={messagesOnly}
-            onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
-            onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
+            hasRows={hasRows}
+            unreadsOnly={unreadsOnly}
+            onShowRead={() => setUnreadsOnly(false)}
+            onClearFilters={filtersApplied ? clearFilters : undefined}
           />
         )}
       </div>

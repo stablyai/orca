@@ -45,3 +45,32 @@ export function ActivityInboxEmpty({
     </div>
   )
 }
+
+/** What stands in for the rows when none show; `silent` while something else says why, or nothing can yet. */
+export function ActivityInboxNoRows({
+  silent,
+  messagesOnly,
+  hasRows,
+  unreadsOnly,
+  onShowRead,
+  onClearFilters
+}: {
+  silent: boolean
+  messagesOnly: boolean
+  /** The view has rows that Unreads or a filter hides. */
+  hasRows: boolean
+  unreadsOnly: boolean
+  onShowRead: () => void
+  onClearFilters: (() => void) | undefined
+}): React.JSX.Element | null {
+  if (silent) {
+    return null
+  }
+  return (
+    <ActivityInboxEmpty
+      messagesOnly={messagesOnly}
+      onClearFilters={hasRows ? onClearFilters : undefined}
+      onShowRead={hasRows && unreadsOnly ? onShowRead : undefined}
+    />
+  )
+}
