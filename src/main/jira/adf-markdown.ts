@@ -137,9 +137,18 @@ function joinBlocks(blocks: MarkdownBlock[]): string {
 }
 
 function renderBlocks(content: unknown, options?: AdfToMarkdownOptions): MarkdownBlock[] {
-  return asArray(content)
-    .map((node) => renderBlock(node, options))
-    .filter((block) => block.text.length > 0)
+  const blocks: MarkdownBlock[] = []
+  let delimiter: '.' | ')' = '.'
+  for (const node of asArray(content)) {
+    const block = renderBlock(node, options, delimiter)
+    if (!block.text) {
+      continue
+    }
+    blocks.push(block)
+    // Blank lines alone don't separate ordered lists with the same Markdown delimiter.
+    delimiter = asRecord(node).type === 'orderedList' && delimiter === '.' ? ')' : '.'
+  }
+  return blocks
 }
 
 function renderListItem(node: unknown, prefix: string, options?: AdfToMarkdownOptions): string {
@@ -176,14 +185,16 @@ function renderListItem(node: unknown, prefix: string, options?: AdfToMarkdownOp
 
 function renderList(
   record: JiraAdfRecord,
-  ordered: boolean,
+  marker: '-' | '.' | ')',
   options?: AdfToMarkdownOptions
 ): string {
   const order = asRecord(record.attrs).order
   const start =
-    ordered && typeof order === 'number' && Number.isInteger(order) && order >= 0 ? order : 1
+    marker !== '-' && typeof order === 'number' && Number.isInteger(order) && order >= 0 ? order : 1
   return asArray(record.content)
-    .map((item, index) => renderListItem(item, ordered ? `${start + index}. ` : '- ', options))
+    .map((item, index) =>
+      renderListItem(item, marker === '-' ? '- ' : `${start + index}${marker} `, options)
+    )
     .join('\n')
 }
 
@@ -237,7 +248,11 @@ function renderBlockquote(record: JiraAdfRecord, options?: AdfToMarkdownOptions)
   }
 }
 
-function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlock {
+function renderBlock(
+  node: unknown,
+  options?: AdfToMarkdownOptions,
+  delimiter: '.' | ')' = '.'
+): MarkdownBlock {
   if (typeof node === 'string') {
     return { kind: 'block', text: node }
   }
@@ -264,10 +279,10 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
     }
   }
   if (type === 'bulletList') {
-    return { kind: 'list', text: renderList(record, false, options) }
+    return { kind: 'list', text: renderList(record, '-', options) }
   }
   if (type === 'orderedList') {
-    return { kind: 'list', text: renderList(record, true, options) }
+    return { kind: 'list', text: renderList(record, delimiter, options) }
   }
   if (type === 'listItem') {
     return { kind: 'list', text: renderListItem(record, '- ', options) }
