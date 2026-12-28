@@ -10,7 +10,8 @@ import {
   createPluginFrameEnvelopeHandler,
   createPluginFrameMessageHandler,
   type PluginFrameDeclarativeChannel,
-  type PluginFrameEditorChannel
+  type PluginFrameEditorChannel,
+  type PluginFrameHostOptions
 } from './plugin-frame-host'
 import {
   pluginFrameWindowOf,
@@ -84,7 +85,7 @@ export function usePluginFrameHost(options: {
       return
     }
     let active = true
-    const hostOptions = {
+    const hostOptions: PluginFrameHostOptions = {
       surface,
       getFrameWindow,
       getSessionToken: () => sessionTokenRef.current,

@@ -277,7 +277,7 @@ export async function mountPanel(
     async emit(event: string, payload: unknown): Promise<void> {
       if (event === 'locale') {
         const next = readHostLocale(readHostMessage(payload).locale)
-        if (next === null) {
+        if (next === null || next === locale) {
           await settled()
           return
         }

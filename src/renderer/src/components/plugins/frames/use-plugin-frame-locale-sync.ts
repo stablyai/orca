@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { FRAME_EVENTS, type PluginFrameLocale } from '#shared/plugins/frames/plugin-frame-bridge'
 import { pluginEvent } from '#shared/plugins/frames/plugin-protocol'
-import { getIntlLocale, subscribeTranslationScope } from '@/i18n/i18n'
+import { getUiLanguageTag, subscribeTranslationScope } from '@/i18n/i18n'
 import type { PluginFrameWindow } from './plugin-frame-host-lanes'
 
 /** Updates a loaded frame's UI locale in place; remounting would discard the plugin's state. */
 export function postPluginFrameLocale(
   frameWindow: PluginFrameWindow | null | undefined,
-  locale: string = getIntlLocale()
+  locale: string = getUiLanguageTag()
 ): void {
   const payload: PluginFrameLocale = { locale }
   frameWindow?.postMessage(pluginEvent(FRAME_EVENTS.locale, payload), '*')
@@ -36,7 +36,7 @@ export function usePluginFrameLocaleSync(
 
   useEffect(() => {
     const sync = (): void => {
-      const next = getIntlLocale()
+      const next = getUiLanguageTag()
       if (lastLocaleRef.current === null) {
         lastLocaleRef.current = next
         return

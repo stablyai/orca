@@ -206,12 +206,49 @@ describe('usePluginFrameHost locale sync', () => {
           pluginKey: 'acme',
           locale: 'pt-BR',
           resourceLanguage: 'pt-BR-x-orca-acme',
+          coverage: 100,
           catalog: { 'app.title': 'Orca' }
         }
       ])
       await i18n.changeLanguage('pt-BR-x-orca-acme')
     })
     expect(localeEvents(frame.sent).map((msg) => msg.payload)).toEqual([{ locale: 'pt-BR' }])
+  })
+
+  it('delivers non-Intl plugin language pack tags in hello and live locale switches', async () => {
+    const tlhResource = 'en-x-orca-acme-tlh'
+    setRendererPluginLanguagePacks([
+      {
+        id: 'plugin:acme/tlh',
+        pluginKey: 'acme',
+        locale: 'tlh',
+        resourceLanguage: tlhResource,
+        coverage: 100,
+        catalog: { 'app.title': 'Orca' }
+      }
+    ])
+
+    const frame = mountFrame({ surface: 'panel', visible: true })
+    await act(async () => {
+      await i18n.changeLanguage(tlhResource)
+    })
+    expect(localeEvents(frame.sent).map((msg) => msg.payload)).toEqual([{ locale: 'tlh' }])
+
+    // Fresh frame mounted while the non-Intl pack is active receives the declared tag in hello.
+    const mountedWhileTlh = mountFrame({ surface: 'panel', visible: true })
+    expect(helloEvents(mountedWhileTlh.sent)[0]?.payload?.locale).toBe('tlh')
+
+    await act(async () => {
+      await i18n.changeLanguage('fr')
+    })
+    await act(async () => {
+      await i18n.changeLanguage(tlhResource)
+    })
+    expect(localeEvents(frame.sent).map((msg) => msg.payload)).toEqual([
+      { locale: 'tlh' },
+      { locale: 'fr' },
+      { locale: 'tlh' }
+    ])
   })
 
   it('pushes locale updates to custom editor frames and hidden kept frames', async () => {

@@ -1,17 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  atom,
-  Button,
-  derived,
-  env,
-  h,
-  on,
-  read,
-  set,
-  Stack,
-  Text,
-  type OrcaPanelContext
-} from './orca-module'
+import { atom, Button, derived, env, h, on, read, set, Stack, Text } from './orca-module'
+import type { OrcaPanelContext } from './declarative-runtime-types'
 import { createMockHost } from '../testing/testing-host'
 import { mountPanel, type TestPanel } from '../testing/testing-panel'
 
@@ -102,6 +91,11 @@ describe('declarative panel reactive env.locale', () => {
 
     await panel.emit('locale', { locale: ' fr ' })
     expect(panel.find({ testId: 'locale' })?.text).toBe('fr')
+    expect(seen).toEqual([{ payload: { locale: 'fr' }, envLocale: 'fr' }])
+
+    // Repeating the same normalized locale must not invoke listeners again.
+    await panel.emit('locale', { locale: 'fr' })
+    await panel.emit('locale', { locale: '  fr  ' })
     expect(seen).toEqual([{ payload: { locale: 'fr' }, envLocale: 'fr' }])
     expect(panel.errors).toEqual([])
   })
