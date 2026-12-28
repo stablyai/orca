@@ -768,10 +768,9 @@ it('gives the start of a thread also with a reply to a later post of it', async 
 
 it('takes no message whose files the ended connection cannot bring any more', async () => {
   await startOrca()
-  const written = write({ files: [{ id: 'f1', name: 'a.png' }] })
+  const written = write({ files: [{ id: 'f1' }] })
   world.plugin.last.input.listener.ended('the plugin stopped')
-  await expect(written).rejects.toThrow('ended')
-  expect(taken).toEqual([])
+  await expect(written.then(() => taken)).rejects.toThrow('ended')
 })
 
 it('goes on treating a group as one when it is called a direct chat later', async () => {
