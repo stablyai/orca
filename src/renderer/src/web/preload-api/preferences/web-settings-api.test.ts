@@ -30,7 +30,7 @@ const hostReply = {
   compactWorktreeCards: true,
   workspaceDir: '/host/workspaces',
   sourceControlAi: { enabled: true },
-  agentDefaultEnv: { claude: { HOST_SECRET: 'secret' } },
+  agentDefaultEnv: { claude: { HOST: '1' } },
   disabledTuiAgents: [],
   workspaceCleanupPolicy: { idleDays: 3 },
   settingAddedByNewerHost: 'host'
