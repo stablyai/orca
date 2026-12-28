@@ -2,17 +2,13 @@ import { useId, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import { assertRasterImagePreviewWithinLimits } from '#shared/file-preview/raster-image-preview-limits'
-import {
-  beginOrcaAccountAvatarWrite,
-  commitOrcaAccountAvatarWrite,
-  restoreDefaultOrcaAccountAvatar
-} from '@/store/slices/orca-profiles/orca-account-avatar-storage'
+import { ACCOUNT_AVATAR_SIZE as AVATAR_SIZE } from '#shared/orca-profiles/account-avatar'
+import { refreshAccountAvatar } from '@/store/slices/orca-profiles/orca-account-avatar-storage'
 import { SettingsRow } from '@/components/settings/form-controls/SettingsFormControls'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp']
-const AVATAR_SIZE = 128
 
 async function thumbnail(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer())
@@ -55,11 +51,11 @@ async function thumbnail(file: File): Promise<string> {
 }
 
 export function OrcaAccountAvatarSetting({
-  storageKey,
+  version,
   hasAvatar,
   disabled
 }: {
-  storageKey: string
+  version: string
   hasAvatar: boolean
   disabled: boolean
 }): React.JSX.Element {
@@ -70,57 +66,55 @@ export function OrcaAccountAvatarSetting({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<'size' | 'image' | 'storage' | null>(null)
 
+  const selectedVersion = useRef<string | null>(null)
+
   async function restoreDefault(): Promise<void> {
+    setBusy(true)
+    setError(null)
     try {
-      if (!(await restoreDefaultOrcaAccountAvatar(storageKey))) {
+      if (!(await window.api.orcaProfiles.resetAvatar(version))) {
         setError('storage')
+        void refreshAccountAvatar()
         return
       }
-      setError(null)
       choose.current?.focus()
     } catch {
       setError('storage')
+    } finally {
+      setBusy(false)
     }
   }
 
-  async function select(file: File): Promise<void> {
+  async function select(file: File, expected: string): Promise<void> {
     if (file.size > 5 * 1024 * 1024) {
       setError('size')
       return
     }
     setBusy(true)
     setError(null)
-    let write
     try {
-      write = await beginOrcaAccountAvatarWrite(storageKey)
-      if (!write) {
+      const id = await window.api.orcaProfiles.beginAvatar(expected)
+      if (!id) {
         setError('storage')
-        setBusy(false)
+        void refreshAccountAvatar()
         return
+      }
+      let src: string
+      try {
+        src = await thumbnail(file)
+      } catch {
+        setError('image')
+        return
+      }
+      if (input.current && !(await window.api.orcaProfiles.saveAvatar(id, src))) {
+        setError('storage')
+        void refreshAccountAvatar()
       }
     } catch {
       setError('storage')
+    } finally {
       setBusy(false)
-      return
     }
-    let src: string
-    try {
-      src = await thumbnail(file)
-    } catch {
-      setError('image')
-      setBusy(false)
-      return
-    }
-    if (input.current) {
-      try {
-        if (!(await commitOrcaAccountAvatarWrite(write, src))) {
-          setError('storage')
-        }
-      } catch {
-        setError('storage')
-      }
-    }
-    setBusy(false)
   }
 
   return (
@@ -158,8 +152,10 @@ export function OrcaAccountAvatarSetting({
             onChange={(event) => {
               const file = event.currentTarget.files?.[0]
               event.currentTarget.value = ''
-              if (file && !busy && !disabled) {
-                void select(file)
+              const expected = selectedVersion.current
+              selectedVersion.current = null
+              if (file && expected && !busy && !disabled) {
+                void select(file, expected)
               }
             }}
           />
@@ -171,7 +167,12 @@ export function OrcaAccountAvatarSetting({
             aria-describedby={descriptionId}
             aria-disabled={busy}
             disabled={disabled}
-            onClick={() => !busy && input.current?.click()}
+            onClick={() => {
+              if (!busy) {
+                selectedVersion.current = version
+                input.current?.click()
+              }
+            }}
           >
             {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
             {hasAvatar

@@ -63,6 +63,7 @@ import {
   isCloudConnectAttemptSuperseded,
   supersedeCloudConnectAttempts
 } from '../cloud-auth/profile-cloud-connect-attempts'
+import { OrcaAccountAvatarStore } from '../orca-account-avatar'
 import { OrcaAccountService } from '../orca-account-service'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { agentCliPolicy } from '../../../shared/updater/agent-cli-update-mode'
@@ -79,7 +80,12 @@ import { readFreshOrcaCloudSession } from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
 import { saveOrcaCloudSession } from './profile-cloud-session-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
-import { ensureActiveOrcaProfile, readProfileIndex } from '../profile-index-store'
+import {
+  createLocalOrcaProfile,
+  ensureActiveOrcaProfile,
+  readProfileIndex,
+  setActiveOrcaProfile
+} from '../profile-index-store'
 import {
   getCurrentOrcaProfileAuthStatus,
   signOutCurrentOrcaProfile
@@ -248,6 +254,119 @@ describe('commitExchangedCloudSession', () => {
         cloud: ensureActiveOrcaProfile(userDataPath).profile.cloud
       })
     ).toBe('pending')
+  })
+
+  function avatarStore() {
+    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
+    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
+    const account = new OrcaAccountService({
+      openBrowser: async () => {},
+      userDataPath: () => userDataPath
+    })
+    const open = () =>
+      new OrcaAccountAvatarStore(
+        () => account.avatarWriteSession(),
+        () => userDataPath,
+        () => true
+      )
+    const store = open()
+    const version = () => {
+      const current = store.read()
+      if (!current) {
+        throw new Error('Expected a connected account')
+      }
+      return current.version
+    }
+    const begin = () => {
+      const id = store.begin(version())
+      if (!id) {
+        throw new Error('Expected an avatar selection')
+      }
+      return id
+    }
+    return { account, store, open, version, begin }
+  }
+
+  const png =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAAVklEQVR4Ae3BMQEAAADCIPunXg0PYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHAgAI8AAYHUSOsAAAAASUVORK5CYII='
+
+  it('keeps the picture when an old reset or selection arrives after same-account sign-in', async () => {
+    const { store, begin, version, open } = avatarStore()
+    expect(store.save(begin(), png)).toBe(true)
+    const stale = version()
+    const oldSelection = begin()
+    await expect(commit(exchangeFor('user-a', 'a-next'))).resolves.toMatchObject({
+      status: 'committed'
+    })
+    expect(store.save(oldSelection, png)).toBe(false)
+    const fresh = begin()
+    expect(store.reset(stale)).toBe(false)
+    expect(open().read()?.src).toBe(png)
+    expect(store.save(fresh, png)).toBe(true)
+    expect(store.save(begin(), 'data:image/png;base64,invalid')).toBe(false)
+    expect(open().read()?.src).toBe(png)
+    await commit(exchangeFor('user-b', 'b-token'))
+    expect(store.read()?.src).toBeNull()
+    await commit(exchangeFor('user-a', 'a-again'))
+    expect(store.read()?.src).toBe(png)
+  })
+
+  it('orders selections and resets across windows without letting an old selection undo a reset', () => {
+    const { store, begin, version, open } = avatarStore()
+    const previous = version()
+    const first = begin()
+    const second = begin()
+    expect(store.save(first, png)).toBe(false)
+    expect(store.save(second, png)).toBe(true)
+    expect(store.reset(previous)).toBe(false)
+    const pending = begin()
+    expect(store.reset(version())).toBe(true)
+    expect(store.save(pending, png)).toBe(false)
+    expect(open().read()?.src).toBeNull()
+  })
+
+  it('allows a selection to finish across a dev refresh but not a new login', async () => {
+    vi.stubEnv('ORCA_CLOUD_DEV_AUTH', '1')
+    vi.stubEnv('ORCA_CLOUD_DEV_USER_ID', 'user-a')
+    const { account, store, begin } = avatarStore()
+    const pending = begin()
+    expect((await account.refreshAuth()).status).toBe('refreshed')
+    expect(store.save(pending, png)).toBe(true)
+    const stale = begin()
+    expect((await account.connect()).status).toBe('connected')
+    expect(store.save(stale, png)).toBe(false)
+  })
+
+  it('blocks old and new changes when a switch supersedes the epoch and a newer sign-out fails', async () => {
+    const { account, store, begin, version, open } = avatarStore()
+    expect(store.save(begin(), png)).toBe(true)
+    const previous = version()
+    const pending = begin()
+    const leave = Promise.withResolvers<void>()
+    left.mockImplementationOnce(async () => leave.promise).mockRejectedValueOnce(new Error('EIO'))
+    const other = await createLocalOrcaProfile({ name: 'Other' }, userDataPath)
+    const first = account.signOut()
+    const blockedIndex = `${getOrcaProfileIndexPath(userDataPath)}.tmp`
+    mkdirSync(blockedIndex)
+    try {
+      expect(() => setActiveOrcaProfile(other.profile.id, userDataPath)).toThrow(
+        /EISDIR|EPERM|EACCES/
+      )
+    } finally {
+      rmSync(blockedIndex, { recursive: true })
+    }
+    expect(account.getAuthStatus().activeProfileId).toBe(profileId)
+    expect(account.avatarWriteSession()).toBeNull()
+    await expect(account.signOut()).rejects.toThrow('EIO')
+    expect(account.avatarWriteSession()).toBeNull()
+    expect(store.begin(previous)).toBeNull()
+    expect(store.save(pending, png)).toBe(false)
+    expect(store.reset(previous)).toBe(false)
+    leave.resolve()
+    await first
+    expect(open().read()?.src).toBe(png)
+    expect(store.reset(previous)).toBe(false)
+    expect(store.reset(version())).toBe(true)
   })
 
   it('denies avatar changes until the latest sign-out finishes', async () => {

@@ -7,15 +7,14 @@ import type {
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileArgs,
   CreateCloudLinkedOrcaProfileResult,
-  OrcaAccountAvatarSession,
   OrcaProfileAuthStatus,
   RefreshCurrentOrcaProfileAuthResult,
   SelectOrcaProfileOrgResult,
   SignOutCurrentOrcaProfileArgs,
   SignOutCurrentOrcaProfileResult
 } from '../../shared/orca-profiles/orca-profiles'
-import { cloudConnectLinkEpoch } from './cloud-auth/profile-cloud-connect-attempts'
-import { cloudSessionGeneration } from './cloud-session/profile-cloud-session-owner'
+import { accountSessionGeneration } from './cloud-session/profile-cloud-session-owner'
+import type { OrcaAccountAvatarSession } from './orca-account-avatar'
 import { getProfileUserDataPath } from './profile-storage-paths'
 import {
   connectCurrentOrcaProfile,
@@ -80,7 +79,6 @@ export class OrcaAccountService {
   private readonly hooks: OrcaAccountLifecycleHooks
   private readonly accountBoundLinks: AccountBoundLinks | undefined
   private readonly signOutListeners = new Set<() => void>()
-  private signingOutEpoch: number | null = null
 
   constructor(ports: OrcaAccountServicePorts) {
     this.openBrowser = ports.openBrowser
@@ -106,18 +104,19 @@ export class OrcaAccountService {
   }
 
   avatarWriteSession(): OrcaAccountAvatarSession | null {
-    if (this.signingOutEpoch === cloudConnectLinkEpoch()) {
-      return null
-    }
     const auth = this.getAuthStatus()
     if (auth.state !== 'connected' || !auth.cloud?.userId) {
+      return null
+    }
+    const generation = accountSessionGeneration(auth.activeProfileId, this.userDataPath())
+    if (generation === null) {
       return null
     }
     return {
       userId: auth.cloud.userId,
       signInOrigin: auth.signInOrigin,
       profileId: auth.activeProfileId,
-      generation: cloudSessionGeneration(auth.activeProfileId, this.userDataPath())
+      generation
     }
   }
 
@@ -239,16 +238,9 @@ export class OrcaAccountService {
       listener()
     }
     this.hooks.onBeforeSignOut?.()
-    const result = signOutCurrentOrcaProfile(this.userDataPath())
-    // Sign-out advances the link epoch synchronously. Only that attempt may clear its guard.
-    const epoch = cloudConnectLinkEpoch()
-    this.signingOutEpoch = epoch
     try {
-      return await result
+      return await signOutCurrentOrcaProfile(this.userDataPath())
     } finally {
-      if (this.signingOutEpoch === epoch) {
-        this.signingOutEpoch = null
-      }
       this.hooks.onAfterSignOut?.()
     }
   }

@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { ACCOUNT_AVATAR_CHANGED } from '../../../shared/orca-profiles/account-avatar'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 import {
@@ -18,7 +19,11 @@ export const orcaProfilesApi = {
   initialManagedDevice: process.argv.includes('--orca-managed-device'),
   list: () => ipcRenderer.invoke('orcaProfiles:list'),
   authStatus: () => ipcRenderer.invoke('orcaProfiles:authStatus'),
-  avatarWriteSession: () => ipcRenderer.invoke('orcaProfiles:avatarWriteSession'),
+  readAvatar: () => ipcRenderer.invoke('orcaProfiles:readAvatar'),
+  beginAvatar: (version) => ipcRenderer.invoke('orcaProfiles:beginAvatar', version),
+  saveAvatar: (id, src) => ipcRenderer.invoke('orcaProfiles:saveAvatar', id, src),
+  resetAvatar: (version) => ipcRenderer.invoke('orcaProfiles:resetAvatar', version),
+  onAvatarChanged: (callback) => subscribeToIpc(ACCOUNT_AVATAR_CHANGED, () => callback()),
   onAuthStatusChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
     return subscribeToIpc(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL, listener)

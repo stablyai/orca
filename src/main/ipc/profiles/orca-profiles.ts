@@ -1,7 +1,8 @@
-import { ipcMain } from 'electron'
+import { ipcMain, nativeImage } from 'electron'
+import { OrcaAccountAvatarStore } from '../../orca-profiles/orca-account-avatar'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
-  OrcaAccountAvatarSession,
   OrcaCloudSignInProgress,
   OrcaProfileAuthStatus,
   OrcaProfileListResult
@@ -11,6 +12,7 @@ import { isMultiProfileUiEnabled } from '../../orca-profiles/profile-ui-scope'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import { onOrcaCloudSessionInvalidated } from '../../orca-profiles/cloud-session/profile-cloud-session-invalidation'
 import {
+  broadcastAccountAvatarChanged,
   broadcastOrcaProfileAuthStatusChanged,
   broadcastOrcaProfileSignInProgressChanged,
   broadcastTeamPolicyChanges
@@ -55,9 +57,27 @@ export function registerOrcaProfileHandlers(
     orcaAccount.getAuthStatus()
   )
 
-  ipcMain.handle('orcaProfiles:avatarWriteSession', (): OrcaAccountAvatarSession | null =>
-    orcaAccount.avatarWriteSession()
+  const avatar = new OrcaAccountAvatarStore(
+    () => orcaAccount.avatarWriteSession(),
+    getProfileUserDataPath,
+    (bytes) => !nativeImage.createFromBuffer(bytes).isEmpty()
   )
+  ipcMain.handle('orcaProfiles:readAvatar', () => avatar.read())
+  ipcMain.handle('orcaProfiles:beginAvatar', (_, version: string) => avatar.begin(version))
+  ipcMain.handle('orcaProfiles:saveAvatar', (_, id: string, src: string) => {
+    const saved = avatar.save(id, src)
+    if (saved) {
+      broadcastAccountAvatarChanged()
+    }
+    return saved
+  })
+  ipcMain.handle('orcaProfiles:resetAvatar', (_, version: string) => {
+    const reset = avatar.reset(version)
+    if (reset) {
+      broadcastAccountAvatarChanged()
+    }
+    return reset
+  })
 
   ipcMain.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
     getOrcaCloudSignInProgress()

@@ -52,11 +52,10 @@ export type OrcaCloudSessionPersistence = 'none' | 'encrypted' | 'memory-only' |
 
 export type OrcaProfileAuthState = 'local' | 'unconfigured' | 'connected' | 'reconnect-required'
 
-export type OrcaAccountAvatarSession = {
-  userId: string
-  signInOrigin?: string
-  profileId: string
-  generation: number
+export type OrcaAccountAvatarSnapshot = {
+  key: string
+  version: string
+  src: string | null
 }
 
 export type OrcaProfileAuthStatus = {

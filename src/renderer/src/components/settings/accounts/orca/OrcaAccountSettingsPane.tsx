@@ -223,10 +223,10 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
             </div>
           )}
         </div>
-        {avatar.key && (
+        {avatar.version && (
           <OrcaAccountAvatarSetting
             key={avatar.key}
-            storageKey={avatar.key}
+            version={avatar.version}
             hasAvatar={Boolean(avatar.src)}
             disabled={signingOut}
           />

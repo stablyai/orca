@@ -1,22 +1,23 @@
 import { useState, useSyncExternalStore } from 'react'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { connectedAvatarKey } from '#shared/orca-profiles/account-avatar'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
-  orcaAccountAvatarKey,
   readOrcaAccountAvatar,
   subscribeOrcaAccountAvatar
 } from '@/store/slices/orca-profiles/orca-account-avatar-storage'
 
-export function useOrcaAccountAvatar(): { key: string | null; src: string | null } {
-  const key = useAppStoreKey('orcaProfileAuthStatus', (status) =>
-    isWebClientLocation() ? null : orcaAccountAvatarKey(status)
-  )
-  const src = useSyncExternalStore(
+export function useOrcaAccountAvatar(): {
+  key: string | null
+  version: string | null
+  src: string | null
+} {
+  const key = useAppStoreKey('orcaProfileAuthStatus', connectedAvatarKey)
+  const snapshot = useSyncExternalStore(
     subscribeOrcaAccountAvatar,
-    () => readOrcaAccountAvatar(key),
+    readOrcaAccountAvatar,
     () => null
   )
-  return { key, src }
+  return snapshot && snapshot.key === key ? snapshot : { key: null, version: null, src: null }
 }
 
 export function OrcaAccountAvatar({

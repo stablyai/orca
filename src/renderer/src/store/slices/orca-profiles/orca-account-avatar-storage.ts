@@ -1,117 +1,68 @@
-import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
-import type {
-  OrcaAccountAvatarSession,
-  OrcaProfileAuthStatus
-} from '#shared/orca-profiles/orca-profiles'
+import type { OrcaAccountAvatarSnapshot } from '#shared/orca-profiles/orca-profiles'
+import { connectedAvatarKey } from '#shared/orca-profiles/account-avatar'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store'
 
-const AVATAR_PREFIX = 'orca:account-avatar:'
-const PENDING_PREFIX = 'orca:account-avatar-pending:'
 const listeners = new Set<() => void>()
+let snapshot: OrcaAccountAvatarSnapshot | null = null
+let request = 0
+let stop: (() => void) | undefined
 
-export type OrcaAccountAvatarWrite = {
-  key: string
-  token: string
-  session: OrcaAccountAvatarSession
-}
-
-function pendingKey(key: string): string {
-  return PENDING_PREFIX + key.slice(AVATAR_PREFIX.length)
-}
-
-function avatarKey(userId: string, signInOrigin?: string): string {
-  return AVATAR_PREFIX + JSON.stringify([signInOrigin, userId])
-}
-
-async function currentSession(key: string): Promise<OrcaAccountAvatarSession | null> {
-  const session = await window.api.orcaProfiles.avatarWriteSession()
-  return session && avatarKey(session.userId, session.signInOrigin) === key ? session : null
-}
-
-async function withAvatarLock<T>(key: string, run: () => T): Promise<T> {
-  return navigator.locks.request(`orca-account-avatar:${key}`, run)
-}
-
-function notifyAvatarChanged(): void {
+function publish(next: OrcaAccountAvatarSnapshot | null): void {
+  snapshot = next
   for (const notify of listeners) {
     notify()
   }
 }
 
-export function orcaAccountAvatarKey(status: OrcaProfileAuthStatus | null): string | null {
-  return status?.state === 'connected' && status.cloud?.userId
-    ? avatarKey(status.cloud.userId, status.signInOrigin)
-    : null
+export async function refreshAccountAvatar(): Promise<void> {
+  const id = ++request
+  const key = connectedAvatarKey(useAppStore.getState().orcaProfileAuthStatus)
+  if (key !== snapshot?.key) {
+    publish(null)
+  }
+  if (!key || !listeners.size || !window.api.orcaProfiles?.readAvatar) {
+    return
+  }
+  try {
+    const next = await window.api.orcaProfiles.readAvatar()
+    if (id === request) {
+      publish(next?.key === key ? next : null)
+    }
+  } catch {
+    // Keep the last picture for this account until the next read succeeds.
+  }
 }
 
 export function subscribeOrcaAccountAvatar(onChange: () => void): () => void {
-  listeners.add(onChange)
-  const onStorage = (event: StorageEvent): void => {
-    if (event.key === null || event.key.startsWith(AVATAR_PREFIX)) {
-      onChange()
-    }
+  if (isWebClientLocation()) {
+    return () => {}
   }
-  window.addEventListener('storage', onStorage)
+  listeners.add(onChange)
+  if (listeners.size === 1) {
+    const refresh = (): void => {
+      void refreshAccountAvatar()
+    }
+    const unsubscribeAuth = subscribeAppStoreKeys(['orcaProfileAuthStatus'], refresh)
+    const unsubscribeAvatar = window.api.orcaProfiles?.onAvatarChanged?.(refresh)
+    stop = () => {
+      unsubscribeAuth()
+      unsubscribeAvatar?.()
+      request++
+      snapshot = null
+    }
+    refresh()
+  }
   return () => {
     listeners.delete(onChange)
-    window.removeEventListener('storage', onStorage)
+    if (!listeners.size) {
+      stop?.()
+      stop = undefined
+    }
   }
 }
 
-export function readOrcaAccountAvatar(key: string | null): string | null {
-  if (!key) {
-    return null
-  }
-  try {
-    const value = localStorage.getItem(key)
-    return value?.startsWith('data:image/png;base64,') ? value : null
-  } catch {
-    return null
-  }
-}
-
-export async function beginOrcaAccountAvatarWrite(
-  key: string
-): Promise<OrcaAccountAvatarWrite | null> {
-  return withAvatarLock(key, async () => {
-    const session = await currentSession(key)
-    if (!session) {
-      return null
-    }
-    const token = createNonSecureContextUuid()
-    localStorage.setItem(pendingKey(key), token)
-    return { key, token, session }
-  })
-}
-
-export async function commitOrcaAccountAvatarWrite(
-  write: OrcaAccountAvatarWrite,
-  src: string
-): Promise<boolean> {
-  return withAvatarLock(write.key, async () => {
-    const session = await currentSession(write.key)
-    if (
-      !session ||
-      session.profileId !== write.session.profileId ||
-      session.generation !== write.session.generation ||
-      localStorage.getItem(pendingKey(write.key)) !== write.token
-    ) {
-      return false
-    }
-    localStorage.removeItem(pendingKey(write.key))
-    localStorage.setItem(write.key, src)
-    notifyAvatarChanged()
-    return true
-  })
-}
-
-export async function restoreDefaultOrcaAccountAvatar(key: string): Promise<boolean> {
-  return withAvatarLock(key, async () => {
-    if (!(await currentSession(key))) {
-      return false
-    }
-    localStorage.removeItem(pendingKey(key))
-    localStorage.removeItem(key)
-    notifyAvatarChanged()
-    return true
-  })
+export function readOrcaAccountAvatar(): OrcaAccountAvatarSnapshot | null {
+  return snapshot
 }
