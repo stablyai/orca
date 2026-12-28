@@ -74,8 +74,13 @@ export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource | null,
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
-): (method: string, params: unknown, signal: AbortSignal) => Promise<unknown> {
-  return async (method, params, signal) => {
+): (
+  method: string,
+  params: unknown,
+  signal: AbortSignal,
+  connection: AbortSignal
+) => Promise<unknown> {
+  return async (method, params, signal, connection) => {
     if (
       (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
         method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
@@ -88,7 +93,7 @@ export function createBackendDesktopCapabilities(
       (method === BACKEND_BROWSER_COMMAND || method === BACKEND_BROWSER_ANSWER)
     ) {
       const { handleBrowserCommand } = await import('./backend-browser-command-handler')
-      return handleBrowserCommand(params, signal, async () =>
+      return handleBrowserCommand(params, signal, connection, async () =>
         (await import('./backend-browser-command-host')).loadDesktopBrowserCommands()
       )
     }

@@ -192,17 +192,6 @@ export function captureRemoteCliBrowserWorkBound(): <T>(
   cancel: () => void
 ) => Promise<T> {
   const active = scope.getStore()
-  const lifetime = browserCallLifetime()
-  if (lifetime) {
-    return (work, cancel) => {
-      if (lifetime.aborted) {
-        cancel()
-        return work
-      }
-      lifetime.addEventListener('abort', cancel, { once: true })
-      return work.finally(() => lifetime.removeEventListener('abort', cancel))
-    }
-  }
   return (work, cancel) =>
     active ? scope.run(active, () => boundRemoteCliBrowserWork(work, cancel)) : work
 }

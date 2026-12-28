@@ -19,6 +19,7 @@ import {
   readAgentBrowserScreenshot
 } from '../observation/agent-browser-screenshot-arguments'
 import { readRasterImageDimensions } from '../../../../shared/file-preview/raster-image-dimensions'
+import { browserCallLifetime } from '../../../runtime/rpc/callers/active-call'
 import { captureRemoteCliBrowserWorkBound } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import {
   throwIfSignalAborted,
@@ -94,15 +95,20 @@ export class AgentBrowserCaptureCommands {
   ): Promise<BrowserEvalResult> {
     // Capture the host's scope before the queue can run this command elsewhere.
     const bound = captureRemoteCliBrowserWorkBound()
+    const connection = browserCallLifetime()
     return this.executor.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
       async (_sessionName, target) => {
         throwIfSignalAborted(signal)
         const wc = this.executor.requireTargetWebContents(target)
+        const terminate = (): void => {
+          void wc.debugger.sendCommand('Runtime.terminateExecution').catch(() => {})
+        }
         let releaseDebugger = (): void => {}
         try {
           releaseDebugger = acquireElectronDebugger(wc).release
+          connection?.addEventListener('abort', terminate, { once: true })
           // A caller leaving frees the page queue but does not terminate its script.
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Runtime.evaluate with returnByValue always answers this CDP shape; unchanged from before the bound.
           const { result, exceptionDetails } = (await waitForPromiseWithSignal(
@@ -112,7 +118,7 @@ export class AgentBrowserCaptureCommands {
                 returnByValue: true,
                 awaitPromise: true
               }),
-              () => void wc.debugger.sendCommand('Runtime.terminateExecution').catch(() => {})
+              terminate
             ),
             signal
           )) as {
@@ -156,6 +162,7 @@ export class AgentBrowserCaptureCommands {
             `Failed to evaluate in browser page ${target.browserPageId}: ${errorMessage(error)}`
           )
         } finally {
+          connection?.removeEventListener('abort', terminate)
           releaseDebugger()
         }
       },

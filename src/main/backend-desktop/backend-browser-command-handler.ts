@@ -8,22 +8,16 @@ import { assertTeamAllowsBrowserRpc } from '../browser/browser-team-policy'
 import { runWithRequestedPageUrl } from '../browser/cdp/input/browser-expected-page-url'
 import {
   browserCommandArguments,
-  isBrowserCommandName,
-  type BrowserCommandName
+  isBrowserCommandName
 } from '../runtime/browser/commands/browser-command-arguments'
+import { browserRuntimeMethodName } from '../runtime/browser/commands/browser-runtime-method-name'
 import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
 import { runWithBrowserRpcCall } from '../runtime/rpc/callers/active-call'
-
-const policyOverrides: Partial<Record<BrowserCommandName, string>> = {
-  browserCookieGet: 'browser.cookie.get',
-  browserCookieSet: 'browser.cookie.set',
-  browserCookieDelete: 'browser.cookie.delete',
-  browserProceedCertificate: 'browser.certificate.proceed'
-}
 
 export async function handleBrowserCommand(
   params: unknown,
   signal: AbortSignal,
+  connection: AbortSignal,
   load: () => Promise<RuntimeBrowserCommands>
 ): Promise<BrowserCommandReply> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the backend process owns the other end of this port.
@@ -33,8 +27,7 @@ export async function handleBrowserCommand(
   }
   try {
     signal.throwIfAborted()
-    const method =
-      policyOverrides[command] ?? `browser.${command[7].toLowerCase()}${command.slice(8)}`
+    const method = browserRuntimeMethodName(command)
     assertTeamAllowsBrowserRpc(method, caller?.caller)
     const kind = browserCommandArguments[command]
     if (
@@ -53,13 +46,18 @@ export async function handleBrowserCommand(
     const commands = await load()
     signal.throwIfAborted()
     assertTeamAllowsBrowserRpc(method, caller?.caller)
-    const value: unknown = await runWithBrowserRpcCall(caller, signal, () =>
+    const value: unknown = await runWithBrowserRpcCall(caller, connection, () =>
       runWithRequestedPageUrl(args[0], () => Reflect.apply(commands[command], commands, args))
     )
     return { ok: true, value }
   } catch (error) {
-    if (error instanceof BrowserError) {
-      return { ok: false, code: error.code, message: error.message, data: error.data }
+    if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
+      return {
+        ok: false,
+        code: error.code,
+        message: error.message,
+        data: error instanceof BrowserError ? error.data : undefined
+      }
     }
     throw error
   }

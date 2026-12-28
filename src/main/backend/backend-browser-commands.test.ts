@@ -6,7 +6,11 @@ import { handleBrowserCommand } from '../backend-desktop/backend-browser-command
 import { AgentPageCommands } from '../browser/agent-browser/command-queue/agent-page-commands'
 import { AgentPageQueues } from '../browser/agent-browser/command-queue/agent-page-queues'
 import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
-import { currentRpcCallRecord, runWithActiveRpcCaller } from '../runtime/rpc/callers/active-call'
+import {
+  browserCallLifetime,
+  currentRpcCallRecord,
+  runWithActiveRpcCaller
+} from '../runtime/rpc/callers/active-call'
 import { backendBrowserCommands } from './backend-browser-commands'
 
 function wrap(port: MessagePort): BackendPort {
@@ -23,6 +27,55 @@ function wrap(port: MessagePort): BackendPort {
     close: () => port.close()
   }
 }
+
+function connect(commands: RuntimeBrowserCommands, onClose?: () => void) {
+  const { port1, port2 } = new MessageChannel()
+  const main = new BackendPortRpc(
+    wrap(port1),
+    'main',
+    (_method, params, signal, connection) =>
+      handleBrowserCommand(params, signal, connection, async () => commands),
+    onClose
+  )
+  const backend = new BackendPortRpc(wrap(port2), 'backend', async () => null)
+  const proxy = backendBrowserCommands(backend, new AbortController().signal)
+  return { main, backend, proxy }
+}
+
+it('cancels an evaluation without revoking the page and preserves coded failures', async () => {
+  const started = Promise.withResolvers<void>()
+  const cancelled = Promise.withResolvers<boolean | undefined>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The channel invokes only these two commands.
+  const commands = {
+    browserEval: async (_: unknown, signal: AbortSignal) => {
+      const connection = browserCallLifetime()
+      started.resolve()
+      signal.addEventListener('abort', () => cancelled.resolve(connection?.aborted), { once: true })
+      await cancelled.promise
+    },
+    browserDownload: async () => {
+      throw Object.assign(new Error('Missing directory'), { code: 'ENOENT' })
+    }
+  } as unknown as RuntimeBrowserCommands
+  const { main, backend, proxy } = connect(commands)
+  try {
+    const cancel = new AbortController()
+    const result = proxy
+      .browserEval({ expression: '1' }, cancel.signal)
+      .catch((error: unknown) => error)
+    await started.promise
+    cancel.abort()
+    expect(await result).toBeInstanceOf(Error)
+    expect(await cancelled.promise).toBe(false)
+    await expect(proxy.browserDownload({ selector: 'a', path: 'missing' })).rejects.toMatchObject({
+      code: 'ENOENT',
+      message: 'Missing directory'
+    })
+  } finally {
+    backend.close()
+    main.close()
+  }
+})
 
 it('preserves agent identity and prevents a queued action after the backend dies', async () => {
   const queues = new AgentPageQueues()
@@ -58,15 +111,7 @@ it('preserves agent identity and prevents a queued action after the backend dies
       return queued
     }
   } as unknown as RuntimeBrowserCommands
-  const { port1, port2 } = new MessageChannel()
-  const main = new BackendPortRpc(
-    wrap(port1),
-    'main',
-    (_method, params, signal) => handleBrowserCommand(params, signal, async () => commands),
-    closed.resolve
-  )
-  const backend = new BackendPortRpc(wrap(port2), 'backend', async () => null)
-  const proxy = backendBrowserCommands(backend, new AbortController().signal)
+  const { main, backend, proxy } = connect(commands, closed.resolve)
   const agent = '00000000-1111-4222-8333-444444444444'
   try {
     await runWithActiveRpcCaller(
