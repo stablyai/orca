@@ -10,7 +10,8 @@ const inside = (c) => { const r = spawnSync('wsl.exe', ['-d', D, '-u', 'u', '--c
 /** the profile notes each start of a login shell, in ms */
 const profile = (job) => inside(`cat > ${H}/.bash_profile <<'QA'\ndate +%s%3N >> "$HOME/qa-runs"\n${job}\nQA\nbash -n ${H}/.bash_profile && tail -n +2 ${H}/.bash_profile`)
 const account = () => inside(`mkdir -p ${R}/home; cd ${R}; rm -f address-checked.json address-pending.json ${H}/wrote ${H}/qa-runs; printf '%s' '{"version":1,"accountId":"a1","runtime":"wsl","distro":"${D}"}' > profile.json; printf '%s' '{"env":{"ANTHROPIC_BASE_URL":"https://proxy.example"}}' > home/settings.json`)
-const again = () => inside(`rm -f ${R}/address-checked.json ${R}/address-pending.json`)
+/** the check empties the address, so it is put back too */
+const again = () => inside(`rm -f ${R}/address-checked.json ${R}/address-pending.json; printf '%s' '{"env":{"ANTHROPIC_BASE_URL":"https://proxy.example"}}' > ${R}/home/settings.json`)
 const look = () => JSON.parse(inside(`j() { pgrep -fc "$1" || true; }; printf '{"now":%s,"jobs":%s,"helpers":%s,"runs":[%s],"wrote":%s}' $(date +%s%3N) $(j '^sleep 3007$') $(j '[n]ew Socket') "$(paste -sd, ${H}/qa-runs 2>/dev/null)" "$([ -e ${H}/wrote ] && stat -c %.3Y ${H}/wrote | tr -d . || echo null)"`))
 let send
 function driver() {
