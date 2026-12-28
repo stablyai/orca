@@ -214,9 +214,6 @@ export function createAgentCompletionNotificationController({
     ) {
       options.dispatchHookLifecycle?.(optionsOverride.agentStatus)
     }
-    if (optionsOverride.agentStatus?.switchAlertAt !== undefined) {
-      return true
-    }
     if (optionsOverride.quietedHookDone === true || source === 'process-exit') {
       // Why: confirmed process death is independent completion evidence; keep its provenance so stale hook rows can't veto it later.
       options.dispatchCompletion(title, {
