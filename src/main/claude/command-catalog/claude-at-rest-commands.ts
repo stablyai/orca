@@ -150,6 +150,7 @@ async function scanClaudeAtRest(
   ).map((skill): AgentSessionSlashCommand => ({
     name: skill.name,
     kind: 'skill',
+    ...(skill.displayName ? { displayName: skill.displayName } : {}),
     ...(skill.description ? { description: skill.description } : {})
   }))
   return {

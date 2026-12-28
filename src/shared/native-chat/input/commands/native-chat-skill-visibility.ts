@@ -57,7 +57,7 @@ export function nativeChatSkillsForAgent(
   if (!profile) {
     return visible
   }
-  return visible.map((skill) => {
+  return visible.flatMap((skill) => {
     // Plugin skills already go by their folder.
     const usesFolder = !skill.pluginName && (skill.unnamed === true || !isTokenSafe(skill.name))
     if (!profile.skillIdFromDirectory && !usesFolder) {
@@ -69,6 +69,10 @@ export function nativeChatSkillsForAgent(
       )
       .map(({ name }) => name)
     if (usesFolder && ids.length === 0) {
+      // No folder this agent reads has a name that can be typed.
+      if (skill.skillFolders?.length) {
+        return []
+      }
       ids.push(skillDirectoryName(skill))
     }
     // Keep the name when it is a real ID too, or when an older host sent no folders.
