@@ -92,7 +92,7 @@ jobs:
           for i in $(seq 0 $((N-1))); do
             a=${all[$(( (i + ROUND) % N ))]}; b=${a%[~!]}; export MODE=as-built JSF='--trace-gc --trace-gc-verbose'; case $a in *!) MODE=still;; *~) MODE=animated;; esac
             sudo rsync -a --delete /pkg/$b/ /opt/Orca/; sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
-            export LABHOME=$HOME/p-$b-$MODE OUT=$HOME/out/$((i+1))-$b-$MODE; mkdir -p $LABHOME $OUT; echo "=== $b $MODE"; sha256sum /opt/Orca/resources/app.asar | cut -c1-16 > $OUT/build.txt
+            export LABHOME=$HOME/p$i-$b-$MODE OUT=$HOME/out/$((i+1))-$b-$MODE; mkdir -p $LABHOME $OUT; echo "=== $b $MODE"; sha256sum /opt/Orca/resources/app.asar | cut -c1-16 > $OUT/build.txt
             timeout 2700 node lab/rel324/why.mjs < /dev/null || red=1
             pkill -9 -f daemon-entry || true; pkill -9 -f orca-terminal-host || true; pkill -9 -x orca-ide || true; sleep 3
           done; exit $red

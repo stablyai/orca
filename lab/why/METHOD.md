@@ -9,3 +9,4 @@ RULES 1 NEEDED pre51 released at 390 s in at least 7 of 8 and pre51! in at most 
 3 TODAY rule 2 for m27.
 4 COLLECTION in the traces of the renderer: every released session has a full collection after the output ended, every kept one has none (exceptions listed).
 1 + 2 + 4 = the idea is right. 1 fails = other parts are switched one by one next. Anything else = open.
+After the trial (52335816471, short waits, not counted): script unchanged except a fresh profile for every session. Traces, styles and heap by space work.
