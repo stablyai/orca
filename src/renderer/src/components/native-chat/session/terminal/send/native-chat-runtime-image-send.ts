@@ -43,7 +43,7 @@ export function sendNativeChatMessageWithImageAttachments(
     return sendNativeChatMessage(ptyId, text, options)
   }
   const trimmedText = text.trim()
-  if (options?.onWriteRejected) {
+  if (options?.onWriteRejected || options?.onDeliverySettled) {
     const writes: NativeChatObservedWrite[] = agentImagePasteWrites(
       agent,
       imagePaths.map((path) => buildNativeChatImagePasteBytes(agentImagePastePath(agent, path))),

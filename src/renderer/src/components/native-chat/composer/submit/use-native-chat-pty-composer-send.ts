@@ -30,6 +30,7 @@ import {
 import { sendNativeChatMessageWithImageAttachments } from '../../session/terminal/send/native-chat-runtime-image-send'
 import { resolveNativeChatLaunchDraftSend } from '../../drafts/native-chat-launch-draft-send'
 import {
+  backendChatDelivery,
   nativeChatComposerTargetIsRemote,
   type NativeChatResolvedTarget
 } from './native-chat-composer-target'
@@ -129,10 +130,12 @@ export function useNativeChatPtyComposerSend(args: {
       }
       let pendingId: string | undefined
       let pendingHandle: NativeChatSendHandle | null = null
+      const delivery = backendChatDelivery(target.ptyId)
       const sendOptions =
-        args.agent === 'claude' && classification === 'chat'
+        (args.agent === 'claude' || delivery) && classification === 'chat'
           ? {
               ...launchSendOptions,
+              ...delivery,
               onWriteRejected: () => {
                 // A retry can still be uncertain if only Enter failed. Let its outcome settle it once.
                 if (pendingId && !(retry && pendingHandle?.outcome)) {
@@ -145,12 +148,14 @@ export function useNativeChatPtyComposerSend(args: {
                 }
               }
             }
-          : launchSendOptions
+          : delivery
+            ? { ...launchSendOptions, ...delivery }
+            : launchSendOptions
       // Why: slash-like text must not silently drop its attached images.
       if (route === 'command') {
         pendingHandle =
           args.agent === 'codex' && isSlashCommandDraft(text)
-            ? sendNativeChatTypedCommand(target.ptyId, text, launchSendOptions)
+            ? sendNativeChatTypedCommand(target.ptyId, text, sendOptions)
             : sendNativeChatMessage(target.ptyId, text, sendOptions)
       } else if (imagePaths.length > 0) {
         pendingHandle = sendNativeChatMessageWithImageAttachments(

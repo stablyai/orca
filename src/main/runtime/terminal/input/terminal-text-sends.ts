@@ -1,3 +1,4 @@
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { writeRefused } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
@@ -98,9 +99,17 @@ export class TerminalTextSends {
     }
     try {
       await assertTerminalInputWithinLimitWithYield(data)
-      const options: RuntimeTerminalWriteOptions = { inputKind: 'driving', inputSource: 'desktop' }
-      await this.terminalWriter.writeChunks(ptyId, data, this.withInputGuards(options, data))
-      return true
+      const options: RuntimeTerminalWriteOptions = {
+        inputKind: 'driving',
+        inputSource: 'desktop',
+        requireWriteSettlement: isDesktopCoreOwnerBackend() ? true : undefined
+      }
+      const result = await this.terminalWriter.writeChunks(
+        ptyId,
+        data,
+        this.withInputGuards(options, data)
+      )
+      return !options.requireWriteSettlement || result?.outcome === 'accepted'
     } catch {
       return false
     }

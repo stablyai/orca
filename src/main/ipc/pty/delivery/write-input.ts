@@ -23,6 +23,7 @@ export type PtyWritePayload = {
   id: string
   data: string
   inputKind: TerminalInputKind
+  seq?: number
   requireWriteSettlement?: true
   /** The startup-dialog card this choice was clicked on; refused unless the screen still reads as it. */
   requireStartupDialog?: string
@@ -34,6 +35,7 @@ export function createPtyWriteInput(deps: {
   runtime?: OrcaRuntimeService
 }): {
   writePtyInput: (args: PtyWritePayload) => boolean | Promise<boolean>
+  writePtyInputSettled: (args: PtyWritePayload) => boolean | Promise<boolean>
   writePtyInputAccepted: (args: PtyWritePayload) => boolean | Promise<boolean>
   isPtyWritePayload: (value: unknown) => value is PtyWritePayload
   isPtyViewportClaimPayload: (value: unknown) => value is PtyViewportClaimPayload
@@ -282,6 +284,7 @@ export function createPtyWriteInput(deps: {
 
   return {
     writePtyInput,
+    writePtyInputSettled,
     writePtyInputAccepted,
     isPtyWritePayload,
     isPtyViewportClaimPayload,

@@ -175,6 +175,7 @@ export type PtyApi = PtyPaneAttachApi &
       report: PtyRendererDeliveryStateReport
     ) => Promise<PtyRendererDeliveryHealthReply>
     onDeliveryReset?: (listener: () => void) => () => void
+    writePaneAccepted?: (id: string, data: string, inputKind: TerminalInputKind) => Promise<boolean>
     onDroppedReconnectInput?: (listener: (ptyIds: string[]) => void) => () => void
     onReconnected?: (listener: () => void) => () => void
     /** Distinguishes a detached pty:data listener from a dead push channel. */

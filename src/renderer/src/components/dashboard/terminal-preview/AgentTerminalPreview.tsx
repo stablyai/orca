@@ -1,3 +1,4 @@
+import { notifyTerminalInputNotSent } from '@/components/terminal-pane/input/terminal-input-not-sent-notice'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
@@ -141,7 +142,20 @@ export function AgentTerminalPreview({
     const previewApi = terminalPreviewApiFor(ptyId)
     let linkDefaults: PreviewTerminalLinkHandler | undefined
     let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
-    const sendInput = (data: string): boolean | Promise<boolean> => previewApi.input(ptyId, data)
+    const sendInput = (data: string): boolean | Promise<boolean> => {
+      const result = previewApi.input(ptyId, data)
+      if (!previewApi.onDeliveryChanged) {
+        return result
+      }
+      return Promise.resolve(result)
+        .catch(() => false)
+        .then((ok) => {
+          if (!ok && terminal) {
+            notifyTerminalInputNotSent(ptyId)
+          }
+          return ok
+        })
+    }
     const installLinks = (): void => {
       if (!terminal || !linkSourceRef.current) {
         return

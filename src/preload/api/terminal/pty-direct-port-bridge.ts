@@ -2,6 +2,7 @@ import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-ki
 import { ipcRenderer } from 'electron'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND as direct } from '#shared/backend/desktop-core-owner-switch'
 import {
+  backendUsageTransport,
   invokeDirect,
   onPortOpen,
   onReconnected,
@@ -14,16 +15,84 @@ import { subscribeToIpc } from '../subscribe-to-ipc'
 const droppedReconnectInputPtyIds = new Set<string>()
 const droppedReconnectInputListeners = new Set<(ptyIds: string[]) => void>()
 let dispatcherReadySent = false
+type InputProgress = { sent: number; settled: number }
+const progress = new Map<string, InputProgress>()
+let portOpen = false
+
+function reportDropped(): void {
+  if (!portOpen || !droppedReconnectInputPtyIds.size || !droppedReconnectInputListeners.size) {
+    return
+  }
+  const ids = [...droppedReconnectInputPtyIds]
+  droppedReconnectInputPtyIds.clear()
+  droppedReconnectInputListeners.forEach((listener) => listener(ids))
+}
+
+function beginInput(id: string): InputProgress {
+  const state = progress.get(id) ?? { sent: 0, settled: 0 }
+  if (!state.sent) {
+    progress.set(id, state)
+  }
+  state.sent++
+  return state
+}
+
+function settleInput(id: string, state: InputProgress, ok: boolean): void {
+  // A later refusal can beat an earlier socket callback. Count replies in any order.
+  state.settled++
+  if (!ok) {
+    droppedReconnectInputPtyIds.add(id)
+    reportDropped()
+  }
+}
+
+function forgetInput(payload: unknown): void {
+  if (payload && typeof payload === 'object' && 'id' in payload && typeof payload.id === 'string') {
+    progress.delete(payload.id)
+    droppedReconnectInputPtyIds.delete(payload.id)
+  }
+}
+
 if (direct) {
-  onPortOpen(() => {
+  backendUsageTransport.onConnectionChanged((connected) => {
+    if (!connected) {
+      portOpen = false
+      for (const [id, state] of progress) {
+        if (state.sent !== state.settled) {
+          droppedReconnectInputPtyIds.add(id)
+        }
+      }
+      progress.clear()
+    }
+  })
+  onPortOpen((replacement) => {
+    portOpen = true
+    if (!replacement) {
+      onStream('pty:exit', forgetInput)
+      onStream('pty:detached', forgetInput)
+      onStream('pty:inputSettled', (payload) => {
+        if (
+          !payload ||
+          typeof payload !== 'object' ||
+          !('id' in payload) ||
+          typeof payload.id !== 'string' ||
+          !('seq' in payload) ||
+          typeof payload.seq !== 'number' ||
+          !('ok' in payload) ||
+          typeof payload.ok !== 'boolean'
+        ) {
+          return
+        }
+        const state = progress.get(payload.id)
+        if (state && payload.seq > 0 && payload.seq <= state.sent) {
+          settleInput(payload.id, state, payload.ok)
+        }
+      })
+    }
     if (dispatcherReadySent) {
       sendStream({ t: 'pty', c: 'pty:rendererDispatcherReady' })
     }
-    if (droppedReconnectInputPtyIds.size > 0 && droppedReconnectInputListeners.size > 0) {
-      const ids = [...droppedReconnectInputPtyIds]
-      droppedReconnectInputPtyIds.clear()
-      droppedReconnectInputListeners.forEach((listener) => listener(ids))
-    }
+    reportDropped()
   })
 }
 
@@ -45,11 +114,49 @@ export function writePty(payload: {
 }): void {
   if (!direct) {
     ipcRenderer.send('pty:write', payload)
-  } else if (
-    !sendStream({ t: 'pty', c: 'pty:write', p: payload }) &&
-    payload.inputKind === 'driving'
-  ) {
+  } else if (payload.inputKind !== 'driving') {
+    sendStream({ t: 'pty', c: 'pty:write', p: payload })
+  } else if (!portOpen) {
     droppedReconnectInputPtyIds.add(payload.id)
+  } else {
+    const state = beginInput(payload.id)
+    try {
+      if (sendStream({ t: 'pty', c: 'pty:write', p: { ...payload, seq: state.sent } })) {
+        return
+      }
+    } catch {
+      // The port can close before its close event reaches this document.
+    }
+    settleInput(payload.id, state, false)
+  }
+}
+
+async function writePaneAccepted(
+  id: string,
+  data: string,
+  inputKind: TerminalInputKind
+): Promise<boolean> {
+  if (inputKind !== 'driving') {
+    return invokePty('pty:writeAccepted', { id, data, inputKind })
+  }
+  if (!portOpen) {
+    droppedReconnectInputPtyIds.add(id)
+    return false
+  }
+  const state = beginInput(id)
+  let ok = false
+  try {
+    ok = await invokePty<boolean>('pty:writeAccepted', {
+      id,
+      data,
+      inputKind,
+      requireWriteSettlement: true
+    })
+    return ok
+  } finally {
+    if (progress.get(id) === state) {
+      settleInput(id, state, ok)
+    }
   }
 }
 
@@ -83,11 +190,12 @@ function onDeliveryReset(listener: () => void): () => void {
 
 function onDroppedReconnectInput(listener: (ptyIds: string[]) => void): () => void {
   droppedReconnectInputListeners.add(listener)
+  reportDropped()
   return () => {
     droppedReconnectInputListeners.delete(listener)
   }
 }
 
 export const ptyReconnectApi = direct
-  ? { onReconnected, onDeliveryReset, onDroppedReconnectInput }
+  ? { writePaneAccepted, onReconnected, onDeliveryReset, onDroppedReconnectInput }
   : {}

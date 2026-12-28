@@ -20,7 +20,7 @@ export type NativeChatObservedWrite = {
 export function sendNativeChatObservedWrites(
   ptyId: string,
   writes: readonly NativeChatObservedWrite[],
-  options: NativeChatSendOptions & { stopOnUnconfirmed?: boolean; settleDelayMs?: number }
+  options: NativeChatSendOptions & { settleDelayMs?: number }
 ) {
   // Dismiss answer cards only after provider acknowledgment.
   const writeOptions = {

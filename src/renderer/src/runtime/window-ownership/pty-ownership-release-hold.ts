@@ -254,7 +254,7 @@ export function writeAcceptedPtyOrHoldDuringRelease(
   }
   return isPtyDetachedFromWindow(ptyId)
     ? Promise.resolve(false)
-    : window.api.pty.writeAccepted(ptyId, data, inputKind)
+    : (window.api.pty.writePaneAccepted ?? window.api.pty.writeAccepted)(ptyId, data, inputKind)
 }
 
 /** Queue every chunk of an accepted multi-chunk transaction synchronously while held so detach cannot split it. */
@@ -273,7 +273,11 @@ export function writeAcceptedPtyBatchOrHoldDuringRelease(
     for (const chunk of chunks) {
       if (
         isPtyDetachedFromWindow(ptyId) ||
-        !(await window.api.pty.writeAccepted(ptyId, chunk, inputKind))
+        !(await (window.api.pty.writePaneAccepted ?? window.api.pty.writeAccepted)(
+          ptyId,
+          chunk,
+          inputKind
+        ))
       ) {
         return false
       }

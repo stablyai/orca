@@ -141,7 +141,10 @@ export function sendNativeChatTypedCommand(
   ptyId: string,
   command: string,
   /** A seeded draft's clear, confirmed like a message send's; the command's own Ctrl+U reaches one line. */
-  options?: Pick<NativeChatSendOptions, 'clearInput' | 'readInputLine'>
+  options?: Pick<
+    NativeChatSendOptions,
+    'clearInput' | 'readInputLine' | 'onDeliverySettled' | 'stopOnUnconfirmed'
+  >
 ): NativeChatSendHandle {
   const controller = new AbortController()
   return enqueueNativeChatPtySend(
@@ -150,7 +153,11 @@ export function sendNativeChatTypedCommand(
     ({ isCancelled, delay, markSubmitted }) => {
       const finish = (outcome: 'accepted' | 'rejected' | 'unknown'): void => {
         if (!isCancelled() && outcome !== 'accepted') {
-          clearUnsubmittedAgentInput(ptyId)
+          if (options?.onDeliverySettled) {
+            options.onDeliverySettled(false)
+          } else {
+            clearUnsubmittedAgentInput(ptyId)
+          }
         }
         markSubmitted(
           outcome === 'accepted'
@@ -168,7 +175,10 @@ export function sendNativeChatTypedCommand(
             if (isCancelled()) {
               return 'rejected'
             }
-            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', { isCancelled }))
+            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
+              isCancelled,
+              requireWriteSettlement: options?.onDeliverySettled ? true : undefined
+            }))
               ? 'accepted'
               : 'rejected'
           }
