@@ -154,7 +154,7 @@ export const CLIENT_UI_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
     handler: (_params, context): RpcResultByMethod['settings.get'] => ({
-      settings: projectSettingsForCaller(context.runtime.getClientSettings(), context),
+      settings: projectSettingsForCaller(context.runtime.parts.host.getClientSettings(), context),
       ...(botsBlockedByTeam() ? ({ botsBlockedByTeam: true } satisfies BlockedByTeam) : {})
     })
   }),

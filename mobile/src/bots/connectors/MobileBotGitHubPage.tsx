@@ -15,6 +15,7 @@ import {
   GITHUB_BOT_MENTION,
   ghSignedOut,
   gitHubLinkedAccounts,
+  gitHubUserFor,
   type ConnectorGitHubInstallation,
   type ConnectorGitHubState
 } from '../../../../src/shared/connector-bot-github-contract'
@@ -159,16 +160,10 @@ export function MobileBotGitHubPage(props: {
   const installs = state ? JSON.stringify(state.installations) : null
   const followOn = following !== null && installs === following
   useFollowHost(followOn, github.refresh)
-  // The linked user who sees this org, as the desktop's gitHubLoginFor; else the first.
   const accounts = state ? gitHubLinkedAccounts(state) : []
-  const account =
-    accounts.find(
-      (entry) => installation && entry.installations.includes(installation.installationId)
-    ) ??
-    accounts[0] ??
-    null
+  const account = state ? gitHubUserFor(state, installation?.installationId) : null
   // A teammate sees the one this org answers as; the rest are the owner's.
-  const listed = teammate ? accounts.filter((entry) => entry === account) : accounts
+  const listed = teammate ? (account ? [account] : []) : accounts
   const picking = accounts.find((entry) => entry.userId === pickingDefault)
   const people = useConnectorPeople({
     bot,

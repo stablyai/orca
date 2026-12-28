@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../../orchestration/runtime-orchestration-part'
 import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -23,8 +23,9 @@ import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent
 import { installedStructuredChatAgents } from '../../../agent-session/launch/structured-agent-availability'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../workspaces/catalog/workspace-selector-candidates'
 
-type InstalledAgentsRuntime = Pick<OrcaRuntimeService, 'requireStore'> & {
+type InstalledAgentsRuntime = {
   parts: {
+    host: Pick<RuntimeHostPart, 'requireStore'>
     orchestration: Pick<
       RuntimeOrchestrationPart,
       'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
@@ -160,7 +161,7 @@ export async function readInstalledAgentsOnHost(
   onlyTuiAgent?: TuiAgent
 ) {
   await assertAgentDetectionHostRunning(host)
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   const overrides = agentCommandOverrideDetectionOptions(settings.agentCmdOverrides)
   const terminalAgents = await detectAgentsOnHost(
     host,
@@ -173,7 +174,7 @@ export async function readInstalledAgentsOnHost(
     !getPreflightWslTarget(host.context) &&
     (!onlyTuiAgent || !known.has(onlyTuiAgent))
   ) {
-    const chatAgents = await installedStructuredChatAgents(runtime, {
+    const chatAgents = await installedStructuredChatAgents(runtime.parts.host, {
       onlyAgent: onlyTuiAgent,
       skipAgents: known
     })

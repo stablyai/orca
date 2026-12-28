@@ -9,7 +9,7 @@ export const STATS_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }): Promise<RpcResultByMethod['stats.summary']> => {
-      return runtime.getStatsSummary() ?? {}
+      return runtime.parts.host.getStatsSummary() ?? {}
     }
   })
 ]

@@ -14,7 +14,7 @@ export const DIAGNOSTICS_METHODS = [
       params,
       { runtime, caller }
     ): Promise<RpcResultByMethod['diagnostics.memory']> => {
-      const snapshot = await runtime.getMemorySnapshot()
+      const snapshot = await runtime.parts.host.getMemorySnapshot()
       if (caller?.kind === 'local-cli' || caller?.kind === 'desktop') {
         return snapshot
       }

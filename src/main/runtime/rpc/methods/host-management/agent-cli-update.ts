@@ -58,8 +58,8 @@ export const AGENT_CLI_UPDATE_METHODS = [
           }
           const { runtime } = context
           const installationId =
-            getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId ??
-            (await runtime.readStoreInstallationId())
+            getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId ??
+            (await runtime.parts.host.readStoreInstallationId())
           return { ...consent, installationId }
         }
       )
@@ -165,7 +165,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
         }
       }
       const check = checkAgentCliUpdates(
-        runtime.requireStore().getSettings(),
+        runtime.parts.host.requireStore().getSettings(),
         agents,
         refreshModelList || waitForRunningUpdatesMs !== undefined
           ? {
@@ -198,7 +198,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentCliUpdateRunParams,
     handler: ({ agent }, { runtime }): Promise<RpcResultByMethod['agentCliUpdate.run']> =>
-      runAgentCliUpdate(agent, runtime.requireStore().getSettings())
+      runAgentCliUpdate(agent, runtime.parts.host.requireStore().getSettings())
   }),
   // Names each agent whose update finished, so every client checks again.
   defineStreamingMethod({

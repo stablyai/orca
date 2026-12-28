@@ -31,7 +31,7 @@ export const AGENT_HOOK_METHODS = [
           WSL_DISTRO_NAME: params.wslDistro
         },
         hooksEnabled: isAgentStatusHooksEnabledForAgent(
-          agentHookHostSettings(runtime.requireStore().getSettings(), true),
+          agentHookHostSettings(runtime.parts.host.requireStore().getSettings(), true),
           'codex'
         )
       })
@@ -47,7 +47,7 @@ export const AGENT_HOOK_METHODS = [
       _params,
       { runtime }
     ): Promise<RpcResultByMethod['agentHooks.getClaudeSideloadPolicy']> => {
-      const configDir = runtime.requireStore().getSettings().agentDefaultEnv
+      const configDir = runtime.parts.host.requireStore().getSettings().agentDefaultEnv
         ?.claude?.CLAUDE_CONFIG_DIR
       const blocked = await isClaudeSideloadingRefused({ configDir })
       return { blocked }
@@ -63,7 +63,7 @@ export const AGENT_HOOK_METHODS = [
       _params,
       { runtime, clientKind }
     ): Promise<RpcResultByMethod['agentHooks.status']> => {
-      const settings = runtime.requireStore().getSettings()
+      const settings = runtime.parts.host.requireStore().getSettings()
       // Only local callers aggregate this desktop's managed SSH hosts; remote callers inspect this host alone.
       const [liveStatuses, managedHosts] = await Promise.all([
         getManagedAgentHookStatuses(),
