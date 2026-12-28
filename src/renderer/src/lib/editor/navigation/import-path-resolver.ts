@@ -46,6 +46,9 @@ const ES_NAMED_IMPORT_STATEMENT =
 const PYTHON_FROM_IMPORT_STATEMENT =
   /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
 
+const PYTHON_NON_CODE =
+  /"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n])*"?|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n])*'?|#[^\r\n]*|\\\r?\n/g
+
 /** True when the cursor line itself is an import or `export ... from` statement (not an `export function/const` declaration). */
 export function isImportOrExportLine(lineText: string, family: LanguageFamilyId): boolean {
   if (family === 'ecmascript') {
@@ -164,93 +167,9 @@ function extractEsImportSpecifierAtColumn(
   return null
 }
 
-/** Strips Python strings and `#` comments before unfolding `\` continuations so strings or comments cannot fabricate or truncate Python imports. */
+/** Blanks strings and `#` comments and joins `\` continuations; expects triple-quoted strings already removed. */
 export function normalizePythonImportText(importText: string): string {
-  if (
-    !importText.includes('#') &&
-    !importText.includes('\\') &&
-    !importText.includes('"') &&
-    !importText.includes("'")
-  ) {
-    return importText
-  }
-
-  let out = ''
-  let i = 0
-  const len = importText.length
-  while (i < len) {
-    const ch = importText[i]
-
-    if (ch === '"' || ch === "'") {
-      const triple = importText[i + 1] === ch && importText[i + 2] === ch
-      out += triple ? '   ' : ' '
-      i += triple ? 3 : 1
-      while (i < len) {
-        const cur = importText[i]
-        if (cur === '\\') {
-          if (importText[i + 1] === '\r' && importText[i + 2] === '\n') {
-            out += ' \r\n'
-            i += 3
-          } else if (importText[i + 1] === '\n' || importText[i + 1] === '\r') {
-            out += ` ${importText[i + 1]}`
-            i += 2
-          } else {
-            out += '  '
-            i += 2
-          }
-          continue
-        }
-        if (triple) {
-          if (cur === ch && importText[i + 1] === ch && importText[i + 2] === ch) {
-            out += '   '
-            i += 3
-            break
-          }
-          out += cur === '\n' || cur === '\r' ? cur : ' '
-          i += 1
-        } else {
-          if (cur === ch) {
-            out += ' '
-            i += 1
-            break
-          }
-          if (cur === '\n' || cur === '\r') {
-            out += cur
-            i += 1
-            break
-          }
-          out += ' '
-          i += 1
-        }
-      }
-      continue
-    }
-
-    if (ch === '#') {
-      i += 1
-      while (i < len && importText[i] !== '\n' && importText[i] !== '\r') {
-        i += 1
-      }
-      continue
-    }
-
-    if (ch === '\\') {
-      if (importText[i + 1] === '\r' && importText[i + 2] === '\n') {
-        out += ' '
-        i += 3
-        continue
-      }
-      if (importText[i + 1] === '\n') {
-        out += ' '
-        i += 2
-        continue
-      }
-    }
-
-    out += ch
-    i += 1
-  }
-  return out
+  return importText.replace(PYTHON_NON_CODE, ' ')
 }
 
 /** Finds an import in `sourceText` that binds `symbolName` locally (relative or tsconfig alias). */
