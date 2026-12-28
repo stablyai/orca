@@ -98,14 +98,14 @@ function createTestContext(
     runtime: {
       clearOptimisticReconcileToken: () => {},
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: () => {} },
         commands: {
           acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
           closeFileWatchersForRemoval: async () => {}
         },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
         workspaceRemoval: { publishWorktreeRemovalChange: () => {} }
-      },
-      releaseRemovedWorktreeHostSessions: () => {}
+      }
     },
     worktreeRemovalsInFlight: new Map(),
     options: {}
