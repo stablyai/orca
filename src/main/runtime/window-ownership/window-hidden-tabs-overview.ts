@@ -30,6 +30,21 @@ import { fileBaseName } from '../files/file-paths'
 
 export type WorkspaceTabOverviewEntry = Omit<OtherWindowTabOverview, 'windowKey'>
 
+function shownFileLocation(
+  tab: LayoutTab,
+  workspace: WorkspaceLayout,
+  workspaceKey: string,
+  hostId: ExecutionHostId
+): { filePath?: string; fileHostId?: ExecutionHostId } {
+  const file = editorTabFile(workspace, tab.entityId)
+  // A diff tab has no file record, only a view.
+  const viewFile = workspace.editorViews?.[tab.id]?.file
+  const filePath = file?.filePath ?? viewFile?.filePath
+  const shownFile = viewFile ?? file
+  const fileHostId = shownFile && shownFileExecutionHostId(shownFile, workspaceKey, hostId)
+  return { ...(filePath ? { filePath } : {}), ...(fileHostId ? { fileHostId } : {}) }
+}
+
 function resolveTabTitle(
   tab: LayoutTab,
   workspace: WorkspaceLayout,
@@ -80,11 +95,6 @@ function resolveTabTitle(
   }
   const file = editorTabFile(workspace, tab.entityId)
   const relativePath = file?.relativePath || file?.filePath
-  // A diff tab has no file record, only a view.
-  const viewFile = workspace.editorViews?.[tab.id]?.file
-  const filePath = file?.filePath ?? viewFile?.filePath
-  const shownFile = viewFile ?? file
-  const fileHostId = shownFile && shownFileExecutionHostId(shownFile, workspaceKey, hostId)
   const title =
     custom ||
     factLabel ||
@@ -92,8 +102,7 @@ function resolveTabTitle(
   return {
     title,
     ...(file?.relativePath ? { secondaryText: file.relativePath } : {}),
-    ...(filePath ? { filePath } : {}),
-    ...(fileHostId ? { fileHostId } : {})
+    ...shownFileLocation(tab, workspace, workspaceKey, hostId)
   }
 }
 
