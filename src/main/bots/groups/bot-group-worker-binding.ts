@@ -22,14 +22,14 @@ export async function recordGroupWorker(
     groups.store.bindWorker(dispatchId, operationId)
     // A report may already have passed its last notification while the binding was busy.
     const { db } = groups
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     const owners = dispatch
       ? [dispatchReportMailbox(db, dispatch)]
       : structuredSessionOwnedMailboxes(session, db)
     const mailboxes = owners.filter(
       (handle) =>
         (handle.startsWith('run:') || handle.startsWith('dispatch:')) &&
-        db.getUndeliveredUnreadSequence(handle, {}) !== undefined
+        db.inbox.getUndeliveredUnreadSequence(handle, {}) !== undefined
     )
     return { session, mailboxes }
   })
@@ -39,9 +39,9 @@ export async function recordGroupWorker(
       if (restoredMailNeedsRunningAgent(handle)) {
         groups.runtime.redriveVerifiedGroupMail(bound.session, new Set([handle]))
       } else {
-        groups.runtime.deliverPendingMessagesForHandle(handle)
+        groups.runtime.parts.mail.deliverPendingMessagesForHandle(handle)
       }
     }
-    groups.runtime.notifyMessageArrived(`orca_session_id:${bound.session}`, 'message')
+    groups.runtime.parts.mail.notifyMessageArrived(`orca_session_id:${bound.session}`, 'message')
   }
 }

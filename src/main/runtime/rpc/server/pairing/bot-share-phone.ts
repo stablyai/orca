@@ -1,15 +1,15 @@
 // A teammate's computer asks for a key for its phone: a child of its own share device row, bound to the
 // same bot and account, whose share credential Orca Cloud holds before the phone hears of it.
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   sealBotTeamShareOffer,
   type BotTeamShareOffer
-} from '../../../../../shared/bots/bot-team-share-seal'
+} from '#shared/bots/sharing/bot-team-share-seal'
 import type {
   BotShareProvisionedPhone,
   BotShareProvisionPhoneParams
-} from '../../../../../shared/bots/sharing/bot-share-phone'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+} from '#shared/bots/sharing/bot-share-phone'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { BotSharePhoneCredential } from '../../../../bots/team-share/bot-share-phone-credentials'
 import { bindBotShareDevice, inviteBotShareDevice, type BotShareOfferDeps } from './bot-share-offer'
 

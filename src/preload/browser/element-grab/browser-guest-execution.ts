@@ -4,7 +4,7 @@ import {
   GRAB_EXECUTION_REPORT,
   type GrabExecutionRequest,
   type GrabExecutionResult
-} from '../../../shared/browser/element-grab/grab-execution-protocol'
+} from '#shared/browser/element-grab/grab-execution-protocol'
 import {
   createBrowserGuestPickerAuthority,
   type BrowserGuestPickerAuthority

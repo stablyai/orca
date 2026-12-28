@@ -13,7 +13,7 @@ import {
   botRunAdmission,
   type BotRunFields
 } from '../runs/bot-run-message-body'
-import type { BotChatHost } from '../bot-chat-session'
+import type { BotChatHost } from './bot-chat-session'
 
 export { botMessageBody, type BotRunFields } from '../runs/bot-run-message-body'
 

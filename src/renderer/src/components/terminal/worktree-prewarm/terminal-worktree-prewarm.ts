@@ -1,4 +1,4 @@
-import { invalidateTerminalParkingInputs } from '../../terminal-pane/parking/terminal-parking-input-events'
+import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 

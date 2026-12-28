@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { emulatorErrorText } from '@/lib/simulator/launch/emulator-error-copy'
 import { emulatorHostTarget } from '@/lib/simulator/runtime/emulator-host-control'

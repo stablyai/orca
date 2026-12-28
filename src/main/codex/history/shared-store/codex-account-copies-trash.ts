@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { linkSync, lstatSync, mkdirSync, readdirSync, renameSync, unlinkSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { COPIES_TRASH_DIR } from './codex-account-history-cleanup-manifest'
 import { emptyTally, type CopiesTally } from './codex-account-copies-tally'
 import type { holdThreadLockFolders } from './codex-thread-writer-locks'

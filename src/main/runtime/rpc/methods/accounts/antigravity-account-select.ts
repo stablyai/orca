@@ -1,15 +1,16 @@
 import type { LimitedAgyRecovery } from '../../../session-lifecycle/projection/antigravity-running-pane-move-types'
 import { manualHostSelections } from '../../../../providers/accounts/host-account-mutation-queue'
 import type { z } from 'zod'
+import type { AgentUsageLimitsPart } from '../../../agent-session/agent-usage-limits-part'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AntigravityAccountSelectParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import type { AntigravityAccountSelectResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
-import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
-import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antigravity-chat-sign-in'
-import { duringAccountSelection } from '../../../../antigravity/agy-restart-selection'
-import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
-import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
+import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
+import { antigravityChatSignIn } from '../../../../antigravity/chat/antigravity-chat-account'
+import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/chat/antigravity-chat-sign-in'
+import { duringAccountSelection } from '../../../../antigravity/accounts/agy-restart-selection'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'
+import { retireAgySharedServers } from '../../../../antigravity/login/agy-direct-login-revision'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   withAntigravityChatBackend,
@@ -17,17 +18,15 @@ import {
 } from './antigravity-chat-backend'
 import { forgetAgyLogin } from './agy-login-change'
 import { answerAntigravityTerminalsAsk } from './antigravity-terminals-ask-answer'
-import type { AntigravityAccountService } from '../../../../antigravity/native-account-service'
+import type { AntigravityAccountService } from '../../../../antigravity/accounts/native-account-service'
 import type {
   AntigravityAccountSwitchDetails,
   AntigravitySelectionGuard
-} from '../../../../antigravity/native-account-selection-commit'
+} from '../../../../antigravity/credentials/native-account-selection-commit'
 import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
 import { HostCopyError } from '../../../../../shared/host-copy/host-copy-error'
-type SelectionRuntime = Pick<
-  OrcaRuntimeService,
-  'getUsageRateLimits' | 'onAntigravityAccountSwitched'
-> &
+type SelectionRuntime = Pick<OrcaRuntimeService, 'getUsageRateLimits'> &
+  Pick<AgentUsageLimitsPart, 'onAntigravityAccountSwitched'> &
   AgyLaunchSettingsRuntime
 type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
 
@@ -46,18 +45,30 @@ export async function selectAntigravityAccount(
   if (target.runtime === 'host' && antigravitySignInHoldsNativeLogin()) {
     throw new HostCopyError('antigravitySigningInSelectLater')
   }
-  const result = await applyAntigravityAccountSelection(runtime, service, params, undefined, () => {
-    const store = runtime.requireStore?.()
-    const settings = store?.getSettings()
-    if (store && settings) {
-      store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
-      const done = manualHostSelections.get(store)?.('antigravity', accountId)
-      const terminal =
-        done && runtime.getAutomaticSwitchRuntime().adapters.get('antigravity')?.terminal
-      return terminal && { terminal, done }
+  const { usageLimits } = runtime.parts
+  const selection: SelectionRuntime = {
+    requireStore: () => runtime.requireStore(),
+    getUsageRateLimits: () => runtime.getUsageRateLimits(),
+    onAntigravityAccountSwitched: (change) => usageLimits.onAntigravityAccountSwitched(change)
+  }
+  const result = await applyAntigravityAccountSelection(
+    selection,
+    service,
+    params,
+    undefined,
+    () => {
+      const store = runtime.requireStore?.()
+      const settings = store?.getSettings()
+      if (store && settings) {
+        store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
+        const done = manualHostSelections.get(store)?.('antigravity', accountId)
+        const terminal =
+          done && usageLimits.getAutomaticSwitchRuntime().adapters.get('antigravity')?.terminal
+        return terminal && { terminal, done }
+      }
+      return undefined
     }
-    return undefined
-  })
+  )
   return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
 }
 export async function applyAntigravityAccountSelection(

@@ -65,7 +65,7 @@ it('finds the committed file under the letter case Git tracks when the host igno
   repo = dir
   const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
   await git(['init', '-q'])
-  await git(['config', 'core.ignorecase', 'true'])
+  await git(['config', 'core.ignorecase', 'on'])
   await mkdir(join(dir, 'components'))
   await writeFile(join(dir, 'components', 'Card.tsx'), 'old\n')
   await git(['add', '.'])
@@ -88,6 +88,35 @@ it('finds the committed file under the letter case Git tracks when the host igno
   expect(await getDiff(dir, 'Components/Card.tsx', false, true)).toMatchObject({
     originalContent: '',
     modifiedContent: 'new\n'
+  })
+})
+
+it('reads the staged sides under the letter case Git tracks when the host ignores case', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  await git(['config', 'core.ignorecase', 'true'])
+  await mkdir(join(dir, 'components'))
+  await writeFile(join(dir, 'components', 'Card.tsx'), 'old\n')
+  await git(['add', '.'])
+  await commitFixture(git)
+  await writeFile(join(dir, 'components', 'Card.tsx'), 'staged\n')
+  await git(['add', 'components/Card.tsx'])
+  await rename(join(dir, 'components'), join(dir, 'Components'))
+  await writeFile(join(dir, 'Components', 'Card.tsx'), 'new\n')
+
+  expect(await getDiff(dir, 'Components/Card.tsx', true)).toMatchObject({
+    originalContent: 'old\n',
+    modifiedContent: 'staged\n'
+  })
+
+  // A case-only rename with a rewrite is a delete plus an add; the deleted row must not borrow the new file.
+  await git(['rm', '-qf', '--cached', 'components/Card.tsx'])
+  await git(['add', 'Components/Card.tsx'])
+  expect(await getDiff(dir, 'components/Card.tsx', true)).toMatchObject({
+    originalContent: 'old\n',
+    modifiedContent: ''
   })
 })
 

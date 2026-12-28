@@ -7,7 +7,7 @@ import {
   agentHasWorkspace,
   type AgentWorkspaceSet
 } from '../../runtime/workspaces/process-listing/agent-workspace-set'
-import type { BotChangeKind } from '../../../shared/bots/bot-change-scope'
+import type { BotChangeKind } from '../../../shared/bots/core/bot-change-scope'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import { ptyWorkspaceOf } from '../../runtime/terminal/records/pty-audience'

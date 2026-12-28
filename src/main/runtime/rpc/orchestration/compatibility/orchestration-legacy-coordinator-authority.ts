@@ -21,7 +21,7 @@ export class LegacyCoordinatorAuthority {
     requestedRunId?: string
   ): LegacyCoordinatorAuthorityProof | undefined {
     const db = this.runtime.getOrchestrationDb()
-    const adoption = db.getLegacyAdoption()
+    const adoption = db.legacyPrincipals.getLegacyAdoption()
     if (!adoption) {
       return undefined
     }
@@ -30,7 +30,7 @@ export class LegacyCoordinatorAuthority {
     if (requestedRun !== adoption.adopted_run_id) {
       return undefined
     }
-    const candidate = db.resolveLegacyCoordinatorCandidate({
+    const candidate = db.legacyCandidates.resolveLegacyCoordinatorCandidate({
       runId: adoption.adopted_run_id,
       terminalHandle: request.orchestrationCompatibilityEvidence?.terminalHandle,
       paneKey: request.orchestrationCompatibilityEvidence?.paneKey
@@ -40,8 +40,8 @@ export class LegacyCoordinatorAuthority {
       if (!evidence) {
         return undefined
       }
-      const run = db.getRun(adoption.adopted_run_id)
-      const principal = db.getLegacyCoordinatorPrincipal(adoption.adopted_run_id)
+      const run = db.runs.getRun(adoption.adopted_run_id)
+      const principal = db.legacyPrincipals.getLegacyCoordinatorPrincipal(adoption.adopted_run_id)
       // An unclaimed adopted Run has no coordinator to fence, including a revoked principal.
       if (!run?.coordinator_pane_key && principal?.status !== 'committed') {
         return undefined
@@ -54,13 +54,16 @@ export class LegacyCoordinatorAuthority {
       // Fence only known legacy coordinators; other callers need the honest downstream error, not unusable takeover guidance.
       if (
         !evidence.terminalHandle ||
-        !db.isLegacyCoordinatorHandle(adoption.adopted_run_id, evidence.terminalHandle)
+        !db.legacyCandidates.isLegacyCoordinatorHandle(
+          adoption.adopted_run_id,
+          evidence.terminalHandle
+        )
       ) {
         return undefined
       }
       throw legacyCoordinatorReadOnly()
     }
-    const existing = db.getLegacyCoordinatorPrincipal(adoption.adopted_run_id)
+    const existing = db.legacyPrincipals.getLegacyCoordinatorPrincipal(adoption.adopted_run_id)
     const proofCandidate = existing
       ? this.candidate(adoption.adopted_run_id, existing)
       : this.candidate(adoption.adopted_run_id, candidate)
@@ -69,7 +72,7 @@ export class LegacyCoordinatorAuthority {
       evidence: request.orchestrationCompatibilityEvidence,
       candidate: proofCandidate
     })
-    const run = db.getRun(adoption.adopted_run_id)
+    const run = db.runs.getRun(adoption.adopted_run_id)
     if (!run || !this.bindingMatches(run, proofCandidate)) {
       throw legacyCoordinatorReadOnly()
     }
@@ -97,8 +100,8 @@ export class LegacyCoordinatorAuthority {
 
   revalidate(request: RpcRequest, proof: LegacyCoordinatorAuthorityProof): string {
     const db = this.runtime.getOrchestrationDb()
-    const adoption = db.getLegacyAdoption()
-    const run = db.getRun(proof.runId)
+    const adoption = db.legacyPrincipals.getLegacyAdoption()
+    const run = db.runs.getRun(proof.runId)
     if (
       adoption?.adopted_run_id !== proof.runId ||
       !run ||
@@ -107,7 +110,7 @@ export class LegacyCoordinatorAuthority {
       throw legacyCoordinatorReadOnly()
     }
     const candidate = this.candidate(proof.runId, proof)
-    const principal = db.getLegacyCoordinatorPrincipal(proof.runId)
+    const principal = db.legacyPrincipals.getLegacyCoordinatorPrincipal(proof.runId)
     if (proof.principalId) {
       if (
         principal?.id !== proof.principalId ||
@@ -196,5 +199,5 @@ function ownsRunBinding(
 
 function boundRunId(db: OrchestrationDb, request: RpcRequest): string | undefined {
   const paneKey = request.orchestrationCompatibilityEvidence?.paneKey
-  return paneKey ? db.getCurrentRunForPane(paneKey)?.id : undefined
+  return paneKey ? db.runs.getCurrentRunForPane(paneKey)?.id : undefined
 }

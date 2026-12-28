@@ -1,8 +1,9 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as sidecarSnapshot from '../../filesystem/sidecar-snapshot-file'
+import { loadWorktreeRemovalRecords } from './worktree-background-removal'
 import {
   readWorktreeRemovalRecords,
   writeWorktreeRemovalRecords,
@@ -72,6 +73,31 @@ describe('worktree removal records group-commit persistence', () => {
     const record = makeRecord(1, { worktreePath, gitdir: 'accepted#1' })
     await writeWorktreeRemovalRecords(dir, () => [{ ...record, trashPath: worktreePath }])
     expect(await readWorktreeRemovalRecords(dir)).toEqual([record])
+  })
+
+  it('keeps an unreadable journal aside when a later removal is admitted', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-unreadable-'))
+    createdDirs.push(dir)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const file = join(dir, 'orca-worktree-removals.json')
+    const unreadable = JSON.stringify({ version: 1, removals: [makeRecord(1)] }).slice(0, -1)
+    await writeFile(file, unreadable)
+
+    await loadWorktreeRemovalRecords(dir)
+    vi.spyOn(sidecarSnapshot, 'writeSidecarSnapshot').mockRejectedValueOnce(new Error('disk full'))
+    await expect(recordWorktreeRemoval(makeRecord(2))).rejects.toThrow('disk full')
+    expect(await readFile(file, 'utf-8')).toBe(unreadable)
+
+    for (const record of [makeRecord(2), makeRecord(3)]) {
+      pendingWorktreeRemovals.set(record.worktreeId, record)
+      await recordWorktreeRemoval(record)
+    }
+
+    const aside = (await readdir(dir)).filter((name) => name.includes('.corrupt-'))
+    expect(aside).toHaveLength(1)
+    expect(await readFile(join(dir, aside[0]), 'utf-8')).toBe(unreadable)
+    expect(await readWorktreeRemovalRecords(dir)).toEqual([makeRecord(2), makeRecord(3)])
+    expect(warnSpy).toHaveBeenCalledTimes(1)
   })
 
   it('does not resolve a durability-awaiting caller from a write that started before its change', async () => {

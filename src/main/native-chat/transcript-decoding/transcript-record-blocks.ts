@@ -3,6 +3,7 @@ import type {
   NativeChatImageRefBlock,
   NativeChatToolResultBlock
 } from '../../../shared/native-chat/native-chat-types'
+import { imageSourcePathFromText } from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import {
@@ -159,4 +160,12 @@ function imageRefBlock(record: Record<string, unknown>): NativeChatImageRefBlock
     ...(url ? { url } : {}),
     ...(alt ? { alt } : {})
   }
+}
+
+// Mixed prose/markers are injected turns, never image-source companions.
+export function isImageSourceRecord(blocks: NativeChatBlock[]): boolean {
+  return (
+    blocks.length > 0 &&
+    blocks.every((block) => block.type === 'text' && imageSourcePathFromText(block.text) !== null)
+  )
 }

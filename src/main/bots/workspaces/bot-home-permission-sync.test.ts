@@ -1,16 +1,16 @@
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { setAgentFullAccessPolicy } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
-import { applyBotUpdates, type BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
+import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { updateBot } from '../../runtime/rpc/methods/bots-update'
 import { syncDefaultBotHomePermissions } from './bot-home-permission-sync'
-import { homesFollowed, type BotHomeFollowChanges } from '../bot-controller-store'
+import { homesFollowed, type BotHomeFollowChanges } from '../core/bot-controller-store'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_LOCATION,
@@ -99,7 +99,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
               : saved
           }
         },
-        ensureStructuredAgentSessionHost: async () => undefined,
+        parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } },
         requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
@@ -154,7 +154,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
           })
         }
       },
-      ensureStructuredAgentSessionHost: async () => undefined,
+      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } },
       requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
     }
     const pass = () =>
@@ -250,7 +250,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
             : saved
         }
       },
-      ensureStructuredAgentSessionHost: async () => undefined,
+      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } },
       requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) }),
       getExistingOrchestrationDbForReceipts: () => db
     }

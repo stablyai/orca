@@ -8,7 +8,7 @@ import {
   type AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import type {
   AgyTerminal,
   AgyTerminalNote,
@@ -17,7 +17,7 @@ import type {
 } from './antigravity-running-pane-move-types'
 import { LimitedAgyTerminalMove, limitedAgyTerminals } from './antigravity-limited-terminal-move'
 import { continueAgyTerminalNote } from './antigravity-terminal-note'
-import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
+import { agyTerminalIsForeign } from '../../../antigravity/credentials/agy-terminal-authority'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import type {
@@ -301,11 +301,14 @@ export class AntigravityRunningPaneMoves {
     return listed
   }
 
-  async isInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'> {
-    const name = await this.panes.foregroundName(ptyId)
+  async isInFront(
+    ptyId: string,
+    move?: 'initial' | 'retry'
+  ): ReturnType<RunningAgentPanes['readForeground']> {
+    const name = move === 'retry' ? null : await this.panes.foregroundName(ptyId)
     return name && isShellProcess(name.replace(/^-/, ''))
       ? false
-      : this.panes.readForeground(ptyId, 'antigravity')
+      : this.panes.readForeground(ptyId, 'antigravity', move)
   }
 
   snapshotHostPtys = () => Array.from(this.panes.ptys.values())

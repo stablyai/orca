@@ -11,6 +11,7 @@ import {
 
 export {
   isWslBackedPath,
+  isWslMappedDriveLastKnownAbsent,
   isWslMappedDriveLastKnownInWsl,
   wslMappedDriveDistroForPath,
   wslMappedDriveLastKnownShare,
@@ -69,7 +70,7 @@ export function rememberWslMappedDriveAbsent(key: string, at: number): boolean {
   if (isWslShare(lastKnown.get(key)?.share ?? null)) {
     return true
   }
-  settle(key, { share: null, at, lookup: 'read' })
+  settle(key, { share: null, at, lookup: 'read', absent: true })
   return false
 }
 
@@ -114,10 +115,15 @@ export function wslMappedDriveAnswers(): WslMappedDriveAnswer[] {
 
 /** Seeds answers read from disk; one already settled in this run is newer and wins. */
 export function seedWslMappedDriveAnswers(answers: readonly WslMappedDriveAnswer[]): void {
-  for (const { letter, share, at, lookup } of answers) {
+  for (const { letter, share, at, lookup, absent } of answers) {
     const key = letter.toUpperCase()
     if (!lastKnown.has(key)) {
-      lastKnown.set(key, lookup ? { share, at, lookup } : { share, at })
+      lastKnown.set(key, {
+        share,
+        at,
+        ...(lookup ? { lookup } : {}),
+        ...(absent ? { absent } : {})
+      })
     }
   }
 }

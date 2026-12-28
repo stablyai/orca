@@ -1,3 +1,5 @@
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { useLinearCommittedState } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import {
@@ -5,7 +7,6 @@ import {
   registerLinearIssueConsumer
 } from '@/store/slices/linear/linear-issue-write-publication'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
-import type { TaskPageGitHubIssueDraftModel } from './github/issue-creation/use-task-page-github-issue-draft'
 import { useState, useMemo, useCallback, useLayoutEffect, useRef } from 'react'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
@@ -16,19 +17,18 @@ import {
   findTaskPageJiraIssue,
   pickNewerJiraIssue
 } from '@/components/task-page/jira/listing/task-page-jira-cache-selectors'
-export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
-  const {
-    pageData,
-    openTaskPage,
-    linearTaskSourceContext,
-    jiraTaskSourceContext,
-    setDialogWorkItem
-  } = model
+export function useTaskPageDetailRouting(
+  groups: Pick<TaskPageGroups, 'taskPage' | 'sourceHosts' | 'codeHostDetail'>
+) {
+  const { pageData } = groups.taskPage
+  const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
+  const { setDialogWorkItem } = groups.codeHostDetail
+  const { openTaskPage } = appStoreActions
   const linearDetailSourceContext =
     pageData.openLinearSourceContext?.provider === 'linear' && pageData.openLinearIssue
       ? pageData.openLinearSourceContext
       : linearTaskSourceContext
-  const source = linearDetailSourceContext ?? defaultScopeSource(model.settings)
+  const source = linearDetailSourceContext ?? defaultScopeSource(groups.taskPage.settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const scope = getLinearSourceScope(source)
   const target = JSON.stringify([
@@ -265,29 +265,28 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     [jiraTaskSourceContext, openTaskPage]
   )
 
-  const nextModel = Object.assign(model, {
-    linearSelectionRequest: linearSelection.request,
-    selectedLinearIssueId,
-    selectedLinearIssueFallback,
-    selectedLinearIssueCanFloat,
-    selectedLinearIssue,
-    linearDetailSourceContext,
-    setSelectedLinearIssue,
-    clearSelectedLinearIssue,
-    openLinearDetailPage,
-    openRelatedLinearIssue,
-    closeTaskDetailPage,
-    selectedJiraIssueKey,
-    setSelectedJiraIssueKey,
-    selectedJiraIssueFallback,
-    setSelectedJiraIssueFallback,
-    jiraCacheSnapshot,
-    cachedSelectedJiraIssue,
-    selectedJiraIssue,
-    jiraDetailSourceContext,
-    setSelectedJiraIssue,
-    openJiraDetailPage
-  })
-  return nextModel
+  return {
+    jiraDetail: {
+      selectedJiraIssueKey,
+      setSelectedJiraIssueKey,
+      setSelectedJiraIssueFallback,
+      jiraCacheSnapshot,
+      selectedJiraIssue,
+      jiraDetailSourceContext,
+      setSelectedJiraIssue,
+      openJiraDetailPage
+    },
+    detailPage: { closeTaskDetailPage },
+    linearDetail: {
+      linearSelectionRequest: linearSelection.request,
+      selectedLinearIssueId,
+      selectedLinearIssueCanFloat,
+      selectedLinearIssue,
+      linearDetailSourceContext,
+      setSelectedLinearIssue,
+      clearSelectedLinearIssue,
+      openLinearDetailPage,
+      openRelatedLinearIssue
+    }
+  }
 }
-export type TaskPageDetailRoutingModel = ReturnType<typeof useTaskPageDetailRouting>

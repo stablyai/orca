@@ -1,18 +1,18 @@
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { nativeChatPendingAttachmentSnapshot } from '../../attachments/chips/native-chat-pending-attachment-cache'
-import { captureNativeChatComposerSubmission } from '../../drafts/native-chat-composer-draft-memory'
-import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
+import { nativeChatPendingAttachmentSnapshot } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import { captureNativeChatComposerSubmission } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   clearNativeChatComposerDraftIfUnchanged,
   finishNativeChatComposerSubmission,
   readNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { nativeChatPastedTextAdmission } from '../../paste/native-chat-composer-pasted-text-references'
-import { emitNativeChatMessageSent } from '../../telemetry/native-chat-telemetry'
+import { emitNativeChatMessageSent } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import { promptSkillRefs } from '../editor/native-chat-prompt-document'
-import { readNativeChatReplyTarget } from '../reply/native-chat-reply-target'
+import { readNativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 
 /** Commands, mentions, files, skills and agent picks need the chat's own composer to send. */

@@ -11,7 +11,7 @@ import {
 import { catchUpClaudeTranscript } from '../../claude/transcripts/claude-transcript-catch-up'
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { createBotContextRig } from '../bot-context-rig.test-fixture'
+import { createBotContextRig } from './bot-context-rig.test-fixture'
 
 const SOUL = '# Pip\n\nKeep status updates to three lines.'
 const WORDS = 'work on this'

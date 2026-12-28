@@ -28,11 +28,21 @@ export type HistoryCatchUpPlan = {
   expectedCursor?: AgentJournalCursor
   /** The chat's own context was compacted in the history read, whether or not a row says so. */
   compacted?: true
+  followPreviousCommit?: true
+  codexHelperQueue?: { lineage: string[]; children: string[] }
+  onCommitted?: () => void
 }
 
 export type HistoryCatchUpBatchEntry = {
   mutation: JournalLifecycleIdentityMutationInput
   expected?: Omit<ExpectedHistoryItem, 'key'>
+}
+
+/** The journal moved under this attempt's read, so its plan is void. */
+export class StaleHistoryError extends Error {
+  constructor() {
+    super('stale-history')
+  }
 }
 
 // A saved row was told of when it was written; a helper's compaction is not the chat's.
@@ -232,7 +242,8 @@ export function createHistoryCatchUpBatch(revisions?: 'latest') {
     finish(
       settlementPrefix: string,
       digestOf: readonly unknown[],
-      toolTurns?: HistoryCatchUpPlan['toolTurns']
+      toolTurns?: HistoryCatchUpPlan['toolTurns'],
+      queue?: HistoryCatchUpPlan['codexHelperQueue']
     ): HistoryCatchUpPlan {
       // Hashes the staged text as the JSON of [digestOf, expectedItems, mutations], never joining it.
       const hash = createHash('sha256')
@@ -265,6 +276,7 @@ export function createHistoryCatchUpBatch(revisions?: 'latest') {
         journalHistoryResolutionBytes(settlementId, {
           serializedMutations,
           expectedItems,
+          codexHelperQueue: queue,
           toolTurns
         }) + 512
       if (reservedBytes + 1 > HISTORY_CATCH_UP_MAX_BYTES) {
@@ -275,6 +287,7 @@ export function createHistoryCatchUpBatch(revisions?: 'latest') {
         serializedMutations,
         ...(toolTurns ? { toolTurns } : {}),
         keys: [...keys],
+        ...(queue ? { codexHelperQueue: queue } : {}),
         reservedBytes,
         ...(compacted ? { compacted } : {}),
         ...(expectedItems.length ? { expectedItems: [...expectedItems] } : {})

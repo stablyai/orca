@@ -8,13 +8,13 @@ import {
   getDefaultPersistedState,
   getDefaultSettings,
   getDefaultWorkspaceSession
-} from '../../../../shared/orca-profiles/constants'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
+} from '#shared/orca-profiles/constants'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { WORKTREE_META_PERSISTED_DEFAULTS } from '#shared/worktree/metadata/meta-persisted-defaults'
 import { closeTestStores, createStore, testState } from '../../persistence-test-harness'
 import { tabGroup, unifiedTab } from '../../__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import {
@@ -29,18 +29,15 @@ import {
 } from '../cutover-recovery/wsl-move-cutover-journal'
 import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-rewrite-step'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
-import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { rewriteWslMoveUiRouting } from '../desktop-state/wsl-move-ui-routing-rewrite'
 import {
   applyWslMoveHostSessionSeed,
   applyWslMoveSessionFocus
 } from '../desktop-state/wsl-move-main-rewrite-stores'
 import { wslMoveRewriteScope } from '../desktop-state/wsl-move-rewrite-scope'
-import { wslMoveRendererRewriteScope } from '../../../../shared/wsl-move/wsl-move-renderer-rewrite-scope'
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  wslMoveRewriteDrives
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveRendererRewriteScope } from '#shared/wsl-move/wsl-move-renderer-rewrite-scope'
+import { WSL_MOVE_CUTOVER_PHASES, wslMoveRewriteDrives } from '#shared/wsl-move/wsl-move-cutover'
 import { wslMoveFenceFromCutovers } from '../quiescence/wsl-move-fence'
 import { journalWslMove, planWslMove } from './wsl-move-delta-plan'
 import {
@@ -213,15 +210,19 @@ describe('a move of a project with a workspace on a Windows drive', () => {
         getFolderWorkspaces: () => [],
         getProjectGroups: () => [],
         getSettings: () => getDefaultSettings('/home/dev'),
-        inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
-          collectOrcadMigrationSourceDormantState(
-            source,
-            from,
-            catalog,
-            undefined,
-            environmentId,
-            leaf
-          )
+        parts: {
+          orcadSourceExport: {
+            inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
+              collectOrcadMigrationSourceDormantState(
+                source,
+                from,
+                catalog,
+                undefined,
+                environmentId,
+                leaf
+              )
+          }
+        }
       },
       {
         ...plan,
@@ -253,8 +254,12 @@ describe('a move of a project with a workspace on a Windows drive', () => {
     applyWslMoveHostSessionSeed(
       {
         getWorkspaceSession: (hostId) => (hostId === 'local' ? session : seeded),
-        setWorkspaceSession: (next) => {
-          seeded = next
+        parts: {
+          sessionSnapshots: {
+            setWorkspaceSession: (next) => {
+              seeded = next
+            }
+          }
         }
       },
       cutover,
@@ -285,7 +290,10 @@ describe('a move of a project with a workspace on a Windows drive', () => {
     const scope = wslMoveRewriteScope(wslMoveDesktopRewriteContext(userDataPath, cutover))
     expect(
       applyWslMoveSessionFocus(
-        { getWorkspaceSession: () => session, patchWorkspaceSession: () => {} },
+        {
+          getWorkspaceSession: () => session,
+          parts: { sessionSnapshots: { patchWorkspaceSession: () => {} } }
+        },
         scope
       )
     ).toBe(false)
@@ -336,7 +344,7 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
     testState.dir = mkdtempSync(join(tmpdir(), 'wsl-move-drive-spellings-'))
     store = createStore()
     store.addRepo(APP)
-    store.setWorkspaceSession(session)
+    store.parts.sessionSnapshots.setWorkspaceSession(session)
   })
   afterEach(async () => {
     await closeTestStores()
@@ -453,8 +461,12 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
       {
         getWorkspaceSession: (hostId) =>
           hostId === 'local' ? store.getWorkspaceSession() : seeded,
-        setWorkspaceSession: (next) => {
-          seeded = next
+        parts: {
+          sessionSnapshots: {
+            setWorkspaceSession: (next) => {
+              seeded = next
+            }
+          }
         }
       },
       cutover,
@@ -510,7 +522,10 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
     ])
     const focus = vi.fn()
     applyWslMoveSessionFocus(
-      { getWorkspaceSession: () => before, patchWorkspaceSession: focus },
+      {
+        getWorkspaceSession: () => before,
+        parts: { sessionSnapshots: { patchWorkspaceSession: focus } }
+      },
       scope
     )
     expect(focus).toHaveBeenCalledWith(
@@ -535,7 +550,7 @@ describe('a move of a Windows-drive workspace saved under both slashes', () => {
       filePath: `C:${separator}trees${separator}App-wt${separator}a.ts`
     })
     const files = [twice('older edit', '/'), twice('edit on screen', '\\')]
-    store.setWorkspaceSession({
+    store.parts.sessionSnapshots.setWorkspaceSession({
       ...getDefaultWorkspaceSession(),
       tabsByWorktree: { [HERE]: [terminal(HERE, 'left')] },
       openFilesByWorktree: { [HERE]: files },
@@ -578,7 +593,8 @@ describe('readWslMoveDriveWorkspaces', () => {
     expect(planned).toEqual({
       outcome: 'refused',
       code: 'wsl_move_nothing_new',
-      refused: [{ kind: 'repo', id: 'app', reason: 'git-unreadable' }]
+      refused: [{ kind: 'repo', id: 'app', reason: 'git-unreadable' }],
+      heldByHost: []
     })
   })
 

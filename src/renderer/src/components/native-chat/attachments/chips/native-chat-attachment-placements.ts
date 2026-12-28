@@ -2,7 +2,7 @@ import {
   settlePendingImageReferences,
   takePendingImageWithReferences
 } from '../../composer/editor/native-chat-composer-image-references'
-import { settleNativeChatPendingAttachmentReferences } from './native-chat-pending-attachment-cache'
+import { settleNativeChatPendingAttachmentReferences } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import type { NativeChatPendingAttachmentOptions } from '../intake/native-chat-session-attachment-drop'
 import type { NativeChatResolvedPathSink } from '../intake/use-native-chat-workspace-file-drop'
 import type {
@@ -66,12 +66,14 @@ export function createAttachmentPlacements() {
                   }
                   insert(
                     kept.map(({ path }) => path),
-                    points
+                    points,
+                    options?.staged
                   )
                   kept.forEach(({ id }) => entries.delete(id))
                   return true
                 }
-              : undefined
+              : undefined,
+            options?.staged
           )
         )
         references.forEach(({ id }) => release(id))

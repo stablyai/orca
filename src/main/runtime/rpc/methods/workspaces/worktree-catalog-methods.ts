@@ -4,7 +4,10 @@ import { getLocalWorktreeCatalogVersion } from '../../../../workspaces/catalog/l
 import { defineMethod, type RpcContext } from '../../core'
 import type { CallerStopRemovalOutcome } from '../../../workspaces/removal/reply-before-caller-stop'
 import { BoundedMap } from '../../../../../shared/collections/bounded-map'
-import type { RemoveWorktreeResult } from '../../../../../shared/worktree/create-types'
+import type {
+  PreservedWorktreeBranch,
+  RemoveWorktreeResult
+} from '../../../../../shared/worktree/create-types'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
 import {
@@ -41,11 +44,21 @@ function receiptKey(context: RpcContext, id: string): string {
   return JSON.stringify([context.pairedDeviceId, id])
 }
 
+// Older clients may apply always-delete to any saved commit, even on a recovered reply.
+function legacyPreservedBranch<T extends PreservedWorktreeBranch>(branch: T) {
+  if (branch.reason !== 'unverified') {
+    return branch
+  }
+  const { head: _head, cleanupId: _cleanupId, ...rest } = branch
+  return rest
+}
+
 export async function worktreeRemovalReply(
   context: RpcContext,
   worktree: string | { selector: string; receiptId?: string },
   hostId: string | undefined,
-  removal: Promise<CallerStopRemovalOutcome<RemoveWorktreeResult>>
+  removal: Promise<CallerStopRemovalOutcome<RemoveWorktreeResult>>,
+  supportsManualBranchRetry = false
 ) {
   const selector = typeof worktree === 'string' ? worktree : worktree.selector
   // Parse id: selectors for repo stamping; resolving again scans and rejects ids shared by hosts. Leave other selectors unstamped.
@@ -56,11 +69,20 @@ export async function worktreeRemovalReply(
       return { ...outcome.fields, removed: false, removing: true, stopsCaller: true } as const
     }
     const { result } = outcome
+    const { preservedBranch, nestedPreservedBranches } = result
     return {
       removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
       ...result,
-      ...(result.preservedBranch
-        ? { preservedBranchRuntimeId: context.runtime.getRuntimeId() }
+      ...(preservedBranch
+        ? {
+            preservedBranchRuntimeId: context.runtime.getRuntimeId(),
+            preservedBranch: supportsManualBranchRetry
+              ? preservedBranch
+              : legacyPreservedBranch(preservedBranch)
+          }
+        : {}),
+      ...(!supportsManualBranchRetry && nestedPreservedBranches
+        ? { nestedPreservedBranches: nestedPreservedBranches.map(legacyPreservedBranch) }
         : {}),
       ...(repoId ? { catalogVersion: getLocalWorktreeCatalogVersion(repoId) } : {})
     }
@@ -104,13 +126,14 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.ps',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: WorktreePsParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
       const teammate = await teammateWorkspaceLists(context)
       const listed = markWorktreePsOtherClientRows(
         projectWorktreePsRemovals(
-          await context.runtime.getWorktreePs(
+          await context.runtime.parts.overview.getWorktreePs(
             // A teammate's page is cut after filtering, so the owner's rows never use it up.
             teammate ? Number.MAX_SAFE_INTEGER : params.limit,
             supportsWorktreeVisibilitySourceDefaults(
@@ -121,6 +144,7 @@ export const WORKTREE_CATALOG_METHODS = [
             undefined,
             {
               viewer: callerTabPerson(context.callerScope),
+              includeEmptyChats: true,
               hostReadMarks: ownsHostReadMarks(context.callerScope)
             }
           ),
@@ -134,7 +158,7 @@ export const WORKTREE_CATALOG_METHODS = [
       // Why: legacy callers keep exact activity; only snapshot pollers are coarsened.
       if (params.afterSnapshotId === undefined && params.acceptRowDelta !== true) {
         // One-shot reads (CLI) backfill uncached linked PRs for the next read; snapshot pollers don't.
-        void context.runtime.hostPRCache?.backfill().catch(() => undefined)
+        void context.runtime.parts.commands.hostPRCache?.backfill().catch(() => undefined)
         // A reader of several hosts joins their cross-machine parents by it (`worktree ps --since`).
         // The id only decorates rows; a host that can't read it still lists them.
         const installationId = await Promise.resolve()
@@ -159,11 +183,12 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: WorktreeListParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
       return projectWorktreeListRemovals(
-        await context.runtime.listManagedWorktrees(
+        await context.runtime.parts.catalog.listManagedWorktrees(
           params.repo,
           params.limit,
           supportsWorktreeVisibilitySourceDefaults(context)
@@ -177,13 +202,16 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.listRetiredNames',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeDetectedListParams,
-    handler: async (params, { runtime }) => runtime.listRetiredWorktreeNames(params.repo)
+    handler: async (params, { runtime }) =>
+      runtime.parts.catalog.listRetiredWorktreeNames(params.repo)
   }),
   defineMethod({
     name: 'worktree.detectedList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: WorktreeDetectedListParams,
     handler: async (params, context) => {
       const removalReceipt = params.removalReceiptId
@@ -193,7 +221,7 @@ export const WORKTREE_CATALOG_METHODS = [
         : undefined
       const pendingAtScan = snapshotPendingWorktreeRemovals()
       const result = projectWorktreeListRemovals(
-        await context.runtime.listDetectedManagedWorktrees(
+        await context.runtime.parts.catalog.listDetectedManagedWorktrees(
           params.repo,
           undefined,
           supportsWorktreeVisibilitySourceDefaults(context),

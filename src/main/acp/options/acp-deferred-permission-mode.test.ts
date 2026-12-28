@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { acpLaunchPermission } from '../launch/acp-launch-permission-modes'
 import { AcpAgentError } from '../transport/acp-errors'
 import { applyAcpPermissionModeWithDeferral } from './acp-deferred-permission-mode'
@@ -13,7 +13,7 @@ import { settleAcpPermissionTransition } from '../turns/acp-structured-stop'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpStructuredOptions } from './acp-structured-options'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
-import '../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 
 const BUSY = 'Mode changes apply when the session is idle; try again after this turn.'
 

@@ -6,7 +6,7 @@ import {
   isOrcaSessionId,
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
-import { botHome, botHomeOfSession, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botHome, botHomeOfSession, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -52,25 +52,28 @@ export async function withoutBotHandover<T>(botId: string, fn: () => Promise<T>)
   }
 }
 
+/** Without bots there is no handover; with them it needs the whole runtime. */
+export type ClosingBotSideChatRuntime = OrcaRuntimeService | { bots?: undefined }
+
 export function prepareClosingBotSideChatHandover(
   host: StructuredAgentSessionHost,
   sessionId: string,
-  rt?: Partial<OrcaRuntimeService>,
+  rt?: ClosingBotSideChatRuntime,
   skip?: boolean
 ): (() => Promise<unknown>) | null {
-  const bot =
-    !skip && rt?.bots && rt.getOrchestrationDb ? botOfSession(rt.bots, sessionId, host) : null
+  if (skip || !rt?.bots) {
+    return null
+  }
+  const bot = botOfSession(rt.bots, sessionId, host)
   const root = bot ? toOrcaId(sessionId) : null
   const isHome = Boolean(bot && root && botHomeOfSession(bot, root, rootOf) !== null)
   if (!bot || !root || isHome || suppressed.has(bot.id)) {
     return null
   }
   const rec = host.deps.store.getConversation(sessionId)
-  if (rt?.lookAround && isBotBackgroundRun(rt.lookAround, rec ?? { sessionId })) {
+  if (isBotBackgroundRun(rt.lookAround, rec ?? { sessionId })) {
     return null
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: production callers pass full runtime.
-  const full = rt as OrcaRuntimeService
   const opts = {
     sessionIds: [sessionId],
     chatId: root,
@@ -82,7 +85,7 @@ export function prepareClosingBotSideChatHandover(
     host.reads.agentStarting(sessionId) ||
     host.reads.startWindingDown(sessionId)
       ? Promise.resolve(EMPTY)
-      : handOverBotChatToHome(full, bot, opts)
+      : handOverBotChatToHome(rt, bot, opts)
 }
 
 async function retargetAutos(
@@ -155,8 +158,10 @@ export async function handOverBotChatToHome(
         return false
       }
       const activeDb = db
+      const opts = isRep ? { reopenQuestionsOf: fromIds.map((id) => `session:${id}`) } : undefined
       return (
-        fromIds.filter((f) => f !== to && handOverCoordinatorChatRuns(activeDb, f, to)).length > 0
+        fromIds.filter((f) => f !== to && handOverCoordinatorChatRuns(activeDb, f, to, opts))
+          .length > 0
       )
     }
     const autosOf = () => sideChatBoundAutomations(rt.listAutomations?.() ?? [], bot.id, matchIds)
@@ -211,7 +216,7 @@ export async function handOverBotChatToHome(
       if (tgt === undefined) {
         const homeOf = resolveHomeOf()
         const mod = await import('../chats/bot-mail-chat')
-        const ensured = await mod.botHomeMailSession(rt, bot, homeOf).catch(() => null)
+        const ensured = await mod.botHomeTakingItems(rt, bot, homeOf, chatId, chatIds, totalItems)
         // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
         target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
         db ??= rt.getExistingOrchestrationDb?.() ?? null
@@ -279,7 +284,7 @@ export async function handOverBotChatToHome(
           reason,
           ...work
         })
-        db.insertMessage({
+        db.messages.insertMessage({
           id: `msg_sidehandover_${randomUUID()}`,
           from: BOT_SIDE_CHAT_NOTICE_SENDER,
           to,
@@ -291,10 +296,12 @@ export async function handOverBotChatToHome(
           payload,
           orcaAuthored: 'side-chat-notice'
         })
-        rt.notifyMessageArrived?.(to, 'status')
+        // Requests belong to the posted notice even if waking the new Home fails.
         notified = true
+        rt.parts.mail.notifyMessageArrived(to, 'status')
       } catch (e) {
-        console.warn('[bots] could not post side-chat handover notice', e)
+        const action = notified ? 'deliver' : 'post'
+        console.warn(`[bots] could not ${action} side-chat handover notice`, e)
       }
     }
     if (matched.length) {

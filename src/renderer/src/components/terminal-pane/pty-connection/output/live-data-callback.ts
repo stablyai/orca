@@ -5,7 +5,10 @@ import { recordAgentHibernationPaneOutput } from '@/lib/agent-session/hibernatio
 import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import { sendTerminalOscColorQueryReplies } from '../../emulation/terminal-capability-replies'
-import { isDropSentinelMeta } from '../../pty-transport/delivery/terminal-stream-position'
+import {
+  cutsAtGround,
+  isDropSentinelMeta
+} from '../../pty-transport/delivery/terminal-stream-position'
 
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from './hidden-graphics-delivery'
@@ -39,7 +42,8 @@ type LiveDataCallbackSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'admitRecoveryBytes'
-    | 'deferredReattachLiveData'
+    | 'reattachDeferral'
+    | 'replayPayloadGeneration'
     | 'hasReceivedPtyOutput'
     | 'agentCompletionCoordinator'
     | 'observeStartupDraftPasteReadiness'
@@ -56,12 +60,37 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'reportError'
     | 'syncHiddenRendererPtyDelivery'
     | 'restoredSnapshot'
-    | 'observeRendererOrderedSeqRegression'
-    | 'getHiddenRendererDataAfterOrderedSeq'
     | 'schedulePendingStartupCommandDelivery'
     | 'shouldAnswerPaneOscColorQueries'
     | 'requestHiddenOutputRestoreIfNeeded'
   >
+
+function newerImageShowsAll(meta: PtyDataMeta): boolean {
+  return meta.seq !== undefined && meta.seq <= (meta.coveredThroughSeq ?? 0)
+}
+
+/** What a held chunk adds to the image that arrived after it, or null when nothing needs cutting. */
+function cutToOutputAfterNewerImage(
+  session: LiveDataCallbackSession,
+  data: string,
+  meta: PtyDataMeta | undefined
+): { data: string; meta: PtyDataMeta } | null {
+  if (meta?.coveredThroughSeq === undefined) {
+    return null
+  }
+  const held = { data, ...meta }
+  const newer = session.getChunkDataAfterSnapshot(held, undefined)
+  if (newer === null || newer === data) {
+    return null
+  }
+  session.answerSnapshotCoveredQueries(held, meta.coveredThroughSeq)
+  session.restoredSnapshot.advanceTo(meta.coveredThroughSeq)
+  // The rest continues the image exactly, so it is a whole delivery and not a cut one.
+  return {
+    data: newer,
+    meta: { seq: meta.seq, rawLength: newer.length, background: meta.background }
+  }
+}
 
 export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
   session.dataCallback = (
@@ -73,8 +102,8 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       return
     }
     const ptyId = session.transport.getPtyId()
-    const arrivedData = data
-    const arrivedMeta = meta
+    let arrivedData = data
+    let arrivedMeta = meta
     const admitLiveStreamBytes = (
       bytes: string,
       carvedRemainder: string,
@@ -99,12 +128,13 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       // A hidden ordering slice is a suffix of the chunk.
       return session.admitStreamBytes(bytes, { ...streamChunk, data: carvedRemainder })
     }
-    if (session.deferredReattachLiveData !== null) {
+    if (session.reattachDeferral.active) {
       const ackCredit = takeCurrentTerminalDeliveryCredit()
-      session.deferredReattachLiveData.enqueue({
+      session.reattachDeferral.defer({
         data,
         ptyId: session.transport.getPtyId(),
         streamGeneration,
+        imagesBefore: session.replayPayloadGeneration,
         ...(meta ? { meta } : {}),
         ...(ackCredit ? { ackCredit } : {})
       })
@@ -120,7 +150,8 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     session.observeStartupDraftPasteReadiness(data)
     session.resetHiddenOutputRestoreIfPtyChanged()
     session.observeLiveMode2031Chunk(data)
-    if (meta?.droppedOutput === true) {
+    // A gap before a chunk the newer image covers is healed by that image.
+    if (meta?.droppedOutput === true && !newerImageShowsAll(meta)) {
       // Why gated (rc.7.perf loop): a visible pane's cap-drop during its own restore is self-caused backpressure; defer to one post-flood repaint instead of re-arming per sentinel.
       if (meta?.background !== true && session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()
@@ -129,7 +160,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
         // Discarded sentinel bytes must not enter the PTY writer and consume pending restore; snapshot reset releases DEC 2026 when recovery arrives.
         if (data) {
-          // The sentinel can carry query bytes carved from the bulk drop (extractDroppedPtyQueryBytes in main); replies must still flow.
+          // The sentinel can carry query bytes carved from the bulk drop (extractCompleteRendererQueryData in main); replies must still flow.
           session.salvageRendererQueriesFromDiscardedRestoreData(data)
         }
         return
@@ -159,6 +190,15 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     // Why: latch the hidden-delivery gate from the byte path too, covering a PTY id that arrives after the initial sync (no-op when current).
     if (!foreground) {
       session.syncHiddenRendererPtyDelivery()
+    }
+    const uncovered = cutToOutputAfterNewerImage(session, data, meta)
+    if (uncovered) {
+      if (!uncovered.data) {
+        return
+      }
+      ;({ data, meta } = uncovered)
+      arrivedData = data
+      arrivedMeta = meta
     }
     // Post-restore reconciliation: drop chunks the snapshot covers, force a fresh restore for unmappable seq gaps; runs after byte observers, before any xterm write.
     const reconciliation = session.reconcileChunkAgainstRestoredSnapshot(data, meta)
@@ -190,13 +230,15 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       meta = reconciliation.meta
     }
     // Where these bytes sit in the stream. Main's boundary flags describe the arrival's first byte,
-    // so a chunk reconciliation cut down to a suffix starts at an unknown boundary.
-    const reconciledSuffix = data !== arrivedData
+    // so a chunk reconciliation cut down to a suffix starts at an unknown boundary unless the cut-off part proves it.
+    const boundaryUnknown =
+      data !== arrivedData &&
+      !cutsAtGround(data, { data: arrivedData, midEscape: arrivedMeta?.midEscape })
     const streamChunk = {
       data,
       seq: meta?.seq,
       rawLength: meta?.rawLength,
-      midEscape: reconciledSuffix ? ('unknown' as const) : arrivedMeta?.midEscape
+      midEscape: boundaryUnknown ? ('unknown' as const) : arrivedMeta?.midEscape
     }
     // Why: a hidden Codex query can split just before visibility flips; hand xterm the completed query while other bytes still follow restore.
     const pendingForegroundQuery = foreground
@@ -207,10 +249,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       meta,
       pendingForegroundQuery?.consumedCurrentChars ?? 0
     )
-    session.observeRendererOrderedSeqRegression(meta)
+    session.rendererSequence.observeRegression(meta)
     const orderedRendererData = foreground
       ? rendererData
-      : session.getHiddenRendererDataAfterOrderedSeq(rendererData, rendererMeta)
+      : session.rendererSequence.dataAfterOrdered(rendererData, rendererMeta)
     if (orderedRendererData === null) {
       // Why: renderer filtering can't map cleaned text back to raw seq offsets; rebuild from main instead of risking stale bytes.
       session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
@@ -229,7 +271,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         )
       }
       if (orderedRendererData.length === 0) {
-        session.recordRendererOrderedSeq(rendererMeta)
+        session.rendererSequence.record(rendererMeta)
         session.schedulePendingStartupCommandDelivery()
         return
       }
@@ -299,7 +341,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         { liveStartupBatch: true }
       )
       if (foreground) {
-        session.recordRendererOrderedSeq(rendererMeta)
+        session.rendererSequence.record(rendererMeta)
       }
     }
 

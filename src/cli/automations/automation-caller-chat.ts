@@ -1,4 +1,4 @@
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 /** Run from a native chat's agent: name that chat, so the host shows the saved automation in it. */
 export function callerChat(): { callerSessionId?: string } {

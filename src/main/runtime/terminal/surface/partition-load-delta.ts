@@ -1,6 +1,6 @@
 // Tracks partial-reload delta chains across PartitionLoads without forcing deferred `.loaded` materialization.
 
-import { createDeltaLineage } from '../../../../shared/collections/delta-lineage'
+import { createDeltaLineage } from '#shared/collections/delta-lineage'
 import type { PartitionLoad } from './deferred-partition-merge'
 import { MAX_PARTIAL_RELOAD_DELTA_CHAIN } from './workspace-layout-partition-merge'
 

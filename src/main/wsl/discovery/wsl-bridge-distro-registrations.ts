@@ -2,7 +2,7 @@
  * Registered distros for the renderer's bridge cards: only "is it registered, and which WSL
  * version". One reg.exe read shared across windows for a minute; never wsl.exe, so nothing boots.
  */
-import type { WslBridgeDistroRegistration } from '../../../shared/wsl-move/wsl-bridge-distro-registration'
+import type { WslBridgeDistroRegistration } from '#shared/wsl-move/wsl-bridge-distro-registration'
 import {
   readWslDistroRegistrationsShared,
   type ReadWslDistroRegistrations

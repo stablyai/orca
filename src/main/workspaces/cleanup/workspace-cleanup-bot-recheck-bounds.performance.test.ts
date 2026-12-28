@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   createHostPRCache,
   HOST_PR_BACKFILL_TTL_MS
 } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import type * as WorktreeListingModule from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
+import type * as WorktreeListingModule from './scan/workspace-cleanup-worktree-listing'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RepoWorktreeRowDeps } from '../../runtime/workspaces/catalog/repo-worktree-row-resolution'
@@ -48,20 +48,17 @@ vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => {
   }
 })
 
-vi.mock(
-  '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing',
-  async (importOriginal) => {
-    const actual = await importOriginal<typeof WorktreeListingModule>()
-    return {
-      ...actual,
-      discoverWorkspaceCleanupRepo: async (
-        ...args: Parameters<(typeof WorktreeListingModule)['discoverWorkspaceCleanupRepo']>
-      ) => {
-        return actual.discoverWorkspaceCleanupRepo(...args)
-      }
+vi.mock('./scan/workspace-cleanup-worktree-listing', async (importOriginal) => {
+  const actual = await importOriginal<typeof WorktreeListingModule>()
+  return {
+    ...actual,
+    discoverWorkspaceCleanupRepo: async (
+      ...args: Parameters<(typeof WorktreeListingModule)['discoverWorkspaceCleanupRepo']>
+    ) => {
+      return actual.discoverWorkspaceCleanupRepo(...args)
     }
   }
-)
+})
 
 installRealWorkerThreadChildProcesses()
 
@@ -203,8 +200,7 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies runtime methods invoked by collectWorkspaceCleanupWorkspaces.
     const runtime = {
-      hostPRCache,
-      getWorktreePs,
+      parts: { commands: { hostPRCache }, overview: { getWorktreePs } },
       getExistingOrchestrationDb,
       readStoreInstallationId: async () => 'i1',
       listConnectedClientSessions: () => [],

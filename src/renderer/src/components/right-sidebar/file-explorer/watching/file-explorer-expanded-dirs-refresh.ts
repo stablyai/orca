@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { DirCache } from '../tree/file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from '../tree/file-explorer-dir-load-tracker'
 import { fileExplorerListingToDirCache } from '../tree/file-explorer-dir-pages'
 import {

@@ -10,7 +10,7 @@ import {
   type BotChatTreeChat,
   type BotChatTreeRead,
   type BotChatTreeWorker
-} from '../../../../../../shared/bots/bot-chat-tree'
+} from '../../../../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey

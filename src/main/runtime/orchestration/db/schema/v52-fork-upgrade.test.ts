@@ -89,12 +89,12 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
     directories.push(directory)
     const path = join(directory, 'orchestration.db')
     const db = new OrchestrationDb(path)
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'live',
       coordinatorHandle: 'coord',
       coordinatorPaneKey: 'tab:11111111-1111-4111-8111-111111111111'
     })
-    const task = db.createTask({ runId: run.id, spec: 'live task' })
+    const task = db.tasks.createTask({ runId: run.id, spec: 'live task' })
     const dispatch = createRootDispatch(db, task.id, 'term_live')
     db.close()
     const raw = new Database(path)
@@ -148,7 +148,7 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
       try {
         expect(db.db.pragma('user_version', { simple: true })).toBe(58)
         expect(hasColumn(db.db, 'coordinator_runs', 'starter_person')).toBe(true)
-        const row = db.getDispatchContextById(dispatchId)!
+        const row = db.dispatches.getDispatchContextById(dispatchId)!
         const kept = (column: string, value: unknown): unknown =>
           drop.includes(column) ? null : value
         expect(row).toMatchObject({

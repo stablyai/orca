@@ -41,3 +41,12 @@ export function lazyWorktreeHostFoldsUnicodeSpellings(worktreeId: string | null)
   let folds: boolean | undefined
   return () => (folds ??= worktreeHostFoldsUnicodeSpellings(worktreeId, null))
 }
+
+/** Asks the host at most once, and only when a caller finds the same path in another letter case. */
+export function lazyWorktreeHostIgnoresLetterCase(
+  worktreeId: string | null,
+  root: string | null
+): () => boolean {
+  let ignores: boolean | undefined
+  return () => (ignores ??= worktreeHostIgnoresLetterCase(worktreeId, root))
+}

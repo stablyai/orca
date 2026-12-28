@@ -91,9 +91,7 @@ export function registerRegionalRehomeRoutes(
     if (requestTooLarge(context.req.header('content-length'))) {
       return context.json({ error: 'request_too_large' }, 413)
     }
-    const body = RegionalRehomeControlSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
+    const body = RegionalRehomeControlSchema.safeParse(await context.req.json().catch(() => null))
     if (!body.success) {
       return context.json({ error: 'invalid_request' }, 400)
     }

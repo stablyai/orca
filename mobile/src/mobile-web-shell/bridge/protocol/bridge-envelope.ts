@@ -41,11 +41,11 @@ import {
   type BridgeRead
 } from './bridge-caps'
 
-export { BridgeInitHostSchema, type BridgeInitHost } from './bridge-init-host'
+export type { BridgeInitHost } from './bridge-init-host'
 
-export const BRIDGE_BINARY_FORMATS = ['jpeg', 'png'] as const
+const BRIDGE_BINARY_FORMATS = ['jpeg', 'png'] as const
 
-export const BridgeGrantsSchema = z.object({
+const BridgeGrantsSchema = z.object({
   rpc: z.object({
     maxPendingRequests: z.number().int().positive(),
     maxSubscriptions: z.number().int().positive()
@@ -56,23 +56,23 @@ export const BridgeGrantsSchema = z.object({
 export type BridgeGrants = z.infer<typeof BridgeGrantsSchema>
 
 // The app's resolved light/dark scheme, so the page paints the same palette as the native chrome around it.
-export const BridgeColorSchemeSchema = z.enum(['light', 'dark'])
+const BridgeColorSchemeSchema = z.enum(['light', 'dark'])
 
 export type BridgeColorScheme = z.infer<typeof BridgeColorSchemeSchema>
 
 // The app's resolved UI language, so page chrome matches the native chrome and the in-app override.
-export const BridgeUiLocaleSchema = z.enum(SUPPORTED_UI_LOCALES)
+const BridgeUiLocaleSchema = z.enum(SUPPORTED_UI_LOCALES)
 
 export type BridgeUiLocale = z.infer<typeof BridgeUiLocaleSchema>
 
-export const BridgeInitStorageSchema = z
+const BridgeInitStorageSchema = z
   .record(
     z.string().min(1).max(PAGE_STORAGE_MAX_KEY_CHARS).refine(isPageStorageKey),
     z.string().max(PAGE_STORAGE_MAX_VALUE_CHARS)
   )
   .refine((entries) => Object.keys(entries).length <= PAGE_STORAGE_MAX_ENTRIES)
 
-export const BridgeSendRequestOptionsSchema = z.object({
+const BridgeSendRequestOptionsSchema = z.object({
   timeoutMs: z.number().int().positive().optional(),
   responseTimeoutMs: z.number().int().positive().optional(),
   budgetSpansConnect: z.boolean().optional(),

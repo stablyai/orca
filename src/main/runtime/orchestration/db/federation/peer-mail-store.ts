@@ -246,9 +246,12 @@ export class PeerMailStore {
       }
       if (this.getPeerMailMessage(params.message.id)) {
         this.db.exec('RELEASE peer_mail_insert')
-        return { message: this.orchestration.getMessageById(params.message.id), duplicate: true }
+        return {
+          message: this.orchestration.inbox.getMessageById(params.message.id),
+          duplicate: true
+        }
       }
-      const message = this.orchestration.insertMessage({
+      const message = this.orchestration.messages.insertMessage({
         ...params.message,
         ...params.onFirstStore?.()
       })

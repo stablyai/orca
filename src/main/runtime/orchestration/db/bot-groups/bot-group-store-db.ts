@@ -4,9 +4,9 @@ import {
   BotGroupSchema,
   LegacyBotGroupSchema,
   type LegacyBotGroup
-} from '../../../../../shared/bots/bot-group-schema'
+} from '../../../../../shared/bots/groups/bot-group-schema'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
+import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupRoomMailAddress } from '../../../../../shared/bots/groups/bot-group-room-mail'
 import type { OrchestrationDb } from '../orchestration-db'
 import { withoutClearedRoster } from '../../../../bots/groups/bot-group-store-tables'
@@ -23,13 +23,19 @@ import { BotGroupReplyStore, ensureBotGroupReplyTables } from './bot-group-poste
 
 export type { PendingGroupTurn } from './bot-group-messages-db'
 export type { UnreadBotGroupRoomMailRow } from './bot-group-peer-mail-db'
-export type BotGroupLatestOrder = { post: number } | { after: number; reply: number; tie?: number }
+export type BotGroupLatestOrder =
+  | { post: number }
+  | { after: number; reply: number; tie?: number }
+  /** An answer from mail, by its reply order: after the group's newest line now, unless a line said later stands. */
+  | { mail: number }
 
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks'],
-  ['bot_group_messages', 'mailFollowUp']
+  ['bot_group_messages', 'mailFollowUp'],
+  ['bot_group_messages', 'serves'],
+  ['bot_group_messages', 'answersPerson']
 ] as const
 
 function keepFieldTrigger(table: string, field: string): string {
@@ -149,21 +155,32 @@ export class BotGroupRecordStore {
 
   setBotGroupLatest(groupId: string, latest: BotGroupLatest, order: BotGroupLatestOrder): boolean {
     const text = sliceAtCodeUnitLimit(latest.text.replace(/\s+/g, ' ').trim(), 500)
-    const sequence = 'post' in order ? order.post : order.after
-    const tie = 'post' in order ? -1 : order.reply
-    const replyTie = 'post' in order ? undefined : order.tie
+    const mail = 'mail' in order
+    const sequence = mail ? 0 : 'post' in order ? order.post : order.after
+    const tie = mail ? order.mail : 'post' in order ? -1 : order.reply
+    const replyTie = 'after' in order ? order.tie : undefined
     if (tie > MAX_REPLY_ORDER || (replyTie !== undefined && replyTie > MAX_REPLY_ORDER)) {
       throw new RangeError('Invalid group reply order.')
     }
     const result = this.db
       .prepare(
-        `INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?) ON CONFLICT(group_id) DO UPDATE SET latest = excluded.latest
+        `INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?1, iif(?3, json_set(?2, '$.sequence',
+         (SELECT coalesce(max(sequence), 0) FROM bot_group_messages WHERE group_id = ?1)), ?2))
+       ON CONFLICT(group_id) DO UPDATE SET latest = excluded.latest
        WHERE CASE WHEN ${validLatestOrder} THEN
          (json_extract(latest, '$.sequence'), json_extract(latest, '$.tie'), coalesce(json_extract(latest, '$.replyTie'), 0))
          < (json_extract(excluded.latest, '$.sequence'), json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0))
+         -- Mail times have whole seconds; a time in the future is from before the clock was set back.
+         AND (NOT ?3 OR json_extract(latest, '$.at') > ?4 OR
+           json_extract(excluded.latest, '$.at') / 1000 >= json_extract(latest, '$.at') / 1000)
        ELSE 1 END`
       )
-      .run(groupId, JSON.stringify({ ...latest, text, sequence, tie, replyTie }))
+      .run(
+        groupId,
+        JSON.stringify({ ...latest, text, sequence, tie, replyTie }),
+        mail ? 1 : 0,
+        Date.now()
+      )
     return Number(result.changes) > 0
   }
 
@@ -274,7 +291,7 @@ export class BotGroupDb {
       return false
     }
     const rows = this.mail.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
-    orchestration.markAsRead(
+    orchestration.inbox.markAsRead(
       rows.map((row) => row.id),
       { kind: 'orca' }
     )

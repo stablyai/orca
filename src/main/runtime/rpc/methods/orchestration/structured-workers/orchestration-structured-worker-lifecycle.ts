@@ -3,7 +3,7 @@
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { OrchestrationWorkerReadTranscriptResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { WorkerStructuredJournalArchive } from '../../../../orchestration/workers/archives/structured-worker-journal-archive'
@@ -49,8 +49,8 @@ export function resolveStructuredWorkerForDispatch(
   dispatchId: string
 ): StructuredWorkerIdentity | null {
   const handle =
-    db.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
-    db.getDispatchContextById(dispatchId)?.assignee_handle
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
+    db.dispatches.getDispatchContextById(dispatchId)?.assignee_handle
   return handle ? resolveStructuredWorkerIdentity(handle, db) : null
 }
 
@@ -67,8 +67,9 @@ export type StructuredWorkerStopOutcome = {
  * Re-resolve /clear successors after each close. Unverifiable sessions remain untouched and retained. */
 export async function stopStructuredWorker(
   identity: StructuredWorkerIdentity,
-  runtime: StructuredSessionSurfaceRuntime &
-    Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>,
+  runtime: StructuredSessionSurfaceRuntime & {
+    parts: { mail: Pick<AgentMailPart, 'forgetStructuredSessionMail'> }
+  },
   closeOptions: Pick<
     StructuredAgentSessionCloseOptions,
     'evictedBy' | 'admitClose' | 'closesHeldTab'
@@ -96,7 +97,7 @@ export async function stopStructuredWorker(
       runtime,
       ...closeOptions,
       // Release redrive after close but before proof; an unsettled close returns early, leaving an unowned subscription otherwise.
-      afterClose: () => releaseStructuredWorkerSession(identity.sessionId, runtime)
+      afterClose: () => releaseStructuredWorkerSession(identity.sessionId, runtime.parts.mail)
     })
     closeAttempted ||= outcome.closeAttempted
     if (!outcome.stopped) {

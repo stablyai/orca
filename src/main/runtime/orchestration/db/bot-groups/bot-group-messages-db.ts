@@ -1,7 +1,7 @@
 import type Database from '../../../../sqlite/sync-database'
-import { BotGroupMessageSchema } from '../../../../../shared/bots/bot-group-schema'
+import { BotGroupMessageSchema } from '../../../../../shared/bots/groups/bot-group-schema'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import type { BotGroupMessage, BotGroupTurn } from '../../../../../shared/bots/bot-group'
+import type { BotGroupMessage, BotGroupTurn } from '../../../../../shared/bots/groups/bot-group'
 
 const MessageRecordSchema = lazyZodSchema(() => BotGroupMessageSchema.omit({ sequence: true }))
 export type PendingGroupTurn = { message: BotGroupMessage; turn: BotGroupTurn }

@@ -65,7 +65,7 @@ describe('worker release stays within its own custody', () => {
     expect(proving).toHaveBeenCalledTimes(1)
     expect(
       vi
-        .mocked(runtime.notifyMessageArrived)
+        .mocked(runtime.parts.mail.notifyMessageArrived)
         .mock.calls.filter(
           ([target, kind]) => target === `dispatch:${dispatchId}` && kind === 'status'
         )
@@ -74,7 +74,7 @@ describe('worker release stays within its own custody', () => {
 
   /** A new worker reuses the worker's terminal: worker-start transfers its custody. */
   async function reuseTerminal(): Promise<{ taskId: string; dispatchId: string }> {
-    const task = db.createTask({ spec: 'reuses the kept terminal', runId: activeRunId })
+    const task = db.tasks.createTask({ spec: 'reuses the kept terminal', runId: activeRunId })
     // The terminal resolves again for the reuse, then is gone once more.
     fixture.terminalBack()
     const started: unknown = await call('orchestration.workerStart', {
@@ -86,7 +86,7 @@ describe('worker release stays within its own custody', () => {
     if (!isStartReceipt(started)) {
       throw new Error('worker start returned no receipt')
     }
-    expect(db.getWorkerTerminalResourceByOwner(started.dispatchId)).toBeDefined()
+    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(started.dispatchId)).toBeDefined()
     return { taskId: task.id, dispatchId: started.dispatchId }
   }
 
@@ -113,7 +113,7 @@ describe('worker release stays within its own custody', () => {
     const release = call('orchestration.workerRelease', { dispatch: dispatchId })
     await vi.waitFor(() => expect(proofs).toHaveLength(1))
     const { taskId, dispatchId: successor } = await transferWhileProving(dispatchId)
-    db.settleWorkerReport({
+    db.workerReports.settleWorkerReport({
       taskId,
       dispatchId: successor,
       outcome: 'succeeded',
@@ -126,7 +126,9 @@ describe('worker release stays within its own custody', () => {
     const alive = [{ id: 'pty-worker', incarnationId: workerGeneration, cwd: '', title: '' }]
     proofs[0]!.resolve({ processes: alive, inProcessOwner: false })
     await expect(release).resolves.toMatchObject({ dispatchId, reason: 'ownership_transferred' })
-    expect(db.getWorkerTerminalResourceByOwner(successor)?.release_state).toBe('requested')
+    expect(db.workerTerminals.getWorkerTerminalResourceByOwner(successor)?.release_state).toBe(
+      'requested'
+    )
 
     proofs[1]!.resolve({ processes: [], inProcessOwner: false })
     await expect(successorRelease).resolves.toMatchObject({
@@ -139,7 +141,7 @@ describe('worker release stays within its own custody', () => {
     'reports the Keep open that won during an automatic close (%s), and announces no release',
     async (outcome) => {
       setup()
-      vi.spyOn(runtime, 'isWorkerAgentInTurn').mockReturnValue(false)
+      vi.spyOn(runtime.parts.workers, 'isWorkerAgentInTurn').mockReturnValue(false)
       const { dispatchId } = await startSettledWorker()
       db.db
         .prepare(
@@ -147,13 +149,13 @@ describe('worker release stays within its own custody', () => {
              auto_release_dispatch_id = owner_dispatch_id WHERE owner_dispatch_id = ?`
         )
         .run(dispatchId)
-      expect(db.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
+      expect(db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
       const closing = deferred<{ handle: string; tabId: string; ptyKilled: boolean }>()
-      vi.mocked(runtime.closeTerminal).mockImplementationOnce(() => closing.promise)
-      const notified = vi.mocked(runtime.notifyMessageArrived).mock.calls.length
+      vi.mocked(runtime.parts.tabClose.closeTerminal).mockImplementationOnce(() => closing.promise)
+      const notified = vi.mocked(runtime.parts.mail.notifyMessageArrived).mock.calls.length
 
       const recovery = reconcileRequestedWorkerTerminalReleases(runtime)
-      await vi.waitFor(() => expect(runtime.closeTerminal).toHaveBeenCalledTimes(1))
+      await vi.waitFor(() => expect(runtime.parts.tabClose.closeTerminal).toHaveBeenCalledTimes(1))
       await call('orchestration.workerKeepOpen', { paneKey: workerPaneKey, keep: true })
       if (outcome === 'unreachable') {
         closing.reject(new Error('Terminal endpoint not connected'))
@@ -173,19 +175,19 @@ describe('worker release stays within its own custody', () => {
         pending: 0,
         retained: 1
       })
-      expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
         ownership_state: 'owned',
         release_state: 'retained',
         retained_reason: 'user_kept'
       })
       expect(
         vi
-          .mocked(runtime.notifyMessageArrived)
+          .mocked(runtime.parts.mail.notifyMessageArrived)
           .mock.calls.slice(notified)
           .filter(([target, kind]) => target === `dispatch:${dispatchId}` && kind === 'status')
       ).toEqual([])
       // Only the agent's own terminal closed: a release that did not land runs no bound-pane cleanup.
-      expect(runtime.closeTerminal).toHaveBeenCalledTimes(1)
+      expect(runtime.parts.tabClose.closeTerminal).toHaveBeenCalledTimes(1)
     }
   )
 
@@ -198,7 +200,7 @@ describe('worker release stays within its own custody', () => {
     'answers a held automatic close that fails ($failure; Keep open, Allow Auto-Close and a fresh release joined: $toggled) from the row as it is now',
     async ({ toggled, failure }) => {
       setup()
-      vi.spyOn(runtime, 'isWorkerAgentInTurn').mockReturnValue(false)
+      vi.spyOn(runtime.parts.workers, 'isWorkerAgentInTurn').mockReturnValue(false)
       const { dispatchId } = await startSettledWorker()
       db.db
         .prepare(
@@ -206,20 +208,20 @@ describe('worker release stays within its own custody', () => {
              auto_release_dispatch_id = owner_dispatch_id WHERE owner_dispatch_id = ?`
         )
         .run(dispatchId)
-      expect(db.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
+      expect(db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
       const closing = deferred<{ handle: string; tabId: string; ptyKilled: boolean }>()
-      vi.mocked(runtime.closeTerminal).mockImplementationOnce(() => closing.promise)
+      vi.mocked(runtime.parts.tabClose.closeTerminal).mockImplementationOnce(() => closing.promise)
 
       const held = completeWorkerTerminalRelease({
         runtime,
         db,
         dispatchId,
-        resource: db.getWorkerTerminalResourceByOwner(dispatchId)!,
+        resource: db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!,
         mode: 'recovery'
       })
-      await vi.waitFor(() => expect(runtime.closeTerminal).toHaveBeenCalledTimes(1))
+      await vi.waitFor(() => expect(runtime.parts.tabClose.closeTerminal).toHaveBeenCalledTimes(1))
       // The close recorded where the output lives before closing.
-      expect(db.getWorkerTerminalArchive(dispatchId)).toBeDefined()
+      expect(db.terminalArchives.getWorkerTerminalArchive(dispatchId)).toBeDefined()
       let joined: Promise<unknown> = held
       if (toggled) {
         // Keep open drops that record; Allow Auto-Close and a new request then join the held close.
@@ -227,9 +229,11 @@ describe('worker release stays within its own custody', () => {
         await call('orchestration.workerKeepOpen', { paneKey: workerPaneKey, keep: false })
         joined = call('orchestration.workerRelease', { dispatch: dispatchId })
         await vi.waitFor(() =>
-          expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('requested')
+          expect(
+            db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state
+          ).toBe('requested')
         )
-        expect(db.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
+        expect(db.terminalArchives.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
       }
       closing.reject(
         new Error(failure === 'transient' ? 'Terminal endpoint not connected' : 'close exploded')
@@ -244,12 +248,12 @@ describe('worker release stays within its own custody', () => {
       }
       await expect(held).resolves.toMatchObject(expected)
       await expect(joined).resolves.toMatchObject(expected)
-      expect(db.getWorkerTerminalArchive(dispatchId) === undefined).toBe(toggled)
+      expect(db.terminalArchives.getWorkerTerminalArchive(dispatchId) === undefined).toBe(toggled)
       // A transient failure keeps the intent: the fresh request's, or the held close's own.
-      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
         failure === 'failed' ? 'unknown' : toggled ? 'requested' : 'releasing'
       )
-      expect(runtime.closeTerminal).toHaveBeenCalledTimes(1)
+      expect(runtime.parts.tabClose.closeTerminal).toHaveBeenCalledTimes(1)
       if (failure === 'transient') {
         // The pending intent is still recovery's to finish.
         await expect(reconcileRequestedWorkerTerminalReleases(runtime)).resolves.toMatchObject({
@@ -264,7 +268,7 @@ describe('worker release stays within its own custody', () => {
     "reports a close that lost custody (%s) as transferred, never with the successor's state or error",
     async (outcome) => {
       setup()
-      vi.spyOn(runtime, 'isWorkerAgentInTurn').mockReturnValue(false)
+      vi.spyOn(runtime.parts.workers, 'isWorkerAgentInTurn').mockReturnValue(false)
       const { dispatchId } = await startSettledWorker()
       db.db
         .prepare(
@@ -272,31 +276,36 @@ describe('worker release stays within its own custody', () => {
              auto_release_dispatch_id = owner_dispatch_id WHERE owner_dispatch_id = ?`
         )
         .run(dispatchId)
-      expect(db.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
+      expect(db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
       const closing = deferred<{ handle: string; tabId: string; ptyKilled: boolean }>()
-      vi.mocked(runtime.closeTerminal).mockImplementationOnce(() => closing.promise)
-      const notified = vi.mocked(runtime.notifyMessageArrived).mock.calls.length
+      vi.mocked(runtime.parts.tabClose.closeTerminal).mockImplementationOnce(() => closing.promise)
+      const notified = vi.mocked(runtime.parts.mail.notifyMessageArrived).mock.calls.length
 
       const completion = completeWorkerTerminalRelease({
         runtime,
         db,
         dispatchId,
-        resource: db.getWorkerTerminalResourceByOwner(dispatchId)!,
+        resource: db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!,
         mode: 'recovery'
       })
-      await vi.waitFor(() => expect(runtime.closeTerminal).toHaveBeenCalledTimes(1))
+      await vi.waitFor(() => expect(runtime.parts.tabClose.closeTerminal).toHaveBeenCalledTimes(1))
       // Keep open wins the row, a new worker reuses the kept terminal, and its own release goes unknown.
       await call('orchestration.workerKeepOpen', { paneKey: workerPaneKey, keep: true })
       const { taskId, dispatchId: successor } = await reuseTerminal()
-      db.settleWorkerReport({ taskId, dispatchId: successor, outcome: 'succeeded', result: 'done' })
-      const resourceId = db.getWorkerTerminalResourceByOwner(successor)!.id
+      db.workerReports.settleWorkerReport({
+        taskId,
+        dispatchId: successor,
+        outcome: 'succeeded',
+        result: 'done'
+      })
+      const resourceId = db.workerTerminals.getWorkerTerminalResourceByOwner(successor)!.id
       db.db
         .prepare(
           `UPDATE worker_terminal_resources SET release_state = 'unknown', retained_reason = NULL,
              release_error = 'successor close was not proven' WHERE id = ?`
         )
         .run(resourceId)
-      const before = db.getWorkerTerminalResource(resourceId)
+      const before = db.workerTerminals.getWorkerTerminalResource(resourceId)
       if (outcome === 'failed') {
         closing.reject(new Error('close exploded'))
       } else {
@@ -315,10 +324,10 @@ describe('worker release stays within its own custody', () => {
         archive: null
       })
       expect(receipt.lastError).toBeUndefined()
-      expect(db.getWorkerTerminalResource(resourceId)).toEqual(before)
+      expect(db.workerTerminals.getWorkerTerminalResource(resourceId)).toEqual(before)
       expect(
         vi
-          .mocked(runtime.notifyMessageArrived)
+          .mocked(runtime.parts.mail.notifyMessageArrived)
           .mock.calls.slice(notified)
           .filter(([target, kind]) => target === `dispatch:${dispatchId}` && kind === 'status')
       ).toEqual([])
@@ -338,18 +347,20 @@ describe('worker release stays within its own custody', () => {
       if (role === 'joins') {
         release = call('orchestration.workerRelease', { dispatch: dispatchId })
       } else {
-        expect(db.requestWorkerTerminalRelease(dispatchId).disposition).toBe('requested')
+        expect(db.terminalReleases.requestWorkerTerminalRelease(dispatchId).disposition).toBe(
+          'requested'
+        )
       }
       const recovery = reconcileRequestedWorkerTerminalReleases(runtime)
       await vi.waitFor(() => expect(proving).toHaveBeenCalledTimes(1))
       const { dispatchId: successor } = await transferWhileProving(dispatchId)
-      const before = db.getWorkerTerminalResourceByOwner(successor)
+      const before = db.workerTerminals.getWorkerTerminalResourceByOwner(successor)
       expect(before?.recovery_attempt_count).toBe(0)
       listing.resolve({ processes: [], inProcessOwner: false })
 
       await recovery
       await release
-      expect(db.getWorkerTerminalResourceByOwner(successor)).toEqual(before)
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(successor)).toEqual(before)
     }
   )
 
@@ -373,9 +384,14 @@ describe('worker release stays within its own custody', () => {
     const sweep = sweepStoppedWorkerTerminals(runtime, () => false)
     await vi.waitFor(() => expect(proving).toHaveBeenCalledTimes(1))
     const { taskId, dispatchId: successor } = await reuseTerminal()
-    db.settleWorkerReport({ taskId, dispatchId: successor, outcome: 'succeeded', result: 'done' })
-    const resourceId = db.getWorkerTerminalResourceByOwner(successor)!.id
-    db.storeWorkerTerminalArchiveBeforeStop({
+    db.workerReports.settleWorkerReport({
+      taskId,
+      dispatchId: successor,
+      outcome: 'succeeded',
+      result: 'done'
+    })
+    const resourceId = db.workerTerminals.getWorkerTerminalResourceByOwner(successor)!.id
+    db.terminalArchives.storeWorkerTerminalArchiveBeforeStop({
       dispatchId: successor,
       resourceId,
       kind: 'terminal_tail',
@@ -383,17 +399,17 @@ describe('worker release stays within its own custody', () => {
       archiveSource: 'terminal',
       archiveStatus: 'unavailable'
     })
-    const before = db.getWorkerTerminalResource(resourceId)
-    const archive = db.getWorkerTerminalArchive(successor)
+    const before = db.workerTerminals.getWorkerTerminalResource(resourceId)
+    const archive = db.terminalArchives.getWorkerTerminalArchive(successor)
     listing.resolve({ processes: [], inProcessOwner: false })
     await sweep
 
-    expect(db.getWorkerTerminalResource(resourceId)).toEqual(before)
-    expect(db.getWorkerTerminalArchive(successor)).toEqual(archive)
+    expect(db.workerTerminals.getWorkerTerminalResource(resourceId)).toEqual(before)
+    expect(db.terminalArchives.getWorkerTerminalArchive(successor)).toEqual(archive)
     // The successor's own release still proves its exit and settles, as its own.
     await expect(
       call('orchestration.workerRelease', { dispatch: successor })
     ).resolves.toMatchObject({ dispatchId: successor, state: 'released' })
-    expect(db.getWorkerTerminalResource(resourceId)?.release_state).toBe('released')
+    expect(db.workerTerminals.getWorkerTerminalResource(resourceId)?.release_state).toBe('released')
   })
 })

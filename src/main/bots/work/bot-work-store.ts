@@ -32,7 +32,7 @@ export type BotWorkRef = { rowId: string; generation: number }
 /** 'local', or the paired server's environment id. */
 export type BotWorkHost = string
 
-export { BOT_WORK_CLOSE_REASONS, type BotWorkCloseReason } from './bot-work-rows'
+export type { BotWorkCloseReason } from './bot-work-rows'
 
 export const BOT_WORK_CLOSED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 export const BOT_WORK_PRUNE_BATCH_LIMIT = 256

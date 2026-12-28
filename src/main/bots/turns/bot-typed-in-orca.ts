@@ -9,7 +9,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import type { AgentJournalTypedBy } from '../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotRequestPerson } from '../../../shared/bots/access/bot-acts-for'
-import { botHomeOpenable, botShareAskerOf } from '../../../shared/bots/bot-home-of'
+import { botHomeOpenable, botShareAskerOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Whether a person sent a journal item, by Orca's record of the send. Made for one read of a chat's
  *  journal and dropped with it, so it never answers from submissions another read holds. */
@@ -68,6 +68,16 @@ export function typedInOrcaByPerson(item: AgentJournalRenderItem, sends: PersonS
     // Sent by an agent through Orca (its CLI stamps it): never a person, whatever its source says.
     body.typedBy?.by !== 'agent' &&
     sends(item.itemId)
+  )
+}
+
+/** A person's own words by the host's stamp of where they typed them, which a queued message keeps.
+ *  Orca's own prompts (a Look around, an agent's first message) and a room's posts carry no stamp. */
+export function typedInOrcaAsStamped(item: AgentJournalRenderItem): boolean {
+  return (
+    item.body.kind === 'message' &&
+    (item.body.typedBy?.by === 'host' || item.body.typedBy?.by === 'device') &&
+    typedInOrcaByPerson(item, () => true)
   )
 }
 

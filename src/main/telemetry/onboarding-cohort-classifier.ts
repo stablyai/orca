@@ -28,7 +28,7 @@ export function getOnboardingCohortAtEmit(): { cohort: OnboardingCohort | undefi
     }
     if (existedBefore === true) {
       // Backfill and live completion share this canonical shape; classification is therefore ambiguous.
-      const onboarding = storeRef.getOnboarding()
+      const onboarding = storeRef.parts.preferences.getOnboarding()
       if (
         onboarding.outcome === 'completed' &&
         onboarding.lastCompletedStep === ONBOARDING_FINAL_STEP

@@ -41,8 +41,6 @@ import type {
 import { answerComputerRequest } from './phone-shared-agent-requests'
 import { watchPhoneSharedAgents } from './phone-shared-agent-watch'
 
-export { phoneSharedAgentCredential } from './phone-shared-agent-provisioning'
-
 type Link = SharedHostRelayLink<PhoneSharedAgent>
 type Computer = { pairedHostId: string; client: UnvalidatedRpcRequestPort }
 

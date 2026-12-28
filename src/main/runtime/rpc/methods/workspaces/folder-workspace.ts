@@ -1,6 +1,8 @@
 import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
 import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspaces/thread-home'
+import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
 import { defineMethod, type RpcContext } from '../../core'
+import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/groups/bot-group-runtime'
@@ -31,6 +33,7 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
     handler: (_params, { runtime }) => ({
       folderWorkspaces: runtime.listVisibleFolderWorkspaces()
@@ -40,6 +43,7 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.show',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FolderWorkspaceSelector,
     handler: (params, { runtime }) => ({
       folderWorkspace: runtime.getVisibleFolderWorkspace(params.folderWorkspaceId)
@@ -49,34 +53,49 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.create',
     permission: 'workspace',
     share: 'not-shared',
+    // Also admits agent.launch's create-folder-workspace target; the host checks the group's setup trust itself.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FolderWorkspaceCreate,
-    handler: async (params, context) => {
+    handler: async ({ clientWriteId, ...params }, context) => {
       if (isThreadHomeRequestOrGroup(params.projectGroupId) && !isConsentDesktop(context)) {
         throw new Error('folder_workspace_project_group_not_found')
       }
       const viewerSupported = terminalImageViewerSupported(context)
-      return context.runtime.createFolderWorkspace({
-        ...params,
-        signal: context.signal,
-        creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
-        ...(viewerSupported !== undefined ? { terminalImageViewerSupported: viewerSupported } : {})
-      })
+      return rememberClientWrite('folderWorkspace.create', clientWriteId, context, () =>
+        context.runtime.createFolderWorkspace({
+          ...params,
+          signal: context.signal,
+          creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
+          ...(viewerSupported !== undefined
+            ? { terminalImageViewerSupported: viewerSupported }
+            : {})
+        })
+      )
     }
   }),
   defineMethod({
     name: 'folderWorkspace.update',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FolderWorkspaceUpdate,
     handler: async (params, context) => {
-      const { folderPath, isArchived } = params.updates
+      const { folderPath, isArchived, workspaceStatus } = params.updates
       if (folderPath !== undefined || isArchived !== undefined) {
         assertMobileCanChangeFolder(context, params.folderWorkspaceId)
       }
       return {
         folderWorkspace: await context.runtime.updateFolderWorkspace(
           params.folderWorkspaceId,
-          params.updates,
+          workspaceStatus === undefined
+            ? params.updates
+            : {
+                ...params.updates,
+                workspaceStatus: resolveWorkspaceStatusInput(
+                  workspaceStatus,
+                  () => context.runtime.parts.commands.getUIState().workspaceStatuses
+                )
+              },
           { requireUniqueId: params.requireUniqueId }
         )
       }
@@ -86,6 +105,8 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.delete',
     permission: 'workspace',
     share: 'not-shared',
+    // A folder row's Delete removes the Orca workspace on its host, as desktop's Remove Workspace does.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FolderWorkspaceDelete,
     handler: async (params, context) => {
       const { runtime } = context
@@ -108,6 +129,7 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.getPathStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FolderWorkspacePathStatus,
     handler: async (params, { runtime }) => ({
       status: await runtime.getFolderWorkspacePathStatus(params)

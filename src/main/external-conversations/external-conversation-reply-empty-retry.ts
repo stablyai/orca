@@ -155,7 +155,11 @@ export function emptyTurnRetry(deps: {
  *  would take it in as a steer, and a newer one would be the turn it asks about. A continuation, so
  *  no Slack mirror posts it as the owner's. */
 export function emptyRetrySend(
-  chat: () => (ConversationChat & Pick<StructuredAgentSessionHost, 'queuedMessageDelete'>) | null,
+  chat: () =>
+    | (ConversationChat & {
+        queued: Pick<StructuredAgentSessionHost['queued'], 'queuedMessageDelete'>
+      })
+    | null,
   /** Connectors turned off: nothing is sent, and the next recovery closes what was held. */
   signal: AbortSignal
 ): EmptyRetrySend {
@@ -206,7 +210,7 @@ export function emptyRetrySend(
         const withdrawal = envelope(host, { sessionId }, 'agentSession.queuedMessageDelete', fields)
         const withdrawn =
           withdrawal &&
-          (await host
+          (await host.queued
             .queuedMessageDelete(callerFor({ sessionId }), { envelope: withdrawal, ...fields })
             .catch(() => null))
         return withdrawn?.ok ? 'refused' : 'unknown'

@@ -9,7 +9,7 @@ import {
   sealBotTeamShareOffer,
   type BotTeamShareHeldMessage,
   type BotTeamShareOffer
-} from '../../../../src/shared/bots/bot-team-share-seal'
+} from '../../../../src/shared/bots/sharing/bot-team-share-seal'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'
 
 const host = nacl.box.keyPair()

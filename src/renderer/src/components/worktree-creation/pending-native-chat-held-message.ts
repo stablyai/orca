@@ -1,5 +1,5 @@
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { pendingCreationChatDraftScopeKey } from '@/lib/workspace/creation/pending-worktree-creation'
 
 /** The first message shown while its workspace is still being created. It is not the chat's own

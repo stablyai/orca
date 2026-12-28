@@ -2,8 +2,8 @@
 import {
   orcadRuntimePairOf,
   orcadSlotToRun
-} from '../../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   moveOrcadRecordToNode,
   noteOrcadBunFailure,

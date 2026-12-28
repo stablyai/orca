@@ -9,7 +9,7 @@ import {
   buildTabAgentLaunchOptions,
   type TabAgentLaunchOption
 } from '../../tab-bar/create-entry/tab-agent-launch-options'
-import { botAgentLabel } from '../bot-presentation'
+import { botAgentLabel } from '../core/bot-presentation'
 
 function searchAliases(label: string): string[] {
   const normalized = label.trim().toLowerCase()

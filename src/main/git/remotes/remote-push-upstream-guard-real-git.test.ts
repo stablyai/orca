@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hasConfiguredBranchPushTarget } from '../../../shared/git/remotes/git-configured-branch-target'
+import { resolveConfiguredBranchPushTarget } from '../../../shared/git/remotes/git-configured-branch-target'
 import {
   resolveConfiguredGitPushTarget,
   type GitPushTargetResolution
@@ -12,7 +12,7 @@ import {
 import * as gitExecFileModule from '../command-runner/git-exec-file'
 import { collectMultiRepoWorkspaceStatus } from '../../runtime/workspaces/source-control/multi-repo-status-aggregator'
 import { pushCompanionMember } from '../../runtime/workspaces/task-folder/project-worktree-companion-actions'
-import { gitPush } from './remote'
+import { gitFetch, gitPull, gitPush } from './remote'
 
 const execFileAsync = promisify(execFile)
 const PUSH_MODES = [
@@ -214,6 +214,55 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     }
   )
 
+  it('pushes and pulls the branch when a tag shares its name', async () => {
+    const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
+    const tagTip = git('rev-parse', 'main').trim()
+    git('push', '--quiet', 'origin', 'main:refs/tags/feature')
+    git('switch', '--quiet', '-c', 'feature', 'origin/feature')
+    const explicitTarget = { remoteName: 'origin', branchName: 'feature' }
+
+    for (const pushTarget of [undefined, explicitTarget]) {
+      const tip = commit('release fix')
+      await gitPush(repoPath, false, pushTarget)
+      expect(remoteBranchTip('origin', 'feature')).toBe(tip)
+    }
+    const peerTip = pushDetachedCommit('origin', 'feature', 'HEAD')
+    await gitPull(repoPath, explicitTarget)
+    expect(git('rev-parse', 'HEAD').trim()).toBe(peerTip)
+    expect(git('ls-remote', 'origin', 'refs/tags/feature')).toBe(`${tagTip}\trefs/tags/feature\n`)
+  })
+
+  it('does not create a missing remote branch from a detached HEAD', async () => {
+    const { repoPath, git, commit, remoteBranchTip } = createMultiRemoteRepo()
+    git('switch', '--quiet', '--detach')
+    commit('detached work')
+
+    await expect(
+      gitPush(repoPath, false, { remoteName: 'origin', branchName: 'missing' })
+    ).rejects.toThrow('not a full refname')
+    expect(remoteBranchTip('origin', 'missing')).toBeNull()
+  })
+
+  it('Fetch in a narrow clone prunes only the deleted branches Orca recorded', async () => {
+    const { git, repoPath } = createMultiRemoteRepo()
+    git('config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main')
+    git('push', '-q', 'origin', 'main:refs/pull/7/head')
+    git('fetch', '-q', 'origin', 'refs/pull/7/head:refs/remotes/origin/pr/7')
+    git('checkout', '-q', '--no-track', '-b', 'topic', 'main')
+    await gitPush(repoPath)
+    expect(git('for-each-ref', '--format=%(refname)', 'refs/remotes/origin/topic')).not.toBe('')
+    git('checkout', '-q', '--no-track', '-b', 'pr/7', 'origin/pr/7')
+    git('branch', '-q', '-D', 'topic')
+    git('push', '-q', 'origin', ':refs/heads/topic')
+    git('update-ref', 'refs/remotes/origin/topic', 'main')
+
+    await gitFetch(repoPath)
+
+    const refs = git('for-each-ref', '--format=%(refname)', 'refs/remotes/origin').split('\n')
+    expect(refs).toContain('refs/remotes/origin/pr/7')
+    expect(refs).not.toContain('refs/remotes/origin/topic')
+  })
+
   it('refuses a branch tracking upstream/main when origin already has a fetched branch of the same name', async () => {
     const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
     const existingOriginFeature = pushDetachedCommit('origin', 'feature', 'origin/feature')
@@ -289,21 +338,21 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
       'remote set-head contributor --delete; switch -q -c pr-123 contributor/feature',
       'target',
       true,
-      { remote: 'contributor', refspec: 'HEAD:feature' }
+      { remote: 'contributor', refspec: 'HEAD:refs/heads/feature' }
     ],
     [
       'keeps pushing fork review targeting contributor/main when base is origin/main',
       'switch -q -c pr-123 contributor/main; config branch.pr-123.base origin/main',
       'target',
       true,
-      { remote: 'contributor', refspec: 'HEAD:main' }
+      { remote: 'contributor', refspec: 'HEAD:refs/heads/main' }
     ],
     [
       'keeps pushing when local and upstream branch names match without matching base',
       'branch -q --set-upstream-to upstream/main',
       'target',
       true,
-      { remote: 'upstream', refspec: 'HEAD:main' }
+      { remote: 'upstream', refspec: 'HEAD:refs/heads/main' }
     ],
     [
       'preserves feature branch publication to a separate fork via HEAD shortcut',
@@ -324,6 +373,6 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     if (target) {
       expect(resolution).toEqual({ kind: 'target', ...target })
     }
-    await expect(hasConfiguredBranchPushTarget(runGit, branch)).resolves.toBe(configured)
+    expect((await resolveConfiguredBranchPushTarget(runGit, branch)) !== null).toBe(configured)
   })
 })

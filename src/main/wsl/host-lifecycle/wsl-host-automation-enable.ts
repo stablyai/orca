@@ -1,11 +1,8 @@
 /** A WSL move's last host step: the moved automations go back on, through the host's own API. */
 import { z } from 'zod'
-import {
-  encodePairingOffer,
-  parsePairingCode
-} from '../../../shared/remote-runtime/pairing/pairing'
-import { getPreferredPairingOffer } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { encodePairingOffer, parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { getPreferredPairingOffer } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   migrationRequestsToAnsweringServer,
   type ServerMigrationRequest
@@ -13,7 +10,7 @@ import {
 import { getWslHostService } from './wsl-host-service-instance'
 import { untilWslMoveTurnAborted } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-host-automations-lock'
 import type { WslMoveMovedAutomation } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 // The host's automation service message for an id it does not hold.
 export const AUTOMATION_NOT_FOUND = 'Automation not found'

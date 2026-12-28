@@ -32,7 +32,7 @@ import {
 } from '../connectors/connector-connect-parts'
 import { useConfirmConnectorSignOut } from '../connectors/connector-sign-out-confirm'
 import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import type { useSetupStepAside } from '../connectors/connector-setup-surface'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'

@@ -3,7 +3,7 @@ import {
   forgetLocalWatchRoot,
   noteLocalWatchRootHeld,
   setLocalWatchRequestFailed
-} from '../reload-from-disk/editor-watch-pause-store'
+} from '@/lib/editor/external-changes/editor-watch-pause-store'
 
 type PausableFileWatch = { target: { documentPath: string }; unavailable: boolean }
 

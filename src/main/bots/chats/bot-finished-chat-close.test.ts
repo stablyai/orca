@@ -1,3 +1,7 @@
+import {
+  BOT_WORK_CHOICE_DEFAULTS,
+  type BotWorkChoices
+} from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -39,6 +43,7 @@ import {
   TASK_CHAT,
   testChatId
 } from './bot-finished-chat-close.test-fixture'
+import { withCatalogReads } from '../../runtime/construction/test-context/catalog-reads-fixture'
 
 // The chat opens on the host clock and the journal stamps sends with Date.now, hours later.
 function stampJournalSendsHoursAfterHostClock(): void {
@@ -77,9 +82,9 @@ describe('closeFinishedBotChat', () => {
     await eventually(() =>
       expect(r.host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe('ready')
     )
-    await r.host.setSessionTabVisibility(sessionId, true)
+    await r.host.tabs.setSessionTabVisibility(sessionId, true)
     expect(await attachChat(r.host, HOME, 'thread-home')).toMatchObject({ ok: true })
-    await r.host.setSessionTabVisibility(HOME, true)
+    await r.host.tabs.setSessionTabVisibility(HOME, true)
     const bot = makeBot(HOME)
     const automations: Automation[] = []
     const itemWrites = new BotItemWriteRevisions()
@@ -88,6 +93,7 @@ describe('closeFinishedBotChat', () => {
     const tabPeople = new Map<string, TabPerson[]>()
     let lookSessions = new Set<string>()
     const emptyRuns = (): { sessionId: string; startedAt: number; endedAt?: number }[] => []
+    let choices: BotWorkChoices = BOT_WORK_CHOICE_DEFAULTS
     const bg = {
       tidy: new Set<string>(),
       lookRuns: emptyRuns(),
@@ -96,24 +102,37 @@ describe('closeFinishedBotChat', () => {
       folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
     }
     const runtime = asRuntime({
-      ensureStructuredAgentSessionHost: async () => {},
-      bots: { list: () => bg.bots, assertEnabled: () => {} },
-      requireStore: () => ({
-        getFolderWorkspaces: () => bg.folders,
-        getBots: () => bg.bots,
-        getBotsIncludingPending: () => bg.bots
-      }),
-      chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
-      chatTabPersonOf: () => 'owner' as const,
-      closeChatTabs: async () => ({ hostList: true }),
-      captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
-      currentLocalStructuredSessionPresentation: () => null,
-      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
-      removeCapturedStructuredSessionSavedTabs: vi.fn(),
-      publishStructuredAgentSessionTab: async ({ sessionId: sid }: { sessionId: string }) => {
-        await r.host.setSessionTabVisibility(sid, true)
+      bots: {
+        list: () => bg.bots,
+        assertEnabled: () => {},
+        workChoices: () => choices
       },
-      focusLaunchedChatInHostWindow: vi.fn(),
+      requireStore: () =>
+        withCatalogReads({
+          getFolderWorkspaces: () => bg.folders,
+          getBots: () => bg.bots,
+          getBotsIncludingPending: () => bg.bots
+        }),
+      parts: {
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        chats: {
+          chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
+          chatTabPersonOf: () => 'owner' as const,
+          teammateChatTabSessionIds: () =>
+            new Set(
+              [...tabPeople].flatMap(([id, held]) => (held.some((p) => p !== 'owner') ? [id] : []))
+            ),
+          captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+          currentLocalStructuredSessionPresentation: () => null,
+          retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+          removeCapturedStructuredSessionSavedTabs: vi.fn(),
+          publishStructuredAgentSessionTab: async ({ sessionId: sid }: { sessionId: string }) => {
+            await r.host.tabs.setSessionTabVisibility(sid, true)
+          },
+          focusLaunchedChatInHostWindow: vi.fn()
+        },
+        tabClose: { closeChatTabs: async () => ({ hostList: true }) }
+      },
       getExistingOrchestrationDb: () => d,
       getOrchestrationDb: () => d,
       listAutomations: () => automations,
@@ -145,6 +164,9 @@ describe('closeFinishedBotChat', () => {
       automations,
       itemWrites,
       bg,
+      setChoices: (next: BotWorkChoices) => {
+        choices = next
+      },
       setOnItemsRead: (fn: (() => void) | undefined) => {
         onItemsRead = fn
       },
@@ -158,7 +180,7 @@ describe('closeFinishedBotChat', () => {
   }
 
   const background = (r: QueuedMessageTestRig, id = TASK_CHAT) =>
-    r.host.setSessionTabVisibility(id, false, undefined, { background: true })
+    r.host.tabs.setSessionTabVisibility(id, false, undefined, { background: true })
 
   const expectTabPlace = (
     id: OrcaSessionId,
@@ -206,20 +228,25 @@ describe('closeFinishedBotChat', () => {
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
     setLook([])
 
+    // 5b. A job its tools left running -> stays open.
+    r.host.deps.readDetachedJobs = async () => 'running'
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    delete r.host.deps.readDetachedJobs
+
     // 6. Enabled chat-bound automation -> stays open (disabled one does not block).
     automations.push(makeAuto('auto-1', bot.id, TASK_CHAT, true))
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
     automations[0] = makeAuto('auto-1', bot.id, TASK_CHAT, false)
 
     // 7. Active Run with pending worker -> stays open.
-    const run = d.createRun({
+    const run = d.runs.createRun({
       objective: 'worker',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: TASK_CHAT
     })
-    const task = d.createTask({ runId: run.id, spec: 'do work' })
-    d.createDispatchContext({
+    const task = d.tasks.createTask({ runId: run.id, spec: 'do work' })
+    d.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'term_w1',
       creator: { kind: 'system' },
@@ -231,7 +258,7 @@ describe('closeFinishedBotChat', () => {
 
     // 7b. Unread direct mail addressed to the chat -> stays open.
     const chatAddr = formatOrcaSessionAddress(TASK_CHAT)
-    d.insertMessage({
+    d.messages.insertMessage({
       id: 'msg-direct-unread',
       from: 'owner',
       to: chatAddr,
@@ -325,6 +352,18 @@ describe('closeFinishedBotChat', () => {
     }
   )
 
+  // Its last message may ask the owner something no item holds.
+  it('never closes a finished task chat of a bot that asks in chat only', async () => {
+    const { rig: r, store, bot, runtime, setChoices } = await setup(TASK_CHAT)
+    await background(r)
+    addDoneItem(store, bot.id, TASK_CHAT)
+    setChoices({ ...BOT_WORK_CHOICE_DEFAULTS, questions: 'chat' })
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expectTabPlace(TASK_CHAT, 'background')
+    setChoices(BOT_WORK_CHOICE_DEFAULTS)
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+  })
+
   it('keeps an unloaded task chat when the admission journal read fails', async () => {
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
     await background(r)
@@ -352,9 +391,9 @@ describe('closeFinishedBotChat', () => {
     let clock = HOST_TEST_NOW
     const { rig: r, db: d, store, bot, runtime, tabPeople } = await setup(NO_TASK_CHAT, () => clock)
     expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-bg-quiet')).toMatchObject({ ok: true })
-    await r.host.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
+    await r.host.tabs.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
     expect(await attachChat(r.host, TASK_CHAT, 'thread-open-task')).toMatchObject({ ok: true })
-    await r.host.setSessionTabVisibility(TASK_CHAT, true)
+    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
     // Open task on TASK_CHAT keeps it open even past 7 quiet days.
     addOpenItem(store, bot.id, TASK_CHAT)
     const reader = readAgentSessionRecordStore()!
@@ -382,14 +421,14 @@ describe('closeFinishedBotChat', () => {
     tabPeople.clear()
 
     // Chat with an active pending worker / Run stays open.
-    const run = d.createRun({
+    const run = d.runs.createRun({
       objective: 'worker',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: BG_TASK_CHAT
     })
-    const task = d.createTask({ runId: run.id, spec: 'do work' })
-    d.createDispatchContext({
+    const task = d.tasks.createTask({ runId: run.id, spec: 'do work' })
+    d.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'term_w2',
       creator: { kind: 'system' },
@@ -411,8 +450,8 @@ describe('closeFinishedBotChat', () => {
     expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
 
     // Reopening a closed quiet chat restarts its 7-day quiet clock.
-    await r.host.setSessionTabVisibility(BG_TASK_CHAT, true)
-    await r.host.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
+    await r.host.tabs.setSessionTabVisibility(BG_TASK_CHAT, true)
+    await r.host.tabs.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
     expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('background')
     expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
 

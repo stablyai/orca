@@ -1,18 +1,20 @@
 // Automatically closes a finished bot side chat when it is idle, tabless, and owes nothing.
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isOrcaSessionId,
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botHomeOfSession } from '../../../shared/bots/bot-home-of'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
 import {
   journalSqlReads,
   personSentAfter
 } from '../../native-chat/agent-session-journal/journal-sql-reads'
+import { readStructuredAgentSessionDetachedJobs } from '../../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -123,7 +125,7 @@ export function closeableBotChat(
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
       (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
-    isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs)
+    isHeldInChatTab(host.deps.store, sessionId, runtime.parts.chats, teammateTabs)
   ) {
     return null
   }
@@ -213,6 +215,12 @@ export async function closeIdleFinishedChat(
   { sessionId, fromIds, matchIds, backgroundRun }: CloseableBotChat,
   why: FinishedBotChatCloseReason
 ): Promise<boolean> {
+  if (
+    !backgroundRun &&
+    botWorkChoiceTexts(runtime.bots.workChoices(bot)).questions.keepsFinishedChats
+  ) {
+    return false
+  }
   const chatIds = [...matchIds]
   const itemsRev = runtime.botItems?.itemWrites?.value
   let taskClosedAt: number | null = null
@@ -247,7 +255,10 @@ export async function closeIdleFinishedChat(
       return false
     }
   }
-  if (await hasQueuedRecoverableSubmission(host, sessionId)) {
+  if (
+    (await hasQueuedRecoverableSubmission(host, sessionId)) ||
+    (await readStructuredAgentSessionDetachedJobs(host.deps, sessionId)) !== 'none'
+  ) {
     return false
   }
   const recheck = (): boolean => {

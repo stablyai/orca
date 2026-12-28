@@ -1,20 +1,20 @@
 // Move local repos/folders only when every path stays in one distro outside Windows drive mounts.
 import { posix } from 'node:path'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { resolveFolderWorkspaceHost } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMoveRefusedProject } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { isDrvfsLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { resolveFolderWorkspaceHost } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveRefusedProject } from '#shared/wsl-move/wsl-move-driver-types'
+import { isDrvfsLinuxPath, toWindowsWslDrivePath } from '#shared/file-access/wsl-paths'
 import {
   wslMoveMappedRepoPaths,
   wslMoveOutsideFolders
-} from '../../../../shared/wsl-move/wsl-move-repo-folders'
+} from '#shared/wsl-move/wsl-move-repo-folders'
 import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 
 export type WslMoveScopeRefusal =
   /** Distro access does not make Windows-drive projects Linux-owned. */
@@ -41,6 +41,8 @@ export type WslMoveScopeRefusal =
   | 'saved-state-clash'
   /** Open tabs in a Windows-drive workspace that exists here but the distro can't reach. */
   | 'outside-workspace-tabs'
+  /** A copied distro has no such folder (wsl-move-missing-folders). */
+  | 'folder-not-in-distro'
 
 /** What the move learned about mapped drives before scoping. */
 export type WslMoveScopeDrives = {
@@ -59,12 +61,20 @@ export type WslMoveScope = {
   refused: (WslMoveRefusedProject & { reason: WslMoveScopeRefusal })[]
 }
 
-type WslMoveScopeState = {
+export type WslMoveScopeState = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
   /** The distro whose Git makes a repo's worktrees; undefined for Git for Windows. */
   gitDistroOf?: (repo: Repo) => string | undefined
+}
+
+/** Null for a folder that isn't on a Windows drive the distro mounts. */
+function drivePathOf(linux: string | null): string | null {
+  return (
+    linux &&
+    toWindowsWslDrivePath(linux.replace(/^\/mnt\/[A-Z](?=\/|$)/i, (mount) => mount.toLowerCase()))
+  )
 }
 
 export function collectWslMoveScope(
@@ -97,7 +107,11 @@ export function collectWslMoveScope(
     const hostPath = folders.length > 0 ? toLinux(repo.path) : null
     return {
       reason: 'mixed-locations',
-      outsideFolders: { ...(worktreeLocation ? { worktreeLocation } : {}), folders },
+      outsideFolders: {
+        ...(worktreeLocation ? { worktreeLocation } : {}),
+        // As the user knows it: `/mnt/c/x` is `C:\x`.
+        folders: [...new Set(folders.map((path) => drivePathOf(toLinux(path)) ?? path))]
+      },
       ...(hostPath ? { hostPath } : {})
     }
   }
@@ -175,6 +189,6 @@ function refusalFor(
     }
     linuxPaths.push(posix.normalize(linux.replace(/\\/g, '/')))
   }
-  // Windows folds the /mnt/<drive> UNC tail case-insensitively.
-  return linuxPaths.some((path) => isDrvfsLinuxPath(path.toLowerCase())) ? 'windows-drive' : null
+  // It has no drive path of its own to open at. Windows folds the /mnt/<drive> UNC tail case-insensitively.
+  return linuxPaths.some((path) => isDrvfsLinuxPath(path.toLowerCase())) ? 'mixed-locations' : null
 }

@@ -9,10 +9,10 @@ import {
   WSL_MOVE_TYPING_LOCK_RESPONSE_CHANNEL,
   type WslMoveTypingLockRequest,
   type WslMoveUnsavedFile
-} from '../../../../shared/wsl-move/wsl-move-typing-lock'
-import { ORCAD_MIGRATION_DORMANT_STATE_VERSION } from '../../../../shared/orcad-migration/orcad-migration-dormant-state-validation'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+} from '#shared/wsl-move/wsl-move-typing-lock'
+import { ORCAD_MIGRATION_DORMANT_STATE_VERSION } from '#shared/orcad-migration/orcad-migration-dormant-state-validation'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { wslMoveReloadableWindow } from '../../../ipc/wsl/wsl-move-reloadable-window'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
@@ -116,8 +116,14 @@ const registerSteps = (): void => {
       getUI: () => store.getUI(),
       updateUI: (updates) => store.updateUI(updates),
       getWorkspaceSession: (hostId) => store.getWorkspaceSession(hostId),
-      patchWorkspaceSession: (...args) => store.patchWorkspaceSession(...args),
-      setWorkspaceSession: (...args) => store.setWorkspaceSession(...args),
+      parts: {
+        sessionSnapshots: {
+          patchWorkspaceSession: (...args) =>
+            store.parts.sessionSnapshots.patchWorkspaceSession(...args),
+          setWorkspaceSession: (...args) =>
+            store.parts.sessionSnapshots.setWorkspaceSession(...args)
+        }
+      },
       flushPendingOrThrowAsync: async () => {
         await onFlush()
         await store.flushPendingOrThrowAsync()
@@ -234,7 +240,7 @@ it.each([
     registerSteps()
   } else {
     rmSync(atExit, { recursive: true })
-    store.setWorkspaceSession(getDefaultWorkspaceSession(), hostId)
+    store.parts.sessionSnapshots.setWorkspaceSession(getDefaultWorkspaceSession(), hostId)
   }
   await pass()
   expect(tabs()).toEqual(exits ? ['a.ts'] : undefined)

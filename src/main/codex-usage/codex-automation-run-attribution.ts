@@ -1,6 +1,7 @@
 import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
 import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import type { CodexUsagePersistedState } from './types'
+import { withoutFastLabel } from './codex-model-pricing'
 import { estimateCostUsd } from './codex-usage-cost-estimate'
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
@@ -83,6 +84,8 @@ export async function resolveCodexAutomationRunUsage(
     deps.getState().sessions.some((other) => {
       if (
         other.sessionId === session.sessionId ||
+        // A thread rooted elsewhere is an unrelated chat; an unknown root may be this run's subagent.
+        (other.rootSessionId && other.rootSessionId !== session.sessionId) ||
         !other.locationBreakdown.some((entry) => sessionLocations.has(entry.locationKey))
       ) {
         return false
@@ -108,11 +111,13 @@ export async function resolveCodexAutomationRunUsage(
       acc.events += entry.eventCount
       acc.inputTokens += entry.inputTokens
       acc.cachedInputTokens += entry.cachedInputTokens
+      acc.cacheWriteTokens += entry.cacheWriteTokens
       acc.outputTokens += entry.outputTokens
       acc.reasoningOutputTokens += entry.reasoningOutputTokens
       acc.totalTokens += entry.totalTokens
       acc.longContextInputTokens += entry.longContextInputTokens
       acc.longContextCachedInputTokens += entry.longContextCachedInputTokens
+      acc.longContextCacheWriteTokens += entry.longContextCacheWriteTokens
       acc.longContextOutputTokens += entry.longContextOutputTokens
       return acc
     },
@@ -120,11 +125,13 @@ export async function resolveCodexAutomationRunUsage(
       events: 0,
       inputTokens: 0,
       cachedInputTokens: 0,
+      cacheWriteTokens: 0,
       outputTokens: 0,
       reasoningOutputTokens: 0,
       totalTokens: 0,
       longContextInputTokens: 0,
       longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
       longContextOutputTokens: 0
     }
   )
@@ -132,7 +139,7 @@ export async function resolveCodexAutomationRunUsage(
     isRunWorktreeEntry(input.worktreeId, entry)
   )
   const modelRows = scopedLocations.length > 0 ? scopedModelRows : session.modelBreakdown
-  const modelLabels = [...new Set(modelRows.map((entry) => entry.modelLabel))]
+  const modelLabels = [...new Set(modelRows.map((entry) => withoutFastLabel(entry.modelLabel)))]
   let estimatedCostUsd = 0
   let hasKnownCost = false
   let hasUnpricedModels = false
@@ -162,11 +169,11 @@ export async function resolveCodexAutomationRunUsage(
         ? modelLabels[0]
         : session.hasMixedModels
           ? 'Mixed models'
-          : session.primaryModel,
+          : session.primaryModel && withoutFastLabel(session.primaryModel),
     inputTokens: totals.inputTokens,
     outputTokens: totals.outputTokens,
     cacheReadTokens: totals.cachedInputTokens,
-    cacheWriteTokens: null,
+    cacheWriteTokens: totals.cacheWriteTokens,
     reasoningOutputTokens: totals.reasoningOutputTokens,
     totalTokens: totals.totalTokens,
     estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,

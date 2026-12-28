@@ -1,3 +1,4 @@
+import { moving } from '../host/structured-agent-session-account-move-transition'
 import { randomUUID } from 'node:crypto'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { structuredAgentSessionSendSwitchesAgent } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
@@ -19,11 +20,9 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/j
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
-import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
-import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import { admitQueuedMessage, settleRefusedQueuedCard } from './structured-agent-session-queued-mail'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
@@ -112,7 +111,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
 
   private async step(sessionId: string): Promise<void> {
     const session = this.deps.sessions.get(sessionId)
-    if (this.disposed || !session) {
+    if (this.disposed || !session || moving.has(session.journal)) {
       return
     }
     // Without its kept agent the chat looks idle, and a card claimed now would start a second turn.
@@ -189,19 +188,10 @@ export class StructuredAgentSessionQueuedMessageDrain {
         this.retries.set(session, { delay, timer })
         return
       }
-      // A card whose turn ended for good returns as stopped; any other refusal is held as a failed send.
       // A command has no words to keep, and a card left behind would hold off idle compaction.
-      const turnEnded =
-        refused?.error instanceof BotFailureError &&
-        refused.error.data.botFailure.code === 'groupTurnInactive'
       await (refused?.command
         ? journal.queuedMessages.withdraw([result.messageId])
-        : turnEnded
-          ? journal.queuedMessages.returnStopped([result.messageId])
-          : journal.queuedMessages.hold({
-              messageIds: [result.messageId],
-              reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
-            }))
+        : settleRefusedQueuedCard(journal.queuedMessages, result.messageId, refused?.error))
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {

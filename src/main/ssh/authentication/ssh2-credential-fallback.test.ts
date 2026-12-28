@@ -1,8 +1,19 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, type Server as AgentServer } from 'node:net'
 import { join } from 'node:path'
-import { Client, Server, utils, type AuthenticationType, type ConnectConfig } from 'ssh2'
+import {
+  AgentProtocol,
+  Client,
+  Server,
+  utils,
+  type AuthenticationType,
+  type ConnectConfig,
+  type KeyboardAuthContext,
+  type ParsedKey,
+  type Prompt
+} from 'ssh2'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
 import { buildConnectConfig } from '../connection/ssh-connect-config'
 import { HostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
@@ -24,6 +35,7 @@ vi.mock('node:os', async (importOriginal) => ({
 }))
 
 const REMOTE_PASSWORD = 'remote-password'
+const OTP_CODE = '654321'
 // ECDSA: ssh2 writes an unreadable ed25519 key whenever its public half starts with a zero byte.
 const encryptedKey = utils.generateKeyPairSync('ecdsa', {
   bits: 256,
@@ -31,27 +43,45 @@ const encryptedKey = utils.generateKeyPairSync('ecdsa', {
   cipher: 'aes256-ctr',
   rounds: 1
 }).private
+const unencryptedKey = utils.generateKeyPairSync('ecdsa', { bits: 256 }).private
 
 let server: Server
 let port: number
 let listedMethods: AuthenticationType[]
 let receivedMethods: AuthenticationType[]
+let onKeyboardAuth: ((ctx: KeyboardAuthContext) => void) | null
+let agentKeyNeedsChallenge: boolean
 
 beforeEach(() => {
   listedMethods = ['publickey', 'password']
   receivedMethods = []
+  onKeyboardAuth = null
+  agentKeyNeedsChallenge = false
 })
 
 beforeAll(async () => {
   mkdirSync(join(fakeHome, '.ssh'))
   writeFileSync(join(fakeHome, '.ssh', 'id_ecdsa'), encryptedKey, { mode: 0o600 })
   writeFileSync(join(fakeHome, 'work_key'), encryptedKey, { mode: 0o600 })
+  writeFileSync(join(fakeHome, 'plain_key'), unencryptedKey, { mode: 0o600 })
   // Like the reported host: neither key is authorized, the account password is.
   server = new Server(
     { hostKeys: [utils.generateKeyPairSync('ecdsa', { bits: 256 }).private] },
     (client) => {
       client.on('authentication', (ctx) => {
         receivedMethods.push(ctx.method)
+        if (ctx.method === 'publickey' && agentKeyNeedsChallenge) {
+          if (ctx.signature) {
+            ctx.reject(['keyboard-interactive'], true)
+          } else {
+            ctx.accept()
+          }
+          return
+        }
+        if (ctx.method === 'keyboard-interactive' && onKeyboardAuth) {
+          onKeyboardAuth(ctx)
+          return
+        }
         if (ctx.method === 'password' && ctx.password === REMOTE_PASSWORD) {
           ctx.accept()
           return
@@ -72,14 +102,25 @@ afterAll(() => {
   rmSync(fakeHome, { recursive: true, force: true })
 })
 
-function ssh2Connect(config: ConnectConfig): Promise<void> {
+function ssh2Connect(
+  config: ConnectConfig,
+  onKeyboardInteractive?: (prompts: Prompt[]) => string[]
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const client = new Client()
+    if (onKeyboardInteractive) {
+      client.on('keyboard-interactive', (_name, _instructions, _lang, prompts, finish) => {
+        finish(onKeyboardInteractive(prompts))
+      })
+    }
     client.on('ready', () => {
       client.end()
       resolve()
     })
-    client.on('error', reject)
+    client.on('error', (error) => {
+      client.destroy()
+      reject(error)
+    })
     try {
       client.connect(config)
     } catch (error) {
@@ -92,6 +133,8 @@ type FallbackScenario = {
   answers?: Partial<Record<SshCredentialKind, string | null>>
   cachedPassword?: string
   skippedIdentityFiles?: SkippedIdentityFiles
+  gssapiProbeError?: Error
+  onKeyboardInteractive?: (prompts: Prompt[]) => string[]
   host?: Partial<Ssh2CredentialFallbackHost>
 }
 
@@ -104,7 +147,7 @@ async function connectWithPrompts(
   let passphrase: string | null = null
   let password = scenario.cachedPassword ?? null
   const connect = async (config: ConnectConfig): Promise<void> => {
-    await ssh2Connect(config)
+    await ssh2Connect(config, scenario.onKeyboardInteractive)
     accepted.push(config)
   }
   const config = buildConnectConfig(target, null)
@@ -118,7 +161,8 @@ async function connectWithPrompts(
         config,
         resolved: null,
         effectiveProxy: undefined,
-        skippedIdentityFiles: scenario.skippedIdentityFiles
+        skippedIdentityFiles: scenario.skippedIdentityFiles,
+        gssapiProbeError: scenario.gssapiProbeError
       },
       {
         target,
@@ -131,6 +175,7 @@ async function connectWithPrompts(
         setCachedPassword: (value) => {
           password = value
         },
+        markCachedPasswordRefused: () => {},
         isKeyboardInteractiveCancelled: () => false,
         isCurrentAttempt: () => true,
         connect,
@@ -158,7 +203,12 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     port: 0,
     username: 'dev'
   }
-  const withAgent = { identityAgent: join(fakeHome, 'missing-agent.sock') }
+  const withAgent = {
+    identityAgent:
+      process.platform === 'win32'
+        ? `\\\\.\\pipe\\orca-missing-agent-${process.pid}`
+        : join(fakeHome, 'missing-agent.sock')
+  }
   const noAgent = { identityAgent: 'none' }
   const configuredKey = { ...noAgent, identityFile: join(fakeHome, 'work_key') }
 
@@ -181,6 +231,56 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
       expect(receivedMethods).not.toContain('password')
     }
   )
+
+  it.each([
+    ['timed out, after agent', withAgent, 'System SSH connection timed out'],
+    ['timed out, no agent', noAgent, 'System SSH connection timed out'],
+    [
+      'was refused, no agent',
+      noAgent,
+      'System SSH probe failed (exit 255). stderr: dev@host: Permission denied (gssapi-keyex,gssapi-with-mic).'
+    ]
+  ])(
+    'asks a Kerberos-only host for nothing when the probe %s',
+    async (_name, auth, probeMessage) => {
+      // @ts-expect-error ssh2's types leave out the GSSAPI methods a host can list.
+      listedMethods = ['gssapi-keyex', 'gssapi-with-mic']
+      const gssapiProbeError = new Error(probeMessage)
+      const prompts: SshCredentialKind[] = []
+      const answers = { passphrase: 'key-passphrase', password: REMOTE_PASSWORD }
+      await expect(
+        connectWithPrompts({ ...baseTarget, ...auth, port }, { answers, gssapiProbeError }, prompts)
+      ).rejects.toBe(gssapiProbeError)
+      expect(prompts).toEqual([])
+      expect(receivedMethods).not.toContain('password')
+    }
+  )
+
+  it('signs in as usual, with no credential sent early, when listing the methods is inconclusive', async () => {
+    const blocked = Object.assign(new Error('connect EHOSTUNREACH'), { code: 'EHOSTUNREACH' })
+    const answers = { passphrase: 'key-passphrase', password: REMOTE_PASSWORD }
+    const probeSystemSsh = vi.fn(async () => {})
+    let sentWhileListing: AuthenticationType[] | undefined
+    const connect = async (config: ConnectConfig): Promise<void> => {
+      if (sentWhileListing) {
+        return ssh2Connect(config)
+      }
+      await ssh2Connect(config).catch(() => {})
+      sentWhileListing = [...receivedMethods]
+      throw blocked
+    }
+    const { prompts } = await connectWithPrompts(
+      { ...baseTarget, ...noAgent, port },
+      {
+        answers,
+        gssapiProbeError: new Error('System SSH connection timed out'),
+        host: { connect, probeSystemSsh }
+      }
+    )
+    expect(sentWhileListing).toEqual(['none'])
+    expect(prompts).toEqual(['passphrase', 'password'])
+    expect(probeSystemSsh).not.toHaveBeenCalled()
+  })
 
   it('never asks for a password once the passphrase retry is denied, cancelled or superseded', async () => {
     const target = { ...baseTarget, ...noAgent, port }
@@ -210,5 +310,126 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
       )
     ).rejects.toThrow(/cancelled/)
     expect(prompts).toEqual(['passphrase', 'passphrase', 'passphrase'])
+  })
+
+  it('asks a challenge-then-key host for its challenge once when the SSH agent is unavailable', async () => {
+    listedMethods = ['keyboard-interactive']
+    const challenges: string[] = []
+    onKeyboardAuth = (ctx) => {
+      ctx.prompt([{ prompt: 'Verification code: ', echo: false }], () =>
+        ctx.reject(['publickey'], true)
+      )
+    }
+    const prompts: SshCredentialKind[] = []
+    await expect(
+      connectWithPrompts(
+        { ...baseTarget, ...withAgent, identityFileNone: true, port },
+        {
+          answers: { password: REMOTE_PASSWORD },
+          onKeyboardInteractive: (kbiPrompts) => {
+            challenges.push(...kbiPrompts.map((p) => p.prompt))
+            return [OTP_CODE]
+          }
+        },
+        prompts
+      )
+    ).rejects.toThrow(/Failed to connect to agent/)
+    expect(challenges).toEqual(['Verification code: '])
+    expect(prompts).toEqual([])
+  })
+
+  it('runs keyboard-interactive after an explicit unencrypted key and unavailable SSH agent both fail', async () => {
+    listedMethods = ['publickey', 'keyboard-interactive']
+    const challenges: string[] = []
+    onKeyboardAuth = (ctx) => {
+      ctx.prompt([{ prompt: 'Verification code: ', echo: false }], (answers) => {
+        if (answers[0] === OTP_CODE) {
+          ctx.accept()
+        } else {
+          ctx.reject(listedMethods)
+        }
+      })
+    }
+    const prompts: SshCredentialKind[] = []
+    const { accepted } = await connectWithPrompts(
+      { ...baseTarget, ...withAgent, identityFile: join(fakeHome, 'plain_key'), port },
+      {
+        answers: { password: null },
+        onKeyboardInteractive: (kbiPrompts) => {
+          challenges.push(...kbiPrompts.map((p) => p.prompt))
+          return [OTP_CODE]
+        }
+      },
+      prompts
+    )
+    expect(accepted).toHaveLength(1)
+    expect(receivedMethods).toContain('publickey')
+    expect(challenges).toEqual(['Verification code: '])
+    expect(prompts).toEqual([])
+  })
+
+  it('never asks a publickey-only host for a password when an SSH agent is unavailable and no key exists', async () => {
+    listedMethods = ['publickey']
+    const prompts: SshCredentialKind[] = []
+    await expect(
+      connectWithPrompts(
+        { ...baseTarget, ...withAgent, identityFileNone: true, port },
+        { answers: { password: REMOTE_PASSWORD } },
+        prompts
+      )
+    ).rejects.toThrow(/Failed to connect to agent/)
+    expect(prompts).toEqual([])
+  })
+
+  it('keeps keyboard-interactive as a second factor after an SSH agent key is partially accepted', async () => {
+    listedMethods = ['publickey']
+    agentKeyNeedsChallenge = true
+    const challenges: string[] = []
+    onKeyboardAuth = (ctx) => {
+      ctx.prompt([{ prompt: 'Verification code: ', echo: false }], (answers) => {
+        if (answers[0] === OTP_CODE) {
+          ctx.accept()
+        } else {
+          ctx.reject(['keyboard-interactive'])
+        }
+      })
+    }
+    const parsedKey = utils.parseKey(unencryptedKey)
+    if (parsedKey instanceof Error) {
+      throw parsedKey
+    }
+    const userKey: ParsedKey = Array.isArray(parsedKey) ? parsedKey[0] : parsedKey
+    const agentPath =
+      process.platform === 'win32'
+        ? `\\\\.\\pipe\\orca-fallback-2fa-${process.pid}`
+        : join(fakeHome, 'agent-2fa.sock')
+    const agentServer: AgentServer = createServer((socket) => {
+      const protocol = new AgentProtocol(false)
+      protocol.on('identities', (request) => protocol.getIdentitiesReply(request, [userKey]))
+      protocol.on('sign', (request, _key, data, options) => {
+        protocol.signReply(request, userKey.sign(data, options.hash))
+      })
+      socket.on('error', () => {})
+      socket.pipe(protocol).pipe(socket)
+    })
+    await new Promise<void>((resolve) => agentServer.listen(agentPath, resolve))
+    try {
+      const prompts: SshCredentialKind[] = []
+      const { accepted } = await connectWithPrompts(
+        { ...baseTarget, identityAgent: agentPath, identityFileNone: true, port },
+        {
+          onKeyboardInteractive: (kbiPrompts) => {
+            challenges.push(...kbiPrompts.map((p) => p.prompt))
+            return [OTP_CODE]
+          }
+        },
+        prompts
+      )
+      expect(accepted).toHaveLength(1)
+      expect(challenges).toEqual(['Verification code: '])
+      expect(prompts).toEqual([])
+    } finally {
+      agentServer.close()
+    }
   })
 })

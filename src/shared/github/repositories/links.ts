@@ -1,5 +1,11 @@
 // Share URL parsing between main terminal side-effect PR facts and renderer link pickers.
+import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-host'
+import { splitAtProseUrlTerminators } from '../../text/prose-url-boundary'
+
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
+// Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation out.
+const HTTP_URL_IN_TEXT_RE =
+  /https?:\/\/(?:\[[\da-f:.]+\]|[^\s/<>()[\]"'`])+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}]/gi
 
 export type RepoSlug = {
   owner: string
@@ -23,7 +29,7 @@ export function buildGitHubRepoUrl(slug: RepoSlug | null | undefined): string | 
 }
 
 function matchGitHubItemPath(url: URL): RegExpExecArray | null {
-  return GH_ITEM_PATH_RE.exec(url.pathname.replace(/\/+$/, ''))
+  return GH_ITEM_PATH_RE.exec(url.pathname)
 }
 
 // A scheme-less github.com/... paste names the same page as its https:// URL.
@@ -45,6 +51,11 @@ function parseGitHubItemNumber(value: string): number | null {
   return parsed > 0 ? parsed : null
 }
 
+function isKnownNonGitHubPublicForge(url: URL): boolean {
+  const provider = getPublicForgeProviderForHost(url.host)
+  return provider !== null && provider !== 'github'
+}
+
 /** Parse bare/# issue or PR numbers and full GitHub URLs. */
 export function parseGitHubIssueOrPRNumber(input: string): number | null {
   const trimmed = input.trim()
@@ -58,7 +69,7 @@ export function parseGitHubIssueOrPRNumber(input: string): number | null {
   }
 
   const url = parseHttpUrl(trimmed)
-  if (!url) {
+  if (!url || isKnownNonGitHubPublicForge(url)) {
     return null
   }
 
@@ -72,16 +83,17 @@ export function parseGitHubIssueOrPRNumber(input: string): number | null {
 
 /** Parse owner/repo/number from GitHub-shaped issue/PR URLs; return null for other inputs. */
 export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | null {
-  const trimmed = input.trim()
-  if (!trimmed) {
-    return null
-  }
+  const url = parseHttpUrl(input.trim())
+  return url && !isKnownNonGitHubPublicForge(url) ? readGitHubItemLink(url) : null
+}
 
-  const url = parseHttpUrl(trimmed)
-  if (!url) {
-    return null
-  }
+/** Attachments saved as GitHub on another forge's host must keep naming their own repository, not the checkout's. */
+export function parseSavedGitHubItemLink(savedUrl: string): GitHubIssueOrPRLink | null {
+  const url = parseHttpUrl(savedUrl.trim())
+  return url ? readGitHubItemLink(url) : null
+}
 
+function readGitHubItemLink(url: URL): GitHubIssueOrPRLink | null {
   const match = matchGitHubItemPath(url)
   if (!match) {
     return null
@@ -101,4 +113,26 @@ export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | n
     type: match[3].toLowerCase() === 'pull' ? 'pr' : 'issue',
     number
   }
+}
+
+/** Parse text that is, or contains, a GitHub issue/PR URL; the first one wins. */
+export function findGitHubIssueOrPRLinkInText(input: string): GitHubIssueOrPRLink | null {
+  const direct = parseGitHubIssueOrPRLink(input)
+  if (direct) {
+    return direct
+  }
+  // URL hosts may use the full stops as dots; escaped to keep this chunk one-byte in V8.
+  const normalized = input.replace(/https?:\/\/[^\s/?#]+/gi, (authority) =>
+    authority.replace(/[\u3002\uFF0E\uFF61]/g, '.')
+  )
+  const segments = splitAtProseUrlTerminators(normalized)
+  for (let i = 0; i < segments.length; i += 2) {
+    for (const [url] of segments[i].matchAll(HTTP_URL_IN_TEXT_RE)) {
+      const link = parseGitHubIssueOrPRLink(url)
+      if (link) {
+        return link
+      }
+    }
+  }
+  return null
 }

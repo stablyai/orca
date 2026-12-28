@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { WslMoveRequest } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
 import { collectOrcadMigrationSourceDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state'
 import {
   type TerminalScrollbackSnapshotStorage,
@@ -71,15 +71,19 @@ function setup(
         getSettings: () => state.settings,
         getFolderWorkspaces: () => state.folderWorkspaces,
         getProjectGroups: () => state.projectGroups,
-        inspectOrcadMigrationSourceDormantState: (source, catalog, environmentId, scrollback) =>
-          collectOrcadMigrationSourceDormantState(
-            state,
-            source,
-            catalog,
-            storage,
-            environmentId,
-            scrollback
-          )
+        parts: {
+          orcadSourceExport: {
+            inspectOrcadMigrationSourceDormantState: (source, catalog, environmentId, scrollback) =>
+              collectOrcadMigrationSourceDormantState(
+                state,
+                source,
+                catalog,
+                storage,
+                environmentId,
+                scrollback
+              )
+          }
+        }
       },
       request
     )

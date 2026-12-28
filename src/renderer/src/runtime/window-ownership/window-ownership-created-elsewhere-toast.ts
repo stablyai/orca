@@ -28,6 +28,7 @@ import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
+import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
 
 const LAUNCH_FAILURE_OVERRIDE_TTL_MS = 5_000
 const launchFailureToastTimestamps = new Map<WorkspaceIdentity, number>()
@@ -69,9 +70,7 @@ function describeCreatedWorkspaceName(workspaceIdentity: string): string {
   if (known) {
     return known.displayName || known.branch.replace(/^refs\/heads\//, '') || worktreeId
   }
-  const suffix = worktreeId.includes('::') ? worktreeId.split('::').pop() : worktreeId
-  const lastSegment = suffix?.split(/[\\/]/).findLast(Boolean)
-  return lastSegment || worktreeId
+  return getWorktreePathBasenameFromId(worktreeId) ?? worktreeId
 }
 
 function openWorkspaceInOwnerWindow(ref: WindowWorkspaceRef, context: string): void {

@@ -4,6 +4,7 @@ import { buildRequestedReviewUsers } from '@/components/github/requested-review-
 import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { appStoreActions } from '@/store/actions'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
 import {
@@ -43,6 +44,7 @@ export type ReviewerMutationContext = {
   setReviewerError: (message: string | null) => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
   onMutated: () => void
+  announce: (message: string) => void
 }
 
 function isSubmitting({ surface, submitting, submittingRef }: ReviewerMutationContext): boolean {
@@ -126,7 +128,8 @@ async function submitReviewerMutation(
       : withoutReviewers(context.localReviewRequests, logins)
     context.setLocalReviewRequests(nextReviewRequests)
     appStoreActions.patchWorkItem(item.id, { reviewRequests: nextReviewRequests }, item.repoId, {
-      sourceContext
+      sourceContext,
+      ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug ?? context.reviewRepo
     })
     context.onReviewersRequested(nextReviewRequests)
     if (ownerTarget.kind === 'environment') {
@@ -147,9 +150,9 @@ async function submitReviewerMutation(
     }
     const copy = surface.copy(translate)
     if (requesting) {
-      toast.success(logins.length === 1 ? copy.reviewerRequested : copy.reviewersRequested)
+      context.announce(logins.length === 1 ? copy.reviewerRequested : copy.reviewersRequested)
     } else {
-      toast.success(logins.length === 1 ? copy.reviewerRemoved : copy.reviewersRemoved)
+      context.announce(logins.length === 1 ? copy.reviewerRemoved : copy.reviewersRemoved)
     }
   } catch (err) {
     if (surface.logFailures) {

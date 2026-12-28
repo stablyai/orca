@@ -1,3 +1,5 @@
+import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type {
   Automation,
   AutomationBotResultsTo
@@ -11,11 +13,11 @@ import { opaqueSlackPlaceFromEvent } from '../../shared/connectors/slack-place'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { Bot } from '../../shared/bot-types'
-import { automationActsFor, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { automationActsFor, type BotHomeOf } from '../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
 import type { BotRunCompletion, BotRunResult } from '../bots/runs/bot-run-results'
-import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
+import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import {
   automationDeadlinePrompt,
   automationEventAsker,
@@ -167,6 +169,7 @@ function threadResults(
     sessionId,
     agent: target.bot.agent,
     bot: { kind: 'bot', botId: target.bot.id },
+    account: event?.account,
     ...(slackPlace ? { slackPlace } : {})
   }
   return event?.conversation && threads?.adopt(event.conversation, chat, run.title)
@@ -178,7 +181,9 @@ function threadResults(
 export function createBotAutomationDispatcher(
   sessions: BotAutomationSessions,
   results: BotRunResults,
-  threads?: BotRunThreads
+  threads: BotRunThreads | undefined,
+  /** How the bot works now, the host's default included. */
+  workChoices: (bot: Bot) => BotWorkChoices
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
@@ -189,7 +194,8 @@ export function createBotAutomationDispatcher(
             automation.prompt,
             onceDue,
             Boolean(automation.on?.length),
-            automation.once?.by === undefined
+            automation.once?.by === undefined,
+            botWorkChoiceTexts(workChoices(target.bot)).questions.expiredWait
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
     const text = withAutomationRerunContext(prompt, run)

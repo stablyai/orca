@@ -66,7 +66,7 @@ export async function deliverPeerMailToBot(
     )
   }
   // Stored by an attempt that ended before linking it: a duplicate, never a second request.
-  if (db.getMessageById(params.messageId)) {
+  if (db.inbox.getMessageById(params.messageId)) {
     link()
     return 'delivered'
   }

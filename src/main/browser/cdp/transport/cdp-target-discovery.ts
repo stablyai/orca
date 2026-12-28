@@ -1,4 +1,4 @@
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type { WebSocket } from 'ws'
 import type { ServerResponse } from 'node:http'
 import type { WebContents } from 'electron'

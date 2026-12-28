@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import {
   parseExecutionHostId,
@@ -14,7 +15,6 @@ import type {
   ProjectHostSetupExistingFolderArgs
 } from '../../shared/project/project-types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { hostFilterMatchesHostId } from '../hosts/execution-host-flag'
@@ -46,7 +46,16 @@ export async function getSetupUpdatePathHostId(
   setupId: string,
   hostId: ExecutionHostId | undefined
 ): Promise<ExecutionHostId | undefined> {
-  if (hostId !== undefined || client.isRemote) {
+  return client.isRemote ? hostId : await readSetupHostId(client, setupId, hostId)
+}
+
+/** The host a setup belongs to: `hostId` when the caller named one, else the server's record. */
+export async function readSetupHostId(
+  client: HandlerContext['client'],
+  setupId: string,
+  hostId: ExecutionHostId | undefined
+): Promise<ExecutionHostId | undefined> {
+  if (hostId !== undefined) {
     return hostId
   }
   const { result } = await callProjectHostSetup<{ setups: ProjectHostSetup[] }>(
@@ -88,7 +97,10 @@ export async function assertCliCanSetUpFolder(
   }
   // These releases persist a cross-host source pin even for a folder’s own registration.
   if (projectId === getProjectIdentityKey({ id: ownSetup.repoId })) {
-    const { result: status } = await callProjectHostSetup<RuntimeStatus>(client, 'status.get')
+    const { result: status } = await callProjectHostSetup<RpcResultByMethod['status.get']>(
+      client,
+      'status.get'
+    )
     const version = status.appVersion
     if (
       version &&

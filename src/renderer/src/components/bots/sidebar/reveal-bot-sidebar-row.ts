@@ -1,7 +1,8 @@
 import { unfoldBotFolder } from '../folders/bot-folder-storage'
-import { hydrateBotPins, isBotPin } from '../bot-pins'
+import { hydrateBotPins, isBotPin } from './ordering/bot-pins'
 import { useAppStore } from '@/store'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import type { TabContentType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import {
@@ -113,6 +114,7 @@ export function revealBotSidebarRow({
     if (focusName) {
       found.row
         .querySelector<HTMLElement>('[data-worktree-title-inline-rename]')
+        ?.closest<HTMLElement>('[tabindex="0"]')
         ?.focus({ preventScroll: true })
     }
   }
@@ -149,7 +151,7 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry, sidebarKey: str
   return (
     state.sidebarOpen &&
     !botsFolded(state) &&
-    (state.sidebarBody ?? 'workspaces') !== 'agents' &&
+    !selectSidebarShowingAgents(state) &&
     selectBotsListed(state) &&
     !(entry.kind === 'bot' && entry.paused && hidesPaused) &&
     !(

@@ -1,8 +1,9 @@
 // When this computer starts listening for asks from agents on the servers it is paired to: once the
 // host serves, and when an agent here becomes able to take one. Nothing opens while no server is paired
 // or no agent here is active.
-import type { Bot } from '../../../../../shared/bot-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { Bot } from '#shared/bot-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 
 type BotsRead = {
   bots: { enabled(): boolean; list(): readonly Pick<Bot, 'id' | 'name' | 'paused'>[] }
@@ -17,7 +18,7 @@ export function listensForPairedServerAsks(runtime: BotsRead): boolean {
 type ListeningRuntime = BotsRead & {
   onBotsWritten(listener: () => void): () => void
   listOrchestrationWorkerServers(): Promise<readonly unknown[]>
-  ensureOrchestrationPeerMailRelay(environmentId?: string, options?: { listen: true }): void
+  parts: { mail: Pick<AgentMailPart, 'ensureOrchestrationPeerMailRelay'> }
 }
 
 /** Listens to the paired servers when an agent here can take an ask and a server is paired. */
@@ -31,7 +32,7 @@ export function listenForPairedServerAsksIfWanted(
     .listOrchestrationWorkerServers()
     .then((servers) => {
       if (servers.length > 0) {
-        runtime.ensureOrchestrationPeerMailRelay(undefined, { listen: true })
+        runtime.parts.mail.ensureOrchestrationPeerMailRelay(undefined, { listen: true })
       }
     })
     .catch(() => undefined)

@@ -14,7 +14,7 @@ import {
 import { translate } from '../../../../i18n/mobile-i18n'
 import * as haptics from '../../../../platform/haptics/haptics'
 
-export { busyKeyEquals, type PrActionBusyKey, type PrActionsEngineConfig }
+export type { PrActionBusyKey }
 
 const mergeFailureMessage = (): string =>
   translate('session.prActionsEngine.mergeFailed', 'Failed to merge pull request.')

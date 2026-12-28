@@ -1,17 +1,17 @@
 /** Every unsaved text of a moved project, as records of its files on the host. */
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { editorTabShowsFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import { editorTabShowsFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import {
   foldRepeatedEditorFiles,
   holdsUnsavedText,
   unsavedDraftFiles
-} from '../../../../shared/workspace-session/repeated-editor-files'
+} from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import type { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import type { Store } from '../../loading-store/store'
 import { isHostBoundOpenFile } from '../../migrating-orcad-catalog/source/worktrees/orcad-source-draft-rename'
@@ -26,6 +26,8 @@ type UnsavedEditScope = Pick<
 > & {
   /** The environment the moved files open under on this desktop: their editor ids name it. */
   destinationEnvironmentId: string
+  /** Texts to leave out, by the workspace key they are saved under. */
+  leavesOut?: (owner: string, text: PersistedOpenFile) => boolean
 }
 
 /**
@@ -54,7 +56,7 @@ export function wslMoveUnsavedEdits(
       ? files.filter((file) => file.readOnly !== true && !holdsUnsavedText(file))
       : []
     const texts = [...unsavedDraftFiles(files), ...savedFiles]
-      .filter((file) => !isHostBoundOpenFile(file))
+      .filter((file) => !isHostBoundOpenFile(file) && !scope.leavesOut?.(owner, file))
       .map((file) => ({
         ...file,
         filePath: scope.path(file.filePath),

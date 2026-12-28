@@ -1,5 +1,5 @@
 import { createDecipheriv, createHash } from 'node:crypto'
-import type { BrowserCookieImportSummary } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCookieImportSummary } from '#shared/browser/workspaces/browser-workspace-types'
 import type { EncryptionKeyResult } from './chromium-encryption-key-contract'
 
 const CHROMIUM_COOKIE_HOST_HASH_LEN = 32

@@ -1,6 +1,7 @@
 import type { BotChatIdentity } from '../../../bots/chats/use-bot-chat-identity'
 import { BotAvatarTile } from '../../../bots/avatars/BotAvatar'
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
+import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -57,7 +58,8 @@ export function NativeChatWorkingStatus({
   joinsBelow = false
 }: {
   bot?: BotChatIdentity | null
-  pendingLabel?: string
+  /** Drawn in place of the clock. */
+  pendingLabel?: ReactNode
   startedAt: number | null
   workedSeconds?: number | null
   verdict?: AgentTurnOutcome
@@ -70,6 +72,7 @@ export function NativeChatWorkingStatus({
   joinsBelow?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const elapsedSeconds = useNativeChatElapsedSeconds(
     startedAt,
     workedSeconds == null && !pendingLabel
@@ -79,7 +82,7 @@ export function NativeChatWorkingStatus({
     { workedSeconds, elapsedSeconds, verdict },
     t
   )
-  const label = pendingLabel ?? turnStatusLabel(key, duration, t)
+  const label = typeof pendingLabel === 'string' ? pendingLabel : turnStatusLabel(key, duration, t)
   const detailsLabel = t(
     'components.native-chat.status.toggleDetails',
     NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails
@@ -108,6 +111,7 @@ export function NativeChatWorkingStatus({
       <NativeChatTimelineRightSlot
         kind="chevron"
         open={expanded}
+        revealOnHover={false}
         className="ms-0 size-3.5 text-current group-hover/timeline-row:text-current"
       />
     ) : null
@@ -121,14 +125,14 @@ export function NativeChatWorkingStatus({
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1 text-balance @max-[18em]/turn:col-span-full @max-[18em]/turn:text-xs">
-        {label}
+        {pendingLabel ?? label}
         {caret}
       </span>
     </>
   ) : (
     <>
       {identity}
-      <span>{label}</span>
+      <span className="min-w-0">{pendingLabel ?? label}</span>
       {caret}
     </>
   )
@@ -144,7 +148,12 @@ export function NativeChatWorkingStatus({
         )}
         aria-label={bot ? `${bot.name}, ${label}, ${detailsLabel}` : detailsLabel}
         aria-expanded={expanded}
-        onClick={onToggleExpanded}
+        onClick={() => {
+          if (!expanded) {
+            transcriptScroll?.readerLeavesEnd()
+          }
+          onToggleExpanded()
+        }}
       >
         {content}
       </button>
@@ -180,7 +189,7 @@ export function NativeChatWorkingStatus({
     >
       {line}
       {actions ? (
-        <div className="col-start-2 row-start-1 flex items-center gap-1 @[18em]/turn:pl-2">
+        <div className="col-start-2 row-start-1 flex items-center gap-1 self-start @[18em]/turn:pl-2">
           {actions}
         </div>
       ) : null}

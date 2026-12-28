@@ -1,14 +1,7 @@
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
-import type {
-  PrimaryStateWriteOperationsContext,
-  WriteToDiskAsyncOptions
-} from './primary-state-write-context'
+import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import { writeToDiskSync } from './primary-state-write-sync'
-import {
-  markPrimaryStateWriteDurable,
-  markSessionDomainsDurable,
-  retireWorkerAuthorityForMissingBundle
-} from './primary-state-write-runtime'
+import { retireWorkerAuthorityForMissingBundle } from './primary-state-write-runtime'
 import { prepareSelectiveProfileStateWrite } from './profile-state-selective-write'
 import type {
   AutomationRunsRestoreToken,
@@ -28,25 +21,19 @@ export async function writeProfileStateInWorker(
   allowAutomationRunsPatch = !wholeSessions
 ): Promise<boolean> {
   const { runtime, serialization } = context
+  const { automationRunsChanges, changes } = runtime
   authority.assertWritable()
-  const generation = runtime.writeGeneration
-  const dirtyDomains = runtime.dirtyProfileStateDomains
+  const { generation, dirtyDomains } = changes
   let restoreToken: AutomationRunsRestoreToken = { kind: 'replace' }
 
   const restoreIntent = (indeterminate: boolean): void => {
-    if (dirtyDomains === null) {
-      runtime.dirtyProfileStateDomains = null
-    } else if (runtime.dirtyProfileStateDomains !== null) {
-      for (const domain of dirtyDomains) {
-        runtime.dirtyProfileStateDomains.add(domain)
-      }
-    }
-    runtime.automationRunsChanges.restore(restoreToken, runtime.state.automationRuns, indeterminate)
+    changes.returnDomains(dirtyDomains)
+    automationRunsChanges.restore(restoreToken, runtime.state.automationRuns, indeterminate)
     if (
       restoreToken.kind === 'replace' ||
       (restoreToken.kind === 'patch' && restoreToken.hasChanges)
     ) {
-      runtime.dirtyProfileStateDomains?.add('automationRuns')
+      changes.markDomains('automationRuns')
     }
   }
 
@@ -68,29 +55,22 @@ export async function writeProfileStateInWorker(
     }
     await prepared.completion
     if (prepared.replacedAutomationRunsRef !== undefined) {
-      runtime.automationRunsChanges.acknowledgeReplace(
+      automationRunsChanges.acknowledgeReplace(
         prepared.replacedAutomationRunsRef,
         runtime.state.automationRuns
       )
     }
     runtime.protectedSecrets.commitRetentionUpdates(prepared.protectedSecretUpdates)
-    runtime.lastWrittenStateHash =
-      runtime.writeGeneration === generation ? prepared.stateHash : null
-    markPrimaryStateWriteDurable(runtime, generation)
-    markSessionDomainsDurable(runtime, prepared.isComplete ? null : dirtyDomains)
-    if (runtime.writeGeneration === generation) {
-      if (runtime.writeTimer) {
-        clearTimeout(runtime.writeTimer)
-        runtime.writeTimer = null
-      }
-      runtime.writeTimerKind = null
-      runtime.firstPendingSaveAt = null
+    changes.recordSavedStateHash(changes.generation === generation ? prepared.stateHash : null)
+    changes.recordSaved(generation, prepared.isComplete ? null : dirtyDomains)
+    if (changes.generation === generation) {
+      runtime.saveTimer.settle()
     }
   } catch (error) {
     if (allowAutomationRunsPatch && isAutomationRunsPatchFallbackError(error)) {
       restoreIntent(false)
-      runtime.automationRunsChanges.markReplace()
-      runtime.dirtyProfileStateDomains?.add('automationRuns')
+      automationRunsChanges.markReplace()
+      changes.markDomains('automationRuns')
       // Edits made during the failed write join the retry, so seal their secrets first.
       if (!mayCaptureState(runtime) || !(await sealProtectedSecretsBeforeCapture(context))) {
         return false
@@ -99,27 +79,27 @@ export async function writeProfileStateInWorker(
     }
     if (isMissingWorkerBundleError(error) && authority.retireToSyncAuthority) {
       restoreIntent(false)
-      runtime.automationRunsChanges.markReplace()
+      automationRunsChanges.markReplace()
       serialization.sessionSaveBaseline.clear()
       if (!(await retireWorkerAuthorityForMissingBundle(runtime, authority))) {
         return false
       }
-      if (runtime.writeGeneration !== generation) {
+      if (changes.generation !== generation) {
         try {
           if (!(await sealProtectedSecretsBeforeCapture(context))) {
-            if (runtime.writesFrozen) {
+            if (runtime.admission.writesFrozen) {
               runtime.profileStateAuthority?.close?.()
             }
             return false
           }
         } catch (sealError) {
-          if (runtime.writesFrozen || runtime.fatalMutationError) {
+          if (runtime.admission.writesFrozen || runtime.admission.fatalError) {
             runtime.profileStateAuthority?.close?.()
           }
           throw sealError
         }
       }
-      return writeToDiskSync(context, { expectedGeneration: runtime.writeGeneration })
+      return writeToDiskSync(context, { expectedGeneration: changes.generation })
     }
     restoreIntent(profileStateWriterFailureOutcome(error) === 'indeterminate')
     // A failed or indeterminate write leaves the writer's session copy unknown.
@@ -153,15 +133,15 @@ function startWorkerWrite(
     runtime.automationRunsChanges.markReplace()
     capturedRuns = { kind: 'replace', runs: currentRuns }
   }
-  runtime.dirtyProfileStateDomains = new Set()
+  runtime.changes.clearDomains()
   onRestoreToken(capturedRuns.kind === 'patch' ? capturedRuns : { kind: 'replace' })
   return beginWrite(
     authority,
     serialization,
     dirtyDomains,
     capturedRuns,
-    runtime.lastWrittenStateHash,
-    () => runtime.writeGeneration === generation,
+    runtime.changes.savedStateHash,
+    () => runtime.changes.generation === generation,
     wholeSessions
   )
 }
@@ -273,7 +253,7 @@ async function sealProtectedSecretsBeforeCapture(
   const { runtime, serialization } = context
   for (let round = 0; round < SEAL_AHEAD_ROUNDS; round++) {
     const sealing = runtime.protectedSecrets.sealAhead(
-      serialization.protectedPlaintexts(runtime.dirtyProfileStateDomains)
+      serialization.protectedPlaintexts(runtime.changes.dirtyDomains)
     )
     if (!sealing) {
       return true
@@ -288,23 +268,19 @@ async function sealProtectedSecretsBeforeCapture(
 
 /** A mutation that threw leaves partial edits in memory; no later capture may save them. */
 function mayCaptureState(runtime: PrimaryStateWriteOperationsContext['runtime']): boolean {
-  if (runtime.fatalMutationError) {
-    throw runtime.fatalMutationError
-  }
-  return !runtime.writesFrozen
+  runtime.admission.assertNoFatalError()
+  return !runtime.admission.writesFrozen
 }
 
 /** wholeSessions re-serializes session entries instead of patching from the acknowledged baseline. */
 export async function writePrimaryStateToDiskAsync(
   context: PrimaryStateWriteOperationsContext,
-  options: WriteToDiskAsyncOptions = {}
+  { wholeSessions = false }: { wholeSessions?: boolean } = {}
 ): Promise<boolean> {
-  const { wholeSessions = false } = options
   const { runtime } = context
   if (!mayCaptureState(runtime)) {
     return false
   }
-  const gen = runtime.writeGeneration
   if (runtime.profileStateAuthority?.asynchronous) {
     return writeProfileStateInWorkerWithSealing(
       context,
@@ -312,5 +288,5 @@ export async function writePrimaryStateToDiskAsync(
       wholeSessions
     )
   }
-  return writeToDiskSync(context, { expectedGeneration: gen })
+  return writeToDiskSync(context, { expectedGeneration: runtime.changes.generation })
 }

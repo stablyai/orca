@@ -170,12 +170,12 @@ export class TerminalWorkerModelWait {
   /** The pane's open Dispatch, local or at its Run home; a start still deciding reports itself. */
   private modelWaitTarget(handle: string, paneKey: string): WorkerTurnStopDispatch | null {
     const db = this.host.getDb()
-    const dispatch = db?.getActiveDispatchForTerminal(handle, paneKey)
+    const dispatch = db?.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
     if (db && dispatch) {
-      const state = db.getWorkerDispatch(dispatch.id)?.state
+      const state = db.workerDispatches.getWorkerDispatch(dispatch.id)?.state
       return state === 'starting' || state === 'start_unknown' ? null : { kind: 'local', dispatch }
     }
-    const attachment = db?.findActiveRemoteAttachmentForPane(paneKey)
+    const attachment = db?.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
     return attachment && attachment.state !== 'starting' && attachment.state !== 'start_unknown'
       ? { kind: 'remote', attachment }
       : null

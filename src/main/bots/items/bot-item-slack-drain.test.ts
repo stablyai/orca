@@ -2,18 +2,18 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '../../../shared/connector-cloud-features'
+import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
 import type {
   ConnectorItemAskSyncRequest,
   ConnectorItemAskSyncResponse
-} from '../../../shared/connector-item-ask-contract'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
+} from '#shared/connector-item-ask-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import { sanitizeSlackItemAskPayload } from '../../connector-cloud/connector-slack-text'
 import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import { BotItemSlackDrain, type BotItemSlackDrainDeps } from './bot-item-slack-drain'
 import type { BotItemSlackOrigin } from './bot-item-slack-origin'
-import type { BotItemBotActor, BotItemOwnerActor } from '../bot-items-input'
+import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import type { BotItemsRemote } from './bot-items-ops'
 import { BotItemsStore } from './bot-items-store'
 

@@ -1,13 +1,14 @@
 // The Chats tab's rows, with an automation's older runs behind one line under its newest.
 import { useLayoutEffect, useRef, useState } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotChatTreeChat } from '../../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatOlderRunsLabel,
   botChatRunKeys,
   type BotChatSearchHit
-} from '../../../../../shared/bots/bot-chat-tree-view'
+} from '../../../../../shared/bots/chat-tree/bot-chat-tree-view'
 import { BotFoldChevron } from '../sidebar/BotFoldChevron'
 
 export function BotChatRows({
@@ -76,7 +77,9 @@ export function BotChatRows({
             <span className="min-w-0 truncate">{label}</span>
             <BotFoldChevron open={open} className="size-3" />
           </button>,
-          ...(open ? olderRuns.chats.map((run) => row(run, true)) : [])
+          <Collapse key={`${key}:runs`} open={open}>
+            <div className="flex flex-col">{olderRuns.chats.map((run) => row(run, true))}</div>
+          </Collapse>
         ]
       })}
     </>

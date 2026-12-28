@@ -5,6 +5,7 @@ import {
   beginLayoutFramePositions,
   LOCAL_LAYOUT_STREAM,
   noteLayoutFramePosition,
+  redrawLayoutFrames,
   REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS
 } from './layout-frame-position'
 import { LOCAL_LAYOUT_FRAMES, openLayoutFrameStream } from './layout-frame-stream'
@@ -119,5 +120,45 @@ describe('layout-frame-position progress-based stall recovery', () => {
     expect(settled).toEqual([])
     vi.advanceTimersByTime(1_000)
     expect(settled).toEqual(['after-6'])
+  })
+
+  it('redraws from what main holds, however often, and again when asked before the snapshot', async () => {
+    const statuses: string[] = []
+    const stream = openLayoutFrameStream(
+      {
+        ...LOCAL_LAYOUT_FRAMES,
+        positionKey: 'env',
+        subscribeParams: { environmentId: 'env' },
+        onStatus: ({ state }) => statuses.push(state)
+      },
+      () => {},
+      () => {}
+    )
+    const snapshotArrives = async (): Promise<void> => {
+      await Promise.resolve()
+      subscriptions
+        .at(-1)!
+        .callbacks.onEvent({ type: 'snapshot', epoch: 'e1', seq: 1, workspaces: [] })
+      await Promise.resolve()
+    }
+    await snapshotArrives()
+    for (let round = 0; round < 5; round++) {
+      redrawLayoutFrames('env')
+      await snapshotArrives()
+    }
+    expect(subscriptions).toHaveLength(6)
+    redrawLayoutFrames('env')
+    redrawLayoutFrames('env')
+    await snapshotArrives()
+    expect(subscriptions).toHaveLength(8)
+    await snapshotArrives()
+    expect(subscriptions).toHaveLength(8)
+    expect(statuses.at(-1)).toBe('live')
+    expect(statuses).not.toContain('lost')
+    // A refresh would make main ask its server again.
+    expect(subscriptions.map(({ params }) => params)).toEqual(
+      Array.from({ length: 8 }, () => ({ environmentId: 'env' }))
+    )
+    stream.close()
   })
 })

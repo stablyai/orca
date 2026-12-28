@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { Repo } from '#shared/repository/repo-types'
 import type { WslMappedDriveRead } from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { collectOrcadMigrationSourceDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state'
 import {
@@ -125,15 +125,19 @@ it.each([
       getSettings: () => state.settings,
       getFolderWorkspaces: () => [],
       getProjectGroups: () => [],
-      inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
-        collectOrcadMigrationSourceDormantState(
-          state,
-          from,
-          catalog,
-          undefined,
-          environmentId,
-          leaf
-        )
+      parts: {
+        orcadSourceExport: {
+          inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
+            collectOrcadMigrationSourceDormantState(
+              state,
+              from,
+              catalog,
+              undefined,
+              environmentId,
+              leaf
+            )
+        }
+      }
     },
     {
       migrationId: 'move-1',

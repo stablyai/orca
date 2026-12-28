@@ -5,7 +5,7 @@ import type {
   ListDetectedWorktreesArgs
 } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { DetectedWorktree } from '../../../../../../shared/worktree/types'
-import { createWorktreeEventRuntime } from '../../../../hooks/ipc-events/workspace-catalog/worktree-event-runtime'
+import { createWorktreeEventRuntime } from '@/app-shell/ipc-events/workspace-catalog/worktree-event-runtime'
 import { useAppStore } from '../../..'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 

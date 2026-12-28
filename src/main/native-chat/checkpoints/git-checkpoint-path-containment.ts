@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { checkpointWslDistro } from './git-checkpoint-env'
 
 const WINDOWS_UNSAFE_WSL_PUNCTUATION = /[\\:*?"<>|]/

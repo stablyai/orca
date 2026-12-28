@@ -5,12 +5,12 @@
 // the Dispatch that started its Run, whatever chat it sits under. Everything else (connector
 // members, unknown askers, several people, unnamed starters, legacy) runs in the owner's workspace
 // and is his. A removed teammate's work stays theirs.
-import { automationHomeOf, sameBotHome, type BotHomeOf } from '../../../shared/bots/bot-home-of'
-import type { AutomationBotTarget } from '../../../shared/automation-bot-target'
-import type { Bot } from '../../../shared/bot-types'
-import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { parsePersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { automationHomeOf, sameBotHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
+import type { Bot } from '#shared/bot-types'
+import { structuredAgentSessionIdOfTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { parsePersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   readDispatchStarters,
@@ -61,7 +61,9 @@ export function workPersonOfSession(sources: WorkPersonSources, sessionId: strin
     return 'owner'
   }
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const run = worker ? db.getLatestDispatchForTerminal(worker.handle, worker.paneKey) : undefined
+  const run = worker
+    ? db.dispatchLookup.getLatestDispatchForTerminal(worker.handle, worker.paneKey)
+    : undefined
   if (worker && run) {
     return runWorkPerson(run.starter_person)
   }
@@ -88,7 +90,10 @@ export function workPersonOfPane(
   }
   const run = sources
     .getExistingOrchestrationDb()
-    ?.findActiveDispatchForAssignee(sources.getTerminalHandleForPaneKey?.(paneKey) ?? '', paneKey)
+    ?.dispatchLookup.findActiveDispatchForAssignee(
+      sources.getTerminalHandleForPaneKey?.(paneKey) ?? '',
+      paneKey
+    )
   return run ? runWorkPerson(run.starter_person) : 'owner'
 }
 
@@ -127,9 +132,12 @@ export function readWorkPeople(
   // No database yet: no stamped chat, Dispatch or Task.
   const db = sources.getExistingOrchestrationDb()
   const chats = ids.chats ?? []
+  // Both an unstamped chat and one stamped solely for the owner read as the owner, even in a teammate's list.
   const stamps = readBotConversationActsForMany(
     sources,
-    chats.filter((chat) => !chat.whoseHome).map((chat) => chat.chatId)
+    chats.filter((chat) => !chat.whoseHome).map((chat) => chat.chatId),
+    db,
+    'work-person'
   )
   const people = <K>(rows: Map<K, string | null>) =>
     new Map([...rows].map(([key, starter]) => [key, runWorkPerson(starter)]))

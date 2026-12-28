@@ -14,8 +14,9 @@ import {
 import { createRoutedWebSocketAgentSelector } from '../network/websocket-proxy-route'
 
 const HANDSHAKE_TIMEOUT_MS = 15_000
-// A keepalive tick later than this ran after the process was held back (App Nap, sleep).
-const STALLED_TICK_MS = 1.5 * CONNECTOR_WAKE_KEEPALIVE_INTERVAL_MS
+const KEEPALIVE_ACK_TIMEOUT_MS = 10_000
+// An ack deadline this late ran after the process was held back (App Nap, sleep, a busy main thread).
+const STALLED_DEADLINE_MS = KEEPALIVE_ACK_TIMEOUT_MS + 1_000
 
 /** How a socket ended: before it opened (`opened` false) or after. */
 export type ConnectorWakeSocketEnd = {
@@ -79,7 +80,8 @@ export function openConnectorWakeSocket(
   token: string,
   gapMs: number | null,
   handlers: ConnectorWakeSocketHandlers,
-  factory: ConnectorWakeSocketFactory = createConnectorWakeSocket
+  factory: ConnectorWakeSocketFactory = createConnectorWakeSocket,
+  random: () => number = Math.random
 ): { close(): void } {
   const headers: Record<string, string> = { authorization: `Bearer ${token}` }
   if (gapMs !== null) {
@@ -89,47 +91,40 @@ export function openConnectorWakeSocket(
   let opened = false
   let done = false
   let preUpgrade: { status: number; retryAfterMs: number | null } | null = null
-  let timer: ReturnType<typeof setInterval> | null = null
-  let lastTickAt = 0
-  let lastHeardAt = 0
-  let lastSentAt = 0
-  // Keepalives in a row with nothing heard back; two mean the link is dead.
-  let unanswered = 0
-  const interval = CONNECTOR_WAKE_KEEPALIVE_INTERVAL_MS
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let awaitingAck = false
 
   const finish = (end: ConnectorWakeSocketEnd | null): void => {
     if (done) {
       return
     }
     done = true
-    if (timer) {
-      clearInterval(timer)
-      timer = null
-    }
+    clearTimeout(timer ?? undefined)
     if (end) {
       handlers.ended(end)
     }
   }
-  const tick = (): void => {
-    const now = Date.now()
-    // The App Nap guard (#40010): a tick this late means this process didn't run, so an ack may be
-    // waiting unread. It doesn't count as a miss; this tick's keepalive is judged on the next one.
-    const stalled = now - lastTickAt > STALLED_TICK_MS
-    lastTickAt = now
-    if (lastHeardAt >= lastSentAt) {
-      unanswered = 0
-    } else if (!stalled) {
-      unanswered++
-    }
-    if (unanswered >= 2) {
-      socket.terminate()
-      finish({ opened, action: 'backoff', retryAfterMs: null, code: null })
-      return
-    }
+  const schedule = (delayMs: number, next: () => void): void => {
+    clearTimeout(timer ?? undefined)
+    timer = setTimeout(next, delayMs)
+    timer.unref?.()
+  }
+  const keepAlive = (heldBack = false): void => {
+    const sentAt = Date.now()
     if (socket.readyState === WebSocket.OPEN) {
       socket.send(CONNECTOR_WAKE_KEEPALIVE_FRAME)
-      lastSentAt = now
     }
+    awaitingAck = true
+    schedule(KEEPALIVE_ACK_TIMEOUT_MS, () => {
+      // The App Nap guard (#40010): the ack may be waiting unread, so ask once more.
+      if (!heldBack && Date.now() - sentAt > STALLED_DEADLINE_MS) {
+        keepAlive(true)
+        return
+      }
+      console.warn('[connector] wake connection stopped answering; reconnecting')
+      socket.terminate()
+      finish({ opened, action: 'backoff', retryAfterMs: null, code: null })
+    })
   }
 
   socket.on('open', () => {
@@ -137,13 +132,15 @@ export function openConnectorWakeSocket(
       return
     }
     opened = true
-    lastTickAt = lastHeardAt = Date.now()
-    timer = setInterval(tick, interval)
-    timer.unref?.()
+    // Hosts that connected together must not all find a stalled service dead together.
+    schedule(random() * CONNECTOR_WAKE_KEEPALIVE_INTERVAL_MS, keepAlive)
     handlers.opened()
   })
   socket.on('message', (data) => {
-    lastHeardAt = Date.now()
+    if (awaitingAck && !done) {
+      awaitingAck = false
+      schedule(CONNECTOR_WAKE_KEEPALIVE_INTERVAL_MS, keepAlive)
+    }
     const frame = data.toString()
     if (frame === CONNECTOR_WAKE_FRAME && !done) {
       handlers.wake()

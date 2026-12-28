@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotItemBotActor } from '../bot-items-input'
+import type { BotItemBotActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 
 const OWNER: BotItemBotActor = { kind: 'bot', botId: 'owner', chatId: 'owner-chat' }

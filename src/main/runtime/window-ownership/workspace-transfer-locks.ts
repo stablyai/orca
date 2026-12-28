@@ -1,6 +1,6 @@
 // Per-workspace transfer locks: a transfer holds its workspaces from quiesce to commit.
 
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 
 export class WorkspaceTransferLocks {
   private readonly counts = new Map<WorkspaceIdentity, number>()

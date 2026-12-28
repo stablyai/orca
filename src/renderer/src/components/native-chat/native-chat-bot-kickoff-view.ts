@@ -2,7 +2,7 @@
 import { createContext, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Bot } from '../../../../shared/bot-types'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { useBotForChat, type BotChatHome } from '../bots/workspaces/bot-workspace'
+import { useBotForChat, type BotChatHome } from '@/lib/bots/workspaces/bot-workspace'
 import {
   nativeChatFirstScreen,
   nativeChatKickoffEnded,

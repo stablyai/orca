@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { WSL_HOST_FAILURE_REASON_VALUES } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import { WSL_MOVE_PAUSE_REASON_VALUES } from '../../wsl-move/wsl-move-pause-reason'
 import { SSH_RUNTIME_DURATION_BUCKETS } from './telemetry-ssh-runtime-event-schemas'
 
@@ -23,6 +24,8 @@ export const WSL_MOVE_REFUSAL_VALUES = [
   'scope_changed',
   'cancelled',
   'finished_earlier_move',
+  'distro_replaced',
+  'distro_unverified',
   'other'
 ] as const
 
@@ -129,6 +132,8 @@ export const wslMoveSchema = lazyZodSchema(() =>
       initiator: z.enum(WSL_MOVE_INITIATOR_VALUES).optional(),
       // Only with a `pause_failed` refusal.
       pause_reason: z.enum(WSL_MOVE_PAUSE_REASON_VALUES).optional(),
+      // Only with a `host_unavailable` refusal, or the `host_failed` transition.
+      host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
       unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),
       left_out_reasons: leftOutReasonsSchema.optional()
     })
@@ -162,15 +167,22 @@ export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
   'notice_seen',
   // Its re-check could not tell whether the distro runs (once a day while that lasts).
   'host_unverified',
+  // Its own step could not set up or connect the host, so no move was tried (once a day).
+  'host_failed',
   // A backoff that has failed for a day or more: at most once per distro per run while it lasts.
   'backoff_over_24h'
 ] as const
 
-/** Why Orca's own move waited: input with the window shown, no idle time, or a fresh wake. */
+/**
+ * Why Orca's own move waited: input with the window shown, no idle time, a fresh wake, or a phone
+ * connected through another computer (or a phone list that couldn't be read).
+ */
 export const WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES = [
   'active',
   'idle_unreadable',
-  'resumed'
+  'resumed',
+  'relayed_phone',
+  'relayed_phone_unreadable'
 ] as const
 
 export const WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES = [
@@ -198,6 +210,8 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       refusal: z.enum(WSL_MOVE_REFUSAL_VALUES),
       reset_reason: z.enum(WSL_MOVE_RESET_REASON_VALUES),
       pause_reason: z.enum(WSL_MOVE_PAUSE_REASON_VALUES).optional(),
+      // Only with a `host_unavailable` refusal, or the `host_failed` transition.
+      host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
       left_out_reasons: leftOutReasonsSchema.optional(),
       park_reason: z.enum(WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES),
       attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS),

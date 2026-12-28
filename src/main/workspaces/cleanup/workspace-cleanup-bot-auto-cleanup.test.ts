@@ -310,6 +310,25 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
       cause: 'unpushed-commits',
       reason: 'merged'
     })
+    // Edits hidden from git status are uncommitted work under every rule and policy.
+    const atRiskLocalFiles = {
+      count: 1,
+      samplePaths: ['a'],
+      complete: true,
+      trackedEdits: true as const
+    }
+    expect(
+      evaluateWorkspaceCleanup(
+        {
+          ...base,
+          git: { ...base.git, atRiskLocalFiles },
+          reasons: ['bot-workspace'],
+          blockers: ['ignored-files']
+        },
+        { ...policy, rules: getDefaultWorkspaceCleanupRules() },
+        NOW
+      )
+    ).toEqual({ action: 'keep', cause: 'uncommitted-changes', reason: 'bot-workspace' })
   })
 })
 
@@ -364,10 +383,15 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         store,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         runtime: {
-          getWorktreePs: async () => ({
-            truncated: false,
-            worktrees: [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
-          }),
+          parts: {
+            commands: { hostPRCache: null },
+            overview: {
+              getWorktreePs: async () => ({
+                truncated: false,
+                worktrees: [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
+              })
+            }
+          },
           getExistingOrchestrationDb: () => db
         } as unknown as OrcaRuntimeService,
         globalRules: getDefaultWorkspaceCleanupRules(),
@@ -455,26 +479,31 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
-        getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
+        parts: {
+          queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
+          commands: { hostPRCache: null },
+          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) },
+          workspaces: {
+            workspaceLifecycle: new WorkspaceLifecycleQueue(),
+            removeManagedWorktree: async () => {
+              if (forbidRemove) {
+                throw new Error('must not remove after mutation')
+              }
+              git(wt.repo.path, ['worktree', 'remove', wt.worktreePath])
+              return branch
+                ? deleteBranchAfterWorktreeRemoval(
+                    wt.repo.path,
+                    branch.replace(/^refs\/heads\//, ''),
+                    settledHead,
+                    {}
+                  )
+                : {}
+            }
+          }
+        },
         getExistingOrchestrationDb: () => db,
         listConnectedClientSessions: () => [],
-        listTerminals: async () => ({ terminals: [], truncated: false }),
-        getLocalProvider: () => ({ listProcesses: async () => [] }),
-        workspaceLifecycle: new WorkspaceLifecycleQueue(),
-        removeManagedWorktree: async () => {
-          if (forbidRemove) {
-            throw new Error('must not remove after mutation')
-          }
-          git(wt.repo.path, ['worktree', 'remove', wt.worktreePath])
-          return branch
-            ? deleteBranchAfterWorktreeRemoval(
-                wt.repo.path,
-                branch.replace(/^refs\/heads\//, ''),
-                settledHead,
-                {}
-              )
-            : {}
-        }
+        getLocalProvider: () => ({ listProcesses: async () => [] })
       } as unknown as OrcaRuntimeService
       const [workspace] = await collectWorkspaceCleanupWorkspaces({
         store,
@@ -669,18 +698,23 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     const stop = new AbortController()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
-      getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
-      listRepos: () => [repo],
+      parts: {
+        catalog: { listRepos: () => [repo] },
+        queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
+        commands: { hostPRCache: null },
+        overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) },
+        workspaces: {
+          workspaceLifecycle: queue,
+          removeManagedWorktree: async () => {
+            git(repo.path, ['worktree', 'remove', worktreePath])
+            return {}
+          }
+        }
+      },
       getExistingOrchestrationDb: () => db,
       botItems: itemHost,
       listConnectedClientSessions: () => [],
-      listTerminals: async () => ({ terminals: [], truncated: false }),
-      getLocalProvider: () => ({ listProcesses: async () => [] }),
-      workspaceLifecycle: queue,
-      removeManagedWorktree: async () => {
-        git(repo.path, ['worktree', 'remove', worktreePath])
-        return {}
-      }
+      getLocalProvider: () => ({ listProcesses: async () => [] })
     } as unknown as OrcaRuntimeService
     const [workspace] = await collectWorkspaceCleanupWorkspaces({
       runtime,

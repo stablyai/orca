@@ -13,6 +13,11 @@ import {
   resumeWorkspacesPausedForMove,
   resumeWorkspacesPausedForMoveOnInput
 } from '@/lib/workspace/sleep/move-paused-workspaces'
+import {
+  forgetViewBeforeMovePause,
+  noteViewBeforeMovePause,
+  restoreViewAfterMovePause
+} from '@/lib/workspace/sleep/move-paused-view'
 import { workspaceSleepTarget } from './workspace-sleep-target'
 import { followWorkspaceSleep } from './workspace-sleep-follower'
 
@@ -35,8 +40,10 @@ export function createProjectMovePauseFollower(
     request: async (request) => {
       if (request.phase === 'resume') {
         if (request.when === 'now') {
+          restoreViewAfterMovePause(request.worktreeIds)
           resumeWorkspacesPausedForMove(request.worktreeIds)
         } else {
+          forgetViewBeforeMovePause(request.worktreeIds)
           resumeWorkspacesPausedForMoveOnInput(request.worktreeIds)
         }
         return
@@ -77,6 +84,7 @@ export function createProjectMovePauseFollower(
             return target
           })
           pauses.set(request.requestId, { worktreeIds: ids, started: new Set(), ended: new Map() })
+          noteViewBeforeMovePause(ids)
           holdWorkspacesPausedForMove(ids)
           respond({ ...envelope, phase: 'prepare', targets })
           return

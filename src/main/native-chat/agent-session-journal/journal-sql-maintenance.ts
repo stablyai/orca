@@ -11,7 +11,7 @@ import {
 } from './legacy-retirement/journal-legacy-retirement-state'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './database/journal-legacy-source-receipt'
 import { JOURNAL_LEGACY_REVISIONS_KEPT } from './database/journal-legacy-reconcile'
-import { journalDatabaseHoldsAgentSessions } from './database/journal-database'
+import { journalDatabaseHoldsAgentSessions } from './database/journal-database-saved-chats'
 import { JOURNAL_LEGACY_CONVERTED_BY } from './database/journal-host-database'
 import { rekeyWslDriveUncChats } from '../../wsl/filesystem/wsl-drive-unc-chat-rekey'
 import type { JournalForkStageOperation, JournalForkStageResult } from './forks/journal-fork-stages'

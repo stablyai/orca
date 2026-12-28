@@ -19,7 +19,7 @@ import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structur
 import type { AppState } from '../../../store/types'
 import { sanitizeRecentTabIds } from '../../../store/slices/tabs/tab-selection-history'
 import type { VisibleTabRef } from '../../../lib/workspace/tabs/order/group-tab-order'
-import { displayedTabNavOrder } from '@/components/bots/home-chat/bot-home-tab-order'
+import { displayedTabNavOrder } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import {
   getActiveEntityIdForTabType,
   type TypeCyclableTab

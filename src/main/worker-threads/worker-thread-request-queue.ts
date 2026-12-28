@@ -6,7 +6,7 @@ import type {
   WorkerThreadRequestQueueOptions
 } from './worker-thread-transport'
 
-export type { WorkerThreadRequestOwner, WorkerThreadRequestQueueOptions }
+export type { WorkerThreadRequestOwner }
 
 /** Serialize worker calls; failures must never move their work onto the main thread. */
 
@@ -134,6 +134,15 @@ export class WorkerThreadRequestQueue<
   /** A terminated worker that has not exited yet; nothing new can start until it does. */
   get isRetiring(): boolean {
     return this.host.isRetiring
+  }
+
+  get isWarm(): boolean {
+    return this.host.current !== null
+  }
+
+  /** True when a request is currently running or queued on this worker. */
+  get isBusy(): boolean {
+    return this.active !== null || this.queue.length > 0
   }
 
   private pump(): void {

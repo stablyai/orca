@@ -1,10 +1,11 @@
 import { defineMethod } from '../../../core'
-import { CreateProject } from '../../../../../../shared/rpc-contract/linear/linear-project-create-params'
+import { CreateProject } from '#shared/rpc-contract/linear/linear-project-create-params'
 
 export const LINEAR_PROJECT_CREATE_METHOD = defineMethod({
   name: 'linear.createProject',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'default-scope-host', teammate: 'refused' },
   params: CreateProject,
   handler: async (params, { runtime }) =>
     runtime.linearCreateProject(

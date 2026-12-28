@@ -1,19 +1,22 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { RailPageViews } from '@/components/rail-page/RailPageToolbar'
 import { useTranslate } from '@/i18n/use-translate'
 
-type Props = { model: TaskPageComposerActionsModel }
+type Props = {
+  groups: Pick<
+    TaskPageGroups,
+    'listOptions' | 'githubModeState' | 'githubMutations' | 'githubSearchActions'
+  >
+}
 
-export function TaskPageGitHubViews({ model }: Props): React.JSX.Element | null {
+export function TaskPageGitHubViews({ groups }: Props): React.JSX.Element | null {
   const t = useTranslate()
-  const {
-    githubModeButtons,
-    githubMode,
-    activeGithubTaskKind,
-    setGithubMode,
-    setTaskResumeState,
-    handleSelectGithubTaskKind
-  } = model
+  const { githubModeButtons } = groups.listOptions
+  const { githubMode, setGithubMode } = groups.githubModeState
+  const { activeGithubTaskKind } = groups.githubMutations
+  const { handleSelectGithubTaskKind } = groups.githubSearchActions
+  const { setTaskResumeState } = appStoreActions
   const selectMode = (mode: (typeof githubModeButtons)[number]['id']): void => {
     if (mode === 'project') {
       setGithubMode('project')
@@ -31,7 +34,7 @@ export function TaskPageGitHubViews({ model }: Props): React.JSX.Element | null 
       onValueChange={selectMode}
       onReselect={selectMode}
       items={githubModeButtons
-        .filter((mode) => mode.id !== 'project' || model.projectModeVisible)
+        .filter((mode) => mode.id !== 'project' || groups.githubModeState.projectModeVisible)
         .map((mode) => ({ value: mode.id, label: mode.label }))}
     />
   )

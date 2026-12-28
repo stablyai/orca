@@ -1,4 +1,4 @@
-import type { BotGroupRemoteAsk as RemoteAsk } from '../../../../../shared/bots/bot-group'
+import type { BotGroupRemoteAsk as RemoteAsk } from '../../../../../shared/bots/groups/bot-group'
 import { mascotAvatar } from '../../../../../shared/bot-avatar'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NativeChatTranscriptColumn } from '../../native-chat/NativeChatTranscriptColumn'

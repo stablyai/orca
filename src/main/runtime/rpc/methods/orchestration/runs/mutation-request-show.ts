@@ -11,6 +11,7 @@ export const ORCHESTRATION_MUTATION_REQUEST_METHODS = [
     access: { kind: 'reads', server: 'on', targets: { request: 'request' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RequestShowParams,
     // Read durable receipts without writing/mutating again; keep this recovery query outside ORCHESTRATION_MUTATION_METHODS.
     handler: (

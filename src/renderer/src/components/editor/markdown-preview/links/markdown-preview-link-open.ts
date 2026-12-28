@@ -8,9 +8,9 @@ import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-rou
 import {
   resolveRemoteMarkdownFileLink,
   showRemoteMarkdownFileResolutionError
-} from '../../markdown/link-routing/markdown-remote-file-link'
+} from '@/lib/editor/markdown/link-routing/markdown-remote-file-link'
 import { findMarkdownPreviewOpenedEditFileId } from './markdown-preview-source-routing'
-import { lineRevealNeedsSourceView } from '../../view-mode/markdown-preview-controls'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import type { MarkdownPreviewLinkContext } from './markdown-preview-link-actions'
 
 export type PreviewResolvedFileTarget = {

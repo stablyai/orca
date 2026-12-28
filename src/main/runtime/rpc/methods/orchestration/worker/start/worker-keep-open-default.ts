@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { botOfSession } from '../../../../../../bots/chats/bot-session-tabs'
@@ -45,13 +47,15 @@ export function startedForBot(
   let id: string | null = dispatchId
   while (id && !seen.has(id) && seen.size < 100) {
     seen.add(id)
-    const context = db.getDispatchContextById(id)
+    const context = db.dispatches.getDispatchContextById(id)
     if (!context) {
       return false
     }
     const session =
       context.creator_orca_session_id ??
-      (context.creator_dispatch_id ? null : db.getRun(context.run_id)?.coordinator_orca_session_id)
+      (context.creator_dispatch_id
+        ? null
+        : db.runs.getRun(context.run_id)?.coordinator_orca_session_id)
     if (session && isBotChat(session)) {
       return true
     }
@@ -79,5 +83,8 @@ export function withKeepOpenDefault<T>(
     dispatchId,
     (sessionId) => botOfSession(runtime.bots, sessionId) !== null
   )
-  return { ...receipt, keepOpenByDefault }
+  return { ...receipt, keepOpenByDefault } satisfies AddedReplyField<
+    WorkerStartReceipt,
+    'keepOpenByDefault'
+  >
 }

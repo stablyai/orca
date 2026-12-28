@@ -124,9 +124,13 @@ export async function handleInternalTerminalFileDrop({
   const targetShell = localWslDrop
     ? 'posix'
     : resolveTerminalDropTargetShell({
-        activeRuntimeEnvironmentId: runtimeEnvironmentId,
+        runtimeEnvironmentId,
         worktreePath,
-        connectionId
+        connectionId,
+        worktreeId,
+        tabId,
+        leafId: pane.leafId,
+        transport
       })
 
   const writeResult = await writeTerminalDropPathsToCapturedTarget({

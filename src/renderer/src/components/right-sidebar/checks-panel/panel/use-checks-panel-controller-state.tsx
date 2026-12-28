@@ -12,7 +12,7 @@ import { selectReviewRepositoryForWorkspace } from '@/store/slices/hosted-review
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -207,10 +207,12 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId)
   const ownerCopyHostId = useWorktreeGitCopyHostId(activeWorktreeId)
   // Read-only view of Source Control's record for this copy; Source Control owns marker retirement.
-  const orcaRebase = useStore(
-    getWorktreeOperationStore(activeWorktreeId, ownerCopyHostId, activeWorktree?.instanceId),
-    (s) => s.orcaRebase
+  const operationStore = getWorktreeOperationStore(
+    activeWorktreeId,
+    ownerCopyHostId,
+    activeWorktree?.instanceId
   )
+  const orcaRebase = useStore(operationStore, (s) => s.orcaRebase)
   const repoConnectionId = repo?.connectionId?.trim() || null
   // Separate local host/WSL distros; remote IDs already scope SSH/runtime contexts.
   const localExecutionScope = useMemo<string | null>(() => {
@@ -253,6 +255,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
       ownerSettings,
       ownerTarget,
       ownerCopyHostId,
+      operationStore,
       runtimeEnvironmentId,
       repoConnectionId,
       localExecutionScope,

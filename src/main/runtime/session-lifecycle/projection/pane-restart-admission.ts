@@ -1,6 +1,7 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
@@ -11,10 +12,16 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import { paneStartKey } from '../../terminal/recovery/restored-pane-start'
 import type { PtyPane, PtyPaneSource } from '../../terminal/surface/pty-pane-query'
 import type { RuntimeTerminalViewSubscribers } from '../../terminal/view/runtime-terminal-view-subscribers'
+import type { AgentPaneRestartResult } from './restart-agent-pane-types'
 import type { AgentSessionResumeClaims } from './agent-session-resume-claims'
 import type { PaneRestartCommands } from './pane-restart-commands'
 import type { ProviderSessionHolders } from './provider-session-holders'
 import { indexedPaneBinding } from './stored-pane-binding'
+
+type CodexRestart = {
+  pty: RuntimePtyWorktreeRecord
+  result: Promise<AgentPaneRestartResult | null>
+}
 
 export type PaneRestartAdmissionHost = {
   readonly terminals: {
@@ -31,24 +38,40 @@ export type PaneRestartAdmissionHost = {
   getStore(): RuntimeStore | null
   getPtyController(): RuntimePtyController | null
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
+  getAgentStatusRowsForPane(paneKey: string): readonly AgentStatusIpcPayload[]
 }
 
 /** Whether a pane's agent may be restarted in place, and why not. */
 export class PaneRestartAdmission {
-  /** Panes a restart is under way in, by `paneStartKey`. */
-  readonly restarting = new Set<string>()
+  /** Only local Codex restarts accept a joining Restart press. */
+  readonly restarting = new Map<string, CodexRestart | null>()
+
+  reserve<T extends AgentPaneRestartResult | null>(
+    key: string,
+    pty: RuntimePtyWorktreeRecord | null,
+    run: () => Promise<T>
+  ): Promise<T> {
+    const pending = Promise.withResolvers<T>()
+    this.restarting.set(key, pty ? { pty, result: pending.promise } : null)
+    pending.resolve(run().finally(() => this.restarting.delete(key)))
+    return pending.promise
+  }
 
   constructor(private readonly host: PaneRestartAdmissionHost) {}
 
   refusalBeforeStop(
     pty: RuntimePtyWorktreeRecord
-  ): 'viewer_cannot_follow' | 'saved_layout_differs' | null {
+  ): 'viewer_cannot_follow' | 'saved_layout_differs' | 'shared_session' | null {
     if (!this.host.viewSubscribers.everyRemoteViewFollowsHostRespawn(pty.ptyId)) {
       return 'viewer_cannot_follow'
     }
     const recorded = this.host.terminals.paneOf(pty)
+    const rows = recorded.paneKey ? this.host.getAgentStatusRowsForPane(recorded.paneKey) : []
+    if (rows.some((row) => row.agentType === 'claude' && row.executionHost === 'shared')) {
+      return 'shared_session'
+    }
     const leafId = parsePaneKey(recorded.paneKey ?? '')?.leafId
-    const saved = this.host.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+    const saved = this.host.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
     const taken =
       saved !== undefined &&
       recorded.tabId !== null &&
@@ -127,7 +150,7 @@ export class PaneRestartAdmission {
         return 'viewer_cannot_follow'
       }
       const ref = { worktreeId, tabId, leafId }
-      const local = this.host.getStore()?.getWorkspaceSession?.('local')
+      const local = this.host.getStore()?.getWorkspaceSession('local')
       const localBinding = local?.terminalLayoutsByTabId?.[tabId]?.ptyIdsByLeafId?.[leafId]
       return (localBinding && indexedPaneBinding(ref, local) !== pty.ptyId) ||
         indexedPaneBinding(ref, this.host.getWorkspaceSession(worktreeId), this.host.getStore()) !==

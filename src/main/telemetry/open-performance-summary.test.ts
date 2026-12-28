@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gunzipSync } from 'node:zlib'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../persistence/loading-store/store'
 import { isHealthSampled } from './event-sampling'
 
 type SentEvent = { event: string; properties: Record<string, unknown> }
 const sentEvents: SentEvent[] = []
 
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getVersion: () => '1.5.0' }),
   hasAppEnvironment: () => true
 }))
@@ -139,6 +139,11 @@ describe('open_performance_summary', () => {
     expect(recordOpenPerformanceCount({ kind: 'workspace_failed', reason: 'path_blocked' })).toBe(
       true
     )
+    expect(recordOpenPerformanceCount({ kind: 'host_folders', band: 'lt_1s' })).toBe(true)
+    expect(recordOpenPerformanceCount({ kind: 'host_folders_failed', reason: 'unreachable' })).toBe(
+      true
+    )
+    expect(recordOpenPerformanceCount({ kind: 'host_folders', band: 'lt_100ms' })).toBe(false)
     expect(recordOpenPerformanceCount({ kind: 'chat', band: 'not_a_band' })).toBe(false)
 
     vi.setSystemTime(new Date('2026-12-25T00:01:00Z'))
@@ -157,7 +162,9 @@ describe('open_performance_summary', () => {
         chat_failed_unreadable: 1,
         workspace_first_lt_100ms: 1,
         workspace_repeat_lt_100ms: 1,
-        workspace_failed_path_blocked: 1
+        workspace_failed_path_blocked: 1,
+        host_folders_lt_1s: 1,
+        host_folders_failed_unreachable: 1
       },
       {
         usage_day: '2026-12-25',

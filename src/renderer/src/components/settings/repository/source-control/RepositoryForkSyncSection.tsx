@@ -15,6 +15,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { UNRESOLVED_GIT_HOST_ERROR } from '@/store/slices/editor/git/git-operation-target'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoForkParent } from '../../../../../../shared/project/host-setup/repo-fork-parent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
@@ -216,13 +217,15 @@ export function RepositoryForkSyncSection({
               'Fast-forward the fork’s default branch from upstream unless it has local-only commits or conflicts.'
             )}
           </p>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.RepositoryForkSyncSection.forkOf',
-              'Fork of {{owner}}/{{repo}}',
-              { owner: upstream.owner, repo: upstream.repo }
-            )}
-          </p>
+          {getRepoForkParent(repo) ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'auto.components.settings.RepositoryForkSyncSection.forkOf',
+                'Fork of {{owner}}/{{repo}}',
+                { owner: upstream.owner, repo: upstream.repo }
+              )}
+            </p>
+          ) : null}
         </div>
         <Button
           type="button"

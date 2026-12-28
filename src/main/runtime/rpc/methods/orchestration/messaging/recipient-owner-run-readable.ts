@@ -1,4 +1,4 @@
-import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import type { AgentSessionRecordReader } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { ownerRunHasReader } from './recipient-owner-selection'
@@ -11,7 +11,7 @@ export function ownerRunReadableIn(
 ): (runId: string) => boolean {
   return (runId) =>
     ownerRunHasReader(
-      db.getRunRaw(runId),
+      db.runs.getRunRaw(runId),
       (sessionId) =>
         refuseUndeliverableSessionRecipient(
           { sessionId, address: formatOrcaSessionAddress(sessionId) },

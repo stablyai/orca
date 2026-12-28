@@ -13,7 +13,7 @@ import { getWslDistroFromPath } from '@/runtime/hosts/preflight/local-preflight-
 import { adoptWslMoveProgress } from './wsl-move-run-adoption'
 import { restoreWslMoveFocus } from './wsl-move-focus-restore'
 import { RecoverableRenderErrorBoundary } from '../error-boundaries/RecoverableRenderErrorBoundary'
-import { useConfirmationDialog } from '../dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useWslMoveQuitGuard } from './use-wsl-move-quit-guard'
 import { noteWslBridgeProjectOpened } from './wsl-bridge-opened-distros'
 
