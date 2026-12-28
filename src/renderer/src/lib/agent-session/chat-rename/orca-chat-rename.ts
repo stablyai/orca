@@ -4,8 +4,8 @@ import { translate } from '@/i18n/i18n'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { supportsStructuredAgentSessionRename } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { saveStructuredChatName } from '@/runtime/native-chat/naming/structured-chat-rename'
-import { normalizeAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** True once the host saved the name. */
 export async function renameOrcaChat(
