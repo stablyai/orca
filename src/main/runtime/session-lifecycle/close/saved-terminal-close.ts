@@ -50,7 +50,12 @@ export class SavedTerminalClose {
         closeLeafOrTab({
           worktreeId,
           target,
-          options,
+          options: {
+            ...options,
+            equalize:
+              target.kind === 'pane' &&
+              (options.equalize ?? store.getSettings().terminalEqualizeSplits !== false)
+          },
           ...captureTerminalCloseRequest(
             worktreeId,
             target,
