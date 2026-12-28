@@ -22,7 +22,7 @@ describe('background work of a bot that runs as an agent copy', () => {
       {
         getRecord: (id) => ({
           provider: 'claude',
-          agentCopy: id === 'base' ? undefined : 'claude.' + id
+          agentCopy: id === 'base' ? undefined : `claude.${id}`
         })
       },
       { agent: 'claude', agentCopy: 'claude.same' },
