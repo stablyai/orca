@@ -20,14 +20,14 @@ Each server uses its own build's terminal daemon, on Node. Jobs check commits an
 
 ## Rounds
 
-| Kind | What it does | Apple | Intel |
-| --- | --- | --- | --- |
-| `type` | starts on a new profile and again (three of each on Apple, one on Intel), warm-up, 6 x 25 keys beside a flood, 60 quiet keys, 8 Ctrl+C presses x 6 (Apple) or x 2 (Intel) | 504 (8 jobs of 63) | 1,302 (14 jobs of 93) |
-| `work` | memory idle, warm-up, 6 x (10 MB output, 3 colour, 3 agent output), 2 agent dialogs, memory after | 300 (4 jobs of 75) | 304 (8 jobs of 38) |
+| Kind    | What it does                                                                                                                                                              | Apple                       | Intel                       |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | --------------------------- |
+| `type`  | starts on a new profile and again (three of each on Apple, one on Intel), warm-up, 6 x 25 keys beside a flood, 60 quiet keys, 8 Ctrl+C presses x 6 (Apple) or x 2 (Intel) | 504 (8 jobs of 63)          | 1,302 (14 jobs of 93)       |
+| `work`  | memory idle, warm-up, 6 x (10 MB output, 3 colour, 3 agent output), 2 agent dialogs, memory after                                                                         | 300 (12 jobs of 25)         | 304 (16 jobs of 19)         |
+| `chat1` | memory with 1 chat, see below                                                                                                                                             | 84 (7 in each `work` job)   | 96 (6 in each `work` job)   |
+| `chat5` | memory with 5 chats, see below                                                                                                                                            | 264 (22 in each `work` job) | 272 (17 in each `work` job) |
 
-| `chat1`, `chat5` | memory with 1 and with 5 chats, see below | from the trial | from the trial |
-
-`chat` rounds are spread evenly through the `work` jobs. Their number is written here after the trial and before the first counted round.
+`chat` rounds are spread evenly through the `work` jobs. "Number of chat rounds" says where these numbers come from.
 
 The number of rounds is fixed. None are added, whatever the result.
 
@@ -53,6 +53,28 @@ So on chat rounds:
 - The resident rows are judged by the same numbers but cannot fail the chip. If Bun is proven larger there, or the row is not shown to be at or below Node, the verdict and the PR text must say so in the same sentence as the pass. `footprint` output for each server is stored with every round, to show which pages make the difference.
 
 This exception is for chat rounds only. In the rounds without chats Bun must not be above Node on either.
+
+### Number of chat rounds
+
+Set on 28 December 2026 from the trial (run 52265933409, 6 rounds of every kind on each chip), before any counted round. Read from it: round times, failed operations of all servers, orders, dialog answers, and `mainB - mainA`. No measurement of Bun or `old` was read.
+
+`mainB - mainA` of the footprint, root mean square in percent:
+
+|                                   | Apple          | Intel   | both |
+| --------------------------------- | -------------- | ------- | ---- |
+| 1 chat, server                    | 2.8 (6 rounds) | 4.4 (6) | 3.7  |
+| 1 chat, with daemon and children  | 2.9 (6)        | 3.5 (6) | 3.2  |
+| 5 chats, server                   | 5.1 (4)        | 6.8 (4) | 6.0  |
+| 5 chats, with daemon and children | 2.7 (4)        | 3.7 (4) | 3.3  |
+
+- The true difference is zero, because both are the same server. Six or four rounds say little about the noise of one chip, so both chips are taken together for the size only; they are still judged apart.
+- The size uses the noise that is exceeded with 10% chance given these few rounds: 5.1% with 1 chat, 9.1% with 5 chats. A control within +-2.5% with 97.5% chance on a row then needs 85 and 269 rounds. The table above rounds that to whole jobs. In a simulation the rows passed the control 97 to 99% of the time.
+- Only the footprint rows set the size. The resident rows are noisier on Apple (up to 8.2% with 5 chats) and are reported, not decided.
+- The new trial on the measured build may raise these numbers, by the same calculation, before the first counted round. It may not lower them.
+
+Round times in the trial, in seconds (mean of rounds without a failure): Apple `type` 234, `work` 262, `chat1` 390, `chat5` 402; Intel 172, 408, 402, 421. That makes jobs of about 4.1 and 5.0 hours on Apple and 4.5 and 4.8 hours on Intel, all below 5 hours 30 minutes: 50 jobs, about 230 Mac hours.
+
+Chats that did not all start in the trial, `chat5` rounds: Apple `mainA` 1 and `mainB` 2 of 6, Intel `mainA` 1 and `mainB` 1 of 6, `old` (v1.4.324) and Bun 0 of 6 on both. These rounds are missing from the noise above.
 
 ## Statistic
 
@@ -94,7 +116,7 @@ A difference whose 95% interval is above zero but does not meet point 3 is liste
 
 The cause of the chats that never get an answer is known, and the function checks have passed again on the measured build. The new builds need a new trial.
 
-One trial job for each chip runs 6 rounds of every kind. Only its round times, failed operations, orders, and the memory difference between the two identical servers are read (`trial.py`), nothing about Bun or `old`. Its rounds never count. The number of `chat` rounds is sized from that difference, for a control within +-2.5% with 97.5% chance. If a job would take more than 5 hours 30 minutes, the same rounds are split over more jobs.
+One trial job for each chip runs 6 rounds of every kind. Only its round times, failed operations, orders, and the memory difference between the two identical servers are read (`trial.py`), nothing about Bun or `old`. Its rounds never count. The number of `chat` rounds is sized from that difference, for a control within +-2.5% with 97.5% chance. If a job would take more than 5 hours 30 minutes, the same rounds are split over more jobs. The first trial set the numbers above; its build and its `old` are no longer the measured ones.
 
 Counted rounds also wait for the Ctrl+C question to be judged, and for the coordinator's word.
 

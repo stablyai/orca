@@ -2,7 +2,7 @@
 import json, math, random, statistics as st, sys
 chip = sys.argv[1]; rows = [json.loads(l) for f in sys.argv[2:] for l in open(f)]; random.seed(7)
 ARMS = ['old', 'mainA', 'mainB', 'bun']; MAIN = ['mainA', 'mainB']
-PLANNED = {'apple': {'type': 504, 'work': 300}, 'intel': {'type': 1302, 'work': 304}}[chip]
+PLANNED = {'apple': {'type': 504, 'work': 300, 'chat1': 84, 'chat5': 264}, 'intel': {'type': 1302, 'work': 304, 'chat1': 96, 'chat5': 272}}[chip]
 UNDECIDED = {'apple': {'dialog shown'}, 'intel': {'dialog shown', 'ctrl+c p95', 'typing quiet p95'}}[chip]
 # name, operation, field, statistic within a round, kind of round, memory (1: decides, 2: reported beside the verdict)
 ROWS = [('typing flood p50', 'typingFlood', 'a', 'mid', 'type', 0), ('typing flood p95', 'typingFlood', 'a', 'p95', 'type', 0),
@@ -57,5 +57,5 @@ for a, e in errs.items(): print('failed', a, len(e), e[:5])
 extra = len(errs.get('bun', [])) - max(len(errs.get(a, [])) for a in ARMS if a != 'bun')
 if extra > 0: bad.append(f'{extra} more failed operations')
 if not why.get('bun', set()) <= set().union(*(why.get(a, set()) for a in ARMS if a != 'bun')): bad.append('other dialog answers')
-for label, l in (('Regressions', bad), ('Not shown to be within the limit', unsure), ('Suspected, could be luck', suspect), ('Main Node slower or larger than v1.4.324', main_slower), ('Too few rounds', short), ('Must be named beside the verdict', beside)): print(f'{label}:', ', '.join(l) or 'none')
+for label, l in (('Regressions', bad), ('Not shown to be within the limit', unsure), ('Suspected, could be luck', suspect), ('Main Node slower or larger than the released server', main_slower), ('Too few rounds', short), ('Must be named beside the verdict', beside)): print(f'{label}:', ', '.join(l) or 'none')
 print(chip.upper(), 'REGRESSION' if bad else 'NOT PROVEN' if short or not control or unsure else 'PASSES on the decidable rows')
