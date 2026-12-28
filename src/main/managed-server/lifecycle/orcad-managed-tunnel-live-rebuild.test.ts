@@ -65,13 +65,16 @@ function setup() {
   const startServer = vi.fn(async () => {})
   const ensureServing = vi.fn(async () => ({ state: 'serving' as const }))
   const verifyIdentity = vi.fn(async (): Promise<OrcadTunnelIdentity> => ({ verdict: 'verified' }))
+  const resolveRemotePort = vi.fn(async () => 6768)
+  const readPublishedPort = vi.fn<() => Promise<number | null>>(async () => 6768)
   const tunnels = new OrcadManagedTunnelManager({
     getConnectionManager: () => connections,
     getTargetStore: () => store,
     forwardManager: forwards,
     ensureServing,
     targeting: {
-      resolveRemotePort: async () => 6768,
+      resolveRemotePort,
+      readPublishedPort,
       verifyIdentity,
       wakeStoppedServer: startServer
     }
@@ -86,7 +89,9 @@ function setup() {
     live,
     getClient,
     generation,
-    verifyIdentity
+    verifyIdentity,
+    resolveRemotePort,
+    readPublishedPort
   }
 }
 
@@ -148,4 +153,24 @@ it('does not wait on a build whose own identity check may be waiting on the redi
   identity.resolve({ verdict: 'verified' })
   await requested
   expect(opened).toEqual([6768])
+})
+
+it('rebinds over the same live SSH connection when the server moves to a fallback port', async () => {
+  const { rebuild, opened, signIn, startServer, resolveRemotePort, readPublishedPort } = setup()
+  await rebuild()
+  expect(opened).toEqual([6768])
+
+  // Server restarted on a fallback port (e.g. WSL2 mirrored mode where 6768 is held by Windows desktop).
+  readPublishedPort.mockResolvedValue(6801)
+  resolveRemotePort.mockResolvedValue(6801)
+  await rebuild()
+  expect(opened).toEqual([6768, 6801])
+
+  // Subsequent redials while still on 6801 or when the published port is unreadable do not churn the tunnel.
+  await rebuild()
+  readPublishedPort.mockResolvedValue(null)
+  await rebuild()
+  expect(opened).toEqual([6768, 6801])
+  expect(signIn).not.toHaveBeenCalled()
+  expect(startServer).not.toHaveBeenCalled()
 })

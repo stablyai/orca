@@ -336,8 +336,24 @@ export class OrcadManagedTunnelManager {
     }
     const transportGeneration = connection.getConnectGeneration()
     const active = this.active.get(environment.id)
-    if (activeTunnelMatches(active, { connection, transportGeneration, target, deployment })) {
-      return
+    if (
+      active &&
+      activeTunnelMatches(active, { connection, transportGeneration, target, deployment })
+    ) {
+      if (!liveConnection || !this.targeting.readPublishedPort) {
+        return
+      }
+      const publishedPort = await this.targeting.readPublishedPort({
+        environment,
+        target,
+        connection
+      })
+      if (!(await stillOwned())() || connection.getConnectGeneration() !== transportGeneration) {
+        throw supersededTunnelError()
+      }
+      if (publishedPort === null || publishedPort === active.remotePort) {
+        return
+      }
     }
     const checks = await environmentForwardChecks(
       liveConnection ? { ...this.targeting, wakeStoppedServer: undefined } : this.targeting,
