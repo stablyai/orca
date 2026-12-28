@@ -24,7 +24,7 @@ import {
 import { contentSearchRows, listedPathMatches, searchResultRows } from './file-search-rows'
 import { useFileExplorerCompactFolders } from './file-explorer-compact-folders-preference'
 import { useUploadRows } from './mobile-file-explorer-upload-queue'
-import { withUploadRows } from './mobile-file-explorer-upload-rows'
+import { mobileFileExplorerRowsForDisplay } from './mobile-file-explorer-row-merge'
 
 type WorkspaceFileSearch = Pick<
   ReturnType<typeof useMobileNativeChatFileSearch>,
@@ -110,20 +110,29 @@ export function useMobileFileExplorerRows({
   // Carry a previous warning through a new search only while its content rows are visible.
   const showIncompleteNotice = content.incomplete && (!content.pending || hits.length > 0)
   const rows = useMemo<FileExplorerRow[]>(() => {
-    if (!filtering) {
-      return withUploadRows(
-        flattenDirectoryCache(directoryCache, expanded, compactFolders),
-        uploads,
-        expanded
-      )
-    }
-    return [
-      ...searchResultRows(searchPaths, directoryCache),
-      ...(hits.length > 0
-        ? [{ id: 'section:content', relativePath: '', depth: 0 as const, kind: 'section' as const }]
-        : []),
-      ...hits
-    ]
+    const searchRows = filtering
+      ? [
+          ...searchResultRows(searchPaths, directoryCache),
+          ...(hits.length > 0
+            ? [
+                {
+                  id: 'section:content',
+                  relativePath: '',
+                  depth: 0 as const,
+                  kind: 'section' as const
+                }
+              ]
+            : []),
+          ...hits
+        ]
+      : []
+    return mobileFileExplorerRowsForDisplay({
+      filtering,
+      treeRows: filtering ? [] : flattenDirectoryCache(directoryCache, expanded, compactFolders),
+      searchRows,
+      uploads,
+      expanded
+    })
   }, [compactFolders, directoryCache, expanded, filtering, hits, searchPaths, uploads])
 
   // Subscribe to all newly discovered levels of open chains in the same render.
