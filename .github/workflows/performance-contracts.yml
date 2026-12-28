@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare mobile compiler analysis on a full scan and after local edits
+run-name: Two renderer edits through the full development workflow
 on:
   workflow_dispatch:
 
@@ -9,9 +9,9 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify transitive mobile diagnostics and measure first and repeat edits
+    name: Developer cycle before and after ten tooling changes
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
@@ -25,164 +25,148 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 152d27f0e859736ab2d5e2217f18c93dcbaacd48
-          fetch-depth: 2
-      - uses: ./.github/actions/install-node-dependencies
+          ref: 0ca5f6df199f5709d813bc875a9c542c6af5dca3
+          fetch-depth: 1
+      - uses: actions/checkout@v6
         with:
-          cache-pnpm-store: 'false'
-          native-runtime: none
-          node-version: '24'
+          ref: d4b5fd5d89f17ab791dbfa51f101181ba8869e22
+          fetch-depth: 1
+          persist-credentials: false
+          path: prior-tooling
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /config/scripts/ci/unit-cache/ci-unit-module-cache.mjs
+            /config/scripts/preflight/changed-checks/check-changed-code-quality.mjs
+            /config/scripts/static-analysis/module-exports/module-export-facts-worker.mjs
+            /config/scripts/static-analysis/module-exports/source-module-resolver.mjs
+            /config/scripts/static-analysis/module-exports/unused-exports.mjs
+            /config/scripts/static-analysis/process-boundaries/check-folder-cycle-ratchet.mjs
+            /config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs
+            /config/scripts/static-analysis/ratchets/renderer-state/check-focus-read-ratchet.mjs
+            /config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs
+            /config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs
+            /config/scripts/test-runtime/execution-policy/run-vitest.mjs
+            /config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs
+            /config/scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs
+            /config/scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts
+            /config/scripts/test-runtime/module-cache/vitest-shared-module-cache.ts
+            /config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs
+            /config/vitest.config.ts
+            /src/renderer/src/components/native-chat/tools/tasks/dock/WorkerDockHarness.fixture.tsx
+            /config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs
 
-      - name: Compare identical mobile scans and repeated edits on two CPUs
+      - name: Keep earlier tools outside source discovery
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 152d27f0e859736ab2d5e2217f18c93dcbaacd48
-          test "$(git rev-parse HEAD^)" = 8e1787743aa9d01b6bf02b7eb24d68965bb28d87
-          export RUNDIR="$RUNNER_TEMP/mobile-analysis"
-          export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$RUNDIR"
-          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          cat > "$CANDIDATES/verify.mjs" <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {execFileSync} from 'node:child_process'
-          import fs from 'node:fs'
-          import {join,resolve,dirname} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const script=process.env.MOBILE_SCRIPT??resolve('config/scripts/static-analysis/ratchets/react-compiler/check-mobile-react-compiler-hazard-ratchet.mjs')
-          const {collectMobileReactCompilerHazards:scan}=await import(pathToFileURL(script))
-          const root=fs.realpathSync(fs.mkdtempSync(join(process.env.RUNDIR,'edge-')))
-          const git=(...args)=>execFileSync('git',args,{cwd:root,timeout:6000,stdio:['ignore','pipe','pipe']})
-          const put=(f,text)=>{const file=join(root,'mobile/src',f);fs.mkdirSync(dirname(file),{recursive:true});fs.writeFileSync(file,text+'\n')}
-          const bypass=process.env.MODE==='bypass'
-          const expectFacts=process.env.EXPECT_FACTS==='1'
-          delete process.env.CI
-          if(bypass)process.env.ORCA_MOBILE_COMPILER_PASSES='0'
-          else delete process.env.ORCA_MOBILE_COMPILER_PASSES
-          const cache=join(root,'.git','orca-cache','mobile-react-compiler-facts-v1')
-          const cacheFile=()=>join(cache,fs.readdirSync(cache).find(f=>f.endsWith('.json')))
-          let log=[]
-          const check=(label)=>{
-           const result=[...scan(root)]
-           log.push([label,result])
-           assert.deepEqual([...scan(root)],result)
-           if(expectFacts&&!bypass)assert(fs.statSync(cacheFile()).size>0)
-           return result
+          mkdir -p "$RUNNER_TEMP/cycle"
+          mv prior-tooling "$RUNNER_TEMP/cycle/before"
+          nproc
+          free -h
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          native-runtime: node
+          persist-native-cache: 'false'
+          node-version: '24'
+      - name: Compare a scoped test and both preflight passes on identical edits
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUNDIR="$RUNNER_TEMP/cycle"
+          cat > "$RUNDIR/objects.json" <<'PROBE'
+          {
+            "head": "0ca5f6df199f5709d813bc875a9c542c6af5dca3",
+            "base": "d4b5fd5d89f17ab791dbfa51f101181ba8869e22",
+            "files": {
+              "config/oxlint-changed-plugins.json": [
+                null,
+                "369788288eab953f6915defc46634dd78cd6110c"
+              ],
+              "config/scripts/ci/unit-cache/ci-unit-module-cache.mjs": [
+                "099dd043570cba8a19fa1c04c0d4c4a466f6e7f1",
+                "f0a5db70913db859d47560fbf9c7fc5c97a39aa3"
+              ],
+              "config/scripts/preflight/changed-checks/check-changed-code-quality.mjs": [
+                "c3f23283cd00049e7e05047c376ed7f466b2ccf4",
+                "63274c586b01b04daeb773e0e554feb7b8b82a21"
+              ],
+              "config/scripts/static-analysis/module-exports/module-export-facts-worker.mjs": [
+                "05863037706c53bddf5382c6a60974c603e452ab",
+                "63fe6fcb4589cd0c36a9e9084eac54aa3cf23e42"
+              ],
+              "config/scripts/static-analysis/module-exports/source-module-resolver.mjs": [
+                "753ae8552b2fb2d4f93d8ebb5f7c0c7410491a26",
+                "2f48128c09eccfaecd0458f1aefdb1ca997a4054"
+              ],
+              "config/scripts/static-analysis/module-exports/unused-exports.mjs": [
+                "fa7d728dd515859a9894184de38e40f7c525e4df",
+                "f4c19a7492430921d453a0b97ab5e6cacc39f41b"
+              ],
+              "config/scripts/static-analysis/process-boundaries/check-folder-cycle-ratchet.mjs": [
+                "421c642103f80cef043c6bf401641c87a0eda08b",
+                "6fca5f9153de8289fa7ca52931b08466a4beddfa"
+              ],
+              "config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs": [
+                "8ceb2efaffcf6850e7cf2c78d35de934ed39c9c7",
+                "750ca3d78e5055ebc1ae0095d4b569f154ef3704"
+              ],
+              "config/scripts/static-analysis/ratchets/renderer-state/check-focus-read-ratchet.mjs": [
+                "67d8d4b60ce3e22a45af423d0b535e76d43e0a72",
+                "1d59941aa9293b5b5d9af72574a468bf4cbc0a23"
+              ],
+              "config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs": [
+                "4ac57af8f13a01055c8934b627d08f068b4b7f13",
+                "8bdeb87f8176602cbb7a887b2178be53ee8d47d5"
+              ],
+              "config/scripts/static-analysis/type-aware-lint/narrow-type-aware-projects.mjs": [
+                "82c82d93281e27fa4c7cb62a6a1dbd438fa6e387",
+                "5f21bb0cd87d74a5237c7b33a4055606f7365f6b"
+              ],
+              "config/scripts/test-runtime/execution-policy/run-vitest.mjs": [
+                "147d2dd2131e7334e74117c4db0665585fd5d1ed",
+                "df4624b4a9eba1766e79f92683aeb09627c13aa4"
+              ],
+              "config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs": [
+                "ee99a886838abf57a254256c890edc19d3f7d298",
+                "13995b2c2d8240a47212dce79e58a185c4fac97a"
+              ],
+              "config/scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs": [
+                "285246d2c5e1604df6a611b108a6f7c668fb0c99",
+                "4547f6bb8f752c4380e9b0383013715b6b9ab9cd"
+              ],
+              "config/scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts": [
+                "06021bedc7ea6b272dd38857c3f2c0293816b9e5",
+                "70aa4d394751ebc03ceec98280766d09061f2e0e"
+              ],
+              "config/scripts/test-runtime/module-cache/vitest-shared-module-cache.ts": [
+                "3bac7e5d2e39f55b2b127276ba388a35d350684a",
+                "26dc4f40f18fe0e984aa99f59c2f0052d3458ee3"
+              ],
+              "config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs": [
+                "ddc98f66d7e63b8b999bc2e28e6498f1d70c78b0",
+                "796a61f6c70905eb2d2cb5ef66a3e2324620433e"
+              ],
+              "config/vitest.config.ts": [
+                "ae8289516d3365f4403b344d062a6e8025b3a3f9",
+                "8c047816bd7f7c9b6844fa2d670cd42ef5e42c6b"
+              ],
+              "src/renderer/src/components/native-chat/tools/tasks/dock/WorkerDockHarness.fixture.tsx": [
+                "7605ffae962d1b56ef5f42bac22bdbc920c698d2",
+                "4f371d9efe131fa6699cb93b2dd7d0b1dcbd890b"
+              ],
+              "src/renderer/src/components/native-chat/tools/tasks/dock/worker-dock-harness-api.ts": [
+                null,
+                "fcecaa8627d9a20385098f6f94868e6f12f4b624"
+              ],
+              "config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs": [
+                "50aafbe8bea2a8fc7f4bd3311cefb9271575df37",
+                "92bd7a655ef82f5e75b85e781d7840cda7f095af"
+              ]
+            }
           }
-          const local="import {getMobilePalette as read} from '@/theme/mobile-theme';export function tone(){ return read() }"
-          const safe="export function tone(){return 'ok'}"
-          const jsx="export function Leaf(){return <View/>}"
-          const plain="export function Leaf(){return 4}"
-          const caller=(f,name,render=name+'()')=>"import {"+name+"} from './"+f+"';export function Parent(){return <Text>{"+render+"}</Text>}"
-          try{
-           git('init','-q')
-           put('a.tsx',caller('b','readTone'))
-           put('nested.ts',"import {tone} from './z';export function secondary(){function inner(){return tone()} return inner()}")
-           put('n.tsx',caller('nested','secondary'))
-           put('b.ts',"import { middle as alias } from './c';export const readTone=()=>alias()")
-           put('c.ts',"import {tone} from './z';export function middle(){ return tone() }")
-           put('d.tsx',"import * as ui from '@/parts';export function Display(){return <Panel>{ui.Pick()}</Panel>}")
-           put('e.tsx',"import Main from './zz';export default ()=><Panel>{Main()}</Panel>")
-           put('f.tsx',caller('star','Leaf'))
-           put('g.tsx',"import {Leaf as alias} from './zz';export function Render(){const alias=()=>1;return <Panel>{alias()}</Panel>}")
-           put('h.tsx',"import type {Leaf} from './zz';export function Render(){return <Panel>{Leaf()}</Panel>}")
-           put('i.tsx',"import { tone as getTone } from './z';export const config={get value(){return getTone()}}")
-           put('j.tsx',"import {tone} from './z'; const lookup={get:()=>tone()}; function value(){return lookup.get()} export function App(){return <Panel>{value()}</Panel>}")
-           put('k.tsx',"import {tone} from './z';export function Row(){return <Panel onClick={()=>tone()}/>}")
-           put('parts/index.ts',"export {Leaf as Pick} from '../zz'")
-           put('star.ts',"export * from './star2'")
-           put('star2.ts',"export * from './star';export * from './zz'")
-           put('z.ts',safe)
-           put('zz.tsx',plain)
-           git('add','-f','mobile')
-           check('safe')
-           put('z.ts',local)
-           assert.deepEqual(check('live-chain').map(([file])=>file),['mobile/src/a.tsx','mobile/src/i.tsx','mobile/src/j.tsx'])
-           put('zz.tsx',jsx+";export default Leaf")
-           check('named-default-star-cycle')
-           put('zz.tsx',plain)
-           put('zz.native.tsx',jsx)
-           git('add','-f','mobile')
-           check('platform-union')
-           put('z.ts',safe)
-           check('drop-live-chain')
-           fs.unlinkSync(join(root,'mobile/src/zz.native.tsx'))
-           check('missing-in-worktree')
-           put('zz.tsx',"export default function(){return <Panel/>}")
-           check('anonymous-default')
-           put('aa.tsx',"export function Leaf(){return <View/>};export function wrapper(){return Leaf()} export function Shell(){return <View>{wrapper()}</View>}")
-           put('ab.tsx',"import * as S from './ab'; export function Leaf(){return <View/>} export function Shell(){return <View>{S.Leaf()}</View>}")
-           put('ac.tsx',"export function One(props){props.x=3;return <View/>}")
-           put('ad.tsx',"export function Screen(){useMobileColors();return <View/>}")
-           put('ae.tsx',"import {foo} from './af';export function Badge(){return <Text>{foo()}</Text>}")
-           put('af.ts',"import {Leaf} from './zz';export const foo=()=>Leaf()")
-           put('zz.tsx',jsx)
-           git('add','-f','mobile')
-           check('helper-calls-and-local')
-           put('aa.tsx',plain)
-           put('ab.tsx',plain)
-           put('ac.tsx',plain)
-           put('ad.tsx',plain)
-           put('zz.tsx',plain)
-           check('recovery')
-           put('zz.tsx',jsx)
-           put('z.ts',local)
-           const gained=check('late-import-change')
-           assert.equal(gained.length,6)
-           if(expectFacts&&!bypass)fs.writeFileSync(cacheFile(),'corrupt')
-           assert.deepEqual(check('rebuild-cache'),gained)
-           put('parts/index.ts',"export type {Leaf as Pick} from '../zz'")
-           check('type-only-reexport')
-           put('star2.ts',"export * from './star'")
-           check('empty-cycle')
-           put('zz.tsx',plain)
-           put('z.ts',safe)
-           assert.deepEqual(check('clean-again'),[])
-           put('p.tsx',caller('q','fromQ'))
-           put('q.ts',"import {readThrough} from '@/r';export function fromQ(){return readThrough()}")
-           put('r.ts',"import {fromQ} from './q';import {tone} from './z'; export function readThrough(){return fromQ()||tone()}")
-           git('add','-f','mobile')
-           assert.deepEqual(check('cycle-no-source'),[])
-           put('z.ts',local)
-           assert(check('cycle-live').some(([f])=>f==='mobile/src/p.tsx'))
-           put('z.ts',safe)
-           assert.deepEqual(check('cycle-recovers'),[])
-           put('u.tsx',caller('v','fromV'))
-           put('v.ts',"export {Leaf as fromV} from './zz'")
-           git('add','-f','mobile')
-           put('zz.tsx',jsx)
-           const outputs=check('across-reexport')
-           assert(outputs.some(([f])=>f==='mobile/src/u.tsx'))
-           put('v.ts',"export {Leaf as another} from './zz'")
-           assert(!check('reexport-rename').some(([f])=>f==='mobile/src/u.tsx'))
-           if(bypass)assert(!fs.existsSync(cache))
-           console.log('PASS',log.length,'scans and repeats,',log.reduce((n,[_,rows])=>n+rows.length,0),'nonempty file diagnostics',process.env.MODE)
-          }finally{fs.rmSync(root,{recursive:true,force:true})}
-          fs.writeFileSync(process.argv[2],JSON.stringify(log)+'\n')
           PROBE
-          cat > "$CANDIDATES/report.py" <<'PROBE'
-          from pathlib import Path
-          import json,os
-          from statistics import mean
-          d=Path(os.environ['RUNDIR'])
-          metrics=[json.loads(line)for line in (d/'metrics').read_text().splitlines()]
-          data=json.load((d/'before.bypass.node.json').open())
-          summary=['### Mobile compiler hazard check on the same hosted runner',
-          f"Matched {len(data)} scenarios and {sum(len(v)for k,v in data)} file diagnostics across repeated Node and Bun runs with and without caching.",
-          'The real CLI runs on two CPUs. CI bypasses the clone cache. The local simulations start with isolated caches, repeat unchanged, rename a local variable, repeat again and rename it a second time. Each two-sample row is the mean. Memory is anonymous, shared and swapped tree PSS sampled 24 ms apart.','',
-          '| Phase | Revision | Runs | Wall s | CPU s | Peak tree MiB | Max RSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
-          for kind in ('ci','cold','warm','edit','repeat'):
-           for v in ('before','after'):
-            rows=[r for r in metrics if r['kind']==kind and r['label']==v]
-            assert len(rows)==(2 if kind in ('ci','edit')else 1)
-            summary.append(f'| {kind} | {v} | {len(rows)} | '+' | '.join(f'{mean(r[k]for r in rows):.3f}'for k in ('wall','cpu','pss','rss','memorySeconds','writes'))+' |')
-          for v in ('before','after'):
-           size=sum(f.stat().st_blocks*512 for f in (d/f'cache-{v}').rglob('*.json'))
-           summary.append(f'\n{v.title()} developer cache after both edits uses {size/(2**20):.3f} MiB.')
-          print(*summary,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
-          PROBE
-          cat > "$CANDIDATES/meter.py" <<'PROBE'
+          cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
           from pathlib import Path
           def tree_pss(pid):
@@ -219,7 +203,7 @@ jobs:
               try:
                   syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
               except (OSError,IndexError,ValueError):pass
-              time.sleep(.024)
+              time.sleep(.095)
           while True:
               try:os.wait()
               except ChildProcessError:break
@@ -231,76 +215,120 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$CANDIDATES/bench.sh" <<'PROBE'
-          set -euo pipefail
-          entry=config/scripts/static-analysis/ratchets/react-compiler/check-mobile-react-compiler-hazard-ratchet.mjs
-          file=mobile/src/account/screens/AccountButton.tsx
-          cache="$(git rev-parse --git-common-dir)/orca-cache"
-          test "$(git diff --name-only HEAD^ HEAD)" = "$entry"
-          test "$(grep -c stylesSheet "$file")" = 2
-          trap 'git restore --source=HEAD --worktree -- "$entry" "$file"' EXIT
-          switch_version(){
-           local tree=HEAD
-           if [[ "$1" == before ]];then tree=HEAD^;fi
-           git restore --source="$tree" --worktree -- "$entry"
-          }
-          for variant in before after;do
-           switch_version "$variant"
-           export EXPECT_FACTS=0
-           if [[ "$variant" == after ]];then EXPECT_FACTS=1;fi
-           for runtime in node node_modules/.bin/bun;do
-            for mode in bypass local;do
-             name="$variant.$mode.${runtime##*/}"
-             echo "Checking $name"
-             MODE="$mode" timeout 55s "$runtime" "$RUNDIR/verify.mjs" "$RUNDIR/$name.json"
-             cmp "$RUNDIR/before.bypass.node.json" "$RUNDIR/$name.json"
-            done
-           done
-          done
-          node --input-type=module - "$entry" <<'SCANCOUNT'
-          import {execFileSync} from 'node:child_process'
-          import {resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const {isScannedMobilePath}=await import(pathToFileURL(resolve(process.argv[2])))
-          const paths=execFileSync('git',['ls-files','-z','mobile/app','mobile/src','mobile/web-entry'],{encoding:'utf8'}).split('\0').filter(Boolean)
-          console.log('Mobile inputs',paths.length,'tracked',paths.filter(isScannedMobilePath).length,'scanned')
-          SCANCOUNT
-          run() {
-           local kind=$1 variant=$2
-           local -a cli=(node_modules/.bin/bun "$entry")
-           if [[ "$kind" != ci ]];then cli=(env -u CI "${cli[@]}");fi
-           timeout 145s python3 "$RUNDIR/meter.py" "$kind" "$variant" "${cli[@]}" |tee "$RUNDIR/$kind.$variant.log"
-           grep -q 'mobile-react-compiler-hazard OK' "$RUNDIR/$kind.$variant.log"
-          }
-          for variant in after before;do
-           switch_version "$variant"
-           run ci "$variant"
-          done
-          for variant in before after;do
-           switch_version "$variant"
-           test ! -d "$cache/mobile-react-compiler-passes"
-           test ! -d "$cache/mobile-react-compiler-facts-v1"
-           run cold "$variant"
-           test -d "$cache/mobile-react-compiler-passes"
-           if [[ "$variant" == after ]];then test -d "$cache/mobile-react-compiler-facts-v1";fi
-           run warm "$variant"
-           sed -i 's/stylesSheet/buttonSheet/g' "$file"
-           run edit "$variant"
-           run repeat "$variant"
-           sed -i 's/buttonSheet/accountStyles/g' "$file"
-           run edit "$variant"
-           git restore --worktree -- "$file"
-           mkdir -p "$RUNDIR/cache-$variant"
-           mv "$cache"/mobile-react-compiler-* "$RUNDIR/cache-$variant"
-           du -sk "$RUNDIR/cache-$variant"
-          done
-          for variant in before after;do
-           switch_version "$variant"
-           run ci "$variant"
-          done
-          switch_version after
-          git diff --exit-code HEAD -- "$entry" "$file"
-          python3 "$RUNDIR/report.py"
+          cat > "$RUNDIR/cycle.py" <<'PROBE'
+          from pathlib import Path
+          import hashlib,json,os,subprocess as sp
+          d=Path(os.environ['RUNDIR'])
+          versions=json.loads((d/'objects.json').read_text())
+          def git(*args):
+           return sp.check_output(['git',*map(str,args)],text=True,timeout=35).strip()
+          root=Path.cwd()
+          real=git('rev-parse','HEAD')
+          assert real==versions['head']
+          old=d/'before'
+          assert git('-C',old,'rev-parse','HEAD')==versions['base']
+          changes=versions['files']
+          assert len(changes)==21
+          assert not git('status','--porcelain'),git('status','--porcelain')[:240]
+          for file,(orig,new) in changes.items():
+           assert file.startswith(('config/','src/renderer/'))
+           target=root/file
+           assert git('hash-object',target)==new,file
+           if orig:
+            assert git('hash-object',old/file)==orig,file
+            target.write_bytes((old/file).read_bytes())
+           else:
+            assert not (old/file).exists()
+            target.unlink()
+          git('add','--',*changes.keys())
+          assert sorted(git('diff','--cached','--name-only').splitlines())==sorted(changes)
+          git('-c','user.name=Orca benchmark','-c','user.email=benchmark@localhost','commit','-m','Isolate the earlier tooling on the current source tree')
+          before=git('rev-parse','HEAD')
+          for file,(orig,new) in changes.items():
+           if orig:assert git('rev-parse','HEAD:'+file)==orig,file
+           else:assert not Path(file).exists()
+          print('Verified',len(changes),'tooling files, including',sum(not a for a,b in changes.values()),'added files')
+          edit=Path('src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx')
+          test=edit.with_suffix('.test.ts')
+          source=edit.read_text()
+          assert source.count('addedCount')==6 and test.exists()
+          cachepaths=[Path(s)for s in ['.git/orca-cache','.cache','node_modules/.cache','node_modules/.vite']]
+          def retire(label):
+           for p in cachepaths:
+            if p.exists():
+             dest=d/'discard'/label/p
+             dest.parent.mkdir(parents=True,exist_ok=True)
+             p.rename(dest)
+          retire('install')
+          env=os.environ.copy()
+          for key in ('CI','GITHUB_ACTIONS','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED'):
+           env.pop(key,None)
+          for revision,commit in [('before',before),('after',real)]:
+           git('switch','--detach',commit)
+           assert not git('status','--porcelain'), git('status','--porcelain')[:280]
+           temp=d/'work'/revision/'scratch'
+           temp.mkdir(parents=True)
+           env['TMPDIR']=str(temp)
+           def measure(name,args):
+            stamp=revision+'-'+name
+            print('::group::'+stamp+' '+' '.join(map(str,args)),flush=True)
+            log=d/(stamp+'.log')
+            with log.open('w') as out:
+             proc=sp.run(['python3',d/'meter.py',revision,name,'timeout','600s',*args],env=env,stdout=out,stderr=sp.STDOUT,timeout=640)
+            result=log.read_text(errors='replace')
+            print(result[-5500:],flush=True)
+            print('::endgroup::',flush=True)
+            proc.check_returncode()
+            if name.endswith('tests'):
+             assert '10 passed' in result and 'diff-line-counts' in result
+            else:
+             assert '1 changed file(s) since HEAD' in result and 'check(s) passed' in result
+           for phase,identifier in [('first','addedLines'),('second','linesAdded')]:
+            edit.write_text(source.replace('addedCount',identifier))
+            print('Edit',phase,hashlib.sha256(edit.read_bytes()).hexdigest())
+            assert git('diff','--name-only','HEAD')==str(edit)
+            assert git('ls-files','--others','--exclude-standard')==''
+            measure(phase+'-tests',['pnpm','test',test,'--maxWorkers=2'])
+            measure(phase+'-gate',['pnpm','check:changed','--base=HEAD'])
+            assert git('diff','--name-only','HEAD')==str(edit)
+           edit.write_text(source)
+           assert not git('status','--porcelain'), git('status','--porcelain')[:280]
+           retire(revision)
+          assert git('rev-parse','HEAD')==real
+          PROBE
+          cat > "$RUNDIR/report.py" <<'PROBE'
+          import json,os,re
+          from pathlib import Path
+          d=Path(os.environ['RUNDIR'])
+          results={}
+          for row in map(json.loads,(d/'metrics').read_text().splitlines()):
+           results[row['kind'],row['label']]=row
+          assert len(results)==8
+          def tasks(label,phase):
+           raw=(d/(label+'-'+phase+'-gate.log')).read_text()
+           t=re.findall(r'^✓ (.+?) \\(([0-9.]+)s\\)$',raw,re.M)
+           return {name:float(seconds) for name,seconds in t}
+          rows=['### Developer cycle on one hosted Linux runner',
+                'One local variable rename, ten scoped test cases and the normal check:changed gate. Same app, lockfile, dependencies and CPU set. Developer caches isolated by revision. A second rename reuses the first run of that revision. Each phase is a single sample.',
+                'Memory is the sampled process tree sum of anonymous, shared, and swapped PSS. GiB s is that sum integrated over time. Writes are Linux block I/O accounting.','',
+                '| Edit | Version | Segment | Wall s | CPU s | Peak GiB | GiB s | Writes MiB |',
+                '|---|---|---|---:|---:|---:|---:|---:|']
+          for phase in ('first','second'):
+           before,after=(tasks(label,phase) for label in ('before','after'))
+           assert before.keys()==after.keys() and len(after)>=37,(before.keys()^after.keys(),len(after))
+           print('Matched',len(before),'checks for',phase,'edit')
+           for label in ('before','after'):
+            segments=[results[label,phase+'-'+kind]for kind in ('tests','gate')]
+            total={k:(max if k=='pss' else sum)(i[k] for i in segments) for k in ('pss','cpu','wall','memorySeconds','writes')}
+            for name,m in zip(('test','gate','total'),[*segments,total]):
+             rows.append(f"| {phase} | {label} | {name} | {m['wall']:.2f} | {m['cpu']:.2f} | {m['pss']/1024:.3f} | {m['memorySeconds']/1024:.2f} | {m['writes']:.1f} |")
+           for name in sorted(before,key=lambda k:-max(before[k],after[k]))[:16]:
+            print('STAGE',phase,name,before[name],after[name])
+          print(*rows,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:print(*rows,sep='\n',file=out)
           PROBE
 
-          timeout 860s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
+          cpus=$(python3 -c 'import os;print(",".join(map(str,sorted(os.sched_getaffinity(0))[:2])))')
+          echo "CPU set $cpus"
+          taskset -c "$cpus" python3 -u "$RUNDIR/cycle.py"
+          python3 "$RUNDIR/report.py"
