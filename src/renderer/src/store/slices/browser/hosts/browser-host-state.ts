@@ -191,6 +191,7 @@ export function getDefaultBrowserProfileForHost(
 
 const SYNCED_HOSTS_KEY = 'orca.browserDefaultProfileSyncedHosts'
 let defaultProfileWrites: Promise<void> = Promise.resolve()
+let savingDefault: { hostId: ExecutionHostId; value: string | null } | undefined
 let syncedDefaultProfileHosts: Set<ExecutionHostId> | null = null
 // Only track a notified change until Settings agrees. Sibling windows can then change it again.
 const pendingDefaults = new Map<ExecutionHostId, string | null | undefined>()
@@ -239,7 +240,12 @@ export function forgetDeletedBrowserProfile(
   profileId: string
 ): Promise<void> {
   if (pendingDefaults.get(hostId) === profileId) {
-    pendingDefaults.set(hostId, null)
+    return updateDefaultBrowserProfileForHost(
+      getState,
+      hostId,
+      null,
+      getDefaultBrowserProfileForHost(getState(), hostId)
+    )
   }
   // Check inside the queue because an earlier listing may still be saving this profile.
   return updateDefaultBrowserProfileForHost(getState, hostId, (id) =>
@@ -278,8 +284,11 @@ export const forgetRemovedDefaultBrowserProfileHosts = (removed: ReadonlySet<str
 export function updateDefaultBrowserProfileForHost(
   getState: () => Pick<AppState, 'settings' | 'updateSettings'>,
   hostId: ExecutionHostId,
-  next: string | null | ((current: string | null) => string | null)
+  next: string | null | ((current: string | null) => string | null),
+  expected?: string | null
 ): Promise<void> {
+  // A confirming list can supersede our own save, never a sibling window's newer choice.
+  const saving = savingDefault?.hostId === hostId ? savingDefault.value : undefined
   if (typeof next !== 'function' && pendingDefaults.has(hostId)) {
     pendingDefaults.set(hostId, next)
   }
@@ -291,17 +300,37 @@ export function updateDefaultBrowserProfileForHost(
     }
     const { [hostId]: current = null, ...otherHosts } =
       state.settings.browserDefaultProfileIdByHostId ?? {}
+    if (expected !== undefined && pendingDefaults.get(hostId) !== next) {
+      return
+    }
     const profileId = typeof next === 'function' ? next(current) : next
+    if (
+      expected !== undefined &&
+      current !== expected &&
+      current !== saving &&
+      current !== profileId
+    ) {
+      pendingDefaults.set(hostId, undefined)
+      return
+    }
     if (profileId !== current) {
-      await state.updateSettings({
-        browserDefaultProfileIdByHostId: profileId
-          ? { ...otherHosts, [hostId]: profileId }
-          : otherHosts
-      })
+      savingDefault = { hostId, value: profileId }
+      try {
+        await state.updateSettings({
+          browserDefaultProfileIdByHostId: profileId
+            ? { ...otherHosts, [hostId]: profileId }
+            : otherHosts
+        })
+      } finally {
+        savingDefault = undefined
+      }
     }
     const pending = pendingDefaults.get(hostId)
     if (pending !== undefined && pending === getDefaultBrowserProfileForHost(getState(), hostId)) {
       pendingDefaults.delete(hostId)
+    } else if (pending === profileId) {
+      // An overlapping Settings refresh can suppress our publication. Recheck the host once.
+      pendingDefaults.set(hostId, undefined)
     }
   })
   return defaultProfileWrites

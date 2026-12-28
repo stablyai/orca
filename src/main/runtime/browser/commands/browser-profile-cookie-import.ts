@@ -163,8 +163,8 @@ export async function refreshCookiesInRuntimeProfile(
     : (result ?? browserCookieImportFailure('noRefreshSource'))
 }
 
-export function setDefaultRuntimeBrowserProfile(profileId: string | null) {
-  const p = browserSessionRegistry.setDefaultProfile(profileId)
+export async function setDefaultRuntimeBrowserProfile(profileId: string | null) {
+  const p = await browserSessionRegistry.setDefaultProfile(profileId)
   if (!p) {
     throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
   }

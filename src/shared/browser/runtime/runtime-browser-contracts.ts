@@ -224,8 +224,10 @@ export type BrowserTabProfileCloneResult = {
 
 export type BrowserProfileListResult = {
   profiles: BrowserSessionProfile[]
-  /** Configured default profile for new tabs (`null` = built-in `'default'`). Older runtimes omit it. */
+  /** Configured new-tab profile. A null value means no saved choice. Older runtimes may omit it. */
   defaultProfileId?: string | null
+  /** Explicit Default. Omit defaultProfileId so older desktops cannot migrate over a reset. */
+  defaultProfileReset?: true
   executorRuntimeId?: string
 }
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }

@@ -1,3 +1,8 @@
+import { BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import type { BrowserClientHostPlacementPreference } from '#shared/browser/client-hosting/browser-client-host-placement'
+import { runtimeHostsPagesOnThisDesktop } from '../../workspace/creation/surface-policy/client-creation-action-policy'
 import type { AppState } from '@/store/types'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -41,18 +46,32 @@ function createPartitionResolver(
 export function resolveBrowserLinkSession(
   state: AppState,
   worktreeId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  placementPreference?: BrowserClientHostPlacementPreference
 ): {
   sessionProfileId: string | null
   sessionPartition: string | null
   unverifiedProfile: boolean
 } {
+  const host = parseExecutionHostId(hostId)
+  const followsDefault =
+    host?.kind === 'runtime' && getRepoBrowserProfileId(state, worktreeId, hostId) === undefined
+  if (followsDefault) {
+    const statuses = readRuntimeStatuses()
+    const caps = runtimeHostStatusEntry(statuses, host.environmentId)?.status?.capabilities
+    // A desktop hosting pages for a runtime without profile switching always opens Default.
+    if (
+      caps &&
+      !caps.includes(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY) &&
+      runtimeHostsPagesOnThisDesktop(state, host.environmentId, statuses, placementPreference)
+    ) {
+      return { sessionProfileId: null, sessionPartition: null, unverifiedProfile: false }
+    }
+  }
   const profile = resolveNewBrowserTabProfile(state, worktreeId, hostId)
   return {
     sessionProfileId: profile.sessionProfileId,
-    unverifiedProfile:
-      isDefaultBrowserProfileUnverified(hostId) &&
-      getRepoBrowserProfileId(state, worktreeId, hostId) === undefined,
+    unverifiedProfile: followsDefault && isDefaultBrowserProfileUnverified(hostId),
     sessionPartition: createPartitionResolver(state, hostId)(
       profile.sessionProfileId,
       profile.sessionPartition

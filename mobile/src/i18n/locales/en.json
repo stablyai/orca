@@ -4389,7 +4389,9 @@
       "harnessSwitched": "Switched from {{from}} to {{to}}",
       "changedFromCli": "Changed from the command line · {{when}}",
       "changedInChat": "Changed in this chat · {{when}}",
-      "changedAt": "Changed · {{when}}"
+      "changedAt": "Changed · {{when}}",
+      "botOfflineSkillsInWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}’s own skills in its settings on the computer.",
+      "botOfflineSkillsOnDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar on the computer for how to open it, then start a new chat."
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -9193,6 +9195,7 @@
     "whoCanAsk": {
       "cap": "{{count}} people is the most here.",
       "addPeople": "Add people",
+      "ownerOnly": "Only the owner can ask",
       "addFailed": "Couldn’t add {{names}}.",
       "fullBot": "Nobody was added: {{names}} would go past the {{count}} people a bot can have.",
       "fullWorkspace": "Nobody was added: {{names}} would go past the {{count}} people this workspace can have.",
@@ -9290,7 +9293,9 @@
         "pushesOnHost": "{{name}} pushes code from {{host}} with its git login."
       },
       "connection": {
+        "removeLastNote": "People can no longer ask it on GitHub, and its GitHub people are cleared. Only the owner can bring GitHub back.",
         "removeNote": "People can no longer ask it on GitHub, and its GitHub people are cleared. The Orca app stays installed.",
+        "removeOrgNote": "People in {{org}} can no longer ask it on GitHub, and its GitHub people there are cleared. The Orca app stays installed there.",
         "removeConfirm": "Remove",
         "finishSetup": "Finish setup",
         "refresh": "Refresh",
@@ -10486,6 +10491,9 @@
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
     "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
+    "claudeLoginAlreadyUsed": "You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.",
+    "claudeLoginMismatch": "You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.",
+    "claudeAccountAlreadyAdded": "This Claude account is already added.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
     "noMergeInProgress": "There is no merge in progress.",
     "googleSignInNetwork": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",

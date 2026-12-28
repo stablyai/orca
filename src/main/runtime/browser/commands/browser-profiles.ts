@@ -228,9 +228,10 @@ export class RuntimeBrowserProfiles {
   }
 
   async browserProfileList(): Promise<BrowserProfileListResult> {
+    const defaultProfileId = browserSessionRegistry.getConfiguredDefaultProfileId()
     return {
       profiles: browserSessionRegistry.listProfiles(),
-      defaultProfileId: browserSessionRegistry.getDefaultProfileId(),
+      ...(defaultProfileId === 'default' ? { defaultProfileReset: true } : { defaultProfileId }),
       executorRuntimeId: this.host.getRuntimeId()
     }
   }

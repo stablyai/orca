@@ -34,7 +34,9 @@ export function registerLazyBrowserSessionProfileHandlers(registrar: IpcHandleRe
     isTrustedBrowserRenderer(event.sender) ? browserSessionRegistry.listProfiles() : []
   )
   registrar.handle('browser:session:getDefaultProfile', (event) =>
-    isTrustedBrowserRenderer(event.sender) ? browserSessionRegistry.getDefaultProfileId() : null
+    isTrustedBrowserRenderer(event.sender)
+      ? browserSessionRegistry.getConfiguredDefaultProfileId()
+      : null
   )
   registerLazyIpcHandleGroup(
     BROWSER_SESSION_PROFILE_IPC_CHANNELS,

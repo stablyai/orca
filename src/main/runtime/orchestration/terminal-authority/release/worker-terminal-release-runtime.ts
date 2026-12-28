@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { PtyRegistryPart } from '../../../terminal/lifecycle/pty-registry-part'
+import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import type { StructuredSessionSurfaceRuntime } from '../../../agent-session/lifecycle/structured-agent-session-close'
 import type { SessionTabClosingPart } from '../../../session-lifecycle/close/session-tab-closing-part'
 import type { AgentWorkersPart } from '../../workers/agent-workers-part'
@@ -11,7 +12,6 @@ export type WorkerObservationRuntime = Pick<
   | 'callOrchestrationWorkerServer'
   | 'getOrchestrationFleetAgentStatusSnapshot'
   | 'getOrchestrationDb'
-  | 'showTerminal'
   | 'resolveTerminalHandleByProcessIncarnation'
   | 'getTerminalPaneKey'
   | 'getTerminalProcessIncarnation'
@@ -19,7 +19,12 @@ export type WorkerObservationRuntime = Pick<
   | 'getOrchestrationDispatchAuthority'
   | 'ensureStructuredAgentSessionHost'
   | 'inspectTerminalProcessIncarnationLiveness'
-> & { parts: { registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'> } }
+> & {
+  parts: {
+    queries: Pick<TerminalQueriesPart, 'showTerminal'>
+    registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'>
+  }
+}
 
 /** Closes the terminals bound to a worker: its setup, its configured tabs and those it created. */
 export type BoundTerminalCloseRuntime = Pick<

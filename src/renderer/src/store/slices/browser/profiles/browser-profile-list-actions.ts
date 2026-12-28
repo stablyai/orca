@@ -42,6 +42,7 @@ export function createBrowserProfileListActions(
   // Why: change events can overlap fetches; only the latest listing per host may land, or an older one restores a deleted profile.
   const latestListingByHost = new Map<ExecutionHostId, Set<string>>()
   const migratingDefaultProfileHosts = new Set<ExecutionHostId>()
+  const recheckingDefaultProfileHosts = new Set<ExecutionHostId>()
   const forgetDefaultProfileUnless = async (
     hostId: ExecutionHostId,
     isKept: (profileId: string) => boolean
@@ -88,7 +89,12 @@ export function createBrowserProfileListActions(
       saved === next
         ? Promise.resolve()
         : updateDefaultBrowserProfileForHost(get, pHost, (c) => (c === saved ? next : c))
-    if (hostDefault === null && !hasSyncedDefaultBrowserProfile(pHost) && saved && has(saved)) {
+    if (
+      hostDefaultProfileId === null &&
+      !hasSyncedDefaultBrowserProfile(pHost) &&
+      saved &&
+      has(saved)
+    ) {
       if (migratingDefaultProfileHosts.has(pHost)) {
         return
       }
@@ -111,9 +117,24 @@ export function createBrowserProfileListActions(
       return
     }
     setDefaultBrowserProfileSynced(pHost, true)
-    return isDefaultBrowserProfileUnverified(pHost)
-      ? updateDefaultBrowserProfileForHost(get, pHost, hostDefault)
-      : syncSaved(hostDefault)
+    if (!isDefaultBrowserProfileUnverified(pHost)) {
+      return syncSaved(hostDefault)
+    }
+    await updateDefaultBrowserProfileForHost(get, pHost, hostDefault, saved)
+    // A sibling changed Settings while the write was queued. Confirm the host once before reusing tabs.
+    if (
+      isAwaitingDefaultBrowserProfileListing(pHost) &&
+      !latestListingByHost.has(hostId) &&
+      !recheckingDefaultProfileHosts.has(pHost) &&
+      !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
+    ) {
+      recheckingDefaultProfileHosts.add(pHost)
+      try {
+        await get().fetchBrowserSessionProfiles(hostId)
+      } finally {
+        recheckingDefaultProfileHosts.delete(pHost)
+      }
+    }
   }
   const dropDeletedProfile = async (hostId: ExecutionHostId, profileId: string): Promise<void> => {
     latestListingByHost.get(hostId)?.add(profileId)
@@ -171,7 +192,12 @@ export function createBrowserProfileListActions(
               : profile
           )
           if (takeLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
-            await landListing(hostId, profiles, result.defaultProfileId, defaultProfileEpoch)
+            await landListing(
+              hostId,
+              profiles,
+              result.defaultProfileReset ? 'default' : result.defaultProfileId,
+              defaultProfileEpoch
+            )
           }
           return {
             hostId,

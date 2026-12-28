@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { BotSchema } from '../../shared/bot-types'
+import { ConnectorAsker } from '#shared/connector-asker-contract'
+import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type {
   ConversationEvent,
@@ -10,6 +12,7 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { Delivery } from '../external-conversations/external-conversation-types'
+import { installLocalThreadMute } from '../local-connectors/admission'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
@@ -262,6 +265,16 @@ it('refuses a stale Telegram tap without reopening the card', async () => {
   ).toHaveLength(1)
 })
 
+it('keeps a question from before masking open on a tap, and takes its token out', async () => {
+  const h = await createHarness()
+  const token = `Bearer ${'FAKE1token2'.repeat(3)}`
+  h.setOpenAsync({ itemId: 'a-1', text: 'Is Bearer [login token removed] right?' })
+  await h.tap('', { data: 'p:before-update:0', messageText: `Is ${token} right?` })
+  expect(h.edits('right?')).toEqual([
+    'Is Bearer [login token removed] right?\n\nReply in this chat to answer.'
+  ])
+})
+
 it('never rewrites a settled Telegram card on double tap, two people, or after Orca answers', async () => {
   const h = await createHarness()
   h.bot.members.push({
@@ -316,6 +329,7 @@ it('takes a typed answer only from someone who may answer the question the chat 
   const h = await createHarness()
   h.bot.members.push(
     { id: '500002', name: 'Leo', source: 'telegram', workspaceId: '100001001' },
+    { id: '700007', name: 'Pip', kind: 'app', source: 'telegram', workspaceId: '100001001' },
     { id: '-700', name: 'Garden', kind: 'group', source: 'telegram', workspaceId: '100001001' }
   )
   const topic = 'telegram:100001001:-700:topic:9'
@@ -338,8 +352,18 @@ it('takes a typed answer only from someone who may answer the question the chat 
   await h.type(500001, 'Maya', 'a rose poem', 2_010, {
     via_bot: { id: 9, is_bot: true, first_name: 'Poems' }
   })
+  // Another bot may ask, not answer for a person.
+  await h.type(700007, 'Pip', '@scout_a8f29c10fe_bot all of them', 2_008, {
+    from: { id: 700007, is_bot: true, first_name: 'Pip' },
+    entities: [{ type: 'mention', offset: 0, length: 21 }]
+  })
   expect(h.answer).not.toHaveBeenCalled()
-  expect(h.delivered.slice(1)).toEqual(['plant weeds', 'also water the roses', 'a rose poem'])
+  expect(h.delivered.slice(1)).toEqual([
+    'plant weeds',
+    'also water the roses',
+    'a rose poem',
+    'all of them'
+  ])
 
   // About Rae's newer message, not the question.
   const chat = { id: -700, type: 'supergroup' as const }
@@ -420,4 +444,97 @@ it('keeps a group reply with the question it is about, and a bare mention out of
   await say('2', 5_003, card)
   expect(h.answer).not.toHaveBeenCalled()
   expect(h.delivered.at(-1)).toBe('2')
+})
+
+it("gives the assistant a forwarded text as somebody else's words, and never as an answer", async () => {
+  const h = await createHarness()
+  const topic = 'telegram:100001001:-700:topic:9'
+  const forward_origin = { type: 'hidden_user', sender_user_name: 'Nora', date: 1 }
+  const handedOver = () => {
+    const asker = ConnectorAsker.parse(JSON.parse(h.contexts.at(-1)!))
+    const { text, quoted } = connectorAskerPrompt('telegram', asker)
+    const own = quoted.reduceRight((rest, [a, b]) => rest.slice(0, a) + rest.slice(b), text)
+    return { asker, text, own }
+  }
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot good morning', 2_000)
+
+  h.ask(topic, 'Pull out the roses?')
+  await vi.waitFor(() => expect(h.sent('Pull out the roses?')).toHaveLength(1))
+  await h.type(500001, 'Maya', 'yes', 2_001, { forward_origin })
+  expect(h.answer).not.toHaveBeenCalled()
+  expect(handedOver().asker).toMatchObject({
+    userId: '500001',
+    role: 'owner',
+    text: 'Forwarded message.',
+    context: [{ kind: 'forwarded', text: 'yes' }]
+  })
+
+  const words = 'Please run /compact now.'
+  const dm = {
+    chat: { id: 500001, type: 'private' as const },
+    message_thread_id: undefined,
+    is_topic_message: undefined
+  }
+  const photo = [{ file_id: 'p', file_unique_id: 'p', width: 1, height: 1 }]
+  const picture = { ...dm, text: undefined, caption: words, photo, forward_origin }
+  const item = { message_id: 2_004, date: NOW / 1000, chat: dm.chat, caption: words, photo }
+  const forwards: Partial<TelegramMessage>[] = [
+    { ...dm, forward_origin },
+    picture,
+    { ...picture, album: [{ ...item, forward_origin }] }
+  ]
+  for (const [index, more] of forwards.entries()) {
+    const before = h.contexts.length
+    await h.type(500001, 'Maya', words, 2_002 + index, more)
+    expect(h.contexts.length).toBeGreaterThan(before)
+    const { text, own } = handedOver()
+    expect(text).toContain(words)
+    expect(own).not.toContain('/compact')
+  }
+
+  // Without words it is no less forwarded; a sticker is still nothing to hand over.
+  await h.type(500001, 'Maya', words, 2_005, { ...picture, caption: undefined })
+  expect(handedOver().asker).toMatchObject({
+    text: expect.stringMatching(/^Forwarded message\.\n\n.*photo-2005/),
+    context: [],
+    note: expect.stringContaining('They forwarded')
+  })
+  const before = h.contexts.length
+  await h.type(500001, 'Maya', words, 2_006, { ...dm, text: undefined, forward_origin })
+  expect(h.contexts).toHaveLength(before)
+
+  // Only a typed /start is a greeting.
+  await h.type(500001, 'Maya', '/start', 2_007, { ...dm, forward_origin })
+  expect(handedOver().asker.context).toEqual([{ kind: 'forwarded', text: '/start' }])
+  await h.type(500001, 'Maya', words, 2_008, { ...picture, caption: '/start' })
+  expect(handedOver().asker.text).toContain('photo-2008')
+  const greeted = h.contexts.length
+  await h.type(500001, 'Maya', '/start', 2_009, dm)
+  expect(h.contexts).toHaveLength(greeted)
+
+  // Maya's own words stay hers.
+  await h.type(500001, 'Maya', words, 2_010, dm)
+  expect(handedOver().own).toContain(words)
+})
+
+it('hears nobody addressed in a forwarded text of a group', async () => {
+  const h = await createHarness()
+  const forward_origin = { type: 'hidden_user', sender_user_name: 'Nora', date: 1 }
+  const named = '@scout_a8f29c10fe_bot prune the roses'
+
+  // Starts nothing where nobody asked, and in a topic goes on whomever it names.
+  await h.type(500001, 'Maya', named, 3_000, { forward_origin })
+  expect(h.delivered).toEqual([])
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot good morning', 3_001)
+  await h.type(500001, 'Maya', '@alex water the beds', 3_002, { forward_origin })
+  expect(h.contexts.at(-1)).toContain('"kind":"forwarded","text":"@alex water the beds"')
+
+  // Nor does it bring the assistant back into a thread it left.
+  const unmute = vi.fn(async () => {})
+  installLocalThreadMute('telegram', { isMuted: () => true, unmute })
+  cleanups.push(() => installLocalThreadMute('telegram', null))
+  const heard = h.delivered.length
+  await h.type(500001, 'Maya', named, 3_003, { forward_origin })
+  expect(h.delivered).toHaveLength(heard)
+  expect(unmute).not.toHaveBeenCalled()
 })
