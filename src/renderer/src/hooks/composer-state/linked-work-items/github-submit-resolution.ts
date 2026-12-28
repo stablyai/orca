@@ -233,14 +233,7 @@ export function useGitHubSubmitResolution(
       setLinkedTaskSourceContext(selectedRepoGitHubSourceContext)
       setName(resolution.workspaceName)
       lastAutoNameRef.current = resolution.workspaceName
-      if (prStartPoint && selectedRepo) {
-        // From here on the same as a picked PR, so another host drops what this lookup found.
-        smartSourceSelectionRef.current = {
-          kind: 'github-pr',
-          repoId: selectedRepo.id,
-          item,
-          resolved: prStartPoint
-        }
+      if (prStartPoint) {
         setBaseBranch(prStartPoint.baseBranch)
         setBaseBranchNamesWorkspace(true)
         setCompareBaseRef(prStartPoint.compareBaseRef)

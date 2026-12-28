@@ -3,11 +3,13 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
-import type { SmartSourceSelection } from './linked-work-items/source-selection-decisions'
+import type {
+  SmartGitHubPrStartPointSelection,
+  SmartSourceSelection
+} from './linked-work-items/source-selection-decisions'
 import {
   getInitialAutoManagedWorkspaceName,
-  getInitialGitHubPrStartPointSelection,
-  getInitialGitLabMrStartPointSelection
+  getInitialGitHubPrStartPointSelection
 } from './composer-decisions'
 
 export function useComposerAsyncState(
@@ -16,15 +18,8 @@ export function useComposerAsyncState(
     'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const {
-    initialBaseBranch,
-    initialBaseBranchStartPoint,
-    initialChoices,
-    initialGitHubWorkItem,
-    initialName,
-    initialNote,
-    initialRepoId
-  } = groups.composerTargetStore
+  const { initialChoices, initialGitHubWorkItem, initialName, initialNote, initialRepoId } =
+    groups.composerTargetStore
   const { selectedRepo } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
 
@@ -73,25 +68,17 @@ export function useComposerAsyncState(
     noteRef.current = note
   }, [name, note])
 
-  // Retain review checkout intent while async refs resolve; lazy state accepts null without repeatedly seeding during render.
-  const [initialReviewStartPointSelection] = useState<SmartSourceSelection | null>(() => {
-    const review = {
-      linkedWorkItem: initialLinkedWorkItemSeed,
-      repoId: selectedRepo?.id ?? initialRepoId
-    }
-    return (
-      getInitialGitHubPrStartPointSelection({ ...review, item: initialGitHubWorkItem }) ??
-      getInitialGitLabMrStartPointSelection({
-        ...review,
-        baseWasPicked: Boolean(
-          initialBaseBranch && (initialBaseBranchStartPoint ?? initialChoices?.branchIntent)
-        ),
-        mustResolve: initialChoices !== undefined && !initialBaseBranch
+  // Retain PR checkout intent while async refs resolve; lazy state accepts null without repeatedly seeding during render.
+  const [initialSmartGitHubPrStartPointSelection] =
+    useState<SmartGitHubPrStartPointSelection | null>(() =>
+      getInitialGitHubPrStartPointSelection({
+        item: initialGitHubWorkItem,
+        linkedWorkItem: initialLinkedWorkItemSeed,
+        repoId: selectedRepo?.id ?? initialRepoId
       })
     )
-  })
   const smartSourceSelectionRef = useRef<SmartSourceSelection | null>(
-    initialReviewStartPointSelection
+    initialSmartGitHubPrStartPointSelection
   )
 
   useEffect(() => {

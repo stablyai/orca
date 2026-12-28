@@ -111,6 +111,15 @@ export function startPageResume({
   }
 }
 
+/** What a merge request's lookup resolved. Create looks it up again, on whichever host is picked then. */
+const RESOLVED_CHECKOUT = {
+  compareBaseRef: undefined,
+  branchNameOverride: undefined,
+  branchNameOverridePreservesNameEdits: undefined,
+  pushTarget: undefined,
+  forkPushWarning: undefined
+}
+
 /** Opening data for Reopen, when a create failed after its form had closed. */
 export function reopenedCreate({
   modalData,
@@ -131,10 +140,13 @@ export function reopenedCreate({
       : {}
   const resumed = { places: {}, command: '', projectless: false }
   const data = startPageResume({ modalData, cardProps, form, projectGroupId: null, resumed })
+  const basePickedByHand = form.baseBranchStartPoint || choices.branchIntent
+  const resolvedByLookup = data.linkedWorkItem?.type === 'mr' && !basePickedByHand
   return {
     ...data,
     startsWorkspace: true,
     reopened: true,
+    initialBaseBranch: resolvedByLookup ? undefined : data.initialBaseBranch,
     initialGitHubWorkItem: filled.pullRequest ?? undefined,
     recovery: { ...agent, note },
     resumed: {
@@ -143,7 +155,8 @@ export function reopenedCreate({
       choices: {
         ...choices,
         ...pickedSetup,
-        ...filled.autoFills
+        ...filled.autoFills,
+        ...(resolvedByLookup ? RESOLVED_CHECKOUT : {})
       }
     }
   }

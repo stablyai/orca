@@ -4,7 +4,7 @@ import type {
   GitPushTarget
 } from '../../../../../shared/worktree/types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitLabMrReference } from '@/lib/source-control/review/gitlab-mr-start-point'
+import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { SmartGitHubSubmitResolution } from '@/lib/work-items/github/smart-github-submit'
@@ -36,9 +36,7 @@ export type SmartGitHubPrStartPointSelection = {
 export type SmartGitLabMrStartPointSelection = {
   kind: 'gitlab-mr'
   repoId: string
-  item: GitLabMrReference
-  /** The form shows this MR without the checkout it had, so Create must not start from another branch. */
-  mustResolve?: boolean
+  item: GitLabWorkItem
   pending?: Promise<GitLabMrStartPoint>
 }
 

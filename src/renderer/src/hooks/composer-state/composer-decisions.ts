@@ -8,8 +8,7 @@ import { resolveGitHubWorkItemIdentity } from '../../../../shared/new-workspace/
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../../shared/workspace-attachments/workspace-linked-item-source-context'
 import {
   getGitHubLinkedWorkItemIdentity,
-  type SmartGitHubPrStartPointSelection,
-  type SmartGitLabMrStartPointSelection
+  type SmartGitHubPrStartPointSelection
 } from './linked-work-items/source-selection-decisions'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
@@ -136,37 +135,11 @@ export function getInitialGitHubPrStartPointSelection({
   }
 }
 
-/** An opened form's MR link, unless its base was picked by hand instead. */
-export function getInitialGitLabMrStartPointSelection({
-  linkedWorkItem,
-  repoId,
-  baseWasPicked,
-  mustResolve
-}: {
-  linkedWorkItem: LinkedWorkItemSummary | null | undefined
-  repoId: string | null | undefined
-  baseWasPicked: boolean
-  mustResolve: boolean
-}): SmartGitLabMrStartPointSelection | null {
-  return linkedWorkItem?.type === 'mr' && repoId && !baseWasPicked
-    ? { kind: 'gitlab-mr', repoId, item: { number: linkedWorkItem.number }, mustResolve }
-    : null
-}
-
-/** The same review on another project copy, without what its lookup found on the previous one. */
-export function retargetReviewStartPointSelection(
-  selection: SmartGitHubPrStartPointSelection | SmartGitLabMrStartPointSelection,
-  repoId: string,
-  hadStartPoint: boolean
-): SmartGitHubPrStartPointSelection | SmartGitLabMrStartPointSelection {
-  return selection.kind === 'github-pr'
-    ? { kind: selection.kind, repoId, item: selection.item }
-    : {
-        kind: selection.kind,
-        repoId,
-        item: selection.item,
-        mustResolve: selection.mustResolve || hadStartPoint || selection.pending !== undefined
-      }
+export function retargetGitHubPrStartPointSelection(
+  selection: SmartGitHubPrStartPointSelection | null,
+  repoId: string
+): SmartGitHubPrStartPointSelection | null {
+  return selection ? { kind: 'github-pr', repoId, item: selection.item } : null
 }
 
 export function getMatchingLinkedTaskSourceContext(

@@ -147,10 +147,7 @@ function addTwinCopies(over: Partial<Repo> = {}): void {
       }
     ],
     projectHostSetups: [setup(here), setup(box)],
-    sshTargetLabels: new Map([['box', 'box']]),
-    sshConnectionStates: new Map([
-      ['box', { targetId: 'box', status: 'connected', error: null, reconnectAttempt: 0 }]
-    ])
+    sshTargetLabels: new Map([['box', 'box']])
   })
 }
 
@@ -188,9 +185,7 @@ beforeEach(() => {
               ? answering('resolvePrBase', 'resolveMrBase')
               : key === 'repos'
                 ? answering('update')
-                : key === 'gh'
-                  ? new Proxy({}, { get: () => async () => pullRequest })
-                  : silentHost()
+                : silentHost()
       }
     )
   })
@@ -321,9 +316,7 @@ it('keeps a Run answer for the copy it was given on, not for the same project el
   expect(ambiguous.card().setupDecision).toBeNull()
 })
 
-it('drops what a merge request lookup found on one host when another host is picked', async () => {
-  addTwinCopies()
-  store().openModal('new-workspace-composer', onThisComputer)
+it('looks a merge request up again after Reopen and sends nothing the first lookup resolved', async () => {
   const form = openForm()
   await pass(10)
   act(() => form.card().onQuickAgentChange(null))
@@ -338,147 +331,28 @@ it('drops what a merge request lookup found on one host when another host is pic
   // The save that fails after the dialog closed.
   act(() => form.card().onSetupAgentStartupPolicyChange('wait-for-setup'))
   const reopened = await reopenAfterFailedCreate(form)
-  expect(reopened.card()).toMatchObject({
-    baseBranch: 'upstream/topic',
-    branchNameOverride: 'topic'
-  })
-  act(() => reopened.card().onProjectHostSetupChange?.('setup-local'))
-  expect(reopened.card().baseBranch).toBe('upstream/topic')
-
-  act(() => reopened.card().onProjectHostSetupChange?.('setup-ssh:box'))
-  await pass(10)
-  expect(reopened.card()).toMatchObject({ linkedWorkItem: { number: 9 }, baseBranch: undefined })
-  // Never the default branch under the merge request's name: Create stops, and a retry asks again.
-  for (let attempt = 0; attempt < 2; attempt++) {
-    act(() => reopened.card().onCreate())
-    await pass(10)
-    lookups.shift()!.fail()
-    await pass(100)
-    expect(reopened.card()).toMatchObject({
-      creating: false,
-      createError: { message: 'timed out' }
-    })
-    expect(requests()).toEqual([])
-  }
-  // A form reopened without a checkout stops too.
-  const reopenedAgain = await reopenAfterFailedCreate(reopened)
-  act(() => reopenedAgain.card().onCreate())
+  act(() => reopened.card().onCreate())
   await pass(10)
   lookups.shift()!.fail()
-  await pass(100)
-  expect(requests()).toEqual([])
-
-  act(() => reopenedAgain.card().onCreate())
-  await pass(10)
-  lookups.shift()!.answer({ baseBranch: 'origin/topic', branchNameOverride: 'topic' })
   await pass(100)
   const [created] = Object.values(store().pendingWorktreeCreations)
-  expect(created?.request).toMatchObject({
-    workspaceRunContext: { hostId: 'ssh:box' },
-    linkedGitLabMR: 9,
-    baseBranch: 'origin/topic',
-    branchNameOverride: 'topic'
-  })
-  expect(created?.request.compareBaseRef).toBeUndefined()
-  expect(created?.request.pushTarget).toBeUndefined()
-})
-
-it('creates without a merge request whose lookup never answered, or once it is removed', async () => {
-  addTwinCopies()
-  for (const removed of [false, true]) {
-    store().openModal('new-workspace-composer', onThisComputer)
-    const form = openForm()
-    await pass(10)
-    act(() => form.card().onQuickAgentChange(null))
-    act(() => form.card().onSmartGitLabItemSelect(mergeRequest))
-    if (removed) {
-      act(() => form.card().onProjectHostSetupChange?.('setup-ssh:box'))
-      act(() => form.card().onClearSmartNameSelection())
-      act(() => form.card().onNameValueChange('cart'))
-    }
-    lookups.shift()!.fail()
-    await pass(10)
-    act(() => form.card().onCreate())
-    await pass(10)
-    lookups.splice(0).forEach(({ fail }) => fail())
-    await pass(100)
-    expect(requests()).toHaveLength(1)
-    form.close()
-    useAppStore.setState({ pendingWorktreeCreations: {} })
+  expect(created?.request.linkedGitLabMR).toBe(9)
+  for (const field of [
+    'baseBranch',
+    'compareBaseRef',
+    'branchNameOverride',
+    'pushTarget'
+  ] as const) {
+    expect(created?.request[field]).toBeUndefined()
   }
 })
 
-it('ignores a late merge request answer from the host that was left', async () => {
-  addTwinCopies()
-  store().openModal('new-workspace-composer', onThisComputer)
-  const form = openForm()
-  await pass(10)
-  act(() => form.card().onQuickAgentChange(null))
-  act(() => form.card().onSmartGitLabItemSelect(mergeRequest))
-  act(() => form.card().onProjectHostSetupChange?.('setup-ssh:box'))
-  lookups.shift()!.answer({ baseBranch: 'upstream/topic' })
-  await pass(10)
-  expect(form.card()).toMatchObject({
-    selectedRepoExecutionHostId: 'ssh:box',
-    linkedWorkItem: { number: 9 }
-  })
-  expect(form.card().baseBranch).toBeUndefined()
-
-  act(() => form.card().onProjectHostSetupChange?.('setup-local'))
-  act(() => form.card().onCreate())
-  await pass(10)
-  lookups.shift()!.fail()
-  await pass(100)
-  expect(form.card().createError).toMatchObject({ message: 'timed out' })
-})
-
-it('drops what Create found for a typed pull request number when another host is picked', async () => {
-  addTwinCopies()
-  for (const answersAfterSwitch of [false, true]) {
-    store().openModal('new-workspace-composer', onThisComputer)
-    const form = openForm()
-    await pass(10)
-    act(() => form.card().onQuickAgentChange(null))
-    act(() => form.card().onSetupAgentStartupPolicyChange('wait-for-setup'))
-    act(() => form.card().onNameValueChange('#7'))
-    act(() => form.card().onCreate())
-    await pass(10)
-    const [save, lookup] = lookups.splice(0)
-    if (answersAfterSwitch) {
-      act(() => form.card().onProjectHostSetupChange?.('setup-ssh:box'))
-    }
-    lookup!.answer({ baseBranch: 'refs/pull/7/head' })
-    await pass(10)
-    save!.fail()
-    await pass(10)
-    if (!answersAfterSwitch) {
-      expect(form.card()).toMatchObject({
-        creating: false,
-        linkedWorkItem: { number: 7 },
-        baseBranch: 'refs/pull/7/head'
-      })
-      act(() => form.card().onProjectHostSetupChange?.('setup-ssh:box'))
-      expect(form.card().linkedWorkItem).toMatchObject({ number: 7 })
-    }
-    expect(form.card().selectedRepoExecutionHostId).toBe('ssh:box')
-    expect(form.card().baseBranch).toBeUndefined()
-    act(() => form.card().onCreate())
-    await pass(10)
-    lookups.splice(0).forEach(({ fail }) => fail())
-    await pass(100)
-    expect(form.card().createError).toMatchObject({ message: 'timed out' })
-    expect(requests()).toEqual([])
-    form.close()
-  }
-})
-
-it('keeps a base picked by hand for a merge request when another host is picked', async () => {
-  addTwinCopies()
+it('keeps a base picked by hand beside a merge request after Reopen', async () => {
   for (const pick of [
     (card: Card) => card.onBaseBranchChange?.('release'),
     (card: Card) => card.onSmartBranchSelect('release', 'release')
   ]) {
-    store().openModal('new-workspace-composer', onThisComputer)
+    store().openModal('new-workspace-composer', { initialRepoId: 'shop' })
     const form = openForm()
     await pass(10)
     act(() => form.card().onQuickAgentChange(null))
@@ -488,12 +362,7 @@ it('keeps a base picked by hand for a merge request when another host is picked'
     act(() => pick(form.card()))
     act(() => form.card().onSetupAgentStartupPolicyChange('wait-for-setup'))
     const reopened = await reopenAfterFailedCreate(form)
-    act(() => reopened.card().onProjectHostSetupChange?.('setup-ssh:box'))
-    await pass(10)
-    expect(reopened.card()).toMatchObject({
-      selectedRepoExecutionHostId: 'ssh:box',
-      baseBranch: 'release'
-    })
+    expect(reopened.card().baseBranch).toBe('release')
     reopened.close()
   }
 })

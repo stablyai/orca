@@ -4,9 +4,6 @@ import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { GitLabMrStartPoint } from '../../../../../shared/worktree/types'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
-export type GitLabMrReference = Pick<GitLabWorkItem, 'number'> &
-  Partial<Pick<GitLabWorkItem, 'branchName' | 'baseRefName' | 'isCrossRepository'>>
-
 export async function resolveGitLabMrStartPointForRepo({
   repoId,
   target,
@@ -15,7 +12,8 @@ export async function resolveGitLabMrStartPointForRepo({
   repoId: string
   /** The repo owner's transport; `null` (no routable owner) is refused. */
   target: RuntimeClientTarget | null
-  mr: GitLabMrReference
+  mr: Pick<GitLabWorkItem, 'number'> &
+    Partial<Pick<GitLabWorkItem, 'branchName' | 'baseRefName' | 'isCrossRepository'>>
 }): Promise<GitLabMrStartPoint> {
   if (!target) {
     throw new Error('The project host is unresolved. Refresh the project and retry.')

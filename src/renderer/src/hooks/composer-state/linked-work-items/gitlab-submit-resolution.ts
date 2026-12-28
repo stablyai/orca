@@ -16,11 +16,12 @@ export async function resolveGitLabMrSubmit(
   repo: Repo,
   selection: SmartSourceSelection | null
 ): Promise<PendingSmartGitHubSubmitResolution> {
-  const linked =
-    selection?.kind === 'gitlab-mr' && selection.item.number === linkedWorkItem.number
+  const picked =
+    selection?.kind === 'gitlab-mr' &&
+    selection.repoId === repo.id &&
+    selection.item.number === linkedWorkItem.number
       ? selection
       : null
-  const picked = linked?.repoId === repo.id ? linked : null
   let startPoint: GitLabMrStartPoint
   try {
     startPoint = await (picked?.pending ??
@@ -30,9 +31,6 @@ export async function resolveGitLabMrSubmit(
         mr: picked?.item ?? { number: linkedWorkItem.number }
       }))
   } catch (error) {
-    if (linked?.mustResolve) {
-      throw error
-    }
     // An offline or deleted MR branch must not block Create; it keeps the composer's base.
     console.warn(`Failed to resolve start point for MR !${linkedWorkItem.number}:`, error)
     return { kind: 'none' }
