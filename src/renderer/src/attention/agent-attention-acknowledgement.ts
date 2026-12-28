@@ -49,22 +49,6 @@ export function readManualUnreadProtectionTurn(
   return turn
 }
 
-/** The person marked the subject's current turn unread, so nothing but them reads it. */
-export function isTurnKeptUnread(
-  state: {
-    agentStatusByPaneKey: AgentAttentionTurnRecords['liveTurns']
-    manuallyUnreadTurnsByPaneKey: Record<string, number>
-  },
-  subjectKey: string
-): boolean {
-  const turn = readManualUnreadProtectionTurn({ liveTurns: state.agentStatusByPaneKey }, subjectKey)
-  return (
-    (turn !== null || subjectKey.startsWith(CHAT_PANE_ADDRESS_PREFIX)) &&
-    readWebChatMark(state, 'manuallyUnreadTurnsByPaneKey', subjectKey, turn ?? undefined) !==
-      undefined
-  )
-}
-
 function agentAttentionTurnEntry(
   turns: AgentAttentionTurnRecords['liveTurns'],
   subjectKey: string

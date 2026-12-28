@@ -2803,10 +2803,6 @@
       "userAttention": {
         "label": "Hook or script asks for you",
         "description": "A hook or script runs “orca attention set” on an agent’s terminal."
-      },
-      "unreadOnlyWhenAgentNeedsInput": {
-        "label": "Unread only when you are needed",
-        "description": "A turn that only finished leaves no unread dot. Failures, questions, permission prompts, “orca attention set” and bells still do."
       }
     },
     "automaticUpdates": {

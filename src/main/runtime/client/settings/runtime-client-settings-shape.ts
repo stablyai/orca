@@ -187,16 +187,8 @@ export type RuntimeClientSettingsUpdate = z.output<typeof SettingsUpdate>
 export function projectHostNotificationSettings(
   settings: NotificationSettings = getDefaultNotificationSettings()
 ): RuntimeClientSettings['hostNotifications'] {
-  const { enabled, agentTaskComplete, agentNeedsInput, terminalBell } = settings
-  const { userAttention, unreadOnlyWhenAgentNeedsInput } = settings
-  return {
-    enabled,
-    agentTaskComplete,
-    agentNeedsInput,
-    terminalBell,
-    userAttention,
-    unreadOnlyWhenAgentNeedsInput
-  }
+  const { enabled, agentTaskComplete, agentNeedsInput, userAttention, terminalBell } = settings
+  return { enabled, agentTaskComplete, agentNeedsInput, userAttention, terminalBell }
 }
 
 export function runtimeClientSettingsUpdateMovesWorktreeRoots(

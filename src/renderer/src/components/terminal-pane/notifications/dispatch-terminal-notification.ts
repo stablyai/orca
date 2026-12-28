@@ -50,7 +50,6 @@ import {
   deliverAgentAttentionNotification,
   readAgentAttentionNotificationSound
 } from '../../../attention/agent-attention-notification-delivery'
-import { writeAttentionUnread } from '@/attention/write-attention-unread'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 
 const AGENT_NOTIFICATION_SNAPSHOT_MAX_AGE_MS = 10_000
@@ -280,7 +279,7 @@ export function dispatchTerminalNotification(
   // push, tray dot); the unread writes above the delivery still run.
   const deliveryMuted = isWorktreeNotificationDeliveryMuted(state, worktreeId)
   applyAgentAttention(attentionDecision, {
-    unread: (write) => writeAttentionUnread(state, write, event.source, turnState, agentStatus),
+    unread: state.markAgentAttentionUnread,
     requestDelivery: deliveryMuted ? () => {} : requestDelivery
   })
   return requested

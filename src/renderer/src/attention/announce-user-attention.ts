@@ -2,7 +2,6 @@ import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent
 import type { UserAttention } from '#shared/program-status/user-attention'
 import { dispatchTerminalNotification } from '@/components/terminal-pane/notifications/dispatch-terminal-notification'
 import { useAppStore } from '@/store/index'
-import { readQuietTurnEnd } from './write-attention-unread'
 
 /** A pane's user-level mark changed: a new one alerts like an agent's own prompt, a cleared one takes its unread back. */
 export function announceUserAttentionChange({
@@ -32,10 +31,6 @@ export function announceUserAttentionChange({
     })
   } else if (previous && !current) {
     state.withdrawUserAttentionUnread(paneKey)
-    // The ask kept its finished turn unread too.
-    if (state.agentStatusByPaneKey.get(paneKey)?.state === 'done') {
-      readQuietTurnEnd(state, paneKey)
-    }
   }
 }
 

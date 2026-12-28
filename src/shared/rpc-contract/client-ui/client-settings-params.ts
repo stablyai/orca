@@ -112,8 +112,7 @@ const HostNotificationSettingsUpdate = lazyZodSchema(() =>
       agentTaskComplete: z.boolean().optional(),
       agentNeedsInput: z.boolean().optional(),
       userAttention: z.boolean().optional(),
-      terminalBell: z.boolean().optional(),
-      unreadOnlyWhenAgentNeedsInput: z.boolean().optional()
+      terminalBell: z.boolean().optional()
     })
     .strict()
 )

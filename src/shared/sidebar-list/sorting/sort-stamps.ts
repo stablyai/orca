@@ -103,15 +103,10 @@ export function classifySortStampEvent(
   }
 }
 
-/** Finishes/failures/input requests/bells mark unseen news; session-boundary Done changes tier without raising unread.
- * `quietTurnEnds`: a turn that finished without failing does not. */
-export function isUnreadNews(event: SortStampEvent, quietTurnEnds = false): boolean {
+/** Finishes/failures/input requests/bells mark unseen news; session-boundary Done changes tier without raising unread. */
+export function isUnreadNews(event: SortStampEvent): boolean {
   if (event.kind !== 'agent') {
     return event.kind === 'bell'
   }
-  return (
-    event.transition !== null &&
-    event.transition !== 'prompt-submitted' &&
-    !(quietTurnEnds && event.transition === 'turn-finished')
-  )
+  return event.transition !== null && event.transition !== 'prompt-submitted'
 }

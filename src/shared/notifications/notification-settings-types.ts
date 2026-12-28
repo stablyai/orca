@@ -43,8 +43,6 @@ export type NotificationSettings = {
   notifyHiddenWorkspaces: boolean
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
-  /** Finished turns leave no unread mark; prompts, `orca attention set` and bells still do. */
-  unreadOnlyWhenAgentNeedsInput: boolean
 }
 
 /** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */
@@ -53,7 +51,7 @@ export type HostNotificationSettings = Pick<
   'enabled' | 'agentTaskComplete' | 'agentNeedsInput' | 'terminalBell'
 > &
   /** Absent from older hosts. */
-  Partial<Pick<NotificationSettings, 'userAttention' | 'unreadOnlyWhenAgentNeedsInput'>>
+  Partial<Pick<NotificationSettings, 'userAttention'>>
 
 export function usesCustomNotificationSound(soundId: string | null | undefined): boolean {
   return !!soundId && soundId !== 'system' && soundId !== 'none'

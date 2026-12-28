@@ -6,7 +6,7 @@ import { Button } from '../../ui/button'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useServerSettingValue, type HostSettingsReply } from '../host-scope/use-host-setting'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
-import { UnreadOnlyWhenNeededToggle, UserAttentionToggle } from './UserAttentionToggles'
+import { UserAttentionToggle } from './UserAttentionToggle'
 
 function readHostNotificationSettings(
   settings: HostSettingsReply
@@ -22,8 +22,7 @@ function readHostNotificationSettings(
         agentTaskComplete: value.agentTaskComplete,
         agentNeedsInput: value.agentNeedsInput,
         terminalBell: value.terminalBell,
-        userAttention: value.userAttention,
-        unreadOnlyWhenAgentNeedsInput: value.unreadOnlyWhenAgentNeedsInput
+        userAttention: value.userAttention
       }
     : undefined
 }
@@ -132,12 +131,6 @@ export function ServerNotificationsPane({
         disabled={!values?.enabled}
         onToggle={() => toggle('terminalBell')}
       />
-      {values?.unreadOnlyWhenAgentNeedsInput !== undefined && (
-        <UnreadOnlyWhenNeededToggle
-          checked={values.unreadOnlyWhenAgentNeedsInput}
-          onToggle={() => toggle('unreadOnlyWhenAgentNeedsInput')}
-        />
-      )}
     </SettingsGroup>
   )
 }

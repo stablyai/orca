@@ -141,8 +141,6 @@ export class SidebarFacts {
       },
       isHostListPane: (paneKey, worktreeId) =>
         deps.agentTransitions.isHostListPane(paneKey, worktreeId),
-      unreadOnlyWhenAgentNeedsInput: () =>
-        store?.getSettings?.().notifications?.unreadOnlyWhenAgentNeedsInput === true,
       now: Date.now
     })
     this.terminalUse = new TerminalUseProducer({

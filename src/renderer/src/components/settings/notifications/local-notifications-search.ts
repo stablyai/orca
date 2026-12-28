@@ -33,20 +33,6 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       ['auto.components.settings.notifications.search.a2ab73b325', 'attention']
     ])
   },
-  {
-    title: translate(
-      'settings.notifications.unreadOnlyWhenAgentNeedsInput.label',
-      'Unread only when you are needed'
-    ),
-    description: translate(
-      'settings.notifications.unreadOnlyWhenAgentNeedsInput.description',
-      'A turn that only finished leaves no unread dot. Failures, questions, permission prompts, “orca attention set” and bells still do.'
-    ),
-    keywords: searchKeywords([
-      ['settings.notifications.dockUnreadBadge.search.unread', 'unread'],
-      ['auto.components.settings.notifications.search.a2ab73b325', 'attention']
-    ])
-  },
   createHiddenWorkspacesSearchEntry(),
   {
     title: translate(

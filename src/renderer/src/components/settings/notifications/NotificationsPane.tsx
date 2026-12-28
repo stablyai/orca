@@ -11,7 +11,7 @@ import {
 } from '@/components/notifications/mac-notification-permission-card'
 import { getUnreadBadgeLabel } from './local-notifications-search'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
-import { UnreadOnlyWhenNeededToggle, UserAttentionToggle } from './UserAttentionToggles'
+import { UserAttentionToggle } from './UserAttentionToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
 import { PerfNoticeToggles } from './PerfNoticeToggles'
@@ -227,15 +227,6 @@ export function NotificationsPane({
           onToggle={() =>
             void updateNotificationSettings({
               notifyHiddenWorkspaces: !notificationSettings.notifyHiddenWorkspaces
-            })
-          }
-        />
-
-        <UnreadOnlyWhenNeededToggle
-          checked={notificationSettings.unreadOnlyWhenAgentNeedsInput}
-          onToggle={() =>
-            void updateNotificationSettings({
-              unreadOnlyWhenAgentNeedsInput: !notificationSettings.unreadOnlyWhenAgentNeedsInput
             })
           }
         />

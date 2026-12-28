@@ -22,7 +22,6 @@ import {
   deliverAgentAttentionNotification,
   readAgentAttentionNotificationSound
 } from '@/attention/agent-attention-notification-delivery'
-import { writeAttentionUnread } from '@/attention/write-attention-unread'
 import { useAppStore } from '@/store'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
 import { readBots } from '@/lib/bot-catalog'
@@ -204,12 +203,7 @@ function dispatchStructuredAttention(
     // A prompt the user has already seen earns no unread marker, only its alert.
     unread: (unread) => {
       if (!readPrompt().viewed) {
-        const { outcome } = news
-        const reported = outcome && {
-          state: 'done' as const,
-          mainAgent: { state: 'done' as const, outcome }
-        }
-        writeAttentionUnread(state, unread, 'agent-task-complete', news.agentState, reported)
+        state.markAgentAttentionUnread(unread)
       }
     },
     requestDelivery: (request) => {

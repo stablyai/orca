@@ -61,8 +61,6 @@ export type SortStampsSources = {
   onStampsWritten: (worktreeId: string) => void
   /** Skips bells from panes outside the owner's host lists (e.g. teammate terminal workers). */
   isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
-  /** The setting that keeps unread for turns that need the person. */
-  unreadOnlyWhenAgentNeedsInput?: () => boolean
   now: () => number
 }
 
@@ -259,7 +257,7 @@ export class SortStampsProducer {
     }
     // Filters never gate this shared dot (clients' Filters differ); banners, sounds and pushes mute per surface.
     const raised =
-      isUnreadNews(event, this.sources.unreadOnlyWhenAgentNeedsInput?.() === true) &&
+      isUnreadNews(event) &&
       !this.sources.isViewing(workspace.worktreeId, paneKey, workspace.sshHostId) &&
       writeUnreadFlag(this.sources.store(), workspace, true)
     // After the raise: whether Done outranks Working depends on the flag this event leaves.
