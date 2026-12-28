@@ -12,7 +12,7 @@ import type { TerminalKittyKeyboardModeTracker } from '../../../../../shared/ter
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import type { SearchState } from '../input/keyboard/terminal-keyboard-shortcut-matching'
-import type { CloseTerminalDialogCopyKind } from '../layout/close/CloseTerminalDialog'
+import type { CloseTerminalDialogCopyKind } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 
 import type { TerminalLinkActionRequest } from '../links/terminal-link-action-request'
 import { closeLinkActionRequest as closeTerminalLinkActionRequest } from '@/components/link-actions/link-action-request'
@@ -23,6 +23,7 @@ import { useDaemonActions } from '@/components/shared/useDaemonActions'
 import { useMobileOverlayTicks } from '../mobile-driver/use-mobile-overlay-ticks'
 import type { TerminalPaneProps } from './terminal-pane-types'
 import { useVisibleTerminalTabClaim } from '../viewport/visibility/use-visible-terminal-tab-claim'
+import { noWaitingPanes } from '../pty-transport/recovery/wsl/wsl-start-waiting-panes'
 import type { VisiblePtyRecoveryState } from '../pty-transport/remote-runtime/recovery/terminal-remote-runtime-recovery-ui-state'
 import type { PaneProcessExit } from '../process-exit/pane-process-exit'
 import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
@@ -169,6 +170,8 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
   const [ptyRecoveryStatesByPaneId, setPtyRecoveryStatesByPaneId] = useState<
     Record<number, VisiblePtyRecoveryState>
   >({})
+  const [wslStartWaitingPaneIds, setWslStartWaitingPaneIds] =
+    useState<ReadonlySet<number>>(noWaitingPanes)
   const [sessionStateSaveFailureMessage, setSessionStateSaveFailureMessage] = useState<
     string | null
   >(null)
@@ -279,7 +282,9 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
       handlePaneProcessDied,
       clearPaneProcessExit,
       ptyRecoveryStatesByPaneId,
-      setPtyRecoveryStatesByPaneId
+      setPtyRecoveryStatesByPaneId,
+      wslStartWaitingPaneIds,
+      setWslStartWaitingPaneIds
     },
     daemonActions
   }

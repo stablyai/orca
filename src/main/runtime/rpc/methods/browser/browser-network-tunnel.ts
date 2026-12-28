@@ -15,7 +15,7 @@ import {
   BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { getBrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry-instance'
+import type { BrowserTunnelLeaseHandle } from '../../../browser-host/leases/browser-host-lease-records'
 import { defineStreamingMethod } from '../../core'
 
 const outboundMemoryBudgets = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry()
@@ -29,6 +29,7 @@ export function createBrowserNetworkTunnelMethods(
       name: 'network.browserTunnel',
       permission: 'host-admin',
       share: 'not-shared',
+      callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
       params: BrowserNetworkTunnelAttachParams,
       handler: async (
         params,
@@ -69,7 +70,7 @@ export function createBrowserNetworkTunnelMethods(
           throw new Error('browser_tunnel_identity_mismatch')
         }
 
-        const leaseRegistry = getBrowserHostLeaseRegistry(runtime)
+        const leaseRegistry = runtime.parts.browser.hostLeases
         const tunnelIdentity = {
           authorityEpoch: params.authorityEpoch,
           browserHostClientId: params.browserHostClientId,
@@ -127,7 +128,7 @@ export function createBrowserNetworkTunnelMethods(
           unlinkExecutionGrant()
           signal?.removeEventListener('abort', abortExecutionRoute)
         }
-        let route: ReturnType<ReturnType<typeof getBrowserHostLeaseRegistry>['openTunnel']>
+        let route: BrowserTunnelLeaseHandle
         try {
           route = leaseRegistry.openTunnel(tunnelIdentity, {
             requireExecutionHostGrant: params.executionHost.kind !== 'native'

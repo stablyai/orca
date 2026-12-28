@@ -1,8 +1,23 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { elementScroll } from '@tanstack/react-virtual'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef
+} from 'react'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
+import {
+  createLiveScrollToFn,
+  hasUnseenScroll,
+  isLayoutCommitted,
+  isRowAboveReader,
+  markLayoutCommitted,
+  readerScrollOffset
+} from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import type { BotGroup, BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
 import {
@@ -11,10 +26,7 @@ import {
 } from '../../native-chat/viewport/scroll/native-chat-autoscroll'
 import { measureNativeChatRowElement } from '../../native-chat/viewport/virtualization/use-native-chat-kept-row-sizes'
 import { useNativeChatRowMeasure } from '../../native-chat/viewport/virtualization/use-native-chat-row-measure'
-import {
-  hasUnseenScrollWrite,
-  useNativeChatScrollMargin
-} from '../../native-chat/viewport/virtualization/use-native-chat-scroll-margin'
+import { useNativeChatScrollMargin } from '../../native-chat/viewport/virtualization/use-native-chat-scroll-margin'
 import { useNativeChatViewMemory } from '../../native-chat/pane/ownership/native-chat-view-memory'
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
@@ -23,17 +35,20 @@ import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
+import { botGroupRowHolds, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
+import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
 import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
-type TimelineMessage = BotGroupMessage & { detached?: true }
-type BotGroupReadingAnchor =
-  | { atEnd: true }
-  | { atEnd: false; messageId: string; offsetInRow: number }
+type TimelineMessage = BotGroupRoomRow
+type BotGroupReadingAnchor = { atEnd: true } | { atEnd: false; row: string; offsetInRow: number }
 type BotGroupFileContexts = ReturnType<typeof useBotGroupFileContexts>
 type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infer V> ? V : never
+
+/** A line posted again further down is another row, so the reading position does not follow it. */
+const rowKey = ({ id, sequence }: TimelineMessage) => `${id}@${sequence}`
 
 export function BotGroupMessageList({
   messages,
@@ -59,6 +74,7 @@ export function BotGroupMessageList({
   sessions,
   onStop,
   onReply,
+  revealRef,
   scrollMessageToTop,
   unaskedOwnerIds
 }: {
@@ -86,6 +102,8 @@ export function BotGroupMessageList({
   sessions: ReadonlyMap<string, BotGroupSession>
   onStop: (botId?: string) => void
   onReply: (botId: string) => void
+  /** Scrolls to a loaded message's row, or its turn's, drawn or not; false when it is not loaded. */
+  revealRef: React.Ref<(messageId: string) => boolean>
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
   /** Owner posts whose stored turns and remote asks are both empty. */
   unaskedOwnerIds: ReadonlySet<string>
@@ -97,7 +115,10 @@ export function BotGroupMessageList({
     programmaticScrollMarks,
     scrollOffset: virtualizerScrollOffset
   })
-  const getItemKey = useCallback((index: number) => messages[index]?.id ?? index, [messages])
+  const getItemKey = useCallback(
+    (index: number) => (messages[index] ? rowKey(messages[index]) : index),
+    [messages]
+  )
   const estimateSize = useCallback(
     (index: number) => {
       const message = messages[index]
@@ -110,6 +131,13 @@ export function BotGroupMessageList({
   )
   const rangeExtractor = useBotGroupMessageRange(messages, scrollRef, isVisible, findActive)
   const restoredAnchorKeyRef = useRef<string | null>(null)
+  const scrollToFn = useMemo(
+    () =>
+      createLiveScrollToFn(programmaticScrollMarks, (element) =>
+        recordApplicationGeometry(geometryOf(element))
+      ),
+    [programmaticScrollMarks, recordApplicationGeometry]
+  )
   const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer(
     {
       count: messages.length,
@@ -125,16 +153,7 @@ export function BotGroupMessageList({
       anchorTo: 'end',
       followOnAppend: false,
       scrollEndThreshold: -1,
-      scrollToFn: (offset, options, instance) => {
-        const element = instance.scrollElement
-        const previous = element?.scrollTop
-        elementScroll(offset, options, instance)
-        const landing = element?.scrollTop
-        if (element && previous !== undefined && landing !== undefined && landing !== previous) {
-          programmaticScrollMarks.mark(landing)
-          recordApplicationGeometry(geometryOf(element))
-        }
-      }
+      scrollToFn
     },
     (item, _delta, instance) => {
       // Do not shift scrollTop when the restored anchor row first measures above the fold.
@@ -149,16 +168,16 @@ export function BotGroupMessageList({
       if (isFollowingEnd()) {
         return false
       }
-      const offset = instance.scrollOffset ?? 0
-      if (hasUnseenScrollWrite(offset, scrollRef.current)) {
+      if (!isLayoutCommitted(instance) && hasUnseenScroll(instance)) {
         return false
       }
       const firstMeasure = !instance.itemSizeCache.has(item.key)
       return firstMeasure
-        ? item.start < offset
-        : item.end <= offset && instance.scrollDirection !== 'backward'
+        ? item.start < readerScrollOffset(instance)
+        : isRowAboveReader(item, instance)
     }
   )
+  useLayoutEffect(() => markLayoutCommitted(virtualizer))
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
@@ -202,7 +221,7 @@ export function BotGroupMessageList({
         anchor && message
           ? {
               atEnd: false,
-              messageId: message.id,
+              row: rowKey(message),
               offsetInRow: Math.max(0, scrollTop - anchor.start)
             }
           : { atEnd: true }
@@ -235,7 +254,7 @@ export function BotGroupMessageList({
     if (!saved || saved.atEnd) {
       return
     }
-    const index = messages.findIndex((message) => message.id === saved.messageId)
+    const index = messages.findIndex((message) => rowKey(message) === saved.row)
     if (index === -1) {
       return
     }
@@ -244,7 +263,7 @@ export function BotGroupMessageList({
       return
     }
     leaveEnd()
-    restoredAnchorKeyRef.current = saved.messageId
+    restoredAnchorKeyRef.current = saved.row
     const target = Math.max(0, offset[0] + saved.offsetInRow)
     element.scrollTop = target
     programmaticScrollMarks.mark(element.scrollTop)
@@ -268,6 +287,30 @@ export function BotGroupMessageList({
     [readingAnchorMemory]
   )
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
+  useImperativeHandle(
+    revealRef,
+    () => (messageId: string) => {
+      const index = messages.findIndex((message) => botGroupRowHolds(message, messageId))
+      if (index === -1) {
+        return false
+      }
+      leaveEnd()
+      virtualizer.scrollToIndex(index, {
+        align: 'start',
+        onSettled: (reached) => {
+          // Drawn after that scroll, the row itself knows the header it must clear.
+          const row = scrollRef.current?.querySelector<HTMLElement>(
+            `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
+          )
+          if (reached && row) {
+            scrollMessageToTop(row)
+          }
+        }
+      })
+      return true
+    },
+    [leaveEnd, messages, scrollMessageToTop, scrollRef, virtualizer]
+  )
 
   return (
     <div ref={sizerRef} data-bot-group-window className="relative w-full">
@@ -276,6 +319,8 @@ export function BotGroupMessageList({
         if (!message) {
           return null
         }
+        const line =
+          message.author.kind === 'bot' && message.turns.length === 1 ? message : undefined
         const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
         return (
           <Fragment key={item.key}>
@@ -296,7 +341,7 @@ export function BotGroupMessageList({
                     runtimeContext={roomContext?.runtimeContext ?? null}
                     onScrollMessageToTop={scrollMessageToTop}
                   />
-                ) : message.fromItems && message.turns.length === 1 ? null : (
+                ) : line ? null : (
                   <BotGroupPeerRequestLine message={message} />
                 )}
                 {message.turns.map((turn) => (
@@ -306,8 +351,7 @@ export function BotGroupMessageList({
                     groupId={groupId}
                     threadId={threadId}
                     turn={turn}
-                    line={message.fromItems && message.turns.length === 1 ? message : undefined}
-                    detached={message.detached}
+                    line={line}
                     tabId={tabId}
                     isVisible={isVisible}
                     files={fileContexts.get(turn.botId) ?? null}
@@ -320,7 +364,14 @@ export function BotGroupMessageList({
                   />
                 ))}
                 {message.remoteAsks?.map((ask) => (
-                  <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
+                  <BotGroupRemoteAsk key={ask.requestId} ask={ask}>
+                    {message.question && roomLinks.openQuestion ? (
+                      <BotGroupQuotedQuestion
+                        question={message.question}
+                        onOpen={roomLinks.openQuestion}
+                      />
+                    ) : null}
+                  </BotGroupRemoteAsk>
                 ))}
                 {unaskedOwnerIds.has(message.id) ? <BotGroupUnaskedLine /> : null}
               </div>

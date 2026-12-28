@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { runCliMain } from '../cli-main'
 import { RuntimeClient } from '../runtime/client'
-import type { RuntimeRequestSelection } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRequestSelection } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
-} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 
 afterEach(() => {
   vi.restoreAllMocks()

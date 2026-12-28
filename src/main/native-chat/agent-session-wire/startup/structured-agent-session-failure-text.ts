@@ -29,6 +29,11 @@ import { providerRequestTimeoutOf } from '../../../provider-process/provider-req
 import { providerFailedMcpServerOf } from '../../../provider-process/provider-failed-mcp-server'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
+import {
+  readAgentSessionWslOffline,
+  type AgentSessionWslOffline
+} from '../../../../shared/agent-session/failures/agent-session-wsl-offline'
+import { WslBridgeOfflineError } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
 import { agentCliInstallationFacts } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
@@ -72,6 +77,18 @@ function namedPreSpawnRefusal(error: unknown): 'codexSystemHomeMissing' | undefi
   return isAgentSessionPreSpawnError(error) && error.reason === 'codexSystemHomeMissing'
     ? error.reason
     : undefined
+}
+
+/** The offline WSL project whose folder a start was refused, whatever wrapped the refusal. */
+export function wslOfflineOf(error: unknown): AgentSessionWslOffline | undefined {
+  return findInErrorChain(error, (inner) =>
+    inner instanceof WslBridgeOfflineError
+      ? readAgentSessionWslOffline({
+          distro: inner.distro,
+          place: inner.drive ? 'drive' : inner.driveProject ? 'driveProject' : undefined
+        })
+      : undefined
+  )
 }
 
 /** A failed launch preparation shows the host error behind it in Details; named problems keep their own words. */
@@ -166,7 +183,10 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
   }
   const preparation = launchPreparationDiagnosticOf(cause)
   if (preparation) {
-    return agentSessionFailureFact('launchPreparationFailed', { detail: preparation })
+    return agentSessionFailureFact('launchPreparationFailed', {
+      detail: preparation,
+      wslOffline: wslOfflineOf(cause)
+    })
   }
   // A request deadline is the most specific explanation: an exit seen around it never replaces it.
   const requestTimeout = providerRequestTimeoutOf(cause)
@@ -220,7 +240,7 @@ function refusedStartFailureFact(
   if (typed) {
     return agentSessionFailureFact(typed, {
       ...(refusal.code === 'agent_session_operation_invalid'
-        ? { account: refusal.details?.account }
+        ? { account: refusal.details?.account, wslOffline: refusal.details?.wslOffline }
         : {}),
       detail: diagnostic
     })

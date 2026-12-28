@@ -24,6 +24,12 @@ import {
   withRepoRefMaintenancePaused
 } from '../refs/maintenance/local-repo-ref-maintenance'
 import { validateGitPushTarget } from './push-target-validation'
+import {
+  readUnmappedPushBranch,
+  refreshUnmappedBranch,
+  rememberRecordedBranch,
+  unmappedBranchPushConfigArgs
+} from './unmapped-remote-branch'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import {
@@ -84,26 +90,34 @@ export async function gitPush(
       // The renderer shows only prefixed diagnostic lines; without one it says to check the connection.
       throw new Error(`fatal: ${resolution.message}`)
     }
-    const forceWithLeaseArg = options.forceWithLease
-      ? resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
-        ? `--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`
-        : '--force-with-lease'
-      : null
+    const expectedRemoteTip = pushTarget?.formerBranchTip
+      ? `=refs/heads/${pushTarget.branchName}:${pushTarget.formerBranchTip}`
+      : resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
+        ? `=refs/heads/${resolution.requireAbsentRemoteBranch}:`
+        : ''
+    const remoteName = resolution.remote ?? (await resolveGitDefaultPushRemote(runGit))
+    const refspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
+    const unmapped = await readUnmappedPushBranch(runGit, worktreePath, remoteName, refspec)
     const args = [
+      ...(unmapped ? unmappedBranchPushConfigArgs(unmapped) : []),
       'push',
-      ...(forceWithLeaseArg ? [forceWithLeaseArg] : []),
+      ...(options.forceWithLease ? [`--force-with-lease${expectedRemoteTip}`] : []),
       '--set-upstream',
       '--end-of-options',
-      ...(resolution.kind === 'target'
-        ? [resolution.remote, resolution.refspec]
-        : [resolution.remote ?? (await resolveGitDefaultPushRemote(runGit)), 'HEAD'])
+      remoteName,
+      refspec
     ]
     await runGit(args)
+    if (unmapped) {
+      await rememberRecordedBranch(runGit, unmapped)
+    }
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
-    statusReadLeaseOwner.invalidate()
     invalidateGitUpstreamStatusReads()
+    // Git status never names an upstream the clone does not fetch, so a cached "unpublished" would outlive the push.
+    await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
+    statusReadLeaseOwner.invalidate()
   }
 }
 
@@ -119,26 +133,27 @@ async function runGitFetch(
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
       const runtimeOptions = gitOptionsForWorktree(worktreePath, options)
-      const targetArgs = prune
-        ? [...fetchArgs, '--end-of-options', target.remoteName]
-        : [
-            ...fetchArgs,
-            '--end-of-options',
-            target.remoteName,
-            `+refs/heads/${target.branchName}:refs/remotes/${target.remoteName}/${target.branchName}`
-          ]
+      const fetchTarget = async (refspecs: string[] = []) => {
+        const args = [...fetchArgs, '--end-of-options', target.remoteName, ...refspecs]
+        await gitWithDanglingCheckpointRefRecovery(worktreePath, options, args)
+      }
+      if (!prune) {
+        await fetchTarget([
+          `+refs/heads/${target.branchName}:refs/remotes/${target.remoteName}/${target.branchName}`
+        ])
+        return
+      }
       await fetchForkRemoteWithStaleRefspecRepair(
         (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
         worktreePath,
         target.remoteName,
-        () =>
-          gitWithDanglingCheckpointRefRecovery(worktreePath, options, targetArgs).then(
-            () => undefined
-          )
+        fetchTarget
       )
+      await refreshUnmappedBranch(worktreePath, options, target, { prune })
       return
     }
     await gitWithDanglingCheckpointRefRecovery(worktreePath, options, fetchArgs)
+    await refreshUnmappedBranch(worktreePath, options, undefined, { prune })
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
     invalidateGitUpstreamStatusReads()
@@ -167,6 +182,9 @@ async function gitPullWithArgs(
     const target = pushTarget
       ? await validateGitPushTarget(worktreePath, pushTarget, options)
       : undefined
+    if (!afterFetch) {
+      await refreshUnmappedBranch(worktreePath, options, target)
+    }
     let upstream = target ? null : await resolveEffectiveGitUpstream(runGit)
     let effectivePullArgs = pullArgs
     if (

@@ -1,6 +1,6 @@
 import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchBriefContext, DispatchBriefRowFields } from './dispatch-brief-record'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type { DispatchBriefContext, DispatchBriefRowFields }
 

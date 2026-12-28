@@ -1,6 +1,7 @@
 import type { WslMoveLiveTerminal } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-gate-facts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
+import type { WorktreeTerminalLeases } from '../../terminal/stop/worktree-terminal-leases'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../../terminal/lifecycle/pty-controller-inventory-budget'
 
 // Longer than the 5 s a distro goes unconfirmed after one of its panes exits (WSL_STOP_CONFIRM_MS).
@@ -14,6 +15,7 @@ export type RuntimeWslMoveTerminalHost = {
   /** Null when the daemon's listing failed. */
   refreshPtyRecords(worktrees: ResolvedWorktree[], deadline: number): Promise<Set<string> | null>
   getLiveLocalPtyIds(workspaceId: string): Set<string>
+  localSleep: () => Pick<WorktreeTerminalLeases, 'localSleepGeneration' | 'forgetLocalSleep'>
 }
 
 export class RuntimeWslMoveTerminalFacts {
@@ -61,6 +63,18 @@ export class RuntimeWslMoveTerminalFacts {
       await new Promise((resolve) => setTimeout(resolve, AFTER_SLEEP_CENSUS_RETRY_MS))
     }
     return true
+  }
+
+  /** Names the workspace's current sleep on this computer; undefined while it is awake. */
+  sleepGeneration(workspaceId: string): number | undefined {
+    return this.host.localSleep().localSleepGeneration(workspaceId)
+  }
+
+  /** Chats stay on this computer after a move: the pause's sleep would keep their continue off. */
+  forgetSleep(workspaceId: string, generation: number | undefined): void {
+    if (generation !== undefined && this.sleepGeneration(workspaceId) === generation) {
+      this.host.localSleep().forgetLocalSleep(workspaceId)
+    }
   }
 
   /** This desktop's live terminals in the workspaces, for a WSL move's gate and pause. */

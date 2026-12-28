@@ -20,7 +20,7 @@ const isEditorEntityOfPath = (entityId: string, filePath: string): boolean =>
 /**
  * A moved file no tab on its host shows would stay open but hidden, so its unsaved text is stranded
  * for recovery. Only a move's: a saved layout can be older than the drafts beside it. No `tabs`: the
- * layout does not list the workspace yet, which says nothing about its files.
+ * layout does not list the workspace yet, which says nothing about its files, unless it went missing.
  */
 export function restorableEditorFiles(
   files: PersistedOpenFile[],
@@ -28,10 +28,10 @@ export function restorableEditorFiles(
 ): { restoredFiles: PersistedOpenFile[]; drafts: PersistedOpenFile[] } {
   const folded = foldRepeatedEditorFiles(files)
   const isHidden = (file: PersistedOpenFile): boolean =>
-    tabs !== undefined &&
+    (tabs !== undefined || file.workspaceMissing === true) &&
     file.fromProjectMove === true &&
     holdsUnsavedText(file) &&
-    !tabs.some(({ entityId }) => isEditorEntityOfPath(entityId, file.filePath))
+    !tabs?.some(({ entityId }) => isEditorEntityOfPath(entityId, file.filePath))
   return {
     restoredFiles: folded.filter((file) => !isHidden(file)),
     drafts: folded.flatMap((file) =>
@@ -45,6 +45,27 @@ export function withoutDraftsOfWorkspaces(
   workspaceKeys: ReadonlySet<string>
 ): StrandedEditorDrafts {
   return Object.fromEntries(Object.entries(stranded).filter(([key]) => !workspaceKeys.has(key)))
+}
+
+/** The texts kept while these workspaces were missing. */
+export function textsOfRemovedWorkspaces(
+  stranded: StrandedEditorDrafts,
+  isRemoved: (workspaceKey: string) => boolean
+): PersistedOpenFile[] {
+  return Object.entries(stranded).flatMap(([key, drafts]) =>
+    isRemoved(key) ? drafts.filter((draft) => draft.workspaceMissing === true) : []
+  )
+}
+
+/** The user removed these workspaces: the texts kept while they were missing go with them. */
+export function withoutTextsOfRemovedWorkspaces(
+  stranded: StrandedEditorDrafts,
+  isRemoved: (workspaceKey: string) => boolean
+): StrandedEditorDrafts {
+  return withoutRecoveredStrandedDrafts(
+    stranded,
+    new Set(textsOfRemovedWorkspaces(stranded, isRemoved))
+  )
 }
 
 /** `stranded` with these workspaces' drafts as saved now: another window may have recovered some. */
@@ -93,7 +114,8 @@ export function isSameUnsavedText(a: PersistedOpenFile, b: PersistedOpenFile): b
   )
 }
 
-function holdsText(texts: ReadonlySet<PersistedOpenFile>, file: PersistedOpenFile): boolean {
+/** `isSameUnsavedText` for a draft of the same host. */
+export function holdsText(texts: ReadonlySet<PersistedOpenFile>, file: PersistedOpenFile): boolean {
   return (
     texts.has(file) ||
     [...texts].some(

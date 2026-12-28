@@ -2,6 +2,7 @@ import {
   filenameContainsSeparatorVariant,
   filenamePrefixBonus,
   matchQuickOpenSeparatorAlternatives,
+  pathEndBonus,
   separatorAlignedPrefixBonus
 } from './quick-open-separator-match'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
@@ -226,7 +227,7 @@ function scoreQuickOpenTerms(
   for (const { text: term, withoutSeparators } of terms) {
     let termScore = fuzzyMatchIndexedFile(term, file)
     if (termScore !== null) {
-      termScore -= filenameBonus(term, withoutSeparators, file)
+      termScore -= filenameBonus(term, withoutSeparators, file) + pathEndBonus(term, file.lowerPath)
     } else if (withoutSeparators !== undefined) {
       let fallback = fuzzyMatchIndexedFile(term, file, withoutSeparators)
       // Only camel-case boundaries can make a later start succeed where the greedy scan failed.
@@ -249,6 +250,48 @@ function scoreQuickOpenTerms(
     score += termScore
   }
   return score
+}
+
+function startsWord({ lowerPath, boundaries }: QuickOpenIndexedFile, at: number): boolean {
+  return boundaries?.has(at) || !/^[\p{L}\p{N}]{2}/u.test(lowerPath.slice(at - 1, at + 1))
+}
+
+/** Whether a path contains every query term, ignoring `-`, `_` and spaces, optionally only where a word starts. */
+export function quickOpenTextMatcher(
+  query: string
+): (path: string, atWordStart?: boolean) => boolean {
+  const patterns = normalizeQuickOpenQuery(query).map(({ text }) => {
+    const characters = Array.from(text.replace(/[-_]/g, ''), (character) =>
+      character.replace(/[$()*+.?[\\\]^{|}]/, '\\$&')
+    )
+    // The lookahead also finds matches that overlap.
+    return new RegExp(`(?=${characters.join('[-_ ]*')})`, 'g')
+  })
+  return (path, atWordStart = false) => {
+    const file = prepareFile(path, 0)
+    return patterns.every((pattern) =>
+      Array.from(file.lowerPath.matchAll(pattern)).some(
+        ({ index }) => !atWordStart || startsWord(file, index)
+      )
+    )
+  }
+}
+
+/** Whether a query is one term made of the first letters of consecutive words in the filename. */
+export function quickOpenInitialsMatcher(query: string): (path: string) => boolean {
+  const terms = normalizeQuickOpenQuery(query)
+  return (path) => {
+    if (terms.length !== 1) {
+      return false
+    }
+    const file = prepareFile(path, 0)
+    const filenameStart = file.lowerPath.lastIndexOf(file.lowerFilename)
+    const initials = Array.from(file.lowerFilename.matchAll(/[\p{L}\p{N}]/gu))
+      .filter(({ index }) => startsWord(file, filenameStart + index))
+      .map(([letter]) => letter)
+      .join('')
+    return initials.includes(terms[0].text)
+  }
 }
 
 /** What the filename adds to a literal path match, even when a parent folder supplied that match. */

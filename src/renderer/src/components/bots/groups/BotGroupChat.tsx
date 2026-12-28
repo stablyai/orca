@@ -19,6 +19,7 @@ import {
   findBotGroupRoom,
   type BotGroupMessage
 } from '../../../../../shared/bots/groups/bot-group'
+import { requestNativeChatMessageReveal } from '../../native-chat/composer/reply/native-chat-reply-context'
 import { NativeChatComposer } from '../../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom, useBotGroupRoomNotices } from './use-bot-group-composer-room'
@@ -49,13 +50,13 @@ import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-t
 import { nativeChatFindQuery } from '../../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
-import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '../../native-chat/drafts/native-chat-draft-scope'
+import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
-} from '../../native-chat/drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import { nativeChatUploadDeliveryNotice } from '../../native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
-import type { NativeChatComposerHandle } from '../../native-chat/composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 
 const GroupComposer = memo(NativeChatComposer)
 const EMPTY_MESSAGES: BotGroupMessage[] = []
@@ -92,7 +93,7 @@ export function BotGroupChat({
 
   const { notices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
-  const { data, apply, loadEarlier } = useBotGroupTranscript(
+  const { data, apply, loadEarlier, loadEarlierUntil, stopLoading } = useBotGroupTranscript(
     place?.group,
     threadId,
     isVisible,
@@ -104,8 +105,8 @@ export function BotGroupChat({
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
   const loaded = data?.messages ?? EMPTY_MESSAGES
   const messages = useMemo(
-    () => botGroupRoomTimeline(loaded, data?.replies),
-    [loaded, data?.replies]
+    () => botGroupRoomTimeline(loaded, data?.replies, data?.hasEarlier),
+    [loaded, data?.replies, data?.hasEarlier]
   )
   const unaskedOwnerIds = useMemo(() => unaskedOwnerPostIds(loaded), [loaded])
   const readers = useBotGroupReaders(group, bots, messages)
@@ -147,8 +148,11 @@ export function BotGroupChat({
   )
   const ownerRowList = useMemo(() => [...ownerRows.values()], [ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
+  const revealRow = useRef<((messageId: string) => boolean) | null>(null)
   const follow = useBotTranscriptFollow({
     rows,
+    revealRow,
+    onReaderScroll: stopLoading,
     itemCount: messages.reduce(
       (count, message) =>
         count +
@@ -180,9 +184,22 @@ export function BotGroupChat({
     sessionHistory: 'workspace'
   })
   const { onLinkClick } = surface
+  const { scrollRef } = follow
+  const openQuestion = useCallback(
+    (messageId: string, focus: boolean) =>
+      loadEarlierUntil(() =>
+        requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false, focus })
+      ),
+    [loadEarlierUntil, scrollRef]
+  )
   const roomLinks = useMemo<BotGroupRoomLinks>(
-    () => ({ onLinkClick, request: surface.requestLinkActions, rootRef: surface.rootRef }),
-    [onLinkClick, surface.requestLinkActions, surface.rootRef]
+    () => ({
+      onLinkClick,
+      request: surface.requestLinkActions,
+      rootRef: surface.rootRef,
+      openQuestion
+    }),
+    [onLinkClick, surface.requestLinkActions, surface.rootRef, openQuestion]
   )
   const stop = useCallback(
     (botId?: string) => {
@@ -344,6 +361,7 @@ export function BotGroupChat({
                       sessions={sessions}
                       onStop={stop}
                       onReply={reply}
+                      revealRef={revealRow}
                       scrollMessageToTop={scrollMessageToTop}
                       unaskedOwnerIds={unaskedOwnerIds}
                     />

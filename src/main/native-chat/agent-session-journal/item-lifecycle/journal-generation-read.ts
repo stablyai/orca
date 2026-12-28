@@ -1,12 +1,12 @@
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readJournalDomainGeneration } from './journal-domain-generation-reads'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 

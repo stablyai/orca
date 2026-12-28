@@ -13,26 +13,37 @@ const NAME = `(?:\\*+|\\[+${CHAR}+\\]+|<[^<>\\\\/\\n]+>)?(?:(?!${BREAK})${CHAR})
 const SEPARATOR = '(?:\\\\(?![\\\\|]|\\(.*\\\\\\))|/)'
 // Never a word of `_emphasis_`: that is Markdown's.
 const WORD = `(?!\\(?_)(?:(?!${BREAK})${CHAR})+`
-// `C:\Users\Ann Lee\.codex`: a space stays inside when the few words after it lead to another separator, not to `3\.50`.
-const SPACE = `(?<![_*][.,;:!?)\\]}'"]*)${BREAK}+(?=${WORD}(?:${BREAK}+${WORD}){0,3}\\\\(?:[A-Za-z0-9]|\\.[A-Za-z_]))`
-const NAMES = `\\\\(?=[^\\s\\\\|])${NAME}(?:(?:${SEPARATOR}|${SPACE})${NAME})*`
 
 // The last name has no backslash left to keep, so only the marks it starts with are the path's; `**` after a folder closes bold.
 const KEPT = /^.*\\(?:\*(?!\*(?!\*))|[!-/:-@[-`{-~]+(?=[^\s!-/:-@[-`{-~]))?/u
 
-const SHARE = new RegExp(`^\\\\\\\\[A-Za-z0-9][\\w.$-]*(?=\\\\[A-Za-z0-9])${NAMES}`, 'u')
-const ROOTED = [
-  { root: /(?:^|[^A-Za-z0-9%\\])(?:[A-Za-z]:|%\w+%)$/, path: new RegExp(`^${NAMES}`, 'u') },
-  // `~\$5`, `.\*` and `$MY\_VAR` are escapes, so from these a path has to go on with a plain name.
-  {
-    root: /(?:^|[^A-Za-z0-9.~\\])(?:~|\.{1,2})$/,
-    path: new RegExp(`^(?=\\\\[\\w.])${NAMES}`, 'u')
-  },
-  { root: /\$(?:env:)?[A-Za-z_]\w*$/i, path: new RegExp(`^(?=\\\\[A-Za-z0-9.])${NAMES}`, 'u') }
-]
+// `(x86)` is part of the name in `%ProgramFiles(x86)%`.
+const DRIVE_OR_VARIABLE_ROOT = /(?:^|[^A-Za-z0-9%\\])(?:[A-Za-z]:|%\w+(?:\([Xx]86\))?%)$/
 
-function pathAfterRoot(before: string): RegExp | undefined {
-  return ROOTED.find(({ root }) => root.test(before))?.path
+function pathPatterns(words: string) {
+  // `C:\Users\Ann Lee\.codex`: spaces stay inside when the words after them lead to another separator, not to `3\.50`.
+  const spaced = `(?:(?<![_*][.,;:!?)\\]}'"]*)${BREAK}+${WORD})${words}(?=\\\\(?:[A-Za-z0-9]|\\.[A-Za-z_]))`
+  const names = `\\\\(?=[^\\s\\\\|])${NAME}(?:(?:${SEPARATOR}|${spaced})${NAME})*`
+  return {
+    share: new RegExp(`^\\\\\\\\[A-Za-z0-9][\\w.$-]*(?=\\\\[A-Za-z0-9])${names}`, 'u'),
+    rooted: [
+      { root: DRIVE_OR_VARIABLE_ROOT, path: new RegExp(`^${names}`, 'u') },
+      // `~\$5`, `.\*` and `$MY\_VAR` are escapes, so from these a path has to go on with a plain name.
+      {
+        root: /(?:^|[^A-Za-z0-9.~\\])(?:~|\.{1,2})$/,
+        path: new RegExp(`^(?=\\\\[\\w.])${names}`, 'u')
+      },
+      { root: /\$(?:env:)?[A-Za-z_]\w*$/i, path: new RegExp(`^(?=\\\\[A-Za-z0-9.])${names}`, 'u') }
+    ]
+  }
+}
+
+// Only a few words, as a sentence can go on after its path; a link destination is all path.
+const IN_PROSE = pathPatterns('{1,4}')
+const IN_DESTINATION = pathPatterns('+')
+
+function pathAfterRoot(before: string, { rooted } = IN_PROSE): RegExp | undefined {
+  return rooted.find(({ root }) => root.test(before))?.path
 }
 
 /** False for most backslashes, which can start only a `\\server\share` path. */
@@ -44,7 +55,8 @@ export function endsAtWindowsPathRoot(before: string): boolean {
  * How much of `text`, which starts at a backslash, belongs to a Windows path: one that `before`
  * starts with a drive, `%VARIABLE%`, `$HOME`, `~` or `.`, or a `\\server\share` path. 0 for no path.
  */
-export function windowsPathLength(before: string, text: string): number {
-  const path = (pathAfterRoot(before) ?? SHARE).exec(text)?.[0] ?? ''
+export function windowsPathLength(before: string, text: string, inDestination = false): number {
+  const patterns = inDestination ? IN_DESTINATION : IN_PROSE
+  const path = (pathAfterRoot(before, patterns) ?? patterns.share).exec(text)?.[0] ?? ''
   return KEPT.exec(path)?.[0].length ?? 0
 }

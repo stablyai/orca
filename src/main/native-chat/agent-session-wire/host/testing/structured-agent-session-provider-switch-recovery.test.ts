@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
-import { getAgentSessionOptionCatalog } from '../../../../../shared/agent-session/options/agent-session-option-catalog'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { getAgentSessionOptionCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import {
   applyStructuredAgentSessionOptions,
   createStructuredAgentSessionOptionState
-} from '../../../../../shared/agent-session/options/structured-agent-session-options'
-import { structuredAgentSessionOptionSnapshot } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
+} from '#shared/agent-session/options/structured-agent-session-options'
+import { structuredAgentSessionOptionSnapshot } from '#shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -23,7 +23,7 @@ import { eventually } from './structured-agent-session-queued-message-rig-provid
 
 const release = vi.hoisted(() => ({ on: true }))
 vi.mock(
-  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
   () => ({ isAgentSessionProviderSwitchReleased: () => release.on })
 )
 
@@ -202,7 +202,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
         ordinal: 0
       }
     }
-    await current.host.settleLateDispatch(receipt)
+    await current.host.mutations.settleLateDispatch(receipt)
     await waitForIdleLoop(current)
 
     const releaseStart = current.holdNextStart()
@@ -213,7 +213,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     })
     expect(await message.result).toMatchObject({ ok: true })
     await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('claude'))
-    await current.host.settleLateDispatch(receipt)
+    await current.host.mutations.settleLateDispatch(receipt)
     releaseStart()
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
     expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(contextText)
@@ -241,7 +241,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     await current.settleAccepted(current.dispatch.mock.calls[0]![0].clientMessageId, 'codex-1')
     expect(currentFence(current)).toBeGreaterThan(preSwitchFence)
 
-    const staleOption = await current.host.setOption(QUEUED_RIG_CALLER, {
+    const staleOption = await current.host.mutations.setOption(QUEUED_RIG_CALLER, {
       envelope: {
         ...current.envelope(
           { key: 'model', value: 'claude-opus-4-8' },
@@ -308,7 +308,7 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     await sendTo('codex')
     expect(current.store.getRecord(SESSION)?.permissionMode).toBe('full-access')
     const codexCatalog = getAgentSessionOptionCatalog('codex')!
-    const codexOptions = await current.host.readOptions(SESSION)
+    const codexOptions = await current.host.mutations.readOptions(SESSION)
     const codexSnapshot = structuredAgentSessionOptionSnapshot(
       applyStructuredAgentSessionOptions(
         createStructuredAgentSessionOptionState('codex', codexCatalog),

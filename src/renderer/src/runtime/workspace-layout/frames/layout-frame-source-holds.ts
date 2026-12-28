@@ -35,15 +35,8 @@ export function layoutFrameSourceHolds(
     bindsRows: isRemote,
     draftsOnArrivalOnly: isRemote,
     arrivingFiles: source.arrivingFiles,
-    isShownInAnotherWindow: (key) => {
-      const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
-      const { splitByWorkspace } = getWindowOwnershipSnapshot()
-      return (
-        // Until it knows the owners, a second window counts every workspace as not its own.
-        (hasWindowOwnershipSnapshotHydrated() && !isWorkspaceOwnedByThisWindow(key, hostId)) ||
-        Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length)
-      )
-    },
+    isShownInAnotherWindow: (key, isFileElsewhere) =>
+      isShownInAnotherWindow(key, environmentId, isFileElsewhere),
     newRowFields: (tabId) => {
       const fields = takeTabRowFields(tabId)
       if (fields) {
@@ -52,4 +45,21 @@ export function layoutFrameSourceHolds(
       return fields
     }
   }
+}
+
+/** Another window shows the workspace, or some of its tabs. `isFileElsewhere`: what the frame says of one file. */
+export function isShownInAnotherWindow(
+  key: string,
+  environmentId?: string,
+  isFileElsewhere?: boolean
+): boolean {
+  const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
+  const { splitByWorkspace } = getWindowOwnershipSnapshot()
+  return (
+    // Until it knows the owners, a second window counts every workspace as not its own.
+    (hasWindowOwnershipSnapshotHydrated() && !isWorkspaceOwnedByThisWindow(key, hostId)) ||
+    // Frames tell of a tab's move to another window before the ownership does.
+    (isFileElsewhere ??
+      Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length))
+  )
 }

@@ -2,7 +2,7 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import type { BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
+import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import type * as ScrollMarginModule from '../../native-chat/viewport/virtualization/use-native-chat-scroll-margin'
 import { BotGroupMessageList } from './BotGroupMessageList'
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
@@ -12,9 +12,15 @@ type ShouldAdjustFn = (
   item: { key: string | number; start: number; end: number },
   delta: number,
   instance: {
+    options: object
+    scrollElement: HTMLDivElement | null
     scrollOffset: number | null
+    _holdOffset: number
+    elementsCache: Map<string | number, Element>
+    measurementsCache: { size: number }[]
     itemSizeCache: Map<string | number, number>
     scrollDirection: 'forward' | 'backward' | null
+    indexFromElement: (element: Element) => number
   }
 ) => boolean
 
@@ -87,7 +93,7 @@ function makeScroller(initial: { scrollTop: number; scrollHeight: number; client
   return { element, getScrollTop: () => scrollTop }
 }
 
-const messages: readonly BotGroupMessage[] = []
+const messages: readonly BotGroupRoomRow[] = []
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: list does not read links with zero rows.
 const roomLinks = {} as BotGroupRoomLinks
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: list does not read rows with zero rows.
@@ -127,6 +133,7 @@ it('re-pins to the end when totalSize changes while following, and skips scroll 
       sessions={new Map()}
       onStop={vi.fn()}
       onReply={vi.fn()}
+      revealRef={{ current: null }}
       scrollMessageToTop={vi.fn()}
       unaskedOwnerIds={new Set()}
     />
@@ -136,12 +143,20 @@ it('re-pins to the end when totalSize changes while following, and skips scroll 
   expect(repinIfFollowing).toHaveBeenCalledTimes(1)
   expect(scroller.getScrollTop()).toBe(1000)
 
+  const makeInstance = (scrollOffset: number) => ({
+    options: {},
+    scrollElement: scroller.element,
+    scrollOffset,
+    _holdOffset: 0,
+    elementsCache: new Map<string | number, Element>(),
+    measurementsCache: [],
+    itemSizeCache: new Map<string | number, number>([['m1', 120]]),
+    scrollDirection: 'forward' as const,
+    indexFromElement: () => -1
+  })
+
   expect(
-    virtualizerState.shouldAdjust?.({ key: 'm1', start: 0, end: 200 }, 80, {
-      scrollOffset: 1000,
-      itemSizeCache: new Map([['m1', 120]]),
-      scrollDirection: 'forward'
-    })
+    virtualizerState.shouldAdjust?.({ key: 'm1', start: 0, end: 200 }, 80, makeInstance(1000))
   ).toBe(false)
 
   // Once detached, unseen DOM writes skip adjustment; aligned offsets adjust as usual.
@@ -152,18 +167,10 @@ it('re-pins to the end when totalSize changes while following, and skips scroll 
   expect(repinIfFollowing).toHaveBeenCalledTimes(1)
   expect(scroller.getScrollTop()).toBe(300)
   expect(
-    virtualizerState.shouldAdjust?.({ key: 'm1', start: 0, end: 200 }, 80, {
-      scrollOffset: 500,
-      itemSizeCache: new Map([['m1', 120]]),
-      scrollDirection: 'forward'
-    })
+    virtualizerState.shouldAdjust?.({ key: 'm1', start: 0, end: 200 }, 80, makeInstance(500))
   ).toBe(false)
   expect(
-    virtualizerState.shouldAdjust?.({ key: 'm1', start: 0, end: 200 }, 80, {
-      scrollOffset: 300,
-      itemSizeCache: new Map([['m1', 120]]),
-      scrollDirection: 'forward'
-    })
+    virtualizerState.shouldAdjust?.({ key: 'm1', start: 0, end: 200 }, 80, makeInstance(300))
   ).toBe(true)
 
   // Re-following and growing totalSize re-pins again.

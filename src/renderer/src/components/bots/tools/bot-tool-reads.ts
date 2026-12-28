@@ -1,6 +1,11 @@
 import { readHostBots } from '@/lib/bot-catalog'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../../shared/bot-tools'
+import {
+  sameBotToolSettings,
+  type BotToolProblem,
+  type BotTools,
+  type ListedBotOwnTool
+} from '#shared/bot-tools'
 import { isBotAppTool } from '../../../../../shared/bots/connectors/bot-connector-entries'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -9,12 +14,16 @@ import {
   type BotChangeKind,
   type BotChangeScope
 } from '../../../../../shared/bots/core/bot-change-scope'
-import { notifyToolReaders, toolsRevision } from './bot-tools-revision'
+import {
+  nextToolsRevision,
+  notifyToolReaders,
+  toolsRevision
+} from '@/lib/bots/settings/bot-tools-revision'
 
 type Problems = Record<string, BotToolProblem>
 
 /** What a check found, with the tools as listed when it started. */
-export type CheckAnswer = { own: readonly BotOwnTool[]; problems: Problems }
+export type CheckAnswer = { own: readonly ListedBotOwnTool[]; problems: Problems }
 
 /** all: every server, as Tools shows them; remote: the URL servers only, so no command starts. */
 export type CheckScope = 'all' | 'remote'
@@ -22,7 +31,7 @@ const CHECK_SCOPES: readonly CheckScope[] = ['all', 'remote']
 
 /** One check of the bot's servers, kept while some reader shows it; the last to go stops it. */
 type Check = {
-  own: readonly BotOwnTool[]
+  own: readonly ListedBotOwnTool[]
   problems: Promise<Problems>
   users: number
   done: boolean
@@ -46,6 +55,7 @@ function fetchToolList(bot: BotRef): ToolList {
 type BotToolReads = {
   bot: BotRef
   revision: number
+  requestedRevision?: number
   /** The agent the host checked with: sign-ins live in each agent's own CLI. */
   agent: string | null
   tools: ToolList
@@ -138,10 +148,30 @@ function checksChanged(): void {
   notifyToolReaders()
 }
 
-export function readsFor(bot: BotRef, agent: string | null): BotToolReads {
+export function toolRevisionFor(key: string): number {
+  const read = reads.get(key)
+  return Math.max(toolsRevision(), read?.requestedRevision ?? read?.revision ?? 0)
+}
+
+export function retryToolsFor(bot: BotRef): void {
+  const key = botRefKey(bot)
+  const read = reads.get(key)
+  if (!read) {
+    return
+  }
+  read.requestedRevision = nextToolsRevision()
+  // Keep the request recent while mixed readers unsubscribe and rejoin at the closed cache limit.
+  reads.delete(key)
+  reads.set(key, read)
+  notifyToolReaders()
+}
+
+export function readsFor(bot: BotRef, agent: string | null, shownRevision: number): BotToolReads {
   const key = botRefKey(bot)
   const cached = reads.get(key)
-  if (cached?.revision === toolsRevision() && cached.agent === agent) {
+  // Cleanup can evict the entry and its request; the reader still shows that revision.
+  const revision = Math.max(shownRevision, toolRevisionFor(key))
+  if (cached?.revision === revision && cached.agent === agent) {
     if (cached.stale) {
       cached.stale = false
       cached.tools = fetchToolList(cached.bot)
@@ -157,7 +187,7 @@ export function readsFor(bot: BotRef, agent: string | null): BotToolReads {
   const ref = { hostId: bot.hostId, id: bot.id }
   const fresh: BotToolReads = {
     bot: ref,
-    revision: toolsRevision(),
+    revision,
     agent,
     tools: fetchToolList(ref),
     checks: {},
@@ -183,23 +213,26 @@ function stopUnfinishedChecks(read: BotToolReads): void {
 }
 
 /** The tools whose state only the scope's check tells; a sign-in Orca holds or a missing key is known. */
-export const toolsToCheck = (own: readonly BotOwnTool[], scope: CheckScope): BotOwnTool[] =>
+export const toolsToCheck = (
+  own: readonly ListedBotOwnTool[],
+  scope: CheckScope
+): ListedBotOwnTool[] =>
   own.filter((tool) => !tool.signIn && !tool.keyMissing && (scope === 'all' || isBotAppTool(tool)))
 
 /** The tools added or edited since `before` was listed. */
 export function toolsChangedSince(
-  before: readonly BotOwnTool[],
-  own: readonly BotOwnTool[]
-): BotOwnTool[] {
+  before: readonly ListedBotOwnTool[],
+  own: readonly ListedBotOwnTool[]
+): ListedBotOwnTool[] {
   const listed = new Map(before.map((tool) => [tool.name, tool]))
   return own.filter((tool) => {
     const was = listed.get(tool.name)
-    return !was || was.detail !== tool.detail || was.remote !== tool.remote
+    return !was || !sameBotToolSettings(was, tool)
   })
 }
 
 /** An answer's problems, without those of a listed tool edited or removed since. */
-export function currentProblems(answer: CheckAnswer, own: readonly BotOwnTool[]): Problems {
+export function currentProblems(answer: CheckAnswer, own: readonly ListedBotOwnTool[]): Problems {
   // A problem for a tool its list lacked stays: the check itself read a newer configuration.
   const outdated = new Set(toolsChangedSince(own, answer.own).map((tool) => tool.name))
   return Object.fromEntries(Object.entries(answer.problems).filter(([name]) => !outdated.has(name)))
@@ -212,7 +245,7 @@ export function currentProblems(answer: CheckAnswer, own: readonly BotOwnTool[])
 export function holdCheck(
   read: BotToolReads,
   scope: CheckScope,
-  own: readonly BotOwnTool[]
+  own: readonly ListedBotOwnTool[]
 ): [Check, () => void] {
   let check = read.checks[scope]
   if (!check || (check.done && toolsToCheck(toolsChangedSince(check.own, own), scope).length > 0)) {
@@ -263,8 +296,9 @@ export function holdCheck(
 }
 
 // A mounted reader keeps its last good list during refresh. New readers only see the current list.
-export function finishedToolList(bot: BotRef, agent: string | null, revision: number) {
+export function finishedToolList(bot: BotRef, agent: string | null, snapshotRevision?: number) {
   const key = botRefKey(bot)
+  const revision = snapshotRevision ?? toolRevisionFor(key)
   const current = () => {
     const read = reads.get(key)
     return read?.revision === revision && read.agent === agent && !read.stale ? read : null
@@ -274,7 +308,7 @@ export function finishedToolList(bot: BotRef, agent: string | null, revision: nu
     snapshot: () => shown ?? current()?.tools.ready,
     answer: () => current()?.finished ?? null,
     subscribe: (notify: () => void) => {
-      const read = readsFor(bot, agent)
+      const read = readsFor(bot, agent, revision)
       let live = true
       const watch = (list: ToolList) => {
         if (list.ready) {

@@ -19,7 +19,7 @@ import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { WorkspaceCreationTargetResolution } from '@/lib/workspace/creation/project-host-workspace-target'
 import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
-import { toFolderWorkspaceLinkedTask } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+import { toFolderWorkspaceLinkedTask } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 
 export function quickLaunchRoutes(
   store: AgentLaunchRouteStore,
@@ -82,8 +82,7 @@ export type QuickCreationRequestInput = {
   selectedGitMemberIds?: string[]
   compareBaseRef: string | undefined
   setupDecision: SetupDecision
-  sparseDirectories: string[] | null
-  sparsePresetId: string | null
+  sparseCheckout: WorktreeCreationRequest['sparseCheckout']
   telemetrySource: WorktreeCreationRequest['telemetrySource']
   linkedIssue: number | null
   linkedPR: number | null
@@ -159,14 +158,7 @@ export function buildQuickCreationRequest(
       ? { compareBaseRef: input.compareBaseRef }
       : {}),
     setupDecision: input.setupDecision,
-    ...(input.selectedRepoIsGit && input.sparseDirectories
-      ? {
-          sparseCheckout: {
-            directories: input.sparseDirectories,
-            ...(input.sparsePresetId ? { presetId: input.sparsePresetId } : {})
-          }
-        }
-      : {}),
+    ...(input.sparseCheckout ? { sparseCheckout: input.sparseCheckout } : {}),
     ...(input.telemetrySource ? { telemetrySource: input.telemetrySource } : {}),
     ...(input.linkedIssue != null ? { linkedIssue: input.linkedIssue } : {}),
     ...(input.linkedPR != null ? { linkedPR: input.linkedPR } : {}),

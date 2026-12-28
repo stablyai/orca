@@ -1,5 +1,6 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
-import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
+import { removeComposerAttachment } from './native-chat-attachment-removal'
+import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
@@ -9,6 +10,11 @@ import { NativeChatComposerActions } from '../controls/NativeChatComposerActions
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
+import {
+  type NativeChatFileDropHint,
+  NativeChatImageDropSlot,
+  useNativeChatFileDropHint
+} from '../../attachments/intake/NativeChatFileDropHint'
 
 import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-draft-unsaved'
 import { useNativeChatComposerGlow } from '../../native-chat-composer-glow'
@@ -22,10 +28,39 @@ import {
   insertNativeChatPromptSuggestion
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
-import { noteComposerKey } from '../../prompts/native-chat-prompt-card-draft-handoff'
+import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
+
+function ComposerAttachmentRow({
+  children,
+  hasImages,
+  hint
+}: {
+  children: React.ReactNode
+  hasImages: boolean
+  hint: NativeChatFileDropHint | null
+}): React.JSX.Element {
+  const slot = hint?.kind === 'image' || hint?.kind === 'preparing' ? hint : null
+  const visible = hasImages || slot !== null
+  return (
+    <div
+      data-native-chat-composer-attachments={visible ? '' : undefined}
+      className={cn(
+        'relative flex w-full flex-wrap content-start gap-2 px-1',
+        visible && 'mb-2 pt-1.5',
+        !hasImages && [
+          'overflow-hidden motion-safe:transition-[height,margin,padding] motion-safe:duration-150 motion-safe:ease-out',
+          slot ? 'h-15.5' : 'h-0'
+        ]
+      )}
+    >
+      {children}
+      {slot && <NativeChatImageDropSlot hint={slot} compact={hasImages} />}
+    </div>
+  )
+}
 
 export function NativeChatComposerField({
   editSession,
@@ -45,6 +80,7 @@ export function NativeChatComposerField({
   notices,
   imageAttachments,
   numberImages = false,
+  acceptsImages = true,
   attachmentEnvironmentId,
   terminalHost,
   sendButtonDisabled,
@@ -97,6 +133,7 @@ export function NativeChatComposerField({
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
+  const dropHint = useNativeChatFileDropHint(draftScopeKey)
   const optionCount =
     autocomplete.mode === 'slash'
       ? autocomplete.items.length
@@ -106,6 +143,13 @@ export function NativeChatComposerField({
   // Value the IME started from, and whether a programmatic clear was dropped on top of it.
   const compositionBaseRef = useRef('')
   const imageRow = useMemo(() => imageAttachments.map(({ id }) => id), [imageAttachments])
+  const reorderHint =
+    imageRow.length > 1
+      ? t(
+          'components.native-chat.composer.imageReorderHint',
+          'Drag to reorder, or press Shift with the Left or Right arrow key.'
+        )
+      : undefined
   const droppedDraftClearRef = useRef(false)
   // Remember the editor’s last draft because chip node views can flushSync a render before its onChange publishes.
   const editorDraftRef = useRef<string | null>(null)
@@ -114,6 +158,7 @@ export function NativeChatComposerField({
     if (droppedDraftClearRef.current) {
       droppedDraftClearRef.current = false
       element.value = imeComposedSegment(compositionBaseRef.current, element.value)
+      editorDraftRef.current = element.value
     }
     onImeSettled(element)
   }
@@ -140,8 +185,27 @@ export function NativeChatComposerField({
     !goalMode?.active &&
     placeholderHint == null &&
     suggestion == null
+  const stepEffort = useRef<((direction: 1 | -1) => boolean) | null>(null)
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
+    if (
+      event.shiftKey &&
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.defaultPrevented &&
+      !disabled &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229 &&
+      !imeEnterGesture.isComposing() &&
+      autocomplete.mode === 'none' &&
+      stepEffort.current?.(event.key === 'ArrowUp' ? 1 : -1)
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
@@ -222,6 +286,9 @@ export function NativeChatComposerField({
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
+  const removeAttachment = useLatestHandler((id: string) =>
+    removeComposerAttachment(card.current, () => onRemoveImageAttachment(id))
+  )
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
 
@@ -275,6 +342,10 @@ export function NativeChatComposerField({
               !launch && 'border-chat-composer-border bg-chat-composer-surface',
               // Contain caret-blink repaint to the composer; keep 4px slack around overhanging attachment buttons, while menus use portals.
               '[contain:paint]',
+              'outline-2 -outline-offset-2 motion-safe:transition-[outline-color] motion-safe:duration-150',
+              dropHint && dropHint.kind !== 'preparing'
+                ? 'outline-theme-accent forced-colors:outline-[Highlight]'
+                : 'outline-transparent forced-colors:outline-none',
               glowing && 'native-chat-composer-glow'
             )}
           >
@@ -282,24 +353,24 @@ export function NativeChatComposerField({
               <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
-            {imageAttachments.length > 0 ? (
-              <div
-                data-native-chat-composer-attachments=""
-                className="mb-2 flex w-full flex-wrap gap-2 px-1 pt-1.5"
-              >
-                {imageAttachments.map((attachment, index) => (
-                  <NativeChatImageAttachmentPreview
-                    key={attachment.id}
-                    attachment={attachment}
-                    hostEnvironmentId={attachmentEnvironmentId}
-                    terminalHost={terminalHost}
-                    notesScopeKey={draftScopeKey}
-                    number={numberImages ? index + 1 : undefined}
-                    onRemove={onRemoveImageAttachment}
-                  />
-                ))}
-              </div>
-            ) : null}
+            <ComposerAttachmentRow
+              hasImages={imageAttachments.length > 0}
+              hint={docked && acceptsImages ? dropHint : null}
+            >
+              {imageAttachments.map((attachment, index) => (
+                <NativeChatImageAttachmentPreview
+                  key={attachment.id}
+                  attachment={attachment}
+                  hostEnvironmentId={attachmentEnvironmentId}
+                  terminalHost={terminalHost}
+                  notesScopeKey={draftScopeKey}
+                  number={numberImages ? index + 1 : undefined}
+                  canReorder={!disabled && (acceptsImages || !attachment.pending)}
+                  reorderHint={reorderHint}
+                  onRemove={removeAttachment}
+                />
+              ))}
+            </ComposerAttachmentRow>
             <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
@@ -404,6 +475,7 @@ export function NativeChatComposerField({
                 steerInterrupts={steerInterrupts}
                 onSteerPreview={runSteerPreview}
                 onStop={onStop ? stop : undefined}
+                stepEffortRef={stepEffort}
                 sessionOptionsSurface={sessionOptionsSurface}
                 sessionOptionsSnapshot={sessionOptionsSnapshot}
                 contextUsage={contextUsage}

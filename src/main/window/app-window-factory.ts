@@ -8,6 +8,7 @@ import {
   isBackgroundLaunch,
   showWindowWithoutStealingFocus
 } from './activation/foreground-activation-policy'
+import { installContextMenuWindowActivation } from './activation/context-menu-window-activation'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
 import { attachWindowActivityRelay } from './main-window/main-window-activity'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
@@ -194,6 +195,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     windowKey: resolvedWindowKey
   })
   trackSecondaryWindowUnresponsive(window, kind)
+  installContextMenuWindowActivation(window)
   if (companion) {
     // Full windows get this from installMainWindowWebviewSecurity; installing it twice answers every opened window twice.
     installPrivilegedWindowNavigationPolicy(window.webContents)

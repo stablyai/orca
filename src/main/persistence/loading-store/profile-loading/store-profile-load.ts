@@ -8,6 +8,7 @@ import { nameEmptyPersistedTerminalLayoutRoots } from '../../restoring-sessions/
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../../restoring-sessions/invalid-workspace-layout-purge'
 import { restoreMarkdownPreviewsAtLoad } from '../../restoring-sessions/markdown-previews-at-load'
 import { dropOrphanEditorTabsAtLoad } from '../../restoring-sessions/orphan-editor-tabs-at-load'
+import { dropTextlessMissingFilesAtLoad } from '../../restoring-sessions/missing-workspace-unsaved-texts'
 import { foldRepeatedEditorFilesAtLoad } from '../../restoring-sessions/repeated-editor-files-at-load'
 import { repairPersistedTabTerminalPanes } from '../../restoring-sessions/tab-terminal-pane-binding-repair'
 import { normalizePersistedPaneIdentityState } from '../../restoring-sessions/workspace-pane-normalization'
@@ -133,7 +134,8 @@ export function loadStoreProfile(
       runtime.state
     )
     const repaired = repairPersistedTabTerminalPanes(runtime.state)
-    runtime.adoptLoadedState(foldRepeatedEditorFilesAtLoad(dropOrphanEditorTabsAtLoad(repaired)))
+    const tabbed = dropOrphanEditorTabsAtLoad(repaired)
+    runtime.adoptLoadedState(foldRepeatedEditorFilesAtLoad(dropTextlessMissingFilesAtLoad(tabbed)))
   }
   runtime.adoptLoadedState(restoreMarkdownPreviewsAtLoad(runtime.state, runtime.heldLayouts))
   // Imported snapshots cannot own the live hook server or write their source file.

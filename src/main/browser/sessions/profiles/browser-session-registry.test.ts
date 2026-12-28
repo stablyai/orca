@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest'
 import {
   DEFAULT_LOCAL_ORCA_PROFILE_ID,
   getOrcaProfileBrowserSessionPartition
-} from '../../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { BROWSER_SESSION_META_FILE_NAME } from './browser-session-meta-store'
 import { ensureManagedBrowserProfile } from './browser-managed-session-profiles'
 import { browserSessionRegistry } from './browser-session-registry'

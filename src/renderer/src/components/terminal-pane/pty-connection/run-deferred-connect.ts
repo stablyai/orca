@@ -56,16 +56,11 @@ import {
 } from './output/hidden-startup-renderer-query-write'
 import { bindHiddenOutputRestoreChunk } from './output-restore/hidden-output-restore-chunk'
 import { bindSnapshotKittyKeyboardModes } from './emulation/snapshot-kitty-keyboard-modes'
-import { bindRendererOrderedSequence } from './output/renderer-ordered-sequence'
 import { bindHiddenOutputRestoreDrain } from './output-restore/hidden-output-restore-drain'
 import { bindAbandonHiddenOutputRestore } from './output-restore/hidden-output-restore-abandon'
 import { bindHiddenOutputRestoreSnapshot } from './output-restore/hidden-output-restore-snapshot'
 import { bindHiddenOutputRestoreRequest } from './output-restore/hidden-output-restore-request'
 import { bindLiveDataCallback } from './output/live-data-callback'
-import {
-  bindBeginReattachLiveDataDeferral,
-  bindReattachLiveDataDeferral
-} from './output/reattach-live-data-deferral'
 import { bindParkRevealSnapshotVerdictActions } from './output-restore/park-reveal-snapshot-verdict'
 import { bindRemoteProgramRedraw } from './geometry/remote-program-redraw'
 import type { TerminalPaneErrorOptions } from '../errors/terminal-error-display'
@@ -291,7 +286,6 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
     bindHiddenStartupRendererQueryWrite(session)
     bindHiddenOutputRestoreChunk(session)
     bindSnapshotKittyKeyboardModes(session)
-    bindRendererOrderedSequence(session)
     bindHiddenOutputRestoreDrain(session)
     bindAbandonHiddenOutputRestore(session)
     bindHiddenOutputRestoreReset(session)
@@ -300,8 +294,6 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
     bindHiddenOutputRestoreSnapshot(session)
     bindHiddenOutputRestoreRequest(session)
     bindLiveDataCallback(session)
-    bindBeginReattachLiveDataDeferral(session)
-    bindReattachLiveDataDeferral(session)
     bindParkRevealSnapshotVerdictActions(session)
     bindHandleReattachResult(session)
     runDeferredSessionAttach(session)

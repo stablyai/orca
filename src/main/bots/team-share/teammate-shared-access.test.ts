@@ -3,13 +3,13 @@ import { afterEach, expect, it, vi, describe } from 'vitest'
 import { z } from 'zod'
 import { rig, settleTeammateRig, TEAMMATE, OTHER, SCOPE } from './teammate-tabs.test-support'
 import { randomUUID } from 'node:crypto'
-import { toAppSshPtyId } from '../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { mintServePtySessionId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { toAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { mintServePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
 import {
   openTerminal,
   startTerminalsOnTheHost,
@@ -30,9 +30,9 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import type { AuthenticatedMobileSocket } from '../../runtime/rpc/mobile/mobile-socket-wiring'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { peerViewEnded } from './teammate-peer-view-request'
 import { peerViewDeviceOfSocket } from './teammate-view-caller'
 import { devicePrincipalOf } from '../../runtime/rpc/server/pairing/device-principal'
@@ -41,13 +41,13 @@ import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
-import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import {
   BrowserNetworkTunnelOpcode,
   decodeBrowserNetworkTunnelFrame,
   encodeBrowserNetworkTunnelFrame,
   encodeBrowserNetworkTunnelOpen
-} from '../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
+} from '#shared/browser/network/tunnels/browser-network-tunnel-protocol'
 import { openForwardConnections } from '../../runtime/rpc/methods/workspace-ports/paired-forward-connections'
 import { buildBody, postHookEvent } from '../../agent-hooks/server/testing/server.test-fixtures'
 import {
@@ -55,7 +55,7 @@ import {
   CLAUDE_PRE_TOOL_USE_DECISION
 } from '../../agent-hooks/tool-events/agent-tool-plugin-hooks'
 import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
-import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   hostChatsOf,
   sessionCreator,
@@ -198,11 +198,12 @@ describe('teammate share removal', () => {
     const terminal = await openTerminal(r, 'mate-desk')
     const page = await openPage(r, 'mate-desk')
     await chatTabCommandsSettled()
-    const saved = () => r.runtime['store']?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = () =>
+      r.runtime.parts.host.store?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     // Live and saved before: the removal has something to end.
-    expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected).toBe(true)
+    expect(r.runtime.parts.records.ptysById.get(terminal.ptyId)?.connected).toBe(true)
     expect(pages.getPage(page)?.workspaceId).toBe(K)
-    expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(2)
+    expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)?.tabs).toHaveLength(2)
     expect(saved()?.unifiedTabs?.[K]).toHaveLength(2)
     const before = await ownersSide(r)
     const probe = ownerWindowProbe(r.runtime, r.profile, r.workspace, {
@@ -216,13 +217,13 @@ describe('teammate share removal', () => {
       })
       await chatTabCommandsSettled()
 
-      expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected ?? false).toBe(false)
+      expect(r.runtime.parts.records.ptysById.get(terminal.ptyId)?.connected ?? false).toBe(false)
       expect(pages.getPage(page)).toBeUndefined()
-      expect(r.runtime['mobileSessionTabsByWorktree'].get(K)).toBeUndefined()
+      expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)).toBeUndefined()
       expect(saved()?.unifiedTabs?.[K] ?? []).toEqual([])
       expect(saved()?.tabsByWorktree?.[K] ?? []).toEqual([])
       // The owner's terminal runs on, and nothing of the owner's moved.
-      expect(r.runtime['ptysById'].get(ownersTerminal.ptyId)?.connected).toBe(true)
+      expect(r.runtime.parts.records.ptysById.get(ownersTerminal.ptyId)?.connected).toBe(true)
       expect(await ownersSide(r)).toBe(before)
       expect(await probe.ownerState()).toBe(ownerBefore)
     } finally {
@@ -240,7 +241,7 @@ describe('teammate share removal', () => {
     // which this run never registered.
     const leftOver = mintServePtySessionId(K, randomUUID())
     const leftOverSsh = toAppSshPtyId('ssh-host', mintServePtySessionId(K, randomUUID()))
-    const controller = r.runtime['ptyController']!
+    const controller = r.runtime.parts.ptyHost.ptyController!
     const killed: string[] = []
     r.runtime.setPtyController({
       ...controller,
@@ -252,16 +253,17 @@ describe('teammate share removal', () => {
     })
     // The share is gone with no teardown, as when it was removed from another of the owner's computers.
     await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
-    const saved = () => r.runtime['store']?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = () =>
+      r.runtime.parts.host.store?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     expect(saved()?.unifiedTabs?.[K]).toHaveLength(1)
 
-    r.runtime.finishInterruptedWorktreeRemovals()
+    r.runtime.parts.workspaces.finishInterruptedWorktreeRemovals()
 
     await vi.waitFor(() =>
       expect(killed.sort()).toEqual([leftOver, leftOverSsh, terminal.ptyId].sort())
     )
     await vi.waitFor(() => expect(saved()?.unifiedTabs?.[K] ?? []).toEqual([]))
-    expect(r.runtime['mobileSessionTabsByWorktree'].get(K)).toBeUndefined()
+    expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)).toBeUndefined()
   })
 
   it('keeps at startup a teammate’s workspace shared again while the hosts are still listing', async () => {
@@ -272,7 +274,7 @@ describe('teammate share removal', () => {
     await chatTabCommandsSettled()
     const shares = r.runtime.bots.list().find((bot) => bot.id === TEAMMATE.botId)!.shares
     await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
-    const controller = r.runtime['ptyController']!
+    const controller = r.runtime.parts.ptyHost.ptyController!
     const killed: string[] = []
     r.runtime.setPtyController({
       ...controller,
@@ -284,11 +286,11 @@ describe('teammate share removal', () => {
       kill: (ptyId) => (killed.push(ptyId), controller.kill(ptyId))
     })
 
-    await r.runtime.teammateWorkspaceEnding.endUnshared({ inventory: true })
+    await r.runtime.parts.workspaceRemoval.teammateWorkspaceEnding.endUnshared({ inventory: true })
 
     expect(killed).toEqual([])
-    expect(r.runtime['ptysById'].get(terminal.ptyId)?.connected).toBe(true)
-    expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(1)
+    expect(r.runtime.parts.records.ptysById.get(terminal.ptyId)?.connected).toBe(true)
+    expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)?.tabs).toHaveLength(1)
   })
 
   const homeKey = (r: Awaited<ReturnType<typeof rig>>) =>
@@ -326,7 +328,7 @@ describe('teammate peer view', () => {
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-peer-view-'))
     })
     server['parts'].identity.load()
-    r.runtime.botShareDevices = devices
+    r.runtime.parts.host.botShareDevices = devices
     const row = await server.getBotShareDevices()!.add({
       ...OTHER,
       scope: 'runtime',
@@ -480,7 +482,7 @@ describe('teammate owner device view', () => {
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-owner-device-view-'))
     })
     server['parts'].identity.load()
-    r.runtime.botShareDevices = devices
+    r.runtime.parts.host.botShareDevices = devices
     const row = server.getDeviceRegistry()!.addDevice('Owner laptop', 'runtime')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.
     const socket = {
@@ -611,7 +613,7 @@ describe('teammate emulator stream', () => {
         return info.deviceUdid
       }
     } as unknown as EmulatorBridge
-    r.runtime.setEmulatorBridge(bridge)
+    r.runtime.parts.browser.setEmulatorBridge(bridge)
     return { helper, stopped }
   }
 
@@ -815,13 +817,13 @@ describe('worker starter refusal', () => {
     expect(stampedDispatch(r, creator).starter_person).toBe(`account:${TEAMMATE.accountId}`)
     const worker = await startWorker(r, creator, r.home)
     expect(await hostChatsOf(r, r.home)).not.toContain(worker.sessionId)
-    expect(r.host.isSessionTabVisible(worker.sessionId)).toBe(false)
+    expect(r.host.tabs.isSessionTabVisible(worker.sessionId)).toBe(false)
     await expect(startTerminalWorker(r, creator, r.home)).rejects.toMatchObject({
       code: 'worker_starter_unknown'
     })
     // Their chat itself is no one's tab in the Home: the agent showing it opens none of the owner's.
-    expect(r.runtime.chatTabPersonOf(theirs)).toBe('no-one')
-    await showBotSessionTab(r.runtime, r.runtime.bots.list()[0]!, theirs)
+    expect(r.runtime.parts.chats.chatTabPersonOf(theirs)).toBe('no-one')
+    await showBotSessionTab(r.runtime.parts.chats, r.runtime.bots.list()[0]!, theirs)
     expect(await hostChatsOf(r, r.home)).not.toContain(theirs)
   })
 })

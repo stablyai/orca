@@ -1,5 +1,5 @@
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 
 export function pruneDeregisteredRepoUiResidue(
   ui: PersistedState['ui'],

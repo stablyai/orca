@@ -21,6 +21,8 @@ export class AcpContextTimeline {
   private responded = false
   private reportsUsed = false
 
+  constructor(private readonly workingWindow?: (reported: number) => number) {}
+
   beginLoad(hasPrompt = false): void {
     if (hasPrompt || this.loading) {
       throw new Error('ACP load overlaps a prompt or load')
@@ -104,9 +106,13 @@ export class AcpContextTimeline {
     }
     const validWindow = usage.window && usage.window.tokens > 0 ? usage.window : undefined
     this.window = validWindow ?? this.window
+    const window = this.window && {
+      ...this.window,
+      tokens: this.workingWindow?.(this.window.tokens) ?? this.window.tokens
+    }
     const merged: AgentSessionContextUsage = {
       ...(usage.used ? { used: usage.used } : {}),
-      ...(this.window ? { window: this.window } : {})
+      ...(window ? { window } : {})
     }
     if (!merged.used && !merged.window) {
       return []

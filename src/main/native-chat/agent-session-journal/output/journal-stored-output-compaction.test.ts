@@ -1,7 +1,7 @@
 import { zstdDecompressSync } from 'node:zlib'
 import { afterEach, expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_VERSION } from '../database/journal-domain-migrations'
 import { runJournalTransaction } from '../database/journal-database'
