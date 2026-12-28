@@ -150,7 +150,7 @@ export function registerWorktreeMetadataHandlers(
         typeof args.ifParentWorkspace === 'string'
           ? { ifParentWorkspace: args.ifParentWorkspace }
           : {}
-      await runtime.updateManagedWorktreeMeta(
+      await runtime.parts.workspaces.updateManagedWorktreeMeta(
         args.worktreeId,
         {
           lineage:
