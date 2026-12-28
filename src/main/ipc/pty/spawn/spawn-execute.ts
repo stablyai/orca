@@ -37,7 +37,7 @@ import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
 import { isWslTerminalSpawn } from '../../../pty/host-env/wsl-terminal-spawn'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
-import { forwardRequestedEnvToWsl } from './terminal-project-env'
+import { forwardLaunchEnvToWsl } from './terminal-project-env'
 
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
@@ -125,6 +125,8 @@ export async function executePtySpawn(
       facts.beforeProviderSpawn?.()
       ctx.applyTeamRules?.(ctx.spawnOptions)
       if (
+        !facts.attachOnlyView &&
+        ctx.spawnOptions.attachOnly !== true &&
         process.platform === 'win32' &&
         !args.connectionId &&
         args.env &&
@@ -132,10 +134,10 @@ export async function executePtySpawn(
         (Boolean(ctx.expectedWslDistro) ||
           isWslTerminalSpawn(ctx.spawnOptions.shellOverride, ctx.spawnOptions.cwd))
       ) {
-        // Without project variables this env is shared with the launch, so copy before mutating WSLENV.
-        const env = { ...ctx.spawnOptions.env }
-        forwardRequestedEnvToWsl(args.env, env, '/u')
-        ctx.spawnOptions.env = env
+        forwardLaunchEnvToWsl(args.env, ctx.spawnOptions.env, {
+          agent: args.launchAgent,
+          agentEnv: args.launchConfig?.agentEnv
+        })
       }
       ctx.providerReached = true
     }

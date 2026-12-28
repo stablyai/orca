@@ -247,11 +247,11 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   }
   if (!connectionId) {
     injectTerminalProjectEnv(projectEnv, spawnOptions, env)
+    await keepClaudePluginUpdates(input, spawnOptions, projectEnv, shell)
     // Daemon spawns must honor saved Windows shell preference too.
     if (effectiveShellOverride !== undefined) {
       spawnOptions.shellOverride = effectiveShellOverride
     }
-    await keepClaudePluginUpdates(input, spawnOptions, projectEnv, shell)
     spawnOptions.terminalShellArgs = resolveConfiguredTerminalShellArgs({
       connectionId,
       requestedShellOverride: args.shellOverride,

@@ -4,8 +4,13 @@ import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
-import { executePtySpawn } from './spawn-execute'
+import { dispatchPtySpawn } from './spawn-dispatch'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
+import { TerminalSpawnInputs } from '../../../runtime/terminal/launch/terminal-spawn-inputs'
+import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
+import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
+import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
+import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
 
@@ -105,66 +110,145 @@ describe('a team that blocks full access', () => {
 })
 
 describe('Windows launch env in WSL terminals', () => {
-  async function spawnInWsl(options: {
-    launchAgent: 'goose' | 'claude'
-    launchCommand: string
+  function makeProjectStore(envVars: Record<string, string>) {
+    const project: Project = {
+      id: 'proj_wsl',
+      displayName: 'WSL Project',
+      badgeColor: '#3b82f6',
+      sourceRepoIds: ['repo-wsl'],
+      members: [{ id: 'm1', displayName: 'wsl', kind: 'git', repoId: 'repo-wsl' }],
+      config: { envVars },
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const setup: ProjectHostSetup = {
+      id: 'setup-wsl',
+      projectId: 'proj_wsl',
+      repoId: 'repo-wsl',
+      hostId: 'local',
+      displayName: 'wsl',
+      path: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo',
+      setupState: 'ready',
+      setupMethod: 'legacy-repo',
+      createdAt: 1,
+      updatedAt: 1
+    }
+    return {
+      getRepo: () => undefined,
+      getProjects: () => [project],
+      getProjectHostSetups: () => [setup]
+    }
+  }
+
+  async function dispatchInWsl(options: {
+    launchAgent?: 'goose' | 'claude' | 'claude-agent-teams'
+    launchCommand?: string
     requestedEnv: Record<string, string>
     hostEnv?: Record<string, string>
-    launchConfig?: { agentArgs: string; agentEnv: Record<string, string> }
-    beforeExecute?: () => void
+    launchConfig?: SleepingAgentLaunchConfig
+    projectEnvVars?: Record<string, string>
+    attachOnlyView?: true
+    sessionId?: string
+    beforeDispatch?: () => void
   }) {
     stubPlatform('win32')
     gitBash.setGitBashAvailabilityCacheForTests(false)
     let spawned: PtySpawnOptions | undefined
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: executePtySpawn reaches only spawn on this provider.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatchPtySpawn reaches only spawn on this provider.
     const provider = {
       spawn: async (spawnOptions: PtySpawnOptions) => {
         spawned = spawnOptions
-        return { id: 'pty-wsl-1', releaseUsersRecorded: true }
+        return { id: options.sessionId ?? 'pty-wsl-1', releaseUsersRecorded: true }
       }
     } as unknown as IPtyProvider
     setLocalPtyProvider(provider)
+    const worktreeId = options.projectEnvVars ? 'repo-wsl::/worktree' : undefined
     const args = {
       cols: 80,
       rows: 24,
+      worktreeId,
       launchAgent: options.launchAgent,
       env: options.requestedEnv,
-      ...(options.launchConfig ? { launchConfig: options.launchConfig } : {})
+      ...(options.launchConfig ? { launchConfig: options.launchConfig } : {}),
+      ...(options.attachOnlyView ? { attachOnlyView: true } : {}),
+      ...(options.sessionId ? { sessionId: options.sessionId } : {})
     }
     const assembled = await assemble({
       args,
       env: { ...options.requestedEnv, ...options.hostEnv },
       launchCommand: options.launchCommand,
       codexRuntime: 'wsl',
-      expectedWslDistro: 'Ubuntu'
+      expectedWslDistro: 'Ubuntu',
+      sessionId: options.sessionId,
+      store: options.projectEnvVars
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveTerminalProjectEnv reads only these three store methods.
+          (makeProjectStore(options.projectEnvVars) as unknown as Parameters<
+            typeof assemblePtySpawnLaunchOptions
+          >[0]['store'])
+        : undefined
     })
-    options.beforeExecute?.()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: executePtySpawn reads only trustedTerminalHandleEnv from deps here.
+    options.beforeDispatch?.()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatchPtySpawn reads only trustedTerminalHandleEnv from deps here.
     const deps = { trustedTerminalHandleEnv: new Set() } as unknown as PtyRuntimeControllerDeps
     const state = createRuntimePtySpawnState(deps, args)
     state.expectedWslDistro = 'Ubuntu'
     state.spawnOptions = assembled.spawnOptions
     state.applyTeamRules = assembled.applyTeamRules
-    await executePtySpawn(state, { sessionId: undefined, paneKey: null }, async () => {})
+    await dispatchPtySpawn({
+      state,
+      prepare: async () => {},
+      commit: async () => {
+        throw new Error('unused')
+      },
+      facts: () => ({
+        sessionId: options.sessionId,
+        paneKey: null,
+        launchConfig: options.launchConfig,
+        attachOnlyView: options.attachOnlyView
+      })
+    })
     return { assembled, spawned: spawned! }
   }
 
-  it('forwards only valid, allowed, requested variables to WSLENV with /u', async () => {
+  it('forwards only valid, allowed, non-ORCA requested variables and leaves shared env untouched', async () => {
     vi.stubEnv('WSLENV', 'KEEP/p')
     let blocked = false
     setAgentFullAccessPolicy(() => blocked)
 
-    const { assembled, spawned } = await spawnInWsl({
-      launchAgent: 'goose',
-      launchCommand: 'goose',
-      requestedEnv: {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: splitEnv reads only readAgentHookEnv and readHostAccountEnv here.
+    const inputs = new TerminalSpawnInputs(
+      {
+        readAgentHookEnv: () => ({ ORCA_AGENT_HOOK_OPENCODE_TUI: '1' }),
+        readHostAccountEnv: () => ({})
+      } as unknown as ConstructorParameters<typeof TerminalSpawnInputs>[0],
+      {} as unknown as ConstructorParameters<typeof TerminalSpawnInputs>[1]
+    )
+    const splitRequestedEnv = inputs.splitEnv(
+      {
+        id: 'folder:/workspace',
+        path: 'C:\\Users\\me\\proj',
+        connectionId: null,
+        repo: null,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workspaceEnv reads only projectGroupId and folderPath from folderWorkspace.
+        folderWorkspace: {
+          projectGroupId: 'grp-1',
+          folderPath: 'C:\\Users\\me\\proj'
+        } as unknown as Parameters<TerminalSpawnInputs['splitEnv']>[0]['folderWorkspace']
+      },
+      {
         GOOSE_MODE: 'auto',
         'X:HOST_SECRET': 'x',
         PATH: 'C:\\Windows',
         API_KEY: 'secret'
-      },
+      }
+    )
+
+    const { assembled, spawned } = await dispatchInWsl({
+      launchAgent: 'goose',
+      launchCommand: 'goose',
+      requestedEnv: splitRequestedEnv,
       hostEnv: { HOST_SECRET: 'host-only' },
-      beforeExecute: () => {
+      beforeDispatch: () => {
         blocked = true
       }
     })
@@ -179,40 +263,157 @@ describe('Windows launch env in WSL terminals', () => {
     expect(assembled.env).not.toHaveProperty('WSLENV')
   })
 
-  it('holds back Orca-added DISABLE_AUTOUPDATER for Claude in WSL', async () => {
+  it('does not mutate shared env on attach-only views', async () => {
     vi.stubEnv('WSLENV', '')
-
-    const { spawned } = await spawnInWsl({
-      launchAgent: 'claude',
-      launchCommand: 'claude',
-      requestedEnv: { DISABLE_AUTOUPDATER: '1', ANTHROPIC_API_KEY: 'k' },
-      launchConfig: { agentArgs: '', agentEnv: { ANTHROPIC_API_KEY: 'k' } }
+    const { assembled, spawned } = await dispatchInWsl({
+      requestedEnv: { API_KEY: 'secret' },
+      attachOnlyView: true,
+      sessionId: 'pty-existing'
     })
 
-    expect(spawned.env).toMatchObject({
-      ANTHROPIC_API_KEY: 'k',
-      WSLENV: 'ANTHROPIC_API_KEY/u'
-    })
-    expect(spawned.env).not.toHaveProperty('DISABLE_AUTOUPDATER')
+    expect(spawned).toEqual({ cols: 80, rows: 24, sessionId: 'pty-existing', attachOnly: true })
+    expect(assembled.env).not.toHaveProperty('WSLENV')
   })
 
-  it('forwards a user-set DISABLE_AUTOUPDATER for Claude in WSL', async () => {
+  it('keeps project TMP, TEMP and WSL_UTF8 forwarding while excluding launch-only host vars', async () => {
     vi.stubEnv('WSLENV', '')
 
-    const { spawned } = await spawnInWsl({
-      launchAgent: 'claude',
-      launchCommand: 'claude',
-      requestedEnv: { DISABLE_AUTOUPDATER: '1', ANTHROPIC_API_KEY: 'k' },
-      launchConfig: {
-        agentArgs: '',
-        agentEnv: { DISABLE_AUTOUPDATER: '1', ANTHROPIC_API_KEY: 'k' }
+    const { spawned } = await dispatchInWsl({
+      launchAgent: 'goose',
+      launchCommand: 'goose',
+      requestedEnv: { API_KEY: 'k', PATH: 'C:\\Windows' },
+      projectEnvVars: {
+        TMP: '/project-tmp',
+        TEMP: '/project-temp',
+        WSL_UTF8: '1',
+        PROJECT_VAR: 'yes',
+        WSLENV: 'IGNORED'
       }
     })
 
-    expect(spawned.env).toMatchObject({
-      DISABLE_AUTOUPDATER: '1',
-      ANTHROPIC_API_KEY: 'k',
-      WSLENV: 'DISABLE_AUTOUPDATER/u:ANTHROPIC_API_KEY/u'
+    const wslenvTokens = spawned.env?.WSLENV?.split(':') ?? []
+    expect(wslenvTokens).toEqual(
+      expect.arrayContaining(['TMP', 'TEMP', 'WSL_UTF8', 'PROJECT_VAR', 'API_KEY/u'])
+    )
+    expect(wslenvTokens).not.toContain('PATH/u')
+    expect(wslenvTokens).not.toContain('WSLENV')
+  })
+
+  it('handles Claude DISABLE_AUTOUPDATER across real startup/resume plans, user settings, project settings and raw launches', async () => {
+    vi.stubEnv('WSLENV', '')
+
+    // 1. Suppressed first start with no user or project DISABLE_AUTOUPDATER: Orca's 1 does not cross.
+    const unsetPlan = buildAgentStartupPlan({
+      agent: 'claude',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: {},
+      platform: 'linux',
+      suppressStartupUpdatePrompt: true,
+      agentEnv: { ANTHROPIC_API_KEY: 'k' }
+    })!
+    const unsetRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: unsetPlan.launchCommand,
+      requestedEnv: unsetPlan.env!,
+      launchConfig: unsetPlan.launchConfig
     })
+    expect(unsetRun.spawned.env?.WSLENV).toBe('ANTHROPIC_API_KEY/u')
+
+    // 2. Person's own "1" arrives.
+    const userOnePlan = buildAgentStartupPlan({
+      agent: 'claude',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: {},
+      platform: 'linux',
+      suppressStartupUpdatePrompt: true,
+      agentEnv: { DISABLE_AUTOUPDATER: '1', ANTHROPIC_API_KEY: 'k' }
+    })!
+    const userOneRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: userOnePlan.launchCommand,
+      requestedEnv: userOnePlan.env!,
+      launchConfig: userOnePlan.launchConfig
+    })
+    expect(userOneRun.spawned.env?.WSLENV).toBe('DISABLE_AUTOUPDATER/u:ANTHROPIC_API_KEY/u')
+    expect(userOneRun.spawned.env?.DISABLE_AUTOUPDATER).toBe('1')
+
+    // 3. Person's own "0" on first start and resume arrives as nothing, never as "1".
+    const userZeroPlan = buildAgentStartupPlan({
+      agent: 'claude',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: {},
+      platform: 'linux',
+      suppressStartupUpdatePrompt: true,
+      agentEnv: { DISABLE_AUTOUPDATER: '0', ANTHROPIC_API_KEY: 'k' }
+    })!
+    const userZeroRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: userZeroPlan.launchCommand,
+      requestedEnv: userZeroPlan.env!,
+      launchConfig: userZeroPlan.launchConfig
+    })
+    expect(userZeroRun.spawned.env?.WSLENV).toBe('ANTHROPIC_API_KEY/u')
+
+    const resumeZeroPlan = buildAgentResumeStartupPlan({
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'sess-1' },
+      cmdOverrides: {},
+      platform: 'linux',
+      agentEnv: { DISABLE_AUTOUPDATER: '0', ANTHROPIC_API_KEY: 'k' }
+    })!
+    const resumeZeroRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: resumeZeroPlan.launchCommand,
+      requestedEnv: resumeZeroPlan.env!,
+      launchConfig: resumeZeroPlan.launchConfig
+    })
+    expect(resumeZeroRun.spawned.env?.WSLENV).toBe('ANTHROPIC_API_KEY/u')
+
+    // 4. Project's "0" arrives as nothing, never as "1".
+    const projectZeroRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: unsetPlan.launchCommand,
+      requestedEnv: unsetPlan.env!,
+      launchConfig: unsetPlan.launchConfig,
+      projectEnvVars: { DISABLE_AUTOUPDATER: '0', PROJECT_VAR: 'p' }
+    })
+    expect(projectZeroRun.spawned.env?.WSLENV?.split(':')).toEqual([
+      'PROJECT_VAR',
+      'ANTHROPIC_API_KEY/u'
+    ])
+
+    // 5. Project's own "1" still crosses through the project path.
+    const projectOneRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: unsetPlan.launchCommand,
+      requestedEnv: unsetPlan.env!,
+      launchConfig: unsetPlan.launchConfig,
+      projectEnvVars: { DISABLE_AUTOUPDATER: '1' }
+    })
+    expect(projectOneRun.spawned.env?.WSLENV?.split(':')).toEqual([
+      'DISABLE_AUTOUPDATER',
+      'ANTHROPIC_API_KEY/u'
+    ])
+    expect(projectOneRun.spawned.env?.DISABLE_AUTOUPDATER).toBe('1')
+
+    // 6. Launch with no launchConfig passes DISABLE_AUTOUPDATER as asked.
+    const rawRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: 'claude',
+      requestedEnv: { DISABLE_AUTOUPDATER: '1' }
+    })
+    expect(rawRun.spawned.env?.WSLENV).toBe('DISABLE_AUTOUPDATER/u')
+
+    // 7. claude-agent-teams follows the same rule.
+    const teamsRun = await dispatchInWsl({
+      launchAgent: 'claude-agent-teams',
+      launchCommand: unsetPlan.launchCommand,
+      requestedEnv: unsetPlan.env!,
+      launchConfig: unsetPlan.launchConfig
+    })
+    expect(teamsRun.spawned.env?.WSLENV).toBe('ANTHROPIC_API_KEY/u')
   })
 })
