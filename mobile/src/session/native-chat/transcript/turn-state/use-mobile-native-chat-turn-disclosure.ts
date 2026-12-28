@@ -122,22 +122,29 @@ export function useMobileNativeChatTurnDisclosure({
   const [openUserMessages, toggleUserMessage] = useMobileNativeChatScopedOpenKeys(scopeKey)
   const bars = useMemo(() => mobileNativeChatTurnBars(rows, turnKeys), [rows, turnKeys])
 
-  const inLiveWorkingTurn = useCallback(
+  const inLiveTurn = useCallback(
     (index: number) =>
       isNativeChatRowInLiveWorkingTurn(
         turnKeys[index],
         liveTurnKey,
-        enabled && isWorking,
+        enabled,
         unresolvedRowIds?.has(rows[index]!.id)
       ),
-    [enabled, isWorking, liveTurnKey, turnKeys, unresolvedRowIds, rows]
+    [enabled, liveTurnKey, turnKeys, unresolvedRowIds, rows]
+  )
+  const inLiveWorkingTurn = useCallback(
+    (index: number) => isWorking && inLiveTurn(index),
+    [isWorking, inLiveTurn]
   )
   const answers = useMobileNativeChatQuietAnswers({
     enabled,
     rows,
     turnKeys,
     changedTurns,
-    inLiveWorkingTurn
+    inLiveWorkingTurn,
+    receipts,
+    // The live bar remains for one render while local timing settles.
+    stepTurn: isWorking || active?.workedSeconds === null ? inLiveTurn : undefined
   })
   const activeActivityText = enabled && isWorking ? (activityText ?? null) : null
   const activeRetry = enabled && isWorking ? (retry ?? null) : null
@@ -192,7 +199,7 @@ export function useMobileNativeChatTurnDisclosure({
     quiet,
     rows,
     listMessages: waiting.listMessages,
-    undrawn: (row, at) => answers.undrawnReplies.has(waiting.indexById?.get(row.id) ?? at),
+    undrawn: (row, at) => answers.undrawnContent.has(waiting.indexById?.get(row.id) ?? at),
     liveRun: { trailingRunIndex, inLiveWorkingTurn }
   })
   const liveLine = useMemo(

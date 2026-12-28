@@ -92,12 +92,16 @@ function isFailureCode(code: unknown): code is HostAccountSignInFailureCode {
 }
 
 /** The host's failure in the phone's language; the login's own (uncoded) errors stay verbatim. */
-function failureText(status: { error?: string; errorCode?: string }): string {
+function failureText(status: {
+  error?: string
+  errorCode?: string
+  errorParams?: Record<string, string>
+}): string {
   if (isFailureCode(status.errorCode)) {
     return FAILURE_COPY[status.errorCode]()
   }
   return (
-    hostCopyCodeText(status.errorCode, translate) ??
+    hostCopyCodeText(status.errorCode, translate, status.errorParams) ??
     status.error ??
     translate('accounts.hostSignIn.errors.failed', 'Sign-in failed. Try again.')
   )

@@ -1,3 +1,4 @@
+import { wakeStructuredMailQueue } from '../../../runtime/orchestration/mailbox/structured-pointer/restored-mail-admission'
 import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -65,10 +66,10 @@ export type UsageLimitDeliveryHooks = {
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Parameters<typeof usageLimitContinueHostCalls>[0] & {
-    reconcileRestartLeases?: () => Promise<void>
-    queued: { refresh: (id: string) => void }
-  },
+  host: Parameters<typeof usageLimitContinueHostCalls>[0] &
+    NonNullable<Parameters<typeof wakeStructuredMailQueue>[0]> & {
+      reconcileRestartLeases?: () => Promise<void>
+    },
   {
     conversationDelivery,
     clientDelivery: delivery,
@@ -249,6 +250,13 @@ export function start(
           queue.mailRelease = current(true) ? { turnItemId: cut.turnItemId, current } : undefined
           if (previous !== queue.mailRelease?.turnItemId && queue.waitingCount() !== 0) {
             host.queued.refresh(id)
+            // The limit's end is the only news that comes for mail a restart holds behind it.
+            if (
+              queue.mailRelease &&
+              (await queue.pauses()).some(({ reason }) => reason === 'restarted')
+            ) {
+              void wakeStructuredMailQueue(host, id, `orca_session_id:${id}`)
+            }
             return Boolean(queue.mailRelease)
           }
           return false

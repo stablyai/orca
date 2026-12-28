@@ -95,7 +95,10 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         return windowTabCreateReply(started)
       }
       // A teammate's create in their own Home runs there, in their own workspace.
-      const holder = await runtime.callerTabLists.holderOf(params.worktree, context.callerScope)
+      const holder = await runtime.parts.tabs.callerTabLists.holderOf(
+        params.worktree,
+        context.callerScope
+      )
       const terminal = await runtime.parts.launches.dedupeTerminalCreate(
         pairedDeviceId ?? clientId ?? 'local',
         params.worktree,
@@ -202,7 +205,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         ...viewer,
         telemetrySource: params.telemetrySource,
         retrySplit: params.retrySplit,
-        ...(caller?.kind === 'local-cli' || !splitFocuses(runtime, context.callerScope, params)
+        ...(caller?.kind === 'local-cli' ||
+        !splitFocuses(runtime.parts.tabs.callerTabLists, context.callerScope, params)
           ? { activate: false }
           : {}),
         wslUserAct: true
@@ -223,7 +227,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
-      const result = await runtime.resizeForClient(
+      const result = await runtime.parts.views.resizeForClient(
         leaf.ptyId,
         params.mode,
         pairedDeviceId ?? params.clientId,

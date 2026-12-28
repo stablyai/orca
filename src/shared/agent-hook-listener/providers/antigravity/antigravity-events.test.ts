@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import { AGENT_STATUS_PERSISTED_HYDRATION_MODE } from '../../../agent-status/transport/agent-status-legacy-adapter'
+import type { AgentHookEventPayload } from '../../listener-event'
 import { admitLegacyAgentStatus, createHookListenerState } from '../../listener-state'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import { normalizeAntigravityEvent } from './antigravity-events'
@@ -345,14 +346,232 @@ it('drops /btw side conversations via presence locks while admitting subagents, 
       payload: { state: 'working' }
     })
 
-    // 6. A different agentProcess with no lock file of its own switches providerSession.id.
+    // 6. A different agentProcess with no lock file of its own switches providerSession.id,
+    // including when its first hook prefetches a transcript without a USER_EXPLICIT header.
     expect(
       await ingest('PreInvocation', { ...headless, lastUserInput: 'Headless process' }, procB)
     ).toMatchObject({
       providerSession: { id: headless.conversationId },
       payload: { state: 'working' }
     })
+    const rawPath = join(dir, 'headless-raw.jsonl')
+    await writeFile(rawPath, '{"source":"USER","type":"REQUEST","content":"Raw prompt"}\n')
+    await ingest(
+      'Stop',
+      { conversationId: headless.conversationId, transcriptPath: rawPath, fullyIdle: true },
+      procB
+    )
+    expect(
+      await ingest(
+        'PreToolUse',
+        { conversationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', transcriptPath: rawPath },
+        { ...procB, pid: 4003 }
+      )
+    ).toMatchObject({ payload: { state: 'working', prompt: 'Raw prompt' } })
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+it('re-admits same-conversation TuiConversationChanged after exit or relay lag (#87239)', () => {
+  const paneKey = 'tab-resume:11111111-1111-4111-8111-111111111111'
+  const convId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const oldProc = { pid: 5001, platform: 'darwin' as const, startTime: 'Mon Dec 7 02:34:39 2026' }
+  const newProc = { pid: 5002, platform: 'darwin' as const, startTime: 'Mon Dec 7 02:36:10 2026' }
+  const state = createHookListenerState()
+
+  const post = (
+    proc: typeof oldProc | null,
+    bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
+  ) =>
+    normalizeHookPayload(
+      state,
+      'antigravity',
+      {
+        paneKey,
+        env: 'production',
+        launchToken: 'tok-resume',
+        ...(proc ? { agentProcess: proc } : {}),
+        hook_event_name: 'TuiConversationChanged',
+        payload: { conversation_id: convId, agent_state: 'idle' }
+      },
+      'production',
+      bindingStatusByPaneKey ? { bindingStatusByPaneKey } : undefined
+    )
+
+  const row = (overrides: Partial<AgentHookEventPayload>): AgentHookEventPayload => ({
+    paneKey,
+    connectionId: null,
+    source: 'antigravity',
+    providerSession: { key: 'conversation_id', id: convId },
+    payload: { state: 'done', prompt: 'Earlier prompt', agentType: 'antigravity' },
+    ...overrides
+  })
+  const seed = (overrides: Partial<AgentHookEventPayload>) =>
+    admitLegacyAgentStatus(
+      state,
+      'main-status-hydration',
+      row(overrides),
+      AGENT_STATUS_PERSISTED_HYDRATION_MODE
+    )
+  const expectedResumed = {
+    source: 'antigravity',
+    providerSession: { key: 'conversation_id', id: convId },
+    agentPresence: { agent: 'antigravity', process: newProc, sessionOwner: true },
+    payload: { agentType: 'antigravity', state: 'done', prompt: '', sessionBoundary: true }
+  }
+
+  // Live row keeps its accepted turn on same-conversation TuiConversationChanged.
+  seed({ agentPresence: { agent: 'antigravity', process: oldProc, sessionOwner: true } })
+  expect(post(oldProc)).toBeNull()
+
+  // Ownerless done row (e.g. after PaneSleep.endOnSpawn) admits a live process to bind ownership,
+  // while process-less reports, active working rows and idle boundaries stay suppressed.
+  seed({ agentPresence: undefined })
+  expect(post(null)).toBeNull()
+  expect(post(newProc)).toMatchObject(expectedResumed)
+  seed({
+    agentPresence: undefined,
+    payload: { state: 'working', prompt: 'Still running', agentType: 'antigravity' }
+  })
+  expect(post(newProc)).toBeNull()
+  seed({
+    agentPresence: undefined,
+    payload: { state: 'done', prompt: '', agentType: 'antigravity', sessionBoundary: true }
+  })
+  expect(post(newProc)).toBeNull()
+
+  // Dismissed live row stays hidden for same live process or process-less fallback, but admits replacement.
+  seed({
+    providerSessionOnly: true,
+    agentPresence: { agent: 'antigravity', process: oldProc, sessionOwner: true }
+  })
+  expect(post(oldProc)).toBeNull()
+  expect(post(null)).toBeNull()
+  expect(post(newProc)).toMatchObject(expectedResumed)
+
+  // Process-less Windows fallback dismissed row stays hidden on process-less redraw, admits newProc.
+  seed({ providerSessionOnly: true, agentPresence: { agent: 'antigravity' } })
+  expect(post(null)).toBeNull()
+  expect(post(newProc)).toMatchObject(expectedResumed)
+
+  // Retained ended row suppresses late ended oldProc while admitting newProc or process-less fallback.
+  seed({
+    providerSessionOnly: true,
+    agentPresence: { agent: 'antigravity', process: oldProc, ended: true, resumeKept: true }
+  })
+  expect(post(oldProc)).toBeNull()
+  expect(post(newProc)).toMatchObject(expectedResumed)
+  expect(post(null)).toMatchObject({
+    source: 'antigravity',
+    providerSession: { key: 'conversation_id', id: convId },
+    payload: { agentType: 'antigravity', state: 'done', prompt: '', sessionBoundary: true }
+  })
+
+  // Legacy WSL relay lag: a stale live per-provider row must yield to ended or cleared committed rows.
+  seed({ agentPresence: { agent: 'antigravity', process: oldProc, sessionOwner: true } })
+  const endedCommitted = new Map([
+    [
+      paneKey,
+      row({
+        providerSessionOnly: true,
+        agentPresence: { agent: 'antigravity', process: oldProc, ended: true, resumeKept: true }
+      })
+    ]
+  ])
+  expect(post(newProc, endedCommitted)).toMatchObject(expectedResumed)
+  expect(post(newProc, new Map())).toMatchObject(expectedResumed)
+})
+
+it('clears stale child work on root switch while keeping active root commands', () => {
+  const state = createHookListenerState()
+  const pre = (p: string, body: Record<string, unknown>, origin?: 'root' | 'child') =>
+    normalizeAntigravityEvent(state, 'PreToolUse', '', p, body, { transcriptOrigin: origin })
+  const stop = (p: string, body: Record<string, unknown>, origin?: 'root') =>
+    normalizeAntigravityEvent(state, 'Stop', '', p, body, { transcriptOrigin: origin })
+  const work = (p: string) => state.antigravityChildWorkByPaneKey.get(p)
+  const seed = (paneKey: string, id: string, held = false) =>
+    admitLegacyAgentStatus(
+      state,
+      'main-status-hydration',
+      {
+        paneKey,
+        connectionId: null,
+        source: 'antigravity',
+        providerSession: { key: 'conversation_id', id },
+        payload: {
+          state: held ? 'working' : 'done',
+          prompt: '',
+          agentType: 'antigravity',
+          ...(held ? { mainAgent: { state: 'done', stateStartedAt: 1 } } : {})
+        }
+      },
+      AGENT_STATUS_PERSISTED_HYDRATION_MODE
+    )
+  const plain = { state: 'working', workingMode: undefined, mainAgent: undefined }
+  const mon = { state: 'working', workingMode: 'monitoring', mainAgent: { state: 'done' } }
+  const read = { state: 'working', toolName: 'read_file' }
+
+  // subagentParent switch clears commands and helpersIdleAt; lastStatus clears openSubagents & unowned feedback.
+  pre('p1', { conversationId: 'a', toolCall: { name: 'invoke_subagent' } })
+  pre('p1', { conversationId: 'a', stepIdx: 1, toolCall: { name: 'run_command' } })
+  expect(stop('p1', { conversationId: 'b', fullyIdle: false }, 'root')).toMatchObject(plain)
+  expect(work('p1')).toBeUndefined()
+
+  pre('p2', { conversationId: 'a', toolCall: { name: 'invoke_subagent' } })
+  stop('p2', { conversationId: 'c1', parentConversationId: 'a', fullyIdle: true })
+  stop('p2', { conversationId: 'b', fullyIdle: false }, 'root')
+  expect(work('p2')).toBeUndefined()
+
+  seed('p3', 'a')
+  pre('p3', { conversationId: 'c1', parentConversationId: 'a' })
+  pre('p3', { toolCall: { id: 'q0', name: 'ask_question' } })
+  const r3 = pre('p3', { conversationId: 'b', toolCall: { name: 'read_file' } }, 'root')
+  expect(r3).toMatchObject(read)
+  expect(work('p3')).toBeUndefined()
+
+  // Without ownerConversationId, foreign commands & feedback clear stale helpers; own command stays.
+  pre('p4', { conversationId: 'a', stepIdx: 1, toolCall: { name: 'run_command' } })
+  expect(stop('p4', { conversationId: 'a', fullyIdle: false })).toMatchObject(mon)
+  pre('p4', { conversationId: 'c1' }, 'child')
+  pre('p4', { conversationId: 'a', stepIdx: 5, toolCall: { id: 'q1', name: 'ask_question' } })
+  const r4 = pre('p4', { conversationId: 'b', stepIdx: 1, toolCall: { name: 'read_file' } })
+  expect(r4).toMatchObject(read)
+  expect(stop('p4', { conversationId: 'b', fullyIdle: false })).toMatchObject(plain)
+  expect(work('p4')).toBeUndefined()
+
+  // Provisional grandchild parent keeps active real-root command; restart recovery reclaims conv-b.
+  pre('p5', { conversationId: 'r', stepIdx: 1, toolCall: { name: 'run_command' } })
+  pre('p5', { conversationId: 'gc', parentConversationId: 'mid' })
+  expect(stop('p5', { conversationId: 'r', fullyIdle: false })).toMatchObject(mon)
+  expect(work('p5')?.openSubagents).toBeUndefined()
+
+  seed('p6', 'b', true)
+  pre('p6', { conversationId: 'c0', rootConversationId: 'old' })
+  const r6 = stop('p6', { conversationId: 'b', fullyIdle: false }, 'root')
+  expect(r6).toMatchObject({ ...plain, mainAgent: { state: 'done' } })
+
+  // The previous conversation's command ending after /new must not drop the new one's command.
+  const [oldId, newId] = [
+    '44444444-4444-4444-8444-444444444444',
+    '55555555-5555-4555-8555-555555555555'
+  ]
+  const run = (conversationId: string, stepIdx: number) => ({
+    conversationId,
+    stepIdx,
+    toolCall: { name: 'run_command' }
+  })
+  const send = (event: string, body: Record<string, unknown>) =>
+    normalizeAntigravityEvent(state, event, '', 'p7', body, { transcriptOrigin: 'root' })
+  pre('p7', run(oldId, 1), 'root')
+  pre('p7', run(oldId, 3), 'root')
+  expect(stop('p7', { conversationId: oldId, fullyIdle: false }, 'root')).toMatchObject(mon)
+  send('TuiConversationChanged', { agent_state: 'idle', conversationId: newId })
+  seed('p7', newId)
+  send('PreInvocation', { conversationId: newId })
+  pre('p7', run(newId, 2), 'root')
+  send('PostToolUse', run(oldId, 1))
+  seed('p7', oldId)
+  send('PostToolUse', run(oldId, 3))
+  expect(stop('p7', { conversationId: newId, fullyIdle: false }, 'root')).toMatchObject(mon)
 })

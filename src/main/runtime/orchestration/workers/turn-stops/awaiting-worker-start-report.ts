@@ -202,8 +202,7 @@ function canCloseStructuredChat(
   runtime: Partial<StructuredChatCloseRuntime>
 ): runtime is StructuredChatCloseRuntime {
   return (
-    typeof runtime.ensureStructuredAgentSessionHost === 'function' &&
-    typeof runtime.retireStructuredAgentSessionTabFromSnapshot === 'function'
+    typeof runtime.ensureStructuredAgentSessionHost === 'function' && runtime.parts !== undefined
   )
 }
 
