@@ -3,7 +3,10 @@ import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser
 import { recordDraft } from '../../record-transitions/keyed-record-transitions'
 import type { AppState } from '../../types'
 import { shownOutside } from './frame-records-shown-outside'
-import { browserPagesServerTakesBack } from './paired-desktop-browser-tabs'
+import {
+  browserPagesServerTakesBack,
+  isBrowserTabRunElsewhere
+} from './paired-desktop-browser-tabs'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import type { LayoutFrameStoreState } from './workspace-layout-frame-store-patch'
 
@@ -79,12 +82,23 @@ export function browserPagesPatch(
     )
   }
   if (closedPageIds.size > 0 || addedPages.length > 0) {
-    // Main saved a tab's notes before the tab left, and its next window's frame brings them.
+    // Main holds the notes of local and desktopOnly tabs only; others' notes live in this window.
+    const pageIdsWithNotesOnlyHere = new Set(
+      keys.flatMap((key) =>
+        (state.browserTabsByWorktree[key] ?? [])
+          .filter(
+            (tab) =>
+              closedBrowserTabIdSet?.has(tab.id) === true &&
+              isBrowserTabRunElsewhere(state, key, tab)
+          )
+          .flatMap((tab) => (state.browserPagesByWorkspace[tab.id] ?? []).map((page) => page.id))
+      )
+    )
     const notes = recordDraft(state.browserAnnotationsByPageId)
     const markers = recordDraft(state.browserAnnotationMarkerIdsByPageId)
     const addedPageIds = new Set(addedPages.flatMap(([, list]) => list.map((page) => page.id)))
     for (const id of closedPageIds) {
-      if (!addedPageIds.has(id)) {
+      if (!addedPageIds.has(id) && !pageIdsWithNotesOnlyHere.has(id)) {
         notes.delete(id)
         markers.delete(id)
       }

@@ -14,11 +14,11 @@ import {
   workspaceLayoutFrameBuildPatch
 } from '@/runtime/workspace-layout/frames/workspace-layout-frame-builds'
 import { createTestStore } from '../../testing/app-store-test-fixture'
+import { browserPageNote } from './testing/browser-page-note.test-fixture'
 import { NO_HELD_TABS } from './workspace-layout-frame-held-tabs'
 
 const WORKSPACE = 'repo-a::/ws/alpha'
 const URL = 'http://localhost/report.html'
-const RECT = { x: 0, y: 0, width: 100, height: 40 }
 const HOLDS = {
   keepsTerminalLayout: () => false,
   newRowFields: () => null,
@@ -26,64 +26,7 @@ const HOLDS = {
   hidesHosted: 'desktopOnly'
 } as const
 
-function note(comment: string): BrowserPageAnnotation {
-  return {
-    id: comment,
-    browserPageId: 'page-1',
-    comment,
-    intent: 'change',
-    priority: 'important',
-    createdAt: '2026-12-28T09:00:00.000Z',
-    payload: {
-      page: {
-        sanitizedUrl: URL,
-        title: 'Report',
-        viewportWidth: 1200,
-        viewportHeight: 800,
-        scrollX: 0,
-        scrollY: 0,
-        devicePixelRatio: 1,
-        capturedAt: '2026-12-28T09:00:00.000Z'
-      },
-      target: {
-        tagName: 'div',
-        selector: '#summary',
-        textSnippet: 'Summary',
-        htmlSnippet: '<div id="summary">Summary</div>',
-        attributes: {},
-        accessibility: {
-          role: null,
-          accessibleName: null,
-          ariaLabel: null,
-          ariaLabelledBy: null
-        },
-        rectViewport: RECT,
-        rectPage: RECT,
-        computedStyles: {
-          display: 'block',
-          position: 'static',
-          width: '100px',
-          height: '40px',
-          margin: '0px',
-          padding: '0px',
-          color: 'black',
-          backgroundColor: 'white',
-          border: 'none',
-          borderRadius: '0px',
-          fontFamily: 'sans-serif',
-          fontSize: '14px',
-          fontWeight: '400',
-          lineHeight: '20px',
-          textAlign: 'left',
-          zIndex: 'auto'
-        }
-      },
-      nearbyText: [],
-      ancestorPath: [],
-      screenshot: null
-    }
-  }
-}
+const note = (comment: string): BrowserPageAnnotation => browserPageNote('page-1', comment)
 
 /** The preview tab's layout as main publishes it whole to the window the tab arrives in. */
 function previewLayout(annotations: BrowserPageAnnotation[]): PublishedWorkspaceLayout {
