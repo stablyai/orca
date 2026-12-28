@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify daemon check reuse and analyzer changes during a run
+run-name: Check cross-platform cache invalidation and ambiguous timestamps
 on:
   workflow_dispatch:
 
@@ -7,346 +7,6 @@ permissions:
   contents: read
 
 jobs:
-  compare:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare cold, warm and CI daemon scans
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      GOMAXPROCS: '2'
-      RAYON_NUM_THREADS: '2'
-      UV_THREADPOOL_SIZE: '2'
-      ROLLDOWN_WORKER_THREADS: '2'
-      CARGO_BUILD_JOBS: '2'
-      ORCA_MOBILE_TYPECHECK_COMPILER: bun
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Fetch exact revisions
-        run: |
-          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin c56a7c61892bc4a91d45a8c4247d3c067e7a646c
-          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          echo "CPUS=$cpus" >> "$GITHUB_ENV"
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: none
-          node-version: '24'
-
-      - name: Prepare comparison probes
-        run: |
-          mkdir -p .tmp/compare
-          cat > .tmp/compare/meter.py <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024
-
-          kind,label=sys.argv[1:3]
-          peak=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              peak=max(peak,tree_pss(proc.pid))
-              time.sleep(.015)
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024)
-          print(row,flush=True)
-          with open('.tmp/compare/metrics','a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > .tmp/compare/report.py <<'PROBE'
-          import os, json, sys
-          from pathlib import Path
-          from statistics import mean
-          d=Path('.tmp/compare')
-          def rows(file):
-              return [json.loads(l) for l in (d/file).read_text().splitlines()]
-          topic=sys.argv[1]
-          results=rows('metrics')
-          if topic=='daemon':
-              kinds=['daemon']
-              title='PR #88283 · Daemon blocking-call analysis'
-              note='All ordered counts matched. The local mode enabled per-file reuse on this isolated runner. Cold starts with an empty cache, after is warm and ci uses ordinary CI behavior.'
-          elif topic=='cli':
-              kinds=['cli']
-              title='PR #88083 · Successful CLI typecheck'
-              note='Real typecheck of the CLI using pinned Bun on Node 24 with warm incremental data.'
-          else:
-              digests=rows('snapshot-digests')
-              assert len(digests)==2 and len({r['digest'] for r in digests})==1 and digests[0]['count']>1000
-              kinds=['setup','read']
-              title='PR #88083 · Parallel snapshot'
-              note=f"All {digests[0]['count']:,} files matched in order and contents. Read includes setup and hashing. Setup measured separately twice per version."
-          lines=['### '+title,'',note,'','| Stage | Runs | Wall s | CPU s | Tree peak MiB | Max process RSS MiB |','|---|---:|---:|---:|---:|---:|']
-          for kind in kinds:
-              for label in (['before','cold','after','ci'] if kind=='daemon' else ['before','after']):
-                  data=[r for r in results if r['kind']==kind and r['label']==label]
-                  assert len(data)==(1 if kind=='read' or label in ('ci','cold') else 2)
-                  t,c,m,rss=[mean(r[k] for r in data) for k in ['wall','cpu','pss','rss']]
-                  lines.append(f'| {kind} {label} | {len(data)} | {t:.3f} | {c:.3f} | {m:.1f} | {rss:.1f} |')
-          lines+=['','Averages on the same two CPUs. Tree peak sums proportional anonymous memory, swap and shared memory across the command and descendants every 15 ms. Max process RSS is the largest single process.','']
-          text='\n'.join(lines)
-          print(text)
-          if 'GITHUB_STEP_SUMMARY' in os.environ:
-              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out: out.write(text+'\n')
-          PROBE
-          cat > .tmp/compare/edge.mjs <<'PROBE'
-          import assert from 'node:assert/strict'
-          import { execFileSync } from 'node:child_process'
-          import { statSync, mkdirSync, mkdtempSync, writeFileSync, rmSync, readdirSync } from 'node:fs'
-          import { resolve, join } from 'node:path'
-          const {collectDaemonBlockingCallCounts: check}=await import(resolve('config/scripts/static-analysis/ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs'))
-          const parent=mkdtempSync(join(process.env.STUDY, 'daemon-edge-'))
-          const dir=join(parent,'A'), peer=join(parent,'B')
-          mkdirSync(dir)
-          const git=(...args)=>execFileSync('git',args,{cwd:dir,stdio:'pipe'})
-          const file='src/main/runtime/worker.ts'
-          const clean='export const counter = 10\n'
-          const blocked='import {execSync as call} from "node:child_process";call("whoami")\n'
-          function set(value){writeFileSync(join(dir,file),value)}
-          try{
-           git('init','-q')
-           mkdirSync(join(dir,'src/main/runtime'),{recursive:true})
-           set(clean)
-           git('add',file)
-           assert.deepEqual([...check(dir)],[])
-           const cache=join(dir,'.git/orca-cache/daemon-blocking-call-counts')
-           assert.equal(readdirSync(cache).length,1)
-           git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture')
-           git('worktree','add','--detach','-q',peer,'HEAD')
-           const artifact=join(cache,readdirSync(cache)[0])
-           const stamp=()=>statSync(artifact,{bigint:true}).mtimeNs
-           const initial=stamp()
-           assert.deepEqual([...check(peer)],[])
-           assert.equal(stamp(),initial)
-           writeFileSync(join(peer,file),blocked)
-           assert.deepEqual([...check(peer)],[[file,1]])
-           const afterEdit=stamp()
-           assert.deepEqual([...check(dir)],[])
-           assert.equal(stamp(),afterEdit)
-           console.log('PASS second checkout shares results, private edits invalidate only their own inputs')
-           set(blocked)
-           assert.deepEqual([...check(dir)],[[file,1]])
-           assert.equal(stamp(),afterEdit)
-           set(blocked.replace('call("whoami")','noop("whoami")'))
-           assert.deepEqual([...check(dir)],[])
-           set(clean)
-           assert.deepEqual([...check(dir)],[])
-           set('const syntacticallyInvalid =\n')
-           assert.throws(()=>check(dir),/Cannot parse/)
-           set(blocked)
-           writeFileSync(join(cache,readdirSync(cache)[0]),'broken')
-           assert.deepEqual([...check(dir)],[[file,1]])
-           process.env.ORCA_FILE_COUNTS_CACHE='0'
-           assert.deepEqual([...check(dir)],[[file,1]])
-           rmSync(join(dir,file))
-           assert.deepEqual([...check(dir)],[])
-           console.log('change, restore, malformed input, corrupt cache, disabled cache, deletion passed')
-          }finally{rmSync(parent,{force:true,recursive:true})}
-          const {planChangedChecks}=await import(resolve('config/scripts/preflight/changed-checks/check-changed-selection.mjs'))
-          for (const file of ['config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs','config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs','config/scripts/static-analysis/clone-result-cache/cached-file-counts.mjs','src/main/runtime/worker.ts']){
-            const plan=planChangedChecks([file],{scriptsDir:resolve('config/scripts'),listDirectory:()=>[]})
-            assert(plan.checks.some(({name})=>name==='daemon-blocking-call-ratchet'),file)
-          }
-          console.log('PASS preflight selects the daemon check for source, cache, signature and helper edits')
-          PROBE
-          cat > .tmp/compare/edit-race.mjs <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {hash} from 'node:crypto'
-          import fs from 'node:fs'
-          import {execFileSync} from 'node:child_process'
-          import {join,resolve,dirname,relative} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const command='config/scripts/static-analysis/ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs'
-          const signature='config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs'
-          const {analysisFiles}=await import(pathToFileURL(resolve(signature)))
-          const base=fs.mkdtempSync(join(process.env.STUDY,'edit-race-'))
-          const a=join(base,'a'),b=join(base,'b'),example='src/main/runtime/example.ts'
-          const baseline='config/daemon-blocking-call-baseline.txt'
-          const git=(...args)=>execFileSync('git',args,{cwd:a,stdio:'pipe'})
-          const run=(root,env={})=>execFileSync(process.execPath,['--input-type=module','-e',`
-          const {collectDaemonBlockingCallCounts}=await import('./${command}')
-          console.log(JSON.stringify([...collectDaemonBlockingCallCounts()]))
-          `],{cwd:root,env:{...process.env,...env},encoding:'utf8'}).trim()
-          try{
-           fs.mkdirSync(a)
-           git('init','-q')
-           for (const file of analysisFiles(resolve(command))) {
-              const target=join(a,relative(process.cwd(),file))
-              fs.mkdirSync(dirname(target),{recursive:true})
-              fs.copyFileSync(file,target)
-           }
-           fs.mkdirSync(dirname(join(a,example)),{recursive:true})
-           fs.writeFileSync(join(a,example),'export const sample = 1\n')
-           fs.writeFileSync(join(a,baseline),'1 '+example+'\n')
-           git('add','config','src')
-           git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture')
-           git('worktree','add','--detach','-q',b,'HEAD')
-           for(const root of [a,b])fs.symlinkSync(resolve('node_modules'),join(root,'node_modules'),'junction')
-           const entry=process.argv.includes('helper')?'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs':command
-           const path=join(a,entry)
-           const prev=fs.readFileSync(path,'utf8')
-           const next=entry===command?prev.replace('return collector.collectUses(rel, source).count','return 1'):prev.replace('const analyze = hasMarker(file, contents)','if (contents.includes("const sample")) return { count: 1 }\n    const analyze = hasMarker(file, contents)')
-           assert.notEqual(prev,next)
-           fs.writeFileSync(join(base,'new.txt'),next)
-           execFileSync(process.execPath,['--input-type=module','-e',`
-             import {copyFileSync,statSync,utimesSync} from 'node:fs'
-             import {join} from 'node:path'
-             import assert from 'node:assert/strict'
-             const old=await import('./${command}')
-             for(const root of ['.','../b']){
-               const name=join(root,'${entry}')
-               const {atime,mtime}=statSync(name)
-               copyFileSync('../new.txt',name)
-               if (${process.argv.includes('restore')}) utimesSync(name,atime,mtime)
-             }
-             assert.deepEqual([...old.collectDaemonBlockingCallCounts()],[])
-           `],{cwd:a})
-           const artifacts=fs.readdirSync(join(a,'.git/orca-cache/daemon-blocking-call-counts')).length
-           const cached=run(b)
-           const uncached=run(b,{ORCA_FILE_COUNTS_CACHE:'0'})
-           if(process.argv.includes('verify')){
-             assert.equal(cached,uncached)
-             assert.deepEqual(JSON.parse(uncached),[[example,1]])
-             const directory=join(a,'.git/orca-cache/daemon-blocking-call-counts')
-             const files=fs.readdirSync(directory)
-             assert.equal(files.length,1)
-             const path=join(directory,files[0])
-             const rows=JSON.parse(fs.readFileSync(path,'utf8').slice(65))
-             rows[0][1][1]=0
-             const body=JSON.stringify(rows)
-             fs.writeFileSync(path,hash('sha256',body)+'\n'+body)
-             assert.equal(run(b),'[]')
-             assert.equal(run(b,{CI:'1'}),uncached)
-             console.log('PASS reused intentionally wrong fixture count locally and recomputed it on CI')
-           }
-           execFileSync(process.execPath,[command,'--prune'],{cwd:b,stdio:'pipe'})
-           const retained=fs.readFileSync(join(b,baseline),'utf8').includes(example)
-           console.log('probe',entry===command?'entry':'import','stale artifacts',artifacts,'cached',cached,'fresh',uncached,'retained',retained)
-           if(process.argv.includes('verify')){assert.equal(cached,uncached);assert.equal(retained,true); assert.equal(artifacts,0)}
-          }finally{fs.rmSync(base,{recursive:true,force:true})}
-          PROBE
-          cat > .tmp/compare/daemon.mjs <<'PROBE'
-          import {writeFileSync} from 'node:fs'
-          import {hash} from 'node:crypto'
-          import {resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const file='config/scripts/static-analysis/ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs'
-          const module=await import(pathToFileURL(resolve(file)).href)
-          const rows=[...module.collectDaemonBlockingCallCounts(process.cwd())]
-          const text=JSON.stringify(rows)
-          console.log('daemon',rows.length,rows.reduce((n,[,v])=>n+v,0),hash('sha256',text))
-          writeFileSync(process.argv[2],text)
-          PROBE
-          cat > .tmp/compare/daemon.sh <<'PROBE'
-          set -euo pipefail
-          d=.tmp/compare
-          f=config/scripts/static-analysis/ratchets/runtime-lifecycle/check-daemon-blocking-call-ratchet.mjs
-          m=config/scripts/preflight/changed-checks/check-changed-selection.mjs
-          rev=c56a7c61892bc4a91d45a8c4247d3c067e7a646c
-          a=config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs
-          trap 'git restore --worktree -- "$f" "$m" "$a"' EXIT
-          git show "$rev:$m" >"$m"
-          test ! -e .git/orca-cache/daemon-blocking-call-counts
-          for label in before cold after after before; do
-            if [ "$label" = before ]; then hash=HEAD; else hash=$rev;fi
-            git show "$hash:$a" >"$a"
-            git show "$hash:$f" >"$f"
-            timeout 50s python3 "$d/meter.py" daemon "$label" env -u CI node "$d/daemon.mjs" "$d/$label.json"
-            cmp "$d/before.json" "$d/$label.json"
-            if [ "$label" = cold ];then test -d .git/orca-cache/daemon-blocking-call-counts; fi
-          done
-          git show "$rev:$a" >"$a"
-          git show "$rev:$f" >"$f"
-          timeout 50s python3 "$d/meter.py" daemon ci node "$d/daemon.mjs" "$d/ci.json"
-          cmp "$d/before.json" "$d/ci.json"
-          du -sh .git/orca-cache/daemon-blocking-call-counts
-          timeout 35s env -u CI STUDY="$PWD/$d" node "$d/edge.mjs"
-
-          for entry in entry helper;do
-            timeout 42s env -u CI STUDY="$PWD/$d" node "$d/edit-race.mjs" "$entry" restore verify
-          done
-          PROBE
-          cat > .tmp/compare/platform.mjs <<'PROBE'
-          import assert from 'node:assert/strict'
-          import {execFileSync} from 'node:child_process'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import {pathToFileURL,fileURLToPath} from 'node:url'
-          const root=import.meta.dirname
-          const signature=pathToFileURL(path.join(root,'analysis-signature.mjs')).href
-          const source=path.join(root,'rules.mjs')
-          const dependency=path.join(root,'helper.mjs')
-          const manifest=path.join(root,'node_modules/analyzer/package.json')
-          const files=[source,dependency,manifest]
-          const args=process.argv.slice(2)
-          if(args.length) {
-            const {analysisSignature}=await import(signature)
-            const {value}=await import(pathToFileURL(source))
-            const get=()=>analysisSignature(source,['analyzer'])
-            assert.equal(typeof value,'number')
-            if(args[0]==='stable') {
-              console.log(get())
-            }else{
-              const file=files[Number(args[0])]
-              const {mtime,atime}=fs.statSync(file)
-              const text=fs.readFileSync(file,'utf8')
-              fs.writeFileSync(file,text.replace('1','2'))
-              if (args[1]==='restore') fs.utimesSync(file,atime,mtime)
-              assert.throws(get,/Analysis changed during this run/)
-            }
-          } else {
-            const run=(...args)=>execFileSync(process.execPath,[fileURLToPath(import.meta.url),...args],{encoding:'utf8'}).trim()
-            fs.mkdirSync(path.dirname(manifest),{recursive:true})
-            for(const [index,file] of files.entries()){
-              for (const restore of ['changed','restore']) {
-                fs.writeFileSync(source,"import {n} from './helper.mjs'\nexport const value=n+1\n")
-                fs.writeFileSync(dependency,"export const n=1\n")
-                fs.writeFileSync(manifest,'{"version":"1.0.0"}\n')
-                const start=run('stable')
-                assert.equal(run('stable'),start)
-                run(String(index),restore)
-                assert.notEqual(run('stable'),start)
-                console.log('PASS stable across runs, invalidated after edit',path.basename(file),restore)
-              }
-            }
-          }
-          PROBE
-
-      - name: Verify edits to the checker, a dependency and a package version
-        run: |
-          mkdir -p .tmp/platform
-          cp .tmp/compare/platform.mjs .tmp/platform
-          git show c56a7c61892bc4a91d45a8c4247d3c067e7a646c:config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs > .tmp/platform/analysis-signature.mjs
-          taskset -c "$CPUS" timeout 40s node .tmp/platform/platform.mjs
-
-      - name: Check cached, cold and uncached daemon analysis and worktree invalidation
-        if: ${{ !cancelled() }}
-        run: |
-          taskset -c "$CPUS" bash .tmp/compare/daemon.sh
-          python3 .tmp/compare/report.py daemon
-
   platform:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
     name: Check Node 24 file semantics on ${{ matrix.os }}
@@ -354,7 +14,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        os: [windows-2022, macos-15]
+        os: [windows-2022, macos-15, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 6
     env:
@@ -396,7 +56,14 @@ jobs:
             const get=()=>analysisSignature(source,['analyzer'])
             assert.equal(typeof value,'number')
             if(args[0]==='stable') {
-              console.log(get())
+              const timestamps=files.map(file=>fs.statSync(file)).flatMap(stat=>[stat.ctimeMs,stat.mtimeMs])
+              const delta=Math.max(...timestamps)-performance.timeOrigin
+              if(delta>=0) {
+                assert.throws(get,/Analysis changed during this run/)
+                console.log('recomputed',delta)
+              }else{
+                console.log(get())
+              }
             }else{
               const file=files[Number(args[0])]
               const {mtime,atime}=fs.statSync(file)
@@ -407,16 +74,31 @@ jobs:
             }
           } else {
             const run=(...args)=>execFileSync(process.execPath,[fileURLToPath(import.meta.url),...args],{encoding:'utf8'}).trim()
+            function stable() {
+              const first=run('stable')
+              if (/^[0-9a-f]{64}$/.test(first)) return first
+              assert.match(first,/^recomputed /)
+              console.log('PASS fallback for ambiguous timestamps, latest timestamp minus child start (ms)',first.slice(11))
+              const settled=run('stable')
+              assert.match(settled,/^[0-9a-f]{64}$/)
+              return settled
+            }
             fs.mkdirSync(path.dirname(manifest),{recursive:true})
             for(const [index,file] of files.entries()){
               for (const restore of ['changed','restore']) {
                 fs.writeFileSync(source,"import {n} from './helper.mjs'\nexport const value=n+1\n")
                 fs.writeFileSync(dependency,"export const n=1\n")
                 fs.writeFileSync(manifest,'{"version":"1.0.0"}\n')
-                const start=run('stable')
-                assert.equal(run('stable'),start)
+                const start=stable()
+                assert.equal(stable(),start)
                 run(String(index),restore)
-                assert.notEqual(run('stable'),start)
+                assert.notEqual(stable(),start)
+                if (index===2 && restore==='restore') {
+                  const stat=fs.statSync(manifest)
+                  fs.utimesSync(manifest,stat.atime,new Date(Date.now()+30000))
+                  assert.match(run('stable'),/^recomputed /)
+                  console.log('PASS forced recomputation for a future timestamp')
+                }
                 console.log('PASS stable across runs, invalidated after edit',path.basename(file),restore)
               }
             }
