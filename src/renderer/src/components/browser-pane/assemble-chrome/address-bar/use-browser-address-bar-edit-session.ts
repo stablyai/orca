@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import { getBrowserPageAddress, toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import {
   consumeBrowserAddressBarEditSession,
