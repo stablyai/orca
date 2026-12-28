@@ -56,6 +56,7 @@ function setupHarness(options: {
   clearedFrom?: Readonly<Record<string, string>>
   automationRuns?: readonly Partial<AutomationRun>[]
   recordedAutomationIds?: Readonly<Record<string, string>>
+  threadChats?: readonly { sessionId: string; title: string | null }[]
 }) {
   const items = BotItemsStore.open(':memory:')
   const db = new OrchestrationDb(':memory:')
@@ -108,7 +109,7 @@ function setupHarness(options: {
     chatTitle: () => null,
     chatExists: () => true,
     chatRoot: rootOf,
-    threadChats: () => [],
+    threadChats: () => options.threadChats ?? [],
     automationRunChat: (chatId) =>
       automationRuns.some((run) =>
         Boolean(run.chatSessionId && rootOf(run.chatSessionId) === chatId)
@@ -260,6 +261,29 @@ describe('bots.items.chatOpenTarget answer follow', () => {
     })
     const tabUid = tabbed.seedNeedsYou({ sourceKind: 'chat', askingChatId: REGULAR_SIBLING })
     expect(await tabbed.call(tabUid)).toEqual({ answerSessionId: REGULAR_SIBLING })
+  })
+
+  it('returns no chat for a background side chat whose chatSource is automation because a run ran in it', async () => {
+    const h = setupHarness({
+      visibleTabs: [HOME_CHAT, ITEM_CHAT],
+      background: [REGULAR_SIBLING],
+      automationRuns: [{ id: 'run-side', chatSessionId: REGULAR_SIBLING }]
+    })
+    const uid = h.seedNeedsYou({ sourceKind: 'chat', askingChatId: REGULAR_SIBLING })
+
+    expect((await h.call(uid)).answerSessionId).toBeUndefined()
+  })
+
+  it('still follows a tabless automation run adopted by a connector thread', async () => {
+    const h = setupHarness({
+      visibleTabs: [HOME_CHAT, ITEM_CHAT],
+      background: [AUTO_RUN],
+      recordedAutomationIds: { [AUTO_RUN]: 'auto-1' },
+      threadChats: [{ sessionId: AUTO_RUN, title: 'Slack thread' }]
+    })
+    const uid = h.seedNeedsYou({ sourceKind: 'chat', askingChatId: AUTO_RUN })
+
+    expect(await h.call(uid)).toEqual({ answerSessionId: AUTO_RUN })
   })
 
   it('still follows the Home Chat sibling even when a runs-in-home automation ran there', async () => {
