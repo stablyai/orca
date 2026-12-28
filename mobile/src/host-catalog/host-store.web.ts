@@ -12,6 +12,9 @@ const HELD_BY_THE_APP = 'held-by-the-app'
 // Past this a screen says the computers could not be read, and offers to try again.
 const FIRST_READ_MS = 10_000
 
+// The app sends its list after each reread, just behind the answer.
+const REREAD_LIST_MS = 1_000
+
 // `relay` only words a row ("same Wi-Fi only"); the address stays in the app.
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rows only test that it is there.
 const RELAY_KNOWN: MobileRelayEndpoint = Object.freeze({} as MobileRelayEndpoint)
@@ -110,6 +113,22 @@ export async function loadHostCatalog(): Promise<HostCatalogEntry[]> {
     appCatalog() ??
     pageHosts().map((profile) => ({ ...profile, credentialStatus: 'ready' as const, profile }))
   )
+}
+
+/** For a tap on Retry: the app's list keeps a computer it could not unlock until it reads them again. */
+export async function rereadHostCatalog(): Promise<HostCatalogEntry[]> {
+  const computers = readPageComputers()
+  if (computers !== null && computers.facts().computers !== null) {
+    const sent = new Promise<void>((resolve) => {
+      const stop = computers.onFacts(() => {
+        stop()
+        resolve()
+      })
+    })
+    await askApp({ action: 'reread-computers' }).catch(() => false)
+    await Promise.race([sent, new Promise((resolve) => setTimeout(resolve, REREAD_LIST_MS))])
+  }
+  return loadHostCatalog()
 }
 
 // Pairing belongs to the native shell.
