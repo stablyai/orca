@@ -4,7 +4,6 @@ import { RUNTIME_ORCHESTRATION_API } from '../orchestration/runtime-orchestratio
 import { TERMINAL_RECORDS_API } from '../terminal/records/terminal-records-contract'
 import { WORKSPACE_LOOKUPS_API } from '../workspaces/catalog/workspace-lookups-contract'
 import { PTY_HOST_API } from '../terminal/lifecycle/pty-host-contract'
-import { PANE_AGENTS_API } from '../agent-session/status/pane-agents-contract'
 import { RUNTIME_BOTS_API } from '../agent-session/runtime-bots-contract'
 import { AGENT_MAIL_API } from '../orchestration/mailbox/agent-mail-contract'
 import { STRUCTURED_CHAT_HOST_API } from '../session-tabs/chat/structured-chat-host-contract'
@@ -18,7 +17,6 @@ export const RUNTIME_API = {
   records: TERMINAL_RECORDS_API,
   catalog: WORKSPACE_LOOKUPS_API,
   ptyHost: PTY_HOST_API,
-  agents: PANE_AGENTS_API,
   bots: RUNTIME_BOTS_API,
   mail: AGENT_MAIL_API,
   chatHost: STRUCTURED_CHAT_HOST_API

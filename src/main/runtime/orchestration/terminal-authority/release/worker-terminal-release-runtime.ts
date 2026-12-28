@@ -2,6 +2,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { PtyRegistryPart } from '../../../terminal/lifecycle/pty-registry-part'
 import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import type { StructuredSessionSurfaceRuntime } from '../../../agent-session/lifecycle/structured-agent-session-close'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { SessionTabClosingPart } from '../../../session-lifecycle/close/session-tab-closing-part'
 import type { SessionTabLists } from '../../../session-tabs/publication/session-tab-lists-contract'
 import type { RuntimeWorkspacesPart } from '../../../workspaces/runtime-workspaces-part'
@@ -17,12 +18,12 @@ export type WorkerObservationRuntime = Pick<
   | 'resolveTerminalHandleByProcessIncarnation'
   | 'getTerminalPaneKey'
   | 'getTerminalProcessIncarnation'
-  | 'checkTerminalAgentPresence'
   | 'getOrchestrationDispatchAuthority'
   | 'ensureStructuredAgentSessionHost'
   | 'inspectTerminalProcessIncarnationLiveness'
 > & {
   parts: {
+    agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
     queries: Pick<TerminalQueriesPart, 'showTerminal'>
     registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'>
   }
