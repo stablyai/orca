@@ -19,59 +19,32 @@ export function viewedImageFile(path: string): string | null {
   }
 }
 
-function darwinPrivateAlias(path: string): string | null {
-  const normalized = path.replace(/\/+$/, '')
-  if (normalized === '/tmp' || normalized.startsWith('/tmp/') || normalized.startsWith('/var/')) {
-    return `/private${normalized}`
+// macOS aliases /tmp and /var under /private. Snapshot reads need a root spelled like the file.
+function rootForFile(root: string, file: string): string {
+  if (process.platform !== 'darwin') {
+    return root
   }
+  const canonical = root.startsWith('/private/')
   if (
-    normalized === '/private/tmp' ||
-    normalized.startsWith('/private/tmp/') ||
-    normalized.startsWith('/private/var/')
+    canonical === file.startsWith('/private/') ||
+    !/^\/(?:private\/)?(?:tmp|var)(?:\/|$)/.test(root)
   ) {
-    return normalized.slice('/private'.length)
+    return root
   }
-  return null
+  return canonical ? root.slice('/private'.length) : `/private${root}`
 }
 
-export function viewedImageScope(
-  stateDirectory: string,
-  sessionId: string,
-  file: string,
-  options?: {
-    platform?: NodeJS.Platform
-    tempDir?: string
-    homeDir?: string
-  }
-) {
-  const platform = options?.platform ?? process.platform
-  const scratch = nativeChatScratchFolderFor(stateDirectory, sessionId)
-  const stateAlias = platform === 'darwin' ? darwinPrivateAlias(stateDirectory) : null
-  if (
-    isDescendantOrEqualExact(file, stateDirectory) ||
-    (stateAlias !== null && isDescendantOrEqualExact(file, stateAlias))
-  ) {
-    const scratchAlias = stateAlias ? nativeChatScratchFolderFor(stateAlias, sessionId) : null
-    return isDescendantOrEqualExact(file, scratch) ||
-      (scratchAlias !== null && isDescendantOrEqualExact(file, scratchAlias))
+export function viewedImageScope(stateDirectory: string, sessionId: string, file: string) {
+  if (isDescendantOrEqualExact(file, rootForFile(stateDirectory, file))) {
+    const scratch = nativeChatScratchFolderFor(stateDirectory, sessionId)
+    return isDescendantOrEqualExact(file, rootForFile(scratch, file))
       ? { boundary: stateDirectory, scope: scratch }
       : null
   }
-  const tempRoot = options?.tempDir ?? tmpdir()
   // Only transient host files. A replay must never read a reused temporary name.
-  const roots = [tempRoot]
-  if (platform === 'darwin') {
-    const tempAlias = darwinPrivateAlias(tempRoot)
-    if (tempAlias) {
-      roots.push(tempAlias)
-    }
-  }
-  roots.push(join(options?.homeDir ?? homedir(), '.cache'))
-  if (platform !== 'win32') {
-    roots.push('/tmp')
-  }
-  if (platform === 'darwin') {
-    roots.push('/private/tmp')
+  const roots = [rootForFile(tmpdir(), file), join(homedir(), '.cache')]
+  if (process.platform !== 'win32') {
+    roots.push(rootForFile('/tmp', file))
   }
   const scope = roots.find(
     (root) =>
