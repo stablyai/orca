@@ -1,5 +1,6 @@
 import { use } from 'react'
 import {
+  NativeChatFindFoldContext,
   NativeChatFindQueryContext,
   nativeChatFindExcerpt,
   nativeChatFindHits
@@ -19,7 +20,8 @@ export function useNativeChatCommandFind(
   if (query === '') {
     return null
   }
-  return words !== null && nativeChatFindHits(words, query)
+  const mode = use(NativeChatFindFoldContext)
+  return words !== null && nativeChatFindHits(words, query, mode)
     ? words
-    : nativeChatFindExcerpt(command, query)
+    : nativeChatFindExcerpt(command, query, mode)
 }

@@ -178,6 +178,7 @@ it('rechecks identity right before recovery deletes a leftover', async () => {
     recoverPartialLocalWorktreeRemoval({
       error: new Error('git worktree remove failed'),
       force: true,
+      leftoverRefusal: null,
       canonicalWorktreePath: worktreePath,
       repoPath,
       localWorktreeGitOptions: {},
@@ -204,6 +205,7 @@ it('refuses a checkout restored during watcher teardown even without a pre-recor
     recoverPartialLocalWorktreeRemoval({
       error: new Error('git worktree remove failed'),
       force: true,
+      leftoverRefusal: null,
       canonicalWorktreePath: worktreePath,
       repoPath,
       localWorktreeGitOptions: {},
@@ -235,6 +237,7 @@ it('refuses a markerless directory swapped in during recovery watcher teardown',
     recoverPartialLocalWorktreeRemoval({
       error: new Error('git worktree remove failed'),
       force: true,
+      leftoverRefusal: null,
       canonicalWorktreePath: worktreePath,
       repoPath,
       localWorktreeGitOptions: {},

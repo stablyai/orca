@@ -31,8 +31,9 @@ export async function answerTelegramByTyping(input: {
     key: { source: 'telegram', externalId: routed.externalId },
     deliveryId: telegramDeliveryId(botRef.telegramBotId, message.chat.id, message.message_id),
     message: { text, asker, reply },
-    // A caption is no answer, as its file would be lost; nor are words the person did not type.
+    // A caption is no answer, as its file would be lost; nor are words no person typed.
     mayAnswer: (card) =>
+      !message.from?.is_bot &&
       message.text !== undefined &&
       !message.via_bot &&
       !message.forward_origin &&

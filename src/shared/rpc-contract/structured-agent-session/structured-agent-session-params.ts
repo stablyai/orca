@@ -203,7 +203,7 @@ export const FindParams = lazyZodSchema(() =>
       anchor: z.number().int().nonnegative().optional(),
       index: z.number().int().nonnegative().optional(),
       firstOnly: z.literal(true).optional(),
-      foldSearchVariants: z.literal(true).optional()
+      foldSearchVariants: z.union([z.literal(true), z.literal('turkish-i')]).optional()
     })
     .strict()
 )

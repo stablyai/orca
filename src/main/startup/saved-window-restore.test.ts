@@ -30,10 +30,8 @@ it('reopens a window saved before a WSL move on the project the move took to the
       writeWslMoveCutover(userDataPath, wslMoveCutoverFixture('move-1', phase))
     }
     const beginRestore = vi.fn()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the restore only calls beginRestore.
-    const runtime = { windowOwnership: { beginRestore } } as never
 
-    beginSavedWindowRestore(runtime, '/profile', userDataPath)
+    beginSavedWindowRestore({ beginRestore }, '/profile', userDataPath)
 
     await expect(beginRestore.mock.calls[0][0]).resolves.toMatchObject([
       { payload: { claims: [{ kind: 'project', hostId: 'runtime:wsl%3AUbuntu' }] } }

@@ -1,5 +1,14 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -62,6 +71,40 @@ it.runIf(process.platform === 'linux')(
       )
       expect(stdout.trim()).toBe(`${root}/home`)
       expect(stderr).toContain(`did not open ${root}/q/project`)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
+
+// The kernel writes such a folder as `Team\0402024\134new`.
+it.runIf(process.platform === 'linux')(
+  'opens a WSL pane on a share whose mount folder has a space or a backslash in its name',
+  () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'wsl-pane-cd-')))
+    try {
+      const share = join(root, 'Team 2024\\new')
+      for (const folder of [join(root, 'bin'), join(root, 'home'), join(share, 'project')]) {
+        mkdirSync(folder, { recursive: true })
+      }
+      symlinkSync(share, join(root, 'q'))
+      writeFileSync(join(root, 'bin/wslpath'), `#!/bin/sh\necho '${root}/q/'\n`)
+      chmodSync(join(root, 'bin/wslpath'), 0o755)
+      // A real mount needs root: every mount here is shown as the share.
+      const mounts = readFileSync('/proc/self/mountinfo', 'utf8').replace(
+        /^(\S+ \S+ \S+ \S+) .*$/gm,
+        (_line, ids: string) => `${ids} ${root}/Team\\0402024\\134new rw - cifs //server/share rw`
+      )
+      writeFileSync(join(root, 'mountinfo'), mounts)
+      const command = buildWslPaneCdCommand('Q:\\project').replace(
+        '/proc/self/mountinfo',
+        `${root}/mountinfo`
+      )
+      const { stdout, stderr } = spawnSync('sh', ['-c', `${command} && pwd`], {
+        env: { PATH: `${root}/bin:/usr/bin:/bin`, HOME: `${root}/home` },
+        encoding: 'utf8'
+      })
+      expect({ stdout: stdout.trim(), stderr }).toEqual({ stdout: `${root}/q/project`, stderr: '' })
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

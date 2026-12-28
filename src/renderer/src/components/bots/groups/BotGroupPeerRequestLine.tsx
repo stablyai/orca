@@ -12,8 +12,7 @@ export function BotGroupPeerRequestLine({
   const t = useTranslate()
   useUiLanguageRevision()
   const line = botGroupPeerLine(message)
-  // The answer right below names the bot already.
-  if (line.kind === 'followed') {
+  if (!line) {
     return null
   }
   return (

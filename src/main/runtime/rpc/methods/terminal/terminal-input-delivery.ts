@@ -51,7 +51,7 @@ export function isTerminalInputLockedForClient(
   ptyId: string,
   client: TerminalViewportClient | undefined
 ): boolean {
-  return isTerminalInputPaused(runtime, ptyId, terminalInputSourceForClient(client))
+  return isTerminalInputPaused(runtime.parts.views, ptyId, terminalInputSourceForClient(client))
 }
 
 export async function assertTerminalSendTextWithinLimit(text: string | undefined): Promise<void> {
@@ -162,7 +162,7 @@ export async function sendTerminalStreamInput(
       ...(clientId
         ? {
             reserveWrite: (writePtyId: string) => {
-              const claim = runtime.beginMobileInputFloor(writePtyId, clientId)
+              const claim = runtime.parts.views.beginMobileInputFloor(writePtyId, clientId)
               if (!claim) {
                 throw new Error('mobile_input_floor_unavailable')
               }

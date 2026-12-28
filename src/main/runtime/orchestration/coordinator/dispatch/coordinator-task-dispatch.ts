@@ -41,7 +41,7 @@ export async function listAvailableWorkerTerminals(
   worktree: string | undefined
 ): Promise<string[] | null> {
   try {
-    const result = await runtime.listTerminals(worktree, undefined, {
+    const result = await runtime.parts.queries.listTerminals(worktree, undefined, {
       includeVisualLayouts: false
     })
     // The dispatch lock enforces correctness; filtering skips busy, disconnected or still-held terminals.

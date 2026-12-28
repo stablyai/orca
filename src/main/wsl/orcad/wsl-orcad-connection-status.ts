@@ -103,6 +103,8 @@ export type WslOrcadConnectIntent = {
   noBoot?: boolean
   /** A poll or runtime call, not the user's act: never launches past a held lasting refusal. */
   background?: boolean
+  /** The user clicked this set-up: it may start the distro once, never again after a stop. */
+  endOnStop?: boolean
   /** #49559: the launch connect never installs a server the distro lacks. */
   requireInstalled?: boolean
   /** How a no-boot connect confirms the distro runs (set by the connector). */

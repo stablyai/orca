@@ -165,7 +165,7 @@ export function createWorkerReleaseFixture(store?: RuntimeStore) {
   function loseWorkerTerminal(
     listing: () => Promise<{ processes: PtyProcessInfo[]; inProcessOwner: boolean }>
   ): void {
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => false,
       kill: () => false,
       getForegroundProcess: async () => null,

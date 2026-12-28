@@ -86,18 +86,122 @@ export const narrowCompact = defineFixture({
   render: () => <ActivityCards compactMode />
 })
 
-// The hover card body for the first row, framed like the real popover.
-export const hoverCard = defineFixture({
-  width: 360,
-  render: () => (
-    <div className="bg-background p-2 text-foreground">
-      <div className="w-80 space-y-3 rounded-lg border border-border bg-popover p-3 text-xs text-popover-foreground">
-        <ActivityThreadHoverCardSummary
-          thread={thread(2, true)}
-          settings={null}
-          canJumpToWorkspace
-        />
-      </div>
+function HoverCards({ threads }: { threads: AgentPaneThread[] }) {
+  return (
+    <div className="space-y-3 bg-background p-2 text-foreground">
+      {threads.map((entry) => (
+        <div
+          key={entry.paneKey}
+          className="w-80 rounded-md border border-border bg-popover p-3 text-xs text-popover-foreground"
+        >
+          <ActivityThreadHoverCardSummary thread={entry} settings={null} canJumpToWorkspace />
+        </div>
+      ))}
     </div>
   )
+}
+
+const finished = thread(720, false)
+const finishedChat: AgentPaneThread = {
+  ...finished,
+  paneTitle: 'Remote Chat Lost Image Attachments',
+  worktree: { ...finished.worktree, displayName: 'remote-codex-lost-image-attached' },
+  currentAgentState: null,
+  // Chat replies arrive flattened and cut at 200 characters.
+  responsePreview:
+    'Fixed the attachment loss while remote Codex chats are opening. - Images and files now stay in your draft while the session starts. - Sending too early preserves your attachments. - Once the chat is r'
+}
+
+// The hover card body, framed like the real popover.
+export const hoverCard = defineFixture({
+  width: 360,
+  render: () => <HoverCards threads={[finishedChat]} />
 })
+
+export const hoverCardStates = defineFixture({
+  width: 360,
+  render: () => (
+    <HoverCards
+      threads={[
+        finishedChat,
+        thread(2, true),
+        {
+          ...thread(6, false),
+          agentType: 'claude',
+          currentAgentState: 'waiting',
+          paneTitle: 'Pick a test runner for the mobile package and migrate the existing suites',
+          worktree: {
+            ...finished.worktree,
+            displayName: 'choose-mobile-package-test-runner-and-migrate-suites',
+            hostId: 'ssh:build-box'
+          },
+          responsePreview: 'Which runner should I use?\n\n- **vitest** (matches web)\n- `jest`'
+        },
+        {
+          ...thread(30, false),
+          worktree: { ...finished.worktree, displayName: 'main', isMainWorktree: true },
+          responsePreview: ''
+        }
+      ]}
+    />
+  )
+})
+
+const PORT_WORKTREE = { ...finishedChat.worktree, comment: 'Preview is up for design review.' }
+
+/** The real card opened from its row, with notes and ports below the summary. */
+function openCardWithPorts(expanded: boolean) {
+  return defineFixture({
+    width: 680,
+    store: {
+      worktreesByRepo: { [PORT_WORKTREE.repoId]: [PORT_WORKTREE] },
+      workspacePortScansByKey: {
+        'local:all': {
+          platform: 'darwin',
+          scannedAt: Date.now(),
+          ports: [6769, 9514, 15336].map((port) => ({
+            kind: 'workspace' as const,
+            id: `port-${port}`,
+            bindHost: '127.0.0.1',
+            connectHost: 'localhost',
+            port,
+            pid: port,
+            processName: port === 15336 ? 'node' : 'Electron',
+            protocol: 'http' as const,
+            owner: {
+              worktreeId: PORT_WORKTREE.id,
+              repoId: PORT_WORKTREE.repoId,
+              displayName: PORT_WORKTREE.displayName,
+              path: PORT_WORKTREE.path,
+              confidence: 'cwd' as const
+            }
+          }))
+        }
+      }
+    },
+    interact: async (frame) => {
+      frame.querySelector<HTMLElement>('[role="listitem"] button')?.focus()
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      if (expanded) {
+        document.querySelector<HTMLElement>('[data-slot="collapsible-trigger"]')?.click()
+      }
+    },
+    render: () => (
+      <div className="h-90 w-72 bg-background p-2 text-foreground">
+        <ActivityThreadRow
+          thread={{ ...finishedChat, worktree: PORT_WORKTREE }}
+          selected
+          compactMode
+          canJump
+          onSelect={() => {}}
+          onJump={() => {}}
+          onMarkRead={() => {}}
+          onMarkUnread={() => {}}
+        />
+      </div>
+    )
+  })
+}
+
+export const openCardPorts = openCardWithPorts(false)
+export const openCardPortsExpanded = openCardWithPorts(true)

@@ -26,7 +26,7 @@ export function findFilesNaming(root, texts) {
   }
   // git refuses --untracked when a user's config sets submodule.recurse.
   const scope = ['--untracked', '--no-recurse-submodules']
-  const args = ['grep', '-l', '-z', '-F', ...scope, '-f', '-', '--', 'src']
+  const args = ['grep', '--no-color', '-l', '-z', '-F', ...scope, '-f', '-', '--', 'src']
   return fields(git(root, args, `${texts.join('\n')}\n`))
 }
 

@@ -27,12 +27,12 @@ export function notificationReplyTarget(
   if (sessionId) {
     return { type: 'chat', sessionId }
   }
-  const agent = runtime.agentTransitions.latestRow(event.paneKey)?.agentType
+  const agent = runtime.parts.agents.agentTransitions.latestRow(event.paneKey)?.agentType
   if (!agent || !resolveNativeChatTranscriptAgent(agent)) {
     return null
   }
   try {
-    const terminal = runtime.resolveTerminalPane(event.paneKey, event.worktreeId)
+    const terminal = runtime.parts.queries.resolveTerminalPane(event.paneKey, event.worktreeId)
     return terminal.incarnationId
       ? {
           type: 'terminal',

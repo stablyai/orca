@@ -33,7 +33,7 @@ async function splitTab(exited: number) {
   await runtime.parts.launches.splitTerminal(first.handle, { direction: 'horizontal' })
   await showInWindow(tabId)
   const panes = async () =>
-    (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals.map(
+    (await runtime.parts.queries.listTerminals(`id:${WORKTREE_ID}`)).terminals.map(
       ({ handle, leafId, ptyId }) => ({ handle, paneKey: `${tabId}:${leafId}`, ptyId })
     )
   const started = await panes()
@@ -67,7 +67,7 @@ async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
   }
   const { runtime, store } = await setupTerminals(0, undefined, [worktreeId])
   const listProcesses = vi.fn(async (): Promise<PtyProcessInfo[]> => [])
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -83,7 +83,8 @@ async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
   store.parts.sessionSnapshots.setWorkspaceSession(saved)
   runtime.parts.graph.attachWindow(1)
   await runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
-  const panes = async () => (await runtime.listTerminals(`id:${worktreeId}`)).terminals
+  const panes = async () =>
+    (await runtime.parts.queries.listTerminals(`id:${worktreeId}`)).terminals
   const listed = await panes()
   if (listed.length !== count || listed.some(({ ptyId }) => ptyId !== null)) {
     throw new Error('the saved panes are not listed as ended')
@@ -104,7 +105,7 @@ describe('closing an exited pane by handle', () => {
 
     await runtime.parts.tabClose.closeTerminal(dead.handle)
     expect(await panes()).toEqual([sibling])
-    expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
+    expect(runtime.parts.ptyHost.isPtyStopRequested(siblingPtyId)).toBe(false)
   })
 
   it('refuses the tab when a pane starts in it before main writes the close', async () => {
@@ -161,6 +162,6 @@ describe('closing an exited pane by handle', () => {
       'terminal_tab_live'
     )
     expect(await panes()).toHaveLength(2)
-    expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
+    expect(runtime.parts.ptyHost.isPtyStopRequested(siblingPtyId)).toBe(false)
   })
 })
