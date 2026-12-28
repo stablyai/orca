@@ -144,7 +144,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
 
     const rawRuntime = {
       bots: { list: () => [BOT] },
-      ensureStructuredAgentSessionHost: async () => {},
+      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } },
       openAgentSessionRecordStore: async () => ({
         getOperationRow: () => undefined,
         getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } }),

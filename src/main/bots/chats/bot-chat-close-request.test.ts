@@ -100,9 +100,9 @@ describe('orca bot chats close', () => {
     /** What happens after the agent stopped, before its tab goes. */
     const beforeTabGoes: { run?: () => Promise<unknown> } = {}
     const runtime = asRuntime({
-      ensureStructuredAgentSessionHost: async () => {},
       bots: { list: () => bots, assertEnabled: () => {} },
       parts: {
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         chats: {
           chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
           chatTabPersonOf: () => 'owner' as const,
