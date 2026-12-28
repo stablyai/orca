@@ -27456,6 +27456,9 @@
         "balance": "equilibrar",
         "equalizeSplitsFailed": "Não foi possível desativar a equalização das divisões de terminal.",
         "equalizeSplitsNotice": "As divisões de terminal agora compartilham o espaço igualmente.",
+        "equalizeSplitsNoticeBody": "O Orca reequilibra toda a linha ou coluna quando você divide ou fecha um painel.",
+        "equalizeSplitsDiagram": "Um painel ocupava metade do espaço e dois ocupavam um quarto cada. Agora cada painel recebe um terço.",
+        "settingsLink": "Configurações › Terminal",
         "turnOff": "Desativar",
         "copyTrimsGutterDescription": "Remova apenas os espaços iniciais comuns a todas as linhas selecionadas.",
         "copyOnSelectDescription": "Copie automaticamente o texto selecionado em terminais e chats.",
@@ -36208,6 +36211,16 @@
         "denied": "O acesso não foi permitido. Você pode fechar esta aba.",
         "expired": "Este login expirou. Comece novamente no Orca."
       }
+    },
+    "workIntro": {
+      "title": "Agentes worker e acompanhamento de tarefas agora são opcionais",
+      "body": "Seus bots também podem fazer o trabalho sozinhos e manter tarefas e perguntas apenas no chat.",
+      "openSettings": "Abrir configurações",
+      "keep": "Manter como está",
+      "exampleRequest": "Corrigir o bug de login",
+      "exampleTask": "Encontrar e corrigir a causa",
+      "exampleWorker": "Correção de login",
+      "exampleQuestion": "Remover o Node 18?"
     },
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
