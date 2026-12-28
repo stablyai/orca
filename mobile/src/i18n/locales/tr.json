@@ -73,55 +73,55 @@
   "agentHistory": {
     "panel": {
       "all": "Tümü",
-      "missingResumeId": "Bu oturumun devam ettirme kimliği eksik.",
-      "noSearchResults": "Aramanızla eşleşen oturum yok.",
-      "noSessions": "Ajan oturumu yok",
+      "missingResumeId": "Bu ileti dizisinin devam ettirme kimliği eksik.",
+      "noSearchResults": "Aramanızla eşleşen ileti dizisi yok.",
+      "noSessions": "Ajan ileti dizisi yok",
       "placeholder": "Ara",
       "project": "Proje",
-      "refreshSessions": "Ajan oturumlarını yenile",
-      "resumeFailed": "Oturuma devam edilemedi.",
-      "sessionQueued": "Ajan oturumu sıraya alındı.",
+      "refreshSessions": "Ajan ileti dizilerini yenile",
+      "resumeFailed": "İleti dizisine devam edilemedi.",
+      "sessionQueued": "Ajan ileti dizisi sıraya alındı.",
       "skipped_one": "{{count}} transkript atlandı",
       "skipped_other": "{{count}} transkript atlandı",
-      "title": "Ajan Oturum Geçmişi",
+      "title": "Ajan Geçmişi",
       "unknownHostPlatform": "Sunucunun platformu belirlenemedi.",
       "waitingForHost": "Sunucu bekleniyor…",
       "workspace": "Çalışma Alanı",
       "hideDetails": "Ayrıntıları gizle",
       "showDetails": "Ayrıntıları göster",
-      "loading": "Ajan oturumları yükleniyor…",
+      "loading": "Ajan ileti dizileri yükleniyor…",
       "showAllAgents": "Tüm ajanları göster",
-      "showAllSessions": "Tüm oturum türlerini göster",
-      "needsNewerOrca": "Ajan oturum geçmişi için daha yeni bir sürüm gerekiyor."
+      "showAllSessions": "Tüm ileti dizisi türlerini göster",
+      "needsNewerOrca": "Ajan geçmişi için daha yeni bir sürüm gerekiyor."
     },
     "resumeTarget": {
-      "differentHost": "Bu oturum farklı bir sunucuya ait. Devam ettirmek için aynı sunucuda bir çalışma alanı açın.",
-      "openWorkspace": "Bir oturuma devam etmeden önce bir çalışma alanı açın.",
-      "runtimeUnavailable": "Çalışma zamanı ortamında barındırılan çalışma alanlarında geçmiş oturumlara devam edilemez."
+      "differentHost": "Bu ileti dizisi farklı bir sunucuya ait. Devam ettirmek için aynı sunucuda bir çalışma alanı açın.",
+      "openWorkspace": "Bir ileti dizisine devam etmeden önce bir çalışma alanı açın.",
+      "runtimeUnavailable": "Çalışma zamanı ortamında barındırılan çalışma alanlarında geçmiş ileti dizilerine devam edilemez."
     },
     "sessionCard": {
-      "untitledSession": "Başlıksız oturum"
+      "untitledSession": "Başlıksız ileti dizisi"
     },
     "sessionHistoryList": {
       "orcaWorker": "Orca çalışanı",
       "subagent": "Alt ajan",
       "messages_one": "{{count}} mesaj",
       "messages_other": "{{count}} mesaj",
-      "resumeSession": "Ajan oturumuna devam et",
+      "resumeSession": "Ajan ileti dizisine devam et",
       "continueInCli": "CLI'de Devam Et",
       "thisWorkspace": "Bu çalışma alanı"
     },
     "useAgentHistoryState": {
       "hostUnreachable": "Sunucuya ulaşılamadı",
-      "loadFailed": "Ajan oturumları yüklenemedi",
+      "loadFailed": "Ajan ileti dizileri yüklenemedi",
       "waitingForHost": "Sunucu bekleniyor…"
     },
     "worktreeNavigationActions": {
-      "agentSessionHistory": "Ajan Oturum Geçmişi",
+      "agentSessionHistory": "Ajan Geçmişi",
       "sourceControl": "Kaynak Kontrolü"
     },
     "resume": {
-      "hostConnectionChanged": "Cihaz bağlantısı değişti. Oturumu sürdürmeyi yeniden deneyin.",
+      "hostConnectionChanged": "Cihaz bağlantısı değişti. İleti dizisini sürdürmeyi yeniden deneyin.",
       "metadataFailed": "Çalışma alanı meta verileri yüklenemedi."
     },
     "interrupted": {
@@ -139,16 +139,16 @@
       "agents": "Ajanlar"
     },
     "filterSheet": {
-      "sessionType": "Oturum türü",
-      "allSessions": "Tüm oturumlar",
-      "mainSessions": "Yalnızca ana oturumlar",
+      "sessionType": "İleti dizisi türü",
+      "allSessions": "Tüm ileti dizileri",
+      "mainSessions": "Yalnızca ana ileti dizileri",
       "subagents": "Yalnızca alt ajanlar",
       "title": "Filtrele ve sırala",
       "activeLabel": "Filtrele ve sırala, {{count}} etkin",
       "reset": "Sıfırla",
       "done": "Tamam",
       "sortBy": "Sıralama ölçütü",
-      "scope": "Oturum kaynağı"
+      "scope": "İleti dizisi kaynağı"
     },
     "actions": {
       "resume": "Sürdür"
@@ -158,8 +158,8 @@
       "context": "Bağlam",
       "latestStatus": "Son durum",
       "fullTranscript": "Tam konuşma dökümü",
-      "noContext": "Yeni bir oturumda devam etmek için kullanılabilir oturum bağlamı yok.",
-      "launchFailed": "Yeni oturum başlatılamadı.",
+      "noContext": "Yeni bir ileti dizisinde devam etmek için kullanılabilir ileti dizisi bağlamı yok.",
+      "launchFailed": "Yeni ileti dizisi başlatılamadı.",
       "promptCopied": "İstem kopyalandı. Yapıştırmak için ajanı açın."
     }
   },
@@ -507,7 +507,8 @@
       "sendQueueHint": "Geçerli tur bittikten sonra çalışır",
       "sendSteerHint": "Ajanın şu anda yaptığı işe katılır",
       "promptSuggestionHint": "Öneriyi kabul etmek için sağa kaydırın",
-      "acceptPromptSuggestion": "Öneriyi kabul et"
+      "acceptPromptSuggestion": "Öneriyi kabul et",
+      "draftNotSaved": "Taslak kaydedilemedi. Uygulamayı kapatırsanız kaybolabilir."
     },
     "contextUsage": {
       "title": "Bağlam",
@@ -1164,7 +1165,7 @@
     },
     "fork": {
       "busy": "Başka bir sohbet veya terminal açılıyor. Bekleyin, ardından {{agent}} sohbetini yeniden çatallayın.",
-      "unconfirmed": "{{agent}} çatallamayı doğrulayamadı. Yine de açılmış olabilir; yeniden çatallamadan önce Oturum Geçmişini kontrol edin.",
+      "unconfirmed": "{{agent}} çatallamayı doğrulayamadı. Yine de açılmış olabilir; yeniden çatallamadan önce Ajan Geçmişini kontrol edin.",
       "failed": "{{agent}} bu sohbeti çatallayamadı. {{detail}}",
       "mark": "Çatal ·",
       "markedName": "{{mark}} {{name}}",
@@ -2031,8 +2032,8 @@
       "discardTitle": "Dosya Değişikliklerini At",
       "editNote": "Notu Düzenle",
       "fileNote": "Dosya notu",
-      "loadingSessions": "Ajan oturumları yükleniyor…",
-      "newAgentSession": "Yeni Ajan Oturumu",
+      "loadingSessions": "Ajan ileti dizileri yükleniyor…",
+      "newAgentSession": "Yeni Ajan İleti Dizisi",
       "openInSession": "Oturumda Aç",
       "reviewNote": "İnceleme notu",
       "sendNotes": "Notları Gönder",
@@ -3102,6 +3103,7 @@
       "retry": "Paylaşmayı yeniden dene",
       "savingVideo": "Video kaydediliyor…",
       "saveVideoFailed": "Video kaydedilemedi",
+      "videoSaveUnconfirmed": "Videonun kaydedilip kaydedilmediği doğrulanamadı. Yeniden kaydetmeden önce galerinizi kontrol edin.",
       "videoTooLarge": "256 MB’tan büyük videolar telefona kaydedilemez",
       "videoHostOutdated": "Video kaydetmek için bu çalışma alanının çalıştığı yerde Orca’yı güncelleyin"
     },
@@ -3257,7 +3259,7 @@
       "chooseComputer": "{{desktop}}, başka bir masaüstü seçin",
       "more": "Diğer",
       "activity": "Etkinlik",
-      "sessions": "Oturumlar"
+      "sessions": "İleti dizileri"
     },
     "usage": {
       "active": "Etkin",
@@ -3356,7 +3358,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Sizi bekleyen bir şey yok",
-      "moreInSessions": "Oturumlar'da {{count}} tane daha",
+      "moreInSessions": "İleti dizilerinde {{count}} tane daha",
       "ask": {
         "plan": "Plan incelemenizi bekliyor",
         "runProgram": "{{program}} çalıştırmak istiyor",
@@ -3671,7 +3673,7 @@
   "navigation": {
     "hostStackScreens": {
       "accounts": "Hesaplar",
-      "agentSessionHistory": "Ajan Oturum Geçmişi",
+      "agentSessionHistory": "Ajan Geçmişi",
       "changes": "Değişiklikler",
       "host": "Sunucu",
       "pullRequest": "Pull Request",
@@ -3744,8 +3746,8 @@
       "keepTerminal": "Terminalle devam et",
       "notNow": "Şimdi değil",
       "notificationsTitle": "Bir ajanın size ihtiyacı olduğunda haberdar olun",
-      "openInTerminal": "Oturumları terminalde aç",
-      "sessionViewTitle": "Oturumlar nasıl açılsın?",
+      "openInTerminal": "İleti dizilerini terminalde aç",
+      "sessionViewTitle": "İleti dizileri nasıl açılsın?",
       "skipNotifications": "Bildirimleri şimdilik atla",
       "useChatUi": "Sohbet Arayüzünü kullan",
       "sessionViewLine": "Bunu istediğiniz zaman Ayarlar → Sohbet bölümünden değiştirebilirsiniz.",
@@ -4189,8 +4191,8 @@
       "sendFailed": "Sürdürme komutu gönderilemedi"
     },
     "aiVaultResumePreparation": {
-      "openInChat": "Bu {{agent}} konuşması bir sohbette açık. Açmak için Oturum Geçmişi'ni yenileyin.",
-      "ownershipUnknown": "Orca, bu {{agent}} konuşmasının kime ait olduğunu doğrulayamadı. Oturum Geçmişi'ni yenileyip tekrar deneyin.",
+      "openInChat": "Bu {{agent}} konuşması bir sohbette açık. Açmak için Ajan Geçmişi'ni yenileyin.",
+      "ownershipUnknown": "Orca, bu {{agent}} konuşmasının kime ait olduğunu doğrulayamadı. Ajan Geçmişi'ni yenileyip tekrar deneyin.",
       "preparationRefused": "Orca'da bu {{agent}} konuşması hazırlanamadı. Devam etmek için yeni bir sohbet başlatın.",
       "prepareFailed": "Bu eski Codex oturumu hazırlanamadı. Oturumu sürdürmeyi yeniden deneyin."
     },
@@ -4472,7 +4474,7 @@
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",
-      "agentHistoryHint": "Ajan oturumlarına göz atın ve kaldığınız yerden devam edin",
+      "agentHistoryHint": "Ajan ileti dizilerine göz atın ve kaldığınız yerden devam edin",
       "checks": "Kontroller"
     },
     "markdownReader": {
@@ -4637,7 +4639,7 @@
       "markdownNote": "Markdown Notu",
       "newTab": "Yeni Sekme",
       "notesCopied": "Notlar kopyalandı",
-      "notesHint": "Mevcut notlar için bir ajan oturumu seçin.",
+      "notesHint": "Mevcut notlar için bir ajan ileti dizisi seçin.",
       "removeShortcutMessage": "Bu özel kısayol kaldırılsın mı?",
       "renameTerminal": "Terminali Yeniden Adlandır",
       "sendReviewNotes": "İnceleme Notlarını Gönder",
@@ -4769,7 +4771,7 @@
       "sending": "Gönderiliyor…",
       "copyFailed": "İnceleme notları kopyalanamadı",
       "inputLocked": "Terminal girişi kilitli",
-      "loadSessionsFailed": "Ajan oturumları yüklenemedi",
+      "loadSessionsFailed": "Ajan ileti dizileri yüklenemedi",
       "notesCopied": "İnceleme notları kopyalandı",
       "notesSent": "İnceleme notları gönderildi",
       "notesSentWithWarning": "İnceleme notları gönderildi. {{warning}}",
@@ -4808,7 +4810,7 @@
       "checkHostHint": "Sunucu bağlantısını kontrol edin",
       "copyNotesHint": "Bunun yerine notları kopyalayın",
       "detectingAgents": "Ajanlar Algılanıyor",
-      "newSessionHint": "Yeni ajan oturumu",
+      "newSessionHint": "Yeni ajan ileti dizisi",
       "noEnabledAgents": "Etkin Ajan Yok",
       "otherServerAgents": "Başka Bir Sunucudaki Ajanlar",
       "pairServerHint": "Doğrudan o sunucuyla eşleştirin",
@@ -6918,7 +6920,7 @@
       "host": "Sunucu",
       "pending": "Beklemede",
       "starting": "Başlatılıyor",
-      "reuseAgentSession": "Aracı oturumunu yeniden kullan",
+      "reuseAgentSession": "Aracı ileti dizisini yeniden kullan",
       "runOnSchedule": "{{name}} zamanlamaya göre çalışsın",
       "noNextScheduledRun": "Sonraki zamanlanmış çalıştırma yok",
       "instructions": "Talimatlar",
@@ -8143,7 +8145,7 @@
     "settings": {
       "remove": "Kaldır",
       "removeName": "{{name}} adlı kişiyi kaldır",
-      "permissionsDetail": "Yeni oturumların başlangıç izni. Bunun ötesindeki her şey oturumda sorulur.",
+      "permissionsDetail": "Yeni ileti dizilerinin başlangıç izni. Bunun ötesindeki her şey ileti dizisinde sorulur.",
       "nameTaken": "Bu ad başka bir bot tarafından kullanılıyor.",
       "deleteFailed": "Bir sorun oluştu. Tekrar deneyin.",
       "deleteTitle": "{{name}} silinsin mi?",
@@ -10922,13 +10924,13 @@
     }
   },
   "homeSessions": {
-    "search": "Oturumlarda ara",
-    "noMatches": "“{{query}}” ile eşleşen oturum yok",
-    "emptyTitle": "Henüz oturum yok",
-    "pairComputer": "Oturumlarını burada görmek için bir bilgisayar eşleştirin.",
-    "loading": "Oturumlar yükleniyor…",
-    "noComputerBody": "Bir bilgisayar bağlandığında oturumlar burada görünür.",
-    "emptyBody": "Bir ajan başlatın, oturumu burada görünür.",
+    "search": "İleti dizilerinde ara",
+    "noMatches": "“{{query}}” ile eşleşen ileti dizisi yok",
+    "emptyTitle": "Henüz ileti dizisi yok",
+    "pairComputer": "İleti dizilerini burada görmek için bir bilgisayar eşleştirin.",
+    "loading": "İleti dizileri yükleniyor…",
+    "noComputerBody": "Bir bilgisayar bağlandığında ileti dizileri burada görünür.",
+    "emptyBody": "Bir ajan başlatın, ileti dizisi burada görünür.",
     "segments": {
       "workspaces": "Çalışma alanları"
     }

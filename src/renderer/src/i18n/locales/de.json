@@ -25689,7 +25689,8 @@
       },
       "needsYou": {
         "tag": "Braucht dich",
-        "answered": "Beantwortet"
+        "answered": "Beantwortet",
+        "count": "Braucht dich · {{count}}"
       },
       "botFold": {
         "count": "{{count}} Updates",
@@ -37205,7 +37206,7 @@
     "location": "Neuer Thread in…",
     "search": "Arbeitsbereiche suchen…",
     "noMatch": "Keine passenden Arbeitsbereiche",
-    "home": "Startseite",
+    "home": "Kein Projekt",
     "currentLabel": "Aktuell",
     "noResume": "Dieser Terminal-Agent hat kein fortsetzbares Gespräch bereitgestellt.",
     "findOlder": "Den gesamten Sitzungsverlauf durchsuchen?",
@@ -37214,8 +37215,8 @@
     "missing": "Dieses Gespräch ist im Sitzungsverlauf nicht verfügbar.",
     "unavailable": "Dieser Arbeitsbereich ist nicht verfügbar. Wähle einen anderen aus.",
     "loading": "Warte, bis die Einstellungen geladen sind, und versuche es erneut.",
-    "host": "Die Startseite ist auf diesem Host nicht verfügbar. Starte den Thread in einem geöffneten Arbeitsbereich.",
-    "homeError": "Die Startseite konnte nicht geöffnet werden.",
+    "host": "Threads ohne Projekt sind auf diesem Host nicht verfügbar. Starte den Thread in einem geöffneten Arbeitsbereich.",
+    "homeError": "Ein Thread ohne Projekt konnte nicht gestartet werden.",
     "noAgent": "Wähle in den Einstellungen einen verfügbaren Standard-Agenten aus, um einen Thread zu starten.",
     "moved": "Der Host des Arbeitsbereichs hat sich geändert. Versuche es erneut.",
     "display": "Thread-Anzeige",

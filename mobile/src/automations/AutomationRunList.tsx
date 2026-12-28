@@ -22,6 +22,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
 import { automationRunPrecheckSkipText } from './automation-run-precheck-text'
 
@@ -145,13 +146,12 @@ export function AutomationRunsView(props: {
 }) {
   const t = useMobileTranslation()
   const { history, outcome } = props
-  const query = props.query.trim().toLocaleLowerCase()
+  const query = foldSearchText(props.query.trim())
   const visible = useMemo(
     () =>
       history.runs.filter(
         (run) =>
-          runMatchesOutcome(run, outcome) &&
-          (!query || run.title.toLocaleLowerCase().includes(query))
+          runMatchesOutcome(run, outcome) && (!query || foldSearchText(run.title).includes(query))
       ),
     [history.runs, outcome, query]
   )

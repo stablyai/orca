@@ -19,21 +19,23 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import {
   useDisconnectHostClient,
-  useForceReconnect,
   useForgetHostClient
 } from '../transport/connection/host-client-hooks'
 import { hostEndpointLabel } from '../transport/hosts/host-endpoint-label'
 import { resolveHomeHostConnectionState } from '../transport/hosts/home-host-auto-connect'
 import { removeHostAndCloseClient } from '../host-catalog/host-removal-lifecycle'
 import { loadHostCatalog } from '../host-catalog/host-store'
-import { isAccountComputer, type HomeComputer } from '../account/computers/account-computers'
-import { usePhoneComputersState } from '../account/computers/use-account-computers'
-import type { HostProfile } from '../host-catalog/host-profile'
+import { canRemove, type HomeComputer } from '../account/computers/account-computers'
 import { useOpenMobileHostEdit } from '../host-screen/identity/use-open-mobile-host-edit'
 import { mobileConnectionPathLabel } from '../transport/connection/mobile-connection-path-label'
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
 import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
+import {
+  usePhoneComputersState,
+  useRemoveQuestion
+} from '../account/computers/use-account-computers'
+import { useHomeReconnect, useSheetHost } from './use-home-computer-actions'
 import { useHomeSparePage } from './use-home-spare-page'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
@@ -73,9 +75,10 @@ export function MobileHomeScreen() {
   const disconnectHostClient = useDisconnectHostClient()
   const forgetHostClient = useForgetHostClient()
   const queryClient = useQueryClient()
-  const forceReconnectHost = useForceReconnect()
-  const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
-  const [confirmRemove, setConfirmRemove] = useState<HomeComputer | HostProfile | null>(null)
+  const reconnectHost = useHomeReconnect(sortedHosts)
+  const [actionTarget, setActionTarget] = useSheetHost(sortedHosts)
+  const account = usePhoneComputersState()
+  const [confirmRemove, setConfirmRemove] = useRemoveQuestion()
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [tabBarHeight, setTabBarHeight] = useState(0)
@@ -150,15 +153,17 @@ export function MobileHomeScreen() {
     [router, setHostCatalog, t]
   )
 
-  const account = usePhoneComputersState()
-  const openHostActions = useCallback((host: HomeComputer) => {
-    triggerMediumImpact()
-    if (host.profile) {
-      setActionTarget(host.profile)
-    } else {
-      setConfirmRemove(host)
-    }
-  }, [])
+  const openHostActions = useCallback(
+    (host: HomeComputer) => {
+      triggerMediumImpact()
+      if (host.profile) {
+        setActionTarget(host.profile)
+      } else {
+        setConfirmRemove(host)
+      }
+    },
+    [setActionTarget, setConfirmRemove]
+  )
 
   const openAutomations = useCallback(
     (hostId: string) => openMobileAutomations(hostId),
@@ -170,11 +175,6 @@ export function MobileHomeScreen() {
       return
     }
     const host = confirmRemove
-    // It may have turned out to be on the account since the question.
-    if (isAccountComputer(host, account)) {
-      setConfirmRemove(null)
-      return
-    }
     try {
       await removeHostAndCloseClient(host.id, forgetHostClient, queryClient)
       setConfirmRemove(null)
@@ -260,7 +260,7 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     onBarHeightChange={setBotsBarHeight}
                     onPairDesktop={pairDesktop}
-                    onReconnect={forceReconnectHost}
+                    onReconnect={reconnectHost}
                     onOpenFeed={() => selectTab('feed')}
                     onNewBot={canCreateBot ? openNewBot : undefined}
                     onOpenBot={openBot}
@@ -390,15 +390,15 @@ export function MobileHomeScreen() {
               ? (data.hostLastConnected[actionTarget.id] ?? null) != null
               : false,
             onDismiss: () => setActionTarget(null),
-            onReconnect: (hostId) => void forceReconnectHost?.(hostId),
+            onReconnect: (hostId) => void reconnectHost?.(hostId),
             onDisconnect: disconnectHostClient,
             onDiagnostics: (hostId) =>
               data.router.push({ pathname: '/connection-log', params: { hostId } }),
             onEdit: openMobileHostEdit,
             onRemove:
-              actionTarget && isAccountComputer(actionTarget, account)
-                ? undefined
-                : (host) => setConfirmRemove(host),
+              actionTarget && canRemove(actionTarget, account)
+                ? (host) => setConfirmRemove(host)
+                : undefined,
             t
           })}
           onClose={() => setActionTarget(null)}

@@ -152,7 +152,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
             label: t('session.headerMoreActionsSheet.agentHistory', 'Agent history'),
             hint: t(
               'session.headerMoreActionsSheet.agentHistoryHint',
-              'Browse and resume agent sessions'
+              'Browse and resume agent threads'
             ),
             renderIcon: () => (
               <MobileAgentSessionHistoryIcon size={17} color={colors.textPrimary} strokeWidth={2} />
