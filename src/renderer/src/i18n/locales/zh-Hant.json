@@ -334,7 +334,7 @@
     },
     "hiddenProjects": {
       "hidden": "已隱藏 {{name}}",
-      "hiddenDescription": "其終端機和代理程式會繼續執行。可從清單下方的「已隱藏的專案」中重新顯示。",
+      "hiddenDescription": "其終端機和代理程式會繼續執行。可從專案清單底部重新顯示。",
       "undo": "復原",
       "hideFailed": "無法隱藏 {{name}}。其主機可能需要更新 Orca。",
       "showFailed": "無法重新顯示 {{name}}。",
@@ -348,8 +348,9 @@
       "keywordHidden": "已隱藏",
       "keywordSidebar": "側邊欄",
       "hideFromSidebar": "從側邊欄隱藏",
-      "sectionTitle": "已隱藏的專案（{{count}}）",
-      "allHidden": "所有專案都已隱藏。可從下方的「已隱藏的專案」中顯示一個專案。",
+      "sectionTitle_one": "已隱藏 {{count}} 個專案",
+      "sectionTitle_other": "已隱藏 {{count}} 個專案",
+      "allHidden": "所有專案都已隱藏。展開下方清單即可重新顯示專案。",
       "undoGone": "{{name}} 已從 Orca 中移除。",
       "settingsGroup": "側邊欄",
       "showOnHostAriaLabel": "在側邊欄中顯示 {{host}} 上的 {{name}}",
@@ -6132,7 +6133,7 @@
         "jiraColumnRemainingEstimate": "剩餘",
         "jiraSortBy": "排序方式",
         "jiraToggleSortDirection": "按{{value0}}排序",
-        "75a38d7df8": "GitHub 資料暫時無法使用。其 API 可能已當機、受到速率限制或無法連線。請稍後重試。",
+        "75a38d7df8": "暫時無法取得 GitHub 資料。其 API 可能已當機、受到速率限制或無法連線。請稍後重試。",
         "noGithubSourceDetected": "未偵測到 GitHub 來源：",
         "noGithubSourceDetectedHint": "它可能沒有 GitHub 遠端存放庫，或來源無法解析。",
         "jiraLinkSourceUnavailable": "無法關聯此 Jira 議題。請重新連線 Jira 或選擇符合的網站，然後重試。",
@@ -7871,7 +7872,7 @@
             "0d8d7cfe15": "等待 Claude 工作階段",
             "1804cd8c3f": "正在重新整理登入",
             "f8f0f9d8cc": "網路問題",
-            "bf2e739f18": "登入不可用",
+            "bf2e739f18": "無法取得登入資訊",
             "f8b8dbed85": "用量不可用",
             "remoteOwnerUnreachable": "無法取得用量：無法連線至 {{server}}",
             "remoteOwnerNoUsage": "無法取得用量：{{server}} 未回報用量。請更新該主機上的 Orca。",
@@ -8475,10 +8476,10 @@
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} token",
               "sessionCount_other": "{{formatted}} 個工作階段",
-              "turnCount_other": "{{formatted}} 輪",
+              "turnCount_other": "{{formatted}} 回合",
               "eventCount_other": "{{formatted}} 個事件",
               "sessionCount_one": "{{formatted}} 個工作階段",
-              "turnCount_one": "{{formatted}} 輪",
+              "turnCount_one": "{{formatted}} 回合",
               "eventCount_one": "{{formatted}} 個事件"
             }
           }
@@ -10747,7 +10748,7 @@
           "4ff2af7524": "用量模型名稱",
           "5cf4b0f85f": "選填以逗號分隔的模型名稱。除非 MiniMax 回傳特定模型的錯誤，否則請保持為 general。",
           "3c92b0d31c": "general",
-          "0d8e77bc40": "開啟控制檯",
+          "0d8e77bc40": "開啟主控台",
           "0b8c1c7e02": "已儲存在本機",
           "43d7a45b97": "如何複製",
           "b8a4f21c3e": "貼上來自 DevTools 的 Cookie 請求標頭",
@@ -10789,8 +10790,8 @@
           "endpointChina": "中國（platform.minimax.cn / minimaxi.com）",
           "openSelectedConsole": "在瀏覽器中開啟 {{url}} 並登入。",
           "cookieSelectedEndpoint": "儲存在本機，並傳送到所選的 MiniMax 端點以重新整理用量。",
-          "copySelectedConsoleCookie": "開啟所選控制台並登入，再從 DevTools 複製 Cookie 請求標頭（「網路」→ 任一 remains 請求 → Cookie）。",
-          "apiKeySelectedEndpoint": "貼上 MiniMax 控制台 → API 金鑰中的金鑰。儲存在本機，並傳送到所選的 MiniMax 端點以重新整理用量。API 金鑰優先於 Cookie。",
+          "copySelectedConsoleCookie": "開啟所選主控台並登入，再從 DevTools 複製 Cookie 請求標頭（「網路」→ 任一 remains 請求 → Cookie）。",
+          "apiKeySelectedEndpoint": "貼上 MiniMax 主控台 → API 金鑰中的金鑰。儲存在本機，並傳送到所選的 MiniMax 端點以重新整理用量。API 金鑰優先於 Cookie。",
           "apiKeyInstructions": "從「MiniMax → API 金鑰」複製金鑰。它會覆寫 Cookie，直到你選擇「忘記金鑰」。",
           "opencodeGo": {
             "apiKey": {
@@ -15407,7 +15408,7 @@
         },
         "PluginSettingsRow": {
           "loadingLogs": "正在載入日誌…",
-          "noLogs": "未記錄日誌行。",
+          "noLogs": "尚無日誌",
           "logCount": "最近 {{value0}} 行（最多保留 200 行）",
           "bundled": "內建",
           "killListMessage": "Orca 的安全清單停用了此外掛：{{value0}}",
@@ -17857,7 +17858,7 @@
                   },
                   "bare": {
                     "title": "裸存放庫",
-                    "body": "此存放庫是裸存放庫，因此此處無法使用 {{reviewLabel}} 狀態。"
+                    "body": "此存放庫是裸存放庫，因此此處無法取得 {{reviewLabel}} 狀態。"
                   },
                   "archived": {
                     "title": "存放庫已封存",
@@ -17965,7 +17966,7 @@
                   "195917574e": "檢查中",
                   "ff6db2db63": "GitLab 仍在計算此合併請求狀態",
                   "4ecc0d90ee": "受阻",
-                  "a0f3de7023": "GitLab 報告此合併請求被阻止",
+                  "a0f3de7023": "GitLab 報告此合併請求受阻",
                   "804ecf93e8": "GitLab 尚未報告最終合併狀態",
                   "a5c049afe4": "GitLab 說這個 MR 可以合併"
                 }
@@ -18564,7 +18565,7 @@
                   "6dabefd63e": "#{{pr}} 已要求變更。",
                   "2bb21fc326": "#{{pr}} 仍需審查核准。",
                   "c23faf74df": "#{{pr}} 必須更新。",
-                  "f561e80968": "#{{pr}} 被阻止。",
+                  "f561e80968": "#{{pr}} 受阻。",
                   "mergeThroughLabel_other": "合併至 #{{pr}} 為止（含）· {{count}} 個 PR",
                   "mergeThroughLabel_one": "合併至 #{{pr}} 為止（含）· {{count}} 個 PR"
                 }
@@ -18607,7 +18608,7 @@
             "0c1645ebd0": "展開堆疊 #{{value0}}",
             "e3ee2daa32": "堆疊 #{{value0}}",
             "cb440931b7": "{{value0}} / {{value1}} · {{value2}}",
-            "525259fa17": "堆疊詳細資訊暫時無法使用。"
+            "525259fa17": "暫時無法取得堆疊詳細資訊。"
           },
           "CreateHostedReviewBasePicker": {
             "205ef284fa": "基礎分支",
@@ -21363,7 +21364,7 @@
           "noGrace": "無寬限期",
           "graceMinutes_other": "{{count}} 分鐘",
           "graceHours_other": "{{count}} 小時",
-          "usageUnavailable": "無法使用",
+          "usageUnavailable": "無法取得",
           "noRuns": "無執行紀錄",
           "projectDefault": "專案預設值",
           "reuseLiveSession": "重複使用執行中的工作階段",
@@ -21784,11 +21785,11 @@
           "runs": "執行",
           "local": "本機",
           "remote": "遠端",
-          "historyUnavailable_other": "{{count}} 個自動化的執行歷程無法使用。計數僅包含可用的歷程記錄。",
+          "historyUnavailable_other": "無法取得 {{count}} 個自動化的執行歷程。計數僅包含可用的歷程記錄。",
           "searchLabel": "搜尋執行",
           "noLoadedMatches": "已載入的執行記錄中沒有符合項目",
           "loadMore": "載入更多執行記錄",
-          "historyUnavailable_one": "{{count}} 個自動化的執行歷程無法使用。計數僅包含可用的歷程記錄。"
+          "historyUnavailable_one": "無法取得 {{count}} 個自動化的執行歷程。計數僅包含可用的歷程記錄。"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "自動化麵包屑"
@@ -24428,7 +24429,7 @@
       "visualImageNotFound": "找不到圖片",
       "visualImageNotAnImage": "不是圖片檔案",
       "visualImageTooLarge": "圖片太大",
-      "visualImageUnavailable": "圖片無法使用",
+      "visualImageUnavailable": "無法載入圖片",
       "visualShareImagesLeftOut": "部分圖片無法放入分享的副本，將以預留位置顯示：{{names}}",
       "visualLoading": "正在載入視覺化",
       "visualOpenInNewTab": "在新分頁中開啟",
@@ -24703,7 +24704,7 @@
         "ompMarketplace": "管理來自市集的外掛",
         "ompPlugins": "管理外掛",
         "ompReloadPlugins": "重新載入所有外掛",
-        "ompForce": "強制下一輪使用指定工具",
+        "ompForce": "強制下一回合使用指定工具",
         "ompAutoresearch": "切換內建自動研究模式，也可傳入 off / clear 或目標說明。",
         "ompGreen": "產生提示詞，持續修正 CI 失敗直到分支通過",
         "ompReview": "啟動互動式程式碼審查",
@@ -27661,7 +27662,7 @@
       "heading": "工作區存放庫（{{count}}）",
       "clean": "工作樹無變更",
       "refresh": "重新整理存放庫",
-      "unavailable": "無法使用",
+      "unavailable": "無法取得",
       "projectOverview": "原始簽出目錄",
       "projectHint": "唯讀檢視。請建立工作區以在獨立分支上工作。",
       "createWorkspace": "建立工作區",
@@ -28202,7 +28203,7 @@
       "openCodeWriteAheadLogUnreadable": "無法讀取 {{label}} 在 {{name}} 中的歷史記錄。此檔案系統無法以唯讀模式開啟其預寫式日誌。請正常結束 {{label}}，以將日誌寫入資料庫。",
       "wslTranscriptFsSlow": "由於存取檔案系統耗時過久，暫時無法使用 WSL 工作階段記錄檔。請稍後再試，若問題持續，請重新啟動 Orca。",
       "wslTranscriptFsCapacity": "由於已有太多檔案系統存取要求等待處理，暫時無法尋找 WSL 工作階段記錄。請稍後再試，若問題持續，請重新啟動 Orca。",
-      "wslTranscriptFsProcessFailed": "由於檔案系統輔助行程失敗（{{detail}}），暫時無法使用 WSL 工作階段記錄檔。請稍後再試，若問題持續，請重新啟動 Orca。",
+      "wslTranscriptFsProcessFailed": "由於檔案系統輔助行程失敗（{{detail}}），暫時無法取得 WSL 工作階段記錄檔。請稍後再試，若問題持續，請重新啟動 Orca。",
       "wslDistroNotRunning": "由於 WSL 發行版「{{distro}}」目前未執行，無法使用 WSL 工作階段記錄檔。請在該發行版中開啟終端機以啟動它。",
       "wslDistroUnverifiable": "WSL 未回覆「{{distro}}」是否正在執行，因此無法使用 WSL 工作階段記錄檔。請稍後再試。",
       "wslSessionsFromLastScan": "無法檢查 WSL；其工作階段來自上次掃描。",
@@ -29664,7 +29665,7 @@
     "pty": {
       "bound": "有分頁",
       "unbound": "無分頁",
-      "unavailable": "無法使用",
+      "unavailable": "無法取得",
       "ownerPresent": "存在",
       "ownerAbsent": "不存在",
       "ownerUnknown": "未知",
@@ -29939,7 +29940,7 @@
       "tabNewBrowserSplitRight": "向右分割並新增瀏覽器分頁",
       "eca3c9fdd7": "選取分頁 1–9",
       "53ae577e44": "瀏覽器下一頁",
-      "324e886c0f": "移至上一個變更",
+      "324e886c0f": "前往上一個變更",
       "196b416429": "顯示或隱藏側邊欄",
       "82c1bf448c": "顯示或隱藏代理程式儀表板",
       "9cb1023d40": "新增審查註記",
@@ -29954,7 +29955,7 @@
       "6a99c55b2d": "儲存檔案",
       "e25a3e5f9a": "顯示 Markdown 預覽",
       "92fad2c21f": "顯示瀏覽紀錄",
-      "7055c70bdb": "移至下一個變更",
+      "7055c70bdb": "前往下一個變更",
       "e37b19864c": "顯示檢查",
       "6bd12f3071": "強制重新載入瀏覽器網頁",
       "8788e3be3a": "顯示／隱藏子工作區",
@@ -29968,7 +29969,7 @@
       "81bcb6ec24": "開啟任務",
       "67ce6cf5a0": "重新載入瀏覽器網頁",
       "23350d5072": "擷取網頁元素",
-      "1d1d2ec47b": "移至檔案",
+      "1d1d2ec47b": "前往檔案",
       "fbf2216baa": "在瀏覽器中尋找",
       "e67a41569d": "顯示或隱藏浮動終端機",
       "3e3a2d18d4": "最大化浮動工作區面板",
@@ -30440,12 +30441,12 @@
   },
   "stats": {
     "usageBreakdown": {
-      "turns_one": "{{count}} 輪",
+      "turns_one": "{{count}} 回合",
       "events_one": "{{count}} 個事件",
       "sessions_one": "{{count}} 個工作階段",
       "events_other": "{{count}} 個事件",
       "sessions_other": "{{count}} 個工作階段",
-      "turns_other": "{{count}} 輪"
+      "turns_other": "{{count}} 回合"
     }
   },
   "github": {
@@ -35907,7 +35908,7 @@
   },
   "usage": {
     "failure": {
-      "unavailable": "用量目前無法使用。請嘗試按「重新整理」以重新連線。",
+      "unavailable": "目前無法取得用量。請嘗試按「重新整理」以重新連線。",
       "setting": "無法確認用量追蹤設定的變更。請嘗試再次變更。",
       "refresh": "上次重新整理未能完成。請再次按「重新整理」。",
       "read": "無法載入用量。請再次按「重新整理」。",
