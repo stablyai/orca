@@ -46,15 +46,16 @@ export function pluginCardFace(
     label: translate('bots.telegram.card.disconnected', 'Disconnected'),
     tone: 'attention'
   }
-  switch (live?.state) {
-    case undefined:
-      return { kind: 'lost', status: disconnected, live }
+  if (!live) {
+    return { kind: 'lost', status: disconnected, live }
+  }
+  switch (live.state) {
     case 'connecting':
     case 'waiting':
     case 'removing':
       return { kind: 'reconnecting', status: connectorReconnectingStatus(), live }
     case 'connected':
-      return live?.owner
+      return live.owner
         ? { kind: 'connected', status: null, live }
         : {
             kind: 'unclaimed',
@@ -67,7 +68,10 @@ export function pluginCardFace(
             },
             live
           }
-    default:
-      return { kind: live!.state, status: disconnected, live }
+    case 'plugin-stopped':
+    case 'signed-out':
+    case 'blocked':
+    case 'other-bot':
+      return { kind: live.state, status: disconnected, live }
   }
 }

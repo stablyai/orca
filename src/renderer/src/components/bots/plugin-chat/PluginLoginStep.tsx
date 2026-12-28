@@ -35,7 +35,11 @@ function refusalLine(
       )
     case 'plugin-stopped':
       return pluginNotRunning(pluginKey, t)
-    default:
+    case 'blocked':
+    case 'busy':
+    case 'failed':
+    case 'gone':
+    case 'not-saved':
       return t('bots.lark.error.manualGeneric', 'Could not connect to {{service}}. Try again.', {
         service
       })
