@@ -85,7 +85,8 @@ export async function findVisibleBranchPullRequest(
     linkedPRNumber?: number | null
     connectionId?: string | null
     options: BranchLookupOptions
-    rejectUnverifiedFork?: boolean
+    /** Rejects a fork's PR while the push repository is unreadable, and reports it. */
+    onUnverifiedFork?: () => void
   }
 ): Promise<RawGiteaPullRequest | null | undefined> {
   const { apiBase, pullsPath, repoPath, branchName, linkedPRNumber, connectionId, options } = args
@@ -101,7 +102,8 @@ export async function findVisibleBranchPullRequest(
   if (!raw) {
     return undefined
   }
-  if (args.rejectUnverifiedFork && owned.isUnverifiedFork) {
+  if (args.onUnverifiedFork && owned.isUnverifiedFork) {
+    args.onUnverifiedFork()
     return null
   }
   const state = mapGiteaPullRequestState(raw)
