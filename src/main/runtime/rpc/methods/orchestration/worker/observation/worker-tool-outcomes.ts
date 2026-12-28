@@ -5,7 +5,10 @@ import {
   isUnverifiedEndAgentJournalToolCall,
   type AgentJournalToolCallLifecycle
 } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
-import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalTurnLifecycleState
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { parseWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
@@ -94,11 +97,15 @@ function dispatchTurns(
       inputs.add(item.itemId)
     }
   }
-  const turns = new Set<string>()
+  const turns = new Map<string, AgentJournalTurnLifecycleState>()
   for (const item of items) {
-    const input = readAgentJournalTurn(item.body)?.userItemId
-    if (input && inputs.has(aliases.get(input) ?? input) && isRootAgentJournalItem(item)) {
-      turns.add(item.itemId)
+    const turn = readAgentJournalTurn(item.body)
+    if (
+      turn?.userItemId &&
+      inputs.has(aliases.get(turn.userItemId) ?? turn.userItemId) &&
+      isRootAgentJournalItem(item)
+    ) {
+      turns.set(item.itemId, turn.state)
     }
   }
   return { turns, inputs }
@@ -151,12 +158,14 @@ export async function readStructuredToolCalls(
       gap ||= hasJournalGap(call)
       continue
     }
-    // Claude stores a payload even for an empty result. Settlement alone can stamp a failure.
+    const turnState =
+      item.turnScope?.kind === 'turn' ? turns.get(item.turnScope.turnItemId) : undefined
     const status = agentJournalToolCallLifecycle(call)
     if (
       !isRootAgentJournalItem(item) ||
-      item.turnScope?.kind !== 'turn' ||
-      !turns.has(item.turnScope.turnItemId) ||
+      !turnState ||
+      // Claude can settle a turn without writing the tool's result.
+      (status === 'running' && turnState !== 'running') ||
       !status ||
       !Object.hasOwn(counts, status) ||
       isUnverifiedEndAgentJournalToolCall(call) ||
@@ -164,6 +173,9 @@ export async function readStructuredToolCalls(
       (call.name === 'tool' && call.input == null) ||
       !call.name.trim() ||
       call.name.length > 256 ||
+      // History also marks rows shortened when it clips just the output.
+      (item.shortened && call.name.endsWith('…')) ||
+      // Claude stores a payload even for an empty result. Settlement alone can stamp a failure.
       ((status === 'completed' || status === 'failed') && !call.output)
     ) {
       gap = true

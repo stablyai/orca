@@ -102,15 +102,16 @@ orca orchestration worker-start --task <taskId> --retry-of <dispatchId> --agent 
 Before retrying a write, check `worker-show --dispatch <dispatchId> --json`. For a local, supervised Claude chat,
 `result.toolCalls` lists the tool name (`tool_name`) and last recorded `status` for this attempt. A call can be
 `completed`, `failed`, `running` or explicitly `interrupted`. A last observation of `running` does not mean the
-worker is still alive. The journal cannot establish whether an external write took effect.
+worker is still alive. If the turn ended without a matching tool result or recorded interruption, the call
+is left out and coverage is partial. The journal cannot establish whether an external write took effect.
 Claude's journal records when Orca first observed an entry. It has no tool start or finish times, so
 `started_at` and `finished_at` are omitted.
 
 `result.toolCallSummary` counts only the listed calls. Coverage is `complete` when the whole journal is covered,
-`partial` when history or attribution is missing, and `unavailable` when the worker has no verifiable journal
-(for example a terminal, an adopted dispatch or a paired server's cached status). An unavailable report
-omits the list and counts. Inspection includes up to 200 entries from the current chat, excluding subagents.
-Older servers may omit both fields.
+`partial` when the history is incomplete or a call's name, owner or status is uncertain, and `unavailable`
+when the journal cannot be read or verified. Terminals, adopted dispatches, paired servers' cached status
+and Look Around sessions get `unavailable` with no list or counts. Inspection includes up to 200 entries
+from the current chat, excluding subagents. Older servers may omit both fields.
 
 When a worker stops at a permission prompt, the escalation names the prompt. Only a person can allow it, so carry on with other work until its closing message arrives; if it is holding up the task, deny it with a reason and the worker carries on another way:
 

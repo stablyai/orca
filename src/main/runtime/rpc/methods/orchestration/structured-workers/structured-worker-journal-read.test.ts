@@ -69,8 +69,65 @@ afterEach(() => {
   setStructuredAgentSessionHost(null)
 })
 
+const TASK = { id: DISPATCH_ID, run_id: 'run', task_id: 'task' }
+
+function taskMessage(): AgentJournalRenderItem {
+  return {
+    ...journalMessage(1),
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [],
+      from: {
+        kind: 'agent',
+        senders: [],
+        orchestration: {
+          message: 'task',
+          dispatchId: DISPATCH_ID,
+          taskId: 'task',
+          runId: 'run'
+        }
+      }
+    }
+  }
+}
+
+it('reports a gap when a turn ends without a tool result or history clips the tool name', async () => {
+  const turn = { kind: 'turn', turnId: 'a', userItemId: 'i1' } as const
+  const call = {
+    ...journalMessage(3),
+    turnScope: { kind: 'turn', turnItemId: 'i2' },
+    body: { kind: 'tool-call', name: 'Write', state: 'running', input: {} }
+  } as const
+  const open = { ...journalMessage(2), body: { ...turn, state: 'running' } } as const
+  const read = () => readStructuredToolCalls(SESSION_ID, TASK, false)
+  installJournalHost({ items: [taskMessage(), open, call] })
+  expect(await read()).toMatchObject({
+    toolCallSummary: { coverage: 'complete', running: 1 },
+    toolCalls: [{ tool_name: 'Write', status: 'running' }]
+  })
+
+  const closed = { ...journalMessage(2), body: { ...turn, state: 'completed' } } as const
+  installJournalHost({ items: [taskMessage(), closed, call] })
+  expect(await read()).toMatchObject({
+    toolCallSummary: { coverage: 'partial', running: 0, interrupted: 0 },
+    toolCalls: []
+  })
+
+  const clipped = {
+    ...journalMessage(4),
+    turnScope: call.turnScope,
+    shortened: true,
+    body: { ...call.body, name: 'mcp__workspace__…' }
+  } as const
+  installJournalHost({ items: [taskMessage(), open, { ...call, shortened: true }, clipped] })
+  expect(await read()).toMatchObject({
+    toolCallSummary: { coverage: 'partial', running: 1 },
+    toolCalls: [{ tool_name: 'Write', status: 'running' }]
+  })
+})
+
 it('keeps a later human turn and an unverified end out of the dispatch retry evidence', async () => {
-  const task = { id: DISPATCH_ID, run_id: 'run', task_id: 'task' }
   const write = {
     kind: 'tool-call',
     name: 'Write',
@@ -81,23 +138,7 @@ it('keeps a later human turn and an unverified end out of the dispatch retry evi
   const user = { kind: 'message', role: 'user' } as const
   installJournalHost({
     items: [
-      {
-        ...journalMessage(1),
-        body: {
-          ...user,
-          blocks: [],
-          from: {
-            kind: 'agent',
-            senders: [],
-            orchestration: {
-              message: 'task',
-              dispatchId: DISPATCH_ID,
-              taskId: 'task',
-              runId: 'run'
-            }
-          }
-        }
-      },
+      taskMessage(),
       {
         ...journalMessage(2),
         body: { kind: 'turn', turnId: 'a', state: 'interrupted', userItemId: 'i1' }
@@ -114,7 +155,11 @@ it('keeps a later human turn and an unverified end out of the dispatch retry evi
       },
       // A human can also steer the dispatch's own turn before opening a new one.
       { ...journalMessage(5), turnScope: scope, body: { ...user, blocks: [] } },
-      { ...journalMessage(6), turnScope: scope, body: { ...write, state: 'running' } },
+      {
+        ...journalMessage(6),
+        turnScope: scope,
+        body: { ...write, state: 'failed', endedAs: 'interrupted' }
+      },
       { ...journalMessage(7), body: { ...user, blocks: [] } },
       {
         ...journalMessage(8),
@@ -127,7 +172,7 @@ it('keeps a later human turn and an unverified end out of the dispatch retry evi
       }
     ]
   })
-  const result = await readStructuredToolCalls(SESSION_ID, task, false)
+  const result = await readStructuredToolCalls(SESSION_ID, TASK, false)
   expect(result.toolCallSummary).toMatchObject({
     coverage: 'partial',
     completed: 0,

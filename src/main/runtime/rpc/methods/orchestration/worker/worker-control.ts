@@ -10,6 +10,7 @@ import {
   readDispatchSuccessor
 } from './observation/dispatch-context-exposure'
 import { contextOnlyAbandonWarning } from '../../../../orchestration/workers/lifecycle/context-only-dispatch-release'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import {
@@ -51,8 +52,8 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
-    handler: async (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+    handler: async (params, { runtime, orchestrationCaller }) => {
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
       let worker = db.workerDispatches.getWorkerDispatch(params.dispatch)
       if (!dispatch) {
@@ -90,10 +91,14 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           'The runtime restarted before worker-stop reached a terminal receipt.'
         )
       }
+      const sessionId = sessionCallerOf(orchestrationCaller)?.sessionId
+      const lookingAround = sessionId && runtime.lookAround.botOfLook(sessionId) !== null
       const successor = await readDispatchSuccessor(db, params.dispatch)
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
       const statuses = await readShownWorkerStatuses(runtime, db, params.dispatch)
-      const tools = await readWorkerToolCalls(runtime.parts.chatHost, db, dispatch, worker)
+      const tools = lookingAround
+        ? unavailableToolCalls('Look Around can check worker status but cannot read the journal.')
+        : await readWorkerToolCalls(runtime.parts.chatHost, db, dispatch, worker)
       // Both rows after the waits, so their states match.
       const shownDispatch = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
       worker = db.workerDispatches.getWorkerDispatch(params.dispatch) ?? worker
@@ -117,7 +122,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerReadParams,
     handler: async (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
       const worker = db.workerDispatches.getWorkerDispatch(params.dispatch)
       // A start that never ran in a terminal has only its failure, on any host.
@@ -163,7 +168,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: (params, { runtime, orchestrationCaller, orchestrationCompatibilityEvidence }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       // Session identity wins; a terminal-only caller is identified by its launch evidence and pane.
       const caller = orchestrationCaller
         ? { handle: orchestrationCaller.address, paneKey: orchestrationCaller.paneKey }
@@ -261,7 +266,7 @@ async function readLocalWorkerOutput(
   dispatch: NonNullable<ReturnType<OrchestrationDb['dispatches']['getDispatchContextById']>>,
   worker: ReturnType<OrchestrationDb['workerDispatches']['getWorkerDispatch']>
 ): Promise<OrchestrationWorkerReadResult> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const terminalHandle = worker?.agent_terminal_handle ?? dispatch.assignee_handle
   if (!terminalHandle) {
     throw new OrchestrationError(

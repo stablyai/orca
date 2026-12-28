@@ -78,7 +78,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
     access
   ) => {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const { original } = access
     const answerWithHold = <T>(
       receipt: T,
@@ -90,7 +90,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         return recordReceiptBeforeNudge(
           recordMutationReceipt,
           receipt,
-          () => runtime.ensureOrchestrationFederationRelay(question.run_id),
+          () => runtime.parts.orchestration.ensureOrchestrationFederationRelay(question.run_id),
           { kind: 'federation', runId: question.run_id }
         )
       }
