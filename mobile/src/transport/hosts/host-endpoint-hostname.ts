@@ -14,23 +14,17 @@ export function validateHostname(host: string, t: Translate): string | null {
   if (numericIpv4Error) {
     return numericIpv4Error
   }
-  if (host.includes(':')) {
-    // Use the WebSocket URL parser to reject malformed IPv6 that a hex/colon regex accepts.
-    if (!/^[0-9a-fA-F:]+$/.test(host)) {
-      return hostEndpointCopy.invalidHostname(t)
-    }
-    try {
-      new URL(`ws://[${host}]`)
-    } catch {
-      return hostEndpointCopy.invalidHostname(t)
-    }
-    return null
+  const isIpv6 = host.includes(':')
+  const pattern = isIpv6
+    ? /^[0-9a-fA-F:]+$/
+    : /^[a-zA-Z0-9](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?)*$/
+  if (!pattern.test(host)) {
+    return hostEndpointCopy.invalidHostname(t)
   }
-  if (
-    !/^[a-zA-Z0-9](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?)*$/.test(
-      host
-    )
-  ) {
+  // The WebSocket URL parser also rejects malformed IPv6 and names ending in a numeric label.
+  try {
+    new URL(`ws://${isIpv6 ? `[${host}]` : host}`)
+  } catch {
     return hostEndpointCopy.invalidHostname(t)
   }
   return null
