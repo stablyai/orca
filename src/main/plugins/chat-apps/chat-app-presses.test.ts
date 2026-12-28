@@ -252,7 +252,7 @@ it.each([
     kind: 'approval' as const,
     title: 'Run a command?',
     options: [],
-    resolution: null,
+    resolution: { state: 'pending' as const, selectedOptionId: null },
     ...body
   }
   const options = { markdown: true, exact: true }
