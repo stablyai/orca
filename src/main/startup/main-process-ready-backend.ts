@@ -14,7 +14,7 @@ import {
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
 import { quitAttemptCoordinator } from '../window/quit-attempt-coordinator'
-import { deferredMacQuitCancelled } from '../updater/updater-service-slot'
+import { deferredMacQuitCancelled, updateInstallAborted } from '../updater/updater-service-slot'
 import {
   backendLossRecovery,
   createBackendProfileRecovery
@@ -206,7 +206,7 @@ export async function initializeBackendOwnedMainProcessReady(
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(
     backendCheckpoints,
-    recovery.deferRestart
+    () => recovery.deferRestart() || backend.getConnectionState().phase === 'stopped'
   )
   state.awaitPendingBackendShutdownCheckpoint = async () => {
     const [checkpoint] = await Promise.all([
@@ -266,6 +266,7 @@ export async function initializeBackendOwnedMainProcessReady(
   const unregisterQuit = quitAttemptCoordinator.registerParticipant({
     onQuitAttemptAborted: resumeAfterVeto
   })
+  const unsubscribeInstall = updateInstallAborted.subscribe(resumeAfterVeto)
   const unsubscribeMacQuit = deferredMacQuitCancelled.subscribe(resumeAfterVeto)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
     if (next.phase === 'reconnecting' || next.phase === 'unavailable') {
@@ -311,6 +312,7 @@ export async function initializeBackendOwnedMainProcessReady(
     disposeShutdownCheckpoint()
     jiraImages.clear()
     unregisterQuit()
+    unsubscribeInstall()
     unsubscribeMacQuit()
     unsubscribeBackendState()
     windowGraphLifecycle.dispose()

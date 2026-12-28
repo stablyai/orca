@@ -35,7 +35,8 @@ async function showReopenOrcaNotice(
 export function scheduleProfileRelaunch(
   reason: ProfileRelaunchReason,
   sender: WebContents | null,
-  reopenNotice?: ProfileReopenNotice
+  reopenNotice?: ProfileReopenNotice,
+  register: (reason: ProfileRelaunchReason) => void = relaunchApp
 ): OrcaProfileAppExit {
   if (sender && !sender.isDestroyed()) {
     sender.send('app:restart-committed')
@@ -45,7 +46,7 @@ export function scheduleProfileRelaunch(
     setTimeout(quitProcess, 150)
   }
   try {
-    relaunchApp(reason)
+    register(reason)
   } catch {
     // The profile change cannot be undone, so Orca still quits; relaunchApp recorded the failure.
     if (sender && reopenNotice) {

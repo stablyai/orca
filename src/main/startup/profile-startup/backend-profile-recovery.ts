@@ -30,19 +30,17 @@ export function backendLossRecovery(userDataPath: string, profileId: string): Re
 export function createBackendProfileRecovery(
   relaunch: (reason: Exclude<Recovery, 'restart-core'>) => void
 ) {
-  let pending: Recovery | 'relaunching' | null = null
+  let pending: Recovery | null = null
   const recover = (
     backend: Pick<BackendSupervisor, 'stop' | 'restart'>,
     reason: Recovery
   ): void => {
     if (reason === 'restart-core') {
-      pending = null
       void backend
         .restart()
         .catch((error) => console.error('[orca-profiles] Backend restart failed', error))
       return
     }
-    pending = 'relaunching'
     // Keep old windows off the new writer, even if the recovery quit itself is vetoed.
     void backend
       .stop()
@@ -60,16 +58,18 @@ export function createBackendProfileRecovery(
       if (!quitting && reason === 'restart-core') {
         return false
       }
-      pending = reason
       if (quitting) {
+        pending = reason
         return false
       }
       recover(backend, reason)
       return true
     },
     onQuitAborted(backend: BackendSupervisor): void {
-      if (pending && pending !== 'relaunching') {
-        recover(backend, pending)
+      const reason = pending
+      pending = null
+      if (reason) {
+        recover(backend, reason)
       }
     }
   }

@@ -25,6 +25,7 @@ import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
+import { relaunchApp } from '../../startup/quit/app-relaunch'
 import { mainProcessState as state } from '../../startup/main-process-state'
 import { fenceMainProcessCloudOnQuit } from '../../startup/cloud-startup/cloud-lifecycle'
 import {
@@ -176,26 +177,25 @@ export function forwardSystemPowerSignalsToBackend(
   return unsubscribe
 }
 
-let profileRelaunchRegistered = false
+// Electron keeps a successful registration across vetoes. Only registration is one-shot.
+let registerProfileRelaunch = (reason: ProfileRelaunchReason): void => {
+  relaunchApp(reason)
+  registerProfileRelaunch = () => {}
+}
 
 export function relaunchBackendProfile(
   reason: ProfileRelaunchReason,
   senderId?: number,
   notice?: ProfileReopenNotice
 ) {
-  // A veto leaves Electron's registered relaunch in place, including if the core then exits.
-  if (profileRelaunchRegistered) {
-    return 'relaunching'
-  }
   state.isQuitting = true
   fenceMainProcessCloudOnQuit()
-  const exit = scheduleProfileRelaunch(
+  return scheduleProfileRelaunch(
     reason,
     senderId === undefined ? null : (webContents.fromId(senderId) ?? null),
-    notice
+    notice,
+    registerProfileRelaunch
   )
-  profileRelaunchRegistered = exit === 'relaunching'
-  return exit
 }
 
 export async function handleDesktopHostAction(

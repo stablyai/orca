@@ -352,7 +352,7 @@ export async function activateBackendRuntime(
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
   const fenceCloudForRelaunch = (): void => {
     stopQuitService('connector', connector.fence)
-    stopQuitService('phone relay', relay.fence)
+    stopQuitService('phone relay', relay.stop)
   }
   const extra = {
     orcaAccount,
