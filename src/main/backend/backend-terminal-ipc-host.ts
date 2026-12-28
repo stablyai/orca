@@ -180,7 +180,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     },
     attachRuntime(runtime: OrcaRuntimeService): void {
       if (documents) {
-        runtime.windowOwnership.setPorts({ ptys: documents })
+        runtime.parts.window.windowOwnership.setPorts({ ptys: documents })
       }
       terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
     },

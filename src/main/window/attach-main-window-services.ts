@@ -173,7 +173,7 @@ export async function attachMainWindowServices(
   const hydrateLocalPty = (): Promise<void> =>
     import('../memory/hydrate-local-pty-registry').then(({ hydrateLocalPtyRegistryAtBoot }) =>
       hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
-        runtime.windowOwnership.bindPty(
+        runtime.parts.window.windowOwnership.bindPty(
           ptyId,
           runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
         )

@@ -152,7 +152,7 @@ export async function beginPaneAgentLaunch(args: {
 
 function finish(launch: PaneAgentLaunch, verdict: AgentLaunchPaneVerdict): void {
   launch.running.finish(verdict)
-  launch.runtime.reportAgentLaunchPaneVerdict(launch.address, verdict)
+  launch.runtime.parts.window.reportAgentLaunchPaneVerdict(launch.address, verdict)
 }
 
 /** Ends the pane's launch once; returns the error its start throws, if it failed. */

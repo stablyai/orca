@@ -1,4 +1,3 @@
-import { RUNTIME_WINDOW_API } from '../window-ownership/runtime-window-contract'
 import { RUNTIME_HOST_API } from '../construction/runtime-host-contract'
 import { RUNTIME_ORCHESTRATION_API } from '../orchestration/runtime-orchestration-contract'
 import { TERMINAL_RECORDS_API } from '../terminal/records/terminal-records-contract'
@@ -9,7 +8,6 @@ import type { RuntimeParts } from './runtime-part-list'
 
 /** What each part still offers by name on the service, for callers that do not name the part yet. */
 export const RUNTIME_API = {
-  window: RUNTIME_WINDOW_API,
   host: RUNTIME_HOST_API,
   orchestration: RUNTIME_ORCHESTRATION_API,
   records: TERMINAL_RECORDS_API,
