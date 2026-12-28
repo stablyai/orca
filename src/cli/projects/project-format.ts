@@ -6,8 +6,8 @@ import type {
   ProjectHostSetupResult,
   ProjectHostSetupUpdateResult
 } from '../../shared/project/project-types'
-import type { FolderWorkspaceCreateResult } from '../../shared/folder-workspaces/folder-workspace-create'
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
+import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 
 type ProjectListRow = Pick<Project, 'id' | 'displayName' | 'providerIdentity'>
 

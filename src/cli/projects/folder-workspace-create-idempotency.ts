@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { FolderWorkspaceCreateResult } from '../../shared/folder-workspaces/folder-workspace-create'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
 import {
   recoverableOrchestrationArgs,
   resolveOrchestrationCliExecutable

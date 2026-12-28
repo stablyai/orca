@@ -3,7 +3,7 @@ import { fingerprintOrchestrationPeer } from '../orchestration/federation/enviro
 import { relayedLaneOpen } from './relayed-binary-lanes'
 import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '../../../shared/github/work-items/work-item-target'
 import type { RemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
-import { RuntimeRpcEnvelopeSchema } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { RuntimeRpcEnvelopeSchema } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   enforceRelayedUpdaterFrame,
   type MobileDesktopRelayHost,
@@ -15,8 +15,8 @@ import type { PendingRelayedGeneration } from './relay-generation-cancellation'
 import { verifyRelayedGitHubAuthority } from './relay-github-authority'
 import { createRelayedBrowserTab } from './relayed-browser-tab-create'
 import { relayedSourceControlGenerationOperation } from './relayed-phone-frames'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
-import { FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 
 /** Returns the frame to forward, or null when preflight handled or cancelled the request. */
 export async function runRelayedRequestPreflight(args: {

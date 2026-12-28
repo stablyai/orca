@@ -1,5 +1,5 @@
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -29,7 +29,8 @@ export async function resolveProjectGroupId(
   if (selector === 'current') {
     return callerProjectGroupId(client)
   }
-  const groups = (await client.call<{ groups: ProjectGroup[] }>('projectGroup.list')).result.groups
+  const groups = (await client.call<RpcResultByMethod['projectGroup.list']>('projectGroup.list'))
+    .result.groups
   if (groups.some((group) => group.id === selector)) {
     return selector
   }
