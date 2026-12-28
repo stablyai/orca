@@ -79,6 +79,7 @@ export class AgentGeneratedTabTitles {
     }
     // Later statuses in the batch must read earlier generated titles, matching window batching.
     const renames = new Map<string, GeneratedTabTitle>()
+    let storedBeforeClear: Map<string, string | null> | null = null
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]!
       const clear = clears?.has(i) === true
@@ -91,6 +92,10 @@ export class AgentGeneratedTabTitles {
       const tab = earlier ? { ...target.tab, generatedTitle: earlier.title } : target.tab
       if (clear) {
         if (!tabHasProtectedTitle(tab) && tab.generatedTitle?.trim()) {
+          storedBeforeClear ??= new Map()
+          if (!storedBeforeClear.has(key)) {
+            storedBeforeClear.set(key, target.tab.generatedTitle?.trim() || null)
+          }
           renames.set(key, {
             workspace: target.workspace,
             tabId: target.tabId,
@@ -115,6 +120,13 @@ export class AgentGeneratedTabTitles {
         title: next.title,
         ...(replaceExisting ? { replaceExisting: true } : {})
       })
+    }
+    if (storedBeforeClear) {
+      for (const [key, storedTitle] of storedBeforeClear) {
+        if (renames.get(key)?.title === storedTitle) {
+          renames.delete(key)
+        }
+      }
     }
     if (renames.size > 0) {
       // One command: one durable write and one frame for the whole batch.

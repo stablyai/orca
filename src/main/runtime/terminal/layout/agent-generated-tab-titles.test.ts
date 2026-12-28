@@ -63,6 +63,7 @@ it('clears generated titles on /clear and renames after clear without touching p
 
   let hold: { started: () => void; wait: Promise<void> } | null = null
   let flushes = 0
+  let applyCalls = 0
   let notifyFlush: (() => void) | null = null
   let inFlightApply: Promise<void> = Promise.resolve()
   const waitForBatch = async (fromFlush: number) => {
@@ -88,6 +89,7 @@ it('clears generated titles on /clear and renames after clear without touching p
     getWorkspaceSessionHostIdsForTab: () => [LOCAL_EXECUTION_HOST_ID],
     orchestrationForPaneKey: () => undefined,
     apply: (command) => {
+      applyCalls += 1
       const work = (async () => {
         if (hold) {
           const current = hold
@@ -167,4 +169,28 @@ it('clears generated titles on /clear and renames after clear without touching p
   titles.noteStatus(status(pane(singleId), 'Unrelated follow up prompt'))
   await waitForBatch(batch)
   expect(terminalTab(model, singleId).generatedTitle).toBe('Migrate postgres pool')
+
+  // A -> clear -> A -> B in one batch keeps A sticky and emits no layout apply.
+  const appliesBeforeSameTitle = applyCalls
+  batch = flushes
+  titles.noteStatus(status(pane(singleId), ''), true)
+  titles.noteStatus(status(pane(singleId), 'Migrate postgres pool'))
+  titles.noteStatus(status(pane(singleId), 'Should stay behind same title'))
+  await waitForBatch(batch)
+  expect(applyCalls).toBe(appliesBeforeSameTitle)
+  expect(terminalTab(model, singleId).generatedTitle).toBe('Migrate postgres pool')
+
+  // null -> A -> clear in one batch also drops the net-equal null rename.
+  batch = flushes
+  titles.noteStatus(status(pane(singleId), ''), true)
+  await waitForBatch(batch)
+  expect(terminalTab(model, singleId).generatedTitle).toBeNull()
+
+  const appliesBeforeEphemeral = applyCalls
+  batch = flushes
+  titles.noteStatus(status(pane(singleId), 'Ephemeral task'))
+  titles.noteStatus(status(pane(singleId), ''), true)
+  await waitForBatch(batch)
+  expect(applyCalls).toBe(appliesBeforeEphemeral)
+  expect(terminalTab(model, singleId).generatedTitle).toBeNull()
 })
