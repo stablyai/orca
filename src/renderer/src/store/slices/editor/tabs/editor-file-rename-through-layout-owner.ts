@@ -5,6 +5,7 @@ import {
   runtimeEnvironmentIdUnlessTwin
 } from '@/lib/workspace/ownership/resolve-owner'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { isShownInAnotherWindow } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
 import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import {
   expectContentRekey,
@@ -103,6 +104,7 @@ export function renameEditorFilesThroughLayoutOwner(
     return next.patch
   }
   const byWorktree = new Map<string, OpenFilePathRekey[]>()
+  const elsewhere: OpenFilePathRekey[] = []
   for (const rekey of rekeys) {
     const ownerId = before.get(rekey.oldFileId)?.worktreeId
     if (ownerId === undefined) {
@@ -113,8 +115,15 @@ export function renameEditorFilesThroughLayoutOwner(
       rekey.oldFileId,
       ownerId
     )) {
+      if (isTabInAnotherWindow(state, worktreeId, rekey.oldFileId)) {
+        elsewhere.push(rekey)
+        continue
+      }
       byWorktree.set(worktreeId, [...(byWorktree.get(worktreeId) ?? []), rekey])
     }
+  }
+  if (elsewhere.length > 0) {
+    set(rekeyHere(elsewhere)(get()))
   }
   const mains: RenamePart[] = []
   const remoteByEnv = new Map<string, RenamePart[]>()
@@ -144,6 +153,19 @@ export function renameEditorFilesThroughLayoutOwner(
     send(mains)
   }
   return { ok: true }
+}
+
+/** Only the window that draws a file's tab may rename it: no other one holds its unsaved text. */
+function isTabInAnotherWindow(state: AppState, worktreeId: string, fileId: string): boolean {
+  return (
+    isShownInAnotherWindow(
+      worktreeId,
+      runtimeEnvironmentIdUnlessTwin(state, worktreeId) ?? undefined
+    ) &&
+    !state.unifiedTabsByWorktree[worktreeId]?.some(
+      (tab) => tab.entityId === fileId && isEditorTabContentType(tab.contentType)
+    )
+  )
 }
 
 type RenamePart = { worktreeId: string; own: OpenFilePathRekey[] }

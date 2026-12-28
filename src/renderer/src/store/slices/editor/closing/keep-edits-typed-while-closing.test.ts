@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { followEditorPathMovesOfOtherWindows } from '@/lib/editor/file-operations/editor-path-move-in-other-windows'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 import { registerPendingEditorFlush } from '../buffers/editor-pending-flush'
@@ -151,4 +152,33 @@ it.each([
   expect(state().strandedEditorDrafts['wt-1']?.map((file) => file.dirtyDraftContent)).toEqual([
     'typed late'
   ])
+})
+
+// Data loss: a file renamed in the main window dropped the text typed in the file's own window.
+it('text stays unsaved in its tab when another window of this computer renames the file', async () => {
+  vi.stubGlobal('window', new EventTarget())
+  const stopFollowing = followEditorPathMovesOfOtherWindows(() => {})
+  const otherWindow = new BroadcastChannel('orca:editor-path-moves')
+  typeInRichView()
+  const [tabId] = tabIds()
+  const move = {
+    operationId: 'move-1',
+    fromPath: NOTE,
+    toPath: '/repo/plan.md',
+    worktreeId: 'wt-1',
+    worktreePath: '/repo',
+    owner: { runtimeEnvironmentId: null, sshHostId: null, worktreeId: 'wt-1' }
+  }
+  otherWindow.postMessage({ phase: 'started', move })
+  otherWindow.postMessage({ phase: 'moved', move })
+  await vi.waitFor(() => expect(note()).toBeUndefined())
+  otherWindow.close()
+  stopFollowing()
+
+  const plan = state().openFiles.find((file) => file.filePath === '/repo/plan.md')
+  expect(plan?.isDirty).toBe(true)
+  expect(state().editorDrafts[plan!.id]).toBe('typed late')
+  expect(state().unifiedTabsByWorktree['wt-1']?.find((tab) => tab.id === tabId)?.entityId).toBe(
+    plan!.id
+  )
 })
