@@ -1,6 +1,7 @@
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 
-const KEEP_MS = 3_000
+// Main attaches first, a hidden pane of a big session up to several seconds later.
+const KEEP_MS = 10_000
 const MAX_CHARS = 16 * 1024 * 1024
 
 type RecentRestore = {
