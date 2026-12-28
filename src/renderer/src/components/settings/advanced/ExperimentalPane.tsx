@@ -3,6 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
+  animationOffloadSettingAvailable,
   bunAotRuntimeSettingAvailable,
   getExperimentalSearchEntry,
   macTerminalHostIdentitySettingAvailable,
@@ -15,6 +16,7 @@ import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/Agen
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { FleetExperimentalSetting } from './FleetExperimentalSetting'
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
+import { AnimationOffloadExperimentalSetting } from './AnimationOffloadExperimentalSetting'
 import { AgentHibernationExperimentalSetting } from './AgentHibernationExperimentalSetting'
 import { PetExperimentalSetting } from './PetExperimentalSetting'
 import { UnifiedSidebarExperimentalSetting } from './UnifiedSidebarExperimentalSetting'
@@ -106,6 +108,13 @@ export function ExperimentalPane({
 
         {bunAotRuntimeSettingAvailable() ? (
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {animationOffloadSettingAvailable() ? (
+          <AnimationOffloadExperimentalSetting
+            settings={settings}
+            updateSettings={updateSettings}
+          />
         ) : null}
 
         {showMacTerminalHostIdentity ? (

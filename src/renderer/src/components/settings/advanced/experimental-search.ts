@@ -9,6 +9,7 @@ import {
   getFleetExperimentalSearchEntry,
   getWorkerFleetExperimentalSearchEntry
 } from './fleet-experimental-search'
+import { isAnimationOffloadSupported } from '@/app-shell/appearance/animation-offload-document'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 
@@ -20,6 +21,11 @@ export function sharedCodexServersSettingAvailable(): boolean {
 
 /** Desktop-only: web clients lack the native preload runtime bridge. */
 export function bunAotRuntimeSettingAvailable(): boolean {
+  return !isWebClientLocation()
+}
+
+/** Changes how this app's own window is drawn, not a browser's. */
+export function animationOffloadSettingAvailable(): boolean {
   return !isWebClientLocation()
 }
 
@@ -119,6 +125,20 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.bunAotRuntime.kw.memory', 'memory'],
           ['settings.experimental.bunAotRuntime.kw.performance', 'performance'],
           ['settings.experimental.bunAotRuntime.kw.startup', 'startup']
+        ])
+      },
+      animationOffload: {
+        title: translate('settings.experimental.animationOffload.title', 'Native animations'),
+        description: translate(
+          'settings.experimental.animationOffload.description',
+          'Uses less CPU and battery for spinners and other loading animations.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.animationOffload.kw.spinner', 'spinner'],
+          ['settings.experimental.animationOffload.kw.animation', 'animation'],
+          ['settings.experimental.animationOffload.kw.battery', 'battery'],
+          ['settings.experimental.animationOffload.kw.cpu', 'cpu']
         ])
       },
       macTerminalHostIdentity: {
@@ -234,6 +254,10 @@ export function getExperimentalPaneSearchEntries(
   optInOnlyVisibility: OptInOnlyExperimentVisibility
 ): SettingsSearchEntry[] {
   return getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
-    isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
+    (isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key]) ||
+    // Not in the cached list above, as it's only known once the main process has answered.
+    (key === 'animationOffload' && !isAnimationOffloadSupported())
+      ? []
+      : [entry]
   )
 }
