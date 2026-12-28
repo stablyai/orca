@@ -21,7 +21,7 @@ import {
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import type { PluginActiveAgent } from './plugin-active-agent-projection'
-import { pluginActiveAgentSchema } from '../../../../shared/plugins/workers/plugin-host-api-workspace-context'
+import { pluginActiveAgentSchema } from '#shared/plugins/workers/plugin-host-api-workspace-context'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'

@@ -1,4 +1,4 @@
-import { pickWslHostFolder } from '@/components/sidebar/project-admission/host-selection/add-repo-wsl-host-folder-picker'
+import { pickWslHostFolder } from '@/runtime/hosts/wsl/add-repo-wsl-host-folder-picker'
 import {
   getWindowsPathAccess,
   isWindowsDesktopClient

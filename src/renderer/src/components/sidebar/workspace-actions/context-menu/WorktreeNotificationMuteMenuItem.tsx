@@ -1,7 +1,7 @@
 import { BellMinus, BellRing } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 
 /** Context-menu toggle for the per-worktree notification mute. Mounted only
@@ -14,8 +14,9 @@ export function WorktreeNotificationMuteMenuItem({
   disabled: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const notificationsMuted = useAppStore(
-    (s) => s.notificationsMutedByWorktree?.[worktreeId] === true
+  const notificationsMuted = useAppStoreKey(
+    'notificationsMutedByWorktree',
+    (notificationsMutedByWorktree) => notificationsMutedByWorktree?.[worktreeId] === true
   )
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   return (

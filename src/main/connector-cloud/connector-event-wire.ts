@@ -16,7 +16,7 @@ import {
 import { CONNECTOR_LONG_ANSWER_BYTES } from '../../shared/connectors/connector-turn-activity-contract'
 import { SLACK_MIRROR_FEATURE } from '../../shared/connectors/connector-slack-mirror-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
-import { capAnswer, jsonBytes, unsupported } from './connector-snapshot'
+import { capAnswer, jsonBytes, unsupported, wirePrompt } from './connector-snapshot'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
 import { isSlackConversation } from './connector-slack-text'
 
@@ -37,8 +37,6 @@ export function toConnectorEvent(
     return null
   }
   const { paneKey } = event
-  const slack = isSlackConversation(conversation)
-  const shown = (text: string): string => (slack ? redactLocalPaths(text) : text)
   switch (event.kind) {
     case 'linked':
       return {
@@ -63,9 +61,12 @@ export function toConnectorEvent(
         kind: 'prompt',
         conversation,
         paneKey,
-        prompt: event.prompt,
-        ...(event.answered
-          ? { answered: true, ...(event.answeredWith ? { answeredWith: event.answeredWith } : {}) }
+        prompt: wirePrompt(event.prompt),
+        ...(event.answered || event.closed
+          ? {
+              answered: true,
+              ...(event.answered && event.answeredWith ? { answeredWith: event.answeredWith } : {})
+            }
           : {})
       })
     case 'turn-started':
@@ -91,7 +92,9 @@ export function toConnectorEvent(
               ? {
                   // Kept whole to the long cap: what goes is cut to the cloud it goes to.
                   lastAssistantMessage: capAnswer(
-                    shown(event.lastAssistantMessage),
+                    isSlackConversation(conversation)
+                      ? redactLocalPaths(event.lastAssistantMessage)
+                      : event.lastAssistantMessage,
                     CONNECTOR_LONG_ANSWER_BYTES
                   )
                 }
@@ -101,13 +104,14 @@ export function toConnectorEvent(
             ...(event.links?.length ? { links: event.links } : {}),
             // A cloud without the mirror would read the reply as withheld anyway; it never gets the flag.
             ...(event.mirror && cloudFeatures.has(SLACK_MIRROR_FEATURE) ? { mirror: true } : {}),
-            // Any deployed cloud honours it, whatever its hello lists (design item 125 §3).
+            // Any deployed cloud honours it, whatever its hello lists.
             ...(event.stateOnly ? { stateOnly: true } : {}),
             // A cloud without the paused line would read it as nothing; only one that lists it.
             ...(event.resumes && cloudFeatures.has(CONNECTOR_REPLIES_PAUSED_FEATURE)
               ? { resumes: true }
               : {}),
-            ...(event.turnFor ? { turnFor: event.turnFor } : {})
+            ...(event.turnFor ? { turnFor: event.turnFor } : {}),
+            ...(event.answerDeliveryId ? { answerDeliveryId: event.answerDeliveryId } : {})
           }
     case 'workers':
       if (cloudFeatures.has(CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE)) {
@@ -131,10 +135,8 @@ export function toConnectorEvent(
             conversation,
             paneKey,
             turnId: event.turnId,
-            ...(event.text === undefined ? {} : { text: shown(event.text) }),
-            ...(event.steps?.length
-              ? { steps: event.steps.map((step) => ({ ...step, title: shown(step.title) })) }
-              : {})
+            ...(event.text === undefined ? {} : { text: event.text }),
+            ...(event.steps?.length ? { steps: event.steps } : {})
           }
         : null
   }
@@ -183,4 +185,58 @@ export function answerFor(
     return prose === event.prose ? event : { ...event, prose }
   }
   return event
+}
+
+/** Unique Slack externalIds whose reply or turn-end settled in `events`. */
+export const settledSlackExternalIds = (events: readonly ConnectorEvent[]): string[] => [
+  ...new Set(
+    events
+      .filter(
+        (e): e is Extract<ConnectorEvent, { kind: 'reply' | 'turn-ended' }> =>
+          (e.kind === 'reply' || e.kind === 'turn-ended') && e.conversation.source === 'slack'
+      )
+      .map((e) => e.conversation.externalId)
+  )
+]
+
+/** Whether `event` is a reply or turn-end belonging to `conversation`. */
+export const isReplyOrTurnEndFor = (
+  event: ConnectorEvent,
+  conversation: { source: string; externalId: string }
+): boolean =>
+  (event.kind === 'reply' || event.kind === 'turn-ended') &&
+  event.conversation.source === conversation.source &&
+  event.conversation.externalId === conversation.externalId
+
+const MAX_SENT_PENDING = 2_000
+
+/** Records accepted reply delivery ids, commits `journal.sent()`, and retries on failure or null journal. */
+export async function flushPendingSentReplies(
+  account: string,
+  ids: readonly string[],
+  sentPending: Set<string>,
+  journal: { sent(keys: readonly { account: string; deliveryId: string }[]): Promise<void> } | null,
+  retired: () => boolean,
+  retry: () => void
+): Promise<void> {
+  for (const id of ids) {
+    sentPending.add(id)
+    if (sentPending.size > MAX_SENT_PENDING) {
+      sentPending.delete(sentPending.values().next().value ?? '')
+    }
+  }
+  if (retired() || sentPending.size === 0) {
+    return
+  }
+  if (!journal) {
+    return retry()
+  }
+  const pending = [...sentPending]
+  try {
+    await journal.sent(pending.map((deliveryId) => ({ account, deliveryId })))
+    pending.forEach((id) => sentPending.delete(id))
+  } catch (error: unknown) {
+    console.warn('[connector] could not mark replies sent', error)
+    retry()
+  }
 }

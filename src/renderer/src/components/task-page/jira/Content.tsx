@@ -1,7 +1,8 @@
+import type { TaskPageGroups } from '../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { toast } from 'sonner'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { LoaderCircle } from 'lucide-react'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,7 +19,7 @@ import { TaskPageJiraViewControls } from '@/components/task-page/jira/task-page-
 import { formatRelativeTime } from '../task-page-source-context'
 import { getJiraStatusTone } from '@/components/task-page/jira/listing/task-page-jira-status-tone'
 import JiraIssueWorkspace from '@/components/task-page/jira/issue-workspace/JiraIssueWorkspace'
-import { TaskPageLinearContent } from '../linear/Content'
+import { TaskPageLinearContent, type TaskPageLinearContentGroups } from '../linear/Content'
 import {
   ipcOrRuntimeTargetForHostId,
   runtimeTargetEnvironmentId
@@ -26,52 +27,53 @@ import {
 import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { getJiraBoardColumnOrderScopeKey } from './boards/task-page-jira-board-column-order'
 export function TaskPageJiraContent({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    'jiraDetail' | 'jiraSearch' | 'jiraView' | 'jiraLoad' | 'jiraListing'
+  > &
+    TaskPageLinearContentGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { jiraStatus, jiraStatusReady, jiraConnected } = groups.providerStatus
+  const { selectedJiraSiteId } = groups.accountScope
+  const { hideTaskSource } = groups.listOptions
+  const { taskSource } = groups.sourceState
+  const { jiraTaskSourceContext, jiraTaskSourceScopeKey, accountBackedTaskSourceHostId } =
+    groups.sourceHosts
+  const { selectedJiraIssue, jiraDetailSourceContext, openJiraDetailPage } = groups.jiraDetail
+  const { closeTaskDetailPage } = groups.detailPage
+  const { jiraHasWorkspace, jiraSearchInput, jiraCurrentSprint, setJiraCurrentSprint } =
+    groups.jiraSearch
   const {
-    jiraStatus,
-    jiraHasWorkspace,
-    getJiraIssueWorkspaces,
-    jiraStatusReady,
-    jiraConnected,
-    selectedJiraSiteId,
-    hideTaskSource,
-    taskSource,
-    closeTaskDetailPage,
-    selectedJiraIssue,
-    jiraDetailSourceContext,
-    openJiraDetailPage,
-    jiraIssues,
-    jiraLoading,
-    jiraError,
-    jiraErrorDetailsOpen,
-    setJiraErrorDetailsOpen,
-    jiraJqlRejection,
-    jiraSearchInput,
     jiraOrderBy,
     jiraOrderDirection,
     handleJiraSort,
     jiraColumnIds,
     jiraColumns,
     toggleJiraColumn,
+    jiraViewMode,
+    setJiraViewMode
+  } = groups.jiraView
+  const {
+    jiraIssues,
+    jiraLoading,
+    jiraError,
+    jiraErrorDetailsOpen,
+    setJiraErrorDetailsOpen,
+    jiraJqlRejection,
+    setJiraRefreshNonce
+  } = groups.jiraLoad
+  const {
+    getJiraIssueWorkspaces,
     displayedJiraIssues,
     displayedJiraStatusOrder,
     displayedJiraProjectScope,
-    sortedJiraIssues,
-    setJiraConnectOpen,
-    handleUseJiraItem,
-    jiraViewMode,
-    setJiraViewMode,
-    jiraCurrentSprint,
-    setJiraCurrentSprint,
-    jiraTaskSourceContext,
-    jiraTaskSourceScopeKey,
-    accountBackedTaskSourceHostId,
-    setJiraRefreshNonce
-  } = model
+    sortedJiraIssues
+  } = groups.jiraListing
+  const { setJiraConnectOpen } = groups.connectDialogs
+  const { handleUseJiraItem } = groups.composerActions
   const boardTarget = ipcOrRuntimeTargetForHostId(
     jiraTaskSourceContext?.hostId ?? accountBackedTaskSourceHostId
   )
@@ -230,12 +232,11 @@ export function TaskPageJiraContent({
             <TaskPageJiraIssueList
               getIssueWorkspaces={getJiraIssueWorkspaces}
               onOpenWorkspace={(workspace) => {
-                if (
-                  activateAndRevealWorktree(workspace.id, {
-                    navigationIntent: 'user-open',
-                    ...(workspace.hostId ? { executionHostId: workspace.hostId } : {})
-                  }) === false
-                ) {
+                const result = activateAndRevealWorktreeWithOutcome(workspace.id, {
+                  navigationIntent: 'user-open',
+                  ...(workspace.hostId ? { executionHostId: workspace.hostId } : {})
+                })
+                if (!workspaceNavigationRequested(result)) {
                   toast.error(
                     t(
                       'jira.workspace.openFailed',
@@ -266,6 +267,6 @@ export function TaskPageJiraContent({
       </div>
     )
   ) : (
-    <TaskPageLinearContent model={model} />
+    <TaskPageLinearContent groups={groups} />
   )
 }

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
@@ -16,7 +16,7 @@ export function useBrowserAddressBarShortcut({
   chromeShortcutScope: BrowserChromeShortcutScope
   focusAddressBarNow: () => unknown
 }): void {
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
 
   // Guest-focused chords arrive through IPC; capture ahead of global listeners handles chrome-focused chords.
   useEffect(() => {

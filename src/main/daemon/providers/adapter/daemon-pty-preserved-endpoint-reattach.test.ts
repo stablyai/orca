@@ -5,9 +5,15 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
+import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import type { PtyWriteUnavailableEvent } from '../../../providers/pty/events'
+import {
+  acquireHostUninstallValidationFence,
+  runHostDaemonLaunch
+} from '../../../host/host-shutdown-state'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
+import { LocalPtyProviderChangedError } from '../lifecycle/daemon-restart-state'
 
 function idleSubprocess(): SubprocessHandle {
   let onExitCb: ((code: number) => void) | null = null
@@ -39,8 +45,7 @@ function dropControlSockets(server: DaemonServer): void {
   }
 }
 
-// STA-23829: a daemon kept from an older Orca (no respawn) must still re-attach its panes after a drop.
-describe.skipIf(process.platform === 'win32')('kept daemon endpoint loss', () => {
+describe('daemon endpoint loss', () => {
   let dir: string | undefined
   let server: DaemonServer | undefined
   let adapter: DaemonPtyAdapter | undefined
@@ -53,7 +58,103 @@ describe.skipIf(process.platform === 'win32')('kept daemon endpoint loss', () =>
     }
   })
 
-  it('tells its live panes to re-attach once the kept daemon is reachable again', async () => {
+  it('reports host loss only for panes absent from the replacement daemon', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-respawn-'))
+    const endpoint = { socketPath: getDaemonSocketPath(dir), tokenPath: join(dir, 'daemon.token') }
+    const options = {
+      ...endpoint,
+      spawnSubprocess: idleSubprocess,
+      hostTerminalLedgerDir: join(dir, 'terminals')
+    }
+    server = new DaemonServer(options)
+    await server.start()
+    const survivor = { sessionId: 'survivor', cols: 80, rows: 24 }
+    adapter = new DaemonPtyAdapter({
+      ...endpoint,
+      respawn: async () => {
+        server = new DaemonServer(options)
+        await server.start()
+        const owner = new DaemonPtyAdapter(endpoint)
+        try {
+          await owner.spawn(survivor)
+        } finally {
+          owner.dispose()
+        }
+      }
+    })
+    const exits: DaemonPtyRouterExitEvent[] = []
+    const { promise: hostLossReported, resolve } = Promise.withResolvers<void>()
+    adapter.onExit((event) => {
+      exits.push(event)
+      resolve()
+    })
+    await adapter.spawn(survivor)
+    const lost = await adapter.spawn({ ...survivor, sessionId: 'lost' })
+
+    dropControlSockets(server)
+    await server.shutdown()
+
+    await hostLossReported
+    expect(exits).toEqual([
+      {
+        id: 'lost',
+        incarnationId: lost.incarnationId,
+        code: -1,
+        hostLost: true,
+        cause: { kind: 'unknown', reason: 'host_lost' }
+      }
+    ])
+    expect(adapter.getActiveSessionIds()).toEqual(['survivor'])
+    expect((await adapter.spawn({ ...survivor, attachOnly: true })).isReattach).toBe(true)
+    expect(adapter.write(survivor.sessionId, 'echo ok\r')).toBe(true)
+  })
+
+  it.each(['uninstall', 'restart'])('retries a respawn interrupted by %s', async (guard) => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-rollback-'))
+    const endpoint = { socketPath: getDaemonSocketPath(dir), tokenPath: join(dir, 'daemon.token') }
+    const options = {
+      ...endpoint,
+      spawnSubprocess: idleSubprocess,
+      hostTerminalLedgerDir: join(dir, 'terminals')
+    }
+    server = new DaemonServer(options)
+    await server.start()
+    const started = Promise.withResolvers<void>()
+    let first = true
+    adapter = new DaemonPtyAdapter({
+      ...endpoint,
+      respawn: () =>
+        runHostDaemonLaunch(async (signal) => {
+          if (first) {
+            first = false
+            started.resolve()
+            if (guard === 'restart') {
+              throw new LocalPtyProviderChangedError()
+            }
+            await new Promise<void>((_, reject) => {
+              signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+            })
+          }
+          server = new DaemonServer(options)
+          await server.start()
+        })
+    })
+    const lost: string[] = []
+    adapter.onExit((event) => lost.push(event.id))
+    await adapter.spawn({ sessionId: 'dropped', cols: 80, rows: 24 })
+    dropControlSockets(server)
+    await server.shutdown()
+    await started.promise
+    if (guard === 'uninstall') {
+      const release = acquireHostUninstallValidationFence()
+      release()
+    }
+    await expect.poll(() => lost).toEqual(['dropped'])
+    expect(adapter.getActiveSessionIds()).toEqual([])
+  })
+
+  // STA-23829: a daemon kept from an older Orca (no respawn) must still re-attach its panes after a drop.
+  it.skipIf(process.platform === 'win32')('reattaches panes on a kept daemon', async () => {
     dir = mkdtempSync(join(tmpdir(), 'sta-23829-'))
     const socketPath = getDaemonSocketPath(dir)
     const tokenPath = join(dir, 'daemon.token')

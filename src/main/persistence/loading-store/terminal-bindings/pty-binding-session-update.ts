@@ -1,14 +1,14 @@
-import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { cloneLayoutNode } from '../../restoring-sessions/terminal-layout-normalization'
-import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { createMinimalPersistedTerminalTab } from '../../restoring-sessions/session-owner-fields'
 import { placedSplitRoot } from '../../terminal-topology/pane-admission/terminal-pane-placement-graft'
 import { tabRowPtyIdAfterLeafBinding } from './terminal-tab-pty-ownership'
 import type { PersistPtyBindingArgs } from './pty-binding-persistence'
 import { reusedTerminalIdUnbinding } from './reused-terminal-id-unbind'
-import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { noteSlicedSessionPatch } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 
 /** Copy-on-write: returns a new session, never editing `previous` or its containers, and the workspaces it changed. */
 export function applyPtyBinding(

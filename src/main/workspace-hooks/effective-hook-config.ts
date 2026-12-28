@@ -138,17 +138,16 @@ export function resolveUnattendedSetupDecision(
   return resolveUnattendedSetupLaunch(repo, requested, trust).decision
 }
 
-/** Safely read persisted hook trust from a runtime service; fails closed when UI state is unavailable. */
-export function readUnattendedSetupTrustContext(runtime: {
-  getUIState?: () => { trustedOrcaHooks?: PersistedTrustedOrcaHooks }
-  listRepos?: () => readonly { id: string }[]
-}): UnattendedSetupTrustContext | undefined {
+/** Safely reads the saved hook trust; fails closed when it is unavailable. */
+export function readUnattendedSetupTrustContext(
+  commands: { getCommittedTrustedOrcaHooks(): PersistedTrustedOrcaHooks },
+  catalog: { listRepos(): readonly { id: string }[] }
+): UnattendedSetupTrustContext | undefined {
   try {
-    const trustedOrcaHooks = runtime.getUIState?.()?.trustedOrcaHooks
-    if (!trustedOrcaHooks) {
-      return undefined
+    return {
+      trustedOrcaHooks: commands.getCommittedTrustedOrcaHooks(),
+      repos: catalog.listRepos()
     }
-    return { trustedOrcaHooks, repos: runtime.listRepos?.() }
   } catch {
     return undefined
   }

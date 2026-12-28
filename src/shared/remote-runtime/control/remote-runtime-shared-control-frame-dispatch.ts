@@ -41,12 +41,13 @@ export function dispatchSharedControlFrame(args: {
       subscriptions: args.subscriptions,
       subscription,
       response,
-      request: (method, params) =>
+      request: (method, params, idlePassive) =>
         sendRetiredSharedControlCleanupRequest({
           retiredRequestIds: args.retiredRequestIds,
           deviceToken: args.deviceToken,
           method,
           params,
+          idlePassive,
           send: args.send
         })
     })

@@ -71,3 +71,45 @@ it('waits for the owner probe before later records and preserves appended record
   expect(admitted).toEqual(['start', 'tool'])
   expect(readFileSync(data.path, 'utf8')).toBe(appended)
 })
+
+it('leaves the spool untouched until deferConsume runs and preserves appends made in between', async () => {
+  const data = fixture()
+  const admitted: unknown[] = []
+  let consume: (() => void) | undefined
+  expect(
+    await drainAgentHookSpoolAsync({
+      ...data,
+      ingest: (record) => {
+        admitted.push(record.payload)
+      },
+      deferConsume: (fn) => {
+        consume = fn
+      }
+    })
+  ).toBe(2)
+  expect(admitted).toEqual(['start', 'tool'])
+  expect(readFileSync(data.path, 'utf8')).toBe(data.contents)
+
+  const appended = data.line('stop')
+  appendFileSync(data.path, appended)
+  consume?.()
+  expect(readFileSync(data.path, 'utf8')).toBe(appended)
+  // Calling the deferred consumer a second time is a no-op and does not truncate later appends.
+  consume?.()
+  expect(readFileSync(data.path, 'utf8')).toBe(appended)
+
+  // If the file shrank (e.g., 7-day shell rotation) before deferConsume runs, preserve the new write.
+  const rotated = fixture()
+  let consumeRotated: (() => void) | undefined
+  await drainAgentHookSpoolAsync({
+    ...rotated,
+    ingest: () => {},
+    deferConsume: (fn) => {
+      consumeRotated = fn
+    }
+  })
+  const afterRotation = rotated.line('fresh')
+  writeFileSync(rotated.path, afterRotation)
+  consumeRotated?.()
+  expect(readFileSync(rotated.path, 'utf8')).toBe(afterRotation)
+})

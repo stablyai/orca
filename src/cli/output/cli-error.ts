@@ -12,6 +12,7 @@ import {
 } from '../workspace-selection/selector-ambiguity-recovery'
 import type { RuntimeRpcFailure } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import { browserTextForTerminal, escapeJsonControls } from '../browser/browser-text-for-terminal'
 import { readableCliErrorMessage } from './cli-error-explanations'
 import {
   resolveInvokedCliCommand,
@@ -20,18 +21,18 @@ import {
 } from '../orchestration/recovery/runtime-compatibility'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
 import { computerSidecarExitRecovery } from '../computer/computer-sidecar-exit-recovery'
+import { isPathOutsideAllowedDirectoriesError } from '../../shared/file-access/local-file-access'
+import { errorMessage } from '../../shared/errors/error-message'
+import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
+import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
 
-function staleHandleServerHint(): string {
-  return `Terminal handles belong to the Orca server that issued them. If this handle came from a paired server (for example \`${resolveInvokedCliCommand()} terminal list --environment <server>\`), pass the same --environment <server> to this command.`
-}
-
 function contextRecovery(error: unknown, context: CliErrorContext): ContextRecovery | undefined {
   const code = cliErrorCode(error)
   if (code === 'selector_not_found' && context.worktreeSelector) {
-    return worktreeSelectorRecovery(context.worktreeSelector, errorData(error))
+    return worktreeSelectorRecovery(context.worktreeSelector, errorData(error), context)
   }
   // No selector can name one of two folders sharing an id; only the error's repair step applies.
   if (code === 'selector_ambiguous' && !isDuplicateFolderIdData(errorData(error))) {
@@ -44,15 +45,11 @@ function contextRecovery(error: unknown, context: CliErrorContext): ContextRecov
   if (code === 'linear_not_connected') {
     return linearNotConnectedRecovery(context.remoteServer)
   }
-  // A remote handle sent locally looks stale rather than missing a flag.
-  if (
-    code === 'terminal_handle_stale' &&
-    context.commandPath?.[0] === 'terminal' &&
-    context.remoteServerSelected === false
-  ) {
-    return { nextSteps: [staleHandleServerHint()] }
+  const bareOpen = context.commandPath?.join(' ') === 'file open' && errorData(error) === undefined
+  if (bareOpen && isPathOutsideAllowedDirectoriesError(error)) {
+    return { nextSteps: [FILE_OPEN_SYMLINK_HINT] }
   }
-  return undefined
+  return terminalHandleRecovery(code, error, context)
 }
 
 function isDuplicateFolderIdData(data: unknown): boolean {
@@ -90,7 +87,7 @@ export function formatCliError(error: unknown, context: CliErrorContext = {}): s
       : undefined
   if (workspaceChoices) {
     return formatMessageWithNextSteps(
-      `${message}\nWorkspace choices (JSON data):\n${JSON.stringify(workspaceChoices, null, 2)}`,
+      `${message}\nWorkspace choices (JSON data):\n${escapeJsonControls(JSON.stringify(workspaceChoices, null, 2))}`,
       nextStepsFromData(errorData(error))
     )
   }
@@ -157,6 +154,9 @@ function formatRuntimeUnavailableError(message: string, error: RuntimeClientErro
 // Streaming commands print one JSON object per line with --json, so their failure is one line too.
 const JSON_LINES_COMMANDS = new Set(['plugin dev watch'])
 
+// Pages and links can choose words in these commands' errors, such as one thrown by `browser eval`.
+const BROWSER_COMMANDS = new Set(['browser', 'open-url'])
+
 export function reportCliError(error: unknown, json: boolean, context: CliErrorContext = {}): void {
   const selector = contextRecovery(error, context)
   const concise = context.conciseOrchestration
@@ -180,7 +180,10 @@ export function reportCliError(error: unknown, json: boolean, context: CliErrorC
     }
     console.error(formatOrchestrationErrorLine(cliErrorCode(error) ?? 'runtime_error', first))
   } else {
-    console.error(formatCliError(error, context))
+    const text = formatCliError(error, context)
+    console.error(
+      BROWSER_COMMANDS.has(context.commandPath?.[0] ?? '') ? browserTextForTerminal(text) : text
+    )
   }
 }
 
@@ -217,7 +220,7 @@ function cliErrorJsonResponse(
         matchAutomationOwnerConflict(error) ??
         (error instanceof RuntimeClientError ? error.code : 'runtime_error'),
       message: withInvokedCliCommandInNextStep(
-        stripAutomationOwnerConflictCode(error instanceof Error ? error.message : String(error))
+        stripAutomationOwnerConflictCode(errorMessage(error))
       ),
       data: withInvokedCliCommandInErrorData(localCliErrorData(error, context))
     },

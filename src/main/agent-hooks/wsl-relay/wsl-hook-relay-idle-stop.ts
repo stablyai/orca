@@ -9,7 +9,7 @@ import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 import { captureWslRelaySetup, seedWslRelayState } from './wsl-hook-relay-state-machine'
 import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 import type { WslRelayRecovery } from './wsl-hook-relay-recovery'
-import type { DaemonBridgeSessionVerdict } from './wsl-bridge-daemon-sessions'
+import type { DaemonWslSessionVerdict } from './wsl-daemon-pane-sessions'
 
 export const WSL_RELAY_IDLE_STOP_MS = 5 * 60_000
 
@@ -18,7 +18,7 @@ export type WslRelayIdleStopDeps = {
   states: Map<string, WslRelayDistroState>
   livePtyCount: (distro: string) => number
   /** The daemon's own inventory, read before a stop; anything but 'none' keeps the relay. */
-  daemonBridgeSessions: (distro: string) => Promise<DaemonBridgeSessionVerdict>
+  daemonBridgeSessions: (distro: string) => Promise<DaemonWslSessionVerdict>
   isDisposed: () => boolean
   clearRecoveryTimers: (state: WslRelayDistroState) => void
   warn: (message: string) => void

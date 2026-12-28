@@ -10,7 +10,7 @@ import type {
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayPendingRequests } from './provider-relay-pending-requests'
 import { ProviderRelayCut, type ProviderRelayAckOptions } from './provider-relay-cut'
-import { providerRelayStopFlags, type ProviderRelayStop } from './provider-relay-detached-cap'
+import { providerRelayExit, type ProviderRelayStop } from './provider-relay-detached-cap'
 import { ProviderRelaySpool } from './provider-relay-spool'
 import { ProviderRelayAttachment, type ProviderRelayStream } from './provider-relay-attachment'
 import { ProviderRelayInput } from './provider-relay-input'
@@ -85,12 +85,7 @@ export class ProviderRelay {
     })
     options.managed.child.stdin.on('error', ignoreProviderTransportError)
     options.managed.onExit((exit) => {
-      this.exitStatus = {
-        code: exit.code,
-        signal: exit.signal,
-        ...(this.failure ? { error: this.failure } : {}),
-        ...providerRelayStopFlags(this.stoppedBy)
-      }
+      this.exitStatus = providerRelayExit(exit, this.failure, this.stoppedBy, this.closeRequested)
       this.pending.clear()
       this.idleStopPolicy.disarm()
       // A processless or lost-outcome exit may never end stdout; it has nothing more to say.
@@ -145,6 +140,10 @@ export class ProviderRelay {
     stream: ProviderRelayStream,
     fromSeq: number
   ): Promise<ProviderRelayAttachResult> {
+    void (this.closeRequested && (await this.closeState.waitForClose()))
+    if (stream.socket.destroyed) {
+      throw new Error('Relay attach stream closed')
+    }
     // Clamped before any wait: output arriving during the attach must stay above the cursor.
     const cursor = Math.min(fromSeq, this.spool.nextSeq - 1)
     this.idleStopPolicy.disarm()

@@ -1,6 +1,5 @@
 import type { File as FsFile } from 'expo-file-system'
 import type { MobileMediaStat } from '../../files/media/mobile-file-media-download'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
 export type CachedHandoff = {
   clientId: number
@@ -9,20 +8,6 @@ export type CachedHandoff = {
   stat: MobileMediaStat
   uri: string
   file: FsFile
-}
-
-// Weakly identify clients so retired connections and their row caches can be GC'd.
-const clientTokens = new WeakMap<RpcClient, number>()
-let nextClientToken = 0
-
-export function clientToken(client: RpcClient): number {
-  const existing = clientTokens.get(client)
-  if (existing !== undefined) {
-    return existing
-  }
-  nextClientToken += 1
-  clientTokens.set(client, nextClientToken)
-  return nextClientToken
 }
 
 // Bounded to one latest staged file per verb folder (orca-pdf, orca-document, orca-file-share).

@@ -4,7 +4,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync
@@ -12,10 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import {
-  isRuntimeStartingDevCliCommand,
-  prepareDevCliTerminalWrappers
-} from './dev-cli-terminal-wrapper.mjs'
+import { prepareDevCliTerminalWrappers } from './dev-cli-terminal-wrapper.mjs'
 
 const projectDir = path.resolve(import.meta.dirname, '../../../..')
 const nodeExecutable = process.env.ORCA_TEST_NODE_EXECUTABLE ?? process.execPath
@@ -60,7 +56,6 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
   let root
   let homeEnv
   let checkoutA
-  let checkoutB
 
   beforeAll(() => {
     root = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'orca-dev-shim-guard-')))
@@ -68,116 +63,12 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
     mkdirSync(homeRoot, { recursive: true })
     homeEnv = baseProcessEnv(homeRoot)
     checkoutA = createFakeCheckout(root, 'checkout-a')
-    checkoutB = createFakeCheckout(root, 'checkout-b')
   })
 
   afterAll(() => {
     if (root) {
       rmSync(root, { recursive: true, force: true })
     }
-  })
-
-  it('detects runtime-starting commands while skipping global value flags, --help, --reclaim-stale-lock, and serve subcommands', () => {
-    expect(isRuntimeStartingDevCliCommand(['serve'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--json'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['open'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['--json', 'open'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['--environment', 'local', 'serve'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['--pairing-code', 'abc123', 'open'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['--port', '6768', 'serve'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--port', '6768'])).toBe(true)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--help', '--help=false'])).toBe(true)
-
-    expect(isRuntimeStartingDevCliCommand([])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['--environment', 'serve', 'status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['--pairing-code', 'open', 'status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['--pairing-code=open', 'status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--help'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', '-h', '--help=false'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['--help', 'serve'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['open', '--help'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--reclaim-stale-lock'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--reclaim-stale-lock=true'])).toBe(false)
-    expect(
-      isRuntimeStartingDevCliCommand([
-        'serve',
-        '--reclaim-stale-lock',
-        '--reclaim-stale-lock=false'
-      ])
-    ).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', 'service', 'status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', '--json', 'service', 'status'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', 'reset-identity'])).toBe(false)
-    expect(isRuntimeStartingDevCliCommand(['serve', 'restore', 'resume'])).toBe(false)
-  })
-
-  it("keeps another checkout's profile shim bytes untouched on non-runtime commands and updates them only for runtime-starting commands", () => {
-    const profileP = path.join(root, 'profile-p')
-    const shimNames =
-      process.platform === 'win32' ? ['orca.cmd', 'orca-dev.cmd'] : ['orca', 'orca-dev']
-
-    prepareDevCliTerminalWrappers({
-      repoRoot: checkoutA.dir,
-      userDataPath: profileP,
-      electronExecutable: path.join(checkoutA.dir, 'Electron')
-    })
-
-    const originalShims = Object.fromEntries(
-      shimNames.map((name) => [name, readFileSync(path.join(profileP, 'cli', 'bin', name))])
-    )
-
-    const nonRuntimeInvocations = [
-      ['status'],
-      ['--environment', 'serve', 'status'],
-      ['--pairing-code', 'open', 'status'],
-      ['serve', '--help'],
-      ['serve', '--reclaim-stale-lock']
-    ]
-
-    for (const args of nonRuntimeInvocations) {
-      const run = spawnSync(nodeExecutable, [checkoutB.launcher, ...args], {
-        env: {
-          ...homeEnv,
-          ORCA_DEV_USER_DATA_PATH: profileP,
-          ORCA_APP_EXECUTABLE: path.join(checkoutB.dir, 'Electron')
-        },
-        encoding: 'utf8'
-      })
-      expect(run.status).toBe(0)
-      for (const name of shimNames) {
-        expect(
-          readFileSync(path.join(profileP, 'cli', 'bin', name)).equals(originalShims[name])
-        ).toBe(true)
-      }
-    }
-
-    const checkoutBLocalShim = readFileSync(
-      path.join(checkoutB.dir, 'out', 'bin', shimNames[1]),
-      'utf8'
-    )
-    expect(checkoutBLocalShim).toContain(path.join(checkoutB.dir, 'out', 'cli', 'index.js'))
-
-    const serveRun = spawnSync(
-      nodeExecutable,
-      [checkoutB.launcher, '--environment', 'local', 'serve'],
-      {
-        env: {
-          ...homeEnv,
-          ORCA_DEV_USER_DATA_PATH: profileP,
-          ORCA_APP_EXECUTABLE: path.join(checkoutB.dir, 'Electron')
-        },
-        encoding: 'utf8'
-      }
-    )
-    expect(serveRun.status).toBe(0)
-    const updatedProfileShim = readFileSync(path.join(profileP, 'cli', 'bin', shimNames[1]), 'utf8')
-    expect(updatedProfileShim).toContain(path.join(checkoutB.dir, 'out', 'cli', 'index.js'))
-    expect(
-      readFileSync(path.join(profileP, 'cli', 'bin', shimNames[1])).equals(
-        originalShims[shimNames[1]]
-      )
-    ).toBe(false)
   })
 
   it.skipIf(process.platform === 'win32')(

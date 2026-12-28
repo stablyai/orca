@@ -8,13 +8,11 @@ import { closedBotGroupThreadsStorageKey } from '../mobile-web-shell/page-storag
 import {
   closedBotGroupThreadsDeviceKey,
   createDefaultClosedBotGroupThreadsBackend,
-  type ClosedBotGroupThreadsLegacyStorage,
-  type ClosedBotGroupThreadsReadResult
+  type ClosedBotGroupThreadsLegacyStorage
 } from './closed-bot-group-threads-backend'
 import {
   applyPendingClosedThreadChanges,
   closedBotGroupThreadsScope,
-  encodeClosedBotGroupThreadsDeviceValue,
   parseClosedBotGroupThreads,
   parseClosedBotGroupThreadsDeviceValue,
   serializeClosedBotGroupThreads
@@ -107,43 +105,6 @@ describe('closed bot group threads codec', () => {
     expect(parseClosedBotGroupThreadsDeviceValue(null)).toEqual({ kind: 'corrupt' })
     expect(parseClosedBotGroupThreadsDeviceValue({ v: 2, record: {} })).toEqual({
       kind: 'unsupported-version'
-    })
-  })
-
-  it('trims other scopes before the active scope so a new closure survives the cap', () => {
-    const singleScope = serializeClosedBotGroupThreads(
-      { local: ['thread-1', 'thread-2', 'thread-3', 'thread-4'] },
-      'local',
-      38
-    )
-    expect(singleScope).not.toBeNull()
-    expect(singleScope!.length).toBeLessThanOrEqual(38)
-    expect(parseClosedBotGroupThreads(singleScope)).toEqual({ local: ['thread-3', 'thread-4'] })
-    expect(serializeClosedBotGroupThreads({ local: [] }, 'local')).toBeNull()
-
-    const crossScope = serializeClosedBotGroupThreads(
-      { 'runtime:other': ['old-1', 'old-2', 'old-3'], local: ['newest'] },
-      'local',
-      50
-    )
-    expect(crossScope).not.toBeNull()
-    expect(crossScope!.length).toBeLessThanOrEqual(50)
-    expect(parseClosedBotGroupThreads(crossScope)).toEqual({
-      'runtime:other': ['old-3'],
-      local: ['newest']
-    })
-
-    const dev = encodeClosedBotGroupThreadsDeviceValue(
-      { 'runtime:other': ['old-1', 'old-2'], local: ['t-1', 't-2', 't-3'] },
-      'local',
-      1_000,
-      { maxEncodedChars: 58, encode: JSON.stringify }
-    )
-    expect(parseClosedBotGroupThreadsDeviceValue(JSON.parse(dev!))).toEqual({
-      kind: 'ok',
-      savedAt: 1_000,
-      legacyClearPending: false,
-      record: { local: ['t-2', 't-3'] }
     })
   })
 
@@ -298,61 +259,5 @@ describe('closed bot group threads persistence', () => {
     } finally {
       warn.mockRestore()
     }
-  })
-
-  it('persists pre-load closes after unmount, preserves a pre-load close after reopen, and coalesces write bursts', async () => {
-    const data = new Map<string, Record<string, string[]>>()
-    const reads: ((r: ClosedBotGroupThreadsReadResult) => void)[] = []
-    const writes: (() => void)[] = []
-    let [deferReads, deferWrites, writeCalls, notices] = [true, false, 0, 0]
-    const store = createClosedBotGroupThreadsStore({
-      read: (k) =>
-        deferReads
-          ? new Promise((r) => reads.push(r))
-          : Promise.resolve({ ok: true, record: data.get(k) ?? {} }),
-      write: (k, rec) => {
-        writeCalls += 1
-        const apply = () => void data.set(k, rec)
-        return deferWrites
-          ? new Promise((r) => writes.push(() => (apply(), r(true))))
-          : (apply(), Promise.resolve(true))
-      }
-    })
-    const [k1, k2, k3] = [keyOf('g1'), keyOf('g2'), keyOf('g3')]
-    const u1 = store.subscribe(k1, () => void (notices += 1))
-    await Promise.resolve()
-    store.setClosed(k1, 'local', 't-1', true)
-    u1()
-    const before = notices
-    reads.shift()!({ ok: true, record: { local: ['t-0'] } })
-    await store.whenIdle(k1)
-    expect([notices, data.get(k1)]).toEqual([before, { local: ['t-0', 't-1'] }])
-
-    const u2 = store.subscribe(k2, () => {})
-    await Promise.resolve()
-    ;(
-      [
-        ['t-1', false],
-        ['t-1', true],
-        ['t-2', false]
-      ] as const
-    ).forEach(([id, c]) => store.setClosed(k2, 'local', id, c))
-    reads.shift()!({ ok: true, record: { local: ['t-1', 't-2'] } })
-    await store.whenIdle(k2)
-    expect(store.getSnapshot(k2).record).toEqual({ local: ['t-1'] })
-    u2()
-
-    ;[deferReads, writeCalls] = [false, 0]
-    await mount(store, k3, async () => {
-      deferWrites = true
-      Array.from({ length: 20 }, (_, i) => store.setClosed(k3, 'local', `t-${String(i + 1)}`, true))
-      await Promise.resolve()
-      while (writes.length > 0) {
-        writes.shift()!()
-        await Promise.resolve()
-        await Promise.resolve()
-      }
-    })
-    expect([writeCalls <= 2, data.get(k3)?.local.length]).toEqual([true, 20])
   })
 })

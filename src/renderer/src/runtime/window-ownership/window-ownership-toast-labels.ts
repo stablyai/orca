@@ -66,6 +66,7 @@ export function formatBotClaimRefusal(
       return t('bots.windowMenu.busy', 'Bot is already moving between windows.')
     case 'item_not_found':
       return t('bots.windowMenu.notFound', 'Bot is no longer available.')
+    case 'host_outdated':
     case 'workspace_archived':
     case 'group_unsupported':
     case 'folder_project_unsupported':

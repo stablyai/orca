@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import type { RemoteLayoutSnapshotWorkspace } from '../../../shared/remote-runtime/session-graph/remote-layout-snapshot'
-import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { toWebTerminalSurfaceTabId } from '../../../shared/workspace-layout/terminal-surface-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { RemoteLayoutSnapshotWorkspace } from '#shared/remote-runtime/session-graph/remote-layout-snapshot'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import {
   resolvePluginActiveAgent as resolveWithTarget,
   type PluginActiveAgentSources

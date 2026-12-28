@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -12,6 +12,8 @@ type MutableRef<T> = { current: T }
 /** Mint through one guarded path: signed-out Relay cannot degrade to a mislabeled local-only QR; Relay failures clear the code. */
 export function useMobilePairingGeneration(params: {
   connectionMode: MobilePairingConnectionMode
+  /** Relay only: false mints a code with no direct address, keeping the listener on loopback. */
+  localPath: boolean
   signedIn: boolean
   selectedAddress: string | undefined
   mountedRef: MutableRef<boolean>
@@ -21,6 +23,7 @@ export function useMobilePairingGeneration(params: {
   setPairQrSize: (value: number | null) => void
   setPairingUrl: (value: string | null) => void
   setPairExpiresAt: (value: number | null) => void
+  setPairingEndpoint: (value: string | null) => void
   setPairingQrError: (value: boolean) => void
   setPairLoading: (value: boolean) => void
   setRelayMintFailure: (value: MobileRelayMintFailure | null) => void
@@ -28,13 +31,14 @@ export function useMobilePairingGeneration(params: {
   refreshAuthStatus: () => void
 }): {
   generatePairing: (
-    rotate: boolean,
+    rotate: boolean | 'if-current',
     addressOverride?: string,
     connectionModeOverride?: MobilePairingConnectionMode
   ) => Promise<void>
 } {
   const {
     connectionMode,
+    localPath,
     signedIn,
     selectedAddress,
     mountedRef,
@@ -44,15 +48,17 @@ export function useMobilePairingGeneration(params: {
     setPairQrSize,
     setPairingUrl,
     setPairExpiresAt,
+    setPairingEndpoint,
     setPairingQrError,
     setPairLoading,
     setRelayMintFailure,
     refreshAuthStatus
   } = params
 
+  const displayedDeviceId = useRef<string | undefined>(undefined)
   const generatePairing = useCallback(
     async (
-      rotate: boolean,
+      rotate: boolean | 'if-current',
       addressOverride?: string,
       connectionModeOverride?: MobilePairingConnectionMode
     ) => {
@@ -70,41 +76,44 @@ export function useMobilePairingGeneration(params: {
         const result = await window.api.mobile.getPairingQR({
           ...(address ? { address } : {}),
           connectionMode: preferredMode,
-          ...(rotate ? { rotate: true } : {})
+          ...(localPath ? {} : { localPath: false }),
+          ...(rotate === true ? { rotate: true } : {}),
+          ...(rotate === 'if-current' ? { rotateFromDeviceId: displayedDeviceId.current } : {})
         })
         if (requestId !== pairingRequestIdRef.current) {
           return
         }
         if (result.available) {
           if (mountedRef.current) {
+            displayedDeviceId.current = result.deviceId
             setPairQrDataUrl(result.qrDataUrl)
             setPairQrSize(result.qrSize)
             setPairingUrl(result.pairingUrl)
             setPairExpiresAt(result.expiresAt ?? null)
+            setPairingEndpoint(result.endpoint)
             setPairingQrError(result.qrDataUrl === null)
             setRelayMintFailure(null)
           }
-        } else {
+        } else if (mountedRef.current) {
           // Why: keep hasGenerated so step-2 auto-mint does not loop on failure.
-          if (mountedRef.current) {
-            setPairQrDataUrl(null)
-            setPairQrSize(null)
-            setPairingUrl(null)
-            setPairExpiresAt(null)
-            setPairingQrError(false)
-            if (result.reason === 'relay_mint_failed' && result.relayFailure) {
-              setRelayMintFailure(result.relayFailure)
-              refreshAuthStatus()
-            } else {
-              setRelayMintFailure(null)
-              toast.error(
-                result.guidance ??
-                  translate(
-                    'auto.components.mobile.MobilePage.4c8bd11c1a',
-                    'Failed to generate pairing code'
-                  )
-              )
-            }
+          setPairQrDataUrl(null)
+          setPairQrSize(null)
+          setPairingUrl(null)
+          setPairExpiresAt(null)
+          setPairingEndpoint(null)
+          setPairingQrError(false)
+          if (result.reason === 'relay_mint_failed' && result.relayFailure) {
+            setRelayMintFailure(result.relayFailure)
+            refreshAuthStatus()
+          } else {
+            setRelayMintFailure(null)
+            toast.error(
+              result.guidance ??
+                translate(
+                  'auto.components.mobile.MobilePage.4c8bd11c1a',
+                  'Failed to generate pairing code'
+                )
+            )
           }
         }
       } catch {
@@ -114,6 +123,7 @@ export function useMobilePairingGeneration(params: {
           setPairQrSize(null)
           setPairingUrl(null)
           setPairExpiresAt(null)
+          setPairingEndpoint(null)
           setPairingQrError(false)
           setRelayMintFailure(null)
           toast.error(
@@ -132,6 +142,7 @@ export function useMobilePairingGeneration(params: {
     [
       connectionMode,
       hasGeneratedRef,
+      localPath,
       mountedRef,
       pairingRequestIdRef,
       refreshAuthStatus,
@@ -141,6 +152,7 @@ export function useMobilePairingGeneration(params: {
       setPairQrSize,
       setPairingUrl,
       setPairExpiresAt,
+      setPairingEndpoint,
       setPairingQrError,
       setRelayMintFailure,
       signedIn

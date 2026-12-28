@@ -1,5 +1,5 @@
-import type { RuntimeMobileSessionSnapshotTab } from '../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 /** The tab a workspace's focused group shows, as far as `activeAgent` cares. */
 export type PluginFocusedTab =

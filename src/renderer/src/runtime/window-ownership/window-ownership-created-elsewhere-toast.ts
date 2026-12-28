@@ -28,6 +28,7 @@ import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
+import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
 
 const LAUNCH_FAILURE_OVERRIDE_TTL_MS = 5_000
 const launchFailureToastTimestamps = new Map<WorkspaceIdentity, number>()
@@ -69,9 +70,7 @@ function describeCreatedWorkspaceName(workspaceIdentity: string): string {
   if (known) {
     return known.displayName || known.branch.replace(/^refs\/heads\//, '') || worktreeId
   }
-  const suffix = worktreeId.includes('::') ? worktreeId.split('::').pop() : worktreeId
-  const lastSegment = suffix?.split(/[\\/]/).findLast(Boolean)
-  return lastSegment || worktreeId
+  return getWorktreePathBasenameFromId(worktreeId) ?? worktreeId
 }
 
 function openWorkspaceInOwnerWindow(ref: WindowWorkspaceRef, context: string): void {
@@ -235,19 +234,23 @@ export async function dispatchCreatedWorkspaceAgentLaunch(params: {
   readonly requestId: string
   readonly target: CreatedWorkspaceOtherOwner
   readonly payload: OwnershipAgentLaunchPayload
-  readonly recoverablePrompt?: string
+  readonly recoverablePrompt?: string | (() => string | undefined)
 }): Promise<OwnershipAgentLaunchResult> {
   const fail = (
     code: OwnershipAgentLaunchFailureCode,
     message: string | undefined,
     windowKey = params.target.ownerWindowKey
   ): OwnershipAgentLaunchResult => {
+    const recoverablePrompt =
+      typeof params.recoverablePrompt === 'function'
+        ? params.recoverablePrompt()
+        : params.recoverablePrompt
     showCreatedElsewhereAgentLaunchFailedToast({
       workspace: params.target.workspace,
       windowKey,
       code,
       message,
-      recoverablePrompt: params.recoverablePrompt
+      recoverablePrompt
     })
     return { ok: false, code, windowKey, message }
   }
@@ -288,7 +291,7 @@ export async function dispatchCreatedWorkspaceAgentLaunch(params: {
   }
 }
 
-/** Notify the creator window (or main, for CLI/agents) when a newly created workspace joins another window (N6, W7). */
+/** Notify the creator window (or main, for CLI/agents) when a newly created workspace joins another window. */
 export function installWindowOwnershipCreatedElsewhereToast(unsubs: (() => void)[]): void {
   const onCreatedElsewhere =
     typeof window !== 'undefined' ? window.api?.ownership?.onCreatedElsewhere : undefined

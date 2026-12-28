@@ -9,6 +9,7 @@ import {
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   getFocusedDropRuntimeId,
   getSidebarProjectDropAffordance,
@@ -16,7 +17,7 @@ import {
   resolveSidebarProjectDropPath,
   routeSidebarProjectDrop,
   type SidebarProjectDropRoute
-} from './sidebar-project-drop'
+} from '@/lib/files/drop/sidebar-project-drop'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
@@ -109,7 +110,8 @@ export function useSidebarProjectDrop(): {
 } {
   const t = useTranslate()
   const openModal = appStoreActions.openModal
-  const { focusedRuntimeId, runtimeEnvironments, wslHostsEnabled } = useAppStore(
+  const { focusedRuntimeId, runtimeEnvironments, wslHostsEnabled } = useAppStoreFields(
+    ['settings', 'runtimeEnvironments'],
     useShallow((s) => {
       const focusedRuntimeId = getFocusedDropRuntimeId(s.settings)
       const wslHostsEnabled = isWslHostsSettingOn(s.settings)

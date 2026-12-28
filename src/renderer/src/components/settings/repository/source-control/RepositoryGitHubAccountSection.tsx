@@ -7,11 +7,13 @@ import { Button } from '../../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import {
@@ -74,7 +76,7 @@ export function RepositoryGitHubAccountSection({
         if (generation !== loadGenerationRef.current) {
           return
         }
-        setError(err instanceof Error ? err.message : String(err))
+        setError(readIpcErrorDetail(err) ?? errorMessage(err))
         setInventory(null)
       } finally {
         if (generation === loadGenerationRef.current) {
@@ -163,7 +165,7 @@ export function RepositoryGitHubAccountSection({
         setNotEnforced(true)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(readIpcErrorDetail(err) ?? errorMessage(err))
     } finally {
       setSaving(false)
     }
@@ -182,26 +184,11 @@ export function RepositoryGitHubAccountSection({
       keywords={searchKeywords(
         [
           repo.displayName,
-          {
-            key: 'auto.components.settings.repository.search.9dc60d7f6d',
-            fallback: 'github'
-          },
-          {
-            key: 'auto.components.settings.repository.search.ghAccount',
-            fallback: 'gh account'
-          },
-          {
-            key: 'auto.components.settings.repository.search.githubAccountKeyword',
-            fallback: 'github account'
-          },
-          {
-            key: 'auto.components.settings.repository.search.login',
-            fallback: 'login'
-          },
-          {
-            key: 'auto.components.settings.repository.search.token',
-            fallback: 'token'
-          }
+          ['auto.components.settings.repository.search.9dc60d7f6d', 'github'],
+          ['auto.components.settings.repository.search.ghAccount', 'gh account'],
+          ['auto.components.settings.repository.search.githubAccountKeyword', 'github account'],
+          ['auto.components.settings.repository.search.login', 'login'],
+          ['auto.components.settings.repository.search.token', 'token']
         ],
         t
       )}
@@ -219,7 +206,7 @@ export function RepositoryGitHubAccountSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.RepositoryGitHubAccountSection.longDescription',
-              'Orca injects a short-lived token from the selected keyring login into each gh call for this project. Project View stays on the ambient login.'
+              'Each gh call uses a temporary token from the selected keyring login. Project View keeps its usual login.'
             )}
           </p>
         </div>
@@ -271,7 +258,11 @@ export function RepositoryGitHubAccountSection({
             void applyBinding({ host: account.host, user: account.user })
           }}
         >
-          <SelectTrigger size="sm" className="w-full" aria-labelledby={selectLabelId}>
+          <SelectTrigger
+            size="sm"
+            className="h-auto! min-h-8 w-full text-left whitespace-normal wrap-anywhere"
+            aria-labelledby={selectLabelId}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

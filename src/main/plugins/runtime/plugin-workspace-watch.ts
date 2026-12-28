@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { worktreeIdsEqual } from '../../../shared/worktree/id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import type {

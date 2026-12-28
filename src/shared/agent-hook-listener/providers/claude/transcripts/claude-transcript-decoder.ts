@@ -85,12 +85,13 @@ export class ClaudeTranscriptDecoder {
         })
         input.tokens = tokens
       } catch (error) {
-        // Only native grammar rejection discards a frame; projection errors retain their checkpoint.
+        // Only native grammar/limit rejection discards a frame; projection errors retain their checkpoint.
         if (
           error instanceof Error &&
-          error.constructor === Error &&
-          (error.message.startsWith('Parser cannot parse input:') ||
-            error.message.startsWith('Parser has expected'))
+          ((error.constructor === Error &&
+            (error.message.startsWith('Parser cannot parse input:') ||
+              error.message.startsWith('Parser has expected'))) ||
+            (error instanceof RangeError && error.message.startsWith('parser:')))
         ) {
           this.invalid = true
           this.stack.length = 0

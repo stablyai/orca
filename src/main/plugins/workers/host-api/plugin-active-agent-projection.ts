@@ -1,11 +1,11 @@
 import type { z } from 'zod'
-import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
-import type { PluginEventName } from '../../../../shared/plugins/manifest/plugin-manifest'
-import { workspaceChangedPayloadSchema } from '../../../../shared/plugins/events/plugin-events'
+import type { PluginCapabilityKind } from '#shared/plugins/capabilities/plugin-capabilities'
+import type { PluginEventName } from '#shared/plugins/manifest/plugin-manifest'
+import { workspaceChangedPayloadSchema } from '#shared/plugins/events/plugin-events'
 import type {
   pluginActiveAgentSchema,
   pluginWorkspaceContextSchema
-} from '../../../../shared/plugins/workers/plugin-host-api-workspace-context'
+} from '#shared/plugins/workers/plugin-host-api-workspace-context'
 
 export type PluginActiveAgent = z.output<typeof pluginActiveAgentSchema>
 

@@ -98,6 +98,7 @@ export function createBrowserPointerController(
     scrolling = rightClickSent = false
   }
   const cancel = (options?: { suppressUntilRelease?: boolean }): void => {
+    wheelBatcher.stopFling()
     resetGestureState()
     if (options?.suppressUntilRelease && pointers.size > 0) {
       gestureCancelled = true
@@ -153,7 +154,10 @@ export function createBrowserPointerController(
     const longPressArmed = input.pointerType !== 'mouse'
     start = { x: input.x, y: input.y, at: input.now, longPressArmed }
     beginDrag(point, input.pointerType)
-    wheelBatcher.nextGesture()
+    // A touch that catches a glide only stops it, as native scrollers do: no tap or long press, but it can drag on.
+    if (wheelBatcher.nextGesture() && input.pointerType === 'touch') {
+      start = null
+    }
     if (longPressArmed) {
       longPressTimer = setTimeout(() => {
         longPressTimer = null

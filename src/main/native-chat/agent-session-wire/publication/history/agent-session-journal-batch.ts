@@ -1,12 +1,12 @@
 import { journalItemsById } from './agent-session-journal-item-index'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { compareAgentJournalItems } from '../../../../../shared/agent-session/journal/agent-session-journal-position'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournalBatch } from '../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionJournalBatch } from '#shared/agent-session/agent-session-wire'
 import { isStructuredAgentSessionStopNote } from '../../operations/structured-agent-session-command-turn'
 import { findSequenceGap } from '../../../agent-session-journal/replay/journal-cursor'
 import type { JournalReadRow } from '../../../agent-session-journal/replay/journal-read-row'

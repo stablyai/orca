@@ -6,7 +6,7 @@ export function withDispatchPrefixHint(
   to: string,
   refusal: { code: string; message: string }
 ): string {
-  return refusal.code === 'terminal_not_found' && db.getDispatchContextById(to)
+  return refusal.code === 'terminal_not_found' && db.dispatches.getDispatchContextById(to)
     ? `${refusal.message} Did you mean --to dispatch:${to}?`
     : refusal.message
 }

@@ -14,7 +14,15 @@ import {
 const HOST_CONTEXT_KEY = 'host'
 const MAX_MEMO_ENTRIES = 256
 
-type MemoEntry = { inputs: readonly unknown[]; contextKey: string }
+type SelectionContext = {
+  activeId: AppState['activeWorktreeId']
+  hostId: AppState['activeWorkspaceExecutionHostId']
+  contextKey: string
+}
+type MemoEntry = SelectionContext & {
+  inputs: readonly unknown[]
+  alternate?: SelectionContext
+}
 
 // Why memoized: detection selectors run on every store write, and the context only moves with these.
 const contextKeyMemo = new Map<string, MemoEntry>()
@@ -24,8 +32,6 @@ function contextInputs(state: AppState): readonly unknown[] {
   const wsl = getCachedLocalProjectRuntimeWslContext()
   return [
     state.activeRepoId,
-    state.activeWorktreeId,
-    state.activeWorkspaceExecutionHostId,
     state.projects,
     state.repos,
     state.settings,
@@ -44,17 +50,36 @@ function sameInputs(a: readonly unknown[], b: readonly unknown[]): boolean {
 function agentContextKey(state: AppState, worktreeId: string): string {
   const inputs = contextInputs(state)
   const cached = contextKeyMemo.get(worktreeId)
-  if (cached && sameInputs(cached.inputs, inputs)) {
-    return cached.contextKey
+  const entry = cached && sameInputs(cached.inputs, inputs) ? cached : undefined
+  const activeId = state.activeWorktreeId
+  const hostId = state.activeWorkspaceExecutionHostId
+  if (entry && entry.activeId === activeId && entry.hostId === hostId) {
+    return entry.contextKey
+  }
+  // A scoped launch sees the target as active while a live observer can see another workspace.
+  const useAlternate = entry && (entry.activeId === worktreeId) !== (activeId === worktreeId)
+  const alternate = useAlternate ? entry.alternate : undefined
+  if (alternate && alternate.activeId === activeId && alternate.hostId === hostId) {
+    return alternate.contextKey
   }
   // The same key ensureDetectedAgents(worktreeId) stores this workspace's enabled list under.
   const contextKey = localAgentInventoryContextKey(
     getLocalAgentPreflightContext(state, undefined, undefined, worktreeId)
   )
+  if (useAlternate) {
+    entry.alternate = { activeId, hostId, contextKey }
+    return contextKey
+  }
   if (!cached && contextKeyMemo.size >= MAX_MEMO_ENTRIES) {
     contextKeyMemo.clear()
   }
-  contextKeyMemo.set(worktreeId, { inputs, contextKey })
+  contextKeyMemo.set(worktreeId, {
+    inputs,
+    activeId,
+    hostId,
+    contextKey,
+    alternate: entry?.alternate
+  })
   return contextKey
 }
 
