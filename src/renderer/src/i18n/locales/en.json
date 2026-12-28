@@ -25618,7 +25618,8 @@
       },
       "needsYou": {
         "tag": "Needs you",
-        "answered": "Answered"
+        "answered": "Answered",
+        "count": "Needs you · {{count}}"
       },
       "botFold": {
         "count": "{{count}} updates",
