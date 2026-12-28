@@ -21,14 +21,25 @@ export function buildSearchFoldIndex(text: string, trackOffsets = true): LocaleL
   return buildLocaleLowercaseIndex(foldSearchVariants(text), trackOffsets)
 }
 
-/** Find's folded text; variants fold only where both sides of a search agree to. */
-export function findFoldedText(text: string, searchVariants: boolean): string {
-  return (searchVariants ? buildSearchFoldIndex : buildLocaleLowercaseIndex)(text, false).text
+// The old wire modes keep locale casing, with (true) or without (false) quote and sigma folding.
+export type FindFoldMode = boolean | 'turkish-i'
+
+export function findFoldedText(text: string, mode: FindFoldMode): string {
+  return buildLocaleLowercaseIndex(text, false, mode).text
 }
 
 /** Whole-string folding for a yes/no match, skipping the per-character offset walk. */
-export function foldSearchText(text: string): string {
-  return foldDottedI(foldSearchVariants(text)).toLowerCase().replaceAll('\u03c2', '\u03c3')
+export function foldSearchText(text: string, mode: FindFoldMode = 'turkish-i'): string {
+  const variants = mode ? foldSearchVariants(text) : text
+  if (mode !== 'turkish-i') {
+    // Match the index's isolated casing for final sigma and Turkish, Azeri or Lithuanian accents.
+    return variants
+      .replace(/\u03a3|[IJ\u012e](?=\p{M})/gu, (letter) =>
+        letter === '\u03a3' ? '\u03c3' : letter.toLocaleLowerCase()
+      )
+      .toLocaleLowerCase()
+  }
+  return foldDottedI(variants).toLowerCase().replaceAll('\u03c2', '\u03c3')
 }
 
 export function buildContextualLocaleLowercaseIndex(original: string): LocaleLowercaseIndex {
@@ -44,11 +55,18 @@ export function buildContextualLocaleLowercaseIndex(original: string): LocaleLow
   }
 }
 
-export function buildLocaleLowercaseIndex(text: string, trackOffsets = true): LocaleLowercaseIndex {
+export function buildLocaleLowercaseIndex(
+  input: string,
+  trackOffsets = true,
+  // Omission keeps locale-independent casing without folding quotes or final sigma.
+  mode?: FindFoldMode
+): LocaleLowercaseIndex {
+  const text = mode ? foldSearchVariants(input) : input
+  const legacyLocale = typeof mode === 'boolean'
   // ASCII has no contextual casing or multi-unit characters, so every offset stays identical.
   if (!/[\u0080-\uffff]/.test(text)) {
     return {
-      text: text.toLowerCase(),
+      text: legacyLocale ? text.toLocaleLowerCase() : text.toLowerCase(),
       originalStartByNormalizedOffset: null,
       originalEndByNormalizedOffset: null
     }
@@ -59,10 +77,15 @@ export function buildLocaleLowercaseIndex(text: string, trackOffsets = true): Lo
   let originalEndByNormalizedOffset: number[] | null = null
   let originalOffset = 0
 
-  const source = foldTurkishI(text)
+  const source = legacyLocale ? text : foldTurkishI(text)
   for (const char of source) {
-    const dropsDot = char === '\u0307' && /[Ii]/.test(source.charAt(originalOffset - 1))
-    const normalizedChar = dropsDot ? '' : char.toLowerCase()
+    const dropsDot =
+      !legacyLocale && char === '\u0307' && /[Ii]/.test(source.charAt(originalOffset - 1))
+    const normalizedChar = legacyLocale
+      ? char.toLocaleLowerCase()
+      : dropsDot
+        ? ''
+        : char.toLowerCase()
     const originalEnd = originalOffset + char.length
     if (
       trackOffsets &&
