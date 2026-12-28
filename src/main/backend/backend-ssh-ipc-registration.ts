@@ -185,21 +185,18 @@ export function withServerStreams(
   return {
     ...direct,
     onAdmit(binding, send) {
+      const popout = binding.role === 'popout'
       const delivery =
-        process.parentPort && (binding.trust === 'full' || binding.role === 'popout')
-          ? new BackendDocumentDelivery(
-              binding.role === 'popout'
-                ? (frame) =>
-                    send(
-                      frame.t === 'server'
-                        ? { ...frame, t: 'tp', c: 'terminalPreview:serverEvent' }
-                        : frame
-                    )
-                : send
-            )
+        process.parentPort && (binding.trust === 'full' || popout)
+          ? new BackendDocumentDelivery((frame) => {
+              if (popout && frame.t === 'server') {
+                return send({ ...frame, t: 'tp', c: 'terminalPreview:serverEvent' })
+              }
+              return send(frame)
+            })
           : undefined
       if (pages.admit(binding, delivery)) {
-        direct.onAdmit(binding, delivery?.send ?? send)
+        direct.onAdmit(binding, popout ? send : (delivery?.send ?? send))
       }
     },
     onRetire(binding, reason) {

@@ -99,9 +99,21 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
     person: ref.accountId === OWNER_VIEW_ACCOUNT ? 'owner' : { accountId: ref.accountId }
   }
   let generation = 0
-  let retry = true
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let canRetry = true
   let waiting = false
   let handle: { unsubscribe: () => void } | undefined
+
+  // A port reset and the host's return can both follow the same close. Try once per loss.
+  function schedule(): void {
+    if (!retry && waiting && canRetry) {
+      retry = setTimeout(() => {
+        retry = undefined
+        canRetry = false
+        open()
+      }, 2_000)
+    }
+  }
 
   function open(): void {
     const current = ++generation
@@ -110,18 +122,11 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
       if (current !== generation) {
         return
       }
-      const retired = ++generation
+      generation++
       waiting = true
       handle?.unsubscribe()
       handle = undefined
-      if (retry) {
-        retry = false
-        queueMicrotask(() => {
-          if (retired === generation) {
-            open()
-          }
-        })
-      }
+      schedule()
     }
     void subscribeRuntimeRpc(target, 'session.tabs.subscribe', params, {
       onEvent: (result) => {
@@ -148,11 +153,8 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
   }
 
   function restored(): void {
-    retry = true
-    if (waiting) {
-      retry = false
-      open()
-    }
+    canRetry = true
+    schedule()
   }
   const stopContact =
     target.kind === 'environment'
@@ -162,6 +164,7 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
   open()
   return () => {
     generation++
+    clearTimeout(retry)
     stopContact?.()
     stopPort?.()
     handle?.unsubscribe()

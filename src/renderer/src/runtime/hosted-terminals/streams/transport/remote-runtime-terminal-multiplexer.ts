@@ -152,11 +152,10 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
 
     try {
       throwIfSignalAborted(args.signal)
-      const preview =
-        window.api.ownership?.windowKind === 'dashboard' &&
-        window.api.terminalPreview?.onDeliveryChanged
       await waitForPromiseWithSignal(
-        this.ensureConnected(preview ? args.terminal : undefined),
+        this.ensureConnected(
+          window.api.runtimeEnvironments.previewOnly ? args.terminal : undefined
+        ),
         args.signal
       )
       throwIfSignalAborted(args.signal)

@@ -98,6 +98,7 @@ if (documentIpcEnabled || serverPreviewEnabled) {
 const serverSubscriptionIpc = documentIpcEnabled || serverPreviewEnabled ? direct : ipcRenderer
 
 export const runtimeEnvironmentsApi = {
+  ...(serverPreviewEnabled ? { previewOnly: true as const } : {}),
   desktopCreatedChatIds: (): Promise<string[]> =>
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>
