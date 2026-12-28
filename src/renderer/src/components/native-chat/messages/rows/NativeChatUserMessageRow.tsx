@@ -96,6 +96,7 @@ function PendingUserBubbleContent({
   replyQuote,
   structuredAttachments,
   runtimeContext,
+  pendingStagedScope,
   onRefolded
 }: {
   messageId: string
@@ -106,10 +107,12 @@ function PendingUserBubbleContent({
   replyQuote: ReturnType<typeof nativeChatReplyQuoteOf>
   structuredAttachments: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
+  pendingStagedScope?: string
   onRefolded: () => void
 }): React.JSX.Element {
   const sessionId = useContext(NativeChatMarkdownImageOwnerContext)?.sessionId
-  const stagedScope = sessionId ? structuredAgentSessionDraftScopeKey(sessionId) : null
+  const stagedScope =
+    pendingStagedScope ?? (sessionId ? structuredAgentSessionDraftScopeKey(sessionId) : null)
   return markdown ? (
     <NativeChatUserMessageBody
       messageId={messageId}
@@ -139,6 +142,7 @@ export function NativeChatUserMessageRow({
   rowRef,
   onRefolded,
   runtimeContext,
+  pendingStagedScope,
   structuredAttachments = false,
   rewind,
   deliveryNotice
@@ -150,6 +154,7 @@ export function NativeChatUserMessageRow({
   onRefolded: () => void
   structuredAttachments?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
+  pendingStagedScope?: string
   rewind?: NativeChatRewindSurface
   deliveryNotice?: NativeChatDeliveryNotice
 }): React.JSX.Element {
@@ -236,6 +241,7 @@ export function NativeChatUserMessageRow({
               replyQuote={replyQuote}
               structuredAttachments={structuredAttachments}
               runtimeContext={runtimeContext}
+              pendingStagedScope={pendingStagedScope}
               onRefolded={onRefolded}
             />
           ) : markdown ? (

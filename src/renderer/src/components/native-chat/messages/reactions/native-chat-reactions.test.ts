@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as ReactionsStore from './native-chat-reactions-store'
 import {
   getNativeChatMessageReactions,
   toggleNativeChatMessageReaction
@@ -77,7 +78,7 @@ describe('native chat reactions store', () => {
   })
 
   it('keeps the saved reactions and their eviction order together when a write fails', async () => {
-    const reload = async (saved: string | null): Promise<typeof import('./native-chat-reactions-store')> => {
+    const reload = async (saved: string | null): Promise<typeof ReactionsStore> => {
       // A fresh window starts with no in-memory copy and reads whatever storage holds.
       if (saved === null) {
         localStorage.removeItem(STORAGE_KEY)

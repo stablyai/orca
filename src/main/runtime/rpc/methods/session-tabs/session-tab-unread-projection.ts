@@ -1,11 +1,11 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   agentAttentionTurnAt,
   isWindowlessAgentCleared,
   isWindowlessAgentUnread
-} from '../../../../../shared/agent-status/presentation/agent-turn-unread'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { sessionTabPaneKey } from '../../../../../shared/remote-runtime/session-graph/session-tab-pane-key'
+} from '#shared/agent-status/presentation/agent-turn-unread'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import type { RuntimeEvents } from '../../../events/runtime-events-contract'
 import { withFallbackActivity } from '../../../workspaces/process-listing/runtime-worktree-agent-rows'
 

@@ -87,7 +87,7 @@ export async function closeBotChatOnRequest(
     if (starter !== 'owner' || tab !== 'owner') {
       return "It is a teammate's chat."
     }
-    if (runtime.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
+    if (runtime.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
       return 'A teammate has it open.'
     }
     if (isThreadLinkedChat(runtime, chatIds)) {

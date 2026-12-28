@@ -182,7 +182,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       if (documents) {
         runtime.windowOwnership.setPorts({ ptys: documents })
       }
-      terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
+      terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
     },
 
     async invoke(params, signal): Promise<unknown> {

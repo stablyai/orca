@@ -166,10 +166,10 @@ async function applyPlacement(
 
 /** Placement failures must never block startup or client attachment. */
 export async function placeUnshownLiveTerminalsBestEffort(
-  runtime: { placeUnshownLiveTerminals?: () => Promise<unknown> } | null | undefined
+  queries: { placeUnshownLiveTerminals: () => Promise<unknown> } | undefined
 ): Promise<void> {
   try {
-    await runtime?.placeUnshownLiveTerminals?.()
+    await queries?.placeUnshownLiveTerminals()
   } catch (error) {
     console.warn('[layout] showing live terminals failed:', errorMessage(error))
   }
