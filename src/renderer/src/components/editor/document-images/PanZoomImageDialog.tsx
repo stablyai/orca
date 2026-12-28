@@ -55,6 +55,7 @@ type PanZoomImageDialogProps = Omit<
   liveContent?: React.ReactNode
   /** Steps across a chat's images: keeps room for the title and wraps toolbar controls on narrow windows. */
   gallery?: boolean
+  closeOnTooltipEscape?: boolean
   canCopy?: boolean
   /** The image failed to load or decode; it shows `fallback` from then on. */
   onImageError?: () => void
@@ -117,6 +118,7 @@ export function PanZoomImageDialog({
   stepStatus,
   liveContent,
   gallery = false,
+  closeOnTooltipEscape = gallery,
   canCopy = true,
   onImageError,
   onImageLoad,
@@ -128,7 +130,10 @@ export function PanZoomImageDialog({
 }: PanZoomImageDialogProps): React.JSX.Element {
   const openerRef = useRef<Element | null>(null)
   const close = () => onOpenChange(false)
-  const ref = useComposedRefs(useImagePreviewCloseShortcut(close, open, busy), forwardedRef)
+  const ref = useComposedRefs(
+    useImagePreviewCloseShortcut(close, open, busy, { closeOnTooltipEscape }),
+    forwardedRef
+  )
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent

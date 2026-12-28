@@ -379,6 +379,7 @@ function NativeChatMarkdownImagePreview({
         }
       }}
       dialogProps={{
+        closeOnTooltipEscape: true,
         fallback: <NativeChatImageUnavailable />,
         canCopy: Boolean(copySrc),
         onCloseAutoFocus: (event) => {
