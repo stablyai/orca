@@ -70,7 +70,13 @@ export function WslBridgeOfflineStrip({
   const setup = useWslBridgeHostSetup(
     project.distro,
     useAppStoreFields(
-      ['activeView', 'activeWorktreeId', 'activePendingCreationId', 'pendingWorktreeCreations'],
+      [
+        'activeView',
+        'activeWorktreeId',
+        'activePendingCreationId',
+        'pendingWorktreeCreations',
+        'startPages'
+      ],
       (state) => selectWorkspaceShown(state, worktreeId)
     )
   )
