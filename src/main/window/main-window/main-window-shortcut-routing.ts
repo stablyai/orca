@@ -29,7 +29,7 @@ import {
 import { resolveWindowShortcutDispatch } from '../../../shared/keybindings/window-shortcut-dispatch'
 import { claimChordForPlugin } from '../../plugins/commands/plugin-chord-claims'
 
-import type { MainKeyInput } from '../../../shared/keybindings/main-key-input'
+import type { MainKeyInput } from '#shared/keybindings/main-key-input'
 
 const MODIFIER_KEYS = new Set(['Meta', 'Control', 'Alt', 'Shift'])
 

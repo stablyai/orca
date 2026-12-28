@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useIndexShortcutHintPrefix } from '@/lib/keyboard/index-shortcut-hints'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getVisibleWorktreeShortcutTargets,
   subscribeVisibleWorktreeShortcutTargets

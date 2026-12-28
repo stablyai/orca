@@ -1,15 +1,14 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { matchKeybindingDigitIndex } from '../../../../shared/keybindings/matching'
-import { DIGIT_INDEX_KEY_PATTERN } from '../../../../shared/keybindings/definitions-support'
-import { getEffectiveKeybindingsForAction } from '../../../../shared/keybindings/effective'
-import { formatKeybinding } from '../../../../shared/keybindings/formatting'
-import { parseKeybinding } from '../../../../shared/keybindings/parser'
-import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
-import type { MainKeyInput } from '../../../../shared/keybindings/main-key-input'
+import { matchKeybindingDigitIndex } from '#shared/keybindings/matching'
+import { DIGIT_INDEX_KEY_PATTERN } from '#shared/keybindings/definitions-support'
+import { getEffectiveKeybindingsForAction } from '#shared/keybindings/effective'
+import { formatKeybinding } from '#shared/keybindings/formatting'
+import { parseKeybinding } from '#shared/keybindings/parser'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+import type { MainKeyInput } from '#shared/keybindings/main-key-input'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from './shortcut-platform'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
 export type IndexShortcutAction = 'workspace.selectByIndex' | 'tab.selectByIndex'
 export type IndexShortcutHints = Readonly<Record<IndexShortcutAction, boolean>>
@@ -22,6 +21,10 @@ const MODIFIER_KEYS = new Set(['Meta', 'Control', 'Alt', 'Shift', 'OS'])
 // A digit by its physical row position or its typed character (numpad), as the shared digit matcher accepts.
 function isDigitKey({ code, key }: { code: string; key: string }): boolean {
   return /^Digit[1-9]$/.test(code) || /^[1-9]$/.test(key)
+}
+// Read directly: app-shell/chrome already imports lib/keyboard, so its helper would close a folder cycle.
+function isPairedWebClientWindow(): boolean {
+  return (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true
 }
 const HIDDEN: IndexShortcutHints = { 'workspace.selectByIndex': false, 'tab.selectByIndex': false }
 
