@@ -205,7 +205,7 @@ export function spawnBackendChild(args: {
   )
   child.once('spawn', () => {
     childPid = child.pid
-    if (!args.isCurrent(child) || !args.isDesiredRunning()) {
+    if (!args.isCurrent(child) || !args.isDesiredRunning() || (settled && !isReady)) {
       child.kill()
     }
   })
