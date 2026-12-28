@@ -44,6 +44,7 @@ export const ITEM_BLOCKS_ATTRIBUTE = 'data-item-blocks'
 
 /** Marks a nested item, or an item's code block or the paragraph after one, below a blank line. */
 export const BLANK_BEFORE_ATTRIBUTE = 'data-blank-before'
+export const BARE_MARKER_ATTRIBUTE = 'data-bare-marker'
 
 /** Ties the lists the reader split from one source list by item kind, so they save as that one list. */
 export const LIST_RUN_ATTRIBUTE = 'data-list-run'
