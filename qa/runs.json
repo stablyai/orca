@@ -1,26 +1,12 @@
 [
-  {
-    "name": "cand-update",
-    "sha": "953579e55bd1689244d22531184e408978209c5f"
-  },
-  {
-    "name": "cand-auto",
-    "sha": "953579e55bd1689244d22531184e408978209c5f"
-  },
-  {
-    "name": "cand-chatmove",
-    "sha": "953579e55bd1689244d22531184e408978209c5f"
-  },
-  {
-    "name": "cand-text-quit",
-    "sha": "953579e55bd1689244d22531184e408978209c5f"
-  },
-  {
-    "name": "cand-online",
-    "sha": "953579e55bd1689244d22531184e408978209c5f"
-  },
-  {
-    "name": "cand-held-host",
-    "sha": "953579e55bd1689244d22531184e408978209c5f"
-  }
+    {
+        "name": "swapped-fix",
+        "sha": "ccea72797680a1b4e87a3b8593873309dab47819",
+        "plain": true
+    },
+    {
+        "name": "swapped-main",
+        "sha": "b98a75ff34a5311a3218276da1cb06a25051fef7",
+        "plain": true
+    }
 ]
