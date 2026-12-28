@@ -4,23 +4,34 @@ import {
   observeFilePublication
 } from '../../../filesystem/file-content-observation'
 import { rmSync, writeFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
 import { join } from 'node:path'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
+import type {
+  HookCommandConfig,
+  HookDefinition
+} from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { isLoadableToml } from '../../../agent-hooks/installation/configuration/loadable-toml'
 import {
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
 import {
+  editLoadableHookTrustConfig,
   readHookTrustEntries,
-  upsertHookTrustEntries,
   type CodexEventLabel,
-  type CodexHookTrustWrite
+  type CodexHookTrustWrite,
+  type CodexTrustEntry
 } from '../toml/config-toml-trust'
+import { upsertHookTrustContent } from '../toml/config-toml-hook-trust-edit'
+import { CodexHookTrustEntryMap, readHookTrustContent } from '../toml/config-toml-hook-trust-read'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
+  computeCodexTrustKey as computeTrustKey,
+  computeCodexTrustedHash as computeTrustedHash,
+  getCodexTrustHashToWrite,
   getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath,
   normalizeCodexTrustSourcePath as normalizeCodexHookSourcePath,
   normalizeCodexHookTrustLookupKey as normalizeHookTrustKeyForLookup,
@@ -30,8 +41,13 @@ import {
   CODEX_EVENT_NAME_BY_LABEL,
   createCodexUserHookEntry,
   getCodexUserHookMirrorSignature,
-  getCodexManagedScriptFileName
+  getCodexManagedScriptFileName,
+  type CodexUserHookEntry
 } from '../../hooks/definitions/codex-hook-identity'
+import {
+  getTrustedSystemHookHashesByEvent,
+  resolveTrustedSystemHookState
+} from './codex-system-hook-trust-state'
 
 // Promote runtime approvals before mirroring so users do not have to approve them on every launch.
 
@@ -49,6 +65,32 @@ type HookTrustProvenance = { version: number; entries: Map<string, HookTrustProv
 
 // Version 1 snapshots could not record these events, so a missing entry there proves nothing.
 const EVENTS_UNRECORDED_BY_PROVENANCE_V1: ReadonlySet<CodexEventLabel> = new Set(['session_end'])
+
+const CODEX_DEFAULT_ADDITIONAL_CONTEXT_LIMIT = 2500
+
+const EVENTS_WITH_ADDITIONAL_CONTEXT: ReadonlySet<CodexEventLabel> = new Set([
+  'pre_tool_use',
+  'post_tool_use',
+  'session_start',
+  'user_prompt_submit',
+  'subagent_start'
+])
+
+/** Matches discovery.rs: true when Codex hashes a handler field that computeTrustedHash omits. */
+function codexHashDiffersFromOrcaHash(
+  hook: HookCommandConfig,
+  eventLabel: CodexEventLabel
+): boolean {
+  const windowsCommand = hook.commandWindows ?? hook.command_windows ?? hook.command
+  const contextLimit = hook.additionalContextLimit ?? CODEX_DEFAULT_ADDITIONAL_CONTEXT_LIMIT
+  return (
+    (process.platform === 'win32' && windowsCommand !== hook.command) ||
+    (hook.onFailure ?? null) !== null ||
+    hook.includeWorkspaceRoots === true ||
+    (contextLimit !== CODEX_DEFAULT_ADDITIONAL_CONTEXT_LIMIT &&
+      EVENTS_WITH_ADDITIONAL_CONTEXT.has(eventLabel))
+  )
+}
 
 export function getProvenancePath(runtimeHomePath: string): string {
   return join(runtimeHomePath, '.orca-hook-trust-provenance.json')
@@ -237,8 +279,110 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
     )
   }
   if (promotions.length > 0) {
-    upsertHookTrustEntries(join(systemHomePath, 'config.toml'), promotions)
+    const systemHooks = systemConfig.hooks
+    editLoadableHookTrustConfig(join(systemHomePath, 'config.toml'), 'seed', (existing) => {
+      const displaced = collectDisplacedCommandHookTrust(
+        existing,
+        promotions,
+        systemHooksPath,
+        systemHooks,
+        isManagedCommand
+      )
+      const updated = upsertHookTrustContent(existing, [...promotions, ...displaced])
+      // An inline approval at a displaced hook's position must not cost the user the new approval.
+      return displaced.length === 0 || isLoadableToml(updated)
+        ? updated
+        : upsertHookTrustContent(existing, promotions)
+    })
   }
+}
+
+/** Approved command hooks whose hash sits at an old position these promotions overwrite. */
+function collectDisplacedCommandHookTrust(
+  existingToml: string,
+  promotions: readonly CodexHookTrustWrite[],
+  systemHooksPath: string,
+  systemHooks: Record<string, HookDefinition[]>,
+  isManagedCommand: (command: string | undefined) => boolean
+): CodexHookTrustWrite[] {
+  const trust = new CodexHookTrustEntryMap(readHookTrustContent(existingToml))
+  const promotedKeys = new Set(promotions.map(computeTrustKey))
+  const hashesBefore = getTrustedSystemHookHashesByEvent(systemHooksPath, trust)
+  const disabledHashes = new Set<string>()
+  for (const [key, state] of trust) {
+    const sourcePath = parseTrustKey(key)?.sourcePath
+    if (
+      state.enabled === false &&
+      state.trustedHash &&
+      sourcePath &&
+      codexHookSourcePathsEqual(sourcePath, systemHooksPath)
+    ) {
+      disabledHashes.add(state.trustedHash)
+    }
+  }
+  let intact: (CodexTrustEntry & { trustedHash: string })[] = []
+  const ambiguous: CodexUserHookEntry[] = []
+  for (const eventLabel of new Set(promotions.map((promotion) => promotion.eventLabel))) {
+    const eventName = CODEX_EVENT_NAME_BY_LABEL[eventLabel]
+    const entries = listSystemUserHookEntries(
+      systemHooksPath,
+      systemHooks,
+      eventName,
+      (hook) => !isManagedCommand(hook.command) && !codexHashDiffersFromOrcaHash(hook, eventLabel)
+    ).filter((entry) => entry.command !== undefined)
+    for (const [hash, [entry, ...duplicates]] of Map.groupBy(entries, computeTrustedHash)) {
+      if (!entry || promotedKeys.has(computeTrustKey(entry))) {
+        continue
+      }
+      if (duplicates.length > 0) {
+        ambiguous.push(entry, ...duplicates)
+        continue
+      }
+      const state = resolveTrustedSystemHookState(entry, trust, hashesBefore)
+      // Any other hash belongs to different content, so the hook is not approved.
+      if (state?.trustedHash !== hash) {
+        continue
+      }
+      // A hash cannot tell which identical copy was disabled, so mixed copies are not moved.
+      if (state.enabled && disabledHashes.has(hash)) {
+        ambiguous.push(entry)
+      } else {
+        intact.push({ ...entry, ...state })
+      }
+    }
+  }
+
+  const displaced: CodexHookTrustWrite[] = []
+  let written: readonly CodexHookTrustWrite[] = promotions
+  let ambiguousAfterPromotions: ReturnType<typeof resolveTrustedSystemHookState>[] | undefined
+  // Each re-keyed hook can overwrite the old position of another shifted hook.
+  while (written.length > 0) {
+    for (const write of written) {
+      trust.set(computeTrustKey(write), {
+        trustedHash: getCodexTrustHashToWrite(write),
+        enabled: write.enabled
+      })
+    }
+    const hashes = getTrustedSystemHookHashesByEvent(systemHooksPath, trust)
+    const ambiguousStates = ambiguous.map((hook) =>
+      resolveTrustedSystemHookState(hook, trust, hashes)
+    )
+    ambiguousAfterPromotions ??= ambiguousStates
+    // Re-keying must not overwrite the only approval of a hook that cannot be moved itself.
+    if (!isDeepStrictEqual(ambiguousStates, ambiguousAfterPromotions)) {
+      return []
+    }
+    const { lost = [], kept = [] } = Object.groupBy(intact, (hook) => {
+      const state = resolveTrustedSystemHookState(hook, trust, hashes)
+      return state?.trustedHash === hook.trustedHash && state.enabled === hook.enabled
+        ? 'kept'
+        : 'lost'
+    })
+    displaced.push(...lost)
+    intact = kept
+    written = lost
+  }
+  return displaced
 }
 
 // Match by content because runtime positions differ; promote to every identical system hook.
@@ -252,28 +396,42 @@ function collectSystemPromotionTargets(
   trustedHash: string,
   enabled: boolean
 ): void {
-  const systemDefinitions = systemHooks[eventName]
-  if (!Array.isArray(systemDefinitions)) {
-    return
-  }
-  systemDefinitions.forEach((systemDefinition, groupIndex) => {
-    const hooks = Array.isArray(systemDefinition.hooks) ? systemDefinition.hooks : []
-    hooks.forEach((systemHook, handlerIndex) => {
-      if (isManagedCommand(systemHook.command)) {
-        return
-      }
-      const systemEntry = createCodexUserHookEntry(
-        systemHooksPath,
-        eventName,
-        groupIndex,
-        handlerIndex,
-        systemDefinition,
-        systemHook
-      )
-      if (!systemEntry || getCodexUserHookMirrorSignature(systemEntry) !== signature) {
-        return
-      }
+  for (const systemEntry of listSystemUserHookEntries(
+    systemHooksPath,
+    systemHooks,
+    eventName,
+    (hook) => !isManagedCommand(hook.command)
+  )) {
+    if (getCodexUserHookMirrorSignature(systemEntry) === signature) {
       promotions.push({ ...systemEntry, trustedHash, enabled })
+    }
+  }
+}
+
+function listSystemUserHookEntries(
+  systemHooksPath: string,
+  systemHooks: Record<string, HookDefinition[]>,
+  eventName: string,
+  includesHook: (hook: HookCommandConfig) => boolean
+): CodexUserHookEntry[] {
+  const definitions = systemHooks[eventName]
+  if (!Array.isArray(definitions)) {
+    return []
+  }
+  return definitions.flatMap((definition, groupIndex) => {
+    const hooks = Array.isArray(definition.hooks) ? definition.hooks : []
+    return hooks.flatMap((hook, handlerIndex) => {
+      const entry = includesHook(hook)
+        ? createCodexUserHookEntry(
+            systemHooksPath,
+            eventName,
+            groupIndex,
+            handlerIndex,
+            definition,
+            hook
+          )
+        : null
+      return entry ? [entry] : []
     })
   })
 }
