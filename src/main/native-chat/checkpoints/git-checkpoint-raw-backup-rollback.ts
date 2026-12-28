@@ -4,7 +4,7 @@ import path from 'node:path'
 import {
   assertParentContainedInRoot,
   canSafelyOverwriteForRollback,
-  findLinkedParent
+  linkedParentIdentity
 } from './git-checkpoint-file-identity'
 
 export type EntryLocation = {
@@ -21,7 +21,12 @@ export type EntryLocation = {
 export type BackupEntry =
   | (EntryLocation & { kind: 'absent' })
   | (EntryLocation & { kind: 'file'; backupPath: string; mode: number; preFingerprint: string })
-  | (EntryLocation & { kind: 'moved'; backupPath: string })
+  | (EntryLocation & {
+      kind: 'moved'
+      backupPath: string
+      /** The link it was behind already: Git for Windows lists files through a junction. */
+      linkedParent: string | null
+    })
   | (EntryLocation & { kind: 'symlink'; target: string; preFingerprint: string })
 
 /**
@@ -63,7 +68,8 @@ async function rollbackEntry(entry: BackupEntry): Promise<void> {
   }
   await mkdir(path.dirname(entry.hostPath), { recursive: true })
   await assertParentContainedInRoot(entry.hostBaseDir, entry.hostPath)
-  if (verdict === 'missing' && (await findLinkedParent(entry))) {
+  const linkedParent = entry.kind === 'moved' ? entry.linkedParent : null
+  if (verdict === 'missing' && (await linkedParentIdentity(entry)) !== linkedParent) {
     throw new Error(`Skipped rollback behind a new link: ${entry.hostPath}`)
   }
   // A path that was missing may exist by now: don't delete that.

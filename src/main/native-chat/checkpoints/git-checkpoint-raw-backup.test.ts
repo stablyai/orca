@@ -1,5 +1,15 @@
 import { execFileSync } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -146,3 +156,32 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     expect(await readFile(path.join(docs, 'private.txt'), 'utf8')).toBe('private\n')
   }
 )
+
+it('does not put a moved file behind a junction that leads elsewhere by then', async () => {
+  const { workspace, docs, backup } = await backedUpGuide()
+  const junction = path.join(workspace, 'junction')
+  const other = path.join(workspace, 'other')
+  await mkdir(other)
+  await symlink(docs, junction, 'junction')
+  await writeFile(path.join(docs, 'new.txt'), 'new\n')
+  // Older than the backup, whose start tells late edits apart.
+  await utimes(path.join(docs, 'new.txt'), 1_700_000_000, 1_700_000_000)
+  await expect(backup.moveOutPath(workspace, 'junction/new.txt')).resolves.toBe('moved')
+
+  await rm(junction)
+  await symlink(other, junction, 'junction')
+  await expect(backup.rollback()).resolves.toMatchObject({ failed: 1 })
+  expect(await readdir(other)).toEqual([])
+})
+
+it('puts a moved file back behind a junction that is still there', async () => {
+  const { workspace, docs, backup } = await backedUpGuide()
+  await symlink(docs, path.join(workspace, 'junction'), 'junction')
+  await writeFile(path.join(docs, 'new.txt'), 'new\n')
+  // Older than the backup, whose start tells late edits apart.
+  await utimes(path.join(docs, 'new.txt'), 1_700_000_000, 1_700_000_000)
+  await expect(backup.moveOutPath(workspace, 'junction/new.txt')).resolves.toBe('moved')
+
+  await expect(backup.rollback()).resolves.toEqual({ failed: 0, errors: [] })
+  expect(await readFile(path.join(docs, 'new.txt'), 'utf8')).toBe('new\n')
+})

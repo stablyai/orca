@@ -53,6 +53,12 @@ export async function findLinkedParent(entry: HostLocation): Promise<string | nu
   return null
 }
 
+/** Tells the link that `findLinkedParent` finds from any other one, also at the same path. */
+export async function linkedParentIdentity(entry: HostLocation): Promise<string | null> {
+  const linked = await findLinkedParent(entry)
+  return linked === null ? null : `${linked}\0${await pathStatFingerprint(linked)}`
+}
+
 /**
  * Like `pathStatFingerprint`, but as Git sees the path: nothing exists beyond a linked folder.
  * Git for Windows can write through a junction, so there the file behind the link counts.
@@ -300,6 +306,7 @@ export type RollbackCandidateEntry = {
   blockingAncestor?: boolean
   preFingerprint?: string
   backupPath?: string
+  linkedParent?: string | null
 }
 
 /** Verify whether a backed-up path can be safely overwritten during rollback without clobbering concurrent edits. */
@@ -312,7 +319,9 @@ export async function canSafelyOverwriteForRollback(
       : await pathStatFingerprint(entry.hostPath)
   if (entry.kind !== 'absent' && currentFingerprint === 'absent') {
     // Behind a new link, the file would land in another folder.
-    return (await findLinkedParent(entry)) ? 'conflict' : 'missing'
+    return (await linkedParentIdentity(entry)) === (entry.linkedParent ?? null)
+      ? 'missing'
+      : 'conflict'
   }
   if ((entry.kind === 'file' || entry.kind === 'symlink') && entry.blockingAncestor) {
     if (currentFingerprint === entry.preFingerprint) {

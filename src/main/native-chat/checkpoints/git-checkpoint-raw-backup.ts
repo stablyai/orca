@@ -6,6 +6,7 @@ import {
   copyFileNoFollow,
   filesHaveSameBytes,
   findLinkedParent,
+  linkedParentIdentity,
   gitPathFingerprint,
   pathStatFingerprint,
   resolveContainedHostTarget,
@@ -34,6 +35,7 @@ export type ApprovedDirectorySnapshot = {
 export class RawWorkspaceBackup {
   private readonly entries = new Map<string, BackupEntry>()
   private readonly verified = new Set<string>()
+  private readonly linkedParents = new Map<string, string | null>()
   private counter = 0
 
   private constructor(
@@ -209,6 +211,12 @@ export class RawWorkspaceBackup {
       return 'changed'
     }
     await assertParentContainedInRoot(hostBaseDir, hostPath)
+    const folder = path.dirname(hostPath)
+    let linkedParent = this.linkedParents.get(folder)
+    if (linkedParent === undefined) {
+      linkedParent = await linkedParentIdentity({ hostBaseDir, hostPath })
+      this.linkedParents.set(folder, linkedParent)
+    }
     const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
     await rename(hostPath, backupPath)
     const recordMoved = () => {
@@ -223,6 +231,7 @@ export class RawWorkspaceBackup {
         wslDistro,
         kind: 'moved',
         backupPath,
+        linkedParent,
         ...(commitOid ? { commitOid } : {}),
         ...(expectedBlobOid ? { expectedBlobOid } : {})
       })
