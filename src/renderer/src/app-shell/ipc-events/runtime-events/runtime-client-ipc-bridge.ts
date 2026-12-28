@@ -1,3 +1,4 @@
+import { dispatchSwitchFailure } from '@/components/terminal-pane/notifications/dispatch-terminal-notification'
 import {
   registerLinearLinkedIssueRefresh,
   refreshDefaultLinkedLinearIssue
@@ -72,7 +73,10 @@ const readSyncState = () =>
   pickRuntimeEnvironmentSyncState(useAppStore.getState(), readRuntimeStatuses())
 
 /** Panes here know a host terminal by its handle, not the host's PTY id; the pane key is what both sides share. */
-function clientPtyIdOf(batch: TerminalSideEffectBatch, environmentId: string): string | null {
+function clientPtyIdOf(
+  batch: Pick<TerminalSideEffectBatch, 'paneKey'>,
+  environmentId: string
+): string | null {
   const pane = parsePaneKey(toClientPaneKey(batch.paneKey ?? ''))
   if (!pane) {
     return null
@@ -151,6 +155,22 @@ export function registerRuntimeClientIpcBridge(
     if (event.type === 'agentCliUpdateFinished') {
       useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
       return
+    }
+    if (event.type === 'terminalAgentAttention' && event.switchFailure) {
+      const failure = event.switchFailure
+      if (
+        failure.worktreeId === event.worktreeId &&
+        typeof failure.paneKey === 'string' &&
+        typeof failure.reason === 'string' &&
+        Number.isFinite(failure.stateStartedAt) &&
+        clientPtyIdOf(failure, environmentId)
+      ) {
+        dispatchSwitchFailure({
+          ...failure,
+          paneKey: toClientPaneKey(failure.paneKey),
+          ownerWindowClosed: undefined
+        })
+      }
     }
     if (emitRuntimeClientWindowEvent(environmentId, event)) {
       return

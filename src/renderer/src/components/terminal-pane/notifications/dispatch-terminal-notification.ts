@@ -1,4 +1,8 @@
 import {
+  failedTerminalTurn,
+  type TerminalSwitchFailure
+} from '#shared/remote-runtime/session-graph/runtime-client-events'
+import {
   resolveTerminalNotificationOwner,
   type TerminalNotificationBinding
 } from '../../../attention/notification-subject-owner'
@@ -82,8 +86,19 @@ function hasFreshActiveHookStatus(
   return Boolean(isFreshNonDoneAgentStatus(snapshot) && !titleNamesDifferentKnownAgent)
 }
 
+export function dispatchSwitchFailure(failure: TerminalSwitchFailure): void {
+  dispatchTerminalNotification(failure.worktreeId, {
+    source: 'agent-task-complete',
+    paneKey: failure.paneKey,
+    ownerWindowClosed: failure.ownerWindowClosed,
+    agentStatusSnapshot: failedTerminalTurn(failure),
+    switchFailure: true
+  })
+}
+
 export type TerminalNotificationEvent = TerminalNotificationBinding & {
   source: 'terminal-bell' | 'agent-task-complete'
+  switchFailure?: true
   terminalTitle?: string
   agentStatusSnapshot?: AgentCompletionStatusSnapshot
   agentCompletionSource?: AgentCompletionDispatchMeta['source']
@@ -127,6 +142,7 @@ export function dispatchTerminalNotification(
   // A launch restores the accepted turn; only later agent evidence can finish another one.
   if (
     event.source === 'agent-task-complete' &&
+    !event.switchFailure &&
     storedAgentStatus?.state === 'done' &&
     storedAgentStatus.observation?.origin === 'launch' &&
     agentSnapshotMatchesExplicitTitle(storedAgentStatus, explicitTitleAgentType) &&

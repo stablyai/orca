@@ -1,3 +1,4 @@
+import { sendAgentStatusToFullWindows } from '../../startup/main-window/main-window-agent-status'
 import type { RuntimeMobileSessionTabMove } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -295,7 +296,13 @@ export function ensureProcessRuntimeNotifier(
 
   state.detachClientEvents = runtime.onClientEvent(
     (event) => {
-      if (event.type === 'linearLinkedIssueUpdated') {
+      if (event.type === 'terminalAgentAttention' && event.switchFailure) {
+        sendAgentStatusToFullWindows(
+          { ...event.switchFailure, switchFailure: true },
+          event.worktreeId,
+          null
+        )
+      } else if (event.type === 'linearLinkedIssueUpdated') {
         targets.sendToAllFull('linear:linkedIssueUpdated', event)
       } else if (ORCA_SIDEBAR_INPUTS_IS_MAIN && event.type === 'sidebarInputsChanged') {
         targets.sendToAllFull('runtime:sidebarInputsChanged', event)

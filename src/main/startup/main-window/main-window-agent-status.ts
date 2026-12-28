@@ -48,14 +48,16 @@ export function sendAgentStatusToFullWindows(
   connectionId: string | null | undefined
 ): void {
   const ws = worktreeId ? resolveAgentStatusWorkspace(worktreeId, connectionId) : null
-  windowTitleStatus.notifyWindowTitleAgentStatusEvent(statusEvent, ws)
+  if (!statusEvent.switchFailure) {
+    windowTitleStatus.notifyWindowTitleAgentStatusEvent(statusEvent, ws)
+  }
   const tabId = typeof statusEvent.tabId === 'string' ? statusEvent.tabId : null
   const ownerKey = ws && getWindowOwnershipReader() ? ownerOfTab(ws, tabId) : MAIN_WINDOW_KEY
   const paneKey = typeof statusEvent.paneKey === 'string' ? statusEvent.paneKey : null
   const isRealStateChange =
     statusEvent.programStatusOnly !== true && statusEvent.identityOnly !== true
   let baselineWorkingToSeed: Record<string, unknown> | null = null
-  if (paneKey) {
+  if (paneKey && !statusEvent.switchFailure) {
     if (ownerKey !== MAIN_WINDOW_KEY) {
       activeMainWorkingByPaneKey.delete(paneKey)
       seededDelegatePanes.delete(paneKey)
@@ -86,6 +88,13 @@ export function sendAgentStatusToFullWindows(
   if (!effectTarget && ownerKey === MAIN_WINDOW_KEY) {
     effectTarget = resolveClosedMainEffectDelegate(liveFullWindows, focusedFullWindow())
     ownerWindowClosed = effectTarget !== null
+  }
+  if (statusEvent.switchFailure) {
+    effectTarget?.window.webContents.send('agentStatus:switchFailure', {
+      ...statusEvent,
+      ownerWindowClosed
+    })
+    return
   }
   if (ownerWindowClosed && effectTarget && paneKey) {
     if (

@@ -1,3 +1,4 @@
+import type { TerminalSwitchFailure } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
@@ -12,6 +13,10 @@ import type { AgentListVerdictUpdate } from '../../../shared/agent-status/presen
 import type { PreloadApi } from '../../api-types'
 
 export const agentStatusApi = {
+  onSwitchFailure: (callback: (failure: TerminalSwitchFailure) => void) =>
+    subscribeToIpc('agentStatus:switchFailure', (_event, failure: TerminalSwitchFailure) =>
+      callback(failure)
+    ),
   onSet: (callback: (data: AgentStatusIpcPayload) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentStatusIpcPayload) =>
       callback(data)

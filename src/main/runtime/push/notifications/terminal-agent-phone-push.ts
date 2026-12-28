@@ -1,3 +1,4 @@
+import { failedTerminalTurn } from '#shared/remote-runtime/session-graph/runtime-client-events'
 // Push agent finish/input alerts and bells from windowless execution hosts using desktop rules. A window already pushes these phones; the phone suppresses its own visible chat.
 import {
   getConnectionExecutionHostId,
@@ -139,6 +140,17 @@ export class TerminalAgentPhonePush {
       (event) => {
         if (event.type === 'terminalSideEffects') {
           this.noteTerminalSideEffects(event.batch)
+        } else if (event.type === 'terminalAgentAttention' && event.switchFailure) {
+          const row = failedTerminalTurn(event.switchFailure)
+          const { worktreeId } = event
+          this.send({
+            source: 'agent-task-complete',
+            worktreeId,
+            paneKey: row.paneKey,
+            row,
+            workspaceExecutionHostId: null,
+            labels: this.readLabels(worktreeId, row.paneKey)
+          })
         }
       },
       { consumesTerminalSideEffects: true }

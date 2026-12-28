@@ -95,6 +95,9 @@ export function routeAgentStatusHostSend(channel: string, args: unknown[]): bool
       }
     } else if (push.kind === 'live') {
       sendAgentStatusToFullWindows(push.statusEvent, push.worktreeId, push.connectionId)
+      if (push.statusEvent.switchFailure) {
+        return true
+      }
       appWindowOfKind('dashboard')?.webContents.send('agentStatus:set', push.statusEvent)
       if (push.recordBreadcrumb) {
         const { agentType, state: agentState } = push.recordBreadcrumb

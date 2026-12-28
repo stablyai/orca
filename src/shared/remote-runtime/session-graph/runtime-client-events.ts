@@ -1,3 +1,4 @@
+import type { AgentStatusIpcPayload } from '../../agent-status/contracts/agent-status-ipc-payload'
 import type { BotChangeScope } from '../../bots/core/bot-change-scope'
 import type { NotificationAttentionAcknowledgement } from '../../notifications/notification-settings-types'
 import type { CreateWorktreeResult } from '../../worktree/create-types'
@@ -15,6 +16,23 @@ import type { WorkspaceMetadataSet } from '../../worktree/metadata/workspace-met
 import type { SidebarInputsChangedEvent } from '../../sidebar-list/feed/sidebar-inputs-feed-contract'
 import type { BrowserClientHostRequestEvent } from '../../browser/client-hosting/browser-client-host-request-protocol'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../workspace-cleanup/workspace-cleanup-run'
+
+// Only the failed turn's public notification fields cross the pairing boundary.
+export type TerminalSwitchFailure = Pick<
+  AgentStatusIpcPayload,
+  'paneKey' | 'tabId' | 'stateStartedAt' | 'turnEndedAt' | 'agentType' | 'receivedAt'
+> & { worktreeId: string; reason: string; ownerWindowClosed?: true }
+
+export function failedTerminalTurn(failure: TerminalSwitchFailure): AgentStatusIpcPayload {
+  return {
+    ...failure,
+    connectionId: null,
+    state: 'done',
+    prompt: '',
+    mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: failure.stateStartedAt },
+    lastAssistantMessage: failure.reason
+  }
+}
 
 export type RuntimeClientEvent =
   | {
@@ -58,7 +76,7 @@ export type RuntimeClientEvent =
   | { type: 'terminalSideEffects'; batch: TerminalSideEffectBatch }
   /** A terminal agent in this workspace finished or needs input. A desktop whose hidden window parked
    *  its session mirrors resumes them so the notification is not held until it is shown. Old clients drop it. */
-  | { type: 'terminalAgentAttention'; worktreeId: string }
+  | { type: 'terminalAgentAttention'; worktreeId: string; switchFailure?: TerminalSwitchFailure }
   /** Only while this host's own phone reads the sidebar feed; every other reader drops it. */
   | SidebarInputsChangedEvent
   // Paired clients lack ssh:state-changed IPC; publish host SSH transitions so their reconnect overlays update (STA-1468).

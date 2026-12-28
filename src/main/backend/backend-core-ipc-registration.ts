@@ -105,6 +105,23 @@ export function installBackendAgentStatusPublisher(opts: {
   const stopDrop = agentHookServer.subscribeStatusDrop((paneKey) => {
     queuedSends.forEach((queued) => queued.paneKey === paneKey && (queued.dropped = true))
   })
+  registerCleanup(
+    runtime.onClientEvent(
+      (event) => {
+        if (event.type === 'terminalAgentAttention' && event.switchFailure) {
+          const statusEvent = { ...event.switchFailure, switchFailure: true }
+          const push = {
+            kind: 'live',
+            worktreeId: event.worktreeId,
+            connectionId: null,
+            statusEvent
+          }
+          enqueue('agentStatus:set', [push], statusEvent.paneKey)
+        }
+      },
+      { consumesTerminalSideEffects: false }
+    )
+  )
   agentHookServer.setListener((row) => {
     if (!row.providerSessionOnly && !row.structuredHost) {
       syncBackendSyntheticTitle(runtime, row.paneKey, row.payload.agentType, row.payload.state)

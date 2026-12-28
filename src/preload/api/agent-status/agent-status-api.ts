@@ -1,3 +1,4 @@
+import type { TerminalSwitchFailure } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload,
@@ -10,6 +11,7 @@ import type { AgentListVerdictUpdate } from '../../../shared/agent-status/presen
 
 export type AgentStatusApi = {
   /** Listen for agent status updates forwarded from native hook receivers. */
+  onSwitchFailure?: (callback: (failure: TerminalSwitchFailure) => void) => () => void
   onSet: (callback: (data: AgentStatusIpcPayload) => void) => () => void
   /** Listen for main-process cleanup that evicted cached hook status. */
   onClear: (callback: (data: AgentStatusClearIpcPayload) => void) => () => void
