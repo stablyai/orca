@@ -2,7 +2,7 @@ import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 import type { RuntimeAccountsStreamSnapshot } from './runtime-account-snapshot'
-import type { AccountStreamUsage } from '../../../rate-limits/service/service-publication'
+import type { AccountStreamUsage } from '../../../rate-limits/service/usage-state-publisher'
 import {
   applyAccountUsageUpdates,
   setAccountUsageUpdate,
@@ -14,7 +14,7 @@ export function subscribeRuntimeAccountChanges(
   services: RuntimeAccountServices,
   snapshots: {
     stream: () => Promise<RuntimeAccountsStreamSnapshot>
-    dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
+    dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>
   },
   listener: (snapshot: RuntimeAccountsStreamSnapshot) => void,
   onUsage?: (updates: AccountUsageUpdate[], legacy: AccountUsageUpdate[], revision: number) => void

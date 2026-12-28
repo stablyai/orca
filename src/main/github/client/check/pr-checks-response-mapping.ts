@@ -1,7 +1,7 @@
-import { normalizePRCheckHeadSha } from '../../../../shared/github/checks/pr-check-head'
-import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import {
   mapCheckRunRESTConclusion,
   mapCommitStatusRESTStatus,
@@ -20,11 +20,8 @@ import { nullableString, nullableNumber, parseActionsRunId } from './check-detai
 import {
   CHECK_OUTCOME_RANK,
   classifyCheckOutcome
-} from '../../../../shared/source-control/checks/provider-check-summary'
-import {
-  checkRunTimes,
-  commitStatusTimes
-} from '../../../../shared/source-control/checks/pr-check-time'
+} from '#shared/source-control/checks/provider-check-summary'
+import { checkRunTimes, commitStatusTimes } from '#shared/source-control/checks/pr-check-time'
 function mapGraphQLCheckRunContext(
   context: Extract<PRCheckContext, { __typename: 'CheckRun' }>
 ): PRCheckDetail | null {
@@ -98,14 +95,18 @@ export function mapRestCommitStatus(status: RestCommitStatus): PRCheckDetail | n
 }
 
 /** Drops a status that mirrors a same-name check run, keeping the run's richer metadata; a status
- *  reporting something worse than every such run stays, since the PR summary counts it. */
+ *  reporting something worse than every such run stays, since the PR summary counts it. A cancelled
+ *  run ranks as passed here because the outcome ranks cancellation below real failures and pending. */
 export function withoutShadowedStatuses(
   checkRuns: readonly PRCheckDetail[],
   statuses: readonly PRCheckDetail[]
 ): PRCheckDetail[] {
   const worstRunRank = new Map<string, number>()
   for (const run of checkRuns) {
-    const rank = CHECK_OUTCOME_RANK[classifyCheckOutcome(run)]
+    const rank =
+      run.conclusion === 'cancelled'
+        ? CHECK_OUTCOME_RANK.passed
+        : CHECK_OUTCOME_RANK[classifyCheckOutcome(run)]
     worstRunRank.set(run.name, Math.max(worstRunRank.get(run.name) ?? -1, rank))
   }
   return statuses.filter(

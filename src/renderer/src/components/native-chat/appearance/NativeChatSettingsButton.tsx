@@ -1,6 +1,6 @@
 import { Minus, Plus, RotateCcw, Settings } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -35,7 +35,8 @@ import { writeNativeChatFontSize } from './native-chat-font-size-write'
 function NativeChatSettingsMenuItems(): React.JSX.Element {
   const t = useTranslate()
   const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize, keybindings } =
-    useAppStore(
+    useAppStoreFields(
+      ['settings', 'nativeChatFontSize', 'keybindings'],
       useShallow((state) => ({
         nativeChatAppearance: state.settings?.nativeChatAppearance,
         windowNativeChatFontSize: state.nativeChatFontSize,

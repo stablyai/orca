@@ -10,10 +10,11 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../worker-threads/worker-thread-transport'
-import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '../../../shared/bots/bot-items'
-import { BotItemError } from '../bot-item-error'
-import { BOT_ITEMS_OPS, type BotItemsCallWrap, type BotItemsRemote } from '../bot-items-ops'
-import { BOT_WORK_OPS, type BotWorkRemote } from '../bot-work-ops'
+import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '../../../shared/bots/items/bot-items'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { BotItemError } from '../items/bot-item-error'
+import { BOT_ITEMS_OPS, type BotItemsCallWrap, type BotItemsRemote } from '../items/bot-items-ops'
+import { BOT_WORK_OPS, type BotWorkRemote } from '../work/bot-work-ops'
 import type {
   BotsDbStoreName,
   BotsDbWorkerRequest,
@@ -46,12 +47,16 @@ function isItemErrorCode(code: string | undefined): code is BotItemErrorCode {
 
 export class BotsDbWorkerClient {
   private readonly queue: WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse>
+  private readSlackIntentsEnabled?: () => boolean
 
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
-    private readonly timeoutMs = OPERATION_TIMEOUT_MS
+    private readonly timeoutMs = OPERATION_TIMEOUT_MS,
+    readSlackIntentsEnabled?: () => boolean
   ) {
+    this.readSlackIntentsEnabled = readSlackIntentsEnabled
     this.queue = new WorkerThreadRequestQueue({
+      name: 'orca-bots-db',
       factory,
       idleTeardownMs: IDLE_TEARDOWN_MS,
       maxConsecutiveDeaths: 2,
@@ -70,13 +75,29 @@ export class BotsDbWorkerClient {
     })
   }
 
+  /** Binds the live host toggle reader carried on every items request (survives worker restarts). */
+  setSlackIntentsEnabledReader(read: () => boolean): void {
+    this.readSlackIntentsEnabled = read
+  }
+
   /** One store call in the worker; a store's refusal comes back as the same error. */
   async call(store: BotsDbStoreName, path: string, op: string, args: unknown[]): Promise<unknown> {
+    const slackIntentsEnabled = store === 'items' ? this.readSlackIntentsEnabled?.() : undefined
     let response: BotsDbWorkerResponse
     try {
-      response = await this.queue.dispatch((id) => ({ id, store, path, op, args }), this.timeoutMs)
+      response = await this.queue.dispatch(
+        (id) => ({
+          id,
+          store,
+          path,
+          op,
+          args,
+          ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
+        }),
+        this.timeoutMs
+      )
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       if (store !== 'items') {
         // Items' retry advice names an items write; any other store's failure says only what failed.
         throw new Error(`The bots DB worker didn't answer ${store}.${op}: ${message}`)

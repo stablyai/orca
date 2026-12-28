@@ -12,7 +12,7 @@ import {
   getLocalProjectExecutionRuntimeContext,
   getWslDistroFromPath
 } from '@/runtime/hosts/preflight/local-preflight-context'
-import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-generation-client'
+import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-model-discovery'
 import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-client-context'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
@@ -99,6 +99,7 @@ function catalogModelsFromHostCatalog(
     id: model.id,
     label: model.label,
     ...(model.description ? { description: model.description } : {}),
+    ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {}),
     ...(model.isDefault ? { isDefault: true as const } : {}),
     options:
       agent === 'claude'

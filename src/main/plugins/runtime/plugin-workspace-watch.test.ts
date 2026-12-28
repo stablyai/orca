@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RemoteLayoutSnapshotPersistence } from '../../remote-layout-snapshot/remote-layout-snapshot-persistence'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   pluginRuntimeDelegate,
   readPluginWorkspaceChange,
@@ -43,25 +44,45 @@ function snapshotFrame(title: string): RuntimeRpcResponse<unknown> {
 }
 
 function remoteLayouts(): RemoteLayoutSnapshotPersistence {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the persistence reads only `state`; the save paths stay idle because every frame here is a `later` write.
-  const runtime = { state: {}, dirtyProfileStateDomains: new Set<string>() } as never
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: scheduling is only touched by `now` saves, which these tests never trigger.
-  return new RemoteLayoutSnapshotPersistence(runtime, {} as never)
+  const dirtyDomains = new Set<string>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the persistence reads only `state`, `admission`, and `changes`.
+  const runtime = {
+    state: {},
+    admission: { isFinalizing: false, writesFrozen: false, isClosed: false },
+    changes: {
+      dirtyDomains,
+      markDomains: (...domains: string[]) => {
+        for (const domain of domains) {
+          dirtyDomains.add(domain)
+        }
+      },
+      recordEdit: () => {}
+    }
+  } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `scheduleSave` is touched by coalesced saves.
+  return new RemoteLayoutSnapshotPersistence(runtime, { scheduleSave: () => {} } as never)
 }
 
-function pairedRuntime(layouts: RemoteLayoutSnapshotPersistence, hostId: () => string) {
+function pairedRuntime(layouts: RemoteLayoutSnapshotPersistence, hostId: () => ExecutionHostId) {
   return {
-    resolveActiveWorktreeContext: async () => ({
-      worktreeId: 'wt',
-      path: '/p',
-      branch: '',
-      displayName: 'wt',
-      executionHostId: hostId()
-    }),
-    listTerminals: async () => ({ terminals: [] }),
-    sendTerminal: async () => ({ accepted: false }),
+    parts: {
+      workers: {
+        resolveActiveWorktreeContext: async () => ({
+          worktreeId: 'wt',
+          path: '/p',
+          branch: '',
+          displayName: 'wt',
+          executionHostId: hostId()
+        })
+      },
+      crew: {
+        listAgentTasksByPaneKey: () => ({})
+      },
+      queries: { listTerminals: async () => ({ terminals: [], totalCount: 0, truncated: false }) },
+      input: { sendTerminal: async () => ({ handle: 'term_a', accepted: false, bytesWritten: 0 }) }
+    },
     dispatchPluginNotification: async () => ({ delivered: false }),
-    listAgentTasksByPaneKey: () => ({}),
+    requireStore: () => ({ getSettings: () => ({}) }),
     mobileSessionTabsByWorktree: new Map(),
     readRemoteLayoutWorkspace: (environmentId: string, worktreeId: string) =>
       layouts.getRemoteLayoutSnapshotWorkspace(environmentId, worktreeId)
@@ -119,7 +140,7 @@ describe('workspace.changed tabs', () => {
     vi.useFakeTimers()
     const layouts = remoteLayouts()
     recordRemoteLayoutFrame(layouts, ENV, 'session.tabs.subscribeAll', snapshotFrame('paired tab'))
-    let focusedHost = 'local'
+    let focusedHost: ExecutionHostId = 'local'
     const runtime = pairedRuntime(layouts, () => focusedHost)
     const local = new Map([
       [
@@ -142,10 +163,15 @@ describe('workspace.changed tabs', () => {
       {
         ...runtime,
         mobileSessionTabsByWorktree: local,
-        // Focus moves to the paired server while terminals are being listed.
-        listTerminals: async () => {
-          focusedHost = REMOTE_HOST
-          return { terminals: [] }
+        parts: {
+          ...runtime.parts,
+          queries: {
+            // Focus moves to the paired server while terminals are being listed.
+            listTerminals: async () => {
+              focusedHost = REMOTE_HOST
+              return { terminals: [], totalCount: 0, truncated: false }
+            }
+          }
         }
       },
       () => []
@@ -163,7 +189,7 @@ describe('workspace.changed tabs', () => {
       path: '/p',
       branch: '',
       displayName: id,
-      executionHostId: 'local'
+      executionHostId: 'local' as const
     })
     let releaseA = (): void => {}
     const slowA = new Promise<ReturnType<typeof context>>((resolve) => {
@@ -180,17 +206,28 @@ describe('workspace.changed tabs', () => {
     }) => void = () => {}
     const delegate = pluginRuntimeDelegate(
       {
-        resolveActiveWorktreeContext: () => {
-          const read = reads.shift()
-          if (!read) {
-            throw new Error('unexpected read')
+        parts: {
+          workers: {
+            resolveActiveWorktreeContext: () => {
+              const read = reads.shift()
+              if (!read) {
+                throw new Error('unexpected read')
+              }
+              return read()
+            }
+          },
+          crew: {
+            listAgentTasksByPaneKey: () => ({})
+          },
+          queries: {
+            listTerminals: async () => ({ terminals: [], totalCount: 0, truncated: false })
+          },
+          input: {
+            sendTerminal: async () => ({ handle: 'term_a', accepted: false, bytesWritten: 0 })
           }
-          return read()
         },
-        listTerminals: async () => ({ terminals: [] }),
-        sendTerminal: async () => ({ accepted: false }),
         dispatchPluginNotification: async () => ({ delivered: false }),
-        listAgentTasksByPaneKey: () => ({}),
+        requireStore: () => ({ getSettings: () => ({}) }),
         mobileSessionTabsByWorktree: {
           get: () => ({
             tabs: [
@@ -242,11 +279,5 @@ describe('workspace.changed tabs', () => {
       return `${match?.[1]}:${match?.[2]}`
     })
     expect(seen).toEqual(['B:b1', 'B:b2', 'B:b3'])
-  })
-
-  it('keeps tab observers and remote layout reads on OrcaRuntimeService when sidebar-inputs is off', () => {
-    expect(ORCA_SIDEBAR_INPUTS_IS_MAIN).toBe(false)
-    expect(typeof OrcaRuntimeService.prototype.onWorkspaceTabsChanged).toBe('function')
-    expect(typeof OrcaRuntimeService.prototype.readRemoteLayoutWorkspace).toBe('function')
   })
 })

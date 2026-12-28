@@ -1,6 +1,7 @@
 // agy keeps one login per host, so a switch leaves agy already running in this window's terminals on
 // the previous account: the setting asks, restarts them, or keeps them as they are.
 
+import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-result-by-method'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -23,53 +24,31 @@ import {
   announceHostAccountMove,
   dismissHostAskToast
 } from './account-switch-toasts'
-import {
-  applySmartSwitchSessions,
-  createAccountSwitchPromptStore,
-  currentPtyIds,
-  pickedSwitchSessions,
-  type AccountSwitchPrompt,
-  type AccountSwitchPromptAnswer,
-  type AccountSwitchPromptSessions,
-  type AccountSwitchSessionCandidate
+import type {
+  AccountSwitchPromptSessions,
+  AccountSwitchSessionCandidate
 } from './account-switch-prompt'
+import { applySmartSwitchSessions } from './account-switch-smart-sessions'
+import {
+  antigravityAccountSwitchPromptStore as promptStore,
+  answerAntigravityAccountSwitchPrompt,
+  getAntigravityAccountSwitchPrompt,
+  readAntigravityRunningSessionsPolicy,
+  subscribeAntigravityAccountSwitchPrompt
+} from './antigravity-account-switch-prompt'
+
+export {
+  answerAntigravityAccountSwitchPrompt,
+  getAntigravityAccountSwitchPrompt,
+  readAntigravityRunningSessionsPolicy,
+  subscribeAntigravityAccountSwitchPrompt
+}
 
 const HELD_TOAST_ID = 'antigravity-account-switch-held'
 let switchGeneration = 0
-const promptStore = createAccountSwitchPromptStore<AccountSwitchPrompt>()
-export const getAntigravityAccountSwitchPrompt = promptStore.get
-export const subscribeAntigravityAccountSwitchPrompt = promptStore.subscribe
-
-export function readAntigravityRunningSessionsPolicy(
-  madeElsewhere?: true
-): ClaudeAccountSwitchRunningSessions {
-  const policy = useAppStore.getState().settings?.antigravityAccountSwitchRunningSessions ?? 'ask'
-  // Why: no one at the CLI or another client sees a dialog here.
-  return policy === 'ask' && madeElsewhere ? 'restart' : policy
-}
 
 function queueAntigravityRestarts(ptyIds: string[]): void {
   useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'antigravity')
-}
-
-/** Answers the open dialog. "Don't ask again" only turns restarts on, as Claude's does. */
-export const answerAntigravityAccountSwitchPrompt: AccountSwitchPromptAnswer = (
-  answer,
-  options = {}
-) => {
-  const request = promptStore.get()
-  if (!request) {
-    return
-  }
-  promptStore.set(null)
-  if (answer === 'restart') {
-    queueAntigravityRestarts(currentPtyIds(pickedSwitchSessions(request.sessions, options.ptyIds)))
-  }
-  if (options.dontAskAgain) {
-    void useAppStore
-      .getState()
-      .updateSettings({ antigravityAccountSwitchRunningSessions: 'restart' })
-  }
 }
 
 export function antigravityAccountLabel(
@@ -208,7 +187,7 @@ function moveUnheldTerminals(
     return
   }
   const local: RuntimeClientTarget = { kind: 'local' }
-  void callRuntimeRpc<ClaudeHostRunningSessionsMove | undefined>(
+  void callRuntimeRpc<RpcResultByMethod['accounts.antigravityMoveUnheldTerminals']>(
     local,
     'accounts.antigravityMoveUnheldTerminals',
     {
@@ -241,7 +220,7 @@ async function answerHostAsk(
   accountId: string,
   target: AntigravityAccountTarget = { runtime: 'host' }
 ): Promise<ClaudeHostRunningSessionsMove | undefined> {
-  const reply = await callRuntimeRpc<AntigravityAccountSelectResult>(
+  const reply = await callRuntimeRpc(
     owner,
     'accounts.antigravitySelect',
     { target, accountId, answersAsk: true },

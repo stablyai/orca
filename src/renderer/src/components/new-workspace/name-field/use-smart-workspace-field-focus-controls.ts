@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useOpeningFocusRing } from '@/lib/keyboard/use-opening-focus-ring'
-import type { SmartWorkspaceNameFieldProps } from './smart-workspace-name-field-model'
+import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 
 type FieldState = { mode: SmartNameMode; crossRepoPrompt?: unknown }
@@ -20,8 +20,10 @@ export function useSmartWorkspaceFieldFocusControls({
   const nameInputFocusRing = useOpeningFocusRing(selectedSource === null && !disabled)
   const [emojiCommandValue, setEmojiCommandValue] = useState('')
   const [emojiCursor, setEmojiCursor] = useState<number | null>(null)
+  const fieldRef = useRef<HTMLDivElement | null>(null)
   const localInputRef = useRef<HTMLInputElement | null>(null)
   const focusedSelectedSourceKeyRef = useRef<string | null>(null)
+  const focusToKeepOnAutoSelectRef = useRef<Element | null>(null)
   const tabsListRef = useRef<HTMLDivElement | null>(null)
   const localInputFocusFrameRef = useRef<number | null>(null)
   const deferSourcePopoverUntilInteractionRef = useRef(true)
@@ -46,10 +48,16 @@ export function useSmartWorkspaceFieldFocusControls({
         return
       }
       focusedSelectedSourceKeyRef.current = selectedSourceFocusKey
+      const focusToKeep = focusToKeepOnAutoSelectRef.current
+      focusToKeepOnAutoSelectRef.current = null
+      // Why: a background auto-select must not pull focus from a control the user moved to.
+      if (focusToKeep !== null && focusToKeep === document.activeElement) {
+        return
+      }
       // Why: input unmounts after row acceptance; focus the pill so the next Enter advances.
       node.focus({ preventScroll: true })
     },
-    [focusedSelectedSourceKeyRef, selectedSourceFocusKey]
+    [focusToKeepOnAutoSelectRef, focusedSelectedSourceKeyRef, selectedSourceFocusKey]
   )
   const cancelLocalInputFocusFrame = useCallback((): void => {
     if (localInputFocusFrameRef.current === null) {
@@ -58,15 +66,15 @@ export function useSmartWorkspaceFieldFocusControls({
     cancelAnimationFrame(localInputFocusFrameRef.current)
     localInputFocusFrameRef.current = null
   }, [localInputFocusFrameRef])
-  const markSourcePopoverUserEngaged = useCallback((): void => {
-    deferSourcePopoverUntilInteractionRef.current = false
-  }, [deferSourcePopoverUntilInteractionRef])
-  const tryOpenSourcePopover = useCallback((): void => {
-    if (disabled || mode === 'text' || deferSourcePopoverUntilInteractionRef.current) {
-      return
-    }
-    setOpen(true)
-  }, [deferSourcePopoverUntilInteractionRef, disabled, mode, setOpen])
+  const openSourcePopover = useCallback(
+    (nextMode = mode): void => {
+      if (!disabled && nextMode !== 'text') {
+        deferSourcePopoverUntilInteractionRef.current = false
+        setOpen(true)
+      }
+    },
+    [disabled, mode]
+  )
   const handleSourcePopoverOpenChange = useCallback(
     (next: boolean): void => {
       if (disabled || selectedSource) {
@@ -109,13 +117,14 @@ export function useSmartWorkspaceFieldFocusControls({
     setEmojiCommandValue,
     emojiCursor,
     setEmojiCursor,
+    fieldRef,
     localInputRef,
     tabsListRef,
     localInputFocusFrameRef,
+    focusToKeepOnAutoSelectRef,
     setSelectedSourceNode,
     cancelLocalInputFocusFrame,
-    markSourcePopoverUserEngaged,
-    tryOpenSourcePopover,
+    openSourcePopover,
     handleSourcePopoverOpenChange,
     handleEmojiPickerOpenChange,
     setInputNode

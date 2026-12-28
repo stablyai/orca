@@ -7,7 +7,7 @@ import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/work
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { FolderWorkspacePathStatusRouteOptions } from '../repos/repo-state'
-import type { FolderWorkspaceUpdateField } from './folder-workspace-mutations'
+import type { FolderWorkspaceUpdateField } from './folder-workspace-update-coordinator'
 
 export function getFolderWorkspacePathStatusScopeKey(
   request: FolderWorkspacePathStatusRequest

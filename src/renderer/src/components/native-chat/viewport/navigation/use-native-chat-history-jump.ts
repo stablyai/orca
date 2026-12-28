@@ -2,7 +2,7 @@
 
 import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
-import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
+import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 /** Bound runaway paging beyond any expected session size. */
 export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
@@ -10,16 +10,30 @@ export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
 /** A rail pick, or the subagent a view shows, whose spawn may sit in older history. */
 export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
-  /** `budget` counts down the older pages it may read, shared by every try; spent, it is `missing`. */
-  | { kind: 'item'; id: string; offset?: number; budget?: { pages: number } }
+  /** `budget` counts down the older pages it may read, shared by every try; spent, it is `budget-exhausted`. */
+  | {
+      kind: 'item'
+      id: string
+      offset?: number
+      sequence?: number
+      budget?: { pages: number }
+      /** Open the closed turn that hides the message. */
+      unfold?: true
+    }
   | { kind: 'subagent'; agentId: string }
 
-/** What the committed transcript can do for a target now; `failed` means a page could not load, so a retry may reach it. */
-export type HistoryJumpResult = 'landed' | 'missing' | 'failed' | 'aborted' | 'superseded'
+/** What the committed transcript can do for a target now; `failed` means a page could not load, `budget-exhausted` means the page limit stopped before proving absence. */
+export type HistoryJumpResult =
+  | 'landed'
+  | 'missing'
+  | 'budget-exhausted'
+  | 'failed'
+  | 'aborted'
+  | 'superseded'
 
 export type NativeChatHistoryJumpStep = (
   target: NativeChatHistoryJumpTarget
-) => 'landed' | 'page' | 'stop'
+) => 'landed' | 'page' | 'stop' | 'unfolding'
 
 /** A rail pick lands once its message has a slot; an omitted one stops. */
 export function nativeChatRailJumpStep(
@@ -41,12 +55,14 @@ export function nativeChatRailJumpStep(
 export function useNativeChatHistoryJump({
   step,
   sessionKey,
+  readCurrent,
   isVisible,
   loadEarlier
 }: {
   step: NativeChatHistoryJumpStep
   /** A change abandons the jump: its target belongs to the previous session. */
   sessionKey: string
+  readCurrent?: boolean
   /** Hiding the pane abandons the jump too: a hidden lane stops reading, so a page never lands. */
   isVisible: boolean
   loadEarlier: () => Promise<NativeChatOlderPageResult>
@@ -61,12 +77,12 @@ export function useNativeChatHistoryJump({
   const [pending, setPending] = useState<NativeChatHistoryJumpTarget | null>(null)
   const [, requestCommit] = useReducer((count: number) => count + 1, 0)
   const controllerRef = useRef<AbortController | null>(null)
-  const committedRef = useRef({ step, loadEarlier })
+  const committedRef = useRef({ step, loadEarlier, readCurrent })
   const commitWaitersRef = useRef(new Set<() => void>())
 
   // Read committed state; in-progress renders may be discarded.
   useLayoutEffect(() => {
-    committedRef.current = { step, loadEarlier }
+    committedRef.current = { step, loadEarlier, readCurrent }
     const waiters = [...commitWaitersRef.current]
     commitWaitersRef.current.clear()
     for (const resolve of waiters) {
@@ -74,8 +90,7 @@ export function useNativeChatHistoryJump({
     }
   })
 
-  // Force a commit because the page may have rendered before resolving, with no further render scheduled.
-  const nextCommit = useCallback((signal: AbortSignal): Promise<void> => {
+  const nextCommit = useCallback((signal: AbortSignal, force = true): Promise<void> => {
     return new Promise<void>((resolve) => {
       const done = (): void => {
         commitWaitersRef.current.delete(done)
@@ -84,7 +99,10 @@ export function useNativeChatHistoryJump({
       }
       commitWaitersRef.current.add(done)
       signal.addEventListener('abort', done)
-      requestCommit()
+      // A page may have rendered before resolving. Catch-up waits for the reader's own commit.
+      if (force) {
+        requestCommit()
+      }
     })
   }, [])
 
@@ -94,7 +112,10 @@ export function useNativeChatHistoryJump({
       signal: AbortSignal
     ): Promise<HistoryJumpResult> => {
       const budget = target.kind === 'item' ? target.budget : undefined
-      for (let pages = 0; ; pages += 1) {
+      let retryAfterActivation = target.kind === 'subagent' || (target.kind === 'item' && !budget)
+      let unfolded = false
+      let pages = 0
+      for (;;) {
         if (signal.aborted) {
           return 'aborted'
         }
@@ -102,12 +123,27 @@ export function useNativeChatHistoryJump({
         if (next === 'landed') {
           return 'landed'
         }
+        if (next === 'unfolding') {
+          if (unfolded) {
+            return 'missing'
+          }
+          unfolded = true
+          await nextCommit(signal)
+          continue
+        }
+        // A linked message may be newer than the warm tail, even when older history is exhausted.
+        if (target.kind === 'item' && !budget && committedRef.current.readCurrent === false) {
+          await nextCommit(signal, false)
+          continue
+        }
+        if (next === 'stop') {
+          return 'missing'
+        }
         if (
-          next === 'stop' ||
           pages >= NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES ||
           (budget !== undefined && budget.pages <= 0)
         ) {
-          return 'missing'
+          return 'budget-exhausted'
         }
         if (budget) {
           budget.pages -= 1
@@ -116,20 +152,25 @@ export function useNativeChatHistoryJump({
         if (signal.aborted) {
           return 'aborted'
         }
+        // Warm links can page before the parent activates the reader. Bookmarks own their retries.
+        if (result === 'superseded' && retryAfterActivation) {
+          retryAfterActivation = false
+          await nextCommit(signal)
+          continue
+        }
         if (result === 'superseded' && budget) {
           // Nothing was read; the retry gets the page back.
           budget.pages += 1
         }
-        if (result === 'superseded' || result === 'failed') {
-          return result
-        }
-        if (result !== 'applied') {
+        if (result === 'exhausted') {
           return 'missing'
         }
-        await nextCommit(signal)
-        if (signal.aborted) {
-          return 'aborted'
+        if (result !== 'applied') {
+          // A sliding anchor can stall a page while older history still exists.
+          return result === 'unchanged' ? 'failed' : result
         }
+        pages += 1
+        await nextCommit(signal)
       }
     },
     [nextCommit]

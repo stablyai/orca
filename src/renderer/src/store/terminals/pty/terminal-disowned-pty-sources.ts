@@ -1,8 +1,9 @@
-import type { TerminalSlice, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
+import type { AppStoreSet } from '../../types'
 
-/** Only reachable relay’s exact-ID disown reply permits retiring binding/respawning; it is weaker than exited (restarted relays forget IDs) and may leak old processes. Lost links/timeouts/mismatches remain unverifiable (ssh-execution-boundary.md). Session-only. */
+/** Only reachable relay’s exact-ID disown reply permits retiring binding/respawning; it is weaker than exited (restarted relays forget IDs) and may leak old processes. Lost links/timeouts/mismatches remain unverifiable (docs/agents-md-refs/ssh-execution-boundary.md). Session-only. */
 export function createTerminalDisownedPtySourceActions(
-  set: TerminalStoreSet
+  set: AppStoreSet
 ): Pick<TerminalSlice, 'markPtySourceDisowned'> {
   return {
     markPtySourceDisowned: (ptyId) => {

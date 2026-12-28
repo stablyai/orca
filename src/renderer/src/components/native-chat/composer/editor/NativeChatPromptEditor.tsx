@@ -1,13 +1,15 @@
 import {
   nativeChatDraftPositions,
   hasUnsavedNativeChatComposerDraftChange
-} from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 import { resolveNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 import { NativeChatPastedTextScopeProvider } from './native-chat-pasted-text-state'
-import { writeNativeChatDraftDocument } from '../../drafts/native-chat-draft-views'
-import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { writeNativeChatDraftDocument } from '@/store/native-chat/drafts/native-chat-draft-views'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
+import { isHistoryTransaction } from '@tiptap/pm/history'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { TextSelection } from '@tiptap/pm/state'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { shallow } from '@/store/shallow'
@@ -25,7 +27,7 @@ import {
   promptText,
   promptTextPosition
 } from './native-chat-prompt-document'
-import { promptTextContent } from './native-chat-prompt-document-text'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import type {
   NativeChatComposerInput,
@@ -34,12 +36,16 @@ import type {
 import { NativeChatImageRowProvider } from './NativeChatImageReferencePill'
 import { syncSideChatPill, withSideChatPillsAsText } from './native-chat-side-chat-node'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
+import { bindPromptPillDrag } from './native-chat-prompt-pill-drag'
+import { discardRemovedImageReferences, ImageOrderStep } from './native-chat-image-history'
+import { reorderNativeChatImages } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 
-import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
+import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   nativeChatAddedSliceProps,
   stripNativeChatAddedText
@@ -78,11 +84,14 @@ function NativePromptEditor({
   useLayoutEffect(() => {
     adopted.current = snapshot
   }, [snapshot])
-  const spellcheck = useAppStore((s) => s.settings?.nativeChatComposerSpellcheck !== false)
+  const spellcheck = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatComposerSpellcheck !== false
+  )
   const claimSelection = () => {
     selection.claim()
     const position = adopted.current && nativeChatDraftPositions.get(adopted.current)
-    if (position && position.at !== 'start' && position.target === positionTarget) {
+    if (position && position.at !== 'loaded' && position.target === positionTarget) {
       position.pending = false
     }
   }
@@ -152,7 +161,20 @@ function NativePromptEditor({
         )
     },
     onTransaction: ({ editor: current, transaction, appendedTransactions }, history) => {
+      const [step] = transaction.steps
+      if (scopeKey && step instanceof ImageOrderStep) {
+        reorderNativeChatImages(scopeKey, step.after)
+        return
+      }
       textPositions.apply([transaction, ...appendedTransactions])
+      const historyChange = isHistoryTransaction(transaction)
+      if (scopeKey && historyChange) {
+        // A separate, unrecorded transaction maps both history branches past the removed chips.
+        const cleanup = discardRemovedImageReferences(current.state, transaction.before, scopeKey)
+        if (cleanup) {
+          current.view.dispatch(cleanup.setMeta('preventUpdate', true))
+        }
+      }
       if (
         !transaction.getMeta('preventUpdate') &&
         (transaction.docChanged || transaction.selectionSet)
@@ -172,7 +194,8 @@ function NativePromptEditor({
           scopeKey,
           promptText(current.state.doc),
           withSideChatPillsAsText(current.getJSON()),
-          pastedTextFiles
+          pastedTextFiles,
+          historyChange
         )
       }
     },
@@ -195,12 +218,12 @@ function NativePromptEditor({
         isNativeChatComposerEditorDisposed(editor) ||
         !position?.pending ||
         selection.hasApplied(position) ||
-        (position.at !== 'start' && position.target !== positionTarget)
+        (position.at !== 'loaded' && position.target !== positionTarget)
       ) {
         return
       }
       if (selection.isUserOwned()) {
-        if (position.at !== 'start') {
+        if (position.at !== 'loaded') {
           position.pending = false
         } else if (previousRange) {
           editor.commands.setTextSelection({
@@ -220,13 +243,11 @@ function NativePromptEditor({
                   promptTextPosition(editor.state.doc, position.from),
                   promptTextPosition(editor.state.doc, position.to)
                 )
-              : position.at === 'end'
-                ? TextSelection.atEnd(editor.state.doc)
-                : TextSelection.atStart(editor.state.doc)
+              : TextSelection.atEnd(editor.state.doc)
           )
           .setMeta('preventUpdate', true)
       )
-      if (position.at !== 'start') {
+      if (position.at !== 'loaded') {
         position.pending = false
       }
     },
@@ -245,6 +266,11 @@ function NativePromptEditor({
   }, [editor, scopeKey, historyPaths])
 
   useLayoutEffect(() => syncEditorEditable(editor, !disabled), [disabled, editor])
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
+  useLayoutEffect(() => {
+    const view = mountedEditorView(editor)
+    return view ? bindPromptPillDrag(view, announce) : undefined
+  }, [editor, scopeKey, announce])
   useLayoutEffect(
     () =>
       !isNativeChatComposerEditorDisposed(editor) ? syncSideChatPill(editor, sideChat) : undefined,
@@ -266,13 +292,14 @@ function NativePromptEditor({
     <NativeChatPastedTextScopeProvider value={scopeKey ?? ''}>
       <NativeChatImageRowProvider value={imageRow}>
         <NativeChatComposerEditorView editor={editor} />
+        {statusRegion}
         {languagePicker}
         <EditorContent
           editor={editor}
           {...events}
           onCompositionStartCapture={claimSelection}
           data-disabled={disabled || undefined}
-          className="data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
+          className="relative has-[[data-drop-cursor]]:caret-transparent data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
         />
       </NativeChatImageRowProvider>
     </NativeChatPastedTextScopeProvider>

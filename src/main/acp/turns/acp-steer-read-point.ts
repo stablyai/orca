@@ -2,12 +2,14 @@ import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { hasStructuredPlanSteps } from '../timeline/acp-plan-update'
 
 /** A card that asks the person something, or a permission for a tool call. */
-export type AcpSteerReadRequest = { kind: 'question' } | { kind: 'permission'; toolCallId: string }
+export type AcpSteerReadRequest =
+  | { kind: 'question'; toolCallId?: string }
+  | { kind: 'permission'; toolCallId: string }
 
 /** Where an agent whose `usage_update` closes each model step reads a prompt sent mid-turn: at its
  *  next step. That step shows itself by its first output: text, a thought, a tool call not seen
  *  before, a plan, or a card asking for permission or an answer. A step's tool calls arrive just
- *  after its `usage_update`, so a steer sent while one streams can release at such a call. */
+ *  after its `usage_update`, so those of a step the steer missed do not show the next one. */
 export class AcpSteerReadPoint {
   /** The agent may be in a model step a steer sent now missed. True from the prompt's start until
    *  it shows a step end: a usage_update closing a step with output, or the step's first tool call.
@@ -20,13 +22,19 @@ export class AcpSteerReadPoint {
   private replyOpen = false
   /** Text was the last stream, with no release since: a steer sent now is read at once. */
   private text = false
-  /** A step with output ended, and no text or thought has streamed since: whatever its tool calls
-   *  do, a steer sent now is read at the next output. */
-  private quiet = false
+  /** Tool calls starting now belong to a step the waiting steers missed, such as a worker's report. */
+  private missedCalls = false
   /** The last step's running calls; an older one still running is background work. */
   private readonly calls = new Set<string>()
   /** This prompt's running tool calls, added only at a start, so bounded by those running. */
   private readonly seen = new Set<string>()
+  /** Tool calls started in an earlier step that are still running (kept separate from `seen` so
+   *  interactive permission/question requests never look like prior-step background calls). */
+  private readonly priorStepCalls = new Set<string>()
+  /** A model step with output closed on `usage_update` and no new output, call, wakeup, or steer followed. */
+  private boundaryReady = false
+  /** Whether a model-step boundary was open right before the current steer was sent (restored on refusal). */
+  private boundaryBeforeSteer = false
   /** 'held': the step in progress may predate the steers; 'anchored': the next output reads them. */
   private point: 'none' | 'held' | 'anchored' | 'reached' = 'none'
 
@@ -34,14 +42,29 @@ export class AcpSteerReadPoint {
     return this.point === 'none' || this.point === 'reached'
   }
 
+  /** True after a model step with output closed on `usage_update` with no text, thought, tool call,
+   *  wakeup, or steer starting a new step since. */
+  get atQueueBoundary(): boolean {
+    return this.boundaryReady && !this.replyOpen && !this.generating && this.calls.size === 0
+  }
+
+  /** True when the prompt has at least one tool call started in an earlier step still open
+   *  (e.g., a backgrounded command or live `schedule` timer keeping `session/prompt` open). */
+  get hasPriorStepRunningCall(): boolean {
+    return this.priorStepCalls.size > 0
+  }
+
   promptStarted(): void {
     this.generating = true
     this.output = false
     this.replyOpen = false
     this.text = false
-    this.quiet = false
+    this.missedCalls = false
+    this.boundaryReady = false
+    this.boundaryBeforeSteer = false
     this.calls.clear()
     this.seen.clear()
+    this.priorStepCalls.clear()
     this.point = 'none'
   }
 
@@ -61,8 +84,18 @@ export class AcpSteerReadPoint {
    *  of the running prompt end its turn. */
   steerSent(first: boolean): void {
     if (first || this.point === 'none') {
-      const midStep = this.generating && !this.quiet
-      this.point = !this.replyOpen && this.text ? 'reached' : midStep ? 'held' : 'anchored'
+      this.point = !this.replyOpen && this.text ? 'reached' : this.generating ? 'held' : 'anchored'
+      this.missedCalls = true
+      this.boundaryBeforeSteer = this.boundaryReady
+      this.boundaryReady = false
+    }
+  }
+
+  /** Restores a consumed boundary when the only in-flight steer was refused before starting a step. */
+  restoreBoundaryAfterRefusal(): void {
+    if (this.boundaryBeforeSteer) {
+      this.boundaryReady = true
+      this.boundaryBeforeSteer = false
     }
   }
 
@@ -73,16 +106,29 @@ export class AcpSteerReadPoint {
     }
     const kind = update.sessionUpdate
     if (kind === 'usage_update') {
+      if (this.point === 'anchored') {
+        this.missedCalls = false
+      }
       if (this.output) {
         this.output = false
         this.generating = false
         this.replyOpen = false
-        this.quiet = true
+        for (const id of this.calls) {
+          this.priorStepCalls.add(id)
+        }
         this.calls.clear()
         if (this.point === 'held') {
           this.point = 'anchored'
         }
+        this.boundaryReady = this.point === 'none' || this.point === 'reached'
+        this.boundaryBeforeSteer = false
       }
+      return false
+    }
+    if (kind === 'user_message_chunk') {
+      // A background task / timer wakeup delivered inside the open prompt starts a new model step.
+      this.boundaryReady = false
+      this.boundaryBeforeSteer = false
       return false
     }
     if (kind === 'tool_call' || kind === 'tool_call_update') {
@@ -97,19 +143,20 @@ export class AcpSteerReadPoint {
     }
     const released = this.outputSeen()
     this.generating = this.generating || streams
-    this.quiet = this.quiet && !streams
     this.text = streams ? kind === 'agent_message_chunk' : this.text
     return released
   }
 
-  /** A question card always shows a new step; a permission card does for a call not seen yet. */
+  /** A card shows a new step unless its tool call was already seen in the current prompt. */
   private observeRequest(request: AcpSteerReadRequest): boolean {
-    if (request.kind === 'permission') {
+    if (request.toolCallId !== undefined) {
       if (this.seen.has(request.toolCallId)) {
         return false
       }
       this.seen.add(request.toolCallId)
     }
+    this.boundaryReady = false
+    this.boundaryBeforeSteer = false
     return this.outputSeen()
   }
 
@@ -123,13 +170,18 @@ export class AcpSteerReadPoint {
     const done = update.status === 'completed' || update.status === 'failed'
     if (done) {
       this.seen.delete(id)
+      this.priorStepCalls.delete(id)
       // With its last call done, the agent starts its next step.
       if ((this.calls.delete(id) || starts) && this.calls.size === 0) {
         this.generating = true
       }
     } else if (starts) {
       this.seen.add(id)
-      this.calls.add(id)
+      if (!this.priorStepCalls.has(id)) {
+        this.calls.add(id)
+        this.boundaryReady = false
+        this.boundaryBeforeSteer = false
+      }
       if (this.point === 'held' && unseen && this.generating) {
         // A step's calls follow its end, even one whose usage came before any output.
         this.point = 'anchored'
@@ -143,13 +195,15 @@ export class AcpSteerReadPoint {
     if (!unseen || !starts) {
       return false
     }
-    return this.outputSeen()
+    return this.outputSeen(!this.missedCalls)
   }
 
-  private outputSeen(): boolean {
+  private outputSeen(showsNextStep = true): boolean {
     this.output = true
     this.replyOpen = true
-    if (this.point !== 'anchored') {
+    this.boundaryReady = false
+    this.boundaryBeforeSteer = false
+    if (this.point !== 'anchored' || !showsNextStep) {
       return false
     }
     this.point = 'reached'

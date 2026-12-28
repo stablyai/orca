@@ -16,20 +16,21 @@ import type { UnreadAgentSessionFailureFact } from '../failures/agent-session-fa
 import type { AgentSessionFailureRowWords } from '../failures/agent-session-failure-words'
 import type { AgentSessionQuestionAnswer } from '../requests/prompts/agent-session-question-answer'
 import type { NativeChatToolMetadata } from '../../native-chat/tools/native-chat-tool-identity'
-import type { NativeChatBlock, NativeChatRole } from '../../native-chat/native-chat-types'
+import type {
+  NativeChatBlock,
+  NativeChatEditPatch,
+  NativeChatRole
+} from '../../native-chat/native-chat-types'
 import type { AgentMessageSource } from './agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '../options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../requests/structured-agent-session-send-mutation'
 import type { AgentJournalOrcaCardItem } from '../../agent-journal-orca-card-items'
-export type {
-  AgentJournalAgentHandoffItem,
-  AgentJournalAgentStartItem
-} from '../../agent-journal-orca-card-items'
+export type { AgentJournalAgentStartItem } from '../../agent-journal-orca-card-items'
 
 /** Bump only alongside a read-time upcaster in `journal-row-schema.ts`. */
 /** v3 introduced turn items; other rows stay v2. The first v3 row stops older hosts writing (read-only on released builds, failed load here) rather than allowing truncation. */
 export const AGENT_SESSION_JOURNAL_SCHEMA_VERSION = 4
-export const AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION = 3
+const AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION = 3
 /** v4 queue rows make older builds keep the chat read-only; other rows retain their own version. */
 export const AGENT_SESSION_JOURNAL_QUEUE_SCHEMA_VERSION = 4
 const AGENT_SESSION_JOURNAL_PRE_TURN_SCHEMA_VERSION = 2
@@ -103,7 +104,7 @@ export type AgentJournalToolCallState = 'running' | 'completed' | 'failed'
  *  open for growth: a reader that cannot place a value reads `state`. `unverifiable` is a call its
  *  session's end closed when nothing proved that end, so a later proof naming its owner finds it
  *  and revises it to `interrupted`, as it does the turn. */
-export const AGENT_JOURNAL_TOOL_CALL_ENDINGS = ['interrupted', 'unverifiable'] as const
+const AGENT_JOURNAL_TOOL_CALL_ENDINGS = ['interrupted', 'unverifiable'] as const
 export type AgentJournalToolCallEnding = (typeof AGENT_JOURNAL_TOOL_CALL_ENDINGS)[number]
 
 export type AgentJournalToolCallItem = NativeChatToolMetadata & {
@@ -112,13 +113,24 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   input: unknown
   /** Provider-supplied identity within this item stream; optional for mixed-version peers. */
   callId?: string
+  /** A helper's call ID can recur. Null marks a live completion with no known turn. */
+  codexHelperTurnId?: string | null
+  /** A completed history entry carried a running preview because its final output was absent. */
+  codexHelperPreview?: true
+  /** A snapshot can precede the helper's full history. */
+  codexHelperSnapshot?: true
   state: AgentJournalToolCallState
   /** Only beside `state: 'failed'`, which builds that predate it read as they always did. Read
    *  both through `agentJournalToolCallLifecycle`. */
   endedAs?: AgentJournalToolCallEnding
   output?: AgentJournalBoundedPayload
+  /** Saved edges omit or change the pull request URLs from the original result. */
+  incompletePrEvidence?: true
+  verifiedPushEdges?: true
   /** The MCP App this call rendered, captured once it completed. */
   mcpApp?: AgentJournalMcpApp
+  /** The hunks an edit tool's result resolved against the real file. */
+  editPatch?: NativeChatEditPatch
 }
 
 export type AgentJournalDiffItem = {
@@ -129,8 +141,8 @@ export type AgentJournalDiffItem = {
   patch: AgentJournalBoundedPayload
 }
 
-export const AGENT_JOURNAL_RESOLUTION_STATES = ['pending', 'resolved', 'cancelled'] as const
-export type AgentJournalResolutionState = (typeof AGENT_JOURNAL_RESOLUTION_STATES)[number]
+const AGENT_JOURNAL_RESOLUTION_STATES = ['pending', 'resolved', 'cancelled'] as const
+type AgentJournalResolutionState = (typeof AGENT_JOURNAL_RESOLUTION_STATES)[number]
 
 /** Durable resolution uses compare-and-set so competing clients cannot invoke the provider callback twice. */
 export type AgentJournalResolution = {
@@ -188,6 +200,9 @@ export type AgentJournalPromptOption = {
   preview?: string
   /** Approvals only; absent when the option neither grants nor refuses this one call (a stop). */
   intent?: AgentJournalPromptIntent
+  /** Set by the provider adapter when an `allow_always` option persists for this session only,
+   *  never as a standing rule. */
+  sessionOnly?: true
 }
 
 export type AgentJournalFreeTextInput = {
@@ -214,11 +229,8 @@ export type AgentJournalQuestion = {
 }
 
 export type {
-  AgentJournalApprovalMatchedAskRule,
   AgentJournalApprovalSubject,
-  AgentJournalPlanApprovalSubject,
   AgentJournalUrlApprovalSubject,
-  AgentJournalUnknownApprovalSubject,
   AgentJournalUnknownKind
 } from './agent-session-journal-approval-subject'
 
@@ -252,10 +264,9 @@ export type AgentJournalQuestionItem = {
   resolution: AgentJournalResolution
 }
 
-export {
-  AGENT_JOURNAL_TURN_LIFECYCLE_STATES,
-  type AgentJournalTurnLifecycle,
-  type AgentJournalTurnLifecycleState
+export type {
+  AgentJournalTurnLifecycle,
+  AgentJournalTurnLifecycleState
 } from './agent-journal-turn-lifecycle'
 
 /** Provider thread-goal lifecycle. Open like other persisted vocabularies: a
@@ -321,7 +332,7 @@ export type AgentJournalItemBody =
 
 /** Agent work, versus a backgrounded shell or command task. Classified once by
  *  the producer, which holds the provider vocabulary, so no reader re-derives it. */
-export type AgentJournalProducerKind = 'agent' | 'background'
+type AgentJournalProducerKind = 'agent' | 'background'
 
 /** Repeat producer identity on every row so backwards scans stopping at the turn need no start-row lookup. Absence positively identifies the session root, never unknown; subagents share its journal. */
 export type AgentJournalProducerLinkage = {
@@ -385,7 +396,7 @@ export type AgentJournalAnsweredTurnIdentity = {
   via: AgentJournalTurnJoin
 }
 
-export const AGENT_JOURNAL_DISPATCH_STATES = ['pending', 'accepted', 'rejected', 'unknown'] as const
+const AGENT_JOURNAL_DISPATCH_STATES = ['pending', 'accepted', 'rejected', 'unknown'] as const
 export type AgentJournalDispatchState = (typeof AGENT_JOURNAL_DISPATCH_STATES)[number]
 
 /** Why a person's steer went unanswered: a Stop, or the chat closing. */

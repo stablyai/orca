@@ -3,15 +3,16 @@ import { app } from 'electron'
 import type {
   ReactErrorBoundaryReportArgs,
   ReactErrorBoundaryReportResult
-} from '../../../shared/crash-reporting/crash-reporting'
+} from '#shared/crash-reporting/crash-reporting'
 import {
   CRASH_REPORT_ATTRIBUTION_DETAIL_KEY,
   CRASH_REPORT_ATTRIBUTION_NOTE_DETAIL_KEY,
   UNRELIABLE_BOUNDARY_ATTRIBUTION,
   UNRELIABLE_BOUNDARY_ATTRIBUTION_NOTE
-} from '../../../shared/crash-reporting/react-update-depth-attribution'
+} from '#shared/crash-reporting/react-update-depth-attribution'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
-import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { rendererCrashBreadcrumbOrigin } from '#shared/crash-reporting/crash-breadcrumb-origin'
 import { getCrashBreadcrumbSnapshot } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 
@@ -44,7 +45,7 @@ function stringField(value: unknown, maxLength: number): string | undefined {
   if (!trimmed) {
     return undefined
   }
-  return trimmed.length > maxLength ? trimmed.slice(0, maxLength) : trimmed
+  return sliceAtCodeUnitLimit(trimmed, maxLength)
 }
 
 function nullableStringField(value: unknown, maxLength: number): string | null | undefined {

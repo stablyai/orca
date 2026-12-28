@@ -2,18 +2,15 @@ import type { z } from 'zod'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
 import { settleAcpSessionCall } from '../protocol/acp-session-call'
+import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpPendingCalls } from '../transport/acp-pending-calls'
 import {
   PromptResponseSchema,
   type InitializeResponse,
   type PromptResponse
 } from '../generated/acp-protocol.generated'
-import {
-  acpKeptAgent,
-  restorableAcpSession,
-  type AcpKeptAgent,
-  type AcpRelayedProcess
-} from './acp-kept-agent'
+import { acpKeptAgent, restorableAcpSession, type AcpKeptAgent } from './acp-kept-agent-state'
+import type { AcpRelayedProcess } from './acp-kept-agent'
 import type { AcpRelayTurns } from './acp-relay-turns'
 import type { KeptAcpAdoptedPrompt } from './acp-structured-connection'
 
@@ -49,7 +46,11 @@ export class AcpKeptSession {
     private readonly calls: AcpPendingCalls,
     /** Delivers a kept state update as if the agent had just sent it. */
     private readonly notify: (method: string, params: unknown) => void,
-    options?: { sessionId?: string; settleVia?: (run: () => void) => boolean }
+    options?: {
+      sessionId?: string
+      settleVia?: (run: () => void) => boolean
+      nonAuthServerError?: (error: AcpAgentError) => boolean
+    }
   ) {
     const { child, turns } = relayed
     this.child = child
@@ -60,7 +61,13 @@ export class AcpKeptSession {
       child.kept.drop()
       calls.startAbove(this.kept.requestFloor)
     }
-    const baseSettle = settleAcpSessionCall('session/prompt', PromptResponseSchema, undefined)
+    const baseSettle = settleAcpSessionCall(
+      'session/prompt',
+      PromptResponseSchema,
+      undefined,
+      undefined,
+      options?.nonAuthServerError ? { nonAuthServerError: options.nonAuthServerError } : undefined
+    )
     for (const id of this.kept.earlierPromptIds) {
       const { promise, resolve, reject } = Promise.withResolvers<PromptResponse>()
       promise.catch(() => undefined)
@@ -283,9 +290,19 @@ export class AcpKeptSession {
 }
 
 export function keptAcpSession(
-  relayed: AcpRelayedProcess | undefined,
+  options: {
+    relayed?: AcpRelayedProcess
+    nonAuthServerError?: (error: AcpAgentError) => boolean
+  },
   calls: AcpPendingCalls,
   notify: (method: string, params: unknown) => void
 ): AcpKeptSession | null {
-  return relayed?.reattached ? new AcpKeptSession(relayed, calls, notify) : null
+  return options.relayed?.reattached
+    ? new AcpKeptSession(
+        options.relayed,
+        calls,
+        notify,
+        options.nonAuthServerError ? { nonAuthServerError: options.nonAuthServerError } : undefined
+      )
+    : null
 }

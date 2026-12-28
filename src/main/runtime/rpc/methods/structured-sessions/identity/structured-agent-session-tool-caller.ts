@@ -8,6 +8,7 @@ export const STRUCTURED_AGENT_SESSION_TOOL_CALLER_METHODS = [
     name: 'agentSession.toolCaller',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ToolCallerParams,
     handler: async (params, ctx): Promise<{ env: Readonly<Record<string, string>> | null }> => {
       // Only this host's own CLI runs in the tool process that holds the token.
