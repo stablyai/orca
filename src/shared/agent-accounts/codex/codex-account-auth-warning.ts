@@ -3,7 +3,7 @@ import type {
   RateLimitRuntimeTarget
 } from '../../agent-usage/rate-limits/rate-limit-types'
 import type { CodexSystemDefaultIdentity } from '../managed-account-types'
-import { isCodexAuthError } from './codex-auth-errors'
+import { isCodexAuthError, isCodexUsageSignInRequired } from './codex-auth-errors'
 import { isSameUsageSlot } from '../../agent-usage/rate-limits/account-usage-observations'
 
 type AccountRuntime = {
@@ -53,7 +53,18 @@ export function getCodexAccountAuthWarning(args: {
   if (args.accountId === null && args.authKind === 'none') {
     return 'missing-sign-in'
   }
-  if (args.limits?.status !== 'error' || !isCodexAuthError(args.limits.error)) {
+  // Revoked-token 401s match only isCodexUsageSignInRequired; API-key homes match isCodexAuthError.
+  if (
+    args.limits?.status !== 'error' ||
+    !(
+      isCodexAuthError(args.limits.error) ||
+      isCodexUsageSignInRequired({
+        provider: 'codex',
+        error: args.limits.error,
+        usageMetadata: args.limits.usageMetadata ?? undefined
+      })
+    )
+  ) {
     return null
   }
   // WSL system defaults have no resolved authKind; the fetcher marks a home it proved has no ChatGPT login instead.
