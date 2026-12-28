@@ -12,9 +12,9 @@ it('finds a page by the terms of its settings in each language', async () => {
     ['zh-Hant', 'share this computer', 'servers'],
     ['zh-Hant', '共用此電腦', 'servers'],
     ['zh', 'share this computer', 'servers'],
-    // English found these before the fix.
-    ['en', 'share this computer', 'servers'],
-    ['en', 'yolo', 'agents']
+    ['en', 'android qr', 'mobile'],
+    // English found this before the fix.
+    ['en', 'share this computer', 'servers']
   ] as const) {
     await setRendererUiLanguage(language)
     const sections = buildSettingsNavigationMetadata({
