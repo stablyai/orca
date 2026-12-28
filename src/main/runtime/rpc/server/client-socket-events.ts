@@ -2,6 +2,7 @@ import type { SidebarInputs } from '../../sidebar-inputs/sidebar-inputs-contract
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { TerminalViewsPart } from '../../terminal/view/terminal-views-part'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { AuthenticatedSourceRecorder } from './network-source-policy-store'
 import type { AccountPhoneSessions } from './pairing/account-phone-sessions'
@@ -34,10 +35,9 @@ type ClientSocketEventsHost = {
     OrcaRuntimeService,
     | 'cleanupSubscriptionsForConnection'
     | 'noteAgentLaunchClientReady'
-    | 'onClientDisconnected'
     | 'phoneAccess'
     | 'stagedFileSaves'
-  >
+  > & { parts: { views: Pick<TerminalViewsPart, 'onClientDisconnected'> } }
 }
 
 /** What a client's sign-in starts on this host, and what its socket's end releases. */
@@ -86,9 +86,9 @@ export class ClientSocketEvents {
 
   /** The device's last socket closed. */
   deviceLeft(device: AuthenticatedMobileSocket['device']): void {
-    this.host.runtime.onClientDisconnected(device.deviceId)
+    this.host.runtime.parts.views.onClientDisconnected(device.deviceId)
     if (device.clientId !== device.deviceId) {
-      this.host.runtime.onClientDisconnected(device.clientId)
+      this.host.runtime.parts.views.onClientDisconnected(device.clientId)
     }
   }
 
