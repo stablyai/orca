@@ -55,6 +55,10 @@ const heldData = new Map<string, Map<string, Entry[]>>()
 // Swapped immutably so the set's identity is the change subscribers watch.
 const selections = new Map<string, ReadonlySet<string>>()
 const selectionListeners = new Map<string, Set<() => void>>()
+// The client model a frame held when it unmounted: virtualization scrolls a surface out with its
+// unsent input, and the remount's create would copy the original model over it. Saved before the
+// link dies, restored on the registration feed, dropped with the delete or the session.
+const clientModels = new Map<string, Map<string, unknown>>()
 let appendSeq = 0
 
 const NO_ATOMS: ReadonlySet<string> = new Set()
@@ -136,6 +140,23 @@ export function subscribeA2uiAtomsSelection(sessionId: string, listener: () => v
   return () => {
     listeners?.delete(listener)
   }
+}
+
+/** The live model an unmounting frame handed over, before its generation or session goes. */
+export function saveA2uiClientModel(sessionId: string, surfaceId: string, model: unknown): void {
+  if (model === undefined) {
+    return
+  }
+  let models = clientModels.get(sessionId)
+  if (models === undefined) {
+    models = new Map()
+    clientModels.set(sessionId, models)
+  }
+  models.set(surfaceId, model)
+}
+
+export function readA2uiClientModel(sessionId: string, surfaceId: string): unknown {
+  return clientModels.get(sessionId)?.get(surfaceId)
 }
 
 /**
@@ -226,6 +247,8 @@ export function recordA2uiAtomFence(
           )
         )
       }
+      // The delete ends the generation the client edits described: the remount starts fresh.
+      clientModels.get(sessionId)?.delete(surfaceId)
       ensureLog(session, surfaceId).entries.push(entry)
     } else {
       let held = heldData.get(sessionId)
@@ -298,5 +321,6 @@ export function releaseA2uiAtomSession(sessionId: string): void {
   sessions.delete(sessionId)
   heldData.delete(sessionId)
   selections.delete(sessionId)
+  clientModels.delete(sessionId)
   releaseA2uiConnectSession(sessionId)
 }

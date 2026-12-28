@@ -106,15 +106,38 @@ export function getA2uiProcessor(sessionId: string): MessageProcessor<LooseCatal
       }
       const log = logs.get(sessionId)?.get(surface.id)
       const ordered = orderedA2uiEntries(queue)
+      const batch = ordered.filter((entry) => targetSurfaceId(entry.value) === surface.id)
+      // The replay reconciles with the delivered history: a live update that landed between the
+      // queueing and this microtask must not be overwritten by the queued older write.
+      let minRank: A2uiTranscriptRank | undefined
+      for (const entry of batch) {
+        if (
+          entry.order !== undefined &&
+          (minRank === undefined || compareA2uiTranscriptRanks(entry.order, minRank) < 0)
+        ) {
+          minRank = entry.order
+        }
+      }
+      const replayed =
+        minRank === undefined || log === undefined
+          ? batch
+          : a2uiReplaySlice(log.entries, minRank, log.delivered, batch, {
+              modelPaths: (held) => a2uiModelPaths(held.value),
+              isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value
+            })
+      const replaySet = new Set(replayed)
       const replay: A2uiWireMessage[] = []
       const remaining: PendingUpdate[] = []
+      // The slice order, not the queue order: a delivered write the slice retained rides the
+      // replay after the queued older write, so the newer value stays last.
+      for (const held of replayed) {
+        replay.push(held.value)
+        if (held.order !== undefined && log !== undefined) {
+          log.delivered = maxA2uiRank(log.delivered, held.order)
+        }
+      }
       for (const entry of ordered) {
-        if (targetSurfaceId(entry.value) === surface.id) {
-          replay.push(entry.value)
-          if (entry.order !== undefined && log !== undefined) {
-            log.delivered = maxA2uiRank(log.delivered, entry.order)
-          }
-        } else {
+        if (targetSurfaceId(entry.value) !== surface.id || !replaySet.has(entry)) {
           remaining.push(entry)
         }
       }
@@ -250,6 +273,11 @@ export function feedA2uiMessages(
       }
       ready.push(message)
     } else {
+      // An update that arrives after the delete that ended its generation queues onto the
+      // replacement: the logged boundary rejects it before the enqueue, not after.
+      if (order !== undefined && precedesA2uiDelete(log.entries, isDeleteMessage, order)) {
+        continue
+      }
       pending.push(entry)
     }
   }

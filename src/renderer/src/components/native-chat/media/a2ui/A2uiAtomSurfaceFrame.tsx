@@ -24,7 +24,9 @@ import {
 import { mcpAppStyleVariables } from '../../mcp-apps/mcp-app-style-variables'
 import {
   a2uiToolResult,
+  readA2uiClientModel,
   registerA2uiAtomFrame,
+  saveA2uiClientModel,
   type A2uiAtomFrameHandle
 } from './native-chat-a2ui-atom-surfaces'
 import { loadA2uiRendererBundle } from './native-chat-a2ui-renderer-bundle'
@@ -212,6 +214,19 @@ export function A2uiAtomSurfaceFrame({
           host.receive(data)
           if (isRecord(data) && data.method === 'ui/notifications/initialized' && !documentReady) {
             documentReady = true
+            // The registration feed ran before the old frame's snapshot reply could land: the
+            // client model arrives now, the document is live, and held deltas stack over it.
+            const saved = readA2uiClientModel(sessionId, surfaceId)
+            if (saved !== undefined) {
+              link.post(
+                a2uiToolResult([
+                  {
+                    version: '1.0',
+                    updateDataModel: { surfaceId, path: '/', value: saved }
+                  }
+                ])
+              )
+            }
             for (const message of held.splice(0)) {
               link.post(message)
             }
@@ -241,20 +256,53 @@ export function A2uiAtomSurfaceFrame({
       })
       hostRef.current = host
       replyRef.current = post
+      // The snapshot reply arrives after the frame detaches, and the link's source check wants
+      // a contentWindow a detached frame no longer has: the parent listens on the window. The
+      // document pushes its store on pagehide — the one moment it still owns the window.
+      const onSnapshot = (event: MessageEvent): void => {
+        const data: unknown = event.data
+        if (!isRecord(data) || !isRecord(data.orcaSnapshot)) {
+          return
+        }
+        const surfaces = data.orcaSnapshot.surfaces
+        if (isRecord(surfaces)) {
+          for (const [snapshotSurfaceId, model] of Object.entries(surfaces)) {
+            saveA2uiClientModel(sessionId, snapshotSurfaceId, model)
+          }
+          return
+        }
+        if (data.orcaSnapshot.surfaceId === surfaceId) {
+          saveA2uiClientModel(sessionId, surfaceId, data.orcaSnapshot.model)
+        }
+      }
+      window.addEventListener('message', onSnapshot)
       // setToolCall is one-shot per completed call: the first feed is the snapshot the
       // initialize handshake carries, and every later feed rides the notification path —
       // held until the document is ready, like the deltas.
       let snapshotSent = false
       const handle: A2uiAtomFrameHandle = {
         feed: (messages: readonly A2uiWireMessage[]) => {
+          // The registration feed rebuilds the document: the client model a previous life
+          // saved rides behind the log so the unsent input survives the remount.
+          const saved = snapshotSent ? undefined : readA2uiClientModel(sessionId, surfaceId)
+          const restored =
+            saved === undefined
+              ? messages
+              : [
+                  ...messages,
+                  {
+                    version: '1.0',
+                    updateDataModel: { surfaceId, path: '/', value: saved }
+                  } satisfies A2uiWireMessage
+                ]
           if (snapshotSent) {
-            post(a2uiToolResult(messages))
+            post(a2uiToolResult(restored))
             return
           }
           snapshotSent = true
           host.setToolCall({
             input: {},
-            result: { content: [], structuredContent: { messages } }
+            result: { content: [], structuredContent: { messages: restored } }
           })
         },
         post
@@ -264,8 +312,16 @@ export function A2uiAtomSurfaceFrame({
         unregister()
         hostRef.current = null
         replyRef.current = null
-        host.dispose()
-        link.dispose()
+        // The old document holds the client edits until it goes: the pagehide push is the
+        // reliable leg, the port request a second chance while it lives, and the window
+        // listener outlives the detach by the same moment.
+        link.post({ orcaSnapshotRequest: { surfaceId } })
+        const timer = setTimeout(() => {
+          window.removeEventListener('message', onSnapshot)
+          host.dispose()
+          link.dispose()
+        }, 150)
+        return () => clearTimeout(timer)
       }
     },
     [built, sessionId, surfaceId]

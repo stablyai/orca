@@ -161,7 +161,7 @@ const CHAT_THEME_SURFACE = {
       {
         id: 'root',
         component: 'Column',
-        children: ['headline', 'stats', 'chart', 'confirm_btn', 'note']
+        children: ['headline', 'stats', 'chart', 'confirm_btn', 'draft', 'note']
       },
       { id: 'headline', component: 'heading', '@catalogId': ATOMS_CATALOG, text: 'Deploy status' },
       { id: 'stats', component: 'Row', children: ['deploys', 'uptime'] },
@@ -196,9 +196,12 @@ const CHAT_THEME_SURFACE = {
         action: { event: { name: 'confirm_deploy', context: { surface: 'deploy_status_77' } } }
       },
       { id: 'confirm_label', component: 'Text', text: 'Confirm deploy' },
+      // The remount probe types into this: the client model a previous frame life held must
+      // survive scrolling the surface out of the virtualized window and back.
+      { id: 'draft', component: 'TextField', value: { '@path': '/draft' }, label: 'Draft note' },
       { id: 'note', component: 'Text', text: 'Basic Button and Text beside atoms components.' }
     ],
-    dataModel: { deploys: '34' }
+    dataModel: { deploys: '34', draft: '' }
   }
 }
 

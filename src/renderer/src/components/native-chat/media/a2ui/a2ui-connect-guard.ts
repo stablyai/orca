@@ -84,13 +84,35 @@ XMLHttpRequest.prototype.send=function(){
 };
 window.addEventListener("message",function(event){
   var data=event.data;
-  if(!data||typeof data!=="object"||!data.orcaConnectReply)return;
-  var entry=held.get(data.orcaConnectReply.id);
+  if(!data||typeof data!=="object")return;
+  // The parent asks for the live model before a remount discards it: the bundle's input writes
+  // land on window._A2UI_SURFACES[sid].dataModel, and a fresh document copies the create's model.
+  if(data.orcaSnapshotRequest){
+    var st=window._A2UI_SURFACES&&window._A2UI_SURFACES[data.orcaSnapshotRequest.surfaceId];
+    var model;
+    try{model=st&&st.dataModel?JSON.parse(JSON.stringify(st.dataModel)):undefined;}catch(e){model=undefined;}
+    window.parent.postMessage({orcaSnapshot:{surfaceId:data.orcaSnapshotRequest.surfaceId,model:model}},"*");
+    return;
+  }
+  if(!data.orcaConnectReply)return;  var entry=held.get(data.orcaConnectReply.id);
   if(!entry)return;
   held.delete(data.orcaConnectReply.id);
   if(data.orcaConnectReply.allow)approved.add(originOf(entry.url));
   if(data.orcaConnectReply.allow)entry.allow();else entry.deny();
 },true);
+// Detach and navigation both fire pagehide while the window still owns the store: the parent's
+// link port may already be dead by then, so the push goes over the window, not the port.
+window.addEventListener("pagehide",function(){
+  var out={};
+  var surfaces=window._A2UI_SURFACES||{};
+  for(var sid in surfaces){
+    var st=surfaces[sid];
+    if(st&&st.dataModel){
+      try{out[sid]=JSON.parse(JSON.stringify(st.dataModel));}catch(e){}
+    }
+  }
+  window.parent.postMessage({orcaSnapshot:{surfaces:out}},"*");
+});
 })();`
 }
 

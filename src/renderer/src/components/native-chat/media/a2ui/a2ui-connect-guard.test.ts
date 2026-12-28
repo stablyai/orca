@@ -13,7 +13,7 @@ function guardedWindow() {
   const captured: Captured[] = []
   const fetchCalls: FetchCall[] = []
   const sends: string[] = []
-  let messageListener: (event: { data: unknown }) => void = () => {}
+  const listeners = new Map<string, ((event: { data: unknown }) => void)[]>()
   class FakeXHR {
     url = ''
     open(method: string, url: string): void {
@@ -35,8 +35,13 @@ function guardedWindow() {
         captured.push({ data })
       }
     },
-    addEventListener: (_type: string, listener: (event: { data: unknown }) => void) => {
-      messageListener = listener
+    addEventListener: (type: string, listener: (event: { data: unknown }) => void) => {
+      const group = listeners.get(type)
+      if (group === undefined) {
+        listeners.set(type, [listener])
+      } else {
+        group.push(listener)
+      }
     }
   }
   new Function('window', 'location', 'XMLHttpRequest', connectGuardSource())(
@@ -46,7 +51,10 @@ function guardedWindow() {
   )
   const reply = (allow: boolean): void => {
     const question = captured.at(-1)?.data as { orcaConnect: { id: number } }
-    messageListener({ data: { orcaConnectReply: { id: question.orcaConnect.id, allow } } })
+    const payload = { data: { orcaConnectReply: { id: question.orcaConnect.id, allow } } }
+    for (const listener of listeners.get('message') ?? []) {
+      listener(payload)
+    }
   }
   return { window, captured, fetchCalls, sends, reply, FakeXHR }
 }
@@ -105,14 +113,17 @@ describe('the atoms frame connect guard', () => {
   })
 
   it('rejects a denied xhr send without sending it', async () => {
-    const { captured, sends, reply, FakeXHR } = guardedWindow()
+    const { captured, fetchCalls, sends, reply, FakeXHR } = guardedWindow()
     const xhr = new FakeXHR()
     xhr.open('POST', 'https://example.com/word')
     const held = xhr.send() as unknown as Promise<undefined>
     expect(sends.length).toBe(0)
+    expect(fetchCalls.length).toBe(0)
     reply(false)
     await expect(held).rejects.toThrow()
+    // Neither the native send nor a mediated fetch ran: the denial rejects before anything goes.
     expect(sends.length).toBe(0)
+    expect(fetchCalls.length).toBe(0)
     expect(captured.length).toBe(1)
   })
 })

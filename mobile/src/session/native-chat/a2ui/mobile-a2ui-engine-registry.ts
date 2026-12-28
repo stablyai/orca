@@ -179,6 +179,11 @@ export function feedMobileA2uiEnvelopes(
       }
       ready.push(envelope)
     } else {
+      // An update that arrives after the delete that ended its generation queues onto the
+      // replacement: the logged boundary rejects it before the enqueue, not after.
+      if (order !== undefined && precedesA2uiDelete(log.entries, isDelete, order)) {
+        continue
+      }
       pending.push(entry)
     }
   }
@@ -241,26 +246,67 @@ export function replayPendingMobileA2uiEnvelopes(sessionId: string): void {
   const live = new Set(engine.getSnapshot().surfaceIds)
   const landed = (entry: PendingEnvelope): boolean =>
     live.has(getEnvelopeSurfaceId(entry.value) ?? '')
-  const ordered = orderedA2uiEntries(queue)
-  const replay = ordered.filter(landed)
+  const bySurface = new Map<string, PendingEnvelope[]>()
+  for (const entry of queue) {
+    if (!landed(entry)) {
+      continue
+    }
+    const surfaceId = getEnvelopeSurfaceId(entry.value) ?? ''
+    const batch = bySurface.get(surfaceId)
+    if (batch === undefined) {
+      bySurface.set(surfaceId, [entry])
+    } else {
+      batch.push(entry)
+    }
+  }
+  if (bySurface.size === 0) {
+    return
+  }
+  // The replay reconciles with the delivered history: a live update that landed between the
+  // queueing and this replay must not be overwritten by the queued older write.
+  const replayed = new Set<PendingEnvelope>()
+  const replay: Envelope[] = []
+  for (const [surfaceId, batch] of bySurface) {
+    const ordered = orderedA2uiEntries(batch)
+    const log = logs.get(sessionId)?.get(surfaceId)
+    let minRank: A2uiTranscriptRank | undefined
+    for (const entry of ordered) {
+      if (
+        entry.order !== undefined &&
+        (minRank === undefined || compareA2uiTranscriptRanks(entry.order, minRank) < 0)
+      ) {
+        minRank = entry.order
+      }
+    }
+    const slice =
+      minRank === undefined || log === undefined
+        ? ordered
+        : a2uiReplaySlice(log.entries, minRank, log.delivered, ordered, {
+            modelPaths: (held) => a2uiModelPaths(held.value),
+            isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value
+          })
+    for (const entry of slice) {
+      if (!landed(entry) || replayed.has(entry)) {
+        continue
+      }
+      replayed.add(entry)
+      replay.push(entry.value)
+      if (entry.order !== undefined && log !== undefined) {
+        log.delivered = maxA2uiRank(log.delivered, entry.order)
+      }
+    }
+  }
+  const remaining = queue.filter((entry) => !replayed.has(entry))
   if (replay.length === 0) {
     return
   }
-  const remaining = ordered.filter((entry) => !landed(entry))
   if (remaining.length === 0) {
     pendingEnvelopes.delete(sessionId)
   } else {
     pendingEnvelopes.set(sessionId, remaining)
   }
   // Errors drop: the surface exists now, so a second failure is a real validation error.
-  for (const entry of replay) {
-    engine.applyEnvelope(entry.value)
-    const surfaceId = getEnvelopeSurfaceId(entry.value)
-    const log = surfaceId === null ? undefined : logs.get(sessionId)?.get(surfaceId)
-    if (log !== undefined && entry.order !== undefined) {
-      log.delivered = maxA2uiRank(log.delivered, entry.order)
-    }
-  }
+  engine.applyEnvelopes(replay)
 }
 
 export function releaseMobileA2uiSession(sessionId: string | null): void {

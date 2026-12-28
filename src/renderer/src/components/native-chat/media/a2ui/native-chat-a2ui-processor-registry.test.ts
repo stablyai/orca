@@ -173,6 +173,33 @@ describe('a2ui processor registry release', () => {
     feedA2uiMessages('absent-obsolete-session', [CREATE], rank(0))
     expect(processor.getSurfaces().has('order_summary')).toBe(false)
   })
+
+  it('rejects a queued update from a deleted generation', async () => {
+    // The delete purges what was queued; the obsolete update arrives after the purge, and the
+    // logged boundary rejects it before the enqueue instead of overwriting the replacement.
+    const processor = getA2uiProcessor('queue-generation-session')
+    feedA2uiMessages('queue-generation-session', [DELETE_SURFACE], rank(1))
+    feedA2uiMessages('queue-generation-session', [UPDATE_DATA_MODEL], rank(0))
+    feedA2uiMessages('queue-generation-session', [CREATE], rank(2))
+    await Promise.resolve()
+    expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/')).toEqual({
+      orderId: 'ORD-4821',
+      summaryText: '2 items ready'
+    })
+  })
+
+  it('reconciles a queued update with the live update that beat its replay', async () => {
+    // The create schedules the replay microtask; a live update lands before it runs. The replay
+    // compares against the delivered history instead of applying the older queued write last.
+    const processor = getA2uiProcessor('reconcile-session')
+    feedA2uiMessages('reconcile-session', [UPDATE_DATA_MODEL], rank(1))
+    feedA2uiMessages('reconcile-session', [CREATE], rank(0))
+    feedA2uiMessages('reconcile-session', [updateDataModelWith('ORD-B')], rank(2))
+    await Promise.resolve()
+    expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/')).toEqual({
+      orderId: 'ORD-B'
+    })
+  })
 })
 
 describe('a2ui atom surface log', () => {
@@ -332,5 +359,22 @@ describe('a2ui replay slice', () => {
     expect(
       a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors).map((held) => held.value)
     ).toEqual([emptyWrite, nameWrite])
+  })
+
+  it('keeps the replacement generation initialization behind a late update', () => {
+    const del = { deleteSurface: { surfaceId: 's' } }
+    const replacement = { createSurface: { surfaceId: 's', dataModel: {} } }
+    const init = { updateDataModel: { surfaceId: 's', path: '/draft', value: 'new' } }
+    const batch = [entry({ updateComponents: { surfaceId: 's', components: [] } }, 1, 2)]
+    const entries = [
+      entry(create, 0, 0),
+      entry(del, 2, 1),
+      entry(replacement, 3, 2),
+      entry(init, 4, 3),
+      ...batch
+    ]
+    expect(
+      a2uiReplaySlice(entries, rank(1), rank(4), batch, accessors).map((held) => held.value)
+    ).toEqual([batch[0]!.value, del, replacement, init])
   })
 })

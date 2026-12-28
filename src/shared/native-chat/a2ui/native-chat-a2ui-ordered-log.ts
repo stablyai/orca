@@ -100,7 +100,11 @@ export function a2uiReplaySlice<T extends Ranked>(
   // The paths a retained replay write touches: a retained root replacement keeps the newer
   // writes under it, so the set grows as the slice is kept.
   const affected = new Set(batchPaths)
-  return sorted.slice(at).filter((entry) => {
+  // A replay crossing a replacement create rebuilds that generation: the delivered writes after
+  // it are its initialization, not stale state to filter.
+  const slice = sorted.slice(at)
+  const replacementAt = slice.findIndex((entry) => accessors.isBoundary(entry) && hasCreate(entry))
+  return slice.filter((entry, index) => {
     if (batch.includes(entry)) {
       return true
     }
@@ -116,6 +120,10 @@ export function a2uiReplaySlice<T extends Ranked>(
     } else if (paths.length === 0) {
       // Component-only and unknown operations write no model path: order-relevant, and nothing
       // for a user edit to lose.
+      keep = true
+    } else if (replacementAt !== -1 && index > replacementAt) {
+      // The replacement generation's own writes: dropping them would rebuild it without its
+      // initialization.
       keep = true
     } else if (batchPaths.size === 0) {
       // A component-only batch writes no model path, so a delivered model write has nothing to
@@ -133,6 +141,11 @@ export function a2uiReplaySlice<T extends Ranked>(
   })
 }
 
+function hasCreate(entry: unknown): boolean {
+  const value = (entry as { value: unknown }).value
+  return typeof value === 'object' && value !== null && 'createSurface' in value
+}
+
 /** An exact match, or one path an ancestor (or descendant) of the other: `/` writes every path. */
 function overlapsModelPaths(a: string, b: string): boolean {
   if (a === b || a === '' || b === '') {
@@ -144,11 +157,15 @@ function overlapsModelPaths(a: string, b: string): boolean {
 }
 
 /** The model paths a wire message writes: empty for messages that touch no model path, and the
- *  schema's empty string is the root like `/`. */
+ *  schema's empty string is the root like `/`. A relative path names the same node as its
+ *  absolute form, so both normalize to the absolute one. */
 export function a2uiModelPaths(value: unknown): readonly string[] {
   const writer = (value as { updateDataModel?: { path?: unknown } } | undefined)?.updateDataModel
   if (writer === undefined || typeof writer.path !== 'string') {
     return []
   }
-  return [writer.path === '' ? '/' : writer.path]
+  if (writer.path === '') {
+    return ['/']
+  }
+  return [writer.path.startsWith('/') ? writer.path : `/${writer.path}`]
 }
