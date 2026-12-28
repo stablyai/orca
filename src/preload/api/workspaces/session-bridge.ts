@@ -1,3 +1,4 @@
+import type { BackendDesktopOverlayPatch } from '#shared/backend/backend-desktop-state-ipc-channels'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import {
   BACKEND_CONNECTION_CHANGED,
@@ -8,11 +9,10 @@ import type { PreloadApi } from '../../api-types'
 
 type SaveOverlay = NonNullable<PreloadApi['session']['savePureClientDesktopOverlay']>
 
-type OverlayChange = Parameters<SaveOverlay>
-type Patch = OverlayChange[1]
+type OverlayChange = [string, BackendDesktopOverlayPatch]
 
 // A tab leaving with its text is a handoff. Edits on its two sides can be independent copies.
-function enqueue(waiting: OverlayChange[], id: string, patch: Patch): void {
+function enqueue(waiting: OverlayChange[], id: string, patch: BackendDesktopOverlayPatch): void {
   const texts = new Set(Object.keys(patch.draftsSet ?? {}))
   const ended = new Set(patch.draftsEnded)
   for (const key of patch.draftsRemove ?? []) {
@@ -67,17 +67,18 @@ function enqueue(waiting: OverlayChange[], id: string, patch: Patch): void {
     for (const field of [
       'draftsRemove',
       'draftsEnded',
+      'draftsRemovedHere',
       'browserPagesRemove',
       'browserTabMetaRemove',
       'workspacesRemoved'
     ] as const) {
-      if (!older[field] || !patch[field]) {
+      const draft =
+        field === 'draftsRemove' || field === 'draftsEnded' || field === 'draftsRemovedHere'
+      if (!older[field] || (!draft && !patch[field])) {
         continue
       }
       const kept = older[field].filter((key) =>
-        field === 'draftsRemove' || field === 'draftsEnded'
-          ? !ended.has(key)
-          : !patch[field]!.includes(key)
+        draft ? !ended.has(key) : !patch[field]!.includes(key)
       )
       if (kept.length) {
         Object.assign(older, { [field]: kept })
@@ -103,6 +104,7 @@ export function queueOverlayChanges(
   onPageEnd?: (flush: () => void) => void
 ): SaveOverlay {
   const waiting: OverlayChange[] = []
+  const startedByServer = new Map<string, Set<string>>()
   let active: OverlayChange | undefined
   let sending = false
   let connected = true
@@ -160,7 +162,21 @@ export function queueOverlayChanges(
     }
   })
   return (id, patch) => {
-    enqueue(waiting, id, patch)
+    const started = startedByServer.get(id) ?? new Set<string>()
+    const removedHere = patch.draftsRemove?.filter((key) => started.delete(key))
+    for (const [key, draft] of Object.entries(patch.draftsSet ?? {})) {
+      if (draft.startedHere) {
+        started.add(key)
+      } else {
+        started.delete(key)
+      }
+    }
+    if (started.size) {
+      startedByServer.set(id, started)
+    } else {
+      startedByServer.delete(id)
+    }
+    enqueue(waiting, id, removedHere?.length ? { ...patch, draftsRemovedHere: removedHere } : patch)
     const result = (completion ??= Promise.withResolvers<void>())
     void drain()
     return result.promise
