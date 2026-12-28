@@ -92,15 +92,13 @@ export function useNativeChatVideoPlayer(
   // Opening a note on another frame moves the video there.
   useEffect(() => {
     const video = videoRef.current
-    if (
-      focusTime === undefined ||
-      !video ||
-      !nativeChatVideoHasLength(video) ||
-      nativeChatSameVideoFrame(video.currentTime, focusTime)
-    ) {
+    if (focusTime === undefined || !video || !nativeChatVideoHasLength(video)) {
       return
     }
     video.pause()
+    if (nativeChatSameVideoFrame(video.currentTime, focusTime)) {
+      return
+    }
     void seekNativeChatVideo(video, focusTime).catch(() => undefined)
   }, [focusTime])
 

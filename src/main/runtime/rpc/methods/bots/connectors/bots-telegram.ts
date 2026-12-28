@@ -12,6 +12,13 @@ import {
   BotTelegramPeople,
   BotTelegramStartPairing
 } from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
+import {
+  botShareLocalConnectorAnswer,
+  viewedAnswer
+} from '../../../../../bots/team-share/bot-share-connector-views'
+import { botShareScopeOf, holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
+import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
 import {
   TelegramCredentialStore,
@@ -27,7 +34,8 @@ import {
   disconnectTelegramBot,
   listTelegramCandidatePeople,
   pollTelegramPairing,
-  startTelegramPairing
+  startTelegramPairing,
+  telegramPairingBotId
 } from '../../../../../telegram/telegram-setup-service'
 import { telegramConnectorOn } from '../../../../../telegram/telegram-switch'
 import {
@@ -53,6 +61,8 @@ const telegramRpc = createLocalConnectorRpc<RpcContext, TelegramHostService, Tel
     isEnabled: telegramConnectorOn,
     getHost: (ctx) => ctx.runtime.telegramHost,
     getLifecycle: (ctx) => ctx.runtime.telegramHostLifecycle,
+    isTeammate: (ctx) => botShareScopeOf(ctx) !== null,
+    teammateAnswer: botShareLocalConnectorAnswer,
     overwriteCredentials: (filePath, cred) =>
       new TelegramCredentialStore(filePath).overwriteWithBot(cred)
   }
@@ -62,17 +72,22 @@ export const BOT_TELEGRAM_METHODS = [
   defineMethod({
     name: 'bots.telegram.state',
     permission: 'accounts-admin',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    share: SHARE_SCOPED,
+    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
-    handler: (_p, ctx) =>
-      telegramRpc.readState(ctx, (host) => ({ bots: host.listBotStatuses() }), { bots: [] })
+    handler: async (_p, ctx) =>
+      viewedAnswer(
+        await telegramRpc.readState(ctx, (host) => ({ bots: host.listBotStatuses() }), {
+          bots: []
+        }),
+        botShareScopedView(ctx)?.['bots.telegram.state']
+      )
   }),
   defineMethod({
     name: 'bots.telegram.startPairing',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramStartPairing,
     handler: ({ botId, replaceTelegramBotId, profilePhotoJpeg }, ctx) =>
       telegramRpc.withSetupHost(ctx, async () => {
@@ -90,10 +105,11 @@ export const BOT_TELEGRAM_METHODS = [
     name: 'bots.telegram.pollPairing',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramPairingId,
-    handler: ({ pairingId }, ctx) =>
-      telegramRpc.withSetupHost(ctx, async (host, recovery) =>
+    handler: async ({ pairingId }, ctx) => {
+      holdToSharedAgent(ctx, telegramPairingBotId(pairingId))
+      return telegramRpc.withSetupHost(ctx, async (host, recovery) =>
         ok(
           await pollTelegramPairing({
             pairingClient: pairingClient(ctx),
@@ -105,27 +121,31 @@ export const BOT_TELEGRAM_METHODS = [
           })
         )
       )
+    }
   }),
   defineMethod({
     name: 'bots.telegram.cancelPairing',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramPairingId,
-    handler: ({ pairingId }, ctx) =>
-      telegramRpc.withSetupHost(ctx, async () => {
+    handler: async ({ pairingId }, ctx) => {
+      holdToSharedAgent(ctx, telegramPairingBotId(pairingId))
+      return telegramRpc.withSetupHost(ctx, async () => {
         cancelTelegramPairing(pairingId)
         return ok(undefined)
       })
+    }
   }),
   defineMethod({
     name: 'bots.telegram.clearWebhookAndConnect',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramPairingId,
-    handler: ({ pairingId }, ctx) =>
-      telegramRpc.withSetupHost(ctx, async (host, recovery) =>
+    handler: async ({ pairingId }, ctx) => {
+      holdToSharedAgent(ctx, telegramPairingBotId(pairingId))
+      return telegramRpc.withSetupHost(ctx, async (host, recovery) =>
         ok(
           await clearWebhookAndFinishPairing({
             host: host ?? recovery!.overwriteAndStart,
@@ -135,12 +155,13 @@ export const BOT_TELEGRAM_METHODS = [
           })
         )
       )
+    }
   }),
   defineMethod({
     name: 'bots.telegram.connectToken',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramConnectToken,
     handler: ({ botId, token, replaceTelegramBotId }, ctx) =>
       telegramRpc.withSetupHost(ctx, async (host, recovery) => {
@@ -163,7 +184,7 @@ export const BOT_TELEGRAM_METHODS = [
     name: 'bots.telegram.claimState',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramId,
     handler: ({ telegramBotId }, ctx) =>
       telegramRpc.withHost(ctx, async (host) => telegramClaimState(host, telegramBotId))
@@ -172,7 +193,7 @@ export const BOT_TELEGRAM_METHODS = [
     name: 'bots.telegram.checkPrivacy',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramId,
     handler: ({ telegramBotId }, ctx) =>
       telegramRpc.withHost(ctx, async (host) => ok(await checkTelegramPrivacy(host, telegramBotId)))
@@ -181,7 +202,7 @@ export const BOT_TELEGRAM_METHODS = [
     name: 'bots.telegram.retry',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramId,
     handler: ({ telegramBotId }, ctx) =>
       telegramRpc.withHost(ctx, async (host) =>
@@ -195,16 +216,17 @@ export const BOT_TELEGRAM_METHODS = [
     // Gated on bots.chat-app-people.v1; older hosts refuse it here.
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotTelegramPeople,
-    handler: ({ telegramBotId, query }, ctx) =>
-      telegramRpc.withHost(ctx, async (host) =>
-        ok(await listTelegramCandidatePeople(host, telegramBotId, query))
-      )
+    handler: ({ telegramBotId, query, apps }, ctx) =>
+      telegramRpc.withHost(ctx, async (host) => {
+        const { people } = await listTelegramCandidatePeople(host, telegramBotId, query)
+        return ok({ people: people.filter((person) => apps || !person.app) })
+      })
   }),
   defineMethod({
     name: 'bots.telegram.disconnect',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramDisconnect,
     handler: ({ botId, telegramBotId }, ctx) =>
       telegramRpc.withHost(ctx, async (host) => {
@@ -216,7 +238,7 @@ export const BOT_TELEGRAM_METHODS = [
     name: 'bots.telegram.exportDiagnostics',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTelegramId,
     handler: ({ telegramBotId }, ctx) =>
       telegramRpc.withHost(ctx, async (h) => {
@@ -224,7 +246,8 @@ export const BOT_TELEGRAM_METHODS = [
           telegramBotId,
           credential: h.getCredential(telegramBotId),
           poller: h.getPollerDiagnostics(telegramBotId),
-          orcaVersion: resolveOrcaVersion()
+          orcaVersion: resolveOrcaVersion(),
+          withErrorText: botShareScopeOf(ctx) === null
         })
         return ok(diagnosticsJson(bundle))
       })

@@ -36,7 +36,9 @@ export function createRuntimeRunTerminalRetention(
     if (runTabWasFocused(runtime.parts.sessions, run)) {
       return 'used'
     }
-    return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
+    return run.terminalPtyId
+      ? runtime.parts.views.readTerminalClientUse(run.terminalPtyId)
+      : 'unknown'
   }
   const runPaneHoldsLiveWork = (run: AutomationRun): boolean =>
     !!run.terminalPaneKey &&

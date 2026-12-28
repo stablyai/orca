@@ -1,19 +1,19 @@
-import { getQuickOpenRgOutputMode } from '../../../shared/quick-open/quick-open-ripgrep-output-mode'
-import { RipgrepFilenameDecoder } from '../../../shared/ripgrep/ripgrep-filename-decoder'
+import { getQuickOpenRgOutputMode } from '#shared/quick-open/quick-open-ripgrep-output-mode'
+import { RipgrepFilenameDecoder } from '#shared/file-listing/ripgrep-filename-decoder'
 import { sep } from 'node:path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { fileListingCancellationError } from '../../../shared/file-listing/file-listing-cancellation'
+import { fileListingCancellationError } from '#shared/file-listing/file-listing-cancellation'
 import {
   buildExcludePathPrefixes,
   buildRgArgsForQuickOpen,
   normalizeQuickOpenRgLine,
   shouldExcludeQuickOpenRelPath,
   shouldIncludeQuickOpenPath
-} from '../../../shared/quick-open/quick-open-filter'
+} from '#shared/quick-open/quick-open-filter'
 import {
   isQuickOpenQueryTooLarge,
   QuickOpenPathRanker
-} from '../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import {
   absorbPendingRipgrepSpawnError,
   isRipgrepUnavailableExit,
@@ -25,13 +25,13 @@ import {
   ripgrepMissingCwdError,
   RipgrepLaunchFailureError,
   RipgrepUnavailableError
-} from '../../../shared/ripgrep/ripgrep-process-availability'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/ripgrep/ripgrep-process-availability'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../workspaces/execution-host/local-worktree-runtime-options'
-import { FILE_INVENTORY_MAX_PATH_BYTES } from '../../../shared/file-listing/file-inventory-budget'
-import { isUtf8ByteLengthWithinLimit } from '../../../shared/text/utf8-byte-limits'
+import { FILE_INVENTORY_MAX_PATH_BYTES } from '#shared/file-listing/file-inventory-budget'
+import { isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 import { readListingFilenameChunk } from './filesystem-listing-filenames'
 import { bundledRipgrepUnavailableError } from '../../ripgrep/bundled-ripgrep-path'
 import { spawnBundledRipgrep } from '../../ripgrep/bundled-ripgrep-spawn'

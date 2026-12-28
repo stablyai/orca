@@ -34,7 +34,7 @@ export function registerMainProcessIpcHandlers(): void {
       state.firstWindowStartupServicesReady,
       state.managedWslCliStartupBarrierReady
     ])
-    await state.core.runtime?.prepareStructuredAgentSessionStartupRestoration()
+    await state.core.runtime?.parts.chats.prepareStructuredAgentSessionStartupRestoration()
   })
   // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
   ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
@@ -66,7 +66,7 @@ export function registerMainProcessIpcHandlers(): void {
 
           const { placeUnshownLiveTerminalsBestEffort } =
             await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
-          await placeUnshownLiveTerminalsBestEffort(state.core.runtime)
+          await placeUnshownLiveTerminalsBestEffort(state.core.runtime?.parts.queries)
         }
       },
       onDeferredRecoveryError: (error) => {

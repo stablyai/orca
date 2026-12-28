@@ -2,9 +2,9 @@
 import { createRequire } from 'node:module'
 import type * as pty from 'node-pty'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
-import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
+import { resolveWslInteropSpawnCwdAsync } from '../execution/wsl-interop-spawn-directory'
 
 declare const __ORCA_BUN_AOT__: boolean | undefined
 const MAX_OUTPUT_CHARS = 64 * 1024
@@ -28,12 +28,12 @@ export function registerWslConsolePtyBackend(backend: WslConsolePtyBackend): voi
   registeredPtyBackend = backend
 }
 
-const spawnWslConsole: SpawnWslConsole = (args) => {
+const spawnWslConsole: SpawnWslConsole = async (args) => {
   const options = {
     name: 'xterm',
     cols: 512,
     rows: 50,
-    cwd: resolveWslInteropSpawnCwd(),
+    cwd: await resolveWslInteropSpawnCwdAsync(),
     env: process.env
   }
   if (registeredPtyBackend) {

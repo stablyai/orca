@@ -5,8 +5,8 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   AGENT_PROMPT_BRACKETED_PASTE_END,
   AGENT_PROMPT_SUBMIT
-} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { isClaudePastedTextChipDraft } from '../../../../shared/agent-launch/startup/claude-pasted-text-chip'
+} from '#shared/agent-launch/startup/agent-prompt-injection'
+import { isClaudePastedTextChipDraft } from '#shared/agent-launch/startup/claude-pasted-text-chip'
 
 const FIXTURES_DIR = join(__dirname, '../../__fixtures__')
 const readFixture = (name: string): string => readFileSync(join(FIXTURES_DIR, name), 'utf8')
@@ -51,7 +51,7 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
     getForegroundProcess: async () => (identity === 'launchAgent' ? 'claude' : 'node'),
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  runtime.registerPty('pty-claude', 'wt-claude')
+  runtime.parts.registry.registerPty('pty-claude', 'wt-claude')
   const pty = records.ptysById.get('pty-claude')!
   pty[identity] = 'claude'
   records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
@@ -62,7 +62,7 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
     feed,
     settleScreen: () => screens.headlessTerminals.get('pty-claude')!.writeChain,
     send: (prompt: string, observationSignal?: AbortSignal) =>
-      runtime.sendTerminalAgentPrompt(handle, prompt, {
+      runtime.parts.input.sendTerminalAgentPrompt(handle, prompt, {
         inputKind: 'driving',
         acceptQueued: true,
         observationTimeoutMs: 0,
@@ -89,7 +89,7 @@ async function sendToClaudePane(
   await vi.advanceTimersByTimeAsync(10_000)
   const result = await send
   const { pastedAt, enteredAt } = pane.readWriteTimes()
-  await pane.runtime.onPtyExit('pty-claude', 0)
+  await pane.runtime.parts.exits.onPtyExit('pty-claude', 0)
   return { submit: result.prompt?.submit, pasteToEnterMs: enteredAt! - pastedAt! }
 }
 
@@ -108,7 +108,7 @@ async function sendToBootingClaudePane(observer?: AbortController) {
   await vi.advanceTimersByTimeAsync(20_000)
   const result = await send
   const { pastedAt, enteredAt } = pane.readWriteTimes()
-  await pane.runtime.onPtyExit('pty-claude', 0)
+  await pane.runtime.parts.exits.onPtyExit('pty-claude', 0)
   return { result, pastedAt: pastedAt! - startedAt, enteredAt: enteredAt! - startedAt }
 }
 

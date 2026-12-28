@@ -1,10 +1,10 @@
-import type { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import { RuntimeRpcCallQueueOverloadError } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import type { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { RuntimeRpcCallQueueOverloadError } from '#shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import type {
   RuntimeRpcFailure,
   RuntimeRpcResponse
-} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { runtimeEnvironmentManualDisconnectReason } from '../connectivity/runtime-environment-manual-disconnect'
 
 export function manuallyDisconnectedResponse(
@@ -21,6 +21,13 @@ export function manuallyDisconnectedResponse(
   }
 }
 
+function isRequestUnsent(error: Error): boolean {
+  const data = error instanceof RemoteRuntimeClientError ? error.data : undefined
+  return (
+    typeof data === 'object' && data !== null && 'requestSent' in data && data.requestSent === false
+  )
+}
+
 export function runtimeEnvironmentCallFailure(
   environment: Awaited<ReturnType<typeof resolveEnvironment>>,
   method: string,
@@ -35,7 +42,11 @@ export function runtimeEnvironmentCallFailure(
   return {
     id: method,
     ok: false,
-    error: { code: error.code, message: error.message },
+    error: {
+      code: error.code,
+      message: error.message,
+      ...(isRequestUnsent(error) ? { data: { requestSent: false } } : {})
+    },
     _meta: { runtimeId: environment.runtimeId }
   }
 }

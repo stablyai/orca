@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, realpath, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
+import type { FileBytesWritePrecondition } from '#shared/file-write/file-bytes-write'
 import {
   FILE_WRITE_OK,
   isConfirmedFileNotFoundError,
   type FileWriteResult
-} from '../../../shared/file-write/file-write-disk-precondition'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/file-write-disk-precondition'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { lstatBigInt } from '../asar-transparent-fs'
 import { fileStatSignature } from '../file-stat-signature'

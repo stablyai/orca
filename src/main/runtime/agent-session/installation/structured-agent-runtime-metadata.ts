@@ -34,6 +34,8 @@ import { resolveClaudeCloudAccountHome } from './claude-cloud-account-home'
 import { isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { supportsAcpStructuredLocation } from '../../../acp/session/acp-structured-location-support'
 import { PI_RPC_RUNTIME_METADATA } from '../../../pi/rpc-runtime-metadata'
+import { MUSE_MSP_RUNTIME_METADATA } from './muse-msp-runtime-metadata'
+import { ZCODE_RUNTIME_METADATA } from './zcode-runtime-metadata'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   resolveStructuredClaudeAccountHomePath,
@@ -62,7 +64,7 @@ import type {
 } from './structured-agent-runtime-registration-types'
 
 export type StructuredAgentRuntimeCatalogEntry =
-  | { kind: 'pi' | 'codex' | 'claude'; metadata: StructuredAgentRuntimeMetadata }
+  | { kind: 'pi' | 'muse' | 'codex' | 'claude' | 'zcode'; metadata: StructuredAgentRuntimeMetadata }
   | { kind: 'acp'; metadata: StructuredAgentRuntimeMetadata; spec: AcpLaunchSpec }
 
 // Why the host's data folder: a start runs Orca's installed release before PATH.
@@ -217,6 +219,8 @@ function cloudChatMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata 
 // One roster supplies both metadata readers and the host's synchronous adapter factories.
 export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCatalogEntry[] = [
   { kind: 'pi', metadata: PI_RPC_RUNTIME_METADATA },
+  { kind: 'muse', metadata: MUSE_MSP_RUNTIME_METADATA },
+  { kind: 'zcode', metadata: ZCODE_RUNTIME_METADATA },
   {
     kind: 'codex',
     metadata: {

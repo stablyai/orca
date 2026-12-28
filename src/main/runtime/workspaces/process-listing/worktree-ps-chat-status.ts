@@ -1,5 +1,5 @@
-import type { AgentSessionSleepFields } from '../../../../shared/agent-session/view/agent-session-status-slept-at'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { AgentSessionSleepFields } from '#shared/agent-session/view/agent-session-status-slept-at'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 export function worktreePsChatStatus(host: StructuredAgentSessionHost | null) {
