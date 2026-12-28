@@ -76,10 +76,21 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     }
     return coverFoldedTokens(text, tokens) ?? plain
   }
-  // On a miss, ASCII tokens can only gain a match from a dropped İ dot; others also from NFD composing.
   const failedIndex = plain
+  const failed = tokens[failedIndex].text
+  if ((failed.includes('i') || NON_ASCII.test(failed)) && lowered.includes('\u0131')) {
+    // A single i must be dotless after a miss. Otherwise check an unchanged fragment first.
+    const literal =
+      failed.indexOf('i') === failed.lastIndexOf('i')
+        ? failed.replace('i', '\u0131')
+        : failed.split('i', 2).find(Boolean)
+    if (literal && !lowered.includes(literal) && !MAY_CHANGE_UNDER_NFC.test(lowered)) {
+      return null
+    }
+    return coverAllTokens(text.replace(/\u0131/g, 'i'), tokens)
+  }
   const hasNonAsciiToken = tokens.some((token) => NON_ASCII.test(token.text))
-  if (!hasNonAsciiToken && !NON_FINAL_I.test(tokens[failedIndex].text)) {
+  if (!hasNonAsciiToken && !NON_FINAL_I.test(failed)) {
     return null
   }
   const composed =

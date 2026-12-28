@@ -36,7 +36,9 @@ function foldChunk(chunk: string): string {
   if (UNICODE_SPACE.test(chunk) && chunk.trim() === '') {
     return ' '
   }
-  return foldDottedI(chunk.normalize('NFC').toLowerCase())
+  // Folding ı before composition preserves the original range of any attached marks.
+  const source = chunk.startsWith('\u0131') ? `i${chunk.slice(1)}` : chunk
+  return foldDottedI(source.normalize('NFC').toLowerCase())
 }
 
 /** Fold once; retain combining marks with their base so NFC ranges cannot split graphemes. */
