@@ -125,7 +125,8 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
     void flush()
   }
   // Once another window has the terminal, main ignores what this one writes.
-  const handOver = (): void => writeBeforeDetach(inner, takeHeld(), shell.pasteMode())
+  const handOver = (): void =>
+    owner.isReplaced() ? dropIf(true) : writeBeforeDetach(inner, takeHeld(), shell.pasteMode())
   const shell = createStartingShell({ ...deps, onReleased: handOver }, release)
 
   const takeHeld = (): HeldInput[] => {
@@ -313,7 +314,6 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
       inner.disconnect()
     },
     detach(options) {
-      dropIf(owner.isReplaced())
       handOver()
       reset()
       inner.detach?.(options)

@@ -157,7 +157,7 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
     detach: () => transport.detach?.(),
     restart: async () => {
       await transport.connect({ url: '', callbacks: {} })
-      transport.earlyPaste?.shellStarted(PTY_ID, true)
+      transport.earlyPaste?.shellStarted(state.ptyId ?? PTY_ID, true)
     },
     type: (data: string) => transport.sendInput(data, 'driving'),
     paste: (
@@ -168,7 +168,7 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
         pane: { id: 1, leafId: 'leaf-1', terminal },
         text,
         source: 'paste-event',
-        ptyId: PTY_ID,
+        ptyId: state.ptyId ?? PTY_ID,
         runtime: { platform: 'darwin', runtimeKey: `remote:${PTY_ID}`, kind: 'remote-runtime' },
         transport,
         inputKind: 'driving',
@@ -178,12 +178,24 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
   }
 }
 
+function stubWindowRelease(): (ptyId: string) => void {
+  let onRelease = () => {}
+  const ownership = { onRelease: (listener: () => void) => ((onRelease = listener), vi.fn()) }
+  const pty = new Proxy({}, { get: () => () => () => {} })
+  vi.stubGlobal('window', { api: { ownership, pty } })
+  return (ptyId) => {
+    beginOwnershipReleaseHold('transfer-1', [ptyId])
+    onRelease()
+  }
+}
+
 describe('a paste made before the shell is ready', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
   afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllGlobals()
   })
 
   it('waits while the first prompt is being printed, then goes out in order with paste markers', async () => {
@@ -281,15 +293,11 @@ describe('a paste made before the shell is ready', () => {
   it.each(['moves', 'fails to move'])(
     'goes out once, in order, when its tab %s',
     async (outcome) => {
-      let onRelease = () => {}
-      const ownership = { onRelease: (listener: () => void) => ((onRelease = listener), vi.fn()) }
-      const pty = new Proxy({}, { get: () => () => () => {} })
-      vi.stubGlobal('window', { api: { ownership, pty } })
+      const release = stubWindowRelease()
       const pane = createStartingPane({ asked: 'pty-1' })
       await pane.paste('echo demo\n')
       pane.type('x')
-      beginOwnershipReleaseHold('transfer-1', ['pty-1'])
-      onRelease()
+      release('pty-1')
       const written: string[] = []
       if (outcome === 'moves') {
         written.push(...takeOwnershipHeldInput('transfer-1')['pty-1'].map(({ data }) => data))
@@ -297,10 +305,31 @@ describe('a paste made before the shell is ready', () => {
       abortOwnershipReleaseHold('transfer-1', (_ptyId, { data }) => void written.push(data))
       pane.print(PASTE_MODE_ON)
       pane.detach()
-      vi.unstubAllGlobals()
       expect([written, pane.sent]).toEqual([['echo demo\rx'], []])
     }
   )
+
+  it('never moves into another terminal that the pane got meanwhile', async () => {
+    const release = stubWindowRelease()
+    const pane = createStartingPane({ asked: 'pty-1' })
+    await pane.paste('echo demo\n')
+    pane.state.ptyId = 'pty-2'
+    await pane.restart()
+    release('pty-2')
+    const written: string[] = []
+    abortOwnershipReleaseHold('transfer-1', (_ptyId, { data }) => void written.push(data))
+    expect([written, pane.sent]).toEqual([[], []])
+  })
+
+  it('is not held once its window is giving the terminal away', async () => {
+    const release = stubWindowRelease()
+    const pane = createStartingPane({ asked: 'pty-1' })
+    release('pty-1')
+    await pane.paste('echo demo\n')
+    pane.type('x')
+    abortOwnershipReleaseHold('transfer-1', () => {})
+    expect(pane.sent).toEqual(['echo demo\r', 'x'])
+  })
 
   it('keeps what a refused write left, in order, for the next attach', async () => {
     const pane = createStartingPane()
@@ -354,7 +383,7 @@ describe('a paste made before the shell is ready', () => {
     await pane.paste(`${'a'.repeat(70_000)}\n`)
     await pane.paste(`${'b'.repeat(70_000)}\n`)
     pane.print(PASTE_MODE_ON)
-    while (!pane.sent.at(-1)?.includes('\r')) {
+    for (let turn = 0; turn < 5000 && !pane.sent.at(-1)?.includes('\r'); turn += 1) {
       await Promise.resolve()
     }
     pane.type('\x03')

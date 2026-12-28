@@ -1,3 +1,5 @@
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
@@ -82,6 +84,8 @@ export async function pasteTextIntoTerminalPane({
   const hold = (): boolean =>
     inputKind === 'driving' &&
     isTargetCurrent(true) &&
+    // Its window is giving the terminal away, so the hand-over buffer must get the paste now.
+    !(ptyId && !isRemoteRuntimePtyId(ptyId) && isOwnershipReleaseHeld(ptyId)) &&
     transport?.earlyPaste?.hold(text, {
       opens: source !== 'programmatic',
       forceMarkers:
