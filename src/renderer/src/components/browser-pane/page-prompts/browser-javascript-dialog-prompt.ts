@@ -1,8 +1,8 @@
 import type { BrowserPagePromptHandler } from './browser-page-prompts'
 import { translate } from '@/i18n/i18n'
 
-export const javaScriptDialogPrompt: BrowserPagePromptHandler<'javascript-dialog'> = {
-  ask: async (confirm, { type, message, defaultPromptText, origin }, signal) => {
+export const javaScriptDialogPrompt = {
+  ask: async (confirm, { type, message, defaultPromptText, origin }, signal, retrying = false) => {
     let promptText = ''
     const accept = await confirm({
       signal,
@@ -14,6 +14,12 @@ export const javaScriptDialogPrompt: BrowserPagePromptHandler<'javascript-dialog
             'auto.components.browserPane.javaScriptDialog.anonymousTitle',
             'This page says'
           ),
+      subtitle: retrying
+        ? translate(
+            'auto.components.browserPane.javaScriptDialog.answerUnconfirmed',
+            'Orca couldn’t confirm the answer. Try again.'
+          )
+        : undefined,
       description: message,
       // Page text has no length limit; keep the buttons on screen.
       descriptionClassName: 'max-h-[50vh] overflow-y-auto whitespace-pre-wrap break-words',
@@ -43,4 +49,4 @@ export const javaScriptDialogPrompt: BrowserPagePromptHandler<'javascript-dialog
     // Every close is an answer the page waits for; null would also quiet the page's other prompts.
     return { accept, promptText }
   }
-}
+} satisfies BrowserPagePromptHandler<'javascript-dialog'>

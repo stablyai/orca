@@ -14,7 +14,8 @@ export function remoteBrowserPagePromptAsks(
   confirm: ConfirmationDialogContextValue
 ): Omit<RemoteBrowserPagePromptDeps, 'callRpc'> {
   return {
-    askJavaScriptDialog: (dialog, signal) => javaScriptDialogPrompt.ask(confirm, dialog, signal),
+    askJavaScriptDialog: (dialog, signal, retrying) =>
+      javaScriptDialogPrompt.ask(confirm, dialog, signal, retrying),
     askPagePrompt: (request, signal) => askBrowserPagePrompt(confirm, request, signal),
     // Web clients have no app launcher here.
     openExternalAppLink: (url) =>
