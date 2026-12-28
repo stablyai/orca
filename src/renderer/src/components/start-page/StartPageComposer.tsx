@@ -38,6 +38,7 @@ import { ContactPicture, useStartPageContactChoices } from './start-page-contact
 import { StartPageNotices } from './StartPageNotices'
 import { StartPageAddButton } from './StartPageAddButton'
 import { useStartPageSourceMenu } from './use-start-page-source-menu'
+import { isDictationPillShown } from '../dictation/dictation-session-machine'
 import './start-page.css'
 
 function createActionLabel(
@@ -151,6 +152,7 @@ export function StartPageComposer({
   // One that is not listed yet still gets a box, so what was written to it shows.
   const taskAgent = contact ? (contact.agent ?? quickAgent ?? 'claude') : quickAgent
   const shortcut = useAppStoreKey('settings', nativeChatSendShortcut)
+  const dictating = useAppStoreKey('dictationState', isDictationPillShown)
   const submitLabel = taskAgent
     ? getNativeChatSendShortcutLabel(shortcut)
     : command
@@ -263,8 +265,8 @@ export function StartPageComposer({
       <h1
         className={cn(
           'pb-7 text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
-          // A one-line menu would cut the headline in half.
-          source?.menu && 'opacity-0'
+          // A one-line menu or the dictation pill would cut the headline in half.
+          (source?.menu || dictating) && 'opacity-0'
         )}
       >
         {contact

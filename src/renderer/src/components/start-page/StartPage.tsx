@@ -43,6 +43,7 @@ import { withoutRemovedProject } from './start-page-resume'
 import { START_PAGE_FRAME_ID, StartPageFrame } from './StartPageFrame'
 import type { StartPageTaskBoxProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { StartPageTaskBox } from './StartPageTaskBox'
+import { registerDictationInputOwner } from '../dictation/dictation-insertion-target'
 import { LandingSetupIssues } from '../onboarding/landing/LandingSetupIssues'
 import { useGroupIdBehindStartPage } from '@/lib/workspace/creation/use-start-page-group'
 
@@ -224,6 +225,17 @@ function StartPageFieldFocus({
     () => (shown && root.current ? routeStartPageMenuPaste(root.current) : undefined),
     [root, shown]
   )
+  useEffect(() => {
+    const page = root.current
+    return shown && page
+      ? registerDictationInputOwner(page, {
+          focusInput: () => focusStartPageField(page),
+          // A press on nothing leaves focus on the body or a wrapper around the page.
+          ownsOutsideFocus: (active) =>
+            active?.contains(page) === true && !hasVisibleOverlay({ ignoreDismissed: true })
+        })
+      : undefined
+  }, [root, shown])
   useTypeOnAfterOverlay(root, shown)
   return null
 }

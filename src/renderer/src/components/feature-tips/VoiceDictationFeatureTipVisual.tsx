@@ -2,10 +2,9 @@ import { useEffect, useMemo, useState, type JSX } from 'react'
 import {
   DictationPillElapsed,
   DictationPillFinishButton,
-  DictationPillStatus,
+  DictationPillWaveform,
   DictationPillWords
 } from '@/components/dictation/DictationIndicator'
-import { DictationGrapes } from '@/components/dictation/DictationGrapes'
 import { DictationPillCloseButton } from '@/components/dictation/DictationPillFailure'
 import { DictationPillShell } from '@/components/dictation/DictationPillShell'
 import { NativeChatWorkingStatus } from '@/components/native-chat/conversation/turns/NativeChatWorkingStatus'
@@ -37,14 +36,10 @@ function DemoDictationPill({ frame }: { frame: DictationDemoFrame }): JSX.Elemen
         label={t('auto.components.dictation.DictationIndicator.cancel', 'Cancel')}
         onClick={noop}
       />
-      <DictationGrapes level={frame.level} active />
+      <DictationPillWaveform level={frame.level} active fills={!frame.heard} />
       {frame.heard ? (
         <DictationPillWords committed={frame.heard} tentative="" speechPending={false} />
-      ) : (
-        <DictationPillStatus
-          label={t('auto.components.dictation.DictationIndicator.listening', 'Listening…')}
-        />
-      )}
+      ) : null}
       <DictationPillElapsed seconds={frame.seconds} />
       <DictationPillFinishButton
         label={t('auto.components.dictation.DictationIndicator.finish', 'Finish')}
