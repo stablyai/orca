@@ -340,11 +340,9 @@ export function NativeChatWorkerApprovalStack({
         {approvals
           .filter((entry) => entry.approval.state !== 'open')
           .map((entry) => (
-            <NativeChatWorkerApprovalReceipt
-              key={entry.approval.approvalId}
-              entry={entry}
-              target={target}
-            />
+            <div key={entry.approval.approvalId} className="px-4 pb-2">
+              <NativeChatWorkerApprovalReceipt entry={entry} target={target} />
+            </div>
           ))}
       </div>
     </SecuritySurface>

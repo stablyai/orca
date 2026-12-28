@@ -38,6 +38,7 @@ export function BotItemQuickReplyOption({
       className={cn(
         QUICK_REPLY_ROW,
         'items-start py-[7.5px] outline-none focus:relative focus:z-10 focus:ring-2 focus:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
+        'shadow-xs',
         pressed ? ANSWER_OPTION_PICKED : QUICK_REPLY_REST
       )}
       onClick={(event) => onActivate(event.altKey || event.shiftKey)}
@@ -51,11 +52,14 @@ export function BotItemQuickReplyOption({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block break-words font-medium text-foreground">
-          {reply.label}{' '}
+          {reply.label}
           {reply.recommended ? (
-            <span className={ANSWER_OPTION_SUGGESTED}>
-              {t('bots.items.ask.suggested', 'Suggested')}
-            </span>
+            <>
+              {' '}
+              <span className={ANSWER_OPTION_SUGGESTED}>
+                {t('bots.items.ask.suggested', 'Suggested')}
+              </span>
+            </>
           ) : null}
         </span>
         {reply.detail ? (

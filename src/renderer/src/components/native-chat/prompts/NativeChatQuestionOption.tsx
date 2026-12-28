@@ -100,15 +100,18 @@ export function NativeChatQuestionOption({
             className="block break-words text-sm font-medium"
           >
             {recommended ? <span className="sr-only">{label}</span> : null}
-            <span aria-hidden={recommended || undefined}>{shown}</span>{' '}
+            <span aria-hidden={recommended || undefined}>{shown}</span>
             {recommended ? (
-              <span
-                aria-hidden
-                data-native-chat-question-recommended
-                className={ANSWER_OPTION_SUGGESTED}
-              >
-                {t('components.native-chat.question.recommended', 'Recommended')}
-              </span>
+              <>
+                {' '}
+                <span
+                  aria-hidden
+                  data-native-chat-question-recommended
+                  className={ANSWER_OPTION_SUGGESTED}
+                >
+                  {t('components.native-chat.question.recommended', 'Recommended')}
+                </span>
+              </>
             ) : null}
           </span>
           {description ? (

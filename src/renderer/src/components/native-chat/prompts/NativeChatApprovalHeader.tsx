@@ -55,7 +55,10 @@ export function NativeChatApprovalHeader({
   return (
     <div
       data-native-chat-dock-pinned={stacked ? undefined : ''}
-      className="native-chat-approval-header grid min-h-6 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2"
+      className={cn(
+        'native-chat-approval-header grid min-h-6 shrink-0 items-start gap-x-2',
+        wayOut ? 'grid-cols-[auto_minmax(0,1fr)_auto]' : 'grid-cols-[auto_minmax(0,1fr)]'
+      )}
     >
       <ShieldQuestion
         className="mt-0.75 size-4.5 shrink-0 text-(--needs-you-text) [&>path:first-child]:fill-current [&>path:not(:first-child)]:stroke-card [&>path:not(:first-child)]:stroke-[2.6]"
@@ -104,7 +107,7 @@ export function NativeChatApprovalHeader({
           </p>
         ) : null}
       </div>
-      <div className="col-start-3 row-start-1">{wayOut}</div>
+      {wayOut ? <div className="col-start-3 row-start-1">{wayOut}</div> : null}
     </div>
   )
 }

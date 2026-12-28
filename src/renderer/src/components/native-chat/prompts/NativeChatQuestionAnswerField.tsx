@@ -17,7 +17,7 @@ import { NativeChatComposerNotices } from '../composer/controls/NativeChatCompos
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 
-/** The typed answer row; pencil shares the number column, and single-question cards place Skip/Submit at its right end. */
+/** The typed answer row; a pencil in the number column marks it, except on single-question cards, whose Skip/Submit sits at its right end. */
 export function NativeChatQuestionAnswerField({
   step,
   multiline,

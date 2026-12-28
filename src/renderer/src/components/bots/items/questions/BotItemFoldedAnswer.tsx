@@ -73,7 +73,7 @@ export function BotItemFoldedLine({
           {skipped ? (
             <Minus aria-hidden className="size-3.5 text-muted-foreground" />
           ) : (
-            <Check aria-hidden className="size-3.5 text-primary" />
+            <Check aria-hidden className="size-3.5 text-foreground" />
           )}
         </span>
         <span
