@@ -39,6 +39,7 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import { filterHomeBotRows, MobileHomeBotsBottomBar } from './MobileHomeBotsBottomBar'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { useHomeBotAskLines } from '../bots/use-home-bot-ask-lines'
+import { BotOpeningToast } from '../bots/BotOpeningToast'
 import { useHomeBotPins } from '../bots/use-home-bot-pins'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
@@ -52,6 +53,7 @@ const LOADING_ROWS = Array.from({ length: 7 }, () => 62)
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
 export function MobileHomeBotsTab(props: {
   data: MobileHomeData
+  onCancelOpening: (() => void) | null
   bottomInset: number
   /** The tab is showing; a hidden tab keeps its list but drops its bar. */
   active: boolean
@@ -176,7 +178,12 @@ export function MobileHomeBotsTab(props: {
   const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
   const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
   const activeNow = useWhileActive(data.agentList.now, props.active)
-  const { folders, overlay, ...pins } = useHomeBotPins(listedRows, folderSource, barHeight)
+  const { folders, overlay, ...pins } = useHomeBotPins(
+    listedRows,
+    folderSource,
+    barHeight,
+    props.onCancelOpening
+  )
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),
     [listedRows, query, folders]
@@ -196,6 +203,9 @@ export function MobileHomeBotsTab(props: {
       onBarHeight(0)
     }
   }, [searchable, onBarHeight])
+  const waiting = props.onCancelOpening && (
+    <BotOpeningToast onCancel={props.onCancelOpening} bottomInset={0} />
+  )
   if (!data.hostCatalogLoaded || notice.kind === 'waiting') {
     return (
       <>
@@ -208,6 +218,7 @@ export function MobileHomeBotsTab(props: {
         >
           <FeedSkeletonRows kind="bots" heights={LOADING_ROWS} plain revealed pulse={false} />
         </View>
+        {waiting}
       </>
     )
   }
@@ -225,6 +236,7 @@ export function MobileHomeBotsTab(props: {
           action={{ label: t('home.bots.openFeed', 'Open Feed'), onPress: props.onOpenFeed }}
           bottomInset={props.bottomInset}
         />
+        {waiting}
       </>
     )
   }
@@ -236,6 +248,7 @@ export function MobileHomeBotsTab(props: {
           <HomeBotsReadFailure failures={notice.failures} bottomInset={props.bottomInset} />
         </ScrollAnimated.ScrollView>
         {chrome}
+        {waiting}
       </>
     )
   }
@@ -283,6 +296,7 @@ export function MobileHomeBotsTab(props: {
             bottomInset={props.bottomInset}
           />
         </ScrollAnimated.ScrollView>
+        {waiting}
       </>
     )
   }
@@ -301,6 +315,7 @@ export function MobileHomeBotsTab(props: {
           onReconnect={reconnect ? () => void reconnect(host) : null}
           bottomInset={props.bottomInset}
         />
+        {waiting}
       </>
     )
   }

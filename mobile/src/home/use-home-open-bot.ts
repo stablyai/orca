@@ -10,7 +10,8 @@ import type { HomeBotRow } from './bots/home-bot-rows'
 /** Opens a Home bot row: its home chat (or a named pane), its group room, or a shared agent's page. */
 export function useHomeOpenBot(
   // The newest bot tap: an older one, or one Home was left during, opens nothing once its store read lands.
-  botTap: RefObject<number>
+  botTap: RefObject<number>,
+  onWaiting: (waiting: boolean) => void
 ): (row: HomeBotRow, paneKey?: string) => Promise<void> {
   const router = useRouter()
   const t = useMobileTranslation()
@@ -18,6 +19,7 @@ export function useHomeOpenBot(
   return useCallback(
     async (row: HomeBotRow, paneKey?: string) => {
       const tap = ++botTap.current
+      onWaiting(false)
       if (row.kind === 'shared') {
         // A shared agent opens while its owner's computer is away: its page says so.
         router.push(
@@ -42,12 +44,13 @@ export function useHomeOpenBot(
       if (row.kind === 'bot') {
         openBotHome(row, row.bot, {
           ...(row.offline ? { offline: true } : { paneKey }),
+          onWaiting,
           current: () => tap === botTap.current
         })
       } else {
         router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost))
       }
     },
-    [botTap, openBotHome, router, t]
+    [botTap, onWaiting, openBotHome, router, t]
   )
 }
