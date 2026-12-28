@@ -17,6 +17,18 @@ const bundleMutationQueues = new Map<string, Promise<void>>()
 // Cache keychain lookups per host so startup warm-ups overlap with catalog loading instead of stalling supervisor start.
 const bundleCache = new Map<string, MobileRelayCredentialBundle | null>()
 const pendingBundleLoads = new Map<string, Promise<MobileRelayCredentialBundle | null>>()
+// Dedicated cache generation (separate from host-credential-write-revision so deletion/eviction never invalidates cleanup guards).
+const bundleCacheGeneration = new Map<string, number>()
+let globalBundleCacheEpoch = 0
+
+function currentCacheGeneration(hostId: string): number {
+  return bundleCacheGeneration.get(hostId) ?? 0
+}
+
+function invalidateHostBundleCache(hostId: string): void {
+  bundleCache.delete(hostId)
+  bundleCacheGeneration.set(hostId, currentCacheGeneration(hostId) + 1)
+}
 
 function enqueueBundleMutation<T>(hostId: string, action: () => Promise<T>): Promise<T> {
   const previous = bundleMutationQueues.get(hostId) ?? Promise.resolve()
@@ -129,6 +141,8 @@ async function readMobileRelayCredentialBundleUncached(
   hostId: string
 ): Promise<MobileRelayCredentialBundle | null> {
   const revisionBefore = getHostCredentialWriteRevision(hostId)
+  const generationBefore = currentCacheGeneration(hostId)
+  const epochBefore = globalBundleCacheEpoch
   const raw = await readPairingKeychainItem(credentialKey(hostId))
   let parsed: MobileRelayCredentialBundle | null = null
   if (raw !== null) {
@@ -139,7 +153,11 @@ async function readMobileRelayCredentialBundleUncached(
       parsed = null
     }
   }
-  if (revisionBefore === getHostCredentialWriteRevision(hostId)) {
+  if (
+    revisionBefore === getHostCredentialWriteRevision(hostId) &&
+    generationBefore === currentCacheGeneration(hostId) &&
+    epochBefore === globalBundleCacheEpoch
+  ) {
     bundleCache.set(hostId, parsed)
   }
   return parsed
@@ -175,8 +193,16 @@ export async function writeMobileRelayCredentialBundle(
   const validated = MobileRelayCredentialBundleSchema.parse(bundle)
   await enqueueBundleMutation(validated.hostId, async () => {
     markHostCredentialWrite(validated.hostId)
-    await writePairingKeychainItem(credentialKey(validated.hostId), JSON.stringify(validated))
-    bundleCache.set(validated.hostId, validated)
+    invalidateHostBundleCache(validated.hostId)
+    try {
+      await writePairingKeychainItem(credentialKey(validated.hostId), JSON.stringify(validated))
+      bundleCache.set(validated.hostId, validated)
+    } catch (error) {
+      // A partially committed Keychain write (e.g. SecureStore succeeded before generation commit failed)
+      // must force the next read to re-check durable storage.
+      invalidateHostBundleCache(validated.hostId)
+      throw error
+    }
   })
 }
 
@@ -196,8 +222,14 @@ export async function scrubMobileRelayBundleDeviceToken(
     }
     const updated = MobileRelayCredentialBundleSchema.parse({ ...latest, deviceToken: sentinel })
     markHostCredentialWrite(hostId)
-    await writePairingKeychainItem(credentialKey(hostId), JSON.stringify(updated))
-    bundleCache.set(hostId, updated)
+    invalidateHostBundleCache(hostId)
+    try {
+      await writePairingKeychainItem(credentialKey(hostId), JSON.stringify(updated))
+      bundleCache.set(hostId, updated)
+    } catch (error) {
+      invalidateHostBundleCache(hostId)
+      throw error
+    }
   })
 }
 
@@ -206,18 +238,25 @@ export async function deleteMobileRelayCredentialBundle(hostId: string): Promise
     return
   }
   await enqueueBundleMutation(hostId, async () => {
-    markHostCredentialWrite(hostId)
-    bundleCache.delete(hostId)
-    await deletePairingKeychainItem(credentialKey(hostId))
-    bundleCache.set(hostId, null)
+    // Do not call markHostCredentialWrite here: unpaired-host cleanup checks write revision to detect concurrent re-pairing.
+    invalidateHostBundleCache(hostId)
+    try {
+      await deletePairingKeychainItem(credentialKey(hostId))
+      bundleCache.set(hostId, null)
+    } catch (error) {
+      invalidateHostBundleCache(hostId)
+      throw error
+    }
   })
 }
 
 export function evictMobileRelayCredentialBundleCache(hostId?: string): void {
   if (hostId === undefined) {
+    globalBundleCacheEpoch += 1
     bundleCache.clear()
+    bundleCacheGeneration.clear()
   } else {
-    bundleCache.delete(hostId)
+    invalidateHostBundleCache(hostId)
   }
 }
 
