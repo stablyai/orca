@@ -250,7 +250,7 @@ describe('plugin workspace tabs', () => {
           entityId: '/Users/me/secret.ts',
           executionHostId: 'local',
           createdAt: 4,
-          customTitle: null,
+          customTitle: '/Users/me/secret.ts',
           color: null
         },
         {

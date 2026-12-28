@@ -146,8 +146,8 @@ function publishedTabRows(tab: PublishedTab, layout: PublishedWorkspaceLayout): 
   }
   const file = tab.editorView?.file ?? editorTabFile(layout, tab.entityId)
   const filePath = file?.relativePath || file?.filePath
-  const title = tab.customTitle?.trim() || (filePath ? fileBaseName(filePath) : '')
-  return [{ id: tab.id, kind: 'editor', title }]
+  // Always the file name, as for a local workspace: a custom title could spell out a path.
+  return [{ id: tab.id, kind: 'editor', title: filePath ? fileBaseName(filePath) : '' }]
 }
 
 /** A `layout.remoteClient.v1` paired server's published layout in desktop strip order (no pane keys). */
