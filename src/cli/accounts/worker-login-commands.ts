@@ -6,11 +6,6 @@ import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-re
 import { getOptionalStringFlag } from '../arguments/flags'
 import { readStdin } from '../arguments/flag-or-stdin-payload'
 
-type WorkerLoginState = { agent: 'claude'; accountId: string; hasWorkerLogin: boolean }
-type WorkerLoginList = {
-  claude: { accountId: string; email: string; hasWorkerLogin: boolean }[]
-}
-
 function rejectRemote(ctx: HandlerContext, command: string): void {
   rejectRemoteSelectionFlags(
     ctx.flags,
@@ -56,7 +51,7 @@ export const WORKER_LOGIN_HANDLERS: Record<string, CommandHandler> = {
     rejectRemote(ctx, 'orca account worker-login set')
     const accountId = requireClaudeAccount(ctx)
     const token = await readToken()
-    const response = await ctx.client.call<WorkerLoginState>('accounts.workerLoginSet', {
+    const response = await ctx.client.call('accounts.workerLoginSet', {
       agent: 'claude',
       accountId,
       token
@@ -66,7 +61,7 @@ export const WORKER_LOGIN_HANDLERS: Record<string, CommandHandler> = {
   'account worker-login clear': async (ctx) => {
     rejectRemote(ctx, 'orca account worker-login clear')
     const accountId = requireClaudeAccount(ctx)
-    const response = await ctx.client.call<WorkerLoginState>('accounts.workerLoginClear', {
+    const response = await ctx.client.call('accounts.workerLoginClear', {
       agent: 'claude',
       accountId
     })
@@ -74,7 +69,7 @@ export const WORKER_LOGIN_HANDLERS: Record<string, CommandHandler> = {
   },
   'account worker-login list': async (ctx) => {
     rejectRemote(ctx, 'orca account worker-login list')
-    const response = await ctx.client.call<WorkerLoginList>('accounts.workerLoginList', {})
+    const response = await ctx.client.call('accounts.workerLoginList', {})
     printResult(response, ctx.json, (list) =>
       list.claude.length === 0
         ? 'No saved Claude accounts.'

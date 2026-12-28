@@ -17,3 +17,9 @@ export const WorkerLoginClearParams = lazyZodSchema(() =>
 )
 
 export const WorkerLoginListParams = lazyZodSchema(() => z.object({}).optional())
+
+export type WorkerLoginState = { agent: 'claude'; accountId: string; hasWorkerLogin: boolean }
+
+export type WorkerLoginList = {
+  claude: { accountId: string; email: string; hasWorkerLogin: boolean }[]
+}
