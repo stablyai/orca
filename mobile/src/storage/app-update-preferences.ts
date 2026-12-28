@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { z } from 'zod'
+import * as z from 'zod'
+import { createStoredSetting } from './create-stored-setting'
 
 const LAST_CHECKED_AT_KEY = 'orca:appUpdate:lastCheckedAt'
 const LATEST_KEY = 'orca:appUpdate:latest'
@@ -8,9 +9,7 @@ const DISMISSED_VERSION_KEY = 'orca:appUpdate:dismissedVersion'
 export type KnownAppUpdate = { readonly version: string; readonly url: string }
 
 export type AppUpdatePreferences = {
-  /** Last successful check; failures never move it. */
   readonly lastCheckedAt: number | null
-  /** Newest installable release that check saw, or null when it saw none. */
   readonly latest: KnownAppUpdate | null
   readonly dismissedVersion: string | null
 }
@@ -23,7 +22,7 @@ export const EMPTY_APP_UPDATE_PREFERENCES: AppUpdatePreferences = {
 
 const knownAppUpdateSchema = z.object({ version: z.string(), url: z.string() })
 
-// A corrupt record loses only itself, never the check time or the dismissal stored beside it.
+// Discard only the corrupt field; preserve adjacent check and dismissal state.
 function parseLatest(raw: string | null): KnownAppUpdate | null {
   try {
     const parsed = raw ? knownAppUpdateSchema.safeParse(JSON.parse(raw)) : null
@@ -62,3 +61,15 @@ export async function saveAppUpdateCheck(checkedAt: number, latest: KnownAppUpda
 export async function saveDismissedAppUpdateVersion(version: string): Promise<void> {
   await AsyncStorage.setItem(DISMISSED_VERSION_KEY, version)
 }
+
+/** When the person last chose to keep the retired GitHub app, or null. */
+export const { load: loadKeptRetiredAppAt, save: saveKeptRetiredAppAt } = createStoredSetting<
+  number | null
+>({
+  key: 'orca:appUpdate:keptRetiredAppAt',
+  decode: (raw) => {
+    const keptAt = raw === null ? null : Number(raw)
+    return keptAt !== null && Number.isFinite(keptAt) ? keptAt : null
+  },
+  encode: String
+})

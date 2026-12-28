@@ -4,18 +4,18 @@ import type {
   GitHubProjectSort,
   GitHubProjectView,
   GitHubProjectViewLayout
-} from '../../../shared/github/project-types'
-import type { GitHubProjectViewError } from '../../../shared/github/project-result-types'
-import { githubProjectHost } from '../../../shared/github/project-identity'
+} from '../../../shared/github/projects/project-types'
+import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
+import { githubProjectHost } from '../../../shared/github/projects/project-identity'
+import { isDefaultGitHubHost } from '../../../shared/github/repositories/repository-identity-key'
 import { driftError, extractGraphqlErrors } from './project-error-classification'
-import { projectGhExecOptions, runGraphql, type GraphqlVars } from './internals'
+import { projectGhExecOptions } from './project-host-execution'
+import { runGraphql, type GraphqlVars } from './project-graphql'
 import { normalizeField, type RawProjectV2Field } from './project-view-field-normalization'
 import { FIELD_CONFIG_FRAGMENT } from './project-view-query-fragments'
 
 const VIEWS_PAGE_SIZE = 20
 const FIELDS_PAGE_SIZE = 50
-
-// ─── Project config fetch (views + fields, paginated) ──────────────────
 
 type RawProjectConfig = {
   id?: string
@@ -44,13 +44,10 @@ export type RawProjectView = {
   }
 }
 
+type ProjectConfigResponse = Record<string, { projectV2?: RawProjectConfig | null } | null>
+
 // Older GHES hosts omit vertical grouping so one missing field cannot break all views.
 const hostsWithoutVerticalGroupBy = new Set<string>()
-
-/** Test-only: capability state is module-level so real runs memoize per host. */
-export function resetVerticalGroupByCapabilityForTests(): void {
-  hostsWithoutVerticalGroupBy.clear()
-}
 
 function verticalGroupBySelection(host: string | undefined): string {
   return hostsWithoutVerticalGroupBy.has(githubProjectHost(host))
@@ -66,6 +63,20 @@ function errorsIndicateVerticalGroupBy(raw: { stderr: string; stdout: string }):
       /(?:doesn't exist|does not exist|cannot query field|unknown field|undefined field)/i.test(
         error.message ?? ''
       )
+  )
+}
+
+const GHES_GENERIC_SERVER_ERROR_PREFIX = 'Something went wrong while executing your query on '
+
+// Some GHES versions fail internally while resolving vertical grouping instead of naming it.
+function isGhesGenericServerError(
+  error: GitHubProjectViewError,
+  host: string | undefined
+): boolean {
+  return (
+    !isDefaultGitHubHost(host) &&
+    error.type === 'unknown' &&
+    error.message.startsWith(GHES_GENERIC_SERVER_ERROR_PREFIX)
   )
 }
 
@@ -92,7 +103,7 @@ export async function fetchProjectViewsPage(args: {
   const root = ownerQueryRoot(args.ownerType)
   const afterArg = args.after ? `, after: $after` : ''
   const afterVar = args.after ? `$after:String!, ` : ''
-  const buildQuery = (): string => `
+  const buildQuery = (includeVerticalGroupBy: boolean): string => `
     query(${afterVar}$owner:String!, $num:Int!) {
       ${root}(login:$owner) {
         projectV2(number:$num) {
@@ -106,7 +117,7 @@ export async function fetchProjectViewsPage(args: {
                 nodes { ...FieldConfig }
               }
               groupByFields(first:10) { nodes { ...FieldConfig } }
-              ${verticalGroupBySelection(args.host)}
+              ${includeVerticalGroupBy ? verticalGroupBySelection(args.host) : ''}
               sortByFields(first:10) {
                 nodes { direction field { ...FieldConfig } }
               }
@@ -121,18 +132,24 @@ export async function fetchProjectViewsPage(args: {
   if (args.after) {
     vars.after = args.after
   }
-  let res = await runGraphql<Record<string, { projectV2?: RawProjectConfig | null } | null>>(
-    buildQuery(),
-    vars,
-    projectGhExecOptions(args.host)
-  )
-  if (!res.ok && verticalGroupBySelection(args.host) && errorsIndicateVerticalGroupBy(res.raw)) {
-    hostsWithoutVerticalGroupBy.add(githubProjectHost(args.host))
-    res = await runGraphql<Record<string, { projectV2?: RawProjectConfig | null } | null>>(
-      buildQuery(),
+  const runConfigQuery = (includeVerticalGroupBy = true) =>
+    runGraphql<ProjectConfigResponse>(
+      buildQuery(includeVerticalGroupBy),
       vars,
       projectGhExecOptions(args.host)
     )
+  let res = await runConfigQuery()
+  if (!res.ok && verticalGroupBySelection(args.host)) {
+    if (errorsIndicateVerticalGroupBy(res.raw)) {
+      hostsWithoutVerticalGroupBy.add(githubProjectHost(args.host))
+      res = await runConfigQuery()
+    } else if (isGhesGenericServerError(res.error, args.host)) {
+      // A project-specific server error does not establish a host-wide schema limitation.
+      const fallback = await runConfigQuery(false)
+      if (fallback.ok) {
+        res = fallback
+      }
+    }
   }
   if (!res.ok) {
     return res
@@ -140,7 +157,10 @@ export async function fetchProjectViewsPage(args: {
   const top = res.data[root]
   const project = top?.projectV2 ?? null
   if (!project || typeof project.id !== 'string') {
-    return { ok: false, error: { type: 'not_found', message: 'Project not found.' } }
+    return {
+      ok: false,
+      error: { type: 'not_found', message: 'Project not found.', reason: 'project_not_found' }
+    }
   }
   const pageInfo = project.views?.pageInfo
   const views = (project.views?.nodes ?? []).filter((v): v is RawProjectView => v !== null)
@@ -160,7 +180,7 @@ export async function fetchViewFieldsContinuation(
 ): Promise<
   { ok: true; fields: RawProjectV2Field[] } | { ok: false; error: GitHubProjectViewError }
 > {
-  // Why: address the view directly via node(id:) instead of re-walking all views each page — one round-trip per field page.
+  // Address view ID directly to avoid rewalking every view for each field page.
   const query = `
     query($after:String!, $viewId:ID!) {
       node(id:$viewId) {
@@ -178,6 +198,7 @@ export async function fetchViewFieldsContinuation(
   const collected: RawProjectV2Field[] = []
   let cursor: string | null = after
   while (cursor !== null) {
+    const vars: GraphqlVars = { viewId, after: cursor }
     const res = await runGraphql<{
       node?: {
         id?: string
@@ -186,7 +207,7 @@ export async function fetchViewFieldsContinuation(
           nodes?: (RawProjectV2Field | null)[]
         }
       } | null
-    }>(query, { viewId, after: cursor }, projectGhExecOptions(host))
+    }>(query, vars, projectGhExecOptions(host))
     if (!res.ok) {
       return res
     }
@@ -249,7 +270,6 @@ export function finalizeView(
       number: typeof raw.number === 'number' ? raw.number : 0,
       name: typeof raw.name === 'string' ? raw.name : '',
       layout,
-      // Why: `ProjectV2View.filter` is nullable — normalize to ''.
       filter: typeof raw.filter === 'string' ? raw.filter : '',
       fields,
       groupByFields,
@@ -259,8 +279,6 @@ export function finalizeView(
     }
   }
 }
-
-// ─── View selection ───────────────────────────────────────────────────
 
 export function matchesSelector(
   raw: RawProjectView,

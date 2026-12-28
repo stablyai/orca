@@ -1,6 +1,7 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createUiPersistenceActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
+export function createUiPersistenceActions(set: AppStoreSet, _get: AppStoreGet): Partial<UISlice> {
   return {
     persistedUIReady: false,
     persistedUIWriteBaseline: null,
@@ -25,13 +26,7 @@ export function createUiPersistenceActions(set: UISliceSet, _get: UISliceGet): P
             delete counts[field]
           }
         }
-        // Why the generation guard: a hydration during the round trip made the
-        // baseline authoritative for state NEWER than this write; folding the
-        // sent values over it would blank the mirror-vs-baseline diff and leave
-        // mirror and authority divergent with nothing left to reconcile them.
-        // Skipping the fold keeps the diff alive so the trailing flush re-sends.
-        // Why options is required for folding: an unguarded fold from a future
-        // caller could silently erase a remote write that landed mid-round-trip.
+        // Fold only with a matching baseline generation; hydration during the round trip supersedes sent values. Skipping stale/unguarded folds preserves the diff for a trailing flush.
         const foldable =
           flushed &&
           s.persistedUIWriteBaseline &&
@@ -47,6 +42,8 @@ export function createUiPersistenceActions(set: UISliceSet, _get: UISliceGet): P
     uiZoomLevel: 0,
     setUIZoomLevel: (level) => set({ uiZoomLevel: level }),
     editorFontZoomLevel: 0,
-    setEditorFontZoomLevel: (level) => set({ editorFontZoomLevel: level })
+    setEditorFontZoomLevel: (level) => set({ editorFontZoomLevel: level }),
+    nativeChatFontSize: null,
+    setNativeChatFontSize: (size) => set({ nativeChatFontSize: size })
   }
 }

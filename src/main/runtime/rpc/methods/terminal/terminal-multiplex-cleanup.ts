@@ -1,4 +1,11 @@
+import { RESET_AFTER_BYTE_GAP } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import { beginExitDrain } from './terminal-multiplex-exit-drain'
+import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'
+import {
+  releaseAckPendingHoldbackIfDrained,
+  releaseAckWindow
+} from './terminal-multiplex-ack-window'
 
 export function installMultiplexCleanup(state: TerminalMultiplexConnection): void {
   const { runtime, streams, pendingPtyWaitControllers, emit, signal } = state
@@ -7,33 +14,85 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     if (!stream) {
       return
     }
-    stream.outputBatcher.flush()
-    stream.outputBatcher.dispose()
-    state.ackTotalInFlightBytes = Math.max(0, state.ackTotalInFlightBytes - stream.ackInFlightBytes)
-    stream.ackInFlightBytes = 0
+    if (stream.exitDrainTimer) {
+      clearTimeout(stream.exitDrainTimer)
+    } else {
+      const heldOutputHasGap = !stream.canDrainSnapshotOutput || stream.pendingOutputOverflowed
+      if (
+        endVerdict === 'exited' &&
+        stream.buffering &&
+        !stream.outputPaused &&
+        (stream.ackOutput || !heldOutputHasGap)
+      ) {
+        // The pending snapshot won't be published, so none of these bytes are covered.
+        stream.buffering = false
+        if (heldOutputHasGap) {
+          // Overflowed streams end with a repaint of the final screen.
+          stream.ackPendingOutputOverflowed = true
+          stream.outputBatcher.push(`${RESET_AFTER_BYTE_GAP}\r\n`)
+        }
+        for (const chunk of stream.pendingOutput) {
+          stream.outputBatcher.push(chunk.data, chunk.meta)
+        }
+        stream.pendingOutput = []
+        stream.pendingOutputBytes = 0
+      }
+      stream.outputBatcher.flush()
+      // A failed send during flush may have closed the entire connection.
+      if (streams.get(streamId) !== stream) {
+        return
+      }
+      stream.outputBatcher.dispose()
+      stream.unsubscribeData()
+      stream.unsubscribeResize()
+      stream.unsubscribeFit()
+      stream.unsubscribeDriver()
+      if (
+        endVerdict === 'exited' &&
+        stream.ackOutput &&
+        !stream.outputPaused &&
+        !stream.buffering &&
+        (stream.ackPendingOutputOverflowed || stream.ackPendingOutput.length > 0)
+      ) {
+        beginExitDrain(state, stream)
+        return
+      }
+    }
+    releaseAckWindow(state, stream)
     stream.ackPendingOutput = []
     stream.ackPendingOutputBytes = 0
+    releaseAckPendingHoldbackIfDrained(state, stream)
     stream.ackPendingOutputOverflowed = false
+    stream.ackOutputWaited = false
     stream.ackRecoverySnapshotInFlight = false
     stream.ackRecoveryHistoryOwed = false
-    stream.unsubscribeData()
-    stream.unsubscribeResize()
-    stream.unsubscribeFit()
-    stream.unsubscribeDriver()
+    answerUndeliveredYieldedQueries(runtime, stream)
     stream.unregisterBinaryHandler()
+    stream.releaseHeldScreen()
     streams.delete(streamId)
     state.flushAllAckPendingOutput()
-    // Why: release the runtime exit-waiter for this slot (see the field's note); delete before abort so its .catch no-ops instead of re-detaching.
+    // Delete before abort so the released exit-waiter's catch cannot re-detach.
     stream.exitWaiterAbort.abort()
-    if (stream.isMobile && stream.client?.id) {
-      runtime.handleMobileUnsubscribe(stream.ptyId, stream.client.id)
+    if (
+      stream.isMobile &&
+      stream.client?.id &&
+      runtime.parts.views.canReleaseMobilePresence(
+        stream.ptyId,
+        stream.client.id,
+        stream.exitWaiterAbort.signal
+      )
+    ) {
+      runtime.parts.views.handleMobileUnsubscribe(stream.ptyId, stream.client.id)
     } else if (
       releaseRemoteDesktopDriver &&
       stream.registeredRemoteDesktopDriver &&
       stream.client?.id
     ) {
-      // Why: release the width floor only if THIS stream took it, so a passive stream can't release a peer's floor.
-      runtime.unregisterRemoteDesktopViewer(stream.ptyId, stream.remoteDesktopSubscriptionKey)
+      // Release width floors only this stream took; passive streams cannot release peers' floors.
+      runtime.parts.views.unregisterRemoteDesktopViewer(
+        stream.ptyId,
+        stream.remoteDesktopSubscriptionKey
+      )
     }
     if (endVerdict) {
       emit({ type: 'end', streamId, verdict: endVerdict })
@@ -71,9 +130,9 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
       }
       state.detachStream(streamId, null, false)
     }
-    // Why: one connection can own many panes on the same PTY; remove floors together so close scans each registry once.
+    // Batch same-PTY connection floors so cleanup scans each registry once.
     for (const [ptyId, subscriptionKeys] of remoteDesktopKeysByPty) {
-      void runtime.unregisterRemoteDesktopViewers(ptyId, subscriptionKeys)
+      void runtime.parts.views.unregisterRemoteDesktopViewers(ptyId, subscriptionKeys)
     }
     state.unregisterControlHandler()
     state.resolveMultiplex()

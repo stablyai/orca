@@ -1,11 +1,12 @@
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '../ui/button'
-import { WorkspaceSpaceManagerPanel } from '../status-bar/WorkspaceSpaceManagerPanel'
-import { useAppStore } from '../../store'
-import { translate } from '@/i18n/i18n'
+import { WorkspaceSpaceManagerPanel } from '../status-bar/workspace-storage/WorkspaceSpaceManagerPanel'
+import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export default function WorkspaceSpacePage(): React.JSX.Element {
-  const closeSpacePage = useAppStore((state) => state.closeSpacePage)
+  const t = useTranslate()
+  const closeSpacePage = appStoreActions.closeSpacePage
   const isSeparateWindow = window.location.pathname.endsWith('/space.html')
 
   return (
@@ -13,7 +14,7 @@ export default function WorkspaceSpacePage(): React.JSX.Element {
       {!isSeparateWindow ? (
         <Button variant="ghost" size="xs" onClick={closeSpacePage} className="mb-2 w-fit">
           <ArrowLeft className="size-3.5" />
-          {translate('auto.components.workspace.space.WorkspaceSpacePage.ecf72fdc3b', 'Back')}
+          {t('auto.components.workspace.space.WorkspaceSpacePage.ecf72fdc3b', 'Back')}
         </Button>
       ) : null}
       <div className="mx-auto flex min-h-0 w-full max-w-[96rem] flex-1 flex-col">

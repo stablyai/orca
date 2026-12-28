@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs'
-import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { isPlainObject } from '../agent-hooks/installer-utils'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { editJsoncPath } from '../../shared/json/jsonc-edit'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import {
+  readCrashNulFilledHookConfigBackup,
+  toHookConfigSource
+} from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 // Muse strips nonstandard environment variables from managed hooks unless allowlisted.
 export const MUSE_MANAGED_HOOK_ENV_VARS = [
@@ -15,9 +21,15 @@ export const MUSE_MANAGED_HOOK_ENV_VARS = [
   'ORCA_TAB_ID',
   'ORCA_WORKTREE_ID',
   'ORCA_AGENT_LAUNCH_TOKEN',
-  // Why: Windows cmd AutoRun scripts commonly live under %USERPROFILE%; without it every hook exits 1.
+  // Windows cmd AutoRun may need USERPROFILE or every hook exits 1.
   'USERPROFILE'
 ] as const
+
+export function hasOrcaEnvVars(config: Record<string, unknown>): boolean {
+  const names: readonly unknown[] = MUSE_MANAGED_HOOK_ENV_VARS
+  const listed = config.managed_hooks_env_vars
+  return Array.isArray(listed) && listed.some((name) => names.includes(name))
+}
 
 export type MuseSettingsSource = {
   text: string | null
@@ -26,10 +38,10 @@ export type MuseSettingsSource = {
 
 export function parseMuseSettingsText(
   text: string,
-  diagnosticName: string
+  diagnosticName: string,
+  errors: ParseError[] = []
 ): Record<string, unknown> | null {
-  const errors: ParseError[] = []
-  const parsed = parseJsonc(text, errors)
+  const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {
     console.warn(
       `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`
@@ -39,18 +51,24 @@ export function parseMuseSettingsText(
   if (parsed === undefined) {
     return {}
   }
-  return isPlainObject(parsed) ? parsed : null
+  return isPlainRecord(parsed) ? parsed : null
 }
 
-export function readMuseSettingsSource(configPath: string): MuseSettingsSource | null {
+export function readMuseSettingsSource(
+  configPath: string,
+  errors?: ParseError[]
+): MuseSettingsSource | null {
   let text: string
   try {
     text = readFileSync(configPath, 'utf-8')
   } catch (error) {
     return isDefinitiveAbsence(error) ? { text: null, config: {} } : null
   }
-  const config = parseMuseSettingsText(text, 'Muse settings.json')
-  return config === null ? null : { text, config }
+  return (
+    readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
+      parseMuseSettingsText(backupText, 'Muse settings.json.bak')
+    ) ?? toHookConfigSource(text, parseMuseSettingsText(text, 'Muse settings.json', errors))
+  )
 }
 
 export function serializeMuseSettings(
@@ -58,8 +76,7 @@ export function serializeMuseSettings(
   managedHooksPath: string | undefined
 ): string {
   if (originalText === null) {
-    // Why: a fresh settings.json needs `"schema_version": 1` or every muse
-    // command fails with `malformed settings file`.
+    // Muse rejects new settings without schema_version: 1.
     const config: Record<string, unknown> = { schema_version: 1 }
     if (managedHooksPath !== undefined) {
       config.managed_hooks_path = managedHooksPath
@@ -70,35 +87,31 @@ export function serializeMuseSettings(
   let text = originalText
   const parsed = parseMuseSettingsText(originalText, 'Muse settings.json')
   if (parsed?.schema_version === undefined) {
-    text = applyEdits(
-      text,
-      modify(text, ['schema_version'], 1, { formattingOptions: { insertSpaces: true, tabSize: 2 } })
-    )
+    text = editJsoncPath(text, ['schema_version'], 1)
   }
   const current = parseMuseSettingsText(text, 'Muse settings.json')
   if (current?.managed_hooks_path !== managedHooksPath) {
-    text = applyEdits(
-      text,
-      // Why: `undefined` removes the key, which is how remove() drops the pointer.
-      modify(text, ['managed_hooks_path'], managedHooksPath, {
-        formattingOptions: { insertSpaces: true, tabSize: 2 }
-      })
-    )
+    text = editJsoncPath(text, ['managed_hooks_path'], managedHooksPath)
   }
-  if (managedHooksPath !== undefined) {
-    const existing = current?.managed_hooks_env_vars
-    const names = Array.isArray(existing)
-      ? existing.filter((value): value is string => typeof value === 'string')
-      : []
-    const nextNames = [...new Set([...names, ...MUSE_MANAGED_HOOK_ENV_VARS])]
-    if (JSON.stringify(existing) !== JSON.stringify(nextNames)) {
-      text = applyEdits(
-        text,
-        modify(text, ['managed_hooks_env_vars'], nextNames, {
-          formattingOptions: { insertSpaces: true, tabSize: 2 }
-        })
-      )
-    }
+  const existing = current?.managed_hooks_env_vars
+  const listed = Array.isArray(existing) ? existing : []
+  const orcaNames: readonly string[] = MUSE_MANAGED_HOOK_ENV_VARS
+  // Removal keeps only names the user added; an emptied list goes with Orca's pointer.
+  const nextNames =
+    managedHooksPath !== undefined
+      ? [
+          ...new Set([
+            ...listed.filter((value): value is string => typeof value === 'string'),
+            ...MUSE_MANAGED_HOOK_ENV_VARS
+          ])
+        ]
+      : listed.filter((value) => typeof value !== 'string' || !orcaNames.includes(value))
+  const nextValue = managedHooksPath === undefined && nextNames.length === 0 ? undefined : nextNames
+  if (
+    (managedHooksPath !== undefined || Array.isArray(existing)) &&
+    JSON.stringify(existing) !== JSON.stringify(nextValue)
+  ) {
+    text = editJsoncPath(text, ['managed_hooks_env_vars'], nextValue)
   }
   return text
 }

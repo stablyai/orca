@@ -1,4 +1,4 @@
-import { readSourceControlLaunchRecipeAgentId } from '../../../../../../shared/source-control-launch-agent-selection'
+import { readSourceControlLaunchRecipeAgentId } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
 import { SourceControlDialogLayer } from './dialog-layer'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
@@ -16,25 +16,31 @@ export function SourceControlPanelDialogs({
     baseRefDialogOpen,
     baseRefOwnedByWorktree,
     cancelPendingDiscard,
+    canUsePrimaryBaseRef,
     commitGenerationDialogOpen,
+    commitMessageGeneration,
     confirmPendingDiscard,
     getLaunchActionRecipe,
     handleConfirmDiffCommentsClear,
-    handleGenerate,
     handleGeneratePullRequestFields,
     handleSaveCommitMessageGenerationDefaults,
     handleSavePullRequestGenerationDefaults,
     isClearingDiffComments,
+    normalizedWorktreeBaseRef,
     openSourceControlAiSettings,
     pendingDiffCommentsClearCount,
     pendingDiffCommentsClearDescription,
     pendingDiscard,
+    pickedBaseRefSavesToWorktree,
     pickerBaseRef,
     pullRequestGenerationDialogOpen,
     refreshBranchCompare,
+    resolveConflictsEditor,
     resolveConflictsComposerOpen,
     resolveConflictsPrompt,
+    resolveConflictsRecoveryContext,
     resolvedPendingDiffCommentsClear,
+    reviewSetsBaseRef,
     saveLaunchActionDefault,
     setBaseRefDialogOpen,
     setCommitGenerationDialogOpen,
@@ -47,6 +53,7 @@ export function SourceControlPanelDialogs({
     updateRepo,
     updateWorktreeMeta
   } = model
+  const { handleGenerate } = commitMessageGeneration
 
   return (
     <SourceControlDialogLayer
@@ -62,9 +69,12 @@ export function SourceControlPanelDialogs({
       baseRefDialogOpen={baseRefDialogOpen}
       onBaseRefDialogOpenChange={setBaseRefDialogOpen}
       baseRefRepoId={activeRepo.id}
+      baseRefHostId={model.scope?.executionHostId ?? undefined}
       pickerBaseRef={pickerBaseRef}
+      pickerBaseRefFromReview={reviewSetsBaseRef}
+      pickerBaseRefFromWorktree={normalizedWorktreeBaseRef !== null}
       onSelectBaseRef={(ref) => {
-        if (baseRefOwnedByWorktree && activeWorktreeId) {
+        if (pickedBaseRefSavesToWorktree && activeWorktreeId) {
           void updateWorktreeMeta(activeWorktreeId, { baseRef: ref })
         } else {
           void updateRepo(activeRepo.id, { worktreeBaseRef: ref })
@@ -72,17 +82,23 @@ export function SourceControlPanelDialogs({
         setBaseRefDialogOpen(false)
         window.setTimeout(() => void refreshBranchCompare(), 0)
       }}
-      onUsePrimaryBaseRef={() => {
-        if (baseRefOwnedByWorktree && activeWorktreeId) {
-          void updateWorktreeMeta(activeWorktreeId, { baseRef: undefined })
-        } else {
-          void updateRepo(activeRepo.id, { worktreeBaseRef: undefined })
-        }
-        setBaseRefDialogOpen(false)
-        window.setTimeout(() => void refreshBranchCompare(), 0)
-      }}
+      onUsePrimaryBaseRef={
+        canUsePrimaryBaseRef
+          ? () => {
+              if (baseRefOwnedByWorktree && activeWorktreeId) {
+                void updateWorktreeMeta(activeWorktreeId, { baseRef: undefined })
+              } else {
+                void updateRepo(activeRepo.id, { worktreeBaseRef: undefined })
+              }
+              setBaseRefDialogOpen(false)
+              window.setTimeout(() => void refreshBranchCompare(), 0)
+            }
+          : undefined
+      }
       sourceControlAiActionsVisible={sourceControlAiActionsVisible}
+      resolveConflictsEditor={resolveConflictsEditor}
       resolveConflictsComposerOpen={resolveConflictsComposerOpen}
+      recoveryContext={resolveConflictsRecoveryContext}
       onResolveConflictsComposerOpenChange={setResolveConflictsComposerOpen}
       resolveConflictsPrompt={resolveConflictsPrompt}
       worktreeId={activeWorktreeId}

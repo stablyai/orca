@@ -1,42 +1,53 @@
 import { useMemo } from 'react'
 import { getRelativePathInsideRoot } from '@/lib/path'
-import { getRuntimeEnvironmentIdForWorktree } from '@/lib/worktree-runtime-owner'
-import { useAppStore } from '@/store'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectWorktreeHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import { useShallow } from '@/store/shallow'
+import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { HtmlDocPreview } from './HtmlDocPreview'
-import type { BrowserPage } from '../../../../../shared/browser-workspace-types'
+import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
+import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
-/**
- * The pane for a browser page located by a workspace document. Everything a URL page's chrome does
- * — address bar, history, favicon — is answered by the document itself, so this stands in for the
- * whole of `BrowserPagePane` rather than wrapping it.
- */
+/** Document previews replace the whole URL pane because document state supplies chrome, history and identity. */
 export function WorkspaceDocPagePane({
   page,
-  isActive
+  isActive,
+  chromeShortcutScope
 }: {
   page: BrowserPage
   isActive: boolean
+  chromeShortcutScope: BrowserChromeShortcutScope
 }): React.JSX.Element | null {
   const docLocation = page.docLocation ?? null
   const worktreeId = docLocation?.worktreeId ?? page.worktreeId
   const filePath = docLocation?.filePath ?? ''
-  const worktreeRoot = useAppStore((store) => store.getKnownWorktreeById(worktreeId)?.path ?? null)
-  // Why resolved here rather than stored on the page: ownership moves. A page persisted before a
-  // pairing or an SSH reconnect would otherwise route its document actions at yesterday's host.
-  const runtimeEnvironmentId = useAppStore(
-    (store) => getRuntimeEnvironmentIdForWorktree(store, worktreeId) ?? null
+  // Resolve current ownership; persisted pages may predate pairing or SSH reconnects.
+  const { worktreeRoot, runtimeEnvironmentId, hostLabel } = useAppStoreFields(
+    [...workspaceOwnerKeys, ...EXECUTION_HOST_LABEL_FIELDS, 'floatingWorkspacePath'],
+    useShallow((store) => ({
+      worktreeRoot: findKnownWorktreeById(store, worktreeId)?.path ?? null,
+      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId),
+      hostLabel: selectWorktreeHostDisplayLabel(store, worktreeId)
+    }))
   )
   const relativePath = useMemo(
     () => getRelativePathInsideRoot(filePath, worktreeRoot) ?? filePath,
     [filePath, worktreeRoot]
   )
-  // Why the reader's whole surface and not just this page's activity: a preview keeps its pane
-  // mounted behind a terminal or an editor, and focusing its guest from there would take the
-  // keyboard away from what the reader is actually in.
-  const isReaderSurface = useAppStore(
+  // Retained previews can sit behind terminals/editors; only the reader’s active surface may take guest focus.
+  // Why the page's workspace: a folder pane can show an attached worktree's file, and the
+  // selection is recorded where the tab lives, not where the document is read from.
+  const placementWorkspaceId = page.worktreeId
+  const isReaderSurface = useAppStoreFields(
+    ['activeTabTypeByWorktree', 'activeBrowserTabIdByWorktree'],
     (store) =>
-      store.activeTabTypeByWorktree[worktreeId] === 'browser' &&
-      store.activeBrowserTabIdByWorktree[worktreeId] === page.workspaceId
+      store.activeTabTypeByWorktree[placementWorkspaceId] === 'browser' &&
+      store.activeBrowserTabIdByWorktree[placementWorkspaceId] === page.workspaceId
   )
 
   if (!docLocation) {
@@ -44,16 +55,19 @@ export function WorkspaceDocPagePane({
   }
 
   return (
-    // Why hidden and not unmounted: an inactive page keeps its guest, its scroll position and any
-    // grab in flight, exactly as a URL page's pane does.
-    <div className="absolute inset-0 flex min-h-0 flex-col" hidden={!isActive}>
+    // Retain inactive guests, scroll position and in-flight grabs, matching URL panes.
+    <div className="absolute inset-0 z-10 isolate flex min-h-0 flex-col" hidden={!isActive}>
       <HtmlDocPreview
         isActive={isActive}
+        chromeShortcutScope={chromeShortcutScope}
         holdsGuestFocus={isActive && isReaderSurface}
         previewId={page.id}
+        browserWorkspaceId={page.workspaceId}
         filePath={filePath}
         relativePath={relativePath}
         worktreeId={worktreeId}
+        worktreeRoot={worktreeRoot}
+        hostLabel={hostLabel}
         runtimeEnvironmentId={runtimeEnvironmentId}
         convertedFrom={page.convertedFrom ?? null}
         convertedTo={page.convertedTo ?? null}

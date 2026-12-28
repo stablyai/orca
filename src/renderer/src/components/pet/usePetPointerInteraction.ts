@@ -1,14 +1,16 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { nextPetDragAnimation, type PetDragAnimation } from './pet-agent-state'
+import { nextPetDragAnimation, type PetDragAnimation } from './pet-animation'
 
 type Point = { x: number; y: number }
+
+// A click's sub-threshold jitter must not commit a move, or it would replace an off-screen drop point.
+const PET_DRAG_THRESHOLD_PX = 4
 
 export type PetPointerInteraction = {
   dragging: boolean
   dragAnimation: PetDragAnimation
   hovering: boolean
-  // Why: bumped on grab so the sprite restarts from frame 0, aligned with the
-  // Codex mascot.
+  // Grab generation restarts sprite playback at frame 0.
   dragGeneration: number
   handlers: {
     onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void
@@ -21,40 +23,47 @@ export type PetPointerInteraction = {
   }
 }
 
-// Drag/hover state for the pet overlay. `position` is the overlay's current
-// top-left corner and `moveTo` receives the unclamped position the drag wants.
+const clientPoint = (event: ReactPointerEvent): Point => ({ x: event.clientX, y: event.clientY })
+/** For a pet that is its own window: the window follows the pointer, so client points stand still. */
+export const screenPoint = (event: ReactPointerEvent): Point => ({
+  x: event.screenX,
+  y: event.screenY
+})
+
+// moveTo receives the desired unclamped overlay position.
 export function usePetPointerInteraction(
   position: Point,
-  moveTo: (next: Point) => void
+  moveTo: (next: Point) => void,
+  pointOf: (event: ReactPointerEvent) => Point = clientPoint
 ): PetPointerInteraction {
   const [dragging, setDragging] = useState(false)
   const [dragAnimation, setDragAnimation] = useState<PetDragAnimation>(null)
   const [hovering, setHovering] = useState(false)
   const [dragGeneration, setDragGeneration] = useState(0)
   const dragOffsetRef = useRef<Point>({ x: 0, y: 0 })
-  // Why: horizontal baseline for the drag-direction hysteresis, advanced only on
-  // an accepted direction. Kept separate from dragOffsetRef (position math).
+  const dragStartRef = useRef<Point>({ x: 0, y: 0 })
+  const dragMovedRef = useRef(false)
+  // Advance horizontal hysteresis only on accepted direction changes; keep it separate from position anchors.
   const dragBaselineXRef = useRef(0)
-  // Why: read+written inside handlers, so keep in refs immune to render batching
-  // (state would let two coalesced moves resurrect a stale direction).
+  // Read/write refs in handlers so batched moves cannot resurrect a stale direction.
   const dragDirectionRef = useRef<PetDragAnimation>(null)
   const activePointerRef = useRef<number | null>(null)
 
-  // Why: setPointerCapture routes subsequent pointer events to this element
-  // even when the cursor leaves the OS window, so dragging can't get stuck in
-  // the "true" state if the user releases outside the app.
+  // Capture pointer events beyond the window so outside releases cannot leave dragging stuck.
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    // Why: primary button only, and one pointer owns the drag — a second touch
-    // must not hijack the anchors mid-drag.
+    // Accept one primary-button pointer so additional touches cannot replace active anchors.
     if (event.button !== 0 || activePointerRef.current !== null) {
       return
     }
     activePointerRef.current = event.pointerId
+    const point = pointOf(event)
     dragOffsetRef.current = {
-      x: event.clientX - position.x,
-      y: event.clientY - position.y
+      x: point.x - position.x,
+      y: point.y - position.y
     }
-    dragBaselineXRef.current = event.clientX
+    dragStartRef.current = point
+    dragMovedRef.current = false
+    dragBaselineXRef.current = point.x
     dragDirectionRef.current = null
     event.currentTarget.setPointerCapture(event.pointerId)
     setDragging(true)
@@ -67,20 +76,28 @@ export function usePetPointerInteraction(
     if (event.pointerId !== activePointerRef.current) {
       return
     }
-    const next = nextPetDragAnimation(
-      dragDirectionRef.current,
-      event.clientX - dragBaselineXRef.current
-    )
+    const point = pointOf(event)
+    const next = nextPetDragAnimation(dragDirectionRef.current, point.x - dragBaselineXRef.current)
     if (next.accepted) {
-      dragBaselineXRef.current = event.clientX
+      dragBaselineXRef.current = point.x
       if (next.animation !== dragDirectionRef.current) {
         dragDirectionRef.current = next.animation
         setDragAnimation(next.animation)
       }
     }
+    if (!dragMovedRef.current) {
+      const distance = Math.hypot(
+        point.x - dragStartRef.current.x,
+        point.y - dragStartRef.current.y
+      )
+      if (distance < PET_DRAG_THRESHOLD_PX) {
+        return
+      }
+      dragMovedRef.current = true
+    }
     moveTo({
-      x: event.clientX - dragOffsetRef.current.x,
-      y: event.clientY - dragOffsetRef.current.y
+      x: point.x - dragOffsetRef.current.x,
+      y: point.y - dragOffsetRef.current.y
     })
   }
 
@@ -107,8 +124,7 @@ export function usePetPointerInteraction(
       onPointerMove,
       onPointerUp: endDrag,
       onPointerCancel: endDrag,
-      // Why: capture can be revoked without a pointerup (e.g. the element loses
-      // it); treat that as the end of the drag so it can't wedge on.
+      // Capture may be revoked without pointerup; end the drag then too.
       onLostPointerCapture: endDrag,
       onPointerEnter: () => setHovering(true),
       onPointerLeave: () => setHovering(false)

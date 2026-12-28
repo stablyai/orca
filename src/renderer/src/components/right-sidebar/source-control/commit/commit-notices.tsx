@@ -1,98 +1,72 @@
-import React from 'react'
+import React, { useMemo } from 'react'
+import {
+  hasExpandedCommitFailureDetails,
+  summarizeCommitFailure
+} from '#shared/source-control/recovery/source-control-commit-failure'
 import {
   PullPolicyRemoteActionNotice,
   isPullPolicyRemoteActionError
 } from './pull-policy-error-notice'
 import { SourceControlRecoveryNotice } from './recovery-notice'
 import type { CommitNoticesProps } from './commit-area-types'
-import { translate } from '@/i18n/i18n'
-import { cn } from '@/lib/utils'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 
 export function CommitNotices({
-  worktreeId,
-  groupId,
-  connectionId,
-  repoId,
-  launchPlatform,
   commitError,
-  commitFailureSummary,
-  commitFailureKindLabel,
-  hasCommitFailureDetails,
-  commitFailureRecoveryPrompt,
+  commitFailureFix,
   pushRecovery,
+  pushFailureFix,
+  recoveryAgent,
+  openAiSettings,
   remoteActionError,
   createPrIntentNotice,
-  generateError,
-  sourceControlAiActionsVisible,
-  isFixingCommitFailureWithAI,
-  isFixingPushFailureWithAI,
-  fixCommitFailureRecipe,
-  fixPushFailureRecipe,
-  onSaveLaunchActionDefault,
-  onOpenSourceControlAiSettings,
-  onFixCommitFailureWithAI,
-  onFixPushFailureWithAI
+  generateError
 }: CommitNoticesProps): React.JSX.Element {
+  const t = useTranslate()
+  const commitFailureSummary = useMemo(
+    () => (commitError ? summarizeCommitFailure(commitError) : null),
+    [commitError]
+  )
+  const hasCommitFailureDetails = useMemo(
+    () =>
+      commitError && commitFailureSummary
+        ? hasExpandedCommitFailureDetails(commitError, commitFailureSummary)
+        : false,
+    [commitError, commitFailureSummary]
+  )
   return (
     <>
       {commitError && commitFailureSummary ? (
         <SourceControlRecoveryNotice
           id="commit-area-error"
           recoveryKind="commit"
-          title={translate(
-            'auto.components.right.sidebar.SourceControl.011f9713fc',
-            'Commit blocked'
-          )}
-          detailsTitle={translate(
+          detailsTitle={t(
             'auto.components.right.sidebar.SourceControl.a9bf7c171a',
             'Commit Failed'
           )}
           summary={commitFailureSummary}
           detailText={commitError}
           hasDetails={hasCommitFailureDetails}
-          kindLabel={commitFailureKindLabel}
-          prompt={commitFailureRecoveryPrompt}
-          worktreeId={worktreeId}
-          groupId={groupId}
-          connectionId={connectionId}
-          repoId={repoId}
-          launchPlatform={launchPlatform}
-          sourceControlAiActionsVisible={sourceControlAiActionsVisible}
-          isLaunching={isFixingCommitFailureWithAI}
-          recipe={fixCommitFailureRecipe}
-          onSaveLaunchActionDefault={onSaveLaunchActionDefault}
-          onOpenSourceControlAiSettings={onOpenSourceControlAiSettings}
-          onFixWithAI={onFixCommitFailureWithAI}
+          fix={commitFailureFix}
+          agent={recoveryAgent}
+          openAiSettings={openAiSettings}
         />
       ) : null}
       {pushRecovery ? (
         <SourceControlRecoveryNotice
           id="commit-area-push-error"
           recoveryKind="push"
-          title={translate(
-            'auto.components.right.sidebar.SourceControl.pushRecovery.011f9713fc',
-            'Push blocked'
-          )}
-          detailsTitle={translate(
+          detailsTitle={t(
             'auto.components.right.sidebar.SourceControl.pushRecovery.a9bf7c171a',
             'Push Failed'
           )}
           summary={pushRecovery.summary}
           detailText={pushRecovery.detailText}
           hasDetails={pushRecovery.hasDetails}
-          kindLabel={pushRecovery.kindLabel}
-          prompt={pushRecovery.prompt}
-          worktreeId={worktreeId}
-          groupId={groupId}
-          connectionId={connectionId}
-          repoId={repoId}
-          launchPlatform={launchPlatform}
-          sourceControlAiActionsVisible={sourceControlAiActionsVisible}
-          isLaunching={isFixingPushFailureWithAI}
-          recipe={fixPushFailureRecipe}
-          onSaveLaunchActionDefault={onSaveLaunchActionDefault}
-          onOpenSourceControlAiSettings={onOpenSourceControlAiSettings}
-          onFixWithAI={onFixPushFailureWithAI}
+          fix={pushFailureFix}
+          agent={recoveryAgent}
+          openAiSettings={openAiSettings}
         />
       ) : null}
       {remoteActionError && isPullPolicyRemoteActionError(remoteActionError) ? (
@@ -102,7 +76,7 @@ export function CommitNotices({
           id="commit-area-remote-error"
           role="alert"
           aria-live="polite"
-          className="mt-1 text-[11px] text-destructive"
+          className="mt-1 text-[11px] text-destructive [overflow-wrap:anywhere]"
         >
           {remoteActionError}
         </p>
@@ -119,17 +93,17 @@ export function CommitNotices({
               : 'text-muted-foreground'
           )}
         >
-          {/* Why: Create Review blockers carry recovery steps; truncating hides the action the user needs in a narrow sidebar. */}
+          {/* Wrap recovery guidance because truncation can hide the required action in narrow sidebars. */}
           <span className="min-w-0 self-stretch break-words leading-4 [overflow-wrap:anywhere]">
             {createPrIntentNotice.message}
           </span>
-          {createPrIntentNotice.action === 'settings' && onOpenSourceControlAiSettings ? (
+          {createPrIntentNotice.action === 'settings' ? (
             <button
               type="button"
               className="text-left font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
-              onClick={() => onOpenSourceControlAiSettings()}
+              onClick={() => openAiSettings()}
             >
-              {translate(
+              {t(
                 'auto.components.right.sidebar.SourceControl.473f18758e',
                 'Source Control AI settings'
               )}
@@ -142,7 +116,7 @@ export function CommitNotices({
           id="commit-area-generate-error"
           role="alert"
           aria-live="polite"
-          className="mt-1 text-[11px] text-destructive"
+          className="mt-1 text-[11px] text-destructive wrap-anywhere"
         >
           {generateError}
         </p>

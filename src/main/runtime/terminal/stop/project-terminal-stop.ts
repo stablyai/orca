@@ -1,9 +1,29 @@
-import { OrcaRuntimeWithStopExactTerminalsForWorktree } from './worktree-terminal-stop-targets'
-import { getRepoExecutionHostId, getRepoSshConnectionId } from '../../../../shared/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import type { Repo } from '../../../../shared/repo-types'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type {
+  RuntimePtyWorktreeRecord,
+  RuntimeLeafRecord
+} from '../records/runtime-terminal-state-records'
+import type { WorktreeTerminalLeases } from './worktree-terminal-leases'
+import type { WorktreeTerminalInventory } from './worktree-terminal-inventory'
+import type { ProjectTerminalSpawnAdmission } from './project-terminal-spawn-admission'
+import type { WorktreeTerminalStops } from './worktree-terminal-stop'
+import type { RuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import type { StructuredWorktreeSweepRuntime } from '../../workspaces/removal/structured-session-worktree-teardown'
+import type { Repo } from '#shared/repository/repo-types'
+import { listFailedAgentLaunchWorktreeIds } from '../../../agent-launch/agent-launch-pane-attachment'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { deleteRemovedOwnerBrowserProfile } from '../../browser-host/profiles/managed-browser-profile-removal'
+import {
+  getRepoSshConnectionId,
+  getConnectionExecutionHostId,
+  parseExecutionHostId,
+  getRepoExecutionHostId
+} from '#shared/execution-host/execution-host'
 
 const PROJECT_INVENTORY_REFRESH_BUDGET_MS = 3_000
+
+// Inside repo.rm's 15 s client timeout after the 10 s terminal budget.
+const PROJECT_CHAT_CLOSE_FLOOR_MS = 3_000
 
 /** The value, or null once the deadline passes first. */
 async function raceDeadline<T>(value: Promise<T>, deadline: number | undefined): Promise<T | null> {
@@ -42,48 +62,99 @@ export function listProjectTerminalWorktreeIds(
   }
   return [...worktreeIds]
 }
+export type ProjectTerminalStopHost = {
+  getStore(): RuntimeStore | null
+  getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
+  getLeaves(): ReadonlyMap<string, RuntimeLeafRecord>
+  stopTerminalsForWorktree: WorktreeTerminalStops['stop']
+  getBrowserPages(): Pick<RuntimeBrowserPageRegistry, 'everyPage'>
+  /** Workspaces holding an emulator or one of the agent browser's tabs. */
+  listEdgeSessionWorktreeIds(): string[]
+  releaseRemovedWorktreeHostSessions(worktreeId: string, entryPoint: 'project-removal'): void
+  /** The runtime whose saved chat tabs a closed chat leaves. */
+  chatTabs: StructuredWorktreeSweepRuntime
+}
+/** Stops everything a removed project still runs on this host: terminals, chats, browser pages and emulators. */
+export class ProjectTerminalStop {
+  constructor(
+    private readonly host: ProjectTerminalStopHost,
+    private readonly admission: ProjectTerminalSpawnAdmission,
+    private readonly leases: WorktreeTerminalLeases,
+    private readonly inventory: WorktreeTerminalInventory
+  ) {}
 
-export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntimeWithStopExactTerminalsForWorktree {
-  /** Projects this host removed; ids are UUIDs, so a remaining row means a same-id sibling. */
-  private readonly removedProjectIds = new Set<string>()
-
-  override async acquireWorktreeTerminalSpawn(
-    worktreeId?: string,
-    opts: { refuseSleptWorktree?: boolean } = {}
-  ): Promise<() => void> {
-    const release = await super.acquireWorktreeTerminalSpawn(worktreeId, opts)
-    const repoId = worktreeId ? getRepoIdFromWorktreeId(worktreeId) : null
-    // Why under the lease: a spawn that resolved its workspace before removal queues behind the sweep.
-    if (repoId && this.removedProjectIds.has(repoId) && !this.store?.getRepo?.(repoId)) {
-      release()
-      throw new Error('repo_not_found')
+  /** Stop all project terminals found on this host; client workspace lists can be unhydrated or hide them. */
+  async stop(
+    repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>,
+    options: { deadline?: number; closeStructuredSessions?: boolean } = {}
+  ): Promise<{ stopped: number }> {
+    const { closeStructuredSessions, ...stopOptions } = options
+    // Why alongside, with its own floor: a failed or budget-spent terminal stop must not skip the
+    // chat closes, since their tabs are retired either way.
+    const chats = closeStructuredSessions
+      ? this.closeStructuredSessionsForProject(
+          repo,
+          options.deadline === undefined
+            ? undefined
+            : Math.max(options.deadline, Date.now() + PROJECT_CHAT_CLOSE_FLOOR_MS)
+        ).catch((error: unknown) => {
+          console.warn('[runtime] project agent session close failed', error)
+        })
+      : null
+    let worktreeIds: readonly string[] = []
+    try {
+      const result = await this.stopProjectPtys(repo, stopOptions)
+      worktreeIds = result.worktreeIds
+      return { stopped: result.stopped }
+    } finally {
+      await chats
+      if (closeStructuredSessions) {
+        this.releaseProjectHostSessions(repo.id, worktreeIds)
+      }
     }
-    return release
   }
 
-  /**
-   * Stops every terminal this host runs for a project, found through its own PTY table rather
-   * than a client's workspace list, which can be unhydrated or hide workspaces.
-   */
-  async stopTerminalsForProject(
+  /** Browser pages, emulators and failed-launch records of a removed project's workspaces on this host. */
+  private releaseProjectHostSessions(repoId: string, knownWorktreeIds: readonly string[]): void {
+    // Why: page records carry no host, so a surviving same-id row's pages are indistinguishable.
+    if (this.rowsRunHere().some((row) => row.id === repoId)) {
+      return
+    }
+    const sessionOwners = [
+      ...this.host
+        .getBrowserPages()
+        .everyPage()
+        .map((page) => page.workspaceId),
+      ...listFailedAgentLaunchWorktreeIds(),
+      ...this.host.listEdgeSessionWorktreeIds()
+    ]
+    const worktreeIds = new Set(
+      [...knownWorktreeIds, ...sessionOwners].filter((id) => getRepoIdFromWorktreeId(id) === repoId)
+    )
+    for (const worktreeId of worktreeIds) {
+      this.host.releaseRemovedWorktreeHostSessions(worktreeId, 'project-removal')
+    }
+    deleteRemovedOwnerBrowserProfile({ kind: 'repo', id: repoId })
+  }
+
+  private async stopProjectPtys(
     repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>,
-    options: { deadline?: number } = {}
-  ): Promise<{ stopped: number }> {
-    // Why: after a restart, surviving daemon sessions are in the provider inventory before ptysById.
-    // Bounded so a slow worktree scan cannot spend the budget the known PTYs' stops need.
+    options: { deadline?: number }
+  ): Promise<{ stopped: number; worktreeIds: readonly string[] }> {
+    // Restarted daemon sessions can precede runtime records; bound refresh so it cannot consume known-PTY stop budgets.
     const refreshDeadline = Math.min(
       options.deadline ?? Infinity,
       Date.now() + PROJECT_INVENTORY_REFRESH_BUDGET_MS
     )
     const projectWorktreeIds = new Set<string>()
     const refresh = (async () => {
-      const resolvedWorktrees = [...(await this.getResolvedWorktreeMap()).values()]
+      const resolvedWorktrees = await this.inventory.resolvedWorktrees()
       for (const worktree of resolvedWorktrees) {
         if (worktree.repoId === repo.id) {
           projectWorktreeIds.add(worktree.id)
         }
       }
-      await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees, null, refreshDeadline)
+      await this.inventory.refresh(resolvedWorktrees, null, refreshDeadline)
     })().catch((error: unknown) => {
       console.warn('[runtime] project terminal inventory refresh failed', error)
     })
@@ -91,42 +162,118 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
     // Why not the row's stamp: a `runtime:` stamp is how paired clients address a project that runs
     // here, natively or over its nested SSH connection.
     const fence = { resolvedConnectionId: getRepoSshConnectionId(repo) }
-    this.removedProjectIds.add(repo.id)
-    // Why: a same-id sibling row with the same fence owns PTYs this table cannot tell apart.
-    const siblingSharesFence = (this.store?.getRepos?.() ?? []).some(
-      (row) =>
-        row.id === repo.id &&
-        getRepoExecutionHostId(row) !== getRepoExecutionHostId(repo) &&
-        getRepoSshConnectionId(row) === fence.resolvedConnectionId
-    )
-    if (siblingSharesFence) {
-      return { stopped: 0 }
+    this.admission.markRemoved(repo.id, getConnectionExecutionHostId(fence.resolvedConnectionId))
+    if (this.projectSiblingSharesFence(repo)) {
+      return { stopped: 0, worktreeIds: [] }
     }
-    let stopped = 0
-    for (const id of listProjectTerminalWorktreeIds(repo.id, this.leaves, this.ptysById)) {
+    for (const id of listProjectTerminalWorktreeIds(
+      repo.id,
+      this.host.getLeaves(),
+      this.host.getPtys()
+    )) {
       projectWorktreeIds.add(id)
     }
-    for (const id of projectWorktreeIds) {
-      const opts = { resolvedWorktreeId: id, ...fence, ...options }
-      // Why exclusive: it waits out a spawn that holds the shared lease, so its PTY is registered
-      // and stopped. Bounded by the deadline so repo.rm still answers; past it the stop is skipped.
-      // A timed-out waiter is dequeued by the lock, so it cannot hold later spawns back.
-      const release = await this.acquireWorktreeTerminalMutation(
-        id,
-        'exclusive',
-        options.deadline
-      ).catch(() => null)
+    // Stop worktrees concurrently under one project deadline so slow siblings cannot starve each other.
+    const stopWorktree = async (id: string): Promise<number> => {
+      const opts = {
+        list: 'every' as const,
+        resolvedWorktreeId: id,
+        ...fence,
+        ...options,
+        requestStopsPastDeadline: true
+      }
+      // Exclusive leases wait for spawns to register; deadline cancels queued waits, and overdue PTYs get stop requests only.
+      const release = await this.leases.acquire(id, 'exclusive', options.deadline).catch(() => null)
       try {
         // Why raced: a provider's own exit wait can outlast the budget that keeps repo.rm answering.
         const result = await raceDeadline(
-          this.stopTerminalsForWorktree(`id:${id}`, opts),
+          this.host.stopTerminalsForWorktree(`id:${id}`, opts),
           options.deadline
         )
-        stopped += result?.stopped ?? 0
+        return result?.stopped ?? 0
       } finally {
         release?.()
       }
     }
-    return { stopped }
+    // Why rounds: the inventory refresh may still add workspaces after its own budget gave up.
+    const started = new Set<string>()
+    const stops: PromiseSettledResult<number>[] = []
+    for (;;) {
+      const added = [...projectWorktreeIds].filter((id) => !started.has(id))
+      if (added.length === 0) {
+        break
+      }
+      for (const id of added) {
+        started.add(id)
+      }
+      stops.push(...(await Promise.allSettled(added.map(stopWorktree))))
+    }
+    const failure = stops.find((stop) => stop.status === 'rejected')
+    if (failure) {
+      throw failure.reason
+    }
+    const stopped = stops.reduce(
+      (total, stop) => total + (stop.status === 'fulfilled' ? stop.value : 0),
+      0
+    )
+    return { stopped, worktreeIds: [...projectWorktreeIds] }
+  }
+
+  /**
+   * Closes a removed project's native chats on this host and retires their chat tabs. They have
+   * no PTY or pane, so the terminal sweep never reaches them. Best-effort: the project is gone.
+   */
+  private async closeStructuredSessionsForProject(
+    repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>,
+    deadline: number | undefined
+  ): Promise<void> {
+    if (this.projectSiblingSharesFence(repo)) {
+      return
+    }
+    const {
+      closeStructuredSessionsForWorktree,
+      createStructuredSweepProgress,
+      listStructuredSessionsForProject,
+      retireStructuredSessionTabsForWorktree,
+      unclosedStructuredSessions
+    } = await import('../../workspaces/removal/structured-session-worktree-teardown')
+    const { members, live } = listStructuredSessionsForProject(repo.id, {
+      resolvedConnectionId: getRepoSshConnectionId(repo)
+    })
+    const progress = createStructuredSweepProgress(live)
+    await raceDeadline(
+      closeStructuredSessionsForWorktree(progress, deadline ?? Infinity, {
+        runtime: this.host.chatTabs
+      }),
+      deadline
+    )
+    const liveIds = new Set(live.map((session) => session.sessionId))
+    await retireStructuredSessionTabsForWorktree(
+      [
+        ...members.filter((session) => !liveIds.has(session.sessionId)),
+        ...unclosedStructuredSessions(progress)
+      ],
+      this.host.chatTabs
+    )
+  }
+
+  /** A paired server's row is residue here: its sessions run on that server, never in this process. */
+  private rowsRunHere(): Repo[] {
+    return (this.host.getStore()?.getRepos() ?? []).filter(
+      (row) => parseExecutionHostId(getRepoExecutionHostId(row))?.kind !== 'runtime'
+    )
+  }
+
+  /** A same-id sibling row with the same fence owns sessions this host cannot tell apart. */
+  private projectSiblingSharesFence(
+    repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
+  ): boolean {
+    const connectionId = getRepoSshConnectionId(repo)
+    return this.rowsRunHere().some(
+      (row) =>
+        row.id === repo.id &&
+        getRepoExecutionHostId(row) !== getRepoExecutionHostId(repo) &&
+        getRepoSshConnectionId(row) === connectionId
+    )
   }
 }

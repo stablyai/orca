@@ -1,5 +1,6 @@
-import type { ContextualTourId } from '../../../../shared/contextual-tours'
+import type { ContextualTourId } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
 import { useAppStore } from '@/store'
+import { isTourHeldByStartPage } from './start-page-tour-gate'
 
 type RequestContextualTourWhenReadyArgs = {
   id: ContextualTourId
@@ -40,9 +41,11 @@ export function requestContextualTourWhenReady(
       return
     }
 
-    before.requestContextualTour(args.id, args.source, args.wasFeaturePreviouslyInteracted, {
-      force: true
-    })
+    if (!isTourHeldByStartPage(args.id, before)) {
+      before.requestContextualTour(args.id, args.source, args.wasFeaturePreviouslyInteracted, {
+        force: true
+      })
+    }
 
     const after = useAppStore.getState()
     if (after.activeContextualTourId === args.id || attempts >= maxAttempts) {
@@ -51,8 +54,7 @@ export function requestContextualTourWhenReady(
     timeoutId = setTimeout(attempt, retryDelayMs)
   }
 
-  // Why: setup-guide actions often reveal lazy surfaces first; retrying keeps
-  // explicit user-triggered education from depending on renderer mount timing.
+  // Retry lazy surface mounting so explicit tour requests do not depend on renderer timing.
   timeoutId = setTimeout(attempt, 0)
 
   return () => {

@@ -1,0 +1,112 @@
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { releasePageClaims } from './client-download-claims'
+import { BrowserClientDownloadTransferStore } from './browser-client-download-transfers'
+import type { RuntimeKey } from '../../construction/runtime-key'
+import {
+  captureRuntimeFileMutationExpectation,
+  type RuntimeFileMutationExpectation
+} from '../../files/file-mutation-expectation'
+
+type ExpectationArgs = [
+  expectedSshConnectionGeneration: number | undefined,
+  expectedSshTargetId: string | undefined,
+  expectedExecutionHostId: string
+]
+
+type RuntimeFileChannelHost = RuntimeKey & {
+  parts: {
+    commands: {
+      resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
+    }
+  }
+  writeFileExplorerFileBase64Chunk(
+    worktree: string,
+    relativePath: string,
+    contentBase64: string,
+    append: boolean,
+    ...expectation: ExpectationArgs
+  ): Promise<unknown>
+  commitFileExplorerUpload(
+    worktree: string,
+    tempRelativePath: string,
+    finalRelativePath: string,
+    ...expectation: ExpectationArgs
+  ): Promise<unknown>
+  deleteFileExplorerPath(
+    worktree: string,
+    relativePath: string,
+    recursive: boolean,
+    ...expectation: ExpectationArgs
+  ): Promise<unknown>
+  statRuntimeFile(worktree: string, relativePath: string): Promise<unknown>
+}
+
+function expectationArgs(expectation: RuntimeFileMutationExpectation): ExpectationArgs {
+  return [
+    expectation.expectedSshConnectionGeneration,
+    expectation.expectedSshTargetId,
+    expectation.expectedExecutionHostId
+  ]
+}
+
+const stores = new WeakMap<RuntimeKey, BrowserClientDownloadTransferStore>()
+
+/** Clean staged downloads during retirement/fencing even after transport loss; no-op without a store. */
+export function releaseBrowserClientDownloadTransfersForPage(
+  runtime: RuntimeKey,
+  browserPageId: string,
+  pageHostGeneration?: number
+): Promise<void> {
+  releasePageClaims(browserPageId, pageHostGeneration)
+  return stores.get(runtime)?.releasePage(browserPageId, pageHostGeneration) ?? Promise.resolve()
+}
+
+export function getBrowserClientDownloadTransferStore(
+  runtime: RuntimeFileChannelHost
+): BrowserClientDownloadTransferStore {
+  let store = stores.get(runtime)
+  if (!store) {
+    store = new BrowserClientDownloadTransferStore({
+      // The server is the writer: pin the workspace's current host for the whole transfer.
+      pinWorkspaceHost: async (workspaceId) =>
+        captureRuntimeFileMutationExpectation(
+          (await runtime.parts.commands.resolveRuntimeFileTarget(workspaceId)).executionHostId
+        ),
+      writeChunk: async ({ workspaceId, expectation, relativePath, contentBase64, append }) => {
+        await runtime.writeFileExplorerFileBase64Chunk(
+          workspaceId,
+          relativePath,
+          contentBase64,
+          append,
+          ...expectationArgs(expectation)
+        )
+      },
+      commit: async ({ workspaceId, expectation, tempRelativePath, finalRelativePath }) => {
+        await runtime.commitFileExplorerUpload(
+          workspaceId,
+          tempRelativePath,
+          finalRelativePath,
+          ...expectationArgs(expectation)
+        )
+      },
+      remove: async ({ workspaceId, expectation, relativePath }) => {
+        await runtime.deleteFileExplorerPath(
+          workspaceId,
+          relativePath,
+          false,
+          ...expectationArgs(expectation)
+        )
+      },
+      exists: async ({ workspaceId, relativePath }) => {
+        try {
+          await runtime.statRuntimeFile(workspaceId, relativePath)
+          return true
+        } catch {
+          return false
+        }
+      }
+    })
+    stores.set(runtime, store)
+  }
+  return store
+}

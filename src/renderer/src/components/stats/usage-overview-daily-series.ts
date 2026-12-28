@@ -1,5 +1,10 @@
-import type { ClaudeUsageDailyPoint } from '../../../../shared/claude-usage-types'
-import type { UsageOverviewDailyPoint, UsageOverviewInput } from './usage-overview-types'
+import type { ClaudeUsageDailyPoint } from '../../../../shared/agent-usage/analytics/claude-usage-types'
+import type {
+  UsageHeatmapDay,
+  UsageOverviewDailyPoint,
+  UsageOverviewInput,
+  UsageOverviewModel
+} from './usage-overview-types'
 
 export function getClaudeDailyTotal(entry: ClaudeUsageDailyPoint): number {
   return entry.inputTokens + entry.outputTokens + entry.cacheReadTokens + entry.cacheWriteTokens
@@ -70,8 +75,7 @@ export function buildDailyOverview(input: UsageOverviewInput): UsageOverviewDail
   }
 
   let maxTokens = 0
-  // Why: usage history can be large enough to exceed V8's argument limit if
-  // every day is spread into Math.max.
+  // Iterate large histories instead of exceeding V8’s Math.max spread-argument limit.
   for (const entry of byDay.values()) {
     maxTokens = Math.max(maxTokens, entry.totalTokens)
   }
@@ -90,22 +94,42 @@ function formatLocalDay(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
+const HEATMAP_DAY_COUNT = 42
+
+export function getLoadedUsageRanges(
+  input: UsageOverviewInput
+): UsageOverviewModel['loadedRanges'] {
+  // The summary belongs to the loaded snapshot, even while a new range is being fetched.
+  return Object.values(input).flatMap(({ scanState, summary, daily }) => {
+    if (!scanState?.enabled || !summary) {
+      return []
+    }
+    // Older hosts prove coverage only from their first recorded day onward.
+    return [{ range: summary.range, rangeStartDay: summary.rangeStartDay ?? daily[0]?.day }]
+  })
+}
+
 export function getRecentUsageDays(
-  daily: UsageOverviewDailyPoint[],
-  dayCount: number,
+  { daily, loadedRanges }: Pick<UsageOverviewModel, 'daily' | 'loadedRanges'>,
   anchorDate = new Date()
-): UsageOverviewDailyPoint[] {
+): UsageHeatmapDay[] {
   const byDay = new Map(daily.map((entry) => [entry.day, entry]))
-  const count = Math.max(1, Math.floor(dayCount))
   const end = new Date(anchorDate)
   end.setHours(0, 0, 0, 0)
 
-  const result: UsageOverviewDailyPoint[] = []
-  for (let offset = count - 1; offset >= 0; offset--) {
+  const result: UsageHeatmapDay[] = []
+  for (let offset = HEATMAP_DAY_COUNT - 1; offset >= 0; offset--) {
     const date = new Date(end)
     date.setDate(end.getDate() - offset)
     const day = formatLocalDay(date)
-    result.push(byDay.get(day) ?? { ...emptyDailyTotals(day), intensity: 0 })
+    const loaded = loadedRanges.some(
+      ({ rangeStartDay, range }) =>
+        range === 'all' || (rangeStartDay != null && day >= rangeStartDay)
+    )
+    result.push(
+      byDay.get(day) ??
+        (loaded ? { ...emptyDailyTotals(day), intensity: 0 } : { day, totalTokens: null })
+    )
   }
   return result
 }

@@ -1,0 +1,61 @@
+import { FolderOpen } from 'lucide-react'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
+import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
+import type { SkillBackupHost } from '@/lib/skills/presentation/skill-backup-location'
+
+/** The exact backup a run created; this computer can show it, a remote host's path can be copied. */
+export function SkillBackupPathLine({
+  path,
+  host,
+  className
+}: {
+  path: string
+  host: SkillBackupHost
+  className?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground', className)}>
+      {/* Why the action sits on the label line: beside the path it squeezes a long-locale path to a narrow column. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-1.5">
+        <span className="min-w-0">
+          {host.kind === 'remote'
+            ? t(
+                'auto.components.skills.SkillBackupPathLine.movedToOnHost',
+                'Old copy moved to {{host}}:',
+                { host: host.name }
+              )
+            : t('auto.components.skills.SkillBackupPathLine.movedTo', 'Old copy moved to:')}
+        </span>
+        {host.kind === 'local' ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="shrink-0"
+            onClick={() => void revealInFileManager(path, LOCAL_EXECUTION_HOST_ID)}
+          >
+            <FolderOpen className="size-3" />
+            {t('auto.components.skills.SkillBackupPathLine.showFolder', 'Show folder')}
+          </Button>
+        ) : (
+          <CopyTextButton
+            showLabel
+            text={path}
+            writeText={copyPathText}
+            label={t('auto.components.skills.SkillRow.copyPath', 'Copy path')}
+            className="shrink-0"
+          />
+        )}
+      </div>
+      <span className="min-w-0 select-text font-mono text-2xs leading-5 text-foreground [overflow-wrap:anywhere]">
+        {path}
+      </span>
+    </div>
+  )
+}

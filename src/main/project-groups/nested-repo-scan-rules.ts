@@ -1,4 +1,12 @@
-import type { NestedRepoScanOptions } from '../../shared/project-group-types'
+import type { NestedRepoScanOptions } from '../../shared/project/groups/project-group-types'
+import {
+  compileGlobSegment,
+  compilePathSegments,
+  globSegmentMatches,
+  pathSegmentsMatch,
+  toWildmatchBytes,
+  type GlobSegment
+} from './gitignore-glob'
 
 export type NestedRepoDirectoryEntry = {
   name: string
@@ -23,8 +31,6 @@ type IgnoreRule = {
   basenameOnly: boolean
   baseSegments: string[]
 }
-
-type GlobSegment = string | { pattern: string }
 
 export type TraversalFolder = {
   path: string
@@ -76,7 +82,7 @@ export function normalizeNestedRepoScanOptions(options: unknown): NormalizedNest
   }
 }
 
-function shouldSkipDirectory(name: string, depth: number): boolean {
+export function shouldSkipNestedRepoDirectory(name: string, depth: number): boolean {
   if (VCS_METADATA_DIRS.has(name)) {
     return true
   }
@@ -86,117 +92,40 @@ function shouldSkipDirectory(name: string, depth: number): boolean {
   return depth > 0 && name.startsWith('.')
 }
 
-function compileGlobSegment(pattern: string): GlobSegment {
-  if (!pattern.includes('*') && !pattern.includes('?')) {
-    return pattern
-  }
-  return { pattern }
-}
-
-let globMatchSteps = 0
-
-/**
- * Monotonic count of matcher steps taken since process start.
- *
- * Budget tests assert on a delta so an algorithmic regression fails deterministically instead of
- * riding on how fast the machine running the suite happens to be.
- */
-export function readNestedRepoGlobMatchSteps(): number {
-  return globMatchSteps
-}
-
-function globSegmentMatches(segment: GlobSegment, value: string): boolean {
-  globMatchSteps++
-  if (typeof segment === 'string') {
-    return segment === value
-  }
-  const { pattern } = segment
-  let patternIndex = 0
-  let valueIndex = 0
-  let starIndex = -1
-  let starMatchIndex = 0
-  // Retry only the latest star, avoiding combinatorial regular-expression backtracking.
-  while (valueIndex < value.length) {
-    globMatchSteps++
-    const token = pattern[patternIndex]
-    if (token === '*') {
-      starIndex = patternIndex++
-      starMatchIndex = valueIndex
-    } else if (token === value[valueIndex] || (token === '?' && value[valueIndex] !== '/')) {
-      patternIndex++
-      valueIndex++
-    } else if (starIndex !== -1 && value[starMatchIndex] !== '/') {
-      patternIndex = starIndex + 1
-      valueIndex = ++starMatchIndex
-    } else {
-      return false
-    }
-  }
-  while (pattern[patternIndex] === '*') {
-    patternIndex++
-  }
-  return patternIndex === pattern.length
-}
-
-function pathSegmentsMatch(
-  patternSegments: GlobSegment[],
-  candidateSegments: string[],
-  memoize: boolean
-): boolean {
-  const memoStride = candidateSegments.length + 1
-  // Allocating the table costs more than the walk it would save on the overwhelmingly common
-  // shapes, so only rules that can actually revisit a pair pay for it.
-  const visited = memoize ? new Map<number, boolean>() : undefined
-  const matchFrom = (patternIndex: number, candidateIndex: number): boolean => {
-    globMatchSteps++
-    if (patternIndex >= patternSegments.length) {
-      return candidateIndex >= candidateSegments.length
-    }
-    const memoKey = patternIndex * memoStride + candidateIndex
-    const memoized = visited?.get(memoKey)
-    if (memoized !== undefined) {
-      return memoized
-    }
-    const pattern = patternSegments[patternIndex]
-    const matched =
-      pattern === '**'
-        ? matchFrom(patternIndex + 1, candidateIndex) ||
-          (candidateIndex < candidateSegments.length && matchFrom(patternIndex, candidateIndex + 1))
-        : candidateIndex < candidateSegments.length &&
-          globSegmentMatches(pattern, candidateSegments[candidateIndex] ?? '') &&
-          matchFrom(patternIndex + 1, candidateIndex + 1)
-    visited?.set(memoKey, matched)
-    return matched
-  }
-  return matchFrom(0, 0)
-}
-
-function compilePathSegments(pattern: string): GlobSegment[] {
-  const segments: GlobSegment[] = []
-  for (const segment of pattern.split('/')) {
-    // `**` spans zero or more segments, so `**/**` accepts exactly what `**` accepts: collapsing a
-    // run keeps one adversarial line from handing the path matcher dozens of forking segments.
-    if (segment === '**') {
-      if (segments.at(-1) !== '**') {
-        segments.push(segment)
+/** Mirror git's trim_trailing_spaces: only unescaped trailing spaces drop; leading spaces, tabs and `\ ` stay literal. */
+function trimGitignoreTrailingSpaces(line: string): string {
+  let trailingSpaceStart = -1
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]
+    if (char === ' ') {
+      if (trailingSpaceStart === -1) {
+        trailingSpaceStart = index
       }
       continue
     }
-    segments.push(compileGlobSegment(segment))
+    if (char === '\\') {
+      index += 1
+      // A lone trailing backslash stops git from trimming; wildmatch then rejects the pattern.
+      if (index >= line.length) {
+        return line
+      }
+    }
+    trailingSpaceStart = -1
   }
-  return segments
+  return trailingSpaceStart === -1 ? line : line.slice(0, trailingSpaceStart)
 }
 
 function parseGitignoreRules(content: string, baseSegments: string[]): IgnoreRule[] {
   return content
-    .split(/\r?\n/)
-    .map((rawLine) => rawLine.trim())
+    .replace(/^\uFEFF/, '')
+    .split(/\r?(?:\n|$)/)
+    .map(trimGitignoreTrailingSpaces)
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => {
       const negate = line.startsWith('!')
       const unprefixed = negate ? line.slice(1) : line
       const anchored = unprefixed.startsWith('/')
-      const pattern = unprefixed.replace(/^\/+/, '').replace(/\/+$/, '')
+      const pattern = toWildmatchBytes(unprefixed.replace(/^\/+/, '').replace(/\/+$/, ''))
       const basenameOnly = !anchored && !pattern.includes('/')
       const segmentPatterns = basenameOnly
         ? [compileGlobSegment(pattern)]
@@ -204,8 +133,7 @@ function parseGitignoreRules(content: string, baseSegments: string[]): IgnoreRul
       return {
         pattern,
         segmentPatterns,
-        // One `**` walks the candidate segments once; two or more reach the same (pattern,
-        // candidate) pair by many routes, which is what turns the walk exponential.
+        // Multiple ** segments can revisit pattern/candidate pairs exponentially.
         memoizePathWalk: segmentPatterns.filter((segment) => segment === '**').length > 1,
         negate,
         basenameOnly,
@@ -221,19 +149,24 @@ export function isIgnoredNestedRepoDirectory(
   rules: IgnoreRule[]
 ): boolean {
   let ignored = false
+  const matchSegments = rules.length > 0 ? segments.map(toWildmatchBytes) : segments
   for (const rule of rules) {
     if (segments.length <= rule.baseSegments.length) {
       continue
     }
-    const relativeSegments = segments.slice(rule.baseSegments.length)
+    // A rule without a slash tests only this folder's name: the scan never walks ignored folders.
     const matches = rule.basenameOnly
-      ? relativeSegments.some((segment) => globSegmentMatches(rule.segmentPatterns[0], segment))
-      : pathSegmentsMatch(rule.segmentPatterns, relativeSegments, rule.memoizePathWalk)
+      ? globSegmentMatches(rule.segmentPatterns[0], matchSegments.at(-1) ?? '')
+      : pathSegmentsMatch(
+          rule.segmentPatterns,
+          matchSegments.slice(rule.baseSegments.length),
+          rule.memoizePathWalk
+        )
     if (matches) {
       ignored = !rule.negate
     }
   }
-  return ignored || shouldSkipDirectory(name, segments.length - 1)
+  return ignored || shouldSkipNestedRepoDirectory(name, segments.length - 1)
 }
 
 export async function readNestedRepoGitignoreRules(args: {

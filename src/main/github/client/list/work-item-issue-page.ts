@@ -1,13 +1,16 @@
 import { z } from 'zod'
-import type { ParsedTaskQuery } from '../../../../shared/task-query'
-import { ghExecFileAsync, type LocalGitExecOptions, type OwnerRepo } from '../../gh-utils'
-import { noteRepositoryRateLimitSpend } from '../../rate-limit'
-import type { GitHubRepoExecOptions } from '../../github-api-repository'
+import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
+import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import { fetchIssueWorkItem } from '../fetch/work-item-fetch'
 import { mapIssueWorkItem } from '../map/work-item'
+import { restIssueActor } from '../map/issue-actor'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
-import { buildWorkItemListRequest } from './work-item-list-request'
-import { buildSearchQueryString } from './work-item-search-query'
+import { buildWorkItemListRequest, type WorkItemRestGate } from './work-item-list-request'
+import { buildWorkItemSearch } from './work-item-search-query'
 import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 type Actor = { __typename?: string; login: string; avatarUrl?: string }
@@ -16,37 +19,22 @@ type IssueNode = {
   number: number
   title: string
   state: string
+  stateReason?: string | null
   url: string
+  createdAt: string
   updatedAt: string
   author: Actor | null
-  labels: { nodes: { name: string }[]; pageInfo: { hasNextPage: boolean } }
+  labels: { nodes: { name: string; color?: string | null }[]; pageInfo: { hasNextPage: boolean } }
   assignees: { nodes: Actor[]; pageInfo: { hasNextPage: boolean } }
+  issueDependenciesSummary?: { blockedBy: number } | null
 }
 const ISSUE_NODE_SELECTION = `__typename ... on Issue {
-  number title state url updatedAt
+  number title state stateReason url createdAt updatedAt
   author { __typename login avatarUrl }
-  labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
+  issueDependenciesSummary { blockedBy }
+  labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
   assignees(first: 100) { nodes { __typename login avatarUrl } pageInfo { hasNextPage } }
 }`
-
-function restActor(actor: Actor | null): Record<string, unknown> | null {
-  if (!actor) {
-    return null
-  }
-  const login =
-    actor.__typename === 'Bot' && !actor.login.endsWith('[bot]')
-      ? `${actor.login}[bot]`
-      : actor.login
-  let avatar = actor.avatarUrl
-  if (avatar) {
-    const url = new URL(avatar)
-    if (url.hostname === 'avatars.githubusercontent.com') {
-      url.searchParams.delete('u')
-      avatar = url.toString()
-    }
-  }
-  return { login, avatar_url: avatar }
-}
 
 export async function listIssueWorkItemPage(args: {
   repoPath: string
@@ -58,6 +46,7 @@ export async function listIssueWorkItemPage(args: {
   connectionId?: string | null
   localGitOptions?: LocalGitExecOptions
   noCache?: boolean
+  runRest?: WorkItemRestGate
 }): Promise<MainWorkItem[]> {
   const preferGraphql = usesGraphqlWorkItemSearch(args.ownerRepo, args.options)
   const options = preferGraphql
@@ -65,8 +54,14 @@ export async function listIssueWorkItemPage(args: {
     : args.options
   if (preferGraphql) {
     try {
+      const { search, advanced } = buildWorkItemSearch(args.ownerRepo, {
+        ...args.query,
+        scope: 'issue'
+      })
       const nodes = await searchWorkItemPage<IssueNode>({
-        search: buildSearchQueryString(args.ownerRepo, { ...args.query, scope: 'issue' }),
+        search,
+        repository: args.ownerRepo,
+        searchType: advanced ? 'ISSUE_ADVANCED' : 'ISSUE',
         nodeSelection: ISSUE_NODE_SELECTION,
         limit: args.limit,
         page: args.page,
@@ -92,14 +87,16 @@ export async function listIssueWorkItemPage(args: {
           throw new Error('GitHub issue search response missing association completeness')
         }
         if (node.labels.pageInfo.hasNextPage || node.assignees.pageInfo.hasNextPage) {
-          const complete = await fetchIssueWorkItem(
-            args.repoPath,
-            args.ownerRepo,
-            node.number,
-            args.connectionId,
-            args.localGitOptions,
-            options.env
-          )
+          const fetchComplete = () =>
+            fetchIssueWorkItem(
+              args.repoPath,
+              args.ownerRepo,
+              node.number,
+              args.connectionId,
+              args.localGitOptions,
+              options.env
+            )
+          const complete = await (args.runRest ? args.runRest(fetchComplete) : fetchComplete())
           if (!complete) {
             throw new Error('GitHub issue detail response missing issue')
           }
@@ -107,18 +104,25 @@ export async function listIssueWorkItemPage(args: {
           continue
         }
         items.push(
-          mapIssueWorkItem({
-            ...node,
-            state: node.state.toLowerCase(),
-            user: restActor(node.author),
-            labels: node.labels.nodes,
-            assignees: node.assignees.nodes.map(restActor)
-          })
+          mapIssueWorkItem(
+            {
+              ...node,
+              state: node.state.toLowerCase(),
+              user: restIssueActor(node.author),
+              labels: node.labels.nodes,
+              assignees: node.assignees.nodes.map(restIssueActor)
+            },
+            args.ownerRepo
+          )
         )
       }
       return items
     } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') {
+      if (
+        error instanceof Error &&
+        // REST search reports a hidden repository only as a bare 422, so keep this clearer error.
+        (error.name === 'AbortError' || error.message.includes('Could not resolve to a Repository'))
+      ) {
         throw error
       }
       // REST retains exact search semantics when GraphQL is unavailable for this credential.
@@ -128,11 +132,12 @@ export async function listIssueWorkItemPage(args: {
   if (args.noCache) {
     request.args.splice(1, 2)
   }
-  const { stdout } = await ghExecFileAsync(request.args, options)
+  const runRest = () => ghExecFileAsync(request.args, options)
+  const { stdout } = await (args.runRest ? args.runRest(runRest) : runRest())
   noteRepositoryRateLimitSpend(args.ownerRepo, 'search', 1, options)
   return z
     .array(z.record(z.string(), z.unknown()))
     .parse(JSON.parse(stdout))
     .filter((item) => !('pull_request' in item))
-    .map(mapIssueWorkItem)
+    .map((item) => mapIssueWorkItem(item, args.ownerRepo))
 }

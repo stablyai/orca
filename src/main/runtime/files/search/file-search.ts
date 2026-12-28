@@ -1,15 +1,20 @@
 import {
   QUICK_OPEN_SEARCH_VERSION,
-  isQuickOpenQueryTooLarge
-} from '../../../../shared/quick-open-path-search'
-import type { RuntimeFileListResult } from '../../../../shared/runtime-types'
-import type { SearchOptions, SearchResult } from '../../../../shared/code-search-types'
+  getPreparedQuickOpenFiles,
+  isQuickOpenQueryTooLarge,
+  rankQuickOpenFilesWithTotalCount
+} from '#shared/quick-open/quick-open-path-search'
+import type { RuntimeFileListResult } from '#shared/file-listing/runtime-file-list'
+import type { SearchOptions, SearchResult } from '#shared/file-search/code-search-types'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/abort-signal-reason'
-import { listQuickOpenFiles } from '../../../ipc/filesystem-list-files'
-import { searchQuickOpenFilePaths as searchHostQuickOpenFilePaths } from '../../../ipc/filesystem-search-file-paths'
+} from '#shared/concurrency/abort-signal-reason'
+import { listQuickOpenFiles } from '../../../filesystem/search/filesystem-list-files'
+import {
+  searchQuickOpenFilePaths as searchHostQuickOpenFilePaths,
+  type QuickOpenFilePathSearchResult
+} from '../../../filesystem/search/filesystem-search-file-paths'
 import { isMobileBinaryPath, isSafeMobileRelativePath } from '../mobile-file-kind'
 import {
   requireRuntimeFileProvider,
@@ -17,8 +22,8 @@ import {
   type RuntimeLocalFileHost,
   type ResolvedRuntimeFileTarget
 } from '../file-target'
-import { basenameFromRelativePath } from '../file-paths'
-import { RuntimeMobileFilePathSearchCache, rankRuntimeMobileFilePaths } from './mobile-path-search'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { RuntimeMobileFilePathSearchCache } from './mobile-path-search'
 
 const MOBILE_FILE_LIST_LIMIT = 5000
 
@@ -44,6 +49,8 @@ export class RuntimeFileSearch {
     MOBILE_FILE_PATH_SEARCH_CACHE_TTL_MS
   )
 
+  private readonly mobileSearches = new Map<string, AbortController>()
+
   constructor(private readonly host: RuntimeFileSearchHost) {}
 
   async listMobileFiles(
@@ -54,7 +61,7 @@ export class RuntimeFileSearch {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
     const { worktree } = target
     const route = runtimeFileRouteForTarget(target)
-    // Why: an `ssh:` host lists nothing rather than failing, and never lists this machine.
+    // Unsupported SSH hosts return empty, never this machine's files.
     const files =
       route.kind === 'ssh'
         ? []
@@ -71,7 +78,7 @@ export class RuntimeFileSearch {
       .slice(0, MOBILE_FILE_LIST_LIMIT)
       .map((relativePath) => ({
         relativePath,
-        basename: basenameFromRelativePath(relativePath),
+        basename: getRuntimePathBasename(relativePath, 'posix'),
         kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
       }))
 
@@ -87,14 +94,51 @@ export class RuntimeFileSearch {
   async searchMobileFilePaths(
     worktreeSelector: string,
     query: string,
-    limit: number
+    limit: number,
+    caller: { signal?: AbortSignal; connectionId?: string } = {}
+  ): Promise<RuntimeFileListResult> {
+    const search = this.replaceMobileSearch(worktreeSelector, caller.connectionId)
+    try {
+      return await this.findMobileFilePaths(
+        worktreeSelector,
+        query,
+        limit,
+        caller.signal ? AbortSignal.any([caller.signal, search.signal]) : search.signal
+      )
+    } finally {
+      search.release()
+    }
+  }
+
+  /** The phone sends no cancel: its newer search ends the one it no longer waits for. */
+  private replaceMobileSearch(worktreeSelector: string, connectionId: string | undefined) {
+    const controller = new AbortController()
+    const key = `${connectionId}:${worktreeSelector}`
+    if (connectionId !== undefined) {
+      this.mobileSearches.get(key)?.abort()
+      this.mobileSearches.set(key, controller)
+    }
+    return {
+      signal: controller.signal,
+      release: () => {
+        if (this.mobileSearches.get(key) === controller) {
+          this.mobileSearches.delete(key)
+        }
+      }
+    }
+  }
+
+  private async findMobileFilePaths(
+    worktreeSelector: string,
+    query: string,
+    limit: number,
+    signal: AbortSignal
   ): Promise<RuntimeFileListResult> {
     const store = this.host.requireStore()
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
     const { worktree } = target
     const route = runtimeFileRouteForTarget(target)
-    // Why: identical paths exist on local and on several SSH hosts; the cache key must name the
-    // resolved host, which `connectionId` could not tell apart from "unresolved".
+    // Identical paths exist on multiple hosts; resolved-host identity must partition the cache.
     const cacheKey = `${target.executionHostId}:${worktree.id}:${worktree.path}`
     const inventory = await this.mobileFilePathSearchCache.get(cacheKey, async () => {
       const listed =
@@ -113,20 +157,45 @@ export class RuntimeFileSearch {
       return {
         paths: safePaths.slice(0, MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT),
         totalCount: safePaths.length,
-        truncated: safePaths.length > MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT
+        truncated: listed.length > MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT
       }
     })
-    const matches = rankRuntimeMobileFilePaths(inventory.paths, query, limit)
+    const rankInventory = (): QuickOpenFilePathSearchResult => {
+      // The prepared index and prefix narrowing are keyed by this cached array, so a reloaded inventory starts fresh.
+      const matches = rankQuickOpenFilesWithTotalCount(
+        query,
+        getPreparedQuickOpenFiles(inventory.paths),
+        limit
+      )
+      return {
+        paths: matches.results.map(({ path }) => path),
+        totalCount: matches.totalCount,
+        truncated: inventory.truncated || matches.totalCount > limit
+      }
+    }
+    // A capped inventory misses files; if the full scan fails, its own matches are better than none.
+    const found =
+      inventory.truncated && query.trim()
+        ? await searchHostQuickOpenFilePaths(
+            worktree.path,
+            store,
+            { query, limit, signal },
+            isSafeMobileRelativePath
+          ).catch(() => {
+            throwIfSignalAborted(signal)
+            return rankInventory()
+          })
+        : rankInventory()
     return {
       worktree: worktree.id,
       rootPath: worktree.path,
-      files: matches.paths.map((relativePath) => ({
+      files: found.paths.map((relativePath) => ({
         relativePath,
-        basename: basenameFromRelativePath(relativePath),
+        basename: getRuntimePathBasename(relativePath, 'posix'),
         kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
       })),
-      totalCount: matches.totalCount,
-      truncated: inventory.truncated || matches.totalCount > limit
+      totalCount: found.totalCount,
+      truncated: found.truncated
     }
   }
 
@@ -140,12 +209,13 @@ export class RuntimeFileSearch {
       includeIgnored?: boolean
       followSymlinks?: boolean
       allowLegacyIncludeIgnored?: boolean
+      scopePath?: string
+      hideDotfiles?: boolean
     } = {}
   ): Promise<RuntimeFileListResult> {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
     const { worktree } = target
     const route = runtimeFileRouteForTarget(target)
-    // Why: an `ssh:` host reports no matches (version 0) rather than failing the keystroke.
     const quickOpenSearchVersion = route.kind === 'ssh' ? 0 : QUICK_OPEN_SEARCH_VERSION
     const result =
       !query.trim() || isQuickOpenQueryTooLarge(query) || route.kind === 'ssh'
@@ -162,7 +232,7 @@ export class RuntimeFileSearch {
       rootPath: worktree.path,
       files: result.paths.map((relativePath) => ({
         relativePath,
-        basename: basenameFromRelativePath(relativePath),
+        basename: getRuntimePathBasename(relativePath, 'posix'),
         kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
       })),
       totalCount: result.totalCount,
@@ -203,7 +273,6 @@ export class RuntimeFileSearch {
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
     const route = runtimeFileRouteForTarget(target)
     if (route.kind === 'ssh') {
-      // Why: quick-open listings degrade to empty for an `ssh:` host rather than throwing.
       return []
     }
     return listQuickOpenFiles(

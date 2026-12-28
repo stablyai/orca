@@ -1,4 +1,5 @@
-import type { TuiAgent } from '../tui-agent'
+import type { KeybindingReasonCode } from './keybinding-diagnostic-copy'
+import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 
 export type KeybindingScope =
   | 'global'
@@ -10,6 +11,7 @@ export type KeybindingScope =
   | 'composer'
   | 'chat'
   | 'settings'
+  | 'botItem'
 
 export type KeybindingContext = 'app' | 'terminal' | 'browser'
 
@@ -39,6 +41,7 @@ export type KeybindingActionId =
   | 'workspace.selectByIndex'
   | 'voice.dictation'
   | 'view.tasks'
+  | 'view.plugins'
   | 'dashboard.toggle'
   | 'sidebar.left.toggle'
   | 'sidebar.right.toggle'
@@ -49,6 +52,7 @@ export type KeybindingActionId =
   | 'sidebar.ports.toggle'
   | 'sidebar.sleepingWorkspaces.toggle'
   | 'sidebar.childWorkspaces.toggle'
+  | 'sidebar.projects.toggleCollapse'
   | 'sidebar.focusWorktreeList'
   | 'floatingTerminal.toggle'
   | 'floatingWorkspace.maximize'
@@ -62,6 +66,7 @@ export type KeybindingActionId =
   | 'tab.newAgent'
   | AgentTabActionId
   | 'tab.newBrowser'
+  | 'tab.newBrowserSplitRight'
   | 'tab.newSimulator'
   | 'tab.newMarkdown'
   | 'tab.openMarkdown'
@@ -69,6 +74,8 @@ export type KeybindingActionId =
   | 'tab.closeAll'
   | 'tab.rename'
   | 'tab.reopenClosed'
+  | 'tab.moveLeft'
+  | 'tab.moveRight'
   | 'tab.nextSameType'
   | 'tab.previousSameType'
   | 'tab.nextAllTypes'
@@ -85,6 +92,7 @@ export type KeybindingActionId =
   | 'browser.reload'
   | 'browser.hardReload'
   | 'browser.focusAddressBar'
+  | 'browser.showHistory'
   | 'browser.grabElement'
   | 'browser.annotateElement'
   | 'editor.find'
@@ -92,9 +100,13 @@ export type KeybindingActionId =
   | 'editor.save'
   | 'editor.markdownPreview'
   | 'editor.toggleWordWrap'
+  | 'editor.toggleChangesView'
   | 'editor.copyContext'
   | 'editor.previousChange'
   | 'editor.nextChange'
+  | 'editor.navigateBack'
+  | 'editor.navigateForward'
+  | 'editor.goToSymbolInWorkspace'
   | 'editor.addReviewNote'
   | 'sourceControl.sendReviewNotes'
   | 'fileExplorer.undo'
@@ -102,7 +114,9 @@ export type KeybindingActionId =
   | 'fileExplorer.copyPath'
   | 'fileExplorer.copyRelativePath'
   | 'fileExplorer.delete'
+  | 'fileExplorer.toggleDotfiles'
   | 'settings.search'
+  | 'page.search'
   | 'terminal.copySelection'
   | 'terminal.selectAll'
   | 'terminal.paste'
@@ -114,10 +128,15 @@ export type KeybindingActionId =
   | 'terminal.expandPane'
   | 'terminal.setTitle'
   | 'terminal.clearPaneTitle'
+  | 'terminal.copySessionId'
   | 'terminal.closePane'
   | 'terminal.splitRight'
   | 'terminal.splitDown'
   | 'terminal.switchInputSource'
+  | 'terminal.toggleNativeChat'
+  | 'botItem.back'
+  | 'botItem.previous'
+  | 'botItem.next'
   | PluginKeybindingActionId
 
 export type KeybindingOverrides = Partial<Record<KeybindingActionId, string[]>>
@@ -127,6 +146,13 @@ export type KeybindingFileDiagnostic = {
   message: string
   actionId?: string
   section?: string
+  /** Semantic id of `message`; renderers translate by it and fall back to `message`. */
+  code?: string
+  params?: Record<string, string | number>
+  /** Code of params.reason when that reason is an Orca sentence, not verbatim text. */
+  reasonCode?: string
+  /** Actions named by a conflict diagnostic, so renderers can show localized titles. */
+  actionIds?: string[]
 }
 
 export type KeybindingFileSnapshot = {
@@ -134,9 +160,14 @@ export type KeybindingFileSnapshot = {
   platform: KeybindingPlatform
   exists: boolean
   overrides: KeybindingOverrides
+  defaultOverrides?: KeybindingOverrides
   commonOverrides: KeybindingOverrides
   platformOverrides: Partial<Record<KeybindingPlatform, KeybindingOverrides>>
   diagnostics: KeybindingFileDiagnostic[]
+  /** Published with `overrides` so readers never pair this predicate with another map; absent = inactive. */
+  floatingWorkspaceShortcutsActive?: boolean
+  /** Increases with every publish from one source; readers drop a snapshot older than one they applied. */
+  generation?: number
 }
 
 export type PlatformBindings = {
@@ -152,10 +183,17 @@ export type KeybindingDefinition = {
   scope: KeybindingScope
   searchKeywords: readonly string[]
   defaultBindings: PlatformBindings
-  allowInTerminal?: boolean
+  // 'non-default-chords': under Terminal first, only chords the user chose run.
+  allowInTerminal?: boolean | 'non-default-chords'
+  // Leaving it out means a focused text field keeps every key.
+  allowInTextField?: 'non-default-chords'
+  // The chat prompt mirrors the terminal, so it yields even the default chords.
+  runsInChatPrompt?: boolean
   allowBareKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
   conflictGroup?: string
+  conflictGroups?: readonly KeybindingScope[]
+  implicitDefaultYields?: boolean
 }
 
 export type ModifierToken = 'Mod' | 'Cmd' | 'Ctrl' | 'Alt' | 'Shift'
@@ -172,6 +210,12 @@ export type KeybindingInput = {
   metaKey?: boolean
   ctrlKey?: boolean
   shiftKey?: boolean
+  altGraph?: boolean
+  getModifierState?: (key: 'AltGraph') => boolean
+  // IME ownership; React events nest it in nativeEvent. Composing keydowns never match by physical key.
+  isComposing?: boolean
+  keyCode?: number
+  nativeEvent?: { isComposing?: boolean; keyCode?: number }
   // Set only by the double-tap detector; always a physical token (never 'Mod').
   doubleTapModifier?: PhysicalModifierToken
 }
@@ -191,7 +235,9 @@ export type NormalizeKeybindingOptions = {
   allowShiftOnlyKeybindings?: boolean
 }
 
-export type KeybindingValidationResult = { ok: true; value: string } | { ok: false; error: string }
+export type KeybindingValidationResult =
+  | { ok: true; value: string }
+  | { ok: false; error: string; errorCode?: KeybindingReasonCode }
 
 export type KeybindingConflict = {
   binding: string
@@ -201,4 +247,6 @@ export type KeybindingConflict = {
 export type FindKeybindingConflictOptions = {
   ignoredActionIds?: Iterable<KeybindingActionId>
   relevantActionIds?: Iterable<KeybindingActionId>
+  /** Include native interception for Settings writes, diagnostics and inherited defaults; saved overrides use scope-only checks. */
+  includeMainProcessInterception?: boolean
 }

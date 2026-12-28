@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_PRODUCER_QUEUE_MAX_BYTES,
+  DispatcherWriterAdmission,
+  type DispatcherWriterEntry,
+  type DispatcherWriterLane
+} from './dispatcher-writer-admission'
+
+function createEntry(
+  lane: DispatcherWriterLane,
+  id: number,
+  estimatedBytes = 1
+): DispatcherWriterEntry {
+  return {
+    lane,
+    encode: () => Buffer.from(String(id)),
+    estimatedBytes,
+    onSettled: () => undefined,
+    settled: false
+  }
+}
+
+function admitOrThrow(admission: DispatcherWriterAdmission, entry: DispatcherWriterEntry): void {
+  const result = admission.admit(entry, Number.MAX_SAFE_INTEGER)
+  if (!result.accepted) {
+    throw new Error(`entry rejected from ${entry.lane}`)
+  }
+}
+
+function shiftOrThrow(
+  admission: DispatcherWriterAdmission,
+  lane: DispatcherWriterLane
+): DispatcherWriterEntry {
+  const entry = admission.shift(lane)
+  if (!entry) {
+    throw new Error(`missing queued entry from ${lane}`)
+  }
+  return entry
+}
+
+describe('DispatcherWriterAdmission', () => {
+  it('drains a release-scale lane in FIFO order across compactions', () => {
+    const entryCount = 30_000
+    const admission = new DispatcherWriterAdmission(DEFAULT_PRODUCER_QUEUE_MAX_BYTES)
+    const entries = Array.from({ length: entryCount }, (_, index) =>
+      createEntry('ordinary', index, 64)
+    )
+
+    for (const entry of entries) {
+      admitOrThrow(admission, entry)
+    }
+    expect(admission.queuedEntries).toBe(entryCount)
+    expect(admission.retainedProducerBytes).toBe(entryCount * 64)
+    expect(admission.peek('ordinary')).toBe(entries[0])
+
+    for (let index = 0; index < entries.length; index++) {
+      const shifted = shiftOrThrow(admission, 'ordinary')
+      if (shifted !== entries[index]) {
+        throw new Error(`FIFO mismatch at ${index}`)
+      }
+      admission.release(shifted)
+      if (index === 0 || index === Math.floor(entryCount / 2)) {
+        expect(admission.peek('ordinary')).toBe(entries[index + 1])
+      }
+    }
+
+    expect(admission.shift('ordinary')).toBeUndefined()
+    expect(admission.queuedEntries).toBe(0)
+    expect(admission.retainedProducerBytes).toBe(0)
+  })
+
+  it('replaces only the live liveness tail after a consumed prefix', () => {
+    const admission = new DispatcherWriterAdmission(1)
+    const first = createEntry('liveness', 1)
+    const queued = createEntry('liveness', 2)
+    const replacement = createEntry('liveness', 3)
+
+    admitOrThrow(admission, first)
+    admitOrThrow(admission, queued)
+    expect(shiftOrThrow(admission, 'liveness')).toBe(first)
+    expect(admission.admit(replacement, Number.MAX_SAFE_INTEGER)).toEqual({
+      accepted: true,
+      replaced: queued
+    })
+    expect(shiftOrThrow(admission, 'liveness')).toBe(replacement)
+    expect(admission.queuedEntries).toBe(0)
+    expect(admission.admit(createEntry('liveness', 4), Number.MAX_SAFE_INTEGER)).toEqual({
+      accepted: false
+    })
+
+    admission.release(first)
+    admission.release(replacement)
+    const afterRelease = createEntry('liveness', 5)
+    admitOrThrow(admission, afterRelease)
+    expect(shiftOrThrow(admission, 'liveness')).toBe(afterRelease)
+    admission.release(afterRelease)
+  })
+
+  it('preserves close-time lane and per-lane FIFO order', () => {
+    const admission = new DispatcherWriterAdmission(1_024)
+    const liveness = createEntry('liveness', 2)
+    const control = createEntry('control', 3)
+    const legacy = createEntry('legacy-response', 4)
+    const ordinaryOne = createEntry('ordinary', 6)
+    const ordinaryTwo = createEntry('ordinary', 7)
+    for (const entry of [ordinaryOne, liveness, control, legacy, ordinaryTwo]) {
+      admitOrThrow(admission, entry)
+    }
+
+    const queued = admission.takeQueued()
+    expect(queued).toEqual([liveness, control, legacy, ordinaryOne, ordinaryTwo])
+    for (const entry of queued) {
+      admission.release(entry)
+    }
+    expect(admission.queuedEntries).toBe(0)
+    expect(admission.retainedProducerBytes).toBe(0)
+    expect(admission.canAdmitControl(1)).toBe(true)
+  })
+})

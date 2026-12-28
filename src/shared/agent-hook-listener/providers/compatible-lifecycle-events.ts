@@ -1,9 +1,11 @@
-import { isAskUserQuestionTool } from '../../agent-question-answered-intent'
+import { isAskUserQuestionTool } from '../../agent-status/lifecycle/agent-question-answered-intent'
 import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
-} from '../../agent-status-types'
+} from '../../agent-status/contracts/agent-status-types'
+import { failedMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import type { HookListenerState } from '../listener-state'
+import { previousDoneVerdict } from '../main-agent-turn-state'
 import {
   resolvePrompt,
   resolveToolState,
@@ -62,6 +64,10 @@ export function normalizeCompatibleLifecycleEvent(
   if (source === 'codebuddy' && eventName === 'SessionStart') {
     return null
   }
+  // CodeBuddy also fires PermissionRequest before auto-review allows; real prompts send Notification.
+  if (source === 'codebuddy' && eventName === 'PermissionRequest') {
+    return null
+  }
   const stateName =
     source === 'codebuddy' && eventName === 'PreToolUse'
       ? 'working'
@@ -80,6 +86,12 @@ export function normalizeCompatibleLifecycleEvent(
     toolFields.toolName = 'AskUserQuestion'
   }
   const snapshot = resolveToolState(state, paneKey, toolFields, { resetOnNewTurn })
+  // Why: idle_prompt and exit SessionEnd carry no verdict; /clear and /branch end with reason 'clear'.
+  const inheritedVerdict =
+    (eventName === 'SessionEnd' && hookPayload.reason !== 'clear') ||
+    (eventName === 'Notification' && stateName === 'done')
+      ? previousDoneVerdict(state, paneKey, source)
+      : {}
   return normalizeAgentStatusPayload({
     state: stateName,
     agentType: source,
@@ -95,10 +107,10 @@ export function normalizeCompatibleLifecycleEvent(
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     sessionBoundary: eventName === 'SessionStart' || eventName === 'PostCompact' ? true : undefined,
-    interrupted: eventName === 'Stop' && hookPayload.is_interrupt === true ? true : undefined,
-    mainAgent:
-      eventName === 'StopFailure'
-        ? { state: 'done', outcome: 'failure', stateStartedAt: Date.now() }
-        : undefined
+    interrupted:
+      eventName === 'Stop' && hookPayload.is_interrupt === true
+        ? true
+        : inheritedVerdict.interrupted,
+    mainAgent: eventName === 'StopFailure' ? failedMainAgentStatus() : inheritedVerdict.mainAgent
   })
 }

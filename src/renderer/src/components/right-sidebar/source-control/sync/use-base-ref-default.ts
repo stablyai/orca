@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { getRuntimeRepoBaseRefDefault } from '@/runtime/runtime-repo-client'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import { useEffect, useMemo, useState } from 'react'
+import { watchRuntimeRepoBaseRefDefault } from '@/runtime/source-control/references/runtime-repo-client'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function useSourceControlBaseRefDefault({
   activeRepoConnectionId,
@@ -14,41 +14,32 @@ export function useSourceControlBaseRefDefault({
   activeRepoId: string | null
   isBranchVisible: boolean
   isFolder: boolean
-}): string | null {
-  // Why: start null (not 'origin/main') so branch compare doesn't fire with a fabricated ref before the IPC resolves.
-  const [defaultBaseRef, setDefaultBaseRef] = useState<string | null>(null)
+}): string | null | undefined {
+  // Key by owner, not visibility: hiding the panel must keep the base a running Create PR checks against.
+  const owner = useMemo(
+    () =>
+      activeRepoId && activeRepoExecutionHostId
+        ? {
+            repoId: activeRepoId,
+            hostId: activeRepoExecutionHostId,
+            connectionId: activeRepoConnectionId
+          }
+        : null,
+    [activeRepoConnectionId, activeRepoExecutionHostId, activeRepoId]
+  )
+  const [result, setResult] = useState<{ owner: typeof owner; ref: string | null } | null>(null)
   useEffect(() => {
-    if (!isBranchVisible || !activeRepoId || !activeRepoExecutionHostId || isFolder) {
+    if (!isBranchVisible || isFolder || !owner) {
       return
     }
-    // Why: reset to null so that effectiveBaseRef becomes falsy until the IPC resolves, so branch compare can't fire with a stale defaultBaseRef from a different repo (transient "invalid-base" on switch).
-    setDefaultBaseRef(null)
-    let stale = false
-    // Why: resolved on the repo's OWNER host, not the focused runtime.
-    void getRuntimeRepoBaseRefDefault(activeRepoExecutionHostId, activeRepoId)
-      .then((result) => {
-        if (!stale) {
-          // IPC returns a { defaultBaseRef, remoteCount } envelope; only defaultBaseRef is needed here (remoteCount powers BaseRefPicker's multi-remote hint).
-          setDefaultBaseRef(result.defaultBaseRef)
-        }
-      })
-      .catch((err) => {
+    return watchRuntimeRepoBaseRefDefault(owner.hostId, owner.repoId, {
+      onResult: ({ defaultBaseRef }) => setResult({ owner, ref: defaultBaseRef }),
+      onError: (err) => {
         console.error('[SourceControl] getBaseRefDefault failed', err)
-        // Why: leave defaultBaseRef null on failure (not a fabricated 'origin/main') so branch compare/PR fetch skip a possibly-nonexistent ref.
-        if (!stale) {
-          setDefaultBaseRef(null)
-        }
-      })
-    return () => {
-      stale = true
-    }
-  }, [
-    // Why: only repo/host ownership changes should reset the base; unrelated metadata churn must not restart eligibility's timeout.
-    activeRepoConnectionId,
-    activeRepoExecutionHostId,
-    activeRepoId,
-    isBranchVisible,
-    isFolder
-  ])
-  return defaultBaseRef
+        setResult({ owner, ref: null })
+      }
+    })
+  }, [isBranchVisible, isFolder, owner])
+  // undefined while resolving, null when the lookup finished without a base.
+  return result?.owner === owner ? result.ref : undefined
 }

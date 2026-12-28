@@ -1,6 +1,8 @@
 import type { KeybindingDefinition } from './types'
 import { platformBindings } from './definitions-support'
 
+const tabCycle = { group: 'Tab Navigation', scope: 'tabs', allowInTerminal: true } as const
+
 export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
   {
     id: 'floatingWorkspace.minimize',
@@ -55,7 +57,12 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     group: 'Global',
     scope: 'global',
     searchKeywords: ['shortcut', 'worktree', 'history', 'back'],
-    defaultBindings: platformBindings(['Mod+Alt+ArrowLeft'])
+    // Why: GNOME claims Ctrl+Alt+Left/Right for workspace switching; Ctrl+Alt+-/= avoids that and terminal Ctrl+_ (readline undo).
+    defaultBindings: {
+      darwin: ['Mod+Alt+ArrowLeft'],
+      linux: ['Mod+Alt+Minus', 'Mod+Alt+ArrowLeft'],
+      win32: ['Mod+Alt+ArrowLeft', 'Mod+Alt+Minus']
+    }
   },
   {
     id: 'worktree.history.forward',
@@ -63,7 +70,11 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     group: 'Global',
     scope: 'global',
     searchKeywords: ['shortcut', 'worktree', 'history', 'forward'],
-    defaultBindings: platformBindings(['Mod+Alt+ArrowRight'])
+    defaultBindings: {
+      darwin: ['Mod+Alt+ArrowRight'],
+      linux: ['Mod+Alt+Equal', 'Mod+Alt+ArrowRight'],
+      win32: ['Mod+Alt+ArrowRight', 'Mod+Alt+Equal']
+    }
   },
   {
     id: 'tab.newTerminal',
@@ -93,6 +104,19 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     scope: 'tabs',
     searchKeywords: ['shortcut', 'tab', 'browser', 'new'],
     defaultBindings: platformBindings(['Mod+Shift+B'])
+  },
+  {
+    id: 'tab.newBrowserSplitRight',
+    title: 'New browser tab in right split',
+    group: 'Tabs',
+    scope: 'tabs',
+    searchKeywords: ['shortcut', 'tab', 'browser', 'new', 'split', 'right', 'side', 'pane'],
+    // Why: macOS only — Ctrl+Alt+letter is AltGr text input on Windows/Linux.
+    defaultBindings: {
+      darwin: ['Mod+Alt+B'],
+      linux: [],
+      win32: []
+    }
   },
   {
     id: 'tab.newSimulator',
@@ -164,8 +188,7 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
   {
     id: 'tab.nextSameType',
     title: 'Next tab (same type)',
-    group: 'Tab Navigation',
-    scope: 'tabs',
+    ...tabCycle,
     searchKeywords: ['shortcut', 'tab', 'next', 'switch', 'cycle'],
     // Why: the widespread "switch tab" chord (Mod+Shift+Bracket) now drives all-types cycling; same-type moved to Mod+Alt for new installs.
     defaultBindings: platformBindings(['Mod+Alt+BracketRight'])
@@ -173,24 +196,21 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
   {
     id: 'tab.previousSameType',
     title: 'Previous tab (same type)',
-    group: 'Tab Navigation',
-    scope: 'tabs',
+    ...tabCycle,
     searchKeywords: ['shortcut', 'tab', 'previous', 'switch', 'cycle'],
     defaultBindings: platformBindings(['Mod+Alt+BracketLeft'])
   },
   {
     id: 'tab.nextAllTypes',
     title: 'Next tab (all types)',
-    group: 'Tab Navigation',
-    scope: 'tabs',
+    ...tabCycle,
     searchKeywords: ['shortcut', 'tab', 'next', 'switch', 'cycle', 'all', 'any'],
     defaultBindings: platformBindings(['Mod+Shift+BracketRight'])
   },
   {
     id: 'tab.previousAllTypes',
     title: 'Previous tab (all types)',
-    group: 'Tab Navigation',
-    scope: 'tabs',
+    ...tabCycle,
     searchKeywords: ['shortcut', 'tab', 'previous', 'switch', 'cycle', 'all', 'any'],
     defaultBindings: platformBindings(['Mod+Shift+BracketLeft'])
   },
@@ -226,7 +246,7 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     title: 'Select Tab 1–9',
     group: 'Tab Navigation',
     scope: 'tabs',
-    // Why: no shared conflictGroup with workspace.selectByIndex so swapping their modifiers isn't a false conflict; safe because resolveWindowShortcutAction checks the workspace range first.
+    // Separate workspace/tab digit conflict groups allow modifier swaps; resolveWindowShortcutAction checks workspace ranges first.
     searchKeywords: ['shortcut', 'tab', 'select', 'switch', 'number', 'digit', '1-9', 'index'],
     // Why: representative chord for the 1-9 range (see workspace.selectByIndex); each platform avoids the workspace-jump chord (Mod+1-9).
     defaultBindings: {
@@ -276,5 +296,14 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
       linux: ['Alt+ArrowRight'],
       win32: ['Alt+ArrowRight']
     }
+  },
+  {
+    id: 'browser.showHistory',
+    title: 'Show Browser History',
+    group: 'Browser',
+    scope: 'browser',
+    searchKeywords: ['shortcut', 'browser', 'history', 'visited', 'clear'],
+    // Why Chrome's split: Ctrl+Y is redo (and readline yank) in pages on Linux/Windows.
+    defaultBindings: { darwin: ['Mod+Y'], linux: ['Mod+H'], win32: ['Mod+H'] }
   }
 ]

@@ -16,8 +16,7 @@ export async function runTerminalLeaseSubscription(args: TerminalSubscriptionArg
     resolveStream = resolve
   })
   registration.setTeardown(resolveStream)
-  // Why: chat needs the input-floor ack without registering a view subscriber or transporting duplicate PTY output.
-  // A lease-only subscriber has no terminal view, so its cached viewport must never phone-fit the PTY.
+  // Chat needs input-floor ACK without duplicate output or a view; its cached viewport must never phone-fit the PTY.
   await registration.addMobilePresence(ptyId, clientId, undefined)
   if (registration.released) {
     return
@@ -29,7 +28,7 @@ export async function runTerminalLeaseSubscription(args: TerminalSubscriptionArg
 export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs): Promise<void> {
   const { params, runtime, registration, emit, ptyId, clientId, supportsDesktopViewportClaims } =
     args
-  // Why: only unregister the width floor this subscription took (see the multiplex stream's registeredRemoteDesktopDriver note).
+  // Unregister only the floor this subscription took.
   let registeredRemoteDesktopDriver = false
   const remoteDesktopSubscriptionKey = `json:${allocateTerminalSubscriptionStreamId()}`
   let outputBatcher: TerminalOutputBatcher | null = null
@@ -45,7 +44,7 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
     unsubscribeData()
     unsubscribeFit()
     if (registeredRemoteDesktopDriver && clientId) {
-      runtime.unregisterRemoteDesktopViewer(ptyId, remoteDesktopSubscriptionKey)
+      runtime.parts.views.unregisterRemoteDesktopViewer(ptyId, remoteDesktopSubscriptionKey)
     }
     resolveStream()
   })
@@ -65,14 +64,14 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
   if (registration.released) {
     return
   }
-  const read = await runtime.readTerminal(params.terminal)
-  const serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId)
+  const read = await runtime.parts.queries.readTerminal(params.terminal)
+  const serialized = await serializeBudgetedMobileSnapshot(runtime.parts.screens, ptyId)
   if (registration.released) {
     return
   }
-  const size = runtime.getTerminalSize(ptyId)
-  const displayMode = runtime.getMobileDisplayMode(ptyId)
-  const seq = runtime.getLayout(ptyId)?.seq
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
+  const displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
+  const seq = runtime.parts.views.getLayout(ptyId)?.seq
   emit({
     type: 'scrollback',
     lines: read.tail,
@@ -80,8 +79,7 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
     serialized: serialized?.data,
     oscLinks: serialized?.oscLinks,
     cwd: serialized?.cwd,
-    // Why: an empty snapshot with no PTY size must still report the dims the fit
-    // will produce — dimless frames re-armed the mobile fit loop (STA-3337).
+    // Unsized empty snapshots must report the upcoming fit dimensions or mobile rearms its fit loop (STA-3337).
     cols: serialized?.cols ?? size?.cols ?? params.viewport?.cols,
     rows: serialized?.rows ?? size?.rows ?? params.viewport?.rows,
     displayMode,
@@ -90,21 +88,27 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
   outputBatcher = createTerminalOutputBatcher((chunk) => {
     emit({ type: 'data', chunk })
   })
-  const unsubscribeStreamData = runtime.subscribeToTerminalData(ptyId, (data) => {
+  const unsubscribeStreamData = runtime.parts.output.subscribeToTerminalData(ptyId, (data) => {
     outputBatcher?.push(data)
   })
-  // Why: the terminal.subscribe JSON stream can feed a live xterm view, so register as a view subscriber; worst case is a withheld model reply, safer than a double reply.
-  const releaseViewSubscriber = runtime.registerRemoteTerminalViewSubscriber(ptyId)
+  // JSON streams may feed xterm; register a view because withholding model replies is safer than duplicate replies.
+  const releaseViewSubscriber = runtime.parts.views.registerRemoteTerminalViewSubscriber(
+    ptyId,
+    undefined,
+    undefined,
+    false,
+    args.viewer
+  )
   unsubscribeData = () => {
     releaseViewSubscriber()
     unsubscribeStreamData()
   }
-  unsubscribeFit = runtime.subscribeToFitOverrideChanges(ptyId, (event) => {
+  unsubscribeFit = runtime.parts.views.subscribeToFitOverrideChanges(ptyId, (event) => {
     outputBatcher?.flush()
     const mode =
       event.mode === 'mobile-fit'
         ? event.mode
-        : (runtime.getRemoteDesktopFitHold?.(ptyId, remoteDesktopSubscriptionKey).mode ??
+        : (runtime.parts.views.getRemoteDesktopFitHold(ptyId, remoteDesktopSubscriptionKey).mode ??
           'desktop-fit')
     emit({
       type: 'fit-override-changed',

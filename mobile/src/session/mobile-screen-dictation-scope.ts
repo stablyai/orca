@@ -1,0 +1,38 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
+import type { useMobileNativeChatController } from './native-chat/use-mobile-native-chat-controller'
+
+// The fields a screen's dictation reads; a group room has no terminal, so its terminal fields stay empty.
+export type MobileScreenDictationScope = Pick<
+  MobileSessionGroups['route'],
+  'hostId' | 'worktreeId' | 'router'
+> &
+  Pick<MobileSessionGroups['connection'], 'client' | 'connState'> &
+  Pick<MobileSessionGroups['tabState'], 'activeHandle'> &
+  Pick<MobileSessionGroups['selection'], 'activeHandleRef'> &
+  Pick<
+    MobileSessionGroups['liveInput'],
+    'dictationRouteContextRef' | 'flushPendingLiveInputBeforeExternalSend' | 'canSend'
+  > &
+  Pick<MobileSessionGroups['feedback'], 'showToast'> &
+  Pick<
+    MobileSessionGroups['dictationSettings'],
+    | 'showDictationSetup'
+    | 'setShowDictationSetup'
+    | 'dictationMode'
+    | 'setDictationMode'
+    | 'setDictationEnabled'
+  >
+
+// The screen the dictation belongs to: the key its copies share, its stack route, and the title and link the pill reopens.
+export type MobileDictationScreenRoute = {
+  readonly key: string
+  readonly name: string
+  readonly title: string
+  readonly paneKey: string | undefined
+  readonly href: string
+}
+
+export type MobileDictationChat = Pick<
+  ReturnType<typeof useMobileNativeChatController>,
+  'showNativeChat' | 'showNativeChatRef' | 'chatComposerScopeKey' | 'setChatComposerText'
+>

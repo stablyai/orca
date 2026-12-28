@@ -1,28 +1,41 @@
-import type { WorktreeSlice } from '../../worktree-helpers'
+import { resolveQualifiedIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { getWorktreeRemovalAmbiguousError } from './worktree-slice-constants'
+import { translate } from '@/i18n/i18n'
+import type { WorktreeSlice } from '../worktree-slice-contract'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
-import type { WorktreeSliceGet, WorktreeSliceSet } from './worktree-slice-types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/constants'
+import type { WorktreeCatalogAuthority } from './worktree-slice-types'
 import {
   getRepoExecutionHostId,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host'
-import { folderWorkspaceKey, parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+  getRepoSshConnectionId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { currentDetectedWorktreeProviderSequence } from './detected-worktree-refresh-leases'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
-import { listDetectedWorktreesForRepoCoalesced } from './detected-worktree-refresh'
+import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
-  getKnownWorktreeIdsForPurge,
-  getProjectHostSetupForRepoHost
-} from './worktree-host-ownership'
+  currentRuntimeWorktreeProviderSequence,
+  isStaleRuntimeGenerationError,
+  listDetectedWorktreesForRepoCoalesced
+} from './detected-worktree-refresh'
+import { getProjectHostSetupForRepoHost } from './worktree-host-ownership'
+import { getKnownWorktreeIdsForPurge } from './worktree-purge-ids'
 import { fetchKnownSshWorktreesForRepo } from './known-ssh-worktree-fetch'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
+import { listingMetadataCoverage } from './workspace-metadata-coverage'
 import { notifyRuntimeScopeForbiddenIfNeeded } from './runtime-scope-forbidden-toast'
-import { mapReposForWorktreeRefresh } from './worktree-refresh-pool'
+import { createStartupWorktreeBatch, mapReposForWorktreeRefresh } from './worktree-refresh-pool'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '../../../workspaces/catalog/workspace-record-fields'
+import { purgeHydratedWorktrees } from './hydrated-worktree-purge'
+import { isCurrentRefreshFailure, type WorktreeRefreshResult } from './worktree-refresh-result'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createFetchAllWorktrees(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['fetchAllWorktrees'] {
   return async (options) => {
     const repos = options?.visibilityOwnerHostId
@@ -34,182 +47,129 @@ export function createFetchAllWorktrees(
             : repoHost?.kind !== 'runtime'
         })
       : get().repos
-
-    // Why: after the one-shot hydration purge, later calls only refresh cached lists — no IPC double-probe for the per-repo success signal.
-    if (get().hasHydratedWorktreePurge || options?.visibilityOwnerHostId) {
-      await mapReposForWorktreeRefresh(repos, async (r) => {
-        try {
-          const requestStartedState = get()
-          const requestStartedWorktrees = requestStartedState.worktreesByRepo[r.id]
-          const hostId = getRepoExecutionHostId(r)
-          const setup = getProjectHostSetupForRepoHost(requestStartedState, r.id, hostId)
-          const parsedHost = parseExecutionHostId(hostId)
-          const directSshAuthority =
-            parsedHost?.kind === 'ssh'
-              ? (getCurrentDirectSshAuthority(requestStartedState, hostId) ?? undefined)
-              : undefined
-          if (parsedHost?.kind === 'ssh' && !directSshAuthority) {
-            await fetchKnownSshWorktreesForRepo(set, r.id, parsedHost.id)
-            return
-          }
-          const refresh = await listDetectedWorktreesForRepoCoalesced(r.id, {
-            executionHostId: hostId,
-            reuseRecentCompatibilityFailure: true,
-            directSshAuthority,
-            connectionId: r.connectionId,
-            knownWorktreeIds: getKnownWorktreeIdsForPurge(requestStartedState, r.id, hostId),
-            isStaleCatalogPublication: (result) =>
-              isStaleWorktreeCatalogPublication(get(), r.id, hostId, result.catalogVersion)
-          })
-          if (refresh.status !== 'admitted') {
-            return
-          }
-          mergeFetchedWorktrees(set, {
-            repoId: r.id,
-            hostId,
-            ownerWasMissingAtStart: false,
-            requestStartedWorktrees,
-            setup,
-            refresh
-          })
-        } catch (err) {
-          if (notifyRuntimeScopeForbiddenIfNeeded(err)) {
-            return
-          }
-          console.error(`Failed to fetch worktrees for repo ${r.id}:`, err)
-        }
-      })
-      return
-    }
-
-    // Why: a pre-fix upgrade can persist tabsByWorktree entries for worktrees deleted last session; without this hydration purge they leave zombie PTYs misclassified as "bound" (design §2c) until a second restart.
-    // Safety gate: fetchWorktrees swallows IPC errors and short-circuits on empty-replace, so probe the IPC directly for the per-repo success signal instead of re-listing.
+    const purgeRemovedWorktrees = get().hasHydratedWorktreePurge || !!options?.visibilityOwnerHostId
+    const waitForStartupBatch =
+      options?.hydrationPurge === 'defer' ? createStartupWorktreeBatch(repos.length) : undefined
     const results = await mapReposForWorktreeRefresh(
       repos,
-      async (
-        r
-      ): Promise<
-        | {
-            repoId: string
-            hostId: ExecutionHostId
-            ok: boolean
-            detected: DetectedWorktreeListResult
+      async (repo): Promise<WorktreeRefreshResult> => {
+        const hostId = getRepoExecutionHostId(repo)
+        const parsedHost = parseExecutionHostId(hostId)
+        // A new waiter can join an older request. Only scans started after this refresh supersede it.
+        let requestedAfter =
+          parsedHost?.kind === 'runtime'
+            ? currentRuntimeWorktreeProviderSequence()
+            : currentDetectedWorktreeProviderSequence()
+        const failed = { repoId: repo.id, hostId, refresh: null }
+        const authority: WorktreeCatalogAuthority = { executionHostId: hostId }
+        const rejected = (error: unknown, refresh: WorktreeRefreshResult['refresh'] = null) => {
+          const failure = {
+            ...authority,
+            repoId: repo.id,
+            path: repo.path,
+            requestedAfter,
+            error:
+              error instanceof RuntimeRpcCallError && error.code === 'selector_ambiguous'
+                ? getWorktreeRemovalAmbiguousError()
+                : error,
+            connectionId: getRepoSshConnectionId(repo)
           }
-        | { repoId: string; ok: false }
-      > => {
+          return isCurrentRefreshFailure(get(), failure) ? { ...failed, refresh, failure } : failed
+        }
         try {
           const requestStartedState = get()
-          const requestStartedWorktrees = requestStartedState.worktreesByRepo[r.id]
-          const hostId = getRepoExecutionHostId(r)
-          const setup = getProjectHostSetupForRepoHost(requestStartedState, r.id, hostId)
-          const parsedHost = parseExecutionHostId(hostId)
+          const requestStartedWorktrees = selectWorktreesByRepo(requestStartedState)[repo.id]
+          const requestStartedDetectedWorktrees =
+            selectDetectedWorktreesByRepo(requestStartedState)[repo.id]?.worktrees
+          const setup = getProjectHostSetupForRepoHost(requestStartedState, repo.id, hostId)
           const directSshAuthority =
             parsedHost?.kind === 'ssh'
               ? (getCurrentDirectSshAuthority(requestStartedState, hostId) ?? undefined)
               : undefined
+          authority.directSshAuthority = directSshAuthority
           if (parsedHost?.kind === 'ssh' && !directSshAuthority) {
-            await fetchKnownSshWorktreesForRepo(set, r.id, parsedHost.id)
-            return { repoId: r.id, ok: false as const }
+            await fetchKnownSshWorktreesForRepo(set, repo.id, parsedHost.id)
+            return failed
           }
-          const refresh = await listDetectedWorktreesForRepoCoalesced(r.id, {
+          const repoKind = getRepoKind(repo)
+          const refresh = await listDetectedWorktreesForRepoCoalesced(repo.id, {
             executionHostId: hostId,
+            repoKind,
+            waitForStartupBatch:
+              requestStartedDetectedWorktrees === undefined ? waitForStartupBatch : undefined,
             reuseRecentCompatibilityFailure: true,
             directSshAuthority,
-            connectionId: r.connectionId,
-            knownWorktreeIds: getKnownWorktreeIdsForPurge(requestStartedState, r.id, hostId),
+            connectionId: repo.connectionId,
+            onRuntimeAttempt: (runtime) => {
+              requestedAfter = currentRuntimeWorktreeProviderSequence()
+              authority.runtimeAuthority = runtime
+            },
+            knownWorktreeIds: getKnownWorktreeIdsForPurge(requestStartedState, repo.id, hostId),
             isStaleCatalogPublication: (result) =>
-              isStaleWorktreeCatalogPublication(get(), r.id, hostId, result.catalogVersion)
+              isStaleWorktreeCatalogPublication(
+                get(),
+                repo.id,
+                hostId,
+                result.catalogVersion,
+                result.repoKind ?? repoKind
+              )
           })
           if (refresh.status !== 'admitted') {
-            return { repoId: r.id, ok: false as const }
+            if (directSshAuthority && refresh.providerResult.status === 'timed-out') {
+              return rejected(
+                translate(
+                  'worktree.nestedRemoval.scanTimedOut',
+                  'The SSH workspace scan timed out.'
+                )
+              )
+            }
+            return refresh.error === undefined ? failed : rejected(refresh.error)
           }
-          const outcome = mergeFetchedWorktrees(set, {
-            repoId: r.id,
+          const metadata = listingMetadataCoverage(get(), repo.id, hostId, refresh)
+          const outcome = mergeFetchedWorktrees(set, get, {
+            repoId: repo.id,
             hostId,
             ownerWasMissingAtStart: false,
             requestStartedWorktrees,
+            requestStartedDetectedWorktrees,
             setup,
-            refresh,
-            purgeRemovedWorktrees: false
+            refresh: metadata.refresh,
+            purgeRemovedWorktrees
           })
-          // Why both refusals: rows from a listing that was not applied are no evidence for the purge.
+          const reason = !refresh.result.authoritative && refresh.result.unavailableReason
           if (outcome !== 'applied') {
-            return { repoId: r.id, ok: false as const }
+            if (
+              !reason ||
+              outcome !== 'not-current' ||
+              !authority.runtimeAuthority ||
+              isStaleWorktreeCatalogPublication(
+                get(),
+                repo.id,
+                hostId,
+                refresh.result.catalogVersion
+              )
+            ) {
+              return failed
+            }
+            const owner = resolveQualifiedIndexedRepoOwnerForHost(get().repos, repo.id, hostId)
+            return owner.kind === 'ambiguous'
+              ? rejected(getWorktreeRemovalAmbiguousError())
+              : rejected(reason)
           }
-          return {
-            repoId: r.id,
-            hostId,
-            ok: refresh.result.authoritative,
-            detected: refresh.result
-          }
+          metadata.settle((id, fetchOptions) => get().fetchWorktrees(id, fetchOptions))
+          return reason ? rejected(reason, refresh) : { repoId: repo.id, hostId, refresh }
         } catch (err) {
           if (!notifyRuntimeScopeForbiddenIfNeeded(err)) {
-            console.error(`Failed to fetch worktrees for repo ${r.id}:`, err)
+            console.error(`Failed to fetch worktrees for repo ${repo.id}:`, err)
+            return isStaleRuntimeGenerationError(err) ? failed : rejected(err)
           }
-          return { repoId: r.id, ok: false as const }
+          return failed
         }
       }
     )
-
-    const hasAnyDetectedWorktree = results.some(
-      (result) => 'detected' in result && result.ok && result.detected.worktrees.length > 0
-    )
-    const allSucceeded = results.length > 0 && results.every((r) => r.ok) && hasAnyDetectedWorktree
-    if (!allSucceeded) {
-      // Defer; try again on the next fetchAllWorktrees call.
-      return
+    if (!options?.visibilityOwnerHostId && options?.hydrationPurge !== 'defer') {
+      purgeHydratedWorktrees(set, get, results)
     }
-    if (
-      options?.hydrationPurge === 'defer' ||
-      get().workspaceSessionReady === false ||
-      get().hydrationSucceeded === false
-    ) {
-      // Why: startup refreshes local repos first; defer the one-shot purge to the later all-host refresh, once remote worktree ids are known.
-      return
-    }
-    // Why defer: a create or remove applied after a repo's listing leaves that listing's rows short
-    // of live worktrees (a new workspace's tabs would be purged), exactly like a refused listing.
-    const listingSuperseded = results.some(
-      (result) =>
-        'detected' in result &&
-        isStaleWorktreeCatalogPublication(
-          get(),
-          result.repoId,
-          result.hostId,
-          result.detected.catalogVersion
-        )
-    )
-    if (listingSuperseded) {
-      return
-    }
-    const validIds = new Set<string>()
-    // Why: floating is persisted renderer state, not a repo worktree an authoritative scan returns.
-    validIds.add(FLOATING_TERMINAL_WORKTREE_ID)
-    // Why: folder workspaces persist tabs under `folder:<id>` keys that authoritative repo scans never return.
-    for (const workspace of get().folderWorkspaces ?? []) {
-      validIds.add(folderWorkspaceKey(workspace.id))
-    }
-    for (const key of Object.keys(get().restoredRuntimeHostIdByWorkspaceSessionKey ?? {})) {
-      if (parseWorkspaceKey(key)?.type === 'folder') {
-        validIds.add(key)
-      }
-    }
-    for (const result of Object.values(get().detectedWorktreesByRepo)) {
-      if (!result.authoritative) {
-        continue
-      }
-      for (const w of result.worktrees) {
-        validIds.add(w.id)
-      }
-    }
-    const stale = Object.keys(get().tabsByWorktree).filter((id) => !validIds.has(id))
-    if (stale.length > 0) {
-      console.warn(
-        `[worktree-purge] hydration-time purge removing stale state for ${stale.length} worktree(s):`,
-        stale
-      )
-      get().purgeWorktreeTerminalState(stale)
-    }
-    set({ hasHydratedWorktreePurge: true })
+    return results
   }
 }

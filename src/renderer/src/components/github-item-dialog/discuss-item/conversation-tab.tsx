@@ -1,48 +1,35 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import {
   filterPRCommentsByAudience,
   getPRCommentAudienceCounts,
   type PRCommentAudienceFilter
-} from '../../../../../shared/pr-comment-audience'
-import { usePRBotAuthorOverrides } from '@/lib/pr-bot-author-overrides'
-import { groupPRComments } from '../../../../../shared/pr-comment-groups'
-import {
-  getCommentReplyTargetCandidates,
-  resolveCommentReplyTarget
-} from '@/components/comment-reply-target-state'
-import {
-  attachPRReviewReplyParent,
-  canPostPRReviewThreadReply
-} from '@/components/right-sidebar/pr-comments-ai-launch-ack'
-import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/pr-comment-fixing-reply-body'
-import { useAppStore } from '@/store'
-import { canUseGitHubRepoContext } from '@/lib/github-source-runtime-context'
-import {
-  resolveGitHubBodyDraft,
-  shouldSyncGitHubBodyDraft
-} from '@/components/github-body-draft-state'
-import type { GitHubIssueTimelineItem, PRComment } from '../../../../../shared/github/comment-types'
+} from '../../../../../shared/source-control/review-comments/pr-comment-audience'
+import { usePRBotAuthorOverrides } from '@/lib/source-control/review/pr-bot-author-overrides'
+import { groupPRComments } from '../../../../../shared/source-control/review-comments/pr-comment-groups'
+import { useAppStore } from '@/store/index'
+import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
+import { useGitHubDescriptionEdit } from '@/components/github/use-github-description-edit'
+import type {
+  GitHubIssueTimelineItem,
+  PRComment
+} from '../../../../../shared/github/comments/comment-types'
 import type {
   GitHubAssignableUser,
   GitHubPRFile
-} from '../../../../../shared/github/pull-request-types'
+} from '../../../../../shared/github/pull-requests/pull-request-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/task-source-context'
-import type { PRCheckDetail } from '../../../../../shared/github/check-types'
-import { translate } from '@/i18n/i18n'
-import {
-  parseOwnerRepoFromItemUrl,
-  resolvePullRequestRepo
-} from '@/components/github/github-work-item-identity'
-import {
-  addIssueCommentForRepo,
-  addPRReviewCommentReplyForRepo
-} from '@/components/github/github-work-item-comment-mutations'
+} from '../../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubDescriptionSaved } from '../../../../../shared/work-items/issue-mutation-types'
+import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { useTranslate } from '@/i18n/use-translate'
+import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
+import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
 import { runWorkItemBodyUpdate } from '@/components/github/github-work-item-edit-mutations'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
 import {
@@ -53,6 +40,9 @@ import { GHCommentComposer } from './gh-comment-composer'
 import { ConversationTabDescription } from './conversation-tab-description'
 import { ConversationTabActivity } from './conversation-tab-activity'
 import { ConversationTabPRSidebar } from './conversation-tab-pr-sidebar'
+import { descriptionImageUploadAddress } from './description-image-upload-address'
+import { useConversationReplies } from './use-conversation-replies'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function ConversationTab({
   item,
@@ -60,6 +50,8 @@ export function ConversationTab({
   repoId,
   sourceContext,
   body,
+  bodyUnavailable = false,
+  bodyImageUrls,
   comments,
   timelineItems,
   files,
@@ -82,6 +74,8 @@ export function ConversationTab({
   repoId: string | null
   sourceContext?: TaskSourceContext | null
   body: string
+  bodyUnavailable?: boolean
+  bodyImageUrls?: Record<string, string>
   comments: PRComment[]
   timelineItems?: GitHubIssueTimelineItem[]
   files: GitHubPRFile[]
@@ -95,16 +89,15 @@ export function ConversationTab({
   projectOrigin: GitHubItemDialogProjectOrigin | undefined
   onMutated: () => void
   onChecksUpdated: (checks: PRCheckDetail[]) => void
-  onBodyUpdated: (body: string) => void
+  onBodyUpdated: (body: string, representation?: GitHubDescriptionSaved) => void
   onCommentAdded: (comment: PRComment) => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
 }): React.JSX.Element {
-  const authorLabel = item.author ?? 'unknown'
-  const [replyingTo, setReplyingTo] = useState<number | null>(null)
+  const t = useTranslate()
+  const { announce, statusRegion } = useStatusAnnouncement()
+  const authorLabel = item.author ?? t('auto.components.GitHubItemDialog.773ff70035', 'unknown')
   const [commentFilter, setCommentFilter] = useState<PRCommentAudienceFilter>('all')
-  const [bodyDraft, setBodyDraft] = useState(body)
-  const [bodyEditing, setBodyEditing] = useState(false)
-  const [bodySaving, setBodySaving] = useState(false)
+  const descriptionEdit = useGitHubDescriptionEdit(body)
   const canUseRepoMutationContext = canUseGitHubRepoContext(repoPath, sourceContext)
   const botAuthorOverrides = usePRBotAuthorOverrides()
   const commentCounts = useMemo(
@@ -121,159 +114,91 @@ export function ConversationTab({
     () => getIssueConversationEntries(comments, resolvedTimelineItems),
     [comments, resolvedTimelineItems]
   )
-  const replyTargetComments = getCommentReplyTargetCandidates(item.type, comments, visibleComments)
-  const resolvedReplyingTo = resolveCommentReplyTarget(replyingTo, replyTargetComments)
-
-  if (resolvedReplyingTo !== replyingTo) {
-    // Why: filters/refetches can hide the active reply target; clear before paint so a stale composer doesn't flash for the wrong comment set.
-    setReplyingTo(resolvedReplyingTo)
-  }
-
-  const resolvedBodyDraft = resolveGitHubBodyDraft(bodyDraft, body, bodyEditing)
-  if (shouldSyncGitHubBodyDraft(bodyDraft, body, bodyEditing)) {
-    // Why: a background refresh can change the body while the editor is closed; reconcile before paint so reopening never sees a stale draft.
-    setBodyDraft(resolvedBodyDraft)
-  }
+  // An issue's comments share the description's read, so an empty list beside an unread one is unconfirmed.
+  const issueActivityUnread =
+    item.type === 'issue' && bodyUnavailable && issueConversationEntries.length === 0
 
   const bodySlug = useMemo(() => parseOwnerRepoFromItemUrl(item.url), [item.url])
   const prRepo = useMemo(() => resolvePullRequestRepo(item, projectOrigin), [item, projectOrigin])
   const markdownGitHubRepo = useMemo(
-    () => (projectOrigin ? { owner: projectOrigin.owner, repo: projectOrigin.repo } : bodySlug),
+    () =>
+      projectOrigin
+        ? { owner: projectOrigin.owner, repo: projectOrigin.repo, host: projectOrigin.host }
+        : bodySlug,
     [bodySlug, projectOrigin]
   )
   const canEditBody =
     item.type === 'pr'
       ? Boolean(projectOrigin || bodySlug)
       : Boolean(projectOrigin || canUseRepoMutationContext)
-  const bodyChanged = resolvedBodyDraft !== body
 
-  const handleSaveBody = useCallback(async (): Promise<void> => {
-    if (bodySaving || !bodyChanged) {
-      setBodyEditing(false)
-      return
-    }
-    setBodySaving(true)
+  const handleSaveBody = async (readDraft: (original: string) => string): Promise<void> => {
     try {
-      await runWorkItemBodyUpdate({
-        item,
-        repoPath,
-        sourceContext,
-        projectOrigin,
-        body: resolvedBodyDraft,
-        parsedSlug: bodySlug
-      })
-      onBodyUpdated(resolvedBodyDraft)
-      setBodyEditing(false)
-      useAppStore.getState().recordFeatureInteraction('github-tasks')
-      toast.success(
-        translate('auto.components.GitHubItemDialog.5221548274', 'Description updated.')
-      )
+      await descriptionEdit.save(async (draft, edit) => {
+        const representation = await runWorkItemBodyUpdate({
+          item,
+          repoPath,
+          sourceContext,
+          projectOrigin,
+          body: draft,
+          edit,
+          parsedSlug: prRepo
+        })
+        onBodyUpdated(draft, representation)
+        useAppStore.getState().recordFeatureInteraction('github-tasks')
+        announce(t('auto.components.GitHubItemDialog.5221548274', 'Description updated.'))
+      }, readDraft)
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate(
-              'auto.components.GitHubItemDialog.58c73cb0d8',
-              'Failed to update description.'
-            )
+        readIpcErrorDetail(err) ??
+          t('auto.components.GitHubItemDialog.58c73cb0d8', 'Failed to update description.')
       )
-    } finally {
-      setBodySaving(false)
     }
-  }, [
-    bodyChanged,
-    resolvedBodyDraft,
-    bodySaving,
-    bodySlug,
+  }
+
+  const { replyingTo, toggleReply, cancelReply, postReply } = useConversationReplies({
     item,
-    onBodyUpdated,
-    projectOrigin,
+    comments,
+    visibleComments,
+    canUseRepoMutationContext,
     repoPath,
-    sourceContext
-  ])
+    repoId,
+    sourceContext,
+    prRepo,
+    onCommentAdded
+  })
 
-  const handleReply = useCallback(
-    async (comment: PRComment, replyBody: string): Promise<boolean> => {
-      if (!canUseRepoMutationContext) {
-        toast.error(
-          translate(
-            'auto.components.GitHubItemDialog.745c9089ec',
-            'Unable to reply without a repository path.'
-          )
-        )
-        return false
-      }
-      // Why: nest under review threads (path/threadId/discussion_r); never post a
-      // separate top-level conversation comment for those.
-      const isReviewThreadReply = item.type === 'pr' && canPostPRReviewThreadReply(comment)
-      const result = isReviewThreadReply
-        ? await addPRReviewCommentReplyForRepo({
-            repoPath: repoPath ?? '',
-            repoId: repoId ?? item.repoId,
-            sourceContext,
-            prNumber: item.number,
-            prRepo,
-            commentId: comment.id,
-            body: replyBody,
-            threadId: comment.threadId,
-            path: comment.path,
-            line: comment.line
-          })
-        : await addIssueCommentForRepo({
-            repoPath: repoPath ?? '',
-            repoId: repoId ?? item.repoId,
-            sourceContext,
-            number: item.number,
-            // Why: a GitHub App login carries a [bot] suffix that never resolves as a mention.
-            body: buildPRCommentConversationReplyBody(comment.author, replyBody),
-            type: item.type,
-            prRepo
-          })
-
-      if (!result.ok) {
-        toast.error(
-          result.error ||
-            translate('auto.components.GitHubItemDialog.283699bc82', 'Failed to post reply.')
-        )
-        return false
-      }
-      onCommentAdded(
-        isReviewThreadReply ? attachPRReviewReplyParent(result.comment, comment) : result.comment
-      )
-      setReplyingTo(null)
-      toast.success(translate('auto.components.GitHubItemDialog.10f4ff5be8', 'Reply posted.'))
-      return true
-    },
-    [
-      canUseRepoMutationContext,
-      item.number,
-      item.repoId,
-      item.type,
-      onCommentAdded,
-      prRepo,
-      repoId,
+  const commentCardProps = useMemo(
+    () => ({
       repoPath,
-      sourceContext
+      repoId: repoId ?? item.repoId,
+      sourceContext,
+      prNumber: item.number,
+      prRepo,
+      files,
+      headSha,
+      baseSha,
+      markdownGitHubRepo,
+      onToggleReply: toggleReply,
+      onReply: postReply,
+      onCancelReply: cancelReply
+    }),
+    [
+      repoPath,
+      repoId,
+      item.repoId,
+      item.number,
+      sourceContext,
+      prRepo,
+      files,
+      headSha,
+      baseSha,
+      markdownGitHubRepo,
+      toggleReply,
+      postReply,
+      cancelReply
     ]
   )
-
-  const commentCardProps = {
-    repoPath,
-    repoId: repoId ?? item.repoId,
-    sourceContext,
-    prNumber: item.number,
-    prRepo,
-    files,
-    headSha,
-    baseSha,
-    markdownGitHubRepo,
-    resolvedReplyingTo,
-    onToggleReply: (commentId: number) => {
-      setReplyingTo((current) => (current === commentId ? null : commentId))
-    },
-    onReply: handleReply,
-    onCancelReply: () => setReplyingTo(null)
-  }
 
   return (
     <div
@@ -285,25 +210,40 @@ export function ConversationTab({
     >
       <div className="flex min-w-0 flex-col gap-4">
         <ConversationTabDescription
+          imageUploadAddress={() =>
+            descriptionImageUploadAddress({
+              item,
+              repoPath,
+              sourceContext,
+              projectOrigin,
+              prRepo,
+              itemRepo: markdownGitHubRepo
+            })
+          }
           item={item}
           authorLabel={authorLabel}
           canEditBody={canEditBody}
           loading={loading}
           detailsLoaded={detailsLoaded}
-          bodyEditing={bodyEditing}
-          bodySaving={bodySaving}
-          bodyChanged={bodyChanged}
+          bodyEditing={descriptionEdit.editing}
+          bodySaving={descriptionEdit.saving}
+          bodyChanged={descriptionEdit.changed}
           body={body}
-          resolvedBodyDraft={resolvedBodyDraft}
+          bodyUnavailable={bodyUnavailable}
+          onRetryBody={onMutated}
+          bodyImageUrls={bodyImageUrls}
+          resolvedBodyDraft={descriptionEdit.draft}
           markdownGitHubRepo={markdownGitHubRepo}
-          setBodyDraft={setBodyDraft}
-          setBodyEditing={setBodyEditing}
-          onSaveBody={() => {
-            void handleSaveBody()
+          setBodyDraft={descriptionEdit.setDraft}
+          bodyEditStartedHere={descriptionEdit.startedHere}
+          onStartEdit={descriptionEdit.start}
+          onCancelEdit={descriptionEdit.close}
+          onSaveBody={(readDraft) => {
+            void handleSaveBody(readDraft)
           }}
         />
 
-        {detailsLoaded ? (
+        {detailsLoaded && !issueActivityUnread ? (
           <ConversationTabActivity
             item={item}
             comments={comments}
@@ -314,6 +254,7 @@ export function ConversationTab({
             resolvedTimelineItemsLength={resolvedTimelineItems.length}
             issueConversationEntries={issueConversationEntries}
             commentCardProps={commentCardProps}
+            resolvedReplyingTo={replyingTo}
             onCommentFilterChange={setCommentFilter}
           />
         ) : null}
@@ -349,6 +290,7 @@ export function ConversationTab({
           onReviewersRequested={onReviewersRequested}
         />
       ) : null}
+      {statusRegion}
     </div>
   )
 }

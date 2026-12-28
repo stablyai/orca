@@ -1,11 +1,11 @@
-import { extractString } from '../usage/usage-record-coercion'
+import { extractString } from '../../shared/text/trimmed-string'
 import {
   buildCodexUsageEventKey,
   normalizeRawUsage,
   resolveCodexUsageDelta,
   type CodexUsageRawUsage
 } from './codex-usage-token-delta'
-import { LONG_CONTEXT_THRESHOLD_TOKENS } from './codex-model-pricing'
+import { LONG_CONTEXT_THRESHOLD_TOKENS, labelCodexModelForTier } from './codex-model-pricing'
 import type { CodexUsageParsedEvent } from './types'
 
 type CodexUsageRawRecord = {
@@ -16,9 +16,12 @@ type CodexUsageRawRecord = {
 
 export type CodexUsageParseContext = {
   sessionId: string
+  rootSessionId: string | null
   sessionCwd: string | null
   currentCwd: string | null
   currentModel: string | null
+  currentTurnId?: string | null
+  currentServiceTier?: string | null
   previousTotals: CodexUsageRawUsage | null
   totalOnlyBaselinePending?: boolean
 }
@@ -61,6 +64,21 @@ function extractModel(value: unknown): string | null {
   return null
 }
 
+/** Settings are a full snapshot: without a tier, Codex sends none and the standard price applies. */
+function extractServiceTier(settings: unknown): string | null {
+  return settings !== null && typeof settings === 'object' && 'service_tier' in settings
+    ? extractString(settings.service_tier)
+    : null
+}
+
+function readRootSessionId(meta: Record<string, unknown>): string | null {
+  const rootSessionId = extractString(meta.session_id)
+  const { source } = meta
+  const isSubagent = typeof source === 'object' && source !== null && 'subagent' in source
+  // Legacy subagent rollouts name themselves as the root, so theirs is unknown.
+  return isSubagent && rootSessionId === extractString(meta.id) ? null : rootSessionId
+}
+
 export function parseCodexUsageRecord(
   line: string,
   context: CodexUsageParseContext
@@ -78,6 +96,7 @@ export function parseCodexUsageRecord(
 
   if (parsed.type === 'session_meta') {
     context.sessionId = extractString(parsed.payload.id) ?? context.sessionId
+    context.rootSessionId = readRootSessionId(parsed.payload)
     context.sessionCwd = extractString(parsed.payload.cwd)
     if (!context.currentCwd && context.sessionCwd) {
       context.currentCwd = context.sessionCwd
@@ -86,9 +105,16 @@ export function parseCodexUsageRecord(
   }
 
   if (parsed.type === 'turn_context') {
+    context.currentTurnId = extractString(parsed.payload.turn_id)
     context.currentCwd =
       extractString(parsed.payload.cwd) ?? context.currentCwd ?? context.sessionCwd
     context.currentModel = extractModel(parsed.payload) ?? context.currentModel
+    return null
+  }
+
+  if (parsed.type === 'event_msg' && parsed.payload.type === 'thread_settings_applied') {
+    // A fork writes its own snapshot after the copied history, so the latest one always applies.
+    context.currentServiceTier = extractServiceTier(parsed.payload.thread_settings)
     return null
   }
 
@@ -98,9 +124,7 @@ export function parseCodexUsageRecord(
 
   const info = parsed.payload.info
   if (info == null || typeof info !== 'object') {
-    // Why: Codex emits token_count snapshots with null info for rate-limit
-    // updates. Treating them as malformed usage would make active sessions look
-    // flaky and create false scan errors for perfectly valid logs.
+    // Rate-limit updates legitimately emit token_count records with null info.
     return null
   }
 
@@ -123,11 +147,16 @@ export function parseCodexUsageRecord(
     return null
   }
 
+  const cachedInputTokens = Math.min(
+    resolvedUsage.delta.cachedInputTokens,
+    resolvedUsage.delta.inputTokens
+  )
   const delta = {
     ...resolvedUsage.delta,
-    cachedInputTokens: Math.min(
-      resolvedUsage.delta.cachedInputTokens,
-      resolvedUsage.delta.inputTokens
+    cachedInputTokens,
+    cacheWriteTokens: Math.min(
+      resolvedUsage.delta.cacheWriteTokens,
+      resolvedUsage.delta.inputTokens - cachedInputTokens
     )
   }
 
@@ -143,27 +172,33 @@ export function parseCodexUsageRecord(
 
   context.previousTotals = resolvedUsage.nextTotals
 
-  // Why: the long-context tier is read as per request — GPT-5.6/6 pages say "full request", while
-  // GPT-5.4/5.5 pages say "full session", and one token_count's last_token_usage is one response.
-  // A total-only delta can span several requests, so it is never classed as long.
+  // Price long context per request; total-only deltas may span several requests.
   const isLongContext = lastUsage !== null && delta.inputTokens > LONG_CONTEXT_THRESHOLD_TOKENS
   const resolvedModel = extractModel(parsed.payload) ?? context.currentModel
   const hasInferredPricing = resolvedModel === null
 
   return {
     sessionId: context.sessionId,
+    rootSessionId: context.rootSessionId,
     timestamp: parsed.timestamp,
-    eventKey: buildCodexUsageEventKey(parsed.timestamp, totalUsage, lastUsage),
+    eventKey: buildCodexUsageEventKey(
+      // Fork copies rewrite timestamps but keep turn ids; last-only deltas need the timestamp to stay distinct.
+      totalUsage && context.currentTurnId ? context.currentTurnId : parsed.timestamp,
+      totalUsage,
+      lastUsage
+    ),
     cwd: context.currentCwd ?? context.sessionCwd,
-    model: resolvedModel,
+    model: labelCodexModelForTier(resolvedModel, context.currentServiceTier),
     hasInferredPricing,
     inputTokens: delta.inputTokens,
     cachedInputTokens: delta.cachedInputTokens,
+    cacheWriteTokens: delta.cacheWriteTokens,
     outputTokens: delta.outputTokens,
     reasoningOutputTokens: delta.reasoningOutputTokens,
     totalTokens: delta.totalTokens,
     longContextInputTokens: isLongContext ? delta.inputTokens : 0,
     longContextCachedInputTokens: isLongContext ? delta.cachedInputTokens : 0,
+    longContextCacheWriteTokens: isLongContext ? delta.cacheWriteTokens : 0,
     longContextOutputTokens: isLongContext ? delta.outputTokens : 0
   }
 }

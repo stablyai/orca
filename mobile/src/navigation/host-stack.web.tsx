@@ -1,54 +1,65 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { Navigator } from 'expo-router'
-import { colors } from '../theme/mobile-theme'
+import { Navigator, usePathname } from 'expo-router'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { HOST_STACK_SCREENS, type HostStackAnimation } from './host-stack-screens'
+import { isOverlayPageRoute } from '../new-workspace/overlay-page-route'
+import { ITEM_ONLY_PARAM } from './host-stack-navigation'
+import { runStackMotion } from './host-stack-motion.web'
+import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
+import { useShellOpenTarget } from './use-shell-open-target.web'
+import { useReportedPageLocation } from './use-reported-page-location.web'
+import { trailOf } from './restore/route-trail'
+import { BackClaimScopeContext, RouteBackActiveContext, RouteShownContext } from './route-shown'
+import {
+  RouteScreenPaintProvider,
+  reportAfterFirstPaint,
+  useRouteScreenPaintReporter,
+  type PageFrameScheduler
+} from '../mobile-web-shell/bridge/page-lifecycle/page-first-paint'
 
-/**
- * Web sibling: the page's host stack, with the push and pop slide the native stack has.
- *
- * expo-router's `Stack` renders native-stack's web view on the page, which flips each screen's
- * `display` and ignores `animation`. This is the same expo-router `StackRouter` under the public
- * `Navigator`, with a view that keeps a popped screen mounted until it has slid out.
- */
-export function HostStack({ animation }: { animation: HostStackAnimation }) {
+// Expo native-stack’s web view ignores animation and switches display; reuse StackRouter with a view that retains popped screens through their exit slide.
+export const HostStack = memo(function HostStack({ animation }: { animation: HostStackAnimation }) {
+  const t = useMobileTranslation()
   return (
     <Navigator>
       {HOST_STACK_SCREENS.map(({ name, title }) => (
-        <Navigator.Screen key={name} name={name} options={{ title }} />
+        <Navigator.Screen key={name} name={name} options={{ title: title(t) }} />
       ))}
-      <HostStackView animation={animation} />
+      <HostStackContent animation={animation} />
     </Navigator>
   )
-}
+})
 
-const SLIDE_MS = 300
-// Bounds the wait for a suspended screen, so a route that renders nothing still arrives.
-const CONTENT_WAIT_CAP_MS = 1000
-// Close to iOS's push curve, so the page and the native stack read as one motion.
-const SLIDE_EASING = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
+// Mount the view on the stack the shell's open target leaves, so it starts with only the target drawn.
+function HostStackContent({ animation }: { animation: HostStackAnimation }) {
+  const opening = useShellOpenTarget()
+  useReportedPageLocation(trailOf(Navigator.useContext().state.routes), opening)
+  return opening ? null : <HostStackView animation={animation} />
+}
 
 type NavigatorContext = ReturnType<typeof Navigator.useContext>
 type Descriptors = NavigatorContext['descriptors']
 type Routes = NavigatorContext['state']['routes']
 
-/** A pop needs no under key: the screen beneath it is always the new top. */
 type Transition =
   | Readonly<{ kind: 'push'; enteringKey: string; underKey: string }>
   | Readonly<{ kind: 'pop'; leaving: Routes[number]; descriptors: Descriptors }>
 
 type Shown = Readonly<{
-  /** The navigator's own routes array, whose identity changes exactly when the state does. */
   routes: Routes
   descriptors: Descriptors
   transition: Transition | null
 }>
 
-function prefersReducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const FRAMES: PageFrameScheduler = {
+  requestFrame: (callback) => requestAnimationFrame(callback),
+  cancelFrame: (handle) => {
+    cancelAnimationFrame(handle)
+  }
 }
 
-/** Push = the old top is still in the stack below the new one; pop = the old top left it. */
 function transitionBetween(previous: Shown, next: Routes): Transition | null {
   const previousTop = previous.routes.at(-1)
   const nextTop = next.at(-1)
@@ -62,19 +73,33 @@ function transitionBetween(previous: Shown, next: Routes): Transition | null {
   if (!nextKeys.includes(previousTop.key) && previous.routes.some((r) => r.key === nextTop.key)) {
     return { kind: 'pop', leaving: previousTop, descriptors: previous.descriptors }
   }
-  // A replace or a reset has no direction to slide in.
   return null
 }
 
+// A page opened only for its item replaces its bot's loading screen in place rather than sliding over it.
+function showsAtOnce(top: Routes[number] | undefined, previous: Routes): boolean {
+  if (!top?.params || !(ITEM_ONLY_PARAM in top.params)) {
+    return false
+  }
+  return top.params[ITEM_ONLY_PARAM] === '1' && !previous.some((route) => route.key === top.key)
+}
+
 function HostStackView({ animation }: { animation: HostStackAnimation }) {
+  const styles = useThemedStyles(stylesSheet)
   const { state, descriptors } = Navigator.useContext()
   const { routes } = state
   const [shown, setShown] = useState<Shown>({ routes, descriptors, transition: null })
+  const nodes = useRef(new Map<string, HTMLElement>())
+  // A stack that starts with routes beneath the top (the list under a shell-opened target, a rebuilt Back path) draws only the top until
+  // a screen paints, so they don't compete. Then the next one down, and each further one as Back nears it.
+  const [released, setReleased] = useState(routes.length === 1)
+  const [lowest, setLowest] = useState(routes.length - 1)
+  const release = useCallback(() => setReleased(true), [])
 
-  // Derived during render, so the first painted frame of a pop still holds the leaving screen.
+  // Derive during render so a pop’s first frame still contains its outgoing screen.
   if (shown.routes !== routes) {
     const moved = shown.routes.at(-1)?.key !== routes.at(-1)?.key
-    const slides = moved && animation !== 'none' && !prefersReducedMotion()
+    const slides = moved && animation !== 'none' && !showsAtOnce(routes.at(-1), shown.routes)
     setShown({
       routes,
       descriptors,
@@ -84,108 +109,128 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
 
   const settle = useCallback(() => setShown((current) => ({ ...current, transition: null })), [])
   const { transition } = shown
+  const beneath = Math.max(0, routes.length - 2)
+  if (released && transition === null && beneath < lowest) {
+    setLowest(beneath)
+  }
   const topKey = routes.at(-1)?.key
-  // One flat keyed list, so the leaving screen keeps its mount when it moves to the last slot.
+  const underKey = transition?.kind === 'push' ? transition.underKey : null
+  // Keep one keyed sibling list so moving the leaving screen to the end preserves its mount.
   const slots = transition?.kind === 'pop' ? [...routes, transition.leaving] : routes
+  // A Back before the gate releases still slides the leaving screen off, so the motion settles and taps come back.
+  const leavingKey = transition?.kind === 'pop' ? transition.leaving.key : null
+  const drawn = slots.filter(
+    (route, index) => index >= lowest || route.key === topKey || route.key === leavingKey
+  )
+
+  // Start before paint so screens never flash at rest before sliding.
+  useLayoutEffect(() => {
+    if (transition === null) {
+      return
+    }
+    const push = transition.kind === 'push'
+    return runStackMotion({
+      kind: transition.kind,
+      moving: nodes.current.get(push ? transition.enteringKey : transition.leaving.key) ?? null,
+      under: nodes.current.get((push ? transition.underKey : topKey) ?? '') ?? null,
+      reducedMotion: readReduceMotion(),
+      onSettled: settle
+    })
+  }, [transition, topKey, settle])
 
   return (
-    // No NavigationContent: it must render in the navigator's own pass, and a settle re-renders
-    // only this view. expo-router's NavigatorSlot renders descriptors bare for the same reason.
-    // Untappable mid-slide, as natively: a second tap on the list would push a second screen.
-    <View style={styles.stack} pointerEvents={transition ? 'none' : 'auto'}>
-      {slots.map((route) => {
+    // Render descriptors bare like NavigatorSlot; NavigationContent cannot run in this view-only rerender.
+    <View style={styles.stack}>
+      {drawn.map((route) => {
         const leaving = transition?.kind === 'pop' && route.key === transition.leaving.key
-        const entering = transition?.kind === 'push' && route.key === transition.enteringKey
-        const under = transition?.kind === 'push' && route.key === transition.underKey
         const descriptor = leaving ? transition.descriptors[route.key] : descriptors[route.key]
         return (
           <StackScreen
             key={route.key}
-            visible={route.key === topKey || leaving || under}
-            motion={leaving ? 'exit' : entering ? 'enter' : null}
-            onSettled={settle}
+            routeKey={route.key}
+            nodes={nodes.current}
+            visible={route.key === topKey || leaving || route.key === underKey}
+            onPainted={released ? null : release}
           >
-            {descriptor?.render()}
+            <RouteBackActiveContext value={route.key === topKey}>
+              {descriptor?.render()}
+            </RouteBackActiveContext>
           </StackScreen>
         )
       })}
+      {/* Cover taps mid-slide so repeated row taps cannot push duplicate screens. Not pointer-events none:
+          iOS WebKit never lets an iframe that loads under it scroll by touch (a pushed HTML preview). */}
+      {transition ? <View style={styles.tapShield} testID="host-stack-tap-shield" /> : null}
     </View>
   )
 }
 
 function StackScreen({
+  routeKey,
+  nodes,
   visible,
-  motion,
-  onSettled,
+  onPainted,
   children
 }: {
+  routeKey: string
+  nodes: Map<string, HTMLElement>
   visible: boolean
-  motion: 'enter' | 'exit' | null
-  onSettled: () => void
+  onPainted: (() => void) | null
   children: ReactNode
 }) {
-  const ref = useRef<View>(null)
-  // Where an interrupted slide stopped, so a pop during a push leaves from there and not from 0.
-  const stoppedAt = useRef<string | null>(null)
-
-  // Before paint, so neither screen is ever painted at rest before its slide starts.
-  useLayoutEffect(() => {
-    // Consumed by every run, so a slot that settles at rest carries no stale offset.
-    const from = stoppedAt.current
-    stoppedAt.current = null
-    const node: unknown = ref.current
-    if (motion === null || !(node instanceof HTMLElement)) {
-      return
+  const styles = useThemedStyles(stylesSheet)
+  const transparent = isOverlayPageRoute(usePathname())
+  const reportToDocument = useRouteScreenPaintReporter()
+  // Pass the screen's paint on to the document's one report, and learn it here too while the stack waits for it.
+  const report = useCallback(() => {
+    const cancelDocument = reportToDocument()
+    if (onPainted === null) {
+      return cancelDocument
     }
-    const frames =
-      motion === 'enter'
-        ? [{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }]
-        : [{ transform: from ?? 'translateX(0)' }, { transform: 'translateX(100%)' }]
-    // Web Animations run on the compositor, so a heavy screen mounting does not stall the slide.
-    const slide = node.animate(frames, { duration: SLIDE_MS, easing: SLIDE_EASING, fill: 'both' })
-    slide.onfinish = onSettled
-    const stop = () => {
-      stoppedAt.current = getComputedStyle(node).transform
-      slide.cancel()
-    }
-    if (motion === 'exit' || node.childElementCount > 0) {
-      return stop
-    }
-    // A route whose chunk is still loading suspends to an empty screen: hold it off-screen until
-    // its content commits, so the slide carries the screen and not a blank panel.
-    slide.pause()
-    const start = () => {
-      observer.disconnect()
-      clearTimeout(cap)
-      slide.play()
-    }
-    const observer = new MutationObserver(start)
-    observer.observe(node, { childList: true, subtree: true })
-    const cap = setTimeout(start, CONTENT_WAIT_CAP_MS)
+    const cancelOwn = reportAfterFirstPaint(FRAMES, onPainted)
     return () => {
-      observer.disconnect()
-      clearTimeout(cap)
-      stop()
+      cancelDocument()
+      cancelOwn()
     }
-  }, [motion, onSettled])
-
+  }, [reportToDocument, onPainted])
   return (
-    <View ref={ref} style={[styles.screen, visible ? null : styles.hidden]}>
-      {children}
+    <View
+      ref={(view: unknown) => {
+        if (view instanceof HTMLElement) {
+          nodes.set(routeKey, view)
+        } else {
+          nodes.delete(routeKey)
+        }
+      }}
+      style={[styles.screen, transparent && styles.transparent, visible ? null : styles.hidden]}
+    >
+      <RouteScreenPaintProvider report={report}>
+        <BackClaimScopeContext value={routeKey}>
+          <RouteShownContext value={visible}>{children}</RouteShownContext>
+        </BackClaimScopeContext>
+      </RouteScreenPaintProvider>
     </View>
   )
 }
 
-const styles = StyleSheet.create({
+const stylesSheet = themedStyleSheet((colors) => ({
   stack: {
     flex: 1,
     overflow: 'hidden'
   },
   screen: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: colors.bgBase
+  },
+  transparent: {
+    backgroundColor: 'transparent'
+  },
+  tapShield: {
+    ...StyleSheet.absoluteFill,
+    // Above the screens even if one ever sets its own z-index.
+    zIndex: 1
   },
   hidden: {
     display: 'none'
   }
-})
+}))

@@ -1,18 +1,22 @@
+import type { GitLabProjectRef } from '../gitlab/gitlab-types'
+import { parseJiraIssueUrl } from '../jira/jira-issue-url'
 import { getLinearOrganizationUrlKeyFromIssueUrl } from '../linear/links'
-import { LOCAL_TASK_URL_PREFIX } from '../local-tasks'
-import type { FolderWorkspaceLinkedTask } from '../folder-workspace-types'
-import type { JiraIssue } from '../jira-types'
+import { branchRefLabel } from '../git/refs/branch-ref-label'
+import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../worktree/types'
+import type { JiraIssue } from '../jira/jira-types'
 import type { LinearIssue } from '../linear/issue-types'
 import {
-  getLinkedWorkItemSuggestedName,
   getLinkedWorkItemWorkspaceName,
+  type WorkspaceIntentName,
   type WorkspaceIntentWorkItem
-} from '../workspace-name'
+} from '../workspace/naming/workspace-name'
+import { isLocalTaskUrl } from '../work-items/local-task'
 import { isWorkItemLookupText } from './work-item-lookup-text'
 
 export type WorkspaceSourceProvider = FolderWorkspaceLinkedTask['provider']
 
 export type WorkspaceSourceLinkedItem = FolderWorkspaceLinkedTask & {
+  projectRef?: GitLabProjectRef
   linearWorkspaceId?: string
   linearOrganizationUrlKey?: string
   linearBranchName?: string
@@ -69,15 +73,7 @@ export function isGitLabIssueUrl(url: string): boolean {
 }
 
 function isJiraIssueUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url)
-    return (
-      /\.atlassian\.net$/i.test(parsed.hostname) ||
-      /\/browse\/[A-Z][A-Z0-9]+-\d+/i.test(parsed.pathname)
-    )
-  } catch {
-    return false
-  }
+  return parseJiraIssueUrl(url) !== null
 }
 
 export function getWorkspaceSourceProvider(item: WorkspaceSourceItemLike): WorkspaceSourceProvider {
@@ -102,10 +98,6 @@ export function getWorkspaceSourceProvider(item: WorkspaceSourceItemLike): Works
   return 'github'
 }
 
-function isLocalTaskUrl(url: string): boolean {
-  return url.startsWith(LOCAL_TASK_URL_PREFIX)
-}
-
 export function buildGitHubWorkspaceSource(item: {
   type: 'issue' | 'pr'
   number: number
@@ -117,6 +109,7 @@ export function buildGitHubWorkspaceSource(item: {
 }
 
 export function buildGitLabWorkspaceSource(item: {
+  projectRef?: GitLabProjectRef
   type: 'issue' | 'mr'
   number: number
   title: string
@@ -129,8 +122,7 @@ export function buildGitLabWorkspaceSource(item: {
 export function getUsableLinearBranchName(
   branchName: string | null | undefined
 ): string | undefined {
-  // Why: only a non-blank normalized value can safely enter the exact git-ref
-  // override path; missing values must keep Orca's generated-name fallback.
+  // Only nonblank values enter exact Git-ref overrides; missing names retain generated fallback.
   return branchName?.trim() || undefined
 }
 
@@ -183,16 +175,8 @@ function toWorkspaceIntentItem(item: WorkspaceSourceItemLike): WorkspaceIntentWo
   return { ...item, provider: getWorkspaceSourceProvider(item) }
 }
 
-export function getWorkspaceSourceName(item: WorkspaceSourceItemLike): {
-  seedName: string
-  displayName: string
-} {
-  const normalized = toWorkspaceIntentItem(item)
-  const resolved = getLinkedWorkItemWorkspaceName(normalized)
-  return {
-    seedName: resolved?.seedName ?? getLinkedWorkItemSuggestedName(normalized),
-    displayName: resolved?.displayName ?? item.title.trim()
-  }
+export function getWorkspaceSourceName(item: WorkspaceSourceItemLike): WorkspaceIntentName {
+  return getLinkedWorkItemWorkspaceName(toWorkspaceIntentItem(item))
 }
 
 export function buildWorkspaceSourceSelection(args: {
@@ -201,30 +185,34 @@ export function buildWorkspaceSourceSelection(args: {
 }): WorkspaceSourceSelection | null {
   const { linkedWorkItem, baseBranch } = args
   if (!linkedWorkItem) {
-    return baseBranch ? { kind: 'branch', label: baseBranch } : null
+    return baseBranch ? { kind: 'branch', label: branchRefLabel(baseBranch) } : null
   }
   const provider = getWorkspaceSourceProvider(linkedWorkItem)
-  if (provider === 'local') {
-    return { kind: 'local', label: linkedWorkItem.title, url: linkedWorkItem.url }
-  }
-  if (provider === 'linear' || provider === 'jira' || linkedWorkItem.number === 0) {
-    return {
-      kind: provider === 'linear' ? 'linear' : 'jira',
-      label: linkedWorkItem.title,
-      url: linkedWorkItem.url
-    }
-  }
-  if (provider === 'gitlab') {
-    return {
-      kind: linkedWorkItem.type === 'mr' ? 'gitlab-mr' : 'gitlab-issue',
-      label: `#${linkedWorkItem.number} ${linkedWorkItem.title}`,
-      url: linkedWorkItem.url
-    }
-  }
+  const kind: WorkspaceSourceSelectionKind =
+    provider === 'linear'
+      ? 'linear'
+      : provider === 'jira'
+        ? 'jira'
+        : provider === 'local'
+          ? 'local'
+          : provider === 'gitlab'
+            ? linkedWorkItem.type === 'mr'
+              ? 'gitlab-mr'
+              : 'gitlab-issue'
+            : linkedWorkItem.type === 'pr'
+              ? 'github-pr'
+              : 'github-issue'
   return {
-    kind: linkedWorkItem.type === 'pr' ? 'github-pr' : 'github-issue',
-    label: `#${linkedWorkItem.number} ${linkedWorkItem.title}`,
-    url: linkedWorkItem.url
+    kind,
+    label:
+      provider === 'linear' ||
+      provider === 'jira' ||
+      provider === 'local' ||
+      linkedWorkItem.number === 0
+        ? linkedWorkItem.title
+        : `#${linkedWorkItem.number} ${linkedWorkItem.title}`,
+    // A local task's link is only an identity; no browser can open it.
+    ...(provider === 'local' ? {} : { url: linkedWorkItem.url })
   }
 }
 
@@ -235,5 +223,5 @@ export function shouldPreserveWorkspaceSourceOnRepoChange(
     return false
   }
   const provider = getWorkspaceSourceProvider(item)
-  return provider === 'local' || provider === 'linear' || provider === 'jira'
+  return provider === 'linear' || provider === 'jira' || provider === 'local'
 }

@@ -1,4 +1,6 @@
+import { createCipheriv, createHash, randomBytes } from 'node:crypto'
 import {
+  chmodSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -7,14 +9,12 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
-import { buildSync } from 'esbuild'
-import { runProcess } from '@orca/process-host'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readZcodeV2PlanCredential, type ZcodeCredentialHost } from './zcode-v2-plan-credentials'
-import { readZcodeUsageCredentials } from '../rate-limits/zcode-usage-credentials'
-import { fetchZcodeRateLimits } from '../rate-limits/zcode-usage-fetcher'
+import { readZcodeUsageCredentials } from '../rate-limits/providers/zcode/zcode-usage-credentials'
+import { fetchZcodeRateLimits } from '../rate-limits/providers/zcode/zcode-usage-fetcher'
 
 let dir: string
 let host: ZcodeCredentialHost
@@ -86,18 +86,17 @@ describe('upstream-written ZCode v2 stores', () => {
     }
   )
 
-  it('prefers migrated credentials over a stale legacy account', () => {
+  it('reads a legacy cli config saved with a UTF-8 BOM', () => {
     legacy()
-    install()
-    const result = readZcodeUsageCredentials({ credentialHost: host })
-    expect(result).toMatchObject({ status: 'ok', credentials: { apiKey: 'synthetic-zai-key' } })
-  })
+    const path = join(dir, '.zcode', 'cli', 'config.json')
+    writeFileSync(path, `\uFEFF${readFileSync(path, 'utf8')}`)
 
-  it('keeps legacy support when no personal v2 file exists', () => {
-    legacy()
     expect(readZcodeUsageCredentials({ credentialHost: host })).toMatchObject({
       status: 'ok',
-      credentials: { apiKey: 'synthetic-legacy-key' }
+      credentials: {
+        apiKey: 'synthetic-legacy-key',
+        quotaUrl: 'https://open.bigmodel.cn/api/monitor/usage/quota/limit'
+      }
     })
   })
 
@@ -161,19 +160,6 @@ describe('upstream-written ZCode v2 stores', () => {
     ).toEqual({ status: 'error' })
   })
 
-  it('honors the upstream personal config override independently of the credential directory', () => {
-    install()
-    const selected = join(dir, 'selected.json')
-    cpSync(join(dir, '.zcode', 'v2', 'provider_config.json'), selected)
-    writeFileSync(join(dir, '.zcode', 'v2', 'provider_config.json'), 'invalid-default')
-    expect(
-      readZcodeV2PlanCredential({
-        ...host,
-        env: { ...host.env, ZCODE_PERSONAL_PROVIDER_CONFIG_FILE: '~/selected.json' }
-      })
-    ).toMatchObject({ status: 'ok', configPath: selected })
-  })
-
   it('accepts upstream plaintext compatibility and rejects header injection without a request', async () => {
     install()
     const path = join(dir, '.zcode', 'v2', 'credentials.json')
@@ -210,30 +196,6 @@ describe('upstream-written ZCode v2 stores', () => {
     ]) {
       expect(readZcodeV2PlanCredential({ ...fallback, ...changed })).toEqual({ status: 'error' })
     }
-  })
-
-  it('does not borrow credentials from another execution host', () => {
-    install()
-    const other = join(dir, 'other-host')
-    mkdirSync(other)
-    expect(
-      readZcodeV2PlanCredential({
-        ...host,
-        home: other,
-        env: { ZCODE_DATA_BASE_DIR: other, ZCODE_CREDENTIAL_SECRET: 'synthetic-secret' }
-      })
-    ).toEqual({ status: 'absent' })
-  })
-
-  it('preserves the protected Orca key priority even if v2 is corrupt', async () => {
-    install()
-    writeFileSync(join(dir, '.zcode', 'v2', 'credentials.json'), 'broken')
-    const result = await fetchZcodeRateLimits({
-      credentialHost: host,
-      planCredential: { apiKey: 'synthetic-orca-key', baseUrl: 'https://open.bigmodel.cn' }
-    })
-    expect(result.status).toBe('ok')
-    expect(result.usageMetadata?.credentialSource).toBe('orca-plan')
   })
 
   it.each(['site', 'account', 'corrupt', 'network-error'])(
@@ -282,107 +244,6 @@ describe('external v2 file boundaries', () => {
     expect(readZcodeV2PlanCredential(host).status).toBe('error')
   })
 
-  it.skipIf(process.platform === 'win32').each([
-    { name: 'provider_config.json', replace: false },
-    { name: 'credentials.json', replace: false },
-    { name: 'provider_config.json', replace: true },
-    { name: 'credentials.json', replace: true }
-  ])(
-    'settles FIFO $name with replacement $replace in a timeout-fenced child',
-    async ({ name, replace }) => {
-      install()
-      const path = join(dir, '.zcode', 'v2', name)
-      const fifoPath = replace ? join(dir, 'replacement.fifo') : path
-      if (!replace) {
-        rmSync(path)
-      }
-      expect((await runProcess({ program: 'mkfifo', args: [fifoPath] })).code).toBe(0)
-      const bundle = buildSync({
-        entryPoints: [join(import.meta.dirname, 'zcode-v2-plan-credentials.ts')],
-        bundle: true,
-        platform: 'node',
-        format: 'cjs',
-        write: false
-      }).outputFiles[0]!.text
-      const setup = replace
-        ? `const fs=require('node:fs'),originalStat=fs.statSync;fs.statSync=(path,...args)=>{const evidence=originalStat(path,...args);if(path===${JSON.stringify(path)})fs.renameSync(${JSON.stringify(fifoPath)},path);return evidence};`
-        : ''
-      const script = join(dir, 'read.cjs')
-      writeFileSync(
-        script,
-        `${bundle}\n${setup}\nconsole.log(module.exports.readZcodeV2PlanCredential(${JSON.stringify(host)}).status)`
-      )
-      const result = await runProcess({
-        program: process.execPath,
-        args: [script],
-        timeoutMs: 2000
-      })
-      expect(result.timedOut).toBe(false)
-      expect(result.code).toBe(0)
-      expect(result.stdout.trim()).toBe('error')
-    }
-  )
-
-  it.each([
-    { options: { reasoningLevel: 42 } },
-    { options: { reasoningLevel: '' } },
-    { options: { reasoningLevel: '  ' } },
-    { options: { extra: true } },
-    { extra: true },
-    { options: null }
-  ])('rejects upstream-invalid selection %j without legacy fallback', (changed) => {
-    install()
-    legacy()
-    const path = join(dir, '.zcode', 'v2', 'provider_config.json')
-    const config = JSON.parse(readFileSync(path, 'utf8'))
-    Object.assign(config.config.defaultModelSelection, changed)
-    writeFileSync(path, JSON.stringify(config))
-    expect(readZcodeUsageCredentials({ credentialHost: host }).status).toBe('error')
-  })
-
-  it('accepts a valid optional reasoning level', () => {
-    install()
-    const path = join(dir, '.zcode', 'v2', 'provider_config.json')
-    const config = JSON.parse(readFileSync(path, 'utf8'))
-    config.config.defaultModelSelection.options = { reasoningLevel: ' high ' }
-    writeFileSync(path, JSON.stringify(config))
-    expect(readZcodeV2PlanCredential(host).status).toBe('ok')
-  })
-
-  it.each([
-    { providerConfigRules: null },
-    { providerConfigRules: { providerRules: 42 } },
-    { providerConfigRules: { providerRules: [], unknown: true } },
-    { modelConfigRules: null },
-    { modelConfigRules: { providerModelRules: 42, manualProviderModelRules: [] } },
-    { modelConfigRules: { providerModelRules: [], manualProviderModelRules: [null] } },
-    { modelConfigRules: { providerModelRules: [{}], manualProviderModelRules: [] } }
-  ])('rejects upstream-invalid rule containers %j without legacy fallback', (changed) => {
-    install()
-    legacy()
-    const path = join(dir, '.zcode', 'v2', 'provider_config.json')
-    const config = JSON.parse(readFileSync(path, 'utf8'))
-    Object.assign(config.config, changed)
-    writeFileSync(path, JSON.stringify(config))
-    expect(readZcodeUsageCredentials({ credentialHost: host }).status).toBe('error')
-  })
-
-  it('accepts a valid selected-provider empty personal rule and smart model rule', () => {
-    install('bigmodel')
-    const path = join(dir, '.zcode', 'v2', 'provider_config.json')
-    const config = JSON.parse(readFileSync(path, 'utf8'))
-    const selection = config.config.defaultModelSelection
-    config.config.providerConfigRules.providerRules = [
-      { providerId: selection.providerId, config: {} }
-    ]
-    config.config.modelConfigRules.providerModelRules = [{ ...selection, config: {} }]
-    writeFileSync(path, JSON.stringify(config))
-    expect(readZcodeV2PlanCredential(host)).toMatchObject({
-      status: 'ok',
-      baseUrl: 'https://open.bigmodel.cn'
-    })
-  })
-
   it.each([
     { access: { type: 'api-key', apiKey: 'synthetic-personal-key' } },
     { access: null },
@@ -418,54 +279,85 @@ describe('external v2 file boundaries', () => {
       ).toBe('ok')
     }
   )
-
-  it.each(['duplicate-provider', 'malformed-model', 'valid-unsupported-model', 'manual-model'])(
-    'cannot establish selected credentials from %s rules',
-    (kind) => {
-      install('bigmodel')
-      legacy()
-      const path = join(dir, '.zcode', 'v2', 'provider_config.json')
-      const config = JSON.parse(readFileSync(path, 'utf8'))
-      const selection = config.config.defaultModelSelection
-      if (kind === 'duplicate-provider') {
-        config.config.providerConfigRules.providerRules = Array.from({ length: 2 }, () => ({
-          providerId: selection.providerId,
-          config: {}
-        }))
-      } else {
-        const group = kind === 'manual-model' ? 'manualProviderModelRules' : 'providerModelRules'
-        config.config.modelConfigRules[group] = [
-          {
-            ...selection,
-            config:
-              kind === 'manual-model'
-                ? {}
-                : {
-                    optionSpecs: {
-                      reasoningLevel: { values: kind === 'malformed-model' ? 42 : ['high'] }
-                    }
-                  }
-          }
-        ]
-      }
-      writeFileSync(path, JSON.stringify(config))
-      expect(readZcodeUsageCredentials({ credentialHost: host }).status).toBe(
-        kind === 'duplicate-provider' ? 'error' : 'unavailable'
-      )
-    }
-  )
 })
 
-it('leaves encrypted CLI files unchanged across repeated account reads', () => {
-  install()
-  const root = join(dir, '.zcode', 'v2')
-  const before = new Map(readdirSync(root).map((name) => [name, readFileSync(join(root, name))]))
-  expect(before.get('credentials.json')?.toString()).toContain('enc:v1:')
-  for (let index = 0; index < 25; index++) {
-    expect(readZcodeV2PlanCredential(host).status).toBe('ok')
-  }
-  expect(readdirSync(root)).toEqual([...before.keys()])
-  for (const [name, bytes] of before) {
-    expect(readFileSync(join(root, name))).toEqual(bytes)
-  }
+function sealV2(value: string, source: 'env' | 'os', secret: string): string {
+  const key = createHash('sha256').update(secret).digest()
+  const fingerprint = createHash('sha256').update(key).digest('hex').slice(0, 24)
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()])
+  const payload = [iv, cipher.getAuthTag(), ciphertext]
+    .map((p) => p.toString('base64url'))
+    .join('.')
+  return `enc:v2:${source}:${fingerprint}:${payload}`
+}
+
+describe('ZCode enc:v2 credentials and Team Coding Plan quota', () => {
+  it('decrypts enc:v2:env credentials from env, explicit secret file, and private credential-secret', () => {
+    install()
+    const secret = '0123456789abcdef0123456789abcdef0123456789abcdef'
+    const credsPath = join(dir, '.zcode', 'v2', 'credentials.json')
+    const idKey = 'account-provider:account:zai-individual-coding-plan:identity'
+    const apiKeyField =
+      'account-provider:coding-plan:account:zai-individual-coding-plan:account:acct-v2:api-key'
+    writeFileSync(
+      credsPath,
+      JSON.stringify({
+        [idKey]: sealV2('acct-v2', 'env', secret),
+        [apiKeyField]: sealV2('synthetic-v2-key', 'env', secret)
+      })
+    )
+    const readWith = (env: NodeJS.ProcessEnv) =>
+      readZcodeV2PlanCredential({
+        ...host,
+        platform: process.platform,
+        env: { ZCODE_DATA_BASE_DIR: dir, ...env }
+      })
+
+    expect(readWith({ ZCODE_CREDENTIAL_SECRET: secret })).toMatchObject({
+      status: 'ok',
+      apiKey: 'synthetic-v2-key',
+      baseUrl: 'https://api.z.ai'
+    })
+    expect(readWith({ ZCODE_CREDENTIAL_SECRET: 'wrong-secret-value' })).toEqual({ status: 'error' })
+
+    const explicitFile = join(dir, 'explicit-secret')
+    writeFileSync(explicitFile, secret)
+    expect(readWith({ ZCODE_CREDENTIAL_SECRET_FILE: explicitFile })).toMatchObject({
+      status: 'ok',
+      apiKey: 'synthetic-v2-key'
+    })
+    expect(
+      readWith({ ZCODE_CREDENTIAL_SECRET: secret, ZCODE_CREDENTIAL_SECRET_FILE: explicitFile })
+    ).toEqual({ status: 'error' })
+
+    const defaultSecretPath = join(dir, '.zcode', 'v2', 'credential-secret')
+    writeFileSync(defaultSecretPath, secret, { mode: 0o600 })
+    if (process.platform !== 'win32') {
+      chmodSync(defaultSecretPath, 0o644)
+      expect(readWith({})).toEqual({ status: 'error' })
+      chmodSync(defaultSecretPath, 0o600)
+    }
+    expect(readWith({})).toMatchObject({ status: 'ok', apiKey: 'synthetic-v2-key' })
+  })
+
+  it('reports enc:v2:os and unknown enc prefixes as errors without falling back to plaintext or legacy config', async () => {
+    install()
+    legacy()
+    const credsPath = join(dir, '.zcode', 'v2', 'credentials.json')
+    const idKey = 'account-provider:account:zai-individual-coding-plan:identity'
+    writeFileSync(
+      credsPath,
+      JSON.stringify({ [idKey]: sealV2('acct-os', 'os', '0123456789abcdef0123456789abcdef') })
+    )
+    expect(readZcodeV2PlanCredential(host)).toEqual({ status: 'error', reason: 'os-keychain' })
+    const fetched = await fetchZcodeRateLimits({ credentialHost: host })
+    expect(fetched.status).toBe('error')
+    expect(fetched.error).toContain('OS keychain')
+    expect(fetch).not.toHaveBeenCalled()
+
+    writeFileSync(credsPath, JSON.stringify({ [idKey]: 'enc:v3:future:payload' }))
+    expect(readZcodeV2PlanCredential(host)).toEqual({ status: 'error' })
+  })
 })

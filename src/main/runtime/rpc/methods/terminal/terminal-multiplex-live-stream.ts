@@ -18,12 +18,12 @@ export function activateMultiplexStream(
   const { ptyId } = stream
   const { isMobile, size } = published
   if (!isMobile) {
-    stream.unsubscribeFit = runtime.subscribeToFitOverrideChanges(ptyId, (event) => {
+    stream.unsubscribeFit = runtime.parts.views.subscribeToFitOverrideChanges(ptyId, (event) => {
       const mode =
         event.mode === 'mobile-fit'
           ? event.mode
-          : (runtime.getRemoteDesktopFitHold?.(ptyId, stream.remoteDesktopSubscriptionKey).mode ??
-            'desktop-fit')
+          : (runtime.parts.views.getRemoteDesktopFitHold(ptyId, stream.remoteDesktopSubscriptionKey)
+              .mode ?? 'desktop-fit')
       emit({
         type: 'fit-override-changed',
         streamId: request.streamId,
@@ -32,15 +32,15 @@ export function activateMultiplexStream(
         rows: event.rows
       })
     })
-    stream.unsubscribeDriver = runtime.subscribeToDriverChanges(ptyId, (driver) => {
+    stream.unsubscribeDriver = runtime.parts.views.subscribeToDriverChanges(ptyId, (driver) => {
       emit({
         type: 'driver-changed',
         streamId: request.streamId,
         driver
       })
     })
-    const fitOverride = runtime.getTerminalFitOverride(ptyId)
-    const desktopHold = runtime.getRemoteDesktopFitHold?.(
+    const fitOverride = runtime.parts.views.getTerminalFitOverride(ptyId)
+    const desktopHold = runtime.parts.views.getRemoteDesktopFitHold(
       ptyId,
       stream.remoteDesktopSubscriptionKey
     ) ?? { mode: 'desktop-fit' as const, cols: size?.cols ?? 0, rows: size?.rows ?? 0 }
@@ -54,17 +54,17 @@ export function activateMultiplexStream(
     emit({
       type: 'driver-changed',
       streamId: request.streamId,
-      driver: runtime.getDriver(ptyId)
+      driver: runtime.parts.views.getDriver(ptyId)
     })
   }
-  stream.unsubscribeResize = runtime.subscribeToTerminalResize(ptyId, (event) => {
+  stream.unsubscribeResize = runtime.parts.views.subscribeToTerminalResize(ptyId, (event) => {
     stream.outputBatcher.flush()
     const resizeGeneration = stream.resizeGeneration + 1
     stream.resizeGeneration = resizeGeneration
     const widthChanged = stream.isMobile && event.cols !== stream.lastResizeCols
     if (widthChanged) {
       stream.lastResizeCols = event.cols
-      // Why: re-serialize+replay the full scrollback at the new cols so restored hard-wrapped lines rewrap; live output resumes after the snapshot lands.
+      // Replay full scrollback at new columns to rewrap restored hard lines before live output resumes.
       void sendMobileResizeRestream(
         runtime,
         ptyId,
@@ -84,7 +84,7 @@ export function activateMultiplexStream(
             state.sendResizedFrame(stream, event)
           }
         })
-        // Why: on re-stream failure, still emit the geometry-only Resized frame so the client never misses the resize.
+        // Still emit geometry-only Resized when snapshot replay fails.
         .catch(() => {
           if (
             !isMultiplexStreamAttached(state, stream) ||
@@ -118,7 +118,7 @@ export function activateMultiplexStream(
       !stream.supportsDesktopViewportClaims
     ).catch(() => {})
   }
-  void runtime
+  void runtime.parts.input
     .waitForTerminal(request.terminal, {
       condition: 'exit',
       signal: stream.exitWaiterAbort.signal

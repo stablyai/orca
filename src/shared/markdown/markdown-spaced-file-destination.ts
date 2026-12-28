@@ -1,0 +1,64 @@
+const OPEN_PAREN = 40
+const CLOSE_PAREN = 41
+const COLON = 58
+const BACKSLASH = 92
+const CLOSE_BRACKET = 93
+// `"`, `<`, `>` and a backtick: titles, HTML and code, never a bare path.
+const NEVER_IN_PATH = new Set([34, 60, 62, 96])
+
+// No other scheme and no `//host`, `\\host` or `file://host`: a spaced path is on the chat's own disk.
+const LOCAL_ROOT =
+  /^(?:file:(?:\/\/(?:localhost)?)?\/|sandbox:\/|[A-Za-z]:[\\/]|~\/|\.{1,2}[\\/]|\/[^/]+\/)(?!\/)/i
+// `see src/a.ts` is prose: a relative path starts with a folder that has no space.
+const RELATIVE_ROOT = /^(?!#|www\.|[a-z][\w+.-]*:)[^\s\\/]+[\\/]/i
+// An extension has a letter: `docs/Dockerfile, line 4.2` ends in a number.
+const FILE_OR_FOLDER_END = /(?:\.(?=\d*[a-z_])\w{1,16}(?:[:#][\w-]+)*|[\\/])$/i
+// A link reads these as URL syntax, so `What now?.md` or `50%20off.md` would open another path.
+const URL_SYNTAX = /\?|%[\da-f]{2}/i
+// `a.ts, src/b.ts`, `a.ts line 42.5` and `x / y.length` go on past one path.
+const PAST_ONE_PATH =
+  /[\\/]\s|\s(?:~|\.{1,2})?[\\/]|[^\s\\/]\.[a-z]\w{0,15}(?:[:#][\w-]+)*[,;:]?\s/i
+const QUOTED_TITLE = / '[^']*'$/
+
+/**
+ * Reads the destination after `](` one character at a time: `more` while it can go on, `end` at its `)`.
+ * It stops at the next `](`, so a line of unfinished links is still read once.
+ */
+export function spacedDestinationReader(): (code: number) => 'more' | 'end' | 'none' {
+  let depth = 0
+  let previous = 0
+  let position = 0
+  let hasDrive = false
+  return (code) => {
+    position += 1
+    hasDrive ||= position === 2 && code === COLON && /[a-z]/i.test(String.fromCharCode(previous))
+    // After a drive, `\` only separates folders: `C:\My Docs\` ends at its `)`.
+    const isEscaped = previous === BACKSLASH && !hasDrive
+    const isNextLink = previous === CLOSE_BRACKET && code === OPEN_PAREN
+    previous = isEscaped && code === BACKSLASH ? 0 : code
+    if (code < 32 || code === 127 || NEVER_IN_PATH.has(code) || isNextLink) {
+      return 'none'
+    }
+    if (isEscaped) {
+      return 'more'
+    }
+    if (code === CLOSE_PAREN && depth === 0) {
+      return 'end'
+    }
+    depth += code === OPEN_PAREN ? 1 : code === CLOSE_PAREN ? -1 : 0
+    return 'more'
+  }
+}
+
+/** Whether `[label](destination)`, which Markdown reads as text for its spaces, is clearly one local path. */
+export function isSpacedFileDestination(destination: string): boolean {
+  return (
+    destination.includes(' ') &&
+    destination === destination.trim() &&
+    !QUOTED_TITLE.test(destination) &&
+    !URL_SYNTAX.test(destination) &&
+    (LOCAL_ROOT.test(destination) || RELATIVE_ROOT.test(destination)) &&
+    FILE_OR_FOLDER_END.test(destination) &&
+    !PAST_ONE_PATH.test(destination)
+  )
+}

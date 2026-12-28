@@ -1,35 +1,55 @@
-import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/claude-profile-installed-router'
-import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
-import { LocalPtyProvider } from '../../../providers/local-pty-provider'
-import { isValidTerminalTabId } from '../../../../shared/terminal-tab-id'
-import { isTerminalLeafId } from '../../../../shared/stable-pane-id'
-import { getProvider } from '../provider/registry'
+import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
+import { getProvider } from '../../../providers/pty/registry'
 import {
   isClaudeLaunchCommand,
   recoverFreshSpawnProviderRouting,
   routesFreshSpawnsToLocalProvider
-} from '../host-env/fresh-spawn-routing'
+} from '../../../pty/host-env/fresh-spawn-routing'
 import {
   mintPtySessionId,
   ptySessionIdForAgentCreateOperation
-} from '../../../daemon/pty-session-id'
-import { resolvePathEnvKey } from '../../../pty/windows-environment-path'
-import type { RuntimePtySpawnState } from './spawn-state'
-import { resolvePtySpawnStartupTarget } from '../spawn-startup-target'
-import { resolvePtySpawnHostEnv } from '../spawn-host-env'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host'
+} from '../../../daemon/sessions/pty-session-id'
+import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
+import {
+  isRuntimeWslBackgroundStart,
+  markRuntimeWindowsFallbackSpawn,
+  type RuntimePtySpawnState
+} from './spawn-state'
+import { localPtySpawnCwd } from '../../../pty/host-env/spawn-cwd'
+import { resolvePtySpawnStartupTarget } from '../../../pty/host-env/spawn-startup-target'
+import { resolvePtySpawnHostEnv } from '../spawn/spawn-host-env'
+import { droppedCodexResumeAgentCommand } from '../../../pty/host-env/codex-resume'
+import type { RuntimeCodexRestartEntry } from '../../../pty/host-env/codex-restart-runtime'
+import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../../../pty/host-env/spawn-pane-env'
+import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  ensureJcodeRuntimeDir,
+  JCODE_RUNTIME_DIR_ENV_KEY
+} from '../../../../shared/agent-launch/startup/jcode-runtime-dir'
 
 export async function prepareRuntimePtySpawn(
-  ctx: RuntimePtySpawnState
+  ctx: RuntimePtySpawnState,
+  codexAccountRestart?: RuntimeCodexRestartEntry
 ): Promise<PtySpawnResult | null> {
   const args = ctx.args
   if (!ctx.preAdoptedStablePane) {
-    const admission = ctx.deps.assertWorkspaceAcceptsNewPty(args.worktreeId, args.sessionId)
+    const admission = ctx.deps.assertWorkspaceAcceptsNewPty(
+      args.worktreeId,
+      args.sessionId,
+      localPtySpawnCwd(args),
+      // Main's background start must not stat a stopped distro's folder as a user act.
+      args.wslUserAct !== true,
+      args.connectionId
+    )
     if (admission) {
-      await admission
+      ctx.startAdmission = await admission
     }
   }
-  // Only this machine spawns here: an `ssh:` connection throws, so every line below is local.
+  // SSH execution is rejected here; remaining preparation belongs to this machine.
   ctx.provider = getProvider(getConnectionExecutionHostId(args.connectionId))
   const freshSpawnRecovery = ctx.preAdoptedStablePane
     ? undefined
@@ -40,7 +60,7 @@ export async function prepareRuntimePtySpawn(
   ctx.isClaudeLaunch = !ctx.preAdoptedStablePane && isClaudeLaunchCommand(args.command)
   ctx.isDaemonHostSpawn =
     !(ctx.provider instanceof LocalPtyProvider) && !routesFreshSpawnsToLocalProvider(ctx.provider)
-  ctx.callerRequestedSessionId = args.sessionId?.trim()
+  ctx.callerRequestedSessionId = args.sessionId
   ctx.requestedSessionId =
     ctx.callerRequestedSessionId ??
     (ctx.isDaemonHostSpawn && args.agentSessionCreateOperationId
@@ -50,26 +70,44 @@ export async function prepareRuntimePtySpawn(
     ctx.requestedSessionId ??
     (ctx.isDaemonHostSpawn ? mintPtySessionId(args.worktreeId) : undefined)
   ctx.effectiveSessionAppId = ctx.sessionId
-  ctx.isNewDaemonSession =
+  ctx.ownsNewIncarnation =
     !ctx.preAdoptedStablePane &&
     ctx.isDaemonHostSpawn &&
     (ctx.callerRequestedSessionId === undefined || args.isNewSession === true)
-  // Why: runtime-created terminals carry no renderer projectRuntime. An agent launch brings the PTY
-  // its command was quoted for; anything else takes the project's runtime and `--shell` pick.
+  // Runtime requests use planned command runtime, or project runtime plus explicit --shell; they have no renderer runtime.
   const target = await resolvePtySpawnStartupTarget({
     worktreeId: args.worktreeId,
     cwd: args.cwd,
     sessionId: ctx.sessionId,
+    connectionId: args.connectionId,
     shellOverride: args.shellOverride,
     plannedPty: args.launchRuntime?.pty,
-    projectRuntimeSource: { kind: 'store', store: ctx.deps.store },
+    projectRuntimeSource: {
+      kind: 'store',
+      store: ctx.deps.store,
+      workspace: args.resolvedWorkspace,
+      connectionId: args.connectionId,
+      tabId: args.tabId
+    },
+    preAdopted: ctx.preAdoptedStablePane !== null,
     getSettings: ctx.deps.getSettings,
-    resolveStartupCwd: ctx.deps.resolvePtySpawnStartupCwd
+    resolveStartupCwd: (id, cwd, fallback) =>
+      ctx.deps.resolvePtySpawnStartupCwd(id, cwd, fallback, args.connectionId),
+    // The same verdict as spawn-options' `wslBackgroundStart`, held before the cwd probe and any provider.
+    ...(isRuntimeWslBackgroundStart(ctx)
+      ? { wslStartHold: { wslBackgroundStart: true, sessionId: ctx.sessionId } }
+      : {})
   })
   ctx.cwd = target.cwd
+  ctx.requestedCwd = target.requestedCwd
+  ctx.prevalidatedCwd = target.prevalidatedCwd
+  ctx.startupCwdFallback = target.startupCwdFallback
+  ctx.correctStartupCwd = target.correctStartupCwd
   ctx.terminalRuntimeOptions = target.terminalRuntimeOptions
   ctx.daemonShellOverride = ctx.terminalRuntimeOptions.shellOverride
   ctx.expectedWslDistro = target.expectedWslDistro
+  ctx.gitBashAvailable = target.gitBashAvailable
+  ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
   ctx.codexSelectionTarget = target.codexSelectionTarget
   args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
   ctx.claudeAuth =
@@ -105,8 +143,16 @@ export async function prepareRuntimePtySpawn(
   if (args.preAllocatedHandle) {
     ctx.env = { ...ctx.env, ORCA_TERMINAL_HANDLE: args.preAllocatedHandle }
   }
-  // Why: a dropped resume still applies here, but this controller's result has no field for
-  // notifyResumeUnavailable — runtime/relay panes start fresh without the notice.
+  if (ctx.env) {
+    // Clone caller environment before injection; another split may reuse it.
+    ctx.env = { ...ctx.env }
+    const pane = ptySpawnPaneFromIds(args)
+    const jcodeEnv = pane ? await ensureJcodeRuntimeDir(pane.paneKey) : undefined
+    stampPtySpawnPaneEnv(ctx.env, {
+      pane,
+      jcodeRuntimeDir: jcodeEnv?.[JCODE_RUNTIME_DIR_ENV_KEY]
+    })
+  }
   const hostEnv = await resolvePtySpawnHostEnv({
     launchAgent: args.launchAgent,
     command: args.command,
@@ -117,23 +163,44 @@ export async function prepareRuntimePtySpawn(
     expectedWslDistro: ctx.expectedWslDistro,
     codexSelectionTarget: ctx.codexSelectionTarget,
     preAdopted: Boolean(ctx.preAdoptedStablePane),
+    reattachCandidate: Boolean(
+      ctx.callerRequestedSessionId !== undefined && args.isNewSession !== true
+    ),
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
     sessionId: ctx.sessionId,
     callerNamedSession: ctx.callerRequestedSessionId !== undefined,
     mintedSessionId: ctx.requestedSessionId === undefined,
-    resumeOnSelectedAccount: false,
+    resumeOnSelectedAccount: codexAccountRestart?.resumeOnSelectedAccount === true,
     emptySessionIdSkipsHostEnv: true,
+    // The distro may stop after the hold read: a background start's prep must not wake it.
+    wslPassiveRestore: args.wslUserAct !== true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
-    deps: ctx.deps
+    deps:
+      codexAccountRestart && 'prepared' in codexAccountRestart
+        ? { ...ctx.deps, prepareCodexResumeHome: () => codexAccountRestart.prepared ?? null }
+        : ctx.deps
   })
+  if (hostEnv.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount === true) {
+    markRuntimeWindowsFallbackSpawn(ctx)
+  }
+  ctx.agentResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
+  if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {
+    args.launchConfig = {
+      ...args.launchConfig,
+      agentCommand:
+        droppedCodexResumeAgentCommand(hostEnv.codexResumeLaunch) ?? args.launchConfig.agentCommand
+    }
+  }
   ctx.launchCommand = hostEnv.launchCommand
   ctx.codexResumeArgvDropped = hostEnv.codexResumeLaunch.droppedResumeArgv
+  ctx.codexResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   ctx.env = hostEnv.env
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedOrcaCodexHome = hostEnv.stripInheritedOrcaCodexHome
+  ctx.validateCodexResumeDispatch = hostEnv.validateCodexResumeDispatch
 
   return null
 }

@@ -1,13 +1,7 @@
-import type { DispatchContextRow } from '../types'
+import type { DispatchContextRow } from './orchestration-records'
 import type { OrchestrationDb } from './orchestration-db'
 
-/**
- * Dispatch as a root coordinator with no nesting cap.
- *
- * Tests that predate nesting depth care about dispatch behaviour, not the cap;
- * this keeps them at their original call shape instead of repeating the same
- * creator/maxDepth pair at every site.
- */
+/** Legacy tests dispatch as an uncapped root; nesting-specific tests supply their own authority. */
 export function createRootDispatch(
   db: OrchestrationDb,
   taskId: string,
@@ -16,7 +10,7 @@ export function createRootDispatch(
   launchTokenHash?: string,
   processIncarnation?: string
 ): DispatchContextRow {
-  return db.createDispatchContext({
+  return db.dispatches.createDispatchContext({
     taskId,
     assigneeHandle,
     assigneePaneKey,
@@ -40,5 +34,5 @@ export function reattachDispatchConsumer(
        WHERE id = ?`
     )
     .run(params.paneKey, params.processIncarnation, params.dispatchId)
-  db.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
+  db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
 }

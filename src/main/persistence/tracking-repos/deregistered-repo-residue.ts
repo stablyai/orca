@@ -1,20 +1,24 @@
-import type { PersistedState } from '../../../shared/persisted-state-types'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
-import { parseExecutionHostId } from '../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { addWorkspaceSessionWorktreeOwners } from '../restoring-sessions/session-worktree-ownership'
 import { splitWorktreeId } from '../../../shared/worktree/id'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
-import { SESSION_FIELDS_PRUNED_BY_OWNER_KEY } from '../../orca-profiles/profile-project-session-field-disposition'
-import { ownerKeyWorktreeIds } from '../../orca-profiles/profile-project-worktree-identity'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { SESSION_FIELDS_PRUNED_BY_OWNER_KEY } from '../../orca-profiles/project-transfer/profile-project-session-field-disposition'
+import {
+  addRecordedWslMovedRepoIds,
+  canProveRepoIdsNotWslMoved
+} from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { ownerKeyWorktreeIds } from '../../orca-profiles/project-transfer/profile-project-worktree-identity'
+import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
 
-/** A `runtime:*` host addresses a paired Orca desktop's rows, whose catalog lives on that host. */
+/** Paired-host catalogs live on the remote host. */
 const isPairedHost = (hostId: string | null | undefined): boolean =>
   parseExecutionHostId(hostId)?.kind === 'runtime'
 
-/** Repo ids an owner key can name, across both readings (see `ownerKeyWorktreeIds`). */
 function ownerKeyRepoIds(ownerKey: string | null | undefined): string[] {
   return ownerKey
     ? ownerKeyWorktreeIds(ownerKey).flatMap((worktreeId) => {
@@ -24,26 +28,36 @@ function ownerKeyRepoIds(ownerKey: string | null | undefined): string[] {
     : []
 }
 
-/**
- * Repo ids that still own persisted rows but no longer appear in `state.repos`.
- *
- * Rows owned by a `runtime:*` host are held live instead of swept: a paired client mirrors that
- * host's sessions without ever registering its repos, and this runs in the Store constructor,
- * before pairing, so catalog absence there proves nothing (#17776 read it as proof and deleted
- * live sessions). The cost is that residue outliving a removal is no longer swept for those hosts.
- */
+/** Retain paired-host rows: their absent local catalog cannot prove deletion before pairing (#17776). */
 export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
+  // Unread, the moved-chat record can't tell a moved project's chats from a removed repo's.
+  if (!canProveRepoIdsNotWslMoved()) {
+    return new Set()
+  }
   const liveRepoIds = new Set(state.repos.map((repo) => repo.id))
+  // A moved project's chats outlive its retained row; its record keeps them, failing closed.
+  addRecordedWslMovedRepoIds(liveRepoIds)
   const retainOwner = (ownerKey: string | null | undefined): void => {
     for (const repoId of ownerKeyRepoIds(ownerKey)) {
       liveRepoIds.add(repoId)
     }
   }
-  // `owners` goes unread: the walker only ever calls `addOwner`.
+  // This walker requires the shape but uses only addOwner.
   const retainCollector = { owners: new Set<string>(), addOwner: retainOwner }
   for (const [hostId, session] of Object.entries(state.workspaceSessionsByHostId ?? {})) {
     if (session && isPairedHost(hostId)) {
       addWorkspaceSessionWorktreeOwners(session, retainCollector)
+    }
+  }
+  const sessions: (WorkspaceSessionState | undefined)[] = [
+    state.workspaceSession,
+    ...Object.values(state.workspaceSessionsByHostId ?? {})
+  ]
+  // A server that owns its layout leaves no partition here, only the active workspace's host.
+  for (const session of sessions) {
+    if (isPairedHost(session?.activeWorkspaceExecutionHostId)) {
+      retainOwner(session?.activeWorktreeId)
+      retainOwner(session?.activeWorkspaceKey)
     }
   }
   for (const [worktreeId, meta] of Object.entries(state.worktreeMeta)) {
@@ -56,27 +70,21 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
       retainOwner(getWorktreeIdFromHostIdentity(alias))
     }
   }
-  // A staged catalog owns recovery rows before its repositories become registered.
+  // Staged imports own recovery rows before repo registration.
   for (const staged of state.orcadMigrationStagedCatalogs ?? []) {
     for (const repo of staged.manifest.payload.repositories) {
       liveRepoIds.add(repo.id)
     }
   }
   const orphanRepoIds = new Set<string>()
-  // Only a full `<repoId>::<path>` locator seeds the set. A bare key -- a folder workspace id, a
-  // repo-keyed topology revision, a test-shaped locator -- cannot be told apart from a repo id, and
-  // guessing wrong here deletes live session state.
+  // Only full repo::path locators prove repo identity; bare folder/revision keys could delete live sessions.
   const addWorktreeId = (worktreeId: string | null | undefined): void => {
     const repoId = worktreeId ? splitWorktreeId(worktreeId)?.repoId : undefined
     if (repoId && !liveRepoIds.has(repoId)) {
       orphanRepoIds.add(repoId)
     }
   }
-  /**
-   * Seed from an owner key, which can read as two different locators (see `ownerKeyWorktreeIds`).
-   * All or nothing: if either reading names a live repo the key is that repo's, and seeding the
-   * other reading would hand the removal pass -- which accepts either -- a live row to delete.
-   */
+  /** Ambiguous owner keys seed removal only when neither reading names a live repo. */
   const addOwnerKey = (ownerKey: string): void => {
     const repoIds = ownerKeyRepoIds(ownerKey)
     if (repoIds.length > 0 && repoIds.every((repoId) => !liveRepoIds.has(repoId))) {
@@ -86,32 +94,47 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
     }
   }
 
-  // Deliberately not seeded from `sparsePresetsByRepo` or `retiredWorktreeNamesByRepo`: both are
-  // bounded, and dropping a retired-name row would let a re-added repo reissue a name onto a cwd
-  // that still holds a prior occupant's agent state.
-  for (const worktreeId of Object.keys(state.worktreeMeta)) {
-    addWorktreeId(worktreeId)
+  // Retain bounded presets/name registries; reissuing retired names could collide with old agent state.
+  for (const worktreeId in state.worktreeMeta) {
+    if (Object.hasOwn(state.worktreeMeta, worktreeId)) {
+      addWorktreeId(worktreeId)
+    }
   }
-  for (const alias of Object.keys(state.worktreeIdentityAliases ?? {})) {
-    addWorktreeId(getWorktreeIdFromHostIdentity(alias))
+  if (state.worktreeIdentityAliases) {
+    for (const alias in state.worktreeIdentityAliases) {
+      if (Object.hasOwn(state.worktreeIdentityAliases, alias)) {
+        addWorktreeId(getWorktreeIdFromHostIdentity(alias))
+      }
+    }
   }
-  for (const [childId, lineage] of Object.entries(state.worktreeLineageById)) {
+  for (const childId in state.worktreeLineageById) {
+    if (!Object.hasOwn(state.worktreeLineageById, childId)) {
+      continue
+    }
     addWorktreeId(childId)
-    addWorktreeId(lineage.parentWorktreeId)
+    addWorktreeId(state.worktreeLineageById[childId].parentWorktreeId)
   }
-  for (const [childKey, lineage] of Object.entries(state.workspaceLineageByChildKey)) {
+  const workspaceLineage: Record<string, WorkspaceLineage> = state.workspaceLineageByChildKey
+  for (const childKey in workspaceLineage) {
+    if (!Object.hasOwn(workspaceLineage, childKey)) {
+      continue
+    }
     addOwnerKey(childKey)
-    addOwnerKey(lineage.parentWorkspaceKey)
+    addOwnerKey(workspaceLineage[childKey].parentWorkspaceKey)
+  }
+  // Never the cross-store parent: its repo id belongs to another store.
+  if (state.crossStoreLineageByChildKey) {
+    for (const childKey in state.crossStoreLineageByChildKey) {
+      if (Object.hasOwn(state.crossStoreLineageByChildKey, childKey)) {
+        addOwnerKey(childKey)
+      }
+    }
   }
   for (const selections of Object.values(state.mobileClientTabSelectionsByDeviceId ?? {})) {
     for (const worktreeId of Object.keys(selections)) {
       addWorktreeId(worktreeId)
     }
   }
-  const sessions: (WorkspaceSessionState | undefined)[] = [
-    state.workspaceSession,
-    ...Object.values(state.workspaceSessionsByHostId ?? {})
-  ]
   for (const session of sessions) {
     if (!session) {
       continue
@@ -129,19 +152,19 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
     for (const ownerKey of Object.keys(session.browserTabsByWorktree ?? {})) {
       addOwnerKey(ownerKey)
     }
-    // Pruned by bespoke rules rather than by owner key, so the loop above never reaches them.
+    // These references bypass owner-indexed pruning and need explicit collection.
     for (const ownerKey of [
-      session.activeWorktreeId,
-      session.activeWorkspaceKey,
+      // Unstamped, it may be a paired workspace; a local one also leaves a visit entry.
+      ...(session.activeWorkspaceExecutionHostId
+        ? [session.activeWorktreeId, session.activeWorkspaceKey]
+        : []),
       ...(session.activeWorktreeIdsOnShutdown ?? [])
     ]) {
       if (ownerKey) {
         addOwnerKey(ownerKey)
       }
     }
-    // Not seeded from `terminalTopologyRevisionByRepoId`: its keys are bare repo ids by contract,
-    // and a bare key is exactly what `addWorktreeId` refuses to trust. Rows there are removed once
-    // any locator seeds their repo id, which every repo that ever opened a terminal has.
+    // Bare repo-keyed revisions cannot prove ownership; locator evidence seeds their eventual cleanup.
     for (const record of Object.values(session.sleepingAgentSessionsByPaneKey ?? {})) {
       addWorktreeId(record.worktreeId)
     }
