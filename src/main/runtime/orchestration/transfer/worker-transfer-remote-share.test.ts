@@ -130,7 +130,7 @@ it('a worker on a paired server shares its commits: the coordinator relays them 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the server's transfer steps read only these members.
   const serverRuntime = {
     getOrchestrationDb: () => server,
-    showManagedTerminalWorkspace: async () => ({ path: source }),
+    parts: { catalog: { showManagedTerminalWorkspace: async () => ({ path: source }) } },
     notifyMessageArrived: () => {},
     readMachineName: () => 'test-server'
   } as unknown as OrcaRuntimeService
@@ -153,7 +153,7 @@ it('a worker on a paired server shares its commits: the coordinator relays them 
     getOrchestrationDb: () => home,
     resolveOrchestrationWorkerServer: async () => SERVER,
     callOrchestrationWorkerServer: callServer,
-    showManagedTerminalWorkspace: async () => ({ path: target }),
+    parts: { catalog: { showManagedTerminalWorkspace: async () => ({ path: target }) } },
     notifyMessageArrived: () => {},
     readMachineName: () => 'coordinator'
   } as unknown as OrcaRuntimeService
