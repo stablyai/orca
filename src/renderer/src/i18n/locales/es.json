@@ -22938,6 +22938,7 @@
         "failedAfter": "Falló tras {{value0}}",
         "working": "Trabajando…",
         "thinking": "Pensando",
+        "thinkingFor": "Pensando desde hace {{duration}}",
         "workingFor": "Trabajando durante {{value0}}",
         "workedFor": "Trabajó durante {{value0}}",
         "toggleDetails": "Alternar detalles del turno",
@@ -25319,6 +25320,14 @@
         "bareGitHubReferencesSearchPreview": "vista previa"
       },
       "TerminalInteraction": {
+        "animateSplits": "Animar las divisiones de terminal",
+        "animateSplitsDescription": "Cambia el tamaño de los paneles de forma suave cuando divides o cierras un terminal.",
+        "equalizeSplits": "Igualar las divisiones de terminal",
+        "equalizeSplitsDescription": "Comparte el espacio por igual en una fila o columna cuando divides o cierras un panel.",
+        "balance": "equilibrar",
+        "equalizeSplitsFailed": "No se pudo desactivar la igualación de las divisiones de terminal.",
+        "equalizeSplitsNotice": "Las divisiones de terminal ahora comparten el espacio por igual.",
+        "turnOff": "Desactivar",
         "copyTrimsGutterDescription": "Elimina solo los espacios iniciales compartidos por todas las líneas seleccionadas.",
         "copyOnSelectDescription": "Copia automáticamente el texto seleccionado en terminales y chats.",
         "scrollOnUserInputDescription": "Salta a la salida más reciente al escribir o pegar.",
