@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WebhookKey, WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
 import { callWebhookHost, webhookErrorCode } from './webhook-host-client'
@@ -24,9 +24,9 @@ export type WebhookKeyControls = {
 
 /** Everything a shown key belongs to; the key fields remount, dropping it, when this changes. */
 export function useWebhookKeyScope(target: RuntimeClientTarget, summary: WebhookSummary): string {
-  const account = useAppStore((s) =>
-    s.orcaProfileAuthStatus
-      ? `${s.orcaProfileAuthStatus.activeProfileId}:${s.orcaProfileAuthStatus.state}`
+  const account = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
+    orcaProfileAuthStatus
+      ? `${orcaProfileAuthStatus.activeProfileId}:${orcaProfileAuthStatus.state}`
       : 'signed-out'
   )
   const host = target.kind === 'local' ? 'local' : `env:${target.environmentId}`

@@ -1,15 +1,18 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useRef, useSyncExternalStore } from 'react'
 import type { AgentSessionStatusSummary } from '../../../../../src/shared/agent-session/agent-session-wire'
+import {
+  stagedTargetSelectionsEqual,
+  type StructuredAgentSessionStagedTargetSelection as StagedTarget
+} from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { mobileStructuredSessionStatusFeed } from './mobile-structured-session-status-feed'
+import { subscribeToNothing } from '../../../../../src/shared/collections/subscribe-to-nothing'
 
 type HostExecutionArgs = {
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
 }
-
-const noSubscription = (): (() => void) => () => {}
 
 // Only trust the host's report while its status-feed capability and transport are live.
 function useHostSummaryValue<T>(
@@ -18,7 +21,7 @@ function useHostSummaryValue<T>(
 ): T {
   const feed = enabled && client && sessionId ? mobileStructuredSessionStatusFeed(client) : null
   const subscribe = useCallback(
-    (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
+    (listener: () => void) => (feed ? feed.subscribe(listener) : subscribeToNothing()),
     [feed]
   )
   const read = (): T => pick(feed && sessionId ? feed.getSnapshot().get(sessionId) : undefined)
@@ -45,3 +48,28 @@ export function useMobileStructuredSessionLaunchDirectory(
 ): string | undefined {
   return useHostSummaryValue(args, (summary) => summary?.launchDirectory)
 }
+
+export const useMobileStructuredSessionHostAgent = (args: HostExecutionArgs): string | null =>
+  useHostSummaryValue(args, (s) => s?.agent ?? null)
+
+export function useMobileStructuredSessionStagedTargetSelection(
+  args: HostExecutionArgs
+): StagedTarget | null | undefined {
+  const cached = useRef<StagedTarget | null | undefined>(undefined)
+  return useHostSummaryValue(args, (s) => {
+    const next = s === undefined ? undefined : (s.stagedTargetSelection ?? null)
+    const prev = cached.current
+    return prev === next ||
+      (prev != null && next != null && stagedTargetSelectionsEqual(prev, next))
+      ? prev
+      : (cached.current = next)
+  })
+}
+
+export const useMobileStructuredSessionHostContext = (
+  args: HostExecutionArgs & { fallbackAgent: string | null }
+) => ({
+  effectiveAgent: useMobileStructuredSessionHostAgent(args) ?? args.fallbackAgent,
+  stagedTargetSelection: useMobileStructuredSessionStagedTargetSelection(args),
+  hostStopping: useMobileStructuredSessionHostStopping(args)
+})

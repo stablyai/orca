@@ -8,7 +8,6 @@ import {
 } from './import-candidate-paths'
 import {
   findLocalSymbolImport,
-  MAX_PASSIVE_PROBES,
   resolveImportTargetPath,
   type LocalSymbolImport
 } from './import-path-resolver'
@@ -18,7 +17,7 @@ import {
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { findLanguageImportMatch, pythonPackageImportsName } from './language-import-match'
-import type { LanguageImportMatch } from './language-import-resolvers'
+import { importCandidates, type LanguageImportMatch } from './language-import-resolvers'
 import { resolvePackageSiblingDefinitions } from './package-sibling-resolver'
 import { stripPythonTripleQuotedStrings } from './polyglot-import-resolvers'
 import { resolvePythonFromImport } from './python-from-import-resolver'
@@ -61,7 +60,6 @@ export async function resolveDirectImportDefinitions(
     symbolName,
     family,
     importStatementsText,
-    reexportAtCursor,
     cacheScopeKey,
     signal,
     host
@@ -87,8 +85,11 @@ export async function resolveDirectImportDefinitions(
 
   // 1. ECMAScript / Python / C++ explicit local import (+ multi-hop barrel re-exports for JS/TS).
   const localImport =
-    reexportAtCursor ??
+    params.reexportAtCursor ??
     findLocalSymbolImport(importText, symbolName, family, { allowNonRelative: allowAliasImports })
+  if (params.passive && localImport?.isNamespace) {
+    return []
+  }
   if (localImport) {
     const resolvedImport = await resolveSpecifierFrom(relativePath, localImport.specifier)
     if (signal?.aborted) {
@@ -182,15 +183,17 @@ export async function resolveDirectImportDefinitions(
   // Plain hover never retries a name its explicit import already bound.
   if (langImport && !langImport.isWildcard && !(params.passive && localImport)) {
     const { pythonSubmoduleCandidates } = langImport
-    const langHits = pythonSubmoduleCandidates
-      ? await resolvePythonFromImport(
-          { ...langImport, pythonSubmoduleCandidates },
-          params,
-          pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
-            ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
-            : null
-        )
-      : await resolveLanguageImportCandidates(langImport, params)
+    // Hover only needs declarations in the parent, never a submodule or a re-export walk.
+    const langHits =
+      pythonSubmoduleCandidates && !params.passive
+        ? await resolvePythonFromImport(
+            { ...langImport, pythonSubmoduleCandidates },
+            params,
+            pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
+              ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
+              : null
+          )
+        : await resolveLanguageImportCandidates(langImport, params)
     if (signal?.aborted || langHits.length > 0) {
       return langHits
     }
@@ -230,7 +233,10 @@ async function resolveLanguageImportCandidates(
   const { importedName } = langImport
   const fallbackGrammarId: TreeSitterGrammarId | null =
     family === 'php' || family === 'cpp' ? family : null
-  const candidates = langImport.candidates.slice(0, params.passive ? MAX_PASSIVE_PROBES : undefined)
+  const candidates = importCandidates(langImport, family, params.passive)
+  if (candidates.length === 0) {
+    return []
+  }
 
   if (langImport.searchAllExisting) {
     const absList = candidates.map((rel) => joinWorktreePath(worktreePath, rel))

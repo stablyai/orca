@@ -1,11 +1,11 @@
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createPrefetchWorktreeCreateBase(
-  _set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['prefetchWorktreeCreateBase'] {
   return async (repoId, baseBranch) => {
     try {

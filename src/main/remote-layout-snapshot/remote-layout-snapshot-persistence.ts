@@ -4,41 +4,16 @@ import type {
 } from '../../shared/remote-runtime/session-graph/remote-layout-snapshot'
 import type { StoreRuntimeState } from '../persistence/loading-store/store-runtime-state'
 import type { WriteSchedulingOperations } from '../persistence/loading-store/profile-writing/write-scheduling'
-import { scheduleSave } from '../persistence/loading-store/profile-writing/write-scheduling'
 
 const REMOTE_LAYOUT_SAVE_COALESCE_MS = 10_000
 
-type RemoteLayoutSnapshotRuntime = Pick<
-  StoreRuntimeState,
-  | 'state'
-  | 'dirtyProfileStateDomains'
-  | 'quitFlushStarted'
-  | 'profileMaintenancePending'
-  | 'writeGeneration'
-  | 'writesFrozen'
->
+type RemoteLayoutSnapshotRuntime = Pick<StoreRuntimeState, 'state' | 'admission' | 'changes'>
 
-const remoteLayoutSnapshotPersistenceContext = Symbol('RemoteLayoutSnapshotPersistence')
-type RemoteLayoutSnapshotPersistenceContext = {
-  runtime: RemoteLayoutSnapshotRuntime
-  scheduling: WriteSchedulingOperations
-  coalesceTimer: ReturnType<typeof setTimeout> | undefined
-  listeners: Set<(environmentId: string, worktreeId?: string) => void>
-}
-
-function notifyChanged(
-  context: RemoteLayoutSnapshotPersistenceContext,
+/** `worktreeId` is null when a whole environment's census replaced its entry. */
+export type RemoteLayoutSnapshotChangeListener = (
   environmentId: string,
-  worktreeId?: string
-): void {
-  for (const listener of context.listeners) {
-    try {
-      listener(environmentId, worktreeId)
-    } catch {
-      // A failing observer must not block the layout recorder.
-    }
-  }
-}
+  worktreeId: string | null
+) => void
 
 function writeSnapshotEntry<T>(entries: Record<string, T>, id: string, value: T): void {
   // Admitted string identities must remain own keys even when named __proto__.
@@ -66,82 +41,36 @@ function cloneSnapshotRecord<T>(
   return next
 }
 
-function clearCoalesceTimer(context: RemoteLayoutSnapshotPersistenceContext): void {
-  if (context.coalesceTimer !== undefined) {
-    clearTimeout(context.coalesceTimer)
-    context.coalesceTimer = undefined
-  }
-}
-
-function saveRemoteLayoutSnapshots(
-  context: RemoteLayoutSnapshotPersistenceContext,
-  save: 'now' | 'later',
-  immediate = false
-): void {
-  const { runtime, scheduling } = context
-  // Mark dirty immediately so explicit flushes and quit checkpoints never lose the latest frame.
-  runtime.dirtyProfileStateDomains?.add('remoteLayoutSnapshots')
-  if (save === 'later') {
-    return
-  }
-  if (immediate) {
-    clearCoalesceTimer(context)
-    // Save only this domain without waking workspace-session listeners.
-    scheduleSave(scheduling, ['remoteLayoutSnapshots'])
-    return
-  }
-  if (runtime.quitFlushStarted || runtime.profileMaintenancePending) {
-    return
-  }
-  // Advance writeGeneration immediately so awaited flushes include structural changes received during a write.
-  runtime.writeGeneration += 1
-  if (context.coalesceTimer !== undefined || runtime.writesFrozen) {
-    return
-  }
-  context.coalesceTimer = setTimeout(() => {
-    context.coalesceTimer = undefined
-    if (runtime.quitFlushStarted || runtime.profileMaintenancePending || runtime.writesFrozen) {
-      return
-    }
-    // Skip scheduling if a flush or another write already persisted the latest snapshot.
-    if (
-      runtime.dirtyProfileStateDomains !== null &&
-      !runtime.dirtyProfileStateDomains.has('remoteLayoutSnapshots')
-    ) {
-      return
-    }
-    scheduleSave(scheduling, ['remoteLayoutSnapshots'])
-  }, REMOTE_LAYOUT_SAVE_COALESCE_MS)
-  context.coalesceTimer.unref?.()
-}
-
 export class RemoteLayoutSnapshotPersistence {
-  readonly [remoteLayoutSnapshotPersistenceContext]: RemoteLayoutSnapshotPersistenceContext
+  private coalesceTimer: ReturnType<typeof setTimeout> | undefined
+  private readonly changeListeners = new Set<RemoteLayoutSnapshotChangeListener>()
 
-  constructor(runtime: RemoteLayoutSnapshotRuntime, scheduling: WriteSchedulingOperations) {
-    this[remoteLayoutSnapshotPersistenceContext] = {
-      runtime,
-      scheduling,
-      coalesceTimer: undefined,
-      listeners: new Set()
+  constructor(
+    private readonly runtime: RemoteLayoutSnapshotRuntime,
+    private readonly scheduling: WriteSchedulingOperations
+  ) {}
+
+  /** Fires on every in-memory change, including title-only ones that wait for a later save. */
+  onRemoteLayoutSnapshotChanged(listener: RemoteLayoutSnapshotChangeListener): () => void {
+    this.changeListeners.add(listener)
+    return () => {
+      this.changeListeners.delete(listener)
     }
   }
 
-  /** Observe in-memory snapshot changes; callbacks must not throw or block. */
-  onRemoteLayoutSnapshotChanged(
-    listener: (environmentId: string, worktreeId?: string) => void
-  ): () => void {
-    const { listeners } = this[remoteLayoutSnapshotPersistenceContext]
-    listeners.add(listener)
-    return () => {
-      listeners.delete(listener)
+  private notifyChange(environmentId: string, worktreeId: string | null): void {
+    for (const listener of this.changeListeners) {
+      try {
+        listener(environmentId, worktreeId)
+      } catch {
+        // One observer's failure must not stop the others or the recorder.
+      }
     }
   }
 
   /** Recorder-only lookup; snapshot values are replaced, never mutated. */
   getRemoteLayoutSnapshot(environmentId: string): RemoteLayoutSnapshot | undefined {
-    const snapshots =
-      this[remoteLayoutSnapshotPersistenceContext].runtime.state.remoteLayoutSnapshots
+    const snapshots = this.runtime.state.remoteLayoutSnapshots
     return snapshots && Object.hasOwn(snapshots, environmentId)
       ? snapshots[environmentId]
       : undefined
@@ -161,8 +90,7 @@ export class RemoteLayoutSnapshotPersistence {
   getRemoteLayoutSnapshots(
     environmentIds?: ReadonlySet<string>
   ): Record<string, RemoteLayoutSnapshot> {
-    const stored =
-      this[remoteLayoutSnapshotPersistenceContext].runtime.state.remoteLayoutSnapshots ?? {}
+    const stored = this.runtime.state.remoteLayoutSnapshots ?? {}
     // Drop legacy receivedAt/serverRuntimeId fields when returning snapshots.
     return Object.fromEntries(
       Object.entries(stored)
@@ -180,16 +108,15 @@ export class RemoteLayoutSnapshotPersistence {
     snapshot: RemoteLayoutSnapshot | null,
     save: 'now' | 'later'
   ): void {
-    const context = this[remoteLayoutSnapshotPersistenceContext]
-    const snapshots = context.runtime.state.remoteLayoutSnapshots
+    const snapshots = this.runtime.state.remoteLayoutSnapshots
     const hasExisting = Boolean(snapshots && Object.hasOwn(snapshots, environmentId))
     if (snapshot === null) {
       if (!hasExisting) {
         return
       }
-      context.runtime.state.remoteLayoutSnapshots = cloneSnapshotRecord(snapshots, environmentId)
-      notifyChanged(context, environmentId)
-      saveRemoteLayoutSnapshots(context, save, true)
+      this.runtime.state.remoteLayoutSnapshots = cloneSnapshotRecord(snapshots, environmentId)
+      this.saveRemoteLayoutSnapshots(save, true)
+      this.notifyChange(environmentId, null)
       return
     }
     if (hasExisting && JSON.stringify(snapshots![environmentId]) === JSON.stringify(snapshot)) {
@@ -197,9 +124,9 @@ export class RemoteLayoutSnapshotPersistence {
     }
     const nextSnapshots = cloneSnapshotRecord(snapshots)
     writeSnapshotEntry(nextSnapshots, environmentId, snapshot)
-    context.runtime.state.remoteLayoutSnapshots = nextSnapshots
-    notifyChanged(context, environmentId)
-    saveRemoteLayoutSnapshots(context, save)
+    this.runtime.state.remoteLayoutSnapshots = nextSnapshots
+    this.saveRemoteLayoutSnapshots(save)
+    this.notifyChange(environmentId, null)
   }
 
   setRemoteLayoutSnapshotWorkspace(
@@ -208,8 +135,7 @@ export class RemoteLayoutSnapshotPersistence {
     workspace: RemoteLayoutSnapshotWorkspace | null,
     save: 'now' | 'later'
   ): void {
-    const context = this[remoteLayoutSnapshotPersistenceContext]
-    const snapshots = context.runtime.state.remoteLayoutSnapshots
+    const snapshots = this.runtime.state.remoteLayoutSnapshots
     const hasEnvironment = Boolean(snapshots && Object.hasOwn(snapshots, environmentId))
     const currentWorkspaces = hasEnvironment ? snapshots![environmentId].workspaces : undefined
     const hasWorkspace = Boolean(currentWorkspaces && Object.hasOwn(currentWorkspaces, worktreeId))
@@ -231,8 +157,53 @@ export class RemoteLayoutSnapshotPersistence {
     }
     const nextSnapshots = cloneSnapshotRecord(snapshots)
     writeSnapshotEntry(nextSnapshots, environmentId, { workspaces: nextWorkspaces })
-    context.runtime.state.remoteLayoutSnapshots = nextSnapshots
-    notifyChanged(context, environmentId, worktreeId)
-    saveRemoteLayoutSnapshots(context, save)
+    this.runtime.state.remoteLayoutSnapshots = nextSnapshots
+    this.saveRemoteLayoutSnapshots(save)
+    this.notifyChange(environmentId, worktreeId)
+  }
+
+  private clearCoalesceTimer(): void {
+    if (this.coalesceTimer !== undefined) {
+      clearTimeout(this.coalesceTimer)
+      this.coalesceTimer = undefined
+    }
+  }
+
+  private saveRemoteLayoutSnapshots(save: 'now' | 'later', immediate = false): void {
+    const { runtime, scheduling } = this
+    // Mark dirty immediately so explicit flushes and quit checkpoints never lose the latest frame.
+    runtime.changes.markDomains('remoteLayoutSnapshots')
+    if (save === 'later') {
+      return
+    }
+    if (immediate) {
+      this.clearCoalesceTimer()
+      // Save only this domain without waking workspace-session listeners.
+      scheduling.scheduleSave(['remoteLayoutSnapshots'])
+      return
+    }
+    if (runtime.admission.isFinalizing) {
+      return
+    }
+    // Record the edit immediately so awaited flushes include structural changes received during a write.
+    runtime.changes.recordEdit()
+    if (this.coalesceTimer !== undefined || runtime.admission.writesFrozen) {
+      return
+    }
+    this.coalesceTimer = setTimeout(() => {
+      this.coalesceTimer = undefined
+      if (runtime.admission.isClosed) {
+        return
+      }
+      // Skip scheduling if a flush or another write already persisted the latest snapshot.
+      if (
+        runtime.changes.dirtyDomains !== null &&
+        !runtime.changes.dirtyDomains.has('remoteLayoutSnapshots')
+      ) {
+        return
+      }
+      scheduling.scheduleSave(['remoteLayoutSnapshots'])
+    }, REMOTE_LAYOUT_SAVE_COALESCE_MS)
+    this.coalesceTimer.unref?.()
   }
 }

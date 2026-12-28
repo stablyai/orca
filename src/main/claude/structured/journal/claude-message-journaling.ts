@@ -36,6 +36,7 @@ import type { ClaudeProvisionalRowCorrections } from '../../subagents/claude-pro
 import type { ClaudeSubagentIdentities } from '../../subagents/claude-subagent-identities'
 import {
   claudeStreamTurnSource,
+  isRootClaudeFrame,
   claudeStreamTurnStartSource,
   claudeTurnOpenedBySendEcho,
   type ClaudeTurnSource
@@ -47,6 +48,7 @@ import type { ClaudeThreadGoal } from './claude-thread-goal'
 import { journalClaudeCompaction } from './claude-journal-compactions'
 import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
 import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
+import { claudeJournalEditPatch } from '../../../native-chat/transcript-decoding/claude-edit-patch'
 import { writeClaudeUnseenToolResult } from './claude-unseen-tool-result'
 
 export type ClaudeMessageJournalContext = {
@@ -134,24 +136,22 @@ export function journalClaudeMessage(
           )
         }
       : null
-  const terminal =
-    envelope.role === 'assistant' &&
-    producerRef === null &&
-    (typeof message.api_error === 'string' || message.error === 'rate_limit')
+  const root = isRootClaudeFrame(message)
   if (
     envelope.role === 'assistant' &&
     (messageBody || typeof message.api_error === 'string' || message.error === 'rate_limit')
   ) {
     openOutputTurn()
   }
-  const usageLimit = ctx.usageLimits.assistant(message, observedAt, ctx.turn)
+  const usageLimit =
+    root || producerRef !== null ? ctx.usageLimits.assistant(message, observedAt, ctx.turn) : null
   const body =
     ctx.assistantFailures.assistant(message, ctx.turn.id) ??
     usageLimit ??
     ctx.threadGoal.report(message, claudeMessageIdentity(envelope), observedAt) ??
     messageBody ??
     ordinaryFailure
-  const terminalIdentity = terminal && ctx.turn.identity && usageLimit ? ctx.turn.identity : null
+  const terminalIdentity = root && usageLimit ? ctx.turn.identity : null
   const streamed =
     body && envelope.role === 'assistant' ? ctx.streamedBlocks.reconcile(envelope) : null
   const identity = streamed?.identity ?? claudeMessageIdentity(envelope)
@@ -169,7 +169,14 @@ export function journalClaudeMessage(
     // Open before appending so backward scans include the turn's first output.
     ctx.turn.ensureOpen(message, source, observedAt)
     if (terminalIdentity) {
-      writeClaudeTerminalFailure(ctx.sink, terminalIdentity, body)
+      const evidence = ctx.turn.usageLimitEvidence
+      if (
+        writeClaudeTerminalFailure(ctx.sink, terminalIdentity, body) &&
+        evidence?.cause === 'quota' &&
+        body === usageLimit
+      ) {
+        evidence.admitted = usageLimit.failure.usageLimit ?? {}
+      }
     } else {
       ctx.sink.appendItem(identity, body, { ...stamp(identity, body), lifecycle: true })
       if (producerRef === null) {
@@ -231,7 +238,8 @@ export function journalClaudeMessage(
     const seen = ctx.tools.get(result.toolUseId)
     const tool = seen ?? { id: result.toolUseId, name: 'tool', input: null }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
-    const resultBody = claudeToolBody({ tool, result })
+    const editPatch = results.length === 1 ? claudeJournalEditPatch(message, tool.input) : null
+    const resultBody = claudeToolBody({ tool, result, editPatch })
     const resultOptions = stamp(resultIdentity, resultBody)
     const written = { ...resultOptions, lifecycle: true }
     if (seen) {
@@ -288,6 +296,9 @@ export function journalClaudeMessage(
     ctx.turn.allowReopen()
     // Output can open the send's turn before its echo confirms delivery.
     if (!clientMessageId || ctx.turn.userItemId !== agentJournalSubmissionKey(clientMessageId)) {
+      if (clientMessageId) {
+        ctx.usageLimits.adoptAttempt(sendEchoTurn, agentJournalSubmissionKey(clientMessageId))
+      }
       ctx.turn.open(sendEchoTurn, observedAt)
     } else {
       ctx.turn.confirmProviderCycle()

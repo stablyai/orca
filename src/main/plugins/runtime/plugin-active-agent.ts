@@ -3,7 +3,9 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { RemoteLayoutSnapshotWorkspace } from '../../../shared/remote-runtime/session-graph/remote-layout-snapshot'
+import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { toHostSessionTabId } from '../../../shared/workspace-layout/terminal-surface-id'
+import type { PureClientTabSelection } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import type {
@@ -16,7 +18,17 @@ import {
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
-import { resolvePluginFocusedTab, type PluginFocusedTab } from './plugin-focused-tab'
+import {
+  resolvePluginFocusedTab,
+  resolvePluginFocusedTabFromPublishedLayout,
+  type PluginFocusedTab
+} from './plugin-focused-tab'
+
+export type PureClientRemoteFocusRead = {
+  readonly isPureClient: boolean
+  readonly layout?: PublishedWorkspaceLayout
+  readonly tabSelection?: PureClientTabSelection
+}
 
 export type PluginActiveAgentSources = {
   /** The stored session of one host's partition (default: this machine). */
@@ -26,6 +38,8 @@ export type PluginActiveAgentSources = {
     environmentId: string,
     worktreeId: string
   ): RemoteLayoutSnapshotWorkspace | undefined
+  /** Live layout and tab selection for a `layout.remoteClient.v1` paired server. */
+  readPureClientRemoteFocus?(environmentId: string, worktreeId: string): PureClientRemoteFocusRead
   /** This runtime's live active row of a workspace; undefined while it publishes none. */
   readLiveFocusedTab?(worktreeId: string): PluginFocusedTab | null | undefined
   agentStatuses(): readonly PluginAgentStatusRow[]
@@ -62,13 +76,17 @@ export function resolvePluginActiveAgent(
 ): PluginActiveAgentResolution {
   const host = parseExecutionHostId(input.hostId ?? undefined)
   const environmentId = host?.kind === 'runtime' ? host.environmentId : null
-  const tab = focusedTab(sources, input.worktreeId, host)
+  const pure = environmentId
+    ? sources.readPureClientRemoteFocus?.(environmentId, input.worktreeId)
+    : undefined
+  const tab = focusedTab(sources, input.worktreeId, host, pure)
   if (!tab) {
     return { activeAgent: tab, target: {} }
   }
-  const remote = environmentId
-    ? sources.getRemoteLayoutSnapshotWorkspace?.(environmentId, input.worktreeId)
-    : undefined
+  const remote =
+    environmentId && !pure?.isPureClient
+      ? sources.getRemoteLayoutSnapshotWorkspace?.(environmentId, input.worktreeId)
+      : undefined
   const environment = environmentId ? { environmentId } : {}
   return tab.kind === 'chat'
     ? {
@@ -84,9 +102,13 @@ export function resolvePluginActiveAgent(
 function focusedTab(
   sources: PluginActiveAgentSources,
   worktreeId: string,
-  host: ReturnType<typeof parseExecutionHostId>
+  host: ReturnType<typeof parseExecutionHostId>,
+  pure: PureClientRemoteFocusRead | undefined
 ): PluginFocusedTab | null | undefined {
   if (host?.kind === 'runtime') {
+    if (pure?.isPureClient) {
+      return resolvePluginFocusedTabFromPublishedLayout(pure.layout, pure.tabSelection)
+    }
     // Why no local fallback: a twin workspace on this machine must not lend its tabs.
     return resolvePluginFocusedTab(sources.getWorkspaceSession(host.id), [worktreeId])
   }
@@ -130,6 +152,15 @@ function terminalActiveAgent(
   input: { worktreeId: string; terminals: readonly PluginWorkspaceTerminal[] },
   remote: RemoteLayoutSnapshotWorkspace | undefined
 ): PluginActiveAgent {
+  if (tab.ambiguousSplit) {
+    return {
+      surface: 'terminal',
+      orcaSessionId: null,
+      providerSessionId: null,
+      terminalId: null,
+      agent: null
+    }
+  }
   const paneKey = tab.leafId ? `${tab.tabId}:${tab.leafId}` : null
   const terminal = paneKey
     ? terminalForPane(input.terminals, { paneKey })

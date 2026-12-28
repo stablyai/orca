@@ -15,12 +15,26 @@ import {
 // Builds before the shared gzip reader reject larger expansions, so keep their limit for downgrades.
 const MAX_COMPRESSED_BYTES = 128 * 1024 * 1024
 
+// Smaller histories can use more peak memory when an append triggers a rewrite.
+const MIN_BATCHED_SOURCE_BYTES = 24 * 1024 * 1024
+
 export async function readClaudeUsageJson<T extends { usageIntegrity?: unknown }>(
-  path: string,
+  input: string | UsageSourceCacheRef,
   domain: string,
   strict = true
 ): Promise<{ parsed: T; verified: boolean }> {
-  return readProtectedUsageCacheJson<T>(decodedUsageCacheText(path), domain, strict)
+  if (typeof input === 'string' || input.schemaVersion !== 7) {
+    const path = typeof input === 'string' ? input : input.path
+    return readProtectedUsageCacheJson<T>(decodedUsageCacheText(path), domain, strict)
+  }
+  let large = false
+  const chunks = decodedUsageCacheText(input.path, undefined, (bytes) => {
+    large = bytes >= MIN_BATCHED_SOURCE_BYTES
+  })
+  return readProtectedUsageCacheJson<T>(chunks, domain, strict, {
+    ref: input,
+    enabled: () => large
+  })
 }
 
 export async function writeClaudeUsageJson(

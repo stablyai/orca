@@ -97,8 +97,18 @@ export function stoppedRootReader(
 }
 
 /** Whether reading `path` would start a stopped (or unverifiable) WSL distro. */
-export async function isOnStoppedWslDistro(path: string): Promise<boolean> {
+async function isOnStoppedWslDistro(path: string): Promise<boolean> {
   return wslDistroForPath(path) !== null && (await blockedWslDistroForPath(path)) !== null
+}
+
+/** Plugin metadata dirs a passive scan must skip, since reading them would start a stopped distro. */
+export async function stoppedPluginMetadataDirs(
+  dirs: readonly (string | undefined)[],
+  mayReadStopped: (path: string) => boolean
+): Promise<Set<string>> {
+  const candidates = dirs.filter((dir): dir is string => dir !== undefined && !mayReadStopped(dir))
+  const stopped = await Promise.all(candidates.map(isOnStoppedWslDistro))
+  return new Set(candidates.filter((_, index) => stopped[index]))
 }
 
 /**
@@ -133,12 +143,12 @@ export async function unavailableWhileWslDistroStopped(
   }
 }
 
-// Plugin roots are listed from the workspace itself; on a stopped distro only their kind is known.
-export function stoppedPluginRoot(cwd: string): SkillScanRoot {
+// Plugin roots are listed from workspace or Claude config metadata; on a stopped distro only their kind is known.
+export function stoppedPluginRoot(metadataDir: string): SkillScanRoot {
   return {
-    id: `plugin-unavailable-${stablePathId(cwd)}`,
+    id: `plugin-unavailable-${stablePathId(metadataDir)}`,
     ...skillSourceLabel('skillSourceClaudePlugins'),
-    path: cwd,
+    path: metadataDir,
     sourceKind: 'plugin',
     providers: ['claude'],
     owner: 'claude'

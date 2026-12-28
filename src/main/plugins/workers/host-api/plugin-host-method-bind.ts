@@ -12,7 +12,7 @@ export type PluginHostMethodContext = {
   services: PluginHostServices
   scope: PluginHostCallScope
   /** What the person consented to; a method that returns agent facts reads `agent:read` from it. */
-  grantedCapabilities: readonly PluginCapabilityKind[]
+  grantedCapabilities?: readonly PluginCapabilityKind[]
 }
 
 export type PreparedPluginHostCall =

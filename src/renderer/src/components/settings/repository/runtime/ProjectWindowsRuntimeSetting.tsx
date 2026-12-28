@@ -196,7 +196,7 @@ export function ProjectWindowsRuntimeSetting({
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.ProjectWindowsRuntimeSetting.runtimeChangeHelp',
-          'Runtime changes apply to new terminals, agent checks, and skill discovery for this project. Existing terminals keep their current runtime.'
+          'Applies to new terminals, agent checks and skill discovery. Existing terminals keep their runtime.'
         )}
       </p>
       {runtimeSessionWarning ? (

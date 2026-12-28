@@ -4,7 +4,7 @@ import type { PtyRendererDeliveryHealthReply } from '../../../../../../shared/te
 import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { deliverPulledPtyModelRestoreMarkers } from './pty-model-restore-channel'
 import { getProcessedPtyCharTotals } from './terminal-pty-ack-gate'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 
 const WATCHDOG_INTERVAL_MS = 15_000
 // Two silent ticks distinguish a wedge from one probe racing in-transit output.
@@ -21,7 +21,7 @@ type TerminalDeliveryWatchdogConfig = {
 type TerminalDeliveryWatchdogDeps = {
   /** Detach and re-subscribe the dispatcher's push-channel listeners. */
   reattachPushListeners: () => void
-  /** True while any PTY handler or eager buffer expects push delivery. */
+  /** True while any PTY handler expects push delivery. */
   hasAttachedPtys: () => boolean
 }
 
@@ -41,11 +41,19 @@ let stallStreakTicks = 0
 let lastHealAtMs: number | null = null
 let healCount = 0
 let tickInFlight = false
+let deliveryGeneration = 0
 
 /** Count receipt before parse-deferred ACKs so main can distinguish lost delivery from pending parsing; one Map upsert per chunk. */
 export function recordPtyDataReceived(ptyId: string, chars: number): void {
   receivedPtyDataEventCount += 1
   receivedPtyCharTotals.set(ptyId, (receivedPtyCharTotals.get(ptyId) ?? 0) + chars)
+}
+
+export function resetReceivedPtyCharTotals(): void {
+  deliveryGeneration++
+  lastHealAtMs = null
+  receivedPtyCharTotals.clear()
+  stallStreakTicks = 0
 }
 
 export function clearReceivedPtyCharTotal(ptyId: string): void {
@@ -81,10 +89,14 @@ async function runWatchdogTick(): Promise<void> {
     stallStreakTicks = 0
     return
   }
+  const generation = deliveryGeneration
   const health = await report({
     receivedCharsByPty: Object.fromEntries(receivedPtyCharTotals),
     processedCharsByPty: getProcessedPtyCharTotals()
-  })
+  }).catch(() => null)
+  if (generation !== deliveryGeneration) {
+    return
+  }
   if (!health || !isMainDeliveryStalled(health)) {
     stallStreakTicks = 0
     return
@@ -115,13 +127,17 @@ async function healDeadPushDelivery(
   // Read before reattach: zero listeners implicates app detachment; existing listeners implicate delivery below the emitter.
   const listenerCountBeforeReattach = window.api?.pty?.getPtyDataListenerCount?.() ?? null
   deps.reattachPushListeners()
+  const generation = deliveryGeneration
   const healed = await report({
     receivedCharsByPty: Object.fromEntries(receivedPtyCharTotals),
     processedCharsByPty: getProcessedPtyCharTotals(),
     heal: true,
     rendererPtyDataListenerCount: listenerCountBeforeReattach
-  })
-  const writtenOff = healed?.writtenOff ?? []
+  }).catch(() => null)
+  if (!healed || generation !== deliveryGeneration) {
+    return
+  }
+  const writtenOff = healed.writtenOff ?? []
   if (writtenOff.length > 0) {
     deliverPulledPtyModelRestoreMarkers(
       writtenOff.map((entry) => ({

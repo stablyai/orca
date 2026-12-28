@@ -20,7 +20,7 @@ export function BrowserLocalhostWorktreeLabelsSetting({
   )
   const description = t(
     'auto.components.settings.BrowserLocalhostWorktreeLabelsSetting.1db3c8b983',
-    'Open workspace ports as worktree-specific Orca localhost URLs so browser tabs are easier to tell apart.'
+    'Give each worktree its own localhost URLs to distinguish tabs.'
   )
 
   return (

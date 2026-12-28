@@ -2,7 +2,7 @@ import type { Socket } from 'node:net'
 import { STREAM_ENTRY_OVERHEAD_BYTES } from './daemon-stream-entry-accounting'
 import { PausedSessionDeliveries } from './daemon-stream-paused-deliveries'
 import type { DaemonStreamDataBatcherOptions } from './daemon-stream-data-batcher-options'
-import { LongPauseLogLimiter } from '../../../../shared/terminal/pty/flow-control/long-pause-log-limiter'
+import { LongPauseLogLimiter } from '#shared/terminal/pty/flow-control/long-pause-log-limiter'
 import {
   accumulateClientBacklogs,
   copySessionMapInto,

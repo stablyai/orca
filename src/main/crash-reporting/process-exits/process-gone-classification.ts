@@ -1,10 +1,24 @@
 import { STT_UTILITY_PROCESS_NAME } from '../../speech/stt-worker-process'
 import { BACKEND_UTILITY_PROCESS_NAME } from '../../../shared/backend/backend-service-contract'
-import { JOURNAL_SQL_READER_HOST_NAME } from '../../native-chat/agent-session-journal/journal-sql-reader-host-name'
+import { JOURNAL_SQL_READER_HOST_NAME } from '../../native-chat/agent-session-journal/sql-reader/journal-sql-reader-host-name'
 import { HEAVY_WORKER_HOST_NAME } from '../../utility-worker-host/heavy-worker-host-name'
 
 export type ProcessGoneSource = 'renderer' | 'child'
 export type ExpectedTeardownScope = 'none' | 'renderer-reload' | 'app-shutdown'
+
+export const MAIN_PROCESS_SURVIVAL_MS = 10_000
+
+export function isWindowsRendererKill(
+  platform: NodeJS.Platform,
+  event: { source: string; reason: string; exitCode: number | null }
+): boolean {
+  return (
+    platform === 'win32' &&
+    event.source === 'renderer' &&
+    event.reason === 'killed' &&
+    event.exitCode === 1
+  )
+}
 
 const WINDOWS_CONTROL_TERMINATION_EXIT_CODES = new Set([0xc000013a, 0x40010004])
 // Chromium's PID-namespace SIGTERM handler exits 241; waitpid reports 241 << 8.

@@ -72,9 +72,9 @@ export const DISPATCH_CONTEXT_CLAIM_SQL = `INSERT INTO dispatch_contexts (
   id, run_id, task_id, contract_version, launch_token_hash,
   assignee_handle, assignee_pane_key, assignee_orca_session_id, process_incarnation,
   creator_dispatch_id, creator_handle, creator_pane_key, creator_orca_session_id,
-  creator_turn_source, status, failure_count, depth, dispatched_at, acts_for, starter_person
+  creator_turn_source, creator_answer_delivery_id, status, failure_count, depth, dispatched_at, acts_for, starter_person
 )
-SELECT ?, run_id, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dispatched', ?, ?, datetime('now'),
+SELECT ?, run_id, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dispatched', ?, ?, datetime('now'),
   ${CREATOR_STAMP_SQL}, ${STARTER_SQL}
 FROM tasks
 WHERE id = ? AND status = 'ready'
@@ -103,10 +103,10 @@ WHERE id = ? AND status = 'ready'
 const STARTING_DISPATCH_CONTEXT_SQL = `INSERT INTO dispatch_contexts (
    id, run_id, task_id, contract_version, launch_token_hash, retry_of_dispatch_id,
    creator_dispatch_id, creator_handle, creator_pane_key, creator_orca_session_id,
-   creator_turn_source, depth, status, failure_count, dispatched_at, follow_up_of_dispatch_id,
+   creator_turn_source, creator_answer_delivery_id, depth, status, failure_count, dispatched_at, follow_up_of_dispatch_id,
    origin_ref, for_message_id, chat_lineage, acts_for, starter_person
  )
- SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, datetime('now'), ?, ?, ?, ?,
+ SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, datetime('now'), ?, ?, ?, ?,
    -- A retry or follow-up the owner makes keeps the narrower stamp of the worker it continues.
    CASE WHEN ${OWNERS_STAMP_SQL}
      THEN COALESCE((SELECT prior.acts_for FROM dispatch_contexts prior WHERE prior.id = ?), creator.stamp)
@@ -143,6 +143,7 @@ export function claimDispatchContextRow(
     creatorPaneKey?: string | null
     creatorOrcaSessionId?: OrcaSessionId | null
     creatorTurnSource?: DispatchCreatorTurnSource | null
+    creatorAnswerDeliveryId?: string | null
     creatorStarter?: string | null
     priorFailures: number
     depth: number
@@ -164,6 +165,7 @@ export function claimDispatchContextRow(
     params.creatorPaneKey ?? null,
     params.creatorOrcaSessionId ?? null,
     params.creatorTurnSource ?? null,
+    params.creatorAnswerDeliveryId ?? null,
     params.priorFailures,
     params.depth,
     ...creatorStampArgs(params),
@@ -196,6 +198,7 @@ export function insertStartingDispatchContextRow(
     creatorPaneKey?: string | null
     creatorOrcaSessionId?: OrcaSessionId | null
     creatorTurnSource?: DispatchCreatorTurnSource | null
+    creatorAnswerDeliveryId?: string | null
     creatorStarter?: string | null
     priorFailures: number
     followUpOfDispatchId?: string | null
@@ -217,6 +220,7 @@ export function insertStartingDispatchContextRow(
     params.creatorPaneKey ?? null,
     params.creatorOrcaSessionId ?? null,
     params.creatorTurnSource ?? null,
+    params.creatorAnswerDeliveryId ?? null,
     params.depth,
     params.priorFailures,
     params.followUpOfDispatchId ?? null,

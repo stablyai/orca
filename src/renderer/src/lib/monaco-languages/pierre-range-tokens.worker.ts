@@ -14,7 +14,21 @@ import {
 } from './pierre-token-provider'
 
 const sessions = new Map<number, LiveTokenizer>()
-const legend = new Map(SYNTAX_OVERLAY_TOKEN_TYPES.map((name, index) => [name, index]))
+// Only scopes contain dots. Split once here to avoid constructing a legend key per token.
+const legendsByExtension = new Map<string, Map<string, number>>()
+SYNTAX_OVERLAY_TOKEN_TYPES.forEach((name, index) => {
+  if (!name.startsWith(PIERRE_TOKEN_PREFIX)) {
+    return
+  }
+  const dot = name.lastIndexOf('.')
+  const ext = name.slice(dot + 1)
+  let legend = legendsByExtension.get(ext)
+  if (!legend) {
+    legend = new Map()
+    legendsByExtension.set(ext, legend)
+  }
+  legend.set(name.slice(PIERRE_TOKEN_PREFIX.length, dot), index)
+})
 const deferred = { renderRange: [0, 0] } as const
 
 function tokenize(
@@ -26,14 +40,16 @@ function tokenize(
 ): Uint32Array<ArrayBuffer> {
   tokenizer.flush(endLine)
   tokenizer.pause()
+  const legend = legendsByExtension.get(ext)
   const data: number[] = []
   for (let line = startLine; line < endLine; line++) {
-    if (tokenizer.getLineLength(line) >= MAX_TOKENIZED_LINE_LENGTH) {
+    const lineLength = tokenizer.getLineLength(line)
+    if (lineLength === 0 || lineLength >= MAX_TOKENIZED_LINE_LENGTH) {
       continue
     }
     const text = tokenizer.getLineText(line)
     const add = (scope: string, start: number, length: number): void => {
-      const index = legend.get(`${PIERRE_TOKEN_PREFIX}${scope}.${ext}`)
+      const index = legend?.get(scope)
       if (index !== undefined) {
         data.push(line, start, length, index)
       }
@@ -94,6 +110,7 @@ globalThis.onmessage = async ({ data: message }: MessageEvent<PierreCommand>) =>
     }
     const { id, code, ext, startLine, endLine } = message
     if (code !== undefined) {
+      sessions.get(session)?.dispose()
       sessions.set(
         session,
         new runtime.LiveTokenizer({

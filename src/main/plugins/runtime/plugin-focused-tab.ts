@@ -1,9 +1,12 @@
 import type { RuntimeMobileSessionSnapshotTab } from '../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PureClientTabSelection } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { lastSeenTabSelection } from '../../runtime/workspace-layout/last-seen-tab-selection'
 
 /** The tab a workspace's focused group shows, as far as `activeAgent` cares. */
 export type PluginFocusedTab =
-  | { kind: 'terminal'; tabId: string; leafId: string | null }
+  | { kind: 'terminal'; tabId: string; leafId: string | null; ambiguousSplit?: true }
   | { kind: 'chat'; sessionId: string; agent: string | null }
 
 type FocusedTabSession = Pick<
@@ -63,4 +66,41 @@ export function focusedTabOfLiveRow(
   return row.type === 'agent-session'
     ? { kind: 'chat', sessionId: row.sessionId, agent: row.agent }
     : null
+}
+
+/** The focused tab of a `layout.remoteClient.v1` paired workspace from its live layout and selection. */
+export function resolvePluginFocusedTabFromPublishedLayout(
+  layout: PublishedWorkspaceLayout | undefined,
+  selection: PureClientTabSelection | undefined
+): PluginFocusedTab | null | undefined {
+  if (!layout) {
+    return undefined
+  }
+  const { shown } = lastSeenTabSelection(layout, selection)
+  if (!shown) {
+    return null
+  }
+  const tab = layout.tabs.find(
+    (candidate) =>
+      candidate.id === shown.tabId ||
+      (shown.type === 'terminal' &&
+        candidate.kind === 'terminal' &&
+        candidate.entityId === shown.tabId)
+  )
+  if (!tab) {
+    return null
+  }
+  if (tab.kind === 'agent-session') {
+    return { kind: 'chat', sessionId: tab.entityId, agent: tab.agentSessionAgent ?? null }
+  }
+  if (tab.kind === 'terminal') {
+    const panes = tab.terminal?.panes ?? []
+    return {
+      kind: 'terminal',
+      tabId: tab.entityId,
+      leafId: panes.length === 1 ? panes[0].leafId : null,
+      ...(panes.length > 1 ? { ambiguousSplit: true as const } : {})
+    }
+  }
+  return null
 }

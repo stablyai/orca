@@ -1,5 +1,5 @@
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { MobileRelayHostsListResult } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { MobileRelayHostsListResult } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import type { RelayPhoneReader } from './mobile-relay-host-rows-announcer'
 
@@ -124,6 +124,7 @@ export class RelayHostListAnnouncer {
       this.hosts.onStatusChanged(check),
       this.hosts.onEnvironmentRetired(check),
       this.hosts.onCatalogChanged?.(check),
+      this.hosts.onVmStateChanged?.(check),
       this.sources.onClientEvent((event) => {
         // SSH targets carry managed servers' labels and health; host label overrides live in settings.
         if (

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { RemoteLayoutSnapshotWorkspace } from '../../../shared/remote-runtime/session-graph/remote-layout-snapshot'
+import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { toWebTerminalSurfaceTabId } from '../../../shared/workspace-layout/terminal-surface-id'
+import { RemoteServerTabSelectionStore } from '../../runtime/workspace-layout/remote-server-tab-selection-store'
 import {
   resolvePluginActiveAgent as resolveWithTarget,
   type PluginActiveAgentSources
@@ -250,6 +252,96 @@ describe('resolvePluginActiveAgent', () => {
       expect(
         resolvePluginActiveAgent(ssh, { worktreeId: WT, hostId: SSH, terminals: [] })
       ).toMatchObject({ surface: 'chat', agent: 'codex' })
+    })
+
+    it('reads layout.remoteClient.v1 paired focus from live layout and tab selection without frozen legacy fallback', () => {
+      const CHAT_2 = '22222222-2222-4222-8222-222222222222'
+      const HOST = 'runtime:env-1' as const
+      const layout: PublishedWorkspaceLayout = {
+        worktreeId: WT,
+        groups: [{ id: 'g1', tabIds: ['c1', 'c2', 't1'] }],
+        tabs: [
+          {
+            id: 'c1',
+            kind: 'agent-session',
+            entityId: CHAT,
+            executionHostId: 'local',
+            createdAt: 1,
+            customTitle: null,
+            color: null,
+            agentSessionAgent: 'claude'
+          },
+          {
+            id: 'c2',
+            kind: 'agent-session',
+            entityId: CHAT_2,
+            executionHostId: 'local',
+            createdAt: 2,
+            customTitle: null,
+            color: null,
+            agentSessionAgent: 'antigravity'
+          },
+          {
+            id: 't1',
+            kind: 'terminal',
+            entityId: 'term-remote',
+            executionHostId: 'local',
+            createdAt: 3,
+            customTitle: 'Setup',
+            color: null,
+            terminal: {
+              root: { type: 'leaf', leafId: 'l1' },
+              panes: [{ leafId: 'l1' }]
+            }
+          }
+        ],
+        editorFiles: [],
+        browserTabs: []
+      }
+      const selectionStore = new RemoteServerTabSelectionStore()
+      const notified: string[][] = []
+      selectionStore.onTabSelectionChanged((_envId, worktrees) => notified.push([...worktrees]))
+      selectionStore.apply('env-1', {
+        [WT]: { activeGroupId: 'g1', groups: { g1: { activeTabId: 'c2', recentTabIds: ['c2'] } } }
+      })
+      expect(notified).toEqual([[WT]])
+
+      // Frozen legacy session points at c1; pure-client live state must win and never fall back.
+      const pureSources = sources({
+        getWorkspaceSession: () =>
+          session(
+            [{ id: 'c1', contentType: 'agent-session', entityId: CHAT, agent: 'claude' }],
+            'c1'
+          ),
+        readPureClientRemoteFocus: () => ({
+          isPureClient: true,
+          layout,
+          tabSelection: selectionStore.get('env-1')?.[WT]
+        })
+      })
+      expect(
+        resolvePluginActiveAgent(pureSources, { worktreeId: WT, hostId: HOST, terminals: [] })
+      ).toEqual({
+        surface: 'chat',
+        orcaSessionId: CHAT_2,
+        providerSessionId: null,
+        terminalId: null,
+        agent: 'antigravity'
+      })
+
+      // Missing workspace on a pure-client server must not fall back to the frozen legacy session.
+      const deletedSources = sources({
+        getWorkspaceSession: () =>
+          session(
+            [{ id: 'c1', contentType: 'agent-session', entityId: CHAT, agent: 'claude' }],
+            'c1'
+          ),
+        readPureClientRemoteFocus: () => ({ isPureClient: true, layout: undefined })
+      })
+      expect(
+        resolvePluginActiveAgent(deletedSources, { worktreeId: WT, hostId: HOST, terminals: [] })
+      ).toBeUndefined()
+      selectionStore.dispose()
     })
   })
 })

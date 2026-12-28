@@ -1,7 +1,6 @@
 // A Google setup card in a bot's chat, drawn from the bot's setup run rather than from the item, so
 // every client shows it the same and it follows the run as the bot moves it.
 import React from 'react'
-import { useTranslation } from 'react-i18next'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import {
@@ -26,7 +25,6 @@ export function GoogleSetupChatCard({
   fallback: string
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const bot = useBots().find((entry) => entry.id === card.botId)
   const run = useGoogleSetupRun(bot ?? null, card.runId)
   if (!bot || !run) {
@@ -41,6 +39,9 @@ export function GoogleSetupChatCard({
   }
   // Ordered by the copy number Orca wrote, so scrolling older history in never moves the buttons.
   const newest = isNewestGoogleSetupCard(run, card)
+  if (!newest && (card.card === 'account' || card.card === 'services')) {
+    return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
+  }
   switch (card.card) {
     case 'path':
       return <GoogleSetupPathCard bot={bot} botName={bot.name} run={run} newest={newest} />

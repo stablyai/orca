@@ -2,14 +2,15 @@ import { useLayoutEffect, useState, type RefObject } from 'react'
 import { workerDockHeightObserver, workerDockScope } from './WorkerDockPill'
 import { workerChipAnchor } from './worker-chip-slot'
 
-// A row's resting height: title and age over its status line.
-export const WORKER_DOCK_ROW = 52
-const MAX_ROWS = 6
+// A row's resting height: one line.
+export const WORKER_DOCK_ROW = 32
+// The half row shows there is more to scroll to.
+const MAX_ROWS = 10.5
 // Jump to latest (32px) and its 8px gap ride above the open panel, so the panel leaves them room.
 const JUMP_ROOM = 40
 const CRAMPED = 'data-worker-dock-cramped'
 
-/** The panel list's max height: six rows, or fewer when the chat above the dock is shorter, so the
+/** The panel list's max height: ten and a half rows, or fewer when the chat above the dock is shorter, so the
  *  panel and the Jump to latest above it never run off the pane. Re-read when the pane, the dock or the
  *  task list under the panel (either lifts it as it grows) resizes. */
 export function useWorkerDockCardBudget({

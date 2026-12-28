@@ -11,7 +11,8 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   createPendingProviderSnapshot,
   hasUsageProviderSettingsForProvider,
-  isProviderConfigured
+  isProviderConfigured,
+  isProviderSnapshotPending
 } from '../composition/status-bar-provider-visibility'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { describeOwnerNotSetUp } from '../../../../../shared/agent-usage/status-copy/owner-not-set-up-copy'
@@ -53,11 +54,30 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   copilot: 'copilot',
   zcode: 'zcode',
   muse: 'muse',
-  deepseek: 'deepseek'
+  deepseek: 'deepseek',
+  mistralVibe: 'mistral-vibe'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
 export const USAGE_PROVIDER_KEYS = Object.keys(USAGE_PROVIDER_IDS) as UsageProviderKey[]
+
+export const USAGE_PROVIDERS = Object.values(USAGE_PROVIDER_IDS)
+
+export const isFirstReadingPending = (reading: ProviderRateLimits | null | undefined): boolean =>
+  reading?.updatedAt === 0 && isProviderSnapshotPending(reading)
+
+/** Providers a machine has yet to read for the first time, from its own snapshot. */
+export function pendingFirstReadings(
+  published: Partial<RateLimitState>
+): ProviderRateLimits['provider'][] {
+  const readings = USAGE_PROVIDER_KEYS.map((key) => published[key])
+  // Why: a provider the machine skips, such as Codex in a stopped distro, stays null after its first read.
+  const hasRead = readings.some((p) => p && p.updatedAt > 0 && p.status !== 'idle')
+  return USAGE_PROVIDERS.filter((_, index) => {
+    const reading = readings[index]
+    return reading === null ? !hasRead : isFirstReadingPending(reading)
+  })
+}
 
 export function mapProviders(
   build: (key: UsageProviderKey) => ProviderRateLimits | null
@@ -101,12 +121,25 @@ export function describeUnverifiableOwner(
       )
 }
 
+function createOmittedRemoteProviderSnapshot(key: UsageProviderKey): ProviderRateLimits {
+  return {
+    provider: USAGE_PROVIDER_IDS[key],
+    session: null,
+    weekly: null,
+    updatedAt: 0,
+    error: null,
+    status: 'unavailable'
+  }
+}
+
 function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
-  // Default fields omitted by older hosts without substituting viewer credentials or usage.
+  // Settle provider fields omitted by older hosts as unavailable so newer providers do not stay pending.
   const partial: Partial<RateLimitState> = remote
   return {
     ...remote,
-    ...mapProviders((key) => partial[key] ?? null),
+    ...mapProviders((key) =>
+      partial[key] === undefined ? createOmittedRemoteProviderSnapshot(key) : partial[key]
+    ),
     minimaxCookieConfigured: partial.minimaxCookieConfigured === true,
     minimaxApiKeyConfigured: partial.minimaxApiKeyConfigured === true,
     opencodeGoApiKeyConfigured: partial.opencodeGoApiKeyConfigured === true,
@@ -154,7 +187,7 @@ export function isSetUpHere(local: RateLimitState, key: UsageProviderKey): boole
 }
 
 // Why: these credentials live in this device's safe storage, so the host cannot reuse them.
-function isSignInSavedHereOnly(local: RateLimitState, key: UsageProviderKey): boolean {
+export function isSignInSavedHereOnly(local: RateLimitState, key: UsageProviderKey): boolean {
   if (key === 'minimax') {
     return local.minimaxApiKeyConfigured || local.minimaxCookieConfigured
   }
@@ -177,7 +210,8 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'cursor',
   'copilot',
   'muse',
-  'deepseek'
+  'deepseek',
+  'mistralVibe'
 ])
 
 /** Null may mean an unfinished or skipped fetch; only positive absence can establish missing host setup. */
@@ -239,12 +273,16 @@ export function ownerPlaceholderSnapshot(
 // Keep locally configured provider slots visible without presenting viewer numbers as host usage.
 function addNotSetUpPlaceholders(
   local: RateLimitState,
+  rawRemote: Partial<RateLimitState>,
   remote: RateLimitState,
   ownerLabel: string
 ): RateLimitState {
   return {
     ...remote,
     ...mapProviders((key) => {
+      if (rawRemote[key] === undefined) {
+        return remote[key]
+      }
       const ownerNotSetUp = describePlaceholder(local, remote, key, ownerLabel)
       if (!ownerNotSetUp) {
         return remote[key]
@@ -268,7 +306,12 @@ export function resolveOwnerUsageRateLimits(
     return local
   }
   if (owner.kind === 'remote') {
-    return addNotSetUpPlaceholders(local, adoptRemoteRateLimits(owner.rateLimits), owner.ownerLabel)
+    return addNotSetUpPlaceholders(
+      local,
+      owner.rateLimits,
+      adoptRemoteRateLimits(owner.rateLimits),
+      owner.ownerLabel
+    )
   }
   // Why: nothing of the viewer's (numbers or setup flags) may stand in for the remote host.
   if (owner.kind === 'remote-pending') {
