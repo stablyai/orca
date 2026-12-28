@@ -51,6 +51,7 @@ export type StructuredClaudeRuntimeAdapterDeps = {
   readProcessStartTime?: ClaudeStructuredSessionAdapterDeps['readProcessStartTime']
   onLifecycleEvent: (event: StructuredAgentSessionLifecycleEvent) => void
   onDispatchSettledLate?: ClaudeStructuredSessionAdapterDeps['onDispatchSettledLate']
+  onHeldSendsChanged?: ClaudeStructuredSessionAdapterDeps['onHeldSendsChanged']
   onUserRenamed?: ClaudeStructuredSessionAdapterDeps['onUserRenamed']
   onChildWorkEvidence?: ClaudeStructuredSessionAdapterDeps['onChildWorkEvidence']
   backgroundCompaction?: ClaudeStructuredSessionAdapterDeps['backgroundCompaction']
@@ -112,6 +113,7 @@ export function createStructuredClaudeRuntimeAdapter(
       ...(deps.atRestDiscovery ? { discovery: deps.atRestDiscovery } : {})
     }),
     resolveLaunch: deps.resolveLaunch,
+    ...(deps.resolveClaudeLaunchEnv ? { resolveLaunchEnv: deps.resolveClaudeLaunchEnv } : {}),
     ...(deps.bindAccountRateLimits ? { bindAccountRateLimits: deps.bindAccountRateLimits } : {}),
     ...(deps.namingInputs
       ? {
@@ -169,6 +171,7 @@ export function createStructuredClaudeRuntimeAdapter(
       }
     },
     ...(deps.onDispatchSettledLate ? { onDispatchSettledLate: deps.onDispatchSettledLate } : {}),
+    ...(deps.onHeldSendsChanged ? { onHeldSendsChanged: deps.onHeldSendsChanged } : {}),
     ...(deps.onUserRenamed ? { onUserRenamed: deps.onUserRenamed } : {}),
     ...(deps.onChildWorkEvidence ? { onChildWorkEvidence: deps.onChildWorkEvidence } : {}),
     ...(deps.backgroundCompaction ? { backgroundCompaction: deps.backgroundCompaction } : {}),

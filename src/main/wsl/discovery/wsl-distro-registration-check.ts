@@ -1,6 +1,6 @@
 /**
  * Whether the registry confirms a distro unregistered. Asked only after something already failed,
- * through one shared reg.exe read (never wsl.exe, so nothing boots), so a burst of failures costs one.
+ * through reg.exe (never wsl.exe, so nothing boots); a burst of failed folder reads shares one read.
  */
 import { readWslDistroRegistrations, type WslDistroRegistration } from './wsl-distro-registry-id'
 import { forgetUnregisteredWslDistro } from './distro-catalog'

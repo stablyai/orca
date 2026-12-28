@@ -106,7 +106,10 @@ export function billingUsageResult(
   }
 }
 
-export function grokHelpListsSubcommand(help: string, command: 'usage' | 'sessions'): boolean {
+export function grokHelpListsSubcommand(
+  help: string,
+  command: 'usage' | 'sessions' | 'models'
+): boolean {
   const lines = stripAnsiEscapeSequences(help).split(/\r?\n/)
   let inCommands = false
   let sawCommandsHeader = false
@@ -137,9 +140,16 @@ export function grokHelpListsSubcommand(help: string, command: 'usage' | 'sessio
   return false
 }
 
+/** Whether the CLI's argument parser refused `usage --json`, so this binary cannot report usage. */
+export function grokRejectedUsageCommand(output: string): boolean {
+  return /unknown (?:command|subcommand|flag)|unrecognized (?:command|subcommand|option|flag|argument)|unexpected argument/i.test(
+    output
+  )
+}
+
 export function parseGrokCliUsageStdout(
   stdout: string,
-  session: GrokAuthSession
+  session: Pick<GrokAuthSession, 'email' | 'userId'>
 ): ProviderRateLimits | null {
   const trimmed = stdout.trim()
   const start = trimmed.indexOf('{')

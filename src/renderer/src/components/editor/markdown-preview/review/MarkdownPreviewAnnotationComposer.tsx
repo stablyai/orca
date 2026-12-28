@@ -128,6 +128,7 @@ export function MarkdownPreviewAnnotationComposer({
         className="orca-diff-comment-popover-textarea"
         placeholder={t('auto.components.editor.MarkdownPreview.d737791433', 'Add note for the AI')}
         value={body}
+        readOnly={submitting}
         onChange={(event) => {
           setBody(event.target.value)
           const el = event.currentTarget
@@ -137,6 +138,9 @@ export function MarkdownPreviewAnnotationComposer({
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault()
+            if (submitting) {
+              return
+            }
             onCancel()
             return
           }

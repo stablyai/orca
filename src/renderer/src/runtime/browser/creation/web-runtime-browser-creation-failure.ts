@@ -1,5 +1,6 @@
 import { useAppStore } from '../../../store/index'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   browserCreateFailureCode,
   DEFINITIVE_BROWSER_CREATE_FAILURE_CODES
@@ -101,10 +102,7 @@ export function finishWebRuntimeBrowserCreationFailure(
     )
     recordRendererCrashBreadcrumb('web_runtime_browser_create_failed', info)
   } else {
-    console.warn(
-      '[web-runtime-session] failed to create browser tab:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[web-runtime-session] failed to create browser tab:', errorMessage(error))
   }
   if (failure.recoveryError) {
     throw new Error('The paired runtime could not recover the failed browser creation.', {

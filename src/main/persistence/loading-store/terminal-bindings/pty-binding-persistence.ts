@@ -5,7 +5,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../restoring-sessions/workspace-session-write-rollback'
 import { clearReplacedPaneBinding, replacedPaneBindingState } from './replaced-pane-binding'
 
-import type { PtyBindingSourceExpectation } from '../store'
+import type { PtyBindingSourceExpectation } from './pty-binding-refusals'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 // oxfmt-ignore
@@ -49,28 +49,14 @@ import type {
   CommandOf,
   LayoutRefusalCode
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { bumpPtyBindingGeneration } from './pty-binding-generations'
-import {
-  areSessionBindingsDurable,
-  isSessionDomainDurable
-} from '../profile-writing/primary-state-write-runtime'
+import type { PrimaryStateWriteOperations } from '../profile-writing/primary-state-writes'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 
 const [LOCAL_SESSION_DOMAIN, HOST_SESSION_DOMAIN] = WORKSPACE_SESSION_DOMAINS
 
 type PtyBindingPersistenceOperationsRuntime = Pick<
   StoreRuntimeState,
-  | 'runDurableMutation'
-  | 'lastDurableWriteGeneration'
-  | 'lastNonLayoutSessionWriteGeneration'
-  | 'pendingWrite'
-  | 'quitFlushStarted'
-  | 'dirtyProfileStateDomains'
-  | 'durableSessionDomains'
-  | 'state'
-  | 'writeGeneration'
-  | 'writeTimer'
-  | 'ptyBindingGenerations'
+  'admission' | 'changes' | 'pendingWork' | 'ptyBindingGenerations' | 'saveTimer' | 'state'
 >
 
 export type PersistPtyBindingArgs = {
@@ -94,21 +80,12 @@ export type PersistPtyBindingArgs = {
   dropsIncarnation?: true
 }
 
-const ptyBindingPersistenceOperationsContext = Symbol('PtyBindingPersistenceOperations')
-type PtyBindingPersistenceOperationsContext = {
-  runtime: PtyBindingPersistenceOperationsRuntime
-  sessions: SessionHostPartitionOperations
-}
-
 export class PtyBindingPersistenceOperations {
-  readonly [ptyBindingPersistenceOperationsContext]: PtyBindingPersistenceOperationsContext
-
   constructor(
-    runtime: PtyBindingPersistenceOperationsRuntime,
-    sessions: SessionHostPartitionOperations
-  ) {
-    this[ptyBindingPersistenceOperationsContext] = { runtime, sessions }
-  }
+    private readonly runtime: PtyBindingPersistenceOperationsRuntime,
+    private readonly sessions: SessionHostPartitionOperations,
+    private readonly writes: PrimaryStateWriteOperations
+  ) {}
 
   /** Preserve the pane while clearing its dead binding; an incarnation fence narrows absence evidence. */
   async retirePtyBinding(
@@ -116,13 +93,13 @@ export class PtyBindingPersistenceOperations {
     hostId?: string | null,
     fence?: { incarnationId: string | undefined }
   ): Promise<boolean> {
-    const { runtime, sessions } = this[ptyBindingPersistenceOperationsContext]
+    const { runtime, sessions } = this
     const resolved = resolveHostId(hostId)
     const publish = (session: WorkspaceSessionState): void => {
       publishPtyBindingSession(runtime, resolved, session)
       markPtyBindingSessionDirty(runtime, resolved)
     }
-    return runtime.runDurableMutation(() => {
+    return this.writes.runDurableMutation(() => {
       const session = sessions.getWorkspaceSession(resolved)
       const state = replacedPaneBindingState(session, binding)
       if (state === 'unbound') {
@@ -130,7 +107,7 @@ export class PtyBindingPersistenceOperations {
           resolved === LOCAL_EXECUTION_HOST_ID ? LOCAL_SESSION_DOMAIN : HOST_SESSION_DOMAIN
         return {
           value: true,
-          persist: isSessionDomainDurable(runtime, sessionDomain) ? false : 'if-dirty',
+          persist: this.isSessionDomainDurable(sessionDomain) ? false : 'if-dirty',
           writtenHostIds: []
         }
       }
@@ -145,7 +122,7 @@ export class PtyBindingPersistenceOperations {
       const retired = clearReplacedPaneBinding(session, { ...binding, parentTabId: binding.tabId })
       // Publish directly: renderer snapshot repair would revive the retired binding.
       publish(retired)
-      bumpPtyBindingGeneration(runtime, resolved, binding.leafId)
+      runtime.ptyBindingGenerations.bump(resolved, binding.leafId)
       return {
         value: true,
         writtenHostIds: [resolved],
@@ -158,7 +135,7 @@ export class PtyBindingPersistenceOperations {
               sessions.getWorkspaceSession(resolved)
             )
           )
-          bumpPtyBindingGeneration(runtime, resolved, binding.leafId)
+          runtime.ptyBindingGenerations.bump(resolved, binding.leafId)
         }
       }
     })
@@ -168,13 +145,13 @@ export class PtyBindingPersistenceOperations {
     input: PersistPtyBindingArgs | (() => PersistPtyBindingArgs | null),
     hostId?: string | null
   ): Promise<boolean> {
-    const { runtime, sessions } = this[ptyBindingPersistenceOperationsContext]
+    const { runtime, sessions } = this
     const resolvedHostId = resolveHostId(hostId)
-    const savePending = runtime.writeTimer !== null || runtime.pendingWrite !== null
+    const savePending = runtime.saveTimer.isArmed || runtime.pendingWork.write !== null
     let span: PtyBindingSpan | undefined
     let outcome: 'refused' | 'fast_lane' | 'flushed' = 'flushed'
     try {
-      const persisted = await runtime.runDurableMutation(
+      const persisted = await this.writes.runDurableMutation(
         () => {
           const args = typeof input === 'function' ? input() : input
           if (!args) {
@@ -185,7 +162,7 @@ export class PtyBindingPersistenceOperations {
             hostKind: parseExecutionHostId(resolvedHostId)?.kind ?? 'local',
             origin: args.origin ?? 'unknown',
             savePending,
-            generationGap: runtime.writeGeneration - runtime.lastDurableWriteGeneration
+            generationGap: runtime.changes.generation - runtime.changes.durableGeneration
           })
           const paneKey = `${args.tabId}:${args.leafId}`
           const bindingWorktreeId = args.expectedSourceBinding?.worktreeId ?? args.worktreeId
@@ -204,7 +181,7 @@ export class PtyBindingPersistenceOperations {
             args,
             session,
             bindingWorktreeId,
-            areSessionBindingsDurable(runtime, sessionDomain)
+            this.areSessionBindingsDurable(sessionDomain)
           )
           span.setEligibility(verdict)
           if (verdict.eligible) {
@@ -223,7 +200,7 @@ export class PtyBindingPersistenceOperations {
             value: true,
             writtenHostIds: [resolvedHostId],
             ...writePtyBinding(
-              this[ptyBindingPersistenceOperationsContext],
+              { runtime, sessions },
               args,
               session,
               resolvedHostId,
@@ -243,18 +220,20 @@ export class PtyBindingPersistenceOperations {
   }
 
   /** Commit detached-tab moves before the renderer mounts the destination. */
-  moveTerminalLeafToNewTab(request: TerminalLeafMoveRequest): Promise<TerminalLeafMoveResult> {
-    return this[ptyBindingPersistenceOperationsContext].runtime.runDurableMutation(
-      moveLeaf(request, this.topology()),
-      { batchable: true }
-    )
+  moveTerminalLeafToNewTab(
+    request: TerminalLeafMoveRequest,
+    admit?: () => boolean
+  ): Promise<TerminalLeafMoveResult> {
+    return this.writes.runDurableMutation(moveLeaf(request, this.topology(), admit), {
+      batchable: true
+    })
   }
 
   admitTerminalPane(
     admission: TerminalPaneAdmission,
     hostId?: string | null
   ): Promise<TerminalPaneAdmissionOutcome> {
-    return this[ptyBindingPersistenceOperationsContext].runtime.runDurableMutation(
+    return this.writes.runDurableMutation(
       admitPane(resolveHostId(hostId), admission, this.topology()),
       { batchable: true }
     )
@@ -267,7 +246,7 @@ export class PtyBindingPersistenceOperations {
     stillStarting?: () => boolean
   ): Promise<LayoutRefusalCode | UnstartedPaneKept | null> {
     const resolved = resolveHostId(hostId)
-    return this[ptyBindingPersistenceOperationsContext].runtime.runDurableMutation(
+    return this.writes.runDurableMutation(
       stillStarting
         ? withdrawUnstartedPane(resolved, pane, this.topology(), stillStarting)
         : withdrawPane(resolved, pane, this.topology()),
@@ -275,7 +254,18 @@ export class PtyBindingPersistenceOperations {
     )
   }
 
+  // The final save may already have captured the state, so nothing read after it starts is proven saved.
+  private isSessionDomainDurable(domain: string): boolean {
+    const { admission, changes } = this.runtime
+    return !admission.quitFlushStarted && changes.isSessionDomainDurable(domain)
+  }
+
+  private areSessionBindingsDurable(domain: string): boolean {
+    const { admission, changes } = this.runtime
+    return !admission.quitFlushStarted && changes.areSessionBindingsDurable(domain)
+  }
+
   private topology(): TerminalTopologyCommitContext {
-    return topologyCommitContext(this[ptyBindingPersistenceOperationsContext])
+    return topologyCommitContext({ runtime: this.runtime, sessions: this.sessions })
   }
 }

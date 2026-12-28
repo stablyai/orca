@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { isBotAddressed } from './telegram-addressing'
+import { addressesOther, isBotAddressed } from './telegram-addressing'
 
-const message = (text: string) => ({
+const message = (text?: string) => ({
   message_id: 1,
   date: 1_700_000_000,
   chat: { id: -100500, type: 'supergroup' as const },
@@ -20,6 +20,7 @@ describe('isBotAddressed', () => {
     expect(addressed('ping alice@scout_bot')).toBe(false)
     expect(addressed('clone git@scout_bot:org/repo')).toBe(false)
     expect(addressed('see https://example.com/ask@scout_bot')).toBe(false)
+    expect(addressed('see https://mastodon.social/@scout_bot')).toBe(false)
   })
 
   it('still matches punctuation-wrapped mentions and plain-text bot commands', () => {
@@ -27,5 +28,42 @@ describe('isBotAddressed', () => {
     expect(addressed('/ask@scout_bot status')).toBe(true)
     expect(addressed('run /ask@scout_bot now')).toBe(true)
     expect(addressed('/ask@scout_bot_backup')).toBe(false)
+  })
+})
+
+describe('addressesOther', () => {
+  const other = (text: string, type?: string) =>
+    addressesOther(
+      { ...message(text), entities: type ? [{ type, offset: 0, length: text.length }] : undefined },
+      '100001001',
+      'scout_bot'
+    )
+
+  it('only treats a leading command with a different bot username as addressed elsewhere', () => {
+    expect(other('/help@other_bot', 'bot_command')).toBe(true)
+    expect(other('/help@other_bot')).toBe(true)
+    expect(other('/help@Scout_Bot', 'bot_command')).toBe(false)
+    expect(other('/help@Scout_Bot')).toBe(false)
+    expect(other('/help', 'bot_command')).toBe(false)
+    expect(other('/help')).toBe(false)
+    expect(other('try /help@other_bot')).toBe(false)
+  })
+
+  it('does not mistake paths or formatted code for commands', () => {
+    expect(other('/icon@2x.png')).toBe(false)
+    expect(other('/user@host:/dir')).toBe(false)
+    expect(other('/user@host')).toBe(false)
+    expect(other('/icon@other_bot.png')).toBe(false)
+    expect(other('/help@other_bot', 'code')).toBe(false)
+    expect(other('/help@other_bot', 'pre')).toBe(false)
+  })
+
+  it('recognizes a command after leading whitespace in a caption', () => {
+    const msg = {
+      ...message(),
+      caption: '  /help@other_bot, details',
+      caption_entities: [{ type: 'bot_command', offset: 2, length: 15 }]
+    }
+    expect(addressesOther(msg, '100001001', 'scout_bot')).toBe(true)
   })
 })

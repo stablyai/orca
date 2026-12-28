@@ -8,9 +8,9 @@ import {
   hasReachedAppVersion,
   parseCliVersion
 } from '../../../../shared/app-lifecycle/identity/app-version'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { windowsLocalAppDataBinDirectories } from '../../../acp/launch/acp-windows-install-directories'
-import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import {
   resolveHiddenProbeCwdAsync,
   withHiddenProbeCwdRecovery
@@ -21,6 +21,10 @@ import {
 } from '../../../network/system-proxy-child-env'
 import { shouldRetrySystemProxyConnectionFailure } from '../../../network/system-proxy-pac-rules'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
   ANTIGRAVITY_MIN_USAGE_VERSION,
@@ -37,6 +41,10 @@ import {
 } from './antigravity-usage-error'
 import { parseAntigravityUsageStdout, stdoutShowsModelTurn } from './antigravity-usage-response'
 import { runWindowsAntigravityProbe } from './antigravity-usage-windows'
+import {
+  resolveAntigravityAgentProxyEnv,
+  type AntigravityUsageProxySettings
+} from './antigravity-usage-proxy-env'
 
 const MAX_CACHED_HOST_VERSIONS = 16
 // Warm agy /usage reads take ~2.1–2.6s; skip failover spawns that cannot finish before the deadline.
@@ -90,24 +98,20 @@ function envWithInstallDirectoriesOnPath(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform
 ): NodeJS.ProcessEnv {
-  const installDirs = antigravityInstallDirectories(env, platform)
   const isWin = platform === 'win32'
-  const pathDelimiter = isWin ? ';' : ':'
+  const sep = isWin ? ';' : ':'
   const pathKey = resolvePathEnvKey(env, platform)
-  const existingEntries = (env[pathKey] ?? '').split(pathDelimiter).filter(Boolean)
-  const existingKeys = new Set(
-    existingEntries.map((entry) => (isWin ? entry.replace(/^"(.*)"$/, '$1').toLowerCase() : entry))
+  const existing = (readWindowsDiscoveryPath(env, platform) ?? env[pathKey] ?? '')
+    .split(sep)
+    .filter(Boolean)
+  const keys = new Set(existing.map((e) => (isWin ? e.replace(/^"(.*)"$/, '$1').toLowerCase() : e)))
+  const missing = antigravityInstallDirectories(env, platform).filter(
+    (d) => !keys.has(isWin ? d.toLowerCase() : d)
   )
-  const missingDirs = installDirs.filter(
-    (dir) => !existingKeys.has(isWin ? dir.toLowerCase() : dir)
-  )
-  if (missingDirs.length === 0) {
+  if (missing.length === 0) {
     return env
   }
-  const nextEnv: NodeJS.ProcessEnv = {
-    ...env,
-    [pathKey]: [...existingEntries, ...missingDirs].join(pathDelimiter)
-  }
+  const nextEnv: NodeJS.ProcessEnv = { ...env, [pathKey]: [...existing, ...missing].join(sep) }
   if (isWin) {
     deleteAlternateCaseKeys(nextEnv, pathKey)
   }
@@ -119,11 +123,12 @@ export function buildAntigravityHostProbeEnv(
   baseEnv: NodeJS.ProcessEnv,
   platform: NodeJS.Platform
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...baseEnv }
+  const env: NodeJS.ProcessEnv = { ...baseEnv, ...ANTIGRAVITY_PROBE_ENV }
   if (platform === 'win32') {
     deleteAlternateCaseKeys(env, 'AGY_CLI_DISABLE_AUTO_UPDATE')
   }
-  return { ...env, ...ANTIGRAVITY_PROBE_ENV }
+  inheritWindowsDiscoveryPath(baseEnv, env, platform)
+  return env
 }
 
 /** Resolve host `agy` on PATH first, then in its native Windows/POSIX installer folders. */
@@ -226,7 +231,7 @@ export async function prepareHostAntigravityRunner(
     resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
     resolveCommand?: typeof resolveCommandOnLocalPath
     runCommand?: typeof runProcess
-    networkProxySettings?: NetworkProxySettings
+    networkProxySettings?: AntigravityUsageProxySettings
     signal?: AbortSignal
     now?: () => number
   }
@@ -234,10 +239,14 @@ export async function prepareHostAntigravityRunner(
   const platform = options.platform ?? process.platform
   const now = options.now ?? Date.now
   // Why the env agent launches use: agy lives on the login-shell or saved Windows PATH, not Electron's.
-  const env = buildAntigravityHostProbeEnv(
-    await (options.resolveEnvironment ?? hostShellEnvironment)(),
+  const shellEnv = await (options.resolveEnvironment ?? hostShellEnvironment)()
+  const baseEnv = overlayEnvironmentVariables(
+    shellEnv,
+    resolveAntigravityAgentProxyEnv(options.networkProxySettings, platform),
     platform
   )
+  inheritWindowsDiscoveryPath(shellEnv, baseEnv, platform)
+  const env = buildAntigravityHostProbeEnv(baseEnv, platform)
   const program = await resolveAntigravityHostProgram(command, {
     platform,
     env,

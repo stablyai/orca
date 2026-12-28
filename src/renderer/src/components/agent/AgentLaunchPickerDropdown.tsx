@@ -62,6 +62,8 @@ export type AgentLaunchPickerDropdownProps = {
   selectAgentOnTab?: boolean
   /** Rail tabs and search agent rows only browse; picking a model commits. */
   browseOnTab?: boolean
+  /** Lists older models with the rest instead of folding them. */
+  flatModelList?: boolean
   initialQuery?: string
   searchInputRef?: Ref<HTMLInputElement>
   defaultAgent?: Agent | 'blank' | null
@@ -198,7 +200,12 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       setTerminalPane(false)
       // A rail click keeps focus where it was (the tab's mousedown is prevented).
       showPane(next, Boolean(railPane.searchSlot?.contains(document.activeElement)))
-      if (props.selectAgentOnTab && !props.browseOnTab && next !== agent) {
+      if (
+        props.selectAgentOnTab &&
+        !props.browseOnTab &&
+        next !== agent &&
+        nextEntry?.surfaces.length
+      ) {
         props.onPick(next)
       }
     },

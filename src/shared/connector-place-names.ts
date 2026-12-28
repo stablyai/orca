@@ -1,9 +1,9 @@
 // Places as rules and results named them before refs: ids and keys the cloud matches by name. Where
 // the host's Orca Cloud takes refs, the host turns these and any link or #name into refs instead.
-import type { AutomationConnectorEventTrigger } from './automation-event-triggers'
+import type { CloudEventSource } from './automation-event-triggers'
 import { LINEAR_ISSUE_KEY_PATTERN } from './connector-bot-linear-contract'
 
-type PlaceSource = AutomationConnectorEventTrigger['source']
+type PlaceSource = CloudEventSource
 
 export const LEGACY_PLACE_WORDS: Record<PlaceSource, string> = {
   slack: 'Slack channel ids (C0123ABCD) or pasted channel links',
@@ -21,7 +21,7 @@ const LEGACY_PLACE_PATTERNS: Record<PlaceSource, RegExp> = {
 
 // A pasted link: <team>.slack.com/archives/C0123ABCD[/p...] or app.slack.com/client/T0123/C0123ABCD.
 const SLACK_CHANNEL_LINK =
-  /^https?:\/\/[\w.-]*slack\.com\/(?:archives|client\/[A-Z0-9]+)\/([CGD][A-Z0-9]+)(?:[/?#]|$)/i
+  /^https?:\/\/(?:[\w-]+\.)*slack\.com\/(?:archives|client\/[A-Z0-9]+)\/([CGD][A-Z0-9]+)(?:[/?#]|$)/i
 
 /** The channel id a pasted Slack channel or message link names; anything else as written. */
 export function slackChannelIdOf(place: string): string {

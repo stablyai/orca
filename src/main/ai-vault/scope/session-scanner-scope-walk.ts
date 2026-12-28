@@ -15,7 +15,7 @@ import {
 } from '../parse-cache/session-parse-cache-store'
 import type { AntigravityWorkspaceResolver } from '../scanners/antigravity/session-scanner-antigravity-history'
 import { parseSessionCandidates } from '../parsing/session-scanner-candidate-parse'
-import { sessionSortTime } from '../parsing/session-scanner-accumulator'
+import { sortSessionsByRecency } from '../parsing/session-scanner-accumulator'
 import { ScannedSessionCollection } from '../parsing/session-root-dedup'
 import { canStopParsingSessions } from '../parsing/session-scan-cutoff'
 import {
@@ -184,9 +184,7 @@ async function walkInScopeSessions(
     }
     noteAiVaultScanWorkChanged(signal)
   }
-  return [...sessions.values()]
-    .sort((left, right) => sessionSortTime(right) - sessionSortTime(left))
-    .slice(0, args.limit)
+  return sortSessionsByRecency(sessions.values()).slice(0, args.limit)
 }
 
 /** Pure membership enumeration; pruning and ranking remain execution decisions. */
@@ -282,6 +280,7 @@ export async function prepareScopeScan(
         scopePaths,
         limit: args.limit,
         scopeOnly: scopeOnlyScan(args.options),
+        excludeArchivedClaude: args.options.includeArchived !== true,
         signal: args.options.signal
       },
       issueLimit

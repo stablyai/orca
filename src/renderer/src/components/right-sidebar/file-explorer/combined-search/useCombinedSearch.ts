@@ -60,6 +60,7 @@ export function useCombinedSearch({
 }): {
   clearQuery: () => void
   retireLatch: () => void
+  refreshTextSearch: () => void
   inputRef: React.RefObject<HTMLInputElement | null>
   field: CombinedSearchFieldState
   filters: CombinedSearchFilters
@@ -246,9 +247,18 @@ export function useCombinedSearch({
     onSearchText
   })
 
+  const refreshTextSearch = useCallback(() => {
+    if (!textLatch) {
+      return
+    }
+    updateActiveSearchState(STALE_RESULTS)
+    rerunAfterOptionWrite()
+  }, [rerunAfterOptionWrite, textLatch, updateActiveSearchState])
+
   return {
     clearQuery,
     retireLatch,
+    refreshTextSearch,
     inputRef,
     field: {
       query,

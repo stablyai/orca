@@ -5,6 +5,7 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 export const PLUGIN_DEV_HOOK_COMMAND_SPEC: CommandSpec = {
   path: ['plugin', 'dev', 'hook'],
   summary: "Run a hook through a development plugin's worker and print what the chain decided",
+  rootHelp: { section: 'Plugins', order: 3, summary: "Run a hook through a dev plugin's worker" },
   usage: 'orca plugin dev hook <dir|plugin-key> <hook> --data <json> [--json]',
   allowedFlags: [...GLOBAL_FLAGS, 'target', 'event', 'data'],
   positionalArgs: ['target', 'event'],
@@ -21,6 +22,11 @@ export const PLUGIN_DEV_HOOK_COMMAND_SPEC: CommandSpec = {
 export const PLUGIN_DEV_REQUEST_COMMAND_SPEC: CommandSpec = {
   path: ['plugin', 'dev', 'request'],
   summary: "Call a development plugin's worker handler the way a panel's plugin.request does",
+  rootHelp: {
+    section: 'Plugins',
+    order: 3,
+    summary: "Call a dev plugin's worker handler like a panel"
+  },
   usage:
     'orca plugin dev request <dir|plugin-key> <name> [--data <json>] [--panel <id>] [--timeout-ms <ms>] [--json]',
   allowedFlags: [...GLOBAL_FLAGS, 'target', 'name', 'data', 'panel', 'timeout-ms'],

@@ -1,5 +1,5 @@
+import { terminalLinkTooltipPlacement } from './terminal-input/terminal-link-tooltip-placement'
 import type { ManagedPaneInternal } from './pane-manager-types'
-import './pane-layout/pane-tree-ops'
 import { safeFit } from './terminal-fit/pane-fit'
 import {
   attachPaneFitResizeObserver,
@@ -34,8 +34,7 @@ import {
 import { attachInlineImages, detachInlineImages } from './terminal-rendering/pane-inline-images'
 import { installTerminalImeCandidateAnchor } from './terminal-input/terminal-ime-candidate-anchor'
 import { cancelPendingTerminalViewportPresents } from './terminal-rendering/pane-viewport-present'
-import { cancelPendingTerminalImeInputContextRefocusIn } from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
-import { releaseReplayGuardsForDisposedTerminal } from '@/components/terminal-pane/snapshots/replay-guard'
+import { releaseReplayGuardsForDisposedTerminal } from '@/lib/pane-manager/terminal-replay/replay-guard'
 
 import './pane-dom-creation'
 
@@ -59,6 +58,7 @@ export function openTerminal(
   terminal.open(xtermContainer)
   // Pane-level tooltips reach the true corner; terminal.element sits inside xterm padding.
   container.appendChild(linkTooltip)
+  terminal.loadAddon(terminalLinkTooltipPlacement(linkTooltip))
 
   // WebGL must load after open(). SearchAddon and SerializeAddon load lazily on first access.
   terminal.loadAddon(fitAddon)
@@ -192,7 +192,6 @@ export function disposePane(
   pane: ManagedPaneInternal,
   panes: Map<number, ManagedPaneInternal>
 ): void {
-  cancelPendingTerminalImeInputContextRefocusIn(pane.container)
   cancelPendingTerminalViewportPresents(pane.terminal)
   if (pane.pendingInitialFitRafId != null) {
     cancelAnimationFrame(pane.pendingInitialFitRafId)

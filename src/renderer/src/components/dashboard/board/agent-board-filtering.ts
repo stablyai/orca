@@ -2,6 +2,7 @@ import type {
   DashboardCard,
   DashboardCardReview
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import {
   composeQuickOpenText,
   type ComposedSearchQuery
@@ -41,7 +42,9 @@ function cardSearchText(card: DashboardCard): string {
     card.lastAgentMessage,
     card.askSummary,
     card.review ? `#${card.review.number}` : '',
-    ...(card.subagents?.map((subagent) => subagent.name) ?? [])
+    ...(card.subagents?.map((subagent) => subagent.name) ?? []),
+    // Last, so queries spanning adjacent fields keep matching.
+    formatAgentTypeLabel(card.agentType, '')
   ]
     .filter(Boolean)
     .join(' ')

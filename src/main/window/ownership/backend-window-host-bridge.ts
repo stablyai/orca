@@ -1,5 +1,5 @@
 import { webContents, type BrowserWindow } from 'electron'
-import { BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD } from '../../../shared/backend/backend-runtime-contract'
+import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '../../../shared/backend/backend-control-lane'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   WindowOwnershipSnapshotSchema,
@@ -8,18 +8,15 @@ import {
 } from '../../../shared/backend/backend-window-host-contract'
 import {
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
-  type HeldPtyInputSegment,
   type OtherWindowTabOverview
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { EMPTY_WINDOW_OWNERSHIP_LOOKUP } from '../../../shared/window-ownership/window-ownership-lookup'
 import {
   createWindowOwnershipSnapshotReader,
   type WindowOwnershipSnapshotReader
 } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
-import {
-  settleHeldPtyInput,
-  type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import { settleHeldPtyInput } from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import { setDesktopWindowHostActionHandler } from '../../ipc/runtime-client/backend-desktop-host-actions'
 import type { BackendRuntimeControlClient } from '../../ipc/runtime-client/backend-runtime-forwarding'
 import { windowTableRowOf } from '../../ipc/runtime-client/backend-worktree-visibility'
@@ -28,20 +25,29 @@ import { appWindowByKey } from '../app-window-registry'
 import type { PersistedWindowRecord } from '../window-list/window-list-types'
 import { createBackendWindowHostRestore } from './backend-window-host-restore'
 import {
+  createBackendWindowMenuSource,
+  type BackendWindowMenuSource
+} from './backend-window-menu-source'
+import {
   createDesktopWindowHost,
   type DesktopWindowHost,
   type DesktopWindowHostDeps
 } from './desktop-window-host'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
+import {
+  createBackendReleaseTracker,
+  serializeHeldInputSegments
+} from './ownership-release-response-parser'
 import { setBackendWindowOwnershipQuitHandler } from './window-ownership-quit'
 
 export type BackendWindowHostBridgeDeps = Omit<DesktopWindowHostDeps, 'core'> & {
   readonly backend: BackendRuntimeControlClient
+  readonly onWindowUnregistered?: (windowKey: string) => void
 }
 export type BackendWindowHostBridge = {
   readonly host: DesktopWindowHost
   readonly reader: WindowOwnershipSnapshotReader
-  handleAction(action: BackendWindowHostAction): Promise<unknown>
+  handleAction(action: BackendWindowHostAction, signal?: AbortSignal): Promise<unknown>
   restoreStartupWindows(
     primaryWindow: BrowserWindow,
     windowListReady: Promise<readonly PersistedWindowRecord[]>
@@ -50,23 +56,19 @@ export type BackendWindowHostBridge = {
   dispose(): void
 }
 
-const strip = (segs: readonly MainHeldPtyInputSegment[]): HeldPtyInputSegment[] =>
-  segs.map(({ data, inputKind, ackId }) =>
-    ackId !== undefined ? { data, inputKind, ackId } : { data, inputKind }
-  )
-
 /** Main-side window-ownership bridge for backend mode. */
 export function createBackendWindowHostBridge(
   deps: BackendWindowHostBridgeDeps
 ): BackendWindowHostBridge {
   const reader = createWindowOwnershipSnapshotReader()
   const closing = new Set<string>()
+  let transferring: ReadonlySet<WorkspaceIdentity> = new Set()
   let quitFrozen = false
   let disposed = false
   setWindowOwnershipReader(reader)
 
   const invoke = (call: BackendWindowHostCoreCall): Promise<unknown> =>
-    deps.backend.callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+    deps.backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
       channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
       senderId: 0,
       args: [call]
@@ -77,6 +79,7 @@ export function createBackendWindowHostBridge(
     }
   }
   let hostRef: DesktopWindowHost | null = null
+  let menuSourceRef: BackendWindowMenuSource | null = null
   const restoreController = createBackendWindowHostRestore({
     invoke,
     isQuitting: deps.isQuitting,
@@ -86,6 +89,7 @@ export function createBackendWindowHostBridge(
         reader.update(empty)
         hostRef?.windows.broadcastChanged(empty)
       }
+      menuSourceRef?.clear()
     },
     onConnectedSync: () => {
       if (quitFrozen) {
@@ -99,6 +103,8 @@ export function createBackendWindowHostBridge(
     ownerOfTab: (ws, tabId) => reader.groups.ownerOfTab(ws, tabId),
     hasNonMainOwners: () => reader.hasNonMainOwners(),
     isWindowClosing: (k) => closing.has(k),
+    isTransferring: (ws) => transferring.has(ws),
+    currentClaimsSnapshot: () => reader.claimsSnapshot(),
     claimsSnapshot: async () => {
       const raw = await invoke({ call: 'snapshot' }).catch(() => null)
       const parsed = WindowOwnershipSnapshotSchema.safeParse(raw)
@@ -131,7 +137,9 @@ export function createBackendWindowHostBridge(
         closing.delete(windowKey)
       }
     },
-    handleWindowUnregistered: () => {},
+    handleWindowUnregistered: (windowKey) => {
+      deps.onWindowUnregistered?.(windowKey)
+    },
     handleWindowRendererGone: (windowKey, expectedRendererId) => {
       if (!disposed) {
         void invoke({
@@ -153,7 +161,7 @@ export function createBackendWindowHostBridge(
       }
       const args = {
         ptyId,
-        segments: strip(segments),
+        segments: serializeHeldInputSegments(segments),
         allowedWorkspaces: [...allowedWorkspaces],
         rendererId
       }
@@ -164,10 +172,16 @@ export function createBackendWindowHostBridge(
 
   const host = createDesktopWindowHost({ ...deps, core })
   hostRef = host
+  const menuSource = createBackendWindowMenuSource({ reader, host, invoke })
+  menuSourceRef = menuSource
   const { windows: w, persistence: p } = host
+  const releases = createBackendReleaseTracker(w)
 
-  const handleAction = async (a: BackendWindowHostAction): Promise<unknown> => {
-    if (disposed) {
+  const handleAction = async (
+    a: BackendWindowHostAction,
+    signal?: AbortSignal
+  ): Promise<unknown> => {
+    if (disposed || signal?.aborted) {
       return null
     }
     if (a.type === 'open') {
@@ -178,22 +192,10 @@ export function createBackendWindowHostBridge(
       return row ? { ok: true, row } : { ok: true }
     }
     if (a.type === 'openMain') {
-      return (await w.openMainWindow?.()) === true
+      return (await w.openMainWindow?.({ inBackground: a.inBackground })) === true
     }
     if (a.type === 'release') {
-      const rendererId = w.getRendererId?.(a.windowKey) ?? null
-      const res =
-        rendererId === null ? null : await w.requestRelease(a.windowKey, a.request, a.timeoutMs)
-      if (!res || rendererId === null) {
-        return null
-      }
-      const pairs = Object.entries(res.heldInput).map(([id, segs]) => [id, strip(segs)])
-      const response = {
-        transferId: res.transferId,
-        heldInput: Object.fromEntries(pairs),
-        ...(res.flushIncomplete ? { flushIncomplete: true } : {})
-      }
-      return { rendererId, response }
+      return releases.release(a.windowKey, a.request, a.timeoutMs, signal)
     }
     if (a.type === 'heldInputSettled') {
       const wc = webContents.fromId(a.rendererId)
@@ -205,8 +207,23 @@ export function createBackendWindowHostBridge(
     } else if (a.type === 'changed') {
       reader.update(a.snapshot)
       w.broadcastChanged(a.snapshot)
+    } else if (a.type === 'transfers') {
+      transferring = new Set(a.workspaces)
+      if (a.workspaces.length === 0) {
+        releases.clear()
+      }
+    } else if (a.type === 'titles') {
+      menuSource.applyTitles(a.titles, a.needsYou)
     } else if (a.type === 'payload') {
-      const opts = a.parentWindowKey ? { parentWindowKey: a.parentWindowKey } : undefined
+      const opts =
+        a.parentWindowKey !== undefined || a.kind
+          ? {
+              ...(a.parentWindowKey !== undefined
+                ? { parentWindowKey: a.parentWindowKey ?? undefined }
+                : {}),
+              ...(a.kind ? { kind: a.kind } : {})
+            }
+          : undefined
       if (a.payload) {
         p.setWindowPayload(a.windowKey, a.payload, opts)
       } else {
@@ -215,13 +232,19 @@ export function createBackendWindowHostBridge(
     } else {
       const dispatch = {
         focus: () => a.type === 'focus' && w.focusWindow(a.windowKey, a.mode),
+        selectWorkspace: () =>
+          a.type === 'selectWorkspace' &&
+          w.selectWorkspace?.(a.windowKey, a.ref, {
+            providesInitialSurface: a.providesInitialSurface,
+            tabId: a.tabId,
+            leafId: a.leafId
+          }),
         destroy: () => a.type === 'destroy' && w.destroyWindow(a.windowKey),
         close: () => a.type === 'close' && w.closeWindow(a.windowKey),
         releaseAborted: () =>
-          a.type === 'releaseAborted' && w.notifyReleaseAborted(a.windowKey, a.transferId),
+          a.type === 'releaseAborted' && releases.abort(a.windowKey, a.transferId),
         moved: () => a.type === 'moved' && w.sendMoved(a.windowKey, a.notice),
-        moveFailed: () => a.type === 'moveFailed' && w.sendMoveFailed(a.windowKey, a.notice),
-        botMoves: () => a.type === 'botMoves' && w.onBotMovesCommitted?.(a.moves)
+        moveFailed: () => a.type === 'moveFailed' && w.sendMoveFailed(a.windowKey, a.notice)
       }
       dispatch[a.type]()
     }
@@ -250,8 +273,14 @@ export function createBackendWindowHostBridge(
     handleAction,
     restoreStartupWindows: (primaryWindow, windowListReady) =>
       restoreController.restoreStartupWindows(primaryWindow, windowListReady),
-    onBackendConnectionChanged: (connected, incarnation) =>
-      restoreController.onBackendConnectionChanged(connected, incarnation),
+    onBackendConnectionChanged: (connected, incarnation) => {
+      if (!connected) {
+        // A backend that stopped mid-move never says that it ended.
+        transferring = new Set()
+        releases.abortAll()
+      }
+      restoreController.onBackendConnectionChanged(connected, incarnation)
+    },
     dispose(): void {
       if (!disposed) {
         disposed = true
@@ -260,6 +289,8 @@ export function createBackendWindowHostBridge(
         setDesktopWindowHostActionHandler(null)
         setWindowOwnershipReader(null)
         closing.clear()
+        releases.clear()
+        menuSource.dispose()
         restoreController.dispose()
         host.dispose()
       }

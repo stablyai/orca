@@ -1,6 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Clipboard, FileText } from 'lucide-react'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -133,7 +132,10 @@ export function JiraIssueRowCopyMenu({
         <JiraPromptTemplatePopover
           issue={issue}
           onClose={() => setTemplateOpen(false)}
-          onCloseAutoFocus={(event) => restoreFocusOnClose(event, () => anchorRef.current?.focus())}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            anchorRef.current?.focus()
+          }}
         />
       ) : null}
     </Popover>

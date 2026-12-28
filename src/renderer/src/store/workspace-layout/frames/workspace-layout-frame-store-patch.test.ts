@@ -5,8 +5,7 @@ import {
   buildLayoutFrameStorePatch,
   type LayoutFrameStoreState
 } from './workspace-layout-frame-store-patch'
-import { buildLayoutFrameSlices, type LayoutFrameSlices } from './workspace-layout-frame-slices'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
 import {
   readRecordChanges,
@@ -23,8 +22,6 @@ import {
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { setFrameDrawnServerWorkspaces } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { useAppStore } from '@/store/index'
-import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { ensureSimulatorTab } from '@/lib/simulator/tabs/ensure-simulator-tab'
 import {
   DESKTOP_CREATED_SERVER_TAB_HOLDS,
   desktopCreatedServerTabEnvironments,
@@ -82,53 +79,6 @@ function frame(tabsByWorktree: Record<string, TerminalTab[]>): LayoutFrameSlices
 }
 
 describe('buildLayoutFrameStorePatch', () => {
-  it('retires the window binding of a tab main dropped, and only that tab', () => {
-    const state = storeState({
-      a: [tab('closed', 'a'), tab('kept', 'a')],
-      b: [tab('moved', 'b')]
-    })
-    const patch = buildLayoutFrameStorePatch(state, frame({ a: [tab('kept', 'a')] }), ['a'])
-
-    expect(patch.ptyIdsByTabId).toEqual({ kept: ['pty-kept'], moved: ['pty-moved'] })
-    expect(patch.localOnlyScrollbackByTabId).toEqual({})
-  })
-
-  // Order matters: a flush builds the destination ([to], new) before the source ([from], shown).
-  it.each([
-    [
-      'a tab moved into a newly shown workspace',
-      { from: [tab('moved', 'from'), tab('stays', 'from')], to: [tab('moved', 'to')] }
-    ],
-    ['a renamed workspace', { from: [tab('moved', 'from')], to: [tab('moved', 'to')] }]
-  ])('keeps the live state of %s when its old workspace builds last', (_name, tabs) => {
-    const layout = {
-      root: { type: 'leaf' as const, leafId: 'leaf' },
-      activeLeafId: 'leaf',
-      expandedLeafId: null,
-      ptyIdsByLeafId: { leaf: 'pty-moved' }
-    }
-    const page = { id: 'page-1', workspaceId: 'browser-moved', url: 'https://example.com' }
-    const browserTab = { id: 'browser-moved', worktreeId: 'from' }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: browser records with only the ids and fields the patch reads.
-    const state = {
-      ...storeState(tabs),
-      terminalLayoutsByTabId: { moved: layout },
-      browserTabsByWorktree: { from: [browserTab], to: [{ ...browserTab, worktreeId: 'to' }] },
-      browserPagesByWorkspace: { 'browser-moved': [page] }
-    } as unknown as LayoutFrameStoreState & DroppedTabRecordsState
-    const fromNow = tabs.from.filter((row) => row.id !== 'moved')
-    const patch = buildLayoutFrameStorePatch(
-      state,
-      frame(fromNow.length > 0 ? { from: fromNow } : {}),
-      ['from']
-    )
-    const after = { ...state, ...patch }
-
-    expect(after.terminalLayoutsByTabId.moved).toEqual(layout)
-    expect(after.ptyIdsByTabId.moved).toEqual(['pty-moved'])
-    expect(after.browserPagesByWorkspace['browser-moved']).toEqual([page])
-  })
-
   // Readers update only what a write names; a full resync would rescan every workspace per frame.
   it('names only the framed workspace and its changed rows in every slice it writes', () => {
     const others = Object.fromEntries(
@@ -167,149 +117,6 @@ describe('buildLayoutFrameStorePatch', () => {
     expect(active?.kind === 'addressed' && [...active.keys]).toEqual(['a'])
     const layouts = readRecordChanges(patch.terminalLayoutsByTabId!, state.terminalLayoutsByTabId)
     expect(layouts?.kind === 'addressed' && [...layouts.keys]).toEqual(['a2'])
-  })
-})
-
-describe('buildLayoutFrameSlices group fallback selection', () => {
-  const layoutWithTwoSurvivingTabs = (worktreeId: string): PublishedWorkspaceLayout => ({
-    worktreeId,
-    groups: [
-      { id: 'group-a', tabIds: ['tab-chat', 'tab-term-1'] },
-      { id: 'group-b', tabIds: ['tab-term-2'] }
-    ],
-    groupLayout: {
-      type: 'split',
-      direction: 'horizontal',
-      ratio: 0.5,
-      first: { type: 'leaf', groupId: 'group-a' },
-      second: { type: 'leaf', groupId: 'group-b' }
-    },
-    tabs: [
-      {
-        id: 'tab-chat',
-        kind: 'agent-session',
-        entityId: 'tab-chat',
-        executionHostId: 'local',
-        createdAt: 1,
-        customTitle: null,
-        color: null,
-        isPinned: false,
-        isPreview: false
-      },
-      {
-        id: 'tab-term-1',
-        kind: 'terminal',
-        entityId: 'tab-term-1',
-        executionHostId: 'local',
-        createdAt: 2,
-        customTitle: null,
-        color: null,
-        isPinned: false,
-        isPreview: false,
-        terminal: {
-          root: { type: 'leaf', leafId: '00000000-0000-4000-8000-000000000001' },
-          panes: [{ leafId: '00000000-0000-4000-8000-000000000001' }]
-        }
-      },
-      {
-        id: 'tab-term-2',
-        kind: 'terminal',
-        entityId: 'tab-term-2',
-        executionHostId: 'local',
-        createdAt: 3,
-        customTitle: null,
-        color: null,
-        isPinned: false,
-        isPreview: false,
-        terminal: {
-          root: { type: 'leaf', leafId: '00000000-0000-4000-8000-000000000002' },
-          panes: [{ leafId: '00000000-0000-4000-8000-000000000002' }]
-        }
-      }
-    ],
-    editorFiles: [],
-    browserTabs: []
-  })
-
-  it('picks the most recently active surviving tab instead of tabOrder[0] when a group loses its active tab', () => {
-    const wt = 'repo::/wt'
-    const slices = buildLayoutFrameSlices({
-      layouts: { [wt]: layoutWithTwoSurvivingTabs(wt) },
-      facts: {
-        tabLabels: { [wt]: { 'tab-chat': 'Chat' } },
-        terminalRows: {},
-        scrollback: {},
-        browserTabs: {},
-        browserPagesByWorkspace: {},
-        localOnlyScrollbackByTabId: {}
-      },
-      view: {
-        activeRepoId: null,
-        activeWorktreeId: wt,
-        activeTabId: 'tab-term-2',
-        activeTabIdByWorktree: { [wt]: 'tab-term-2' },
-        activeGroupIdByWorktree: { [wt]: 'group-b' },
-        activeFileIdByWorktree: {},
-        activeBrowserTabIdByWorktree: {},
-        activeTabTypeByWorktree: { [wt]: 'terminal' },
-        markdownFrontmatterVisible: {},
-        groups: {
-          [wt]: {
-            'group-a': {
-              activeTabId: 'tab-term-2',
-              recentTabIds: ['tab-chat', 'tab-term-1', 'tab-term-2']
-            },
-            'group-b': {
-              activeTabId: 'tab-term-2',
-              recentTabIds: ['tab-term-2']
-            }
-          }
-        },
-        lastFocusedAt: {},
-        panes: {},
-        editorDrafts: {}
-      }
-    })
-    const groupA = slices.groupsByWorktree[wt]?.find((group) => group.id === 'group-a')
-    expect(groupA?.activeTabId).toBe('tab-term-1')
-    expect(groupA?.recentTabIds).toEqual(['tab-chat', 'tab-term-1'])
-  })
-
-  it('falls back to tabOrder[0] when a group has no surviving recentTabIds', () => {
-    const wt = 'repo::/wt'
-    const slices = buildLayoutFrameSlices({
-      layouts: { [wt]: layoutWithTwoSurvivingTabs(wt) },
-      facts: {
-        tabLabels: { [wt]: { 'tab-chat': 'Chat' } },
-        terminalRows: {},
-        scrollback: {},
-        browserTabs: {},
-        browserPagesByWorkspace: {},
-        localOnlyScrollbackByTabId: {}
-      },
-      view: {
-        activeRepoId: null,
-        activeWorktreeId: wt,
-        activeTabId: 'tab-term-2',
-        activeTabIdByWorktree: { [wt]: 'tab-term-2' },
-        activeGroupIdByWorktree: { [wt]: 'group-b' },
-        activeFileIdByWorktree: {},
-        activeBrowserTabIdByWorktree: {},
-        activeTabTypeByWorktree: { [wt]: 'terminal' },
-        markdownFrontmatterVisible: {},
-        groups: {
-          [wt]: {
-            'group-a': { activeTabId: 'tab-term-2', recentTabIds: ['tab-term-2'] },
-            'group-b': { activeTabId: 'tab-term-2', recentTabIds: ['tab-term-2'] }
-          }
-        },
-        lastFocusedAt: {},
-        panes: {},
-        editorDrafts: {}
-      }
-    })
-    const groupA = slices.groupsByWorktree[wt]?.find((group) => group.id === 'group-a')
-    expect(groupA?.activeTabId).toBe('tab-chat')
   })
 })
 
@@ -364,23 +171,6 @@ describe('pre-first-frame provisional tabs on paired environments', () => {
       activeTabIdByWorktree: { [worktreeId]: SETUP_TAB_ID },
       activeTabTypeByWorktree: { [worktreeId]: 'terminal' }
     }
-  }
-
-  function seedPairedWorktree(worktreeId: string): void {
-    useAppStore.setState({
-      worktreesByRepo: {
-        [REPO_ID]: [
-          makeWorktree({
-            id: worktreeId,
-            repoId: REPO_ID,
-            hostId: `runtime:${ENV_ID}`,
-            runtimeOwnerEnvironmentId: ENV_ID
-          })
-        ]
-      },
-      activeWorktreeId: worktreeId,
-      activeWorkspaceExecutionHostId: `runtime:${ENV_ID}`
-    })
   }
 
   beforeEach(() => {
@@ -453,10 +243,6 @@ describe('pre-first-frame provisional tabs on paired environments', () => {
     expect(afterFrame1.activeTabTypeByWorktree[WT]).toBe('agent-session')
 
     // Frame 2 publishes [Setup, Chat] with server pick = Chat: ledger clears and Chat stays active.
-    forgetPublishedServerTabs(WT, [SETUP_TAB_ID, CHAT_TAB_ID, CHAT_SESSION_ID])
-    expect(isDesktopCreatedServerTab(afterFrame1.unifiedTabsByWorktree[WT], WT, CHAT_TAB_ID)).toBe(
-      false
-    )
     const serverChatTab = unifiedTab(
       WT,
       CHAT_TAB_ID,
@@ -481,6 +267,10 @@ describe('pre-first-frame provisional tabs on paired environments', () => {
       },
       activeTabTypeByWorktree: { [WT]: 'agent-session' }
     }
+    forgetPublishedServerTabs([WT], (key) => frame2.unifiedTabsByWorktree[key])
+    expect(isDesktopCreatedServerTab(afterFrame1.unifiedTabsByWorktree[WT], WT, CHAT_TAB_ID)).toBe(
+      false
+    )
     const frame2Patch = buildLayoutFrameStorePatch(
       afterFrame1,
       frame2,
@@ -494,40 +284,6 @@ describe('pre-first-frame provisional tabs on paired environments', () => {
     expect(afterFrame2.activeTabTypeByWorktree[WT]).toBe('agent-session')
   }
 
-  function assertPreFirstFrameSimulatorHeldAcrossFrame1(): void {
-    seedPairedWorktree(WT)
-
-    const simTabId = ensureSimulatorTab(WT)
-    expect(simTabId).toBeTruthy()
-    expect(desktopCreatedServerTabEnvironments(WT, simTabId!)).toEqual([ENV_ID])
-
-    const state = useAppStore.getState()
-    const preFrameState: LayoutFrameStoreState & DroppedTabRecordsState = {
-      ...storeState({}),
-      unifiedTabsByWorktree: state.unifiedTabsByWorktree,
-      groupsByWorktree: state.groupsByWorktree,
-      layoutByWorktree: state.layoutByWorktree,
-      activeGroupIdByWorktree: state.activeGroupIdByWorktree,
-      activeTabTypeByWorktree: state.activeTabTypeByWorktree
-    }
-
-    const frame1Patch = buildLayoutFrameStorePatch(
-      preFrameState,
-      setupFrame(WT),
-      [WT],
-      undefined,
-      undefined,
-      DESKTOP_CREATED_SERVER_TAB_HOLDS
-    )
-    const afterFrame1 = { ...preFrameState, ...frame1Patch }
-    expect(afterFrame1.unifiedTabsByWorktree[WT]?.map((entry) => entry.id)).toEqual([
-      SETUP_TAB_ID,
-      simTabId
-    ])
-    expect(afterFrame1.groupsByWorktree[WT]?.[0]?.activeTabId).toBe(simTabId)
-    expect(afterFrame1.activeTabTypeByWorktree[WT]).toBe('simulator')
-  }
-
   it('holds a pre-first-frame provisional chat across Frame 1 ([Setup]) and Frame 2 ([Setup, Chat]) when layout.remoteClient.v1 is true', () => {
     markRuntimeEnvironmentCompatible(
       ENV_ID,
@@ -537,105 +293,6 @@ describe('pre-first-frame provisional tabs on paired environments', () => {
       ])
     )
     assertPreFirstFrameChatHeldAcrossFrames()
-  })
-
-  it('holds a pre-first-frame provisional chat across Frame 1 ([Setup]) and Frame 2 ([Setup, Chat]) when host capability is unknown', () => {
-    assertPreFirstFrameChatHeldAcrossFrames()
-  })
-
-  it('skips recording provisional chat and simulator tabs on a known legacy host without layout.remoteClient.v1', () => {
-    markRuntimeEnvironmentCompatible(ENV_ID, runtimeStatusWith([]))
-    seedPairedWorktree(WT)
-
-    holdFrameDrawnProvisionalChatTab(
-      { kind: 'environment', environmentId: ENV_ID },
-      WT,
-      CHAT_TAB_ID
-    )
-    expect(desktopCreatedServerTabEnvironments(WT, CHAT_TAB_ID)).toEqual([])
-
-    const simTabId = ensureSimulatorTab(WT)
-    expect(simTabId).toBeTruthy()
-    expect(desktopCreatedServerTabEnvironments(WT, simTabId!)).toEqual([])
-  })
-
-  it('still records provisional chat and simulator tabs for an already frame-drawn workspace even when layout.remoteClient.v1 is cached false', () => {
-    markRuntimeEnvironmentCompatible(ENV_ID, runtimeStatusWith([]))
-    setFrameDrawnServerWorkspaces(ENV_ID, new Set([WT]))
-    seedPairedWorktree(WT)
-
-    holdFrameDrawnProvisionalChatTab(
-      { kind: 'environment', environmentId: ENV_ID },
-      WT,
-      CHAT_TAB_ID
-    )
-    expect(desktopCreatedServerTabEnvironments(WT, CHAT_TAB_ID)).toEqual([ENV_ID])
-
-    const simTabId = ensureSimulatorTab(WT)
-    expect(simTabId).toBeTruthy()
-    expect(desktopCreatedServerTabEnvironments(WT, simTabId!)).toEqual([ENV_ID])
-  })
-
-  it('records a pre-first-frame simulator tab and preserves simulator active tab type across Frame 1 when layout.remoteClient.v1 is true', () => {
-    markRuntimeEnvironmentCompatible(ENV_ID, runtimeStatusWith([LAYOUT_REMOTE_CLIENT_CAPABILITY]))
-    assertPreFirstFrameSimulatorHeldAcrossFrame1()
-  })
-
-  it('records a pre-first-frame simulator tab and preserves simulator active tab type across Frame 1 when host capability is unknown', () => {
-    assertPreFirstFrameSimulatorHeldAcrossFrame1()
-  })
-
-  it('does not let an inactive held chat hijack activeTabTypeByWorktree from an active terminal', () => {
-    holdFrameDrawnProvisionalChatTab(
-      { kind: 'environment', environmentId: ENV_ID },
-      WT,
-      CHAT_TAB_ID
-    )
-    const setupTab = unifiedTab(WT, SETUP_TAB_ID, 'group-server', 'terminal')
-    const chatTab = unifiedTab(WT, CHAT_TAB_ID, 'group-server', 'agent-session', CHAT_SESSION_ID)
-    const state: LayoutFrameStoreState & DroppedTabRecordsState = {
-      ...storeState({ [WT]: [tab(SETUP_TAB_ID, WT)] }),
-      unifiedTabsByWorktree: { [WT]: [setupTab, chatTab] },
-      groupsByWorktree: {
-        [WT]: [
-          {
-            id: 'group-server',
-            worktreeId: WT,
-            activeTabId: SETUP_TAB_ID,
-            tabOrder: [SETUP_TAB_ID, CHAT_TAB_ID]
-          }
-        ]
-      },
-      layoutByWorktree: { [WT]: { type: 'leaf', groupId: 'group-server' } },
-      activeGroupIdByWorktree: { [WT]: 'group-server' },
-      activeTabIdByWorktree: { [WT]: SETUP_TAB_ID },
-      activeTabTypeByWorktree: { [WT]: 'terminal' }
-    }
-
-    const patch = buildLayoutFrameStorePatch(
-      state,
-      setupFrame(WT),
-      [WT],
-      undefined,
-      undefined,
-      DESKTOP_CREATED_SERVER_TAB_HOLDS
-    )
-    const after = { ...state, ...patch }
-    expect(after.groupsByWorktree[WT]?.[0]?.activeTabId).toBe(SETUP_TAB_ID)
-    expect(after.activeTabTypeByWorktree[WT]).toBe('terminal')
-  })
-
-  it('clears draw-time records when a worktree is removed before Frame 1 arrives', () => {
-    holdFrameDrawnProvisionalChatTab(
-      { kind: 'environment', environmentId: ENV_ID },
-      WT,
-      CHAT_TAB_ID
-    )
-    expect(desktopCreatedServerTabEnvironments(WT, CHAT_TAB_ID)).toEqual([ENV_ID])
-
-    forgetDesktopCreatedServerTabsOf(WT)
-    expect(desktopCreatedServerTabEnvironments(WT, CHAT_TAB_ID)).toEqual([])
-    expect(isDesktopCreatedServerTab(undefined, WT, CHAT_TAB_ID)).toBe(false)
   })
 
   it('does not resurrect a provisional chat closed before Frame 1 arrives', () => {

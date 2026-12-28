@@ -3,15 +3,15 @@ import { removeFailedGitHubBodyHtml } from '../attachments/body-image-urls'
 import { driftError } from './project-error-classification'
 import { runGraphql } from './project-graphql'
 import type { ProjectGhExecOptions } from './project-host-execution'
-import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
-import type { ProjectWorkItemDetailsBySlugArgs } from '../../../shared/github/projects/project-request-types'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import type { ProjectWorkItemDetailsBySlugArgs } from '#shared/github/projects/project-request-types'
 
 type GraphqlResult<T> = Awaited<ReturnType<typeof runGraphql<T>>>
 type CommentPageInfo = { hasNextPage: boolean; endCursor: string | null }
 export type WorkItemCommentConnection<T> = { nodes: T[]; pageInfo?: CommentPageInfo }
 
 const COMMENT_FIELDS =
-  'id databaseId author { login avatarUrl __typename } body bodyHTML createdAt url'
+  'id databaseId author { login avatarUrl __typename } body bodyHTML createdAt url isMinimized minimizedReason'
 const COMMENTS_PAGE = (after: string) =>
   `comments(first:100${after}) { pageInfo { hasNextPage endCursor } nodes { ${COMMENT_FIELDS} } }`
 export const WORK_ITEM_COMMENTS_CONNECTION = COMMENTS_PAGE('')

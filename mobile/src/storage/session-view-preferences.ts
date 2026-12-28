@@ -26,7 +26,7 @@ function enqueueDefaultViewWrite(save: () => Promise<void>): Promise<void> {
   return write
 }
 
-export type DefaultSessionViewPreference = {
+type DefaultSessionViewPreference = {
   readonly value: MobileSessionView | null
   readonly loaded: boolean
   readonly hasStoredValue: boolean
@@ -159,14 +159,6 @@ function boundedSessionViewOverrides(
     value = JSON.stringify(Object.fromEntries(overrides))
   }
   return value
-}
-
-// Scope overrides by host/worktree so colliding tab ids cannot activate another host’s transcript watcher.
-export async function loadSessionViewOverrides(
-  hostId: string,
-  worktreeId: string
-): Promise<Map<string, MobileSessionView>> {
-  return (await readSessionViewOverridesPreference(hostId, worktreeId)).overrides
 }
 
 // Distinguish empty preferences from unavailable storage.

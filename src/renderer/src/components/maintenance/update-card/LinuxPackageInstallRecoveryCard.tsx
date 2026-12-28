@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, ExternalLink, Minus } from 'lucide-react'
-import { toast } from 'sonner'
 import type {
   LinuxPackageInstallInstructions,
   LinuxPackageInstallRecovery
@@ -59,6 +58,10 @@ export function LinuxPackageInstallRecoveryCard({
   const [showDetails, setShowDetails] = useState(false)
   const detailId = useId()
   const [pendingAction, setPendingAction] = useState<'copy' | 'show' | null>(null)
+  const [copied, setCopied] = useState<{
+    recovery: LinuxPackageInstallRecovery
+    file: string
+  } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   // No trusted sudo/package manager means no safe install command.
   const [commandUnavailable, setCommandUnavailable] = useState(false)
@@ -73,6 +76,7 @@ export function LinuxPackageInstallRecoveryCard({
     if (pendingAction) {
       return
     }
+    setCopied(null)
     setPendingAction('copy')
     setActionError(null)
     void (async () => {
@@ -99,7 +103,7 @@ export function LinuxPackageInstallRecoveryCard({
       try {
         await window.api.ui.writeClipboardText(instructions.command)
         if (isCurrentRecovery()) {
-          toast.success(copiedNote(instructions.packageFileName))
+          setCopied({ recovery, file: instructions.packageFileName })
         }
       } catch (error) {
         // Clipboard failure does not invalidate the command or remove Copy.
@@ -172,16 +176,18 @@ export function LinuxPackageInstallRecoveryCard({
           <Minus className="size-3.5" />
         </Button>
       </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {commandUnavailable
-          ? t(
-              'auto.components.LinuxPackageInstallRecoveryCard.bodyCommandUnavailable',
-              'Quit Orca, then install the package.'
-            )
-          : t(
-              'auto.components.LinuxPackageInstallRecoveryCard.body',
-              'Quit Orca, then run it in a terminal.'
-            )}
+      <p role="status" className="text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+        {copied?.recovery === recovery
+          ? copiedNote(copied.file)
+          : commandUnavailable
+            ? t(
+                'auto.components.LinuxPackageInstallRecoveryCard.bodyCommandUnavailable',
+                'Quit Orca, then install the package.'
+              )
+            : t(
+                'auto.components.LinuxPackageInstallRecoveryCard.body',
+                'Quit Orca, then run it in a terminal.'
+              )}
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button

@@ -10,7 +10,7 @@ import {
   useWslHostsAcceptNewWork,
   useWslHostsPaused
 } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { getWslHostsPausedShortLabel } from '../../host-admission/wsl/wsl-host-row-status'
+import { getWslHostsPausedShortLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-passive-sync'
 

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 type PendingAutoGenerate = { id: number; targetKey: string }
 let pendingAutoGenerate: PendingAutoGenerate | null = null
@@ -8,7 +9,7 @@ let clearOnNavigationUnsub: (() => void) | null = null
 let deferredMobilePairingUnsub: (() => void) | null = null
 let mobilePairingOpenSeq = 0
 let mountedMobilePairingBridgeCount = 0
-const autoGenerateListeners = new Set<() => void>()
+const autoGenerateListeners = createListenerSet()
 const mountedTargetCounts = new Map<string, number>()
 
 function clearDeferredMobilePairing(): void {
@@ -138,12 +139,7 @@ export function requestMobileQrAutoGenerate(targetKey: string): void {
       clearPendingAutoGenerate()
     }
   })
-  autoGenerateListeners.forEach((listener) => listener())
-}
-
-function subscribeAutoGenerate(listener: () => void): () => void {
-  autoGenerateListeners.add(listener)
-  return () => autoGenerateListeners.delete(listener)
+  autoGenerateListeners.notify()
 }
 
 export function useAutoGenerateMobileQr(
@@ -152,7 +148,7 @@ export function useAutoGenerateMobileQr(
   generate: () => void
 ): void {
   const pending = useSyncExternalStore(
-    subscribeAutoGenerate,
+    autoGenerateListeners.subscribe,
     () => pendingAutoGenerate,
     () => null
   )

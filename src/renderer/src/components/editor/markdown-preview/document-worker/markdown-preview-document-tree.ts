@@ -15,7 +15,8 @@ import { unified } from 'unified'
 import {
   MARKDOWN_REMARK_PLUGINS,
   MARKDOWN_REHYPE_NORMALIZATION_PLUGINS,
-  MARKDOWN_REHYPE_EXPANSION_PLUGINS
+  MARKDOWN_REHYPE_EXPANSION_PLUGINS,
+  MARKDOWN_REHYPE_MATH_ONLY_EXPANSION_PLUGINS
 } from '../render-tree/markdown-preview-plugins'
 import {
   MARKDOWN_PREVIEW_DOCUMENT_MAX_NODES,
@@ -34,6 +35,26 @@ function assertDocumentBudget(tree: MarkdownRoot | Root): void {
     MARKDOWN_PREVIEW_DOCUMENT_MAX_NODES
   ) {
     throw new Error('Document exceeds the preview complexity limit.')
+  }
+}
+
+function prepareMarkdownPreviewBlocks(tree: Root): void {
+  let expanded = false
+  const children: RootContent[] = []
+  for (const node of tree.children) {
+    if (node.type === 'element' && node.tagName === 'table') {
+      const parts = splitMarkdownPreviewTable(node)
+      expanded ||= parts.length !== 1 || parts[0] !== node
+      for (let i = 0; i < parts.length; i += 1) {
+        children.push(parts[i]!)
+      }
+    } else if (node.type !== 'text' || node.value.trim().length > 0) {
+      children.push(node)
+    }
+  }
+  tree.children = children
+  if (expanded) {
+    assertDocumentBudget(tree)
   }
 }
 
@@ -132,11 +153,7 @@ export function parseMarkdownPreviewDocument(content: string): {
   }
   const tree = normalizeMarkdownPreviewTree(transformed, containsHtml)
   assertDocumentBudget(tree)
-  tree.children = tree.children.filter(
-    (node) => node.type !== 'text' || node.value.trim().length > 0
-  )
-  tree.children = tree.children.flatMap(splitMarkdownPreviewTable)
-  assertDocumentBudget(tree)
+  prepareMarkdownPreviewBlocks(tree)
   const headings: MarkdownTocItem[] = []
   const blocks = tree.children.map((node, index) => {
     const anchors: string[] = []
@@ -165,6 +182,7 @@ function hasHtml(node: MarkdownNodes): boolean {
 }
 
 const expansion = unified().use(MARKDOWN_REHYPE_EXPANSION_PLUGINS).freeze()
+const mathOnlyExpansion = unified().use(MARKDOWN_REHYPE_MATH_ONLY_EXPANSION_PLUGINS).freeze()
 
 export function markdownPreviewBlockHasMath(node: Nodes): boolean {
   if (
@@ -180,7 +198,8 @@ export function markdownPreviewBlockHasMath(node: Nodes): boolean {
 
 export function renderMarkdownPreviewBlock(
   node: RootContent,
-  index: number
+  index: number,
+  options?: { skipCodeHighlightSpans?: boolean }
 ): MarkdownPreviewRenderedBlock {
   const sourceTree: Root = { type: 'root', children: [node] }
   const tooLarge = isMarkdownPreviewBlockTooLarge(node)
@@ -188,7 +207,7 @@ export function renderMarkdownPreviewBlock(
     return { index, tree: { type: 'root', children: [] }, oversized: true }
   }
   const tree = structuredClone(sourceTree)
-  const expanded = expansion.runSync(tree)
+  const expanded = (options?.skipCodeHighlightSpans ? mathOnlyExpansion : expansion).runSync(tree)
   if (!isHastRoot(expanded)) {
     throw new Error('Invalid rendered preview block.')
   }

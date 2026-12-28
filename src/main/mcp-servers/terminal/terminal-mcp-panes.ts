@@ -3,8 +3,8 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { listRegisteredPtys } from '../../memory/pty-registry'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
 import type { TerminalMcpPaneLaunch } from './terminal-mcp-launch'
@@ -20,7 +20,8 @@ const PaneSchema = lazyZodSchema(() =>
     wsl: z.boolean(),
     wslDistro: z.string().max(256).nullable().optional(),
     fingerprint: z.string().max(128).nullable(),
-    launchFile: z.string().max(256).optional()
+    launchFile: z.string().max(256).optional(),
+    skipped: z.array(z.string().max(64)).optional()
   })
 )
 const FileSchema = lazyZodSchema(() =>

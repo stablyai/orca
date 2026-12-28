@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { parseDaemonPidFile, type ParsedDaemonPid } from './daemon-pid-file-parse'
 import { getPsProcessIdentityAsync, type ProcessIdentity } from './daemon-process-identity-query'
@@ -8,14 +9,17 @@ import {
   getProcessStartedAtMs,
   startTimesWithinTolerance
 } from './daemon-process-start-time'
+import { readDaemonProcessIncarnation } from './daemon-ready-identity'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
-} from '../../../startup/diagnostics/startup-diagnostics'
+} from '../../../diagnostics/startup-diagnostics'
 
 // Windows OS creation precedes Node self-report; allow bootstrap delays from antivirus or disk pressure.
 const WIN32_START_TIME_TOLERANCE_MS = 10_000
+// macOS ps drops fractions of a second, so a healthy host's own report can trail it by about 2 s.
+const PS_START_TIME_TOLERANCE_MS = 3_000
 
 // Packaged macOS staged the Rust daemon under `Application Support`; its own argv names that path again,
 // which tells one spaced executable path apart from a wrapper followed by a relative argument.
@@ -152,16 +156,44 @@ async function queryWindowsProcessIdentity(pid: number): Promise<ProcessIdentity
   }
 }
 
+type RecordedDaemonStart = Pick<ParsedDaemonPid, 'startedAtMs'> &
+  Partial<Pick<ParsedDaemonPid, 'linuxStartTicks' | 'bootId'>>
+
+/** Linux start ticks and boot_id survive the btime drift that skews wall-clock start times. */
+async function matchRecordedLinuxIncarnation(
+  pid: number,
+  recorded: RecordedDaemonStart
+): Promise<DaemonProcessIdentity | null> {
+  // Single-field records fall back to btime; daemon-incarnation-evidence treats them as unknown.
+  if (!recorded.linuxStartTicks || !recorded.bootId) {
+    return null
+  }
+  const actual = await readDaemonProcessIncarnation(pid)
+  if (!actual) {
+    return null
+  }
+  return actual.linuxStartTicks === recorded.linuxStartTicks && actual.bootId === recorded.bootId
+    ? 'match'
+    : 'mismatch'
+}
+
+type ExpectedDaemonProcess = {
+  socketPath: string
+  tokenPath: string
+  recorded: RecordedDaemonStart
+  launchSocketPath?: string | null
+  launchTokenPath?: string | null
+  requiredLaunchNonce?: string
+  expectedLaunchNonce?: string
+  /** How far the report may trail `ps`. Only for callers that never signal the pid. */
+  psToleranceMs?: number
+}
+
 export async function inspectDaemonProcessIdentity(
   pid: number,
-  socketPath: string,
-  tokenPath: string,
-  startedAtMs: number | null,
-  launchSocketPath?: string | null,
-  launchTokenPath?: string | null,
-  requiredLaunchNonce?: string,
-  expectedLaunchNonce?: string
+  expected: ExpectedDaemonProcess
 ): Promise<DaemonProcessIdentity> {
+  const { recorded, requiredLaunchNonce, psToleranceMs = START_TIME_TOLERANCE_MS } = expected
   const probeSignalZero = (): 'alive' | 'exited' | 'denied' => {
     try {
       process.kill(pid, 0)
@@ -180,22 +212,28 @@ export async function inspectDaemonProcessIdentity(
   const matches = (commandLine: string) =>
     commandLineMatchesDaemon(
       commandLine,
-      socketPath,
-      tokenPath,
-      launchSocketPath,
-      launchTokenPath,
+      expected.socketPath,
+      expected.tokenPath,
+      expected.launchSocketPath,
+      expected.launchTokenPath,
       requiredLaunchNonce,
-      expectedLaunchNonce
+      expected.expectedLaunchNonce
     )
-  const verdict = (
+  const verdict = async (
     cmdMatches: boolean,
     actualStartedAtMs: number | null,
     toleranceMs: number
-  ): DaemonProcessIdentity => {
+  ): Promise<DaemonProcessIdentity> => {
     if (!cmdMatches) {
       return 'mismatch'
     }
-    if (startTimesWithinTolerance(actualStartedAtMs, startedAtMs, toleranceMs, requireStart)) {
+    const incarnation = await matchRecordedLinuxIncarnation(pid, recorded)
+    if (incarnation) {
+      return incarnation
+    }
+    if (
+      startTimesWithinTolerance(actualStartedAtMs, recorded.startedAtMs, toleranceMs, requireStart)
+    ) {
       return 'match'
     }
     // Matching live PID and argv with unavailable or skewed start time cannot authorize a kill or prove exit.
@@ -216,14 +254,16 @@ export async function inspectDaemonProcessIdentity(
   }
 
   try {
-    const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8')
-    return verdict(matches(cmdline), getProcessStartedAtMs(pid), START_TIME_TOLERANCE_MS)
+    const cmdline = await readFile(`/proc/${pid}/cmdline`, 'utf8')
+    return await verdict(matches(cmdline), getProcessStartedAtMs(pid), START_TIME_TOLERANCE_MS)
   } catch {
     const identity = await getPsProcessIdentityAsync(pid)
     if (!identity) {
       return probeSignalZero() === 'exited' ? 'mismatch' : 'unknown'
     }
-    return verdict(matches(identity.commandLine), identity.startedAtMs, START_TIME_TOLERANCE_MS)
+    const trailsPs = Number(recorded.startedAtMs) > Number(identity.startedAtMs)
+    const toleranceMs = trailsPs ? psToleranceMs : START_TIME_TOLERANCE_MS
+    return verdict(matches(identity.commandLine), identity.startedAtMs, toleranceMs)
   }
 }
 
@@ -282,14 +322,14 @@ export async function readVerifiedDaemonPid(
 
   if (
     !parsedPid ||
-    (await inspectDaemonProcessIdentity(
-      parsedPid.pid,
+    (await inspectDaemonProcessIdentity(parsedPid.pid, {
       socketPath,
       tokenPath,
-      parsedPid.startedAtMs,
-      parsedPid.launchSocketPath,
-      parsedPid.launchTokenPath
-    )) !== 'match'
+      recorded: parsedPid,
+      launchSocketPath: parsedPid.launchSocketPath,
+      launchTokenPath: parsedPid.launchTokenPath,
+      psToleranceMs: PS_START_TIME_TOLERANCE_MS
+    })) !== 'match'
   ) {
     return null
   }

@@ -28,7 +28,7 @@ import {
   readRemoteBrowserPage,
   readRemoteBrowserPageObservation
 } from './remote-browser-page-observation'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { remoteBrowserPagePromptAsks } from './remote-browser-page-prompt-asks'
 import { useRemoteBrowserStreamViewerState } from './use-remote-browser-stream-viewer-state'
 import { appStoreActions } from '@/store/actions'

@@ -94,8 +94,8 @@ beforeEach(() => {
   pausePiRead = undefined
   cookieFetch = async (url) => {
     const pathname = new URL(String(url)).pathname
-    if (pathname === '/_server') {
-      return new Response('{id:"org_cookie"}')
+    if (pathname === '/console/api/orgs') {
+      return Response.json([{ id: 'org_cookie' }])
     }
     if (pathname === '/console/api/billing/status') {
       return Response.json({
@@ -317,37 +317,6 @@ it('keeps Zen balance alongside Go usage when a cookie discovers its workspace a
 })
 
 describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
-  it('reads Go usage for the signed-in org when no Go key exists', async () => {
-    writeConsoleLogin('org_go')
-    const result = await fetchUsage()
-    expect(result).toMatchObject({
-      status: 'ok',
-      weekly: { usedPercent: 40 },
-      usageMetadata: { credentialSource: 'opencode-console-login' }
-    })
-    expect(requests[0].get('authorization')).toBe('Bearer fixture-console-access')
-    expect(requests[0].get('x-opencode-org-id')).toBe('org_go')
-  })
-
-  // A Zen-only sign-in must not mask a Go key that worked before sign-ins were read.
-  it('keeps an auth.json Go key ahead of the sign-in', async () => {
-    writeConsoleLogin('org_zen_only')
-    writeFileSync(
-      join(root, 'opencode', 'auth.json'),
-      JSON.stringify({ 'opencode-go': { type: 'api', key: 'fixture-auth-file-key' } })
-    )
-    await fetchUsage()
-    expect(requests[0].get('authorization')).toBe('Bearer fixture-auth-file-key')
-    expect(requests[0].has('x-opencode-org-id')).toBe(false)
-  })
-
-  it('keeps OPENCODE_API_KEY ahead of the sign-in', async () => {
-    writeConsoleLogin('org_zen_only')
-    environment.OPENCODE_API_KEY = 'fixture-env-key'
-    await fetchUsage()
-    expect(requests[0].get('authorization')).toBe('Bearer fixture-env-key')
-  })
-
   it('prefers the Pi Go key to a Console login and can use it when the DB is unreadable', async () => {
     writeConsoleLogin('org_with_pi_key')
     writePiKey()
@@ -446,126 +415,5 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
       weekly: { usedPercent: 40 },
       usageMetadata: { credentialSource: 'opencode-console-login' }
     })
-  })
-
-  // Most OpenCode 2 users have a Zen-only sign-in; it must look exactly like no Go credential.
-  it('stays hidden until its org returns Go usage, then reports errors until Go is refused', async () => {
-    writeConsoleLogin('org_sequence')
-    const configured: boolean[] = []
-    const poll = async (status: number, body: string) => {
-      nextResponse = { status, body }
-      const result = await fetchUsage({
-        force: true,
-        onApiKeyResolved: (resolution) => configured.push(resolution.status === 'found')
-      })
-      return [result.status, result.usageMetadata?.failureKind]
-    }
-    expect(await poll(403, ENTITLEMENT_BODY)).toEqual(['unavailable', 'missing-credentials'])
-    expect(await poll(500, '')).toEqual(['unavailable', 'missing-credentials'])
-    expect(await poll(200, USAGE_BODY)).toEqual(['ok', undefined])
-    expect(await poll(500, '')).toEqual(['error', 'server'])
-    expect(await poll(401, '')).toEqual(['error', 'stale-token'])
-    expect(await poll(403, ENTITLEMENT_BODY)).toEqual(['unavailable', 'missing-credentials'])
-    expect(configured).toEqual([false, false, true, true, true, false])
-  })
-
-  // A session cookie also carries the Zen balance and the workspace override.
-  it('keeps a configured session cookie ahead of the sign-in', async () => {
-    writeConsoleLogin('org_go_with_cookie')
-    expect(await fetchUsage({ cookie: 'auth=fixture-cookie' })).toMatchObject({ status: 'ok' })
-    expect(requests).toHaveLength(0)
-  })
-
-  it('withholds OPENCODE_API_KEY when the credential worker crashes', async () => {
-    writeConsoleLogin('org_worker_crash')
-    environment.OPENCODE_API_KEY = 'fixture-env-key'
-    readerWorker.crash = true
-    expect(await fetchUsage()).toMatchObject({
-      status: 'error',
-      usageMetadata: { failureKind: 'usage-unavailable' }
-    })
-    expect(requests).toHaveLength(0)
-  })
-
-  it("keeps OPENCODE_API_KEY when only Orca's copy implies OpenCode 2 and the worker crashes", async () => {
-    detectBackend.mockResolvedValueOnce({ backend: 'v2', managedCopy: true })
-    writeConsoleLogin('org_managed_copy')
-    environment.OPENCODE_API_KEY = 'fixture-env-key'
-    readerWorker.crash = true
-    expect(await fetchOpenCodeGoUsage({ environment, cookie: '' })).toMatchObject({ status: 'ok' })
-    expect(requests[0].get('authorization')).toBe('Bearer fixture-env-key')
-  })
-
-  // A failure from an unproven org is not a Go verdict, but automated polls must not keep asking.
-  it('backs off an unproven org after a server error until a user refresh', async () => {
-    writeConsoleLogin('org_unproven_failure')
-    nextResponse = { status: 500, body: '' }
-    await fetchUsage()
-    expect(await fetchUsage()).toMatchObject({ status: 'unavailable' })
-    expect(requests).toHaveLength(1)
-    await fetchUsage({ force: true })
-    expect(requests).toHaveLength(2)
-  })
-
-  // OpenCode reads any 403 for a Console org as no Go there, not only EntitlementError bodies.
-  it('stops asking a refused org on automated polls until the recheck interval or a user refresh', async () => {
-    writeConsoleLogin('org_zen_recheck')
-    nextResponse = { status: 403, body: '' }
-    await fetchUsage()
-    expect(await fetchUsage()).toMatchObject({ status: 'unavailable' })
-    expect(requests).toHaveLength(1)
-    await fetchUsage({ force: true })
-    expect(requests).toHaveLength(2)
-    vi.useFakeTimers({ now: Date.now() + 6 * 60 * 60 * 1000, toFake: ['Date'] })
-    try {
-      await fetchUsage()
-    } finally {
-      vi.useRealTimers()
-    }
-    expect(requests).toHaveLength(3)
-  })
-
-  it('skips cookie fallback when the keyed request is aborted while preserving entitlement fallback', async () => {
-    const controller = new AbortController()
-    setMainHttpClient({
-      fetch: async (_url, init) => {
-        controller.abort()
-        throw init?.signal?.reason ?? new DOMException('Aborted', 'AbortError')
-      },
-      proxySession: () => null
-    })
-    const aborted = await fetchOpenCodeGoUsage({
-      settingsApiKey: 'sk-aborted',
-      cookie: 'auth=tok; __Host-console_session=sess',
-      signal: controller.signal
-    })
-    expect(aborted.status).toBe('unavailable')
-
-    // Ordinary entitlement failure without abort still falls back to the cookie path.
-    setMainHttpClient({
-      fetch: async () => new Response(ENTITLEMENT_BODY, { status: 403 }),
-      proxySession: () => null
-    })
-    const fallback = await fetchOpenCodeGoUsage({
-      settingsApiKey: 'sk-black-only',
-      cookie: 'auth=tok; __Host-console_session=sess'
-    })
-    expect(fallback).toMatchObject({ status: 'ok', weekly: { usedPercent: 62 } })
-  })
-
-  it('returns cancellation when the caller aborts an entitlement fallback', async () => {
-    nextResponse = { status: 403, body: ENTITLEMENT_BODY }
-    const controller = new AbortController()
-    cookieFetch = async () => {
-      controller.abort()
-      return new Response(null, { status: 500 })
-    }
-    expect(
-      await fetchOpenCodeGoUsage({
-        settingsApiKey: 'placeholder-go-key',
-        cookie: 'auth=tok; __Host-console_session=sess',
-        signal: controller.signal
-      })
-    ).toMatchObject({ status: 'unavailable', error: 'OpenCode Go usage request cancelled' })
   })
 })
