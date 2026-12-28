@@ -9183,8 +9183,8 @@
           "0e89a574ae": "Bichinho animado flutuante no canto inferior direito.",
           "nativeChat": {
             "resumeTitle": "Retomar agentes em execução ao reiniciar",
-            "resumeCopy": "Retome os chats interrompidos ao reiniciar o Orca. Ao reiniciar este computador, reabra também os agentes de terminal compatíveis e peça aos que estavam trabalhando que continuem.",
-            "resumeToggleLabel": "Alternar reconexão automática após reiniciar",
+            "resumeCopy": "Retoma os chats interrompidos quando o Orca reinicia. Após a reinicialização deste computador, também reabre os agentes de terminal compatíveis e pede aos que estavam trabalhando que continuem.",
+            "resumeToggleLabel": "Alternar retomada automática após reiniciar",
             "shellEnvNamesLabel": "Variáveis a passar do seu shell",
             "shellEnvNamePlaceholder": "Nome da variável",
             "shellEnvNameAdd": "Adicionar",
@@ -25550,9 +25550,9 @@
         "hostUpdateRequired": "Atualize o Orca neste host para continuar na interface de chat.",
         "notSavedYet": "O {{agent}} ainda não salvou esta conversa. Tente novamente depois que ele responder.",
         "exitUnconfirmed": "O {{agent}} está executando esta conversa em outro terminal. Saia dele lá ou feche esse terminal e tente novamente.",
-        "exitUnconfirmedFromTerminal": "{{agent}} ainda está executando esta conversa neste terminal. Saia do {{agent}} aqui e abra esta conversa no Histórico da Sessão.",
+        "exitUnconfirmedFromTerminal": "{{agent}} ainda está executando esta conversa neste terminal. Saia do {{agent}} aqui e abra esta conversa no Histórico de Sessões.",
         "terminalChanged": "O terminal executando {{agent}} mudou antes de ser fechado, então o Orca o deixou aberto. Tente novamente.",
-        "terminalExitUnproven": "Orca fechou o terminal de {{agent}}, mas não conseguiu confirmar se ele parou, então o chat não abriu. Verifique a conexão do host e abra a conversa no Histórico da Sessão.",
+        "terminalExitUnproven": "O Orca fechou o terminal de {{agent}}, mas não conseguiu confirmar se ele parou, então o chat não abriu. Verifique a conexão do host e abra a conversa no Histórico de Sessões.",
         "resumeFailed": "{{agent}} não conseguiu continuar no chat. Verifique este terminal e a conexão do host e tente novamente.",
         "workerTaskOpen": "Este terminal ainda tem uma tarefa de worker aberta. Tente novamente quando ela terminar."
       },
@@ -25747,7 +25747,7 @@
       "visualImageNotAnImage": "Não é um arquivo de imagem",
       "visualImageTooLarge": "Imagem muito grande",
       "visualImageUnavailable": "Imagem indisponível",
-      "visualShareImagesLeftOut": "Algumas imagens não cabem na cópia compartilhada e aparecerão como espaços reservados: {{names}}",
+      "visualShareImagesLeftOut": "Algumas imagens não podem ser incluídas na cópia compartilhada e aparecerão como espaços reservados: {{names}}",
       "visualLoading": "Carregando visualização",
       "visualOpenInNewTab": "Abrir em nova aba",
       "promptSuggestion": {
@@ -25999,7 +25999,7 @@
         "antigravityUsage": "Mostrar o uso de tokens da sessão e a cota da conta",
         "ompModel": "Mostrar o modelo selecionado",
         "ompFast": "Ativar ou desativar o modo rápido",
-        "ompPrewalk": "Fazer um reconhecimento antes da próxima ação",
+        "ompPrewalk": "Fazer um reconhecimento na próxima ação",
         "ompAdvisor": "Ativar ou desativar o consultor",
         "ompExport": "Exportar a sessão para um arquivo HTML",
         "ompDump": "Retornar a transcrição completa em texto simples, com o caminho do JSON da solicitação ao LLM",
@@ -26957,7 +26957,7 @@
         "closeNoMessageBox": "Sem caixa de mensagem.",
         "closeNoImages": "Este chat não aceita imagens.",
         "closeEditingQueued": "Termine a edição na fila.",
-        "closeGoal": "Uma meta não aceita imagens.",
+        "closeGoal": "Um objetivo não aceita imagens.",
         "closeCommand": "A mensagem tem um comando.",
         "closeFailed": "Imagem não adicionada.",
         "closeTooLarge": "Grande demais para notas.",
@@ -27009,9 +27009,9 @@
         "preview": "Visualizar anexo"
       },
       "lookAround": {
-        "turnedOff_one": "Olhar ao redor desativado: a última {{count}} verificação falhou. Ative novamente em Configurações.",
-        "turnedOff_other": "Olhar ao redor desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações.",
-        "turnedOff_many": "Olhar ao redor desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações."
+        "turnedOff_one": "“Dar uma olhada” desativado: a verificação mais recente falhou ({{count}}). Ative novamente em Configurações.",
+        "turnedOff_other": "“Dar uma olhada” desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações.",
+        "turnedOff_many": "“Dar uma olhada” desativado: as últimas {{count}} verificações falharam. Ative novamente em Configurações."
       },
       "sharedHeld": {
         "waiting": "Aguardando o computador de {{owner}}",
@@ -27065,7 +27065,7 @@
         "confirmTitle": "Permitir que o app {{server}} execute {{tool}}?",
         "exitFullscreen": "Sair da tela cheia",
         "messageSend": "Enviar",
-        "messageTitle": "Enviar esta mensagem pelo app {{server}}?",
+        "messageTitle": "Enviar esta mensagem do app {{server}}?",
         "messageTrust": "Não perguntar novamente para este app neste chat"
       },
       "duration": {
@@ -27512,17 +27512,17 @@
         "scrollToLatestOnSendCopy": "Acompanhe a resposta ao enviar uma mensagem, mesmo se você tiver rolado para cima.",
         "scrollToLatestOnSendSearchPosition": "posição",
         "markNewMessagesTitle": "Marcar novas mensagens",
-        "markNewMessagesCopy": "Marque onde começam as novas mensagens ao voltar. Se você estava na mensagem mais recente, role até o marcador.",
+        "markNewMessagesCopy": "Marca onde começam as novas mensagens quando você volta. Se você estava na mensagem mais recente, rola até o marcador.",
         "markNewMessagesSearchUnread": "não lida",
         "inlineVisualsTitle": "Visualizações nas respostas",
         "inlineVisualsCopy": "Permita que agentes incluam gráficos, diagramas e mockups em novos chats.",
         "inlineVisualsToggleLabel": "Ativar ou desativar visualizações nas respostas",
-        "followUpBehaviorShortcutCopy": "Aguarde o fim do turno para enviar mensagens e imagens. {{shortcut}} inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
+        "followUpBehaviorShortcutCopy": "Retém mensagens e imagens até o fim do turno. {{shortcut}} inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
         "sendShortcutTitle": "Enviar mensagens com",
         "sendShortcutCopy": "Escolha {{shortcut}} ou {{shiftShortcut}} para adicionar novas linhas com Enter.",
         "sendShortcutSearchNewLine": "nova linha",
         "sendShortcutSearchShortcut": "atalho de teclado",
-        "followUpBehaviorCopy": "Aguarde o fim do turno para enviar mensagens e imagens. Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
+        "followUpBehaviorCopy": "Retém mensagens e imagens até o fim do turno. Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
         "behaviorTitle": "Comportamento",
         "resumeSearchUpdate": "atualizar",
         "resumeSearchRelaunch": "reiniciar",
