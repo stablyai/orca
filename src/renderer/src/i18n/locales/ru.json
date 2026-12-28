@@ -26569,8 +26569,7 @@
       },
       "needsYou": {
         "tag": "Ждёт вас",
-        "answered": "Отвечено",
-        "count": "Ждёт вас · {{count}}"
+        "answered": "Отвечено"
       },
       "promptSuggestion": {
         "accept": "Принять предложение"
