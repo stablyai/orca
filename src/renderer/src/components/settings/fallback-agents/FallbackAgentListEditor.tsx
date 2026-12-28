@@ -65,7 +65,6 @@ export function FallbackAgentListEditor({
   const addable = addableFallbackAgents(value)
   // An agent whose listed models are all used gets a new row only on a typed model.
   const [typingFor, setTypingFor] = useState<FallbackAgentId | null>(null)
-  const openedTyping = useRef(false)
   const typing = typingFor && fallbackAddNeedsModel(value, typingFor) ? typingFor : null
 
   // A moved or re-picked row's control keeps focus; a removed row hands it to the Add button.
@@ -220,67 +219,34 @@ export function FallbackAgentListEditor({
         </ol>
       )}
       {typing ? (
-        <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2 rounded-md border border-border/50 bg-muted/35 py-0.5 pr-0.5 pl-2 text-[13px]">
-          <AgentIcon agent={typing} size={14} />
-          <span className="min-w-0 flex-1 truncate">{botAgentLabel(typing)}</span>
-          <FallbackCustomModelInput
-            list={[...value, { agent: typing }]}
-            index={value.length}
-            agentName={botAgentLabel(typing)}
-            disabled={disabled}
-            onSave={(model) => {
-              setTypingFor(null)
-              change(addFallbackEntryOnModel(value, typing, model), 'add')
-            }}
-            onCancel={() => {
-              focusAfter.current = 'add'
-              setTypingFor(null)
-            }}
-          />
-        </div>
+        <NewFallbackRowModel
+          list={value}
+          agent={typing}
+          disabled={disabled}
+          onSave={(model) => {
+            setTypingFor(null)
+            change(addFallbackEntryOnModel(value, typing, model), 'add')
+          }}
+          onCancel={() => {
+            focusAfter.current = 'add'
+            setTypingFor(null)
+          }}
+        />
       ) : null}
       <div className="flex items-center gap-2">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={addRef}
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={disabled || addable.length === 0 || typing !== null}
-            >
-              <Plus className="size-3.5" />
-              {t('settings.fallbackAgents.add', 'Add agent')}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            // The new row's model field takes focus, not the Add button.
-            onCloseAutoFocus={(event) => {
-              if (openedTyping.current) {
-                openedTyping.current = false
-                event.preventDefault()
-              }
-            }}
-          >
-            {addable.map((agent) => (
-              <DropdownMenuItem
-                key={agent}
-                onSelect={() => {
-                  if (fallbackAddNeedsModel(value, agent)) {
-                    openedTyping.current = true
-                    setTypingFor(agent)
-                  } else {
-                    change(addFallbackEntry(value, agent), 'add')
-                  }
-                }}
-              >
-                <AgentIcon agent={agent} size={14} />
-                {botAgentLabel(agent)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AddFallbackAgentMenu
+          buttonRef={addRef}
+          agents={addable}
+          disabled={disabled || typing !== null}
+          onPick={(agent) => {
+            if (fallbackAddNeedsModel(value, agent)) {
+              setTypingFor(agent)
+              return 'typing'
+            }
+            change(addFallbackEntry(value, agent), 'add')
+            return 'added'
+          }}
+        />
         {value.length >= FALLBACK_AGENTS_MAX ? (
           <span className="text-xs text-muted-foreground">
             {t('settings.fallbackAgents.full', 'Up to {{count}} agents.', {
@@ -290,5 +256,89 @@ export function FallbackAgentListEditor({
         ) : null}
       </div>
     </div>
+  )
+}
+
+/** A new row of `agent` that waits for its typed model before it joins the list. */
+function NewFallbackRowModel({
+  list,
+  agent,
+  disabled,
+  onSave,
+  onCancel
+}: {
+  list: readonly FallbackAgentEntry[]
+  agent: FallbackAgentId
+  disabled: boolean
+  onSave: (model: string) => void
+  onCancel: () => void
+}): React.JSX.Element {
+  const name = botAgentLabel(agent)
+  return (
+    <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2 rounded-md border border-border/50 bg-muted/35 py-0.5 pr-0.5 pl-2 text-[13px]">
+      <AgentIcon agent={agent} size={14} />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <FallbackCustomModelInput
+        list={[...list, { agent }]}
+        index={list.length}
+        agentName={name}
+        disabled={disabled}
+        onSave={onSave}
+        onCancel={onCancel}
+      />
+    </div>
+  )
+}
+
+/** The Add agent menu; a pick that opens a typed-model row hands it focus instead of the button. */
+function AddFallbackAgentMenu({
+  buttonRef,
+  agents,
+  disabled,
+  onPick
+}: {
+  buttonRef: React.RefObject<HTMLButtonElement | null>
+  agents: readonly FallbackAgentId[]
+  disabled: boolean
+  onPick: (agent: FallbackAgentId) => 'typing' | 'added'
+}): React.JSX.Element {
+  const t = useTranslate()
+  const openedTyping = useRef(false)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          ref={buttonRef}
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled || agents.length === 0}
+        >
+          <Plus className="size-3.5" />
+          {t('settings.fallbackAgents.add', 'Add agent')}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        onCloseAutoFocus={(event) => {
+          if (openedTyping.current) {
+            openedTyping.current = false
+            event.preventDefault()
+          }
+        }}
+      >
+        {agents.map((agent) => (
+          <DropdownMenuItem
+            key={agent}
+            onSelect={() => {
+              openedTyping.current = onPick(agent) === 'typing'
+            }}
+          >
+            <AgentIcon agent={agent} size={14} />
+            {botAgentLabel(agent)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
