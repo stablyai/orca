@@ -95,7 +95,8 @@ await step('restart of the host', async (n) => {
   // The limits killed the server on purpose; past the app's 10 minutes it starts one again.
   await sleep(610000)
   spawnSync('docker', ['stop', '-t', '5', 'h1']); spawnSync('bash', ['-c', 'sync; echo 3 | sudo tee /proc/sys/vm/drop_caches']); spawnSync('docker', ['start', 'h1']); await until('ssh', () => sshWorks('h1'), 60000); execFileSync('docker', ['cp', '../mem/smaps.py', 'h1:/tmp/smaps.py'])
-  await answers(); await ui.openWorkspace('main'); if (!(await ui.term().isVisible().catch(() => false))) await ui.newTerminal()
+  // v1.4.324 stays stopped after three kills, and says to disconnect and connect again.
+  await answers().catch(async () => { n.reconnected = true; await ui.clear().catch(() => {}); await ui.disconnect('h1').catch((e) => { n.disconnect = String(e.message).slice(0, 160) }); await ui.connect('h1'); await answers() }); await ui.openWorkspace('main'); if (!(await ui.term().isVisible().catch(() => false))) await ui.newTerminal()
   while ((await ui.tabs().count()) < 3) await ui.newTerminal()
   await sleep(2000); n.shell = await ui.run('h1', 'true').catch(async () => { await ui.newTerminal(); return ui.run('h1', 'true') }); const s = right(); n.now = [s.server, s.daemon]; n.start = cache()
 }, F)

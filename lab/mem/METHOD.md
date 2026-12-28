@@ -57,3 +57,4 @@ RELEASED, written before any run of this part. Adds the last release (v1.4.324) 
          Round 0 is a trial with waits cut to a tenth (TRIAL=1). It only checks the scripts; its numbers are not used.
 #88510   The draft gives Node servers no malloc setting but one trim at start-up, and Linux Node daemons always the setting. Not built here. Its server lies between node-324 (no setting, idle trim) and node; its daemon beside a Bun
          server is the daemon read beside a Node server (has the setting). The conclusion is said to hold under #88510 only if it holds against both ends.
+         After the x64 trial, before any counted round: if the host's server stays stopped after the limits killed it, the script disconnects and connects the host, as the app asks (noted as `reconnected`). Counted rounds are 1-6 of each kind.
