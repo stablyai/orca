@@ -107,7 +107,7 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
   removeRecipeWorkspaceVm<T>(
     worktreeId: string,
     hostId: string,
-    options: { force: boolean; runHooks: boolean; allowFailedArchiveHook: boolean },
+    options: Parameters<RecipeWorkspaceRemovals['removeVm']>[2],
     remove: (destroyVm: <D>(destroy: () => Promise<D>) => Promise<D>) => Promise<T>
   ): Promise<T> {
     return this.recipeRemovals.removeVm(worktreeId, hostId, options, remove)

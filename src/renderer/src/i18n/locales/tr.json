@@ -5944,7 +5944,8 @@
         "7f3f7b4c18": "Açıklama (isteğe bağlı, markdown)",
         "d3d0998b7d": "Yeni GitHub sorunu",
         "6244a02f46": "Linear'da aç",
-        "606a85c774": "Aç",
+        "606a85c774": "Açık",
+        "openAction": "Aç",
         "592a55611b": "Daha fazla takım seçmeyi veya yenilemeyi deneyin; takım filtreleri şu ana kadar yüklenen sorunlara uygulanır.",
         "618107fab3": "Getirilen sorunlardan hiçbiri seçili takımlarla eşleşmiyor",
         "903c7af49f": "Linear sorunu bulunamadı",
@@ -24308,6 +24309,7 @@
         "unavailableFolderChanged": "Orca bu sürücü harfinin hâlâ anlık görüntünün alındığı klasöre yönlendirdiğini doğrulayamıyor.",
         "unavailableExpired": "Bu mesajın dosya anlık görüntüsü artık kullanılamıyor.",
         "filesRestoreFailedAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyaları geri yüklenemedi. Diskteki dosya değişiklikleri korundu.",
+        "filesKeptAfterRewind": "Orca, bu mesajdan önce var olup olmadıklarını belirleyemediği için bazı dosyalar korundu.",
         "filesPartlyRestored": "Sohbet geri alındı, ancak {{folder}} içindeki dosyalar yalnızca kısmen geri yüklenmiş olabilir. Önceki dosyalarınızın bir yedeği {{backupDir}} konumunda tutuldu.",
         "filesRestorePartialAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyalarının geri yüklenmesi ve geri alma işlemi düzgün tamamlanmadı. Önceki dosyalarınızın yedeği diskte korundu."
       },
@@ -30826,6 +30828,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} duraklatıldı",
     "runFailures": {
       "botProviderErrorNotSaved": "Botun turu başarısız oldu ancak bu çalıştırmada sağlayıcının hatası kaydedilmedi. Asıl sohbette daha fazla ayrıntı olabilir.",
       "providerDetail": "Hata: {{detail}}",
@@ -32229,7 +32232,8 @@
         "intercom": "Konuşmalarda, kişilerde ve makalelerde ara",
         "discord": "Kanallar, ileti dizileri ve doğrudan mesajlar",
         "telegram": "Gruplar, konular ve doğrudan mesajlar",
-        "lark": "Gruplar, ileti dizileri ve doğrudan mesajlar"
+        "lark": "Gruplar, ileti dizileri ve doğrudan mesajlar",
+        "teams": "Kanallar, ileti dizileri ve doğrudan mesajlar"
       },
       "composioLine": {
         "outlook": "Posta, takvim ve kişiler",
@@ -32974,7 +32978,8 @@
       "continue": "Devam et",
       "webhooksChat": "Webhook oluşturmak için Orca Cloud oturumu gerekir. Oturum açtığınızda oluşturacağım.",
       "eventsChat": "{{source}} olayları için Orca Cloud oturumu gerekir. Oturum açtığınızda bu kuralı kaydedeceğim.",
-      "discord": "Discord, Orca Cloud üzerinden bağlanır. Devam etmek için Orca'da oturum açın."
+      "discord": "Discord, Orca Cloud üzerinden bağlanır. Devam etmek için Orca'da oturum açın.",
+      "teams": "Microsoft Teams, Orca Cloud üzerinden bağlanır. Devam etmek için Orca'da oturum açın."
     },
     "errors": {
       "unsavedDrafts": "Klasöründe kaydedilmemiş düzenleyici değişiklikleri var. Bunları kaydedin veya kapatın, ardından silmeyi tekrar deneyin.",
@@ -33750,7 +33755,7 @@
       "toolNameTakenByCodexStdio": "Codex’te {{name}} adlı bir araç zaten var. Bu botun {{name}} aracını yeniden adlandırın.",
       "toolNotUpdated": "Araç güncellenmedi.",
       "toolSignInAddressIncomplete": "Oturum açma sayfasının sonlandığı adresin tamamını yapıştırın.",
-      "toolSignInAddressWrong": "Bu oturum açmanın sona erdiği adres bu değil. Bağlan ile yeniden başlatın, oturum açın ve tarayıcınızın gösterdiği adresi yapıştırın.",
+      "toolSignInAddressWrong": "Bu adres, bu oturum açma işlemiyle eşleşmiyor. Oturum açtıktan sonra tarayıcınızın gösterdiği son adresi yapıştırın veya oturum açma işlemini yeniden başlatın.",
       "toolSignInEnded": "Oturum açma zaten sona ermiş veya zaman aşımına uğramıştı. Bağlan ile yeniden başlatın.",
       "toolNotFound": "Bu botta {{name}} adlı bir araç yok.",
       "toolNeedsNoSignIn": "{{name}} kayıtlı değerlerini kullanır ve oturum açması gerekmez.",
@@ -35619,6 +35624,41 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",
       "defaultStays": "{{name}} için varsayılan ajan {{agent}} olarak kalır. Değiştirmek için Ana sohbette geçiş yapın."
+    },
+    "teams": {
+      "setup": {
+        "checking": "Teams kontrol ediliyor…",
+        "continue": "Microsoft ile devam et",
+        "signedInAt": "oturum açılan yer: {{company}}",
+        "title": "Microsoft Teams’i bağla",
+        "close": "Kapat",
+        "retry": "Yeniden deneyin",
+        "details": "Ayrıntılar",
+        "waiting": "Microsoft oturumunu açma işlemini tarayıcınızda tamamlayın…",
+        "nothingNew": "Teams’ten henüz yeni bir şey yok."
+      },
+      "problem": {
+        "signInNext": "İş hesabınızı kullanın. Kullandıysanız yöneticiniz Orca’yı belirli kişilerle sınırlamış olabilir: sizi eklemesini isteyin.",
+        "notTheMaker": "{{company}} içinde {{name}} kurulumunu başka biri başlattı.",
+        "notTheMakerUnnamed": "Şirketinizde {{name}} kurulumunu başka biri başlattı.",
+        "notTheMakerNext": "Microsoft yalnızca o kişinin bitirmesine izin veriyor. Ondan isteyin veya başladığınız hesapla oturum açın.",
+        "anotherAccount": "Başka hesap kullan",
+        "signIn": "Microsoft oturumu açma işlemi tamamlanmadı."
+      },
+      "prepare": {
+        "seen": "İnsanlar onu Teams’te böyle görür.",
+        "check": "Önce adı ve resmi kontrol edin. Sonradan değiştirmek için yine Teams yöneticiniz gerekir."
+      },
+      "unknown": "Orca, {{name}} asistanını Teams’te kontrol edemiyor.",
+      "errors": {
+        "off": "Microsoft Teams bu Orca hesabı için kullanılamıyor.",
+        "unanswered": "Microsoft yanıt vermedi. Yeniden deneyin.",
+        "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
+        "signedOut": "Microsoft Teams’ı bağlamak için Orca Cloud’da oturum açın.",
+        "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
+        "unknownBot": "Orca Cloud bu asistanı tanımıyor. Bir dakika sonra yeniden deneyin.",
+        "otherHost": "Bu asistan başka bir bilgisayara ait. Bağlantıyı orada kurun."
+      }
     }
   },
   "plugins": {

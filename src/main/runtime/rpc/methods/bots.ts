@@ -57,6 +57,7 @@ import {
   botShareScopedView,
   changedBotAnswer
 } from '../../../bots/team-share/bot-share-scoped-view'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
@@ -167,7 +168,9 @@ export const BOT_METHODS = [
         botSkillProjectViews(params.repoIds, runtime.parts.catalog.listRepos()),
         bot ? botOwnSkillsView(botHomeFolder(bot)) : undefined
       ])
-      return own ? { projects, own } : { projects }
+      return own
+        ? ({ projects, own } satisfies RpcResultByMethod['bots.skillProjects.scan'])
+        : { projects }
     }
   }),
   defineMethod({
@@ -201,7 +204,10 @@ export const BOT_METHODS = [
         )
       }
       const { png, avatar } = await runtime.parts.bots.records.readAvatarUpload(params.botId)
-      return { png: png ? png.toString('base64') : null, avatar }
+      return {
+        png: png ? png.toString('base64') : null,
+        avatar
+      } satisfies RpcResultByMethod['bots.avatar.read']
     }
   }),
   defineMethod({
