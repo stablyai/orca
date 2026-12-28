@@ -76,7 +76,7 @@ function Queue({
           <div className="self-end rounded-lg bg-muted p-3">
             {notes.slice(0, count).map((note, index) => (
               <p className="my-2" key={note}>
-                <strong>Queued #{index + 1}</strong>
+                <strong>Queued {index + 1}</strong>
                 <br />
                 {note}
               </p>

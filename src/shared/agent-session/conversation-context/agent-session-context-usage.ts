@@ -17,9 +17,12 @@ export function contextTokensFromUsage(usage: AgentSessionTokenUsage): number {
 export const MAX_CONTEXT_MODEL_ID_CHARS = 256
 export const MAX_CONTEXT_CATEGORIES = 64
 export const MAX_CONTEXT_CATEGORY_NAME_CHARS = 80
+export const MAX_CONTEXT_CATEGORY_ID_CHARS = 32
 
 /** One row of the provider's breakdown, as it names and counts it. */
 export type AgentSessionContextUsageCategory = {
+  /** Stable row id, e.g. `messages`; absent from older providers, and new values may appear. */
+  id?: string
   /** Display name as the provider renders it, e.g. `Messages`. */
   name: string
   tokens: number
@@ -104,6 +107,7 @@ function sameContextUsed(
       left.categories.length === right.categories.length &&
       left.categories.every(
         (category, index) =>
+          category.id === right.categories[index]?.id &&
           category.name === right.categories[index]?.name &&
           category.tokens === right.categories[index]?.tokens &&
           category.deferred === right.categories[index]?.deferred

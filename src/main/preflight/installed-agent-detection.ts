@@ -8,11 +8,8 @@ import {
   resolveDetectedTuiAgentIds,
   type TuiAgentDetectionCommand
 } from '../../shared/agent-launch/catalog/tui-agent-detection-commands'
-import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
-import {
-  getPreflightWslTarget,
-  type PreflightRuntimeContext
-} from '../ipc/preflight/preflight-runtime-target'
+import { hydrateShellPathForAgentDetection } from '../command-path/agent-detection-shell-path'
+import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
 import { detectAgentCommandsOnHost } from './agent-command-detection'
 import { normalizeDisabledTuiAgents } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
@@ -20,6 +17,7 @@ import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog
 import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import { readInstalledManagedAgents } from './managed-agent-detection'
+import { findBundledZcodeRuntime } from '../zcode/structured/launch/zcode-runtime-resolution'
 
 export type InstalledAgentDetectionOptions = {
   /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
@@ -128,6 +126,9 @@ export async function detectInstalledAgents(
       if (isTuiAgent(id) && enabled.has(id) && !detected.includes(id)) {
         detected.push(id)
       }
+    }
+    if (enabled.has('zcode') && !detected.includes('zcode') && (await findBundledZcodeRuntime())) {
+      detected.push('zcode')
     }
   }
   for (const [id, probe] of overrides) {

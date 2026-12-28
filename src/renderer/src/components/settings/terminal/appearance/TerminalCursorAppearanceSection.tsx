@@ -23,7 +23,7 @@ export function TerminalCursorAppearanceSection({
   const t = useTranslate()
   return (
     <SettingsGroupSubsection
-      title={t('auto.components.settings.TerminalAppearanceSection.abcb4dd019', 'Terminal Cursor')}
+      title={t('auto.components.settings.TerminalAppearanceSection.abcb4dd019', 'Terminal cursor')}
     >
       <SearchableSetting
         title={t('auto.components.settings.TerminalAppearanceSection.4adb9364f4', 'Cursor shape')}
@@ -33,11 +33,11 @@ export function TerminalCursorAppearanceSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
-            { key: 'auto.components.settings.terminal.search.a6e9dcc829', fallback: 'bar' },
-            { key: 'auto.components.settings.terminal.search.015c82349f', fallback: 'block' },
-            { key: 'auto.components.settings.terminal.search.eefd1d8332', fallback: 'underline' }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'],
+            ['auto.components.settings.terminal.search.a6e9dcc829', 'bar'],
+            ['auto.components.settings.terminal.search.015c82349f', 'block'],
+            ['auto.components.settings.terminal.search.eefd1d8332', 'underline']
           ],
           t
         )}
@@ -77,17 +77,17 @@ export function TerminalCursorAppearanceSection({
       <SearchableSetting
         title={t(
           'auto.components.settings.TerminalAppearanceSection.74736cc9b1',
-          'Blinking Cursor'
+          'Blinking cursor'
         )}
         description={t(
           'auto.components.settings.TerminalAppearanceSection.2de6b5a699',
-          'Uses the blinking variant of the selected cursor shape.'
+          'Make the selected cursor shape blink.'
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
-            { key: 'auto.components.settings.terminal.search.25f606d9e5', fallback: 'blink' }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'],
+            ['auto.components.settings.terminal.search.25f606d9e5', 'blink']
           ],
           t
         )}
@@ -95,7 +95,7 @@ export function TerminalCursorAppearanceSection({
         <SettingsSwitchRow
           label={t(
             'auto.components.settings.TerminalAppearanceSection.74736cc9b1',
-            'Blinking Cursor'
+            'Blinking cursor'
           )}
           checked={settings.terminalCursorBlink}
           onChange={() => updateSettings({ terminalCursorBlink: !settings.terminalCursorBlink })}
@@ -110,13 +110,10 @@ export function TerminalCursorAppearanceSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' },
-            { key: 'auto.components.settings.terminal.search.46d99ef4bb', fallback: 'opacity' },
-            {
-              key: 'auto.components.settings.terminal.search.4f7f8f28ca',
-              fallback: 'transparency'
-            }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'],
+            ['auto.components.settings.terminal.search.46d99ef4bb', 'opacity'],
+            ['auto.components.settings.terminal.search.4f7f8f28ca', 'transparency']
           ],
           t
         )}

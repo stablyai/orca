@@ -7,6 +7,7 @@ import { importChromiumCookies } from './chromium/import-cookies'
 import { importCookiesFromFirefox } from './sources/browser-cookie-firefox-import'
 import { importCookiesFromSafari } from './sources/browser-cookie-safari-import'
 import { saveSessionCookiesAfterImport } from './session-restore/browser-session-cookie-save-now'
+import { isTeamBrowserCookieImportBlocked } from '../browser-team-policy'
 import { isBrowserRoutePartition } from '../routing/partitions/browser-route-identity'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 
@@ -16,6 +17,9 @@ export async function importCookiesFromBrowser(
   targetPartition: string,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
+  if (isTeamBrowserCookieImportBlocked()) {
+    return browserCookieImportFailure('blockedByTeamPolicy')
+  }
   if (options.signal?.aborted) {
     return { ok: false, reason: 'Import was canceled.' }
   }

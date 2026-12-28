@@ -91,6 +91,7 @@ export type RuntimeMobileSessionFileTab = {
   mode?: 'edit' | 'diff'
   diffSource?: 'staged' | 'unstaged'
   oldPath?: string
+  stagedInSubmodule?: boolean
   isDirty: boolean
   color?: string | null
   isPinned?: boolean
@@ -133,6 +134,7 @@ export type RuntimeMobileSessionBrowserTab = {
   audioMuted?: true
   /** An agent is using the page; absent otherwise and from older hosts. */
   agentDriving?: true
+  agentDrivingActivityId?: string
   color?: string | null
   isPinned?: boolean
   isActive: boolean

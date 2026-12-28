@@ -12,6 +12,7 @@ import {
   ORCAD_EXTERNAL_MODULES,
   orcadChildOutputFilename
 } from '../orcad-distribution/server-bundle/orcad-entry-build.mjs'
+import { BUN_AOT_TYPED_SOURCE_ARGS } from '../desktop-build/bun-aot-typed-source.mjs'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -52,6 +53,7 @@ const bunArgs = [
   '--compile',
   '--minify',
   '--aot',
+  ...BUN_AOT_TYPED_SOURCE_ARGS,
   '--aot-allow-code-from-disk',
   ...(supportsTrim ? ['--trim'] : []),
   ...(supportsNoSource ? ['--no-compile-function-source'] : []),

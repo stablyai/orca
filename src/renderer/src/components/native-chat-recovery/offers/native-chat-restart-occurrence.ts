@@ -24,15 +24,8 @@ import {
 import { createUnsentResumes } from './native-chat-resume-unsent-requests'
 import * as dialog from '../dialogs/native-chat-resume-on-restart-dialog'
 import { createOfferedChatWatch } from './native-chat-resume-offered-chat-watch'
-import {
-  createRemoteRestartOfferLifecycle,
-  readDesktopCreatedChatIds,
-  remoteLaunchClean
-} from './native-chat-remote-restart-offer'
-import {
-  continueRestartChunks,
-  NO_RESTART_CONTINUATION
-} from '../runs/native-chat-restart-continuation-chunks'
+import * as remote from './native-chat-remote-restart-offer'
+import * as chunks from '../runs/native-chat-restart-continuation-chunks'
 import { watchResumeRunStatus } from '../runs/native-chat-resume-run-status-watch'
 import { createRestartActionTurn } from './native-chat-restart-action-turn'
 
@@ -104,17 +97,18 @@ export function createNativeChatRestartOccurrence(
     emit()
   }
 
-  // Re-reads once an offered or failed chat shows new activity. Skipped while an action is in
-  // flight: that action ends by publishing the host's answer, which a racing re-read must not undo.
+  // A background retry can finish after an in-flight action took its snapshot.
+  let refreshDue = false
   const offeredChatWatch = createOfferedChatWatch({
     feed: () => getStructuredAgentSessionStatusFeed(target),
     offeredIds: () =>
       new Set([...offer.candidates, ...offer.failed].map((entry) => entry.sessionId)),
     listedAt: () => offer.listedAt,
     refresh: () => {
-      if (current() && turn.idle()) {
-        const issued = turn.begun()
-        void readNativeChatRestartOffer(() => turn.begun() === issued)
+      if (current() && !turn.idle()) {
+        refreshDue = true
+      } else if (current()) {
+        void readNativeChatRestartOffer()
       }
     }
   })
@@ -139,7 +133,7 @@ export function createNativeChatRestartOccurrence(
    */
   async function readNativeChatRestartOffer(
     allowed = () => true,
-    refreshAttribution = false
+    refreshIds = false
   ): Promise<HostOfferRead> {
     const issued = turn.begun()
     const settled = turn.settled()
@@ -160,11 +154,12 @@ export function createNativeChatRestartOccurrence(
     if (!read.available) {
       return read
     }
-    const ids = await readDesktopCreatedChatIds(target, read, createdHere, refreshAttribution)
+    const ids = await remote.readDesktopCreatedChatIds(target, read, createdHere, refreshIds)
     if (mayPublish()) {
       createdHere = ids
       publishAnswer({ candidates: read.candidates, failed: read.failed, listedAt: Date.now() })
       if (turn.idle()) {
+        refreshDue = false
         turn.reconciled()
       }
     }
@@ -225,10 +220,10 @@ export function createNativeChatRestartOccurrence(
     if (target.kind === 'local') {
       markNativeChatLaunchResumeDecided()
     }
-    let outcomes = NO_RESTART_CONTINUATION
+    let outcomes = chunks.NO_RESTART_CONTINUATION
     let reconcile: Promise<unknown> | undefined
     try {
-      outcomes = await continueRestartChunks(target, requested, {
+      outcomes = await chunks.continueRestartChunks(target, requested, {
         followHostLaunch: hostTook,
         current,
         publish: (answer) => {
@@ -252,7 +247,7 @@ export function createNativeChatRestartOccurrence(
           const settled = settledResumeRun(run, new Set(attempted), skipped, continued, last)
           // A server's launch this client couldn't follow, or one that brought every agent back, reports nothing.
           const unfollowed = hostTook && attempted.length === 0 && settled.entries.length === 0
-          setRun(unfollowed || remoteLaunchClean(target, settled, offer) ? null : settled)
+          setRun(unfollowed || remote.remoteLaunchClean(target, settled, offer) ? null : settled)
         }
         if (markSettledResumes(continued, Date.now())) {
           publishAnswer(offer)
@@ -260,7 +255,7 @@ export function createNativeChatRestartOccurrence(
         if (last) {
           releaseRunStatus?.()
           releaseRunStatus = undefined
-          reconcile = turn.overlapped() ? readNativeChatRestartOffer() : undefined
+          reconcile = refreshDue || turn.overlapped() ? readNativeChatRestartOffer() : undefined
         }
       }
     }
@@ -315,10 +310,13 @@ export function createNativeChatRestartOccurrence(
       }
     } finally {
       turn.end(current())
+      if (refreshDue && current()) {
+        await readNativeChatRestartOffer()
+      }
     }
   }
 
-  const discovery = createRemoteRestartOfferLifecycle({
+  const discovery = remote.createRemoteRestartOfferLifecycle({
     target,
     followHostLaunch: (ids, taken) => continueNativeChatRestartOffer(ids, 'launch', taken),
     read: (allowed) => readNativeChatRestartOffer(allowed, true),

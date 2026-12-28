@@ -10,6 +10,7 @@ export const HEAVY_COMMAND_METHODS = [
     name: 'heavyCommands.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async () => (await prepareHeavyCommandHost()).status()
   }),
@@ -17,6 +18,7 @@ export const HEAVY_COMMAND_METHODS = [
     name: 'heavyCommands.configure',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: HeavyCommandPolicyParams,
     handler: async (params) => (await prepareHeavyCommandHost()).configure(params)
   }),
@@ -24,6 +26,7 @@ export const HEAVY_COMMAND_METHODS = [
     name: 'heavyCommands.control',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: HeavyCommandControlParams,
     handler: async (params) => (await prepareHeavyCommandHost()).control(params.id, params.action)
   })

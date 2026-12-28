@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { refreshBotLark } from '@/lib/bot-lark-state'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import { base } from '../bot-connectors-host-fixture'
+import { base } from '../connectors/bot-connectors-host-fixture'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import type { ConnectorLarkAppStatus } from '../../../../../shared/connector-bot-lark-contract'
 import { BotLarkCard } from './BotLarkCard'
@@ -69,6 +69,23 @@ export const connected = defineFixture({
       ...APP_RECORD,
       botId: INVENTED_BOT.id,
       groupMsgStatus: 'active',
+      wsState: 'connected'
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const planLimit = defineFixture({
+  width: 440,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      overQuota: true,
       wsState: 'connected'
     }),
   render: () => (

@@ -6,7 +6,7 @@ import type {
   WorkerThreadRequestQueueOptions
 } from './worker-thread-transport'
 
-export type { WorkerThreadRequestOwner, WorkerThreadRequestQueueOptions }
+export type { WorkerThreadRequestOwner }
 
 /** Serialize worker calls; failures must never move their work onto the main thread. */
 
@@ -24,6 +24,7 @@ export class WorkerThreadRequestQueue<
 
   constructor(private readonly options: WorkerThreadRequestQueueOptions<TRequest>) {
     this.host = new LazyWorkerThreadHost<TResponse>({
+      name: options.name,
       factory: options.factory,
       idleTeardownMs: options.idleTeardownMs,
       onMessage: (response) => this.onMessage(response),
@@ -142,7 +143,7 @@ export class WorkerThreadRequestQueue<
     // A shared signal is already aborted before its remaining listeners run.
     while (this.queue[0]) {
       const head = this.queue[0]
-      if (head.signal?.aborted) {
+      if (head.signal?.aborted || this.options.stillWanted?.(head.request) === false) {
         this.queue.shift()
         this.settle(head, () =>
           head.reject(head.signal?.reason ?? new Error('Worker request aborted'))
@@ -169,6 +170,13 @@ export class WorkerThreadRequestQueue<
     }
     const worker = this.queue[0]?.targetWorker ?? this.host.ensure()
     if (!worker) {
+      if (this.host.isRetiring) {
+        this.host.waitForRetirement(
+          () => this.pump(),
+          () => this.failQueuedAsUnavailable()
+        )
+        return
+      }
       this.failQueuedAsUnavailable()
       return
     }
@@ -289,7 +297,10 @@ export class WorkerThreadRequestQueue<
   private failQueuedAsUnavailable(): void {
     const pending = this.queue
     this.queue = []
-    const reason = this.host.unavailableReason
+    if (pending.length === 0) {
+      return
+    }
+    const reason = this.host.warnUnavailable(pending.length)
     for (const call of pending) {
       this.settle(call, () => call.reject(this.options.createUnavailableError(reason)))
     }

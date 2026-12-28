@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   i18n,
+  getUiLanguageTag,
   setRendererPluginLanguagePacks,
   loadRendererUiLanguage,
   RendererLanguageLoadError
@@ -40,6 +41,8 @@ export function I18nProvider({ children }: { children: ReactNode }): React.JSX.E
       }
       await i18n.changeLanguage(locale)
       if (!cancelled && request === generation.current) {
+        // Not getIntlLocale(): a pack's declared tag is a valid document language even when Intl lacks it.
+        document.documentElement.lang = getUiLanguageTag()
         useLanguageReadiness.setState({ ready: true, error, loading: false })
       }
     }

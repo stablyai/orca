@@ -52,11 +52,11 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
     pickFolder: () => Promise.resolve(null),
     pickFolders: () => Promise.resolve([]),
     pickDirectory: () => Promise.resolve(null),
-    clone: async ({ url, destination, folderName }) => {
+    clone: async ({ url, destination, folderName, displayName }) => {
       invalidateRuntimeWorktreeCaches()
       const owned = await callRuntimeResultWithOwner<{ repo: Repo }>(
         'repo.clone',
-        { url, destination, folderName },
+        { url, destination, folderName, displayName },
         10 * 60_000
       )
       return withRuntimeRepoOwner(owned.result.repo, owned.hostId)
@@ -77,8 +77,11 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
     getDefaultCreateProjectParent: async () =>
       getRuntimeDefaultCreateProjectParent(requireActiveEnvironment().id, 15_000),
     onCloneProgress: () => noopUnsubscribe,
-    getBaseRefDefault: async ({ repoId }) =>
-      callRuntimeResult('repo.baseRefDefault', { repo: repoId }),
+    getBaseRefDefault: async ({ repoId, wakeWslDistro }) =>
+      callRuntimeResult('repo.baseRefDefault', {
+        repo: repoId,
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+      }),
     searchBaseRefs: async ({ repoId, query, limit }) =>
       (
         await callRuntimeResult<{ refs: string[] }>('repo.searchRefs', {

@@ -1,6 +1,6 @@
-import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import type {
   RuntimeLeafRecord,

@@ -6,7 +6,7 @@ import {
   type HeavyCommandQueueStatus
 } from '../../../../shared/host-workloads/heavy-command-types'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { SettingsHostScope } from '../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useSettingsHostContact } from '../settings/host-scope/use-settings-host-contact'
 import { delayUnlessAborted } from '../../../../shared/concurrency/abort-aware-delay'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'

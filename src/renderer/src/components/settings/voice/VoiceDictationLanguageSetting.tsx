@@ -1,6 +1,7 @@
 import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
 import {
   DICTATION_LANGUAGE_AUTO,
+  DICTATION_LANGUAGE_TRADITIONAL_CHINESE,
   DICTATION_LANGUAGES,
   engineDictationLanguage
 } from '../../../../../shared/speech/models/dictation-language'
@@ -72,6 +73,7 @@ export function VoiceDictationLanguageSetting({
     ...new Set([
       ...(language === DICTATION_LANGUAGE_AUTO ? [] : [language]),
       ...DICTATION_LANGUAGES,
+      DICTATION_LANGUAGE_TRADITIONAL_CHINESE,
       ...(selectedModel?.dictationLanguages ?? [])
     ])
   ]

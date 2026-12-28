@@ -1,3 +1,4 @@
+import { linkOf, type Keyed } from '../../../record-transitions/keyed-record-transitions'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AppState } from '../../../types'
 
@@ -131,22 +132,43 @@ export function getIndexedWorktreeById(
   return getWorktreeSnapshot(worktreesByRepo).worktreeMap.get(worktreeId)
 }
 
-const hasAnyWorktreesCache = new WeakMap<AppState['worktreesByRepo'], boolean>()
+type Buckets = AppState['worktreesByRepo']
+const hasAnyWorktreesCache = new WeakMap<Keyed, boolean>()
+let lastPopulatedRepo: string | undefined
 
-export function getCachedHasAnyWorktrees(worktreesByRepo: AppState['worktreesByRepo']): boolean {
-  const cached = hasAnyWorktreesCache.get(worktreesByRepo)
+function hasRows(buckets: Buckets, id: string): boolean {
+  return Object.hasOwn(buckets, id) && buckets[id].length > 0
+}
+
+function findPopulatedRepo(buckets: Buckets): string | undefined {
+  // A hint across snapshots is safe only after checking the current record.
+  if (lastPopulatedRepo !== undefined && hasRows(buckets, lastPopulatedRepo)) {
+    return lastPopulatedRepo
+  }
+
+  const link = linkOf(buckets)
+  if (link && 'previous' in link) {
+    const previous = link.previous.deref()
+    if (previous && hasAnyWorktreesCache.get(previous) === false) {
+      return link.keys.find((id) => hasRows(buckets, id))
+    }
+  }
+
+  for (const id in buckets) {
+    if (hasRows(buckets, id)) {
+      return id
+    }
+  }
+  return undefined
+}
+
+export function getCachedHasAnyWorktrees(buckets: Buckets): boolean {
+  const cached = hasAnyWorktreesCache.get(buckets)
   if (cached !== undefined) {
     return cached
   }
-
-  // Cache always-mounted scanner lookup by slice identity to avoid global rescans on unrelated writes.
-  let hasWorktrees = false
-  for (const repoId in worktreesByRepo) {
-    if (Object.hasOwn(worktreesByRepo, repoId) && worktreesByRepo[repoId].length > 0) {
-      hasWorktrees = true
-      break
-    }
-  }
-  hasAnyWorktreesCache.set(worktreesByRepo, hasWorktrees)
-  return hasWorktrees
+  lastPopulatedRepo = findPopulatedRepo(buckets)
+  const populated = lastPopulatedRepo !== undefined
+  hasAnyWorktreesCache.set(buckets, populated)
+  return populated
 }

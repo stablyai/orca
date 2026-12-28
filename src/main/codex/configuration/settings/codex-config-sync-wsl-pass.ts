@@ -13,6 +13,7 @@ import {
   type CodexConfigSyncWslHomeResult,
   type CodexConfigSyncWslOutput
 } from './codex-config-sync-wsl-protocol'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** `sync --system-home <dir> --runtime-home <dir>... --protocol 1`, run inside the distro. */
 export function runCodexConfigSyncWslPass(argv: readonly string[]): CodexConfigSyncWslOutput {
@@ -72,7 +73,7 @@ function syncHome(runtimeHome: string, systemHome: string): CodexConfigSyncWslHo
       runtimeHome,
       complete: false,
       status: getCodexConfigSyncStatus(homes),
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       warnings
     }
   } finally {

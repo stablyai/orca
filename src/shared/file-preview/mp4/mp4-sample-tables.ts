@@ -189,6 +189,10 @@ export function parseTrackSampleTable(
       if (shifted < -0x80000000 || shifted > 0x7fffffff) {
         return null
       }
+      // MSE drops a frame shown before 0 (start trim, open-GOP leading frame) with its whole GOP.
+      if (sampleDts[i]! + shifted < 0) {
+        return null
+      }
       sampleCtts[i] = shifted
       if (shifted < 0) {
         cttsSigned = true

@@ -27,6 +27,7 @@ type SparseDirectoryPickerProps = {
   connectionId?: string
   selected: string[]
   disabled: boolean
+  invalid?: boolean
   describedById?: string
   onAdd: (directories: string[]) => void
 }
@@ -41,6 +42,7 @@ export function SparseDirectoryPicker({
   connectionId,
   selected,
   disabled,
+  invalid,
   describedById,
   onAdd
 }: SparseDirectoryPickerProps): React.JSX.Element {
@@ -121,6 +123,7 @@ export function SparseDirectoryPicker({
           // Why: combobox takes no name from content, so the visible label is not enough.
           aria-label={t('sparsePreset.addPath', 'Add a folder')}
           aria-expanded={open}
+          aria-invalid={invalid}
           aria-describedby={describedById}
           disabled={disabled || !rootPath}
           className="w-full justify-between"

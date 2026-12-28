@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type {
@@ -26,14 +27,15 @@ import {
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 export function registerFolderWorkspaceHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
   runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'> &
-    Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>
+    Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>,
+  ipc: IpcHandleRegistrar
 ): void {
-  ipcMain.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
+  ipc.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
 
-  ipcMain.handle('folderWorkspaces:get', (_event, rawArgs: unknown): FolderWorkspace | null => {
+  ipc.handle('folderWorkspaces:get', (_event, rawArgs: unknown): FolderWorkspace | null => {
     const args = parseProjectGroupIpcArgs(
       FolderWorkspaceGetArgs,
       rawArgs,
@@ -42,7 +44,7 @@ export function registerFolderWorkspaceHandlers(
     return visibleFolderWorkspace(store, args.folderWorkspaceId)
   })
 
-  ipcMain.handle('folderWorkspaces:getPathStatus', async (_event, rawArgs: unknown) => {
+  ipc.handle('folderWorkspaces:getPathStatus', async (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(
       FolderWorkspacePathStatusArgs,
       rawArgs,
@@ -53,7 +55,7 @@ export function registerFolderWorkspaceHandlers(
     return getFolderWorkspacePathStatus(store, args)
   })
 
-  ipcMain.handle('folderWorkspaces:create', async (_event, rawArgs: unknown) => {
+  ipc.handle('folderWorkspaces:create', async (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(
       FolderWorkspaceCreateArgs,
       rawArgs,
@@ -66,7 +68,7 @@ export function registerFolderWorkspaceHandlers(
     })
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'folderWorkspaces:update',
     async (_event, rawArgs: unknown): Promise<FolderWorkspace | null> => {
       const args = parseProjectGroupIpcArgs(
@@ -114,7 +116,7 @@ export function registerFolderWorkspaceHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'folderWorkspaces:delete',
     async (
       _event,
@@ -130,7 +132,8 @@ export function registerFolderWorkspaceHandlers(
         'invalid_folder_workspace_delete_args'
       )
       // Runtime owns teardown of PTYs, browsers and sessions, plus success notifications.
-      const { assertNotBotGroupHomeFolderWorkspace } = await import('../../bots/bot-group-runtime')
+      const { assertNotBotGroupHomeFolderWorkspace } =
+        await import('../../bots/groups/bot-group-runtime')
       assertNotBotGroupHomeFolderWorkspace(runtime, args.folderWorkspaceId)
       return runtime.deleteFolderWorkspace(args.folderWorkspaceId, args)
     }
