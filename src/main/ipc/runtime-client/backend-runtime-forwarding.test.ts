@@ -3,10 +3,6 @@ import { MessageChannel } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
-  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
-  BackendRuntimeControlInvokeParamsSchema
-} from '#shared/backend/backend-control-lane'
-import {
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
@@ -15,16 +11,10 @@ import {
   BackendRuntimeCallParamsSchema,
   BackendRuntimeSubscribeParamsSchema
 } from '#shared/backend/backend-runtime-contract'
-import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from '#shared/backend/backend-window-host-contract'
 import {
   RuntimeRpcEnvelopeSchema,
   type RuntimeRpcResponse
 } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import {
-  MAIN_WINDOW_KEY,
-  projectIdentityOf,
-  WINDOW_OWNERSHIP_PAYLOAD_VERSION
-} from '#shared/window-ownership/window-claims'
 
 const ipcState = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
@@ -50,22 +40,6 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
-import { installBackendWindowHost } from '../../backend/backend-window-host'
-import { desktopRuntimeDispatchOptions } from '../../runtime/client/desktop-renderer-runtime-capabilities'
-import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
-import {
-  registerBoundPty,
-  storeOf
-} from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
-import {
-  setupLayoutOwnerRuntime,
-  WORKTREE_ID as WORKTREE_A
-} from '../../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
-import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
-import { createBackendWindowHostRestore } from '../../window/ownership/backend-window-host-restore'
-import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 
 function nodePort(port: MessageChannel['port1']): BackendPort {
@@ -153,8 +127,6 @@ function createRpcPair(
 afterEach(() => {
   ipcState.handlers.clear()
   ipcState.listeners.clear()
-  resetAppWindowRegistryForTests()
-  vi.restoreAllMocks()
 })
 
 describe('createBackendRuntimeForwarder', () => {
@@ -323,317 +295,6 @@ describe('createBackendRuntimeForwarder', () => {
     forwarder.dispose()
     mainRpc.close()
     backendRpc.close()
-  })
-
-  it('holds window layout.subscribe across a backend restart until restored claims are installed so a second window gets no empty first snapshot', async () => {
-    const WORKTREE_B = 'repo-1::/workspace-b'
-    const TAB_A = '11111111-1111-4111-8111-111111111111'
-    const LEAF_A = '22222222-2222-4222-8222-222222222222'
-    const TAB_B = '33333333-3333-4333-8333-333333333333'
-    const LEAF_B = '44444444-4444-4444-8444-444444444444'
-    const { runtime } = setupLayoutOwnerRuntime()
-    registerBoundPty(runtime, 'pty-a', WORKTREE_A, null, { tabId: TAB_A, leafId: LEAF_A })
-    registerBoundPty(runtime, 'pty-b', WORKTREE_B, null, { tabId: TAB_B, leafId: LEAF_B })
-    const store = storeOf(runtime)!
-    const session = store.getWorkspaceSession('local')
-    store.parts.sessionSnapshots.setWorkspaceSession(
-      {
-        ...session,
-        tabGroups: {
-          ...session.tabGroups,
-          [WORKTREE_A]: [
-            { id: 'group-a1', worktreeId: WORKTREE_A, activeTabId: TAB_A, tabOrder: [TAB_A] }
-          ],
-          [WORKTREE_B]: [
-            { id: 'group-b1', worktreeId: WORKTREE_B, activeTabId: TAB_B, tabOrder: [TAB_B] }
-          ]
-        }
-      },
-      'local'
-    )
-    runtime.windowOwnership.setPorts({
-      catalog: {
-        getMembershipInput: () => ({ rows: [] }),
-        getRestoreCatalogSnapshot: () => ({
-          registeredProjects: new Set([projectIdentityOf('local', 'repo-1')]),
-          existingFolderWorkspaces: new Set()
-        }),
-        hasProject: () => true,
-        findWorkspaceRow: () => ({ exists: true, isArchived: false }),
-        getMainActiveWorkspace: () => null,
-        getMainActiveRepoId: () => null
-      }
-    })
-    const makeWindow = (id: number, kind: 'main' | 'workspace', windowKey: string) => {
-      const webContents = new FakeWebContents(id * 10)
-      const winEmitter = new EventEmitter()
-      const win = {
-        id,
-        webContents,
-        isDestroyed: () => webContents.isDestroyed(),
-        on: winEmitter.on.bind(winEmitter),
-        once: winEmitter.once.bind(winEmitter),
-        off: winEmitter.off.bind(winEmitter)
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry only reads webContents and window lifecycle hooks.
-      registerAppWindow(win as unknown as Parameters<typeof registerAppWindow>[0], {
-        kind,
-        windowKey,
-        restore: 'window-list'
-      })
-      return {
-        sender: webContents,
-        event: { sender: webContents, senderFrame: webContents.mainFrame }
-      }
-    }
-
-    const mainWin = makeWindow(51, 'main', MAIN_WINDOW_KEY)
-    const secWin = makeWindow(52, 'workspace', 'ws-secondary')
-    const snapshotSpy = vi.spyOn(appWindowList, 'snapshot').mockReturnValue([
-      {
-        windowKey: 'ws-secondary',
-        kind: 'workspace',
-        bounds: null,
-        display: null,
-        payload: {
-          v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-          claims: [{ kind: 'workspace', hostId: 'local', workspaceKey: WORKTREE_B }],
-          view: {
-            activeWorkspace: { hostId: 'local', workspaceKey: WORKTREE_B },
-            activeRepoId: null
-          }
-        }
-      }
-    ])
-    const coreHost = createBackendCoreIpcHost()
-    const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
-    let releaseRestore!: () => void
-    const restoreGate = new Promise<void>((resolve) => {
-      releaseRestore = resolve
-    })
-    let noteRestoreStarted!: () => void
-    const restoreStarted = new Promise<void>((resolve) => {
-      noteRestoreStarted = resolve
-    })
-    const restore = createBackendWindowHostRestore({
-      invoke: async (call) => {
-        if (call.call === 'restore') {
-          noteRestoreStarted()
-          await restoreGate
-        }
-        return coreHost.invoke(
-          BackendRuntimeControlInvokeParamsSchema.parse({
-            channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
-            senderId: 0,
-            args: [call]
-          }),
-          new AbortController().signal
-        )
-      },
-      isQuitting: () => false,
-      clearStaleReaderIfNeeded: () => {}
-    })
-    const forwarder = createBackendRuntimeForwarder(
-      {
-        callRuntimeControl: async (method, params, signal) => {
-          expect(method).toBe(BACKEND_RUNTIME_SUBSCRIBE_METHOD)
-          const rpc = BackendRuntimeSubscribeParamsSchema.parse(params)
-          await dispatcher.dispatchStreamingObjects(
-            {
-              id: rpc.subscriptionId,
-              authToken: 'desktop-ipc',
-              method: rpc.method,
-              params: rpc.params
-            },
-            (response: RuntimeRpcResponse<unknown>) => {
-              void forwarder.handleRuntimeControl(BACKEND_RUNTIME_STREAM_EVENT_METHOD, {
-                connectionId: rpc.connectionId,
-                subscriptionId: rpc.subscriptionId,
-                response
-              })
-            },
-            {
-              ...desktopRuntimeDispatchOptions(
-                rpc.connectionId,
-                signal ?? new AbortController().signal
-              ),
-              windowKey: rpc.windowKey
-            }
-          )
-          if (signal && !signal.aborted) {
-            await new Promise<void>((resolve) =>
-              signal.addEventListener('abort', () => resolve(), { once: true })
-            )
-          }
-          return null
-        }
-      },
-      undefined,
-      (signal) => restore.waitForLayoutRestore(signal)
-    )
-    const windowHost = installBackendWindowHost({
-      runtime,
-      registrar: coreHost.registrar,
-      callHost: async () => null
-    })
-    forwarder.register()
-    try {
-      // Ordinary initial startup must not hold layout.subscribe.
-      restore.onBackendConnectionChanged(true, 'inc-a')
-      expect(restore.waitForLayoutRestore()).toBeUndefined()
-
-      // Backend restart: arm hold on disconnect, subscribe before claims finish installing on inc-b.
-      restore.onBackendConnectionChanged(false)
-      restore.onBackendConnectionChanged(true, 'inc-b')
-      await restoreStarted
-
-      const subscribe = ipcState.handlers.get('runtime:subscribe')!
-      subscribe(mainWin.event, { subscriptionId: 'sub-main', method: 'layout.subscribe' })
-      subscribe(secWin.event, { subscriptionId: 'sub-sec', method: 'layout.subscribe' })
-      for (let i = 0; i < 6; i += 1) {
-        await Promise.resolve()
-      }
-      expect(mainWin.sender.sent).toHaveLength(0)
-      expect(secWin.sender.sent).toHaveLength(0)
-
-      releaseRestore()
-      await vi.waitFor(() => {
-        expect(mainWin.sender.sent.length).toBeGreaterThan(0)
-        expect(secWin.sender.sent.length).toBeGreaterThan(0)
-      })
-      expect(secWin.sender.sent[0]?.payload).toMatchObject({
-        ok: true,
-        result: { type: 'snapshot', workspaces: [expect.objectContaining({ key: WORKTREE_B })] }
-      })
-      expect(mainWin.sender.sent[0]?.payload).toMatchObject({
-        ok: true,
-        result: { type: 'snapshot', workspaces: [expect.objectContaining({ key: WORKTREE_A })] }
-      })
-    } finally {
-      snapshotSpy.mockRestore()
-      forwarder.dispose()
-      restore.dispose()
-      windowHost.dispose()
-      coreHost.dispose()
-    }
-  })
-
-  it('ends layout.subscribe restart waits on no-secondary release, failed restore, window close, unsubscribe, second disconnect, and timeout', async () => {
-    const registerWin = (id: number, kind: 'main' | 'workspace', windowKey: string) => {
-      const sender = new FakeWebContents(id * 10)
-      const winEmitter = new EventEmitter()
-      const win = {
-        id,
-        webContents: sender,
-        isDestroyed: () => sender.isDestroyed(),
-        on: winEmitter.on.bind(winEmitter),
-        once: winEmitter.once.bind(winEmitter),
-        off: winEmitter.off.bind(winEmitter)
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry only reads webContents and window lifecycle hooks.
-      registerAppWindow(win as unknown as Parameters<typeof registerAppWindow>[0], {
-        kind,
-        windowKey,
-        restore: 'window-list'
-      })
-      return { sender, event: { sender, senderFrame: sender.mainFrame } }
-    }
-    const mainWin = registerWin(61, 'main', MAIN_WINDOW_KEY)
-    const secWin = registerWin(62, 'workspace', 'ws-sec-paths')
-    const snapshotSpy = vi.spyOn(appWindowList, 'snapshot').mockReturnValue([])
-    const subscribedIds: string[] = []
-    let invokeImpl: () => Promise<unknown> = async () => null
-    const restore = createBackendWindowHostRestore({
-      invoke: () => invokeImpl(),
-      isQuitting: () => false,
-      clearStaleReaderIfNeeded: () => {}
-    })
-    const forwarder = createBackendRuntimeForwarder(
-      {
-        callRuntimeControl: async (method, params) => {
-          if (method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
-            subscribedIds.push(BackendRuntimeSubscribeParamsSchema.parse(params).subscriptionId)
-          } else {
-            expect(method).not.toBe(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD)
-          }
-          return null
-        }
-      },
-      undefined,
-      (signal) => restore.waitForLayoutRestore(signal)
-    )
-    forwarder.register()
-    const subscribe = ipcState.handlers.get('runtime:subscribe')!
-    const unsubscribe = ipcState.listeners.get('runtime:unsubscribe')![0]!
-    try {
-      restore.onBackendConnectionChanged(true, 'inc-0')
-
-      // Nothing to restore: hold releases explicitly after finishRestore.
-      restore.onBackendConnectionChanged(false)
-      subscribe(mainWin.event, { subscriptionId: 'sub-empty', method: 'layout.subscribe' })
-      expect(subscribedIds).toEqual([])
-      restore.onBackendConnectionChanged(true, 'inc-1')
-      await vi.waitFor(() => expect(subscribedIds).toEqual(['sub-empty']))
-
-      // Call cancelled (unsubscribe) and window closed while waiting: clean exit, zero sends.
-      restore.onBackendConnectionChanged(false)
-      mainWin.sender.sent.length = 0
-      secWin.sender.sent.length = 0
-      subscribe(mainWin.event, { subscriptionId: 'sub-cancel', method: 'layout.subscribe' })
-      subscribe(secWin.event, { subscriptionId: 'sub-close', method: 'layout.subscribe' })
-      unsubscribe(mainWin.event, { subscriptionId: 'sub-cancel' })
-      secWin.sender.destroy()
-      await vi.waitFor(() => expect(forwarder.activeStreamCount()).toBe(0))
-      expect(mainWin.sender.sent).toHaveLength(0)
-      expect(secWin.sender.sent).toHaveLength(0)
-
-      // Backend lost again during wait: stale waiter ends with backend_unavailable.
-      subscribe(mainWin.event, { subscriptionId: 'sub-lost', method: 'layout.subscribe' })
-      restore.onBackendConnectionChanged(false)
-      await vi.waitFor(() => expect(mainWin.sender.sent).toHaveLength(1))
-      expect(mainWin.sender.sent[0]?.payload).toMatchObject({
-        ok: false,
-        error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE }
-      })
-
-      // Failed restore: waiter ends with backend_unavailable and hold does not stay stuck.
-      snapshotSpy.mockReturnValue([
-        { windowKey: 'ws-sec-paths', kind: 'workspace', bounds: null, display: null }
-      ])
-      invokeImpl = async () => {
-        throw new Error('restore boom')
-      }
-      mainWin.sender.sent.length = 0
-      subscribe(mainWin.event, { subscriptionId: 'sub-fail', method: 'layout.subscribe' })
-      restore.onBackendConnectionChanged(true, 'inc-2')
-      await vi.waitFor(() => expect(mainWin.sender.sent).toHaveLength(1))
-      expect(mainWin.sender.sent[0]?.payload).toMatchObject({
-        ok: false,
-        error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE }
-      })
-      expect(restore.waitForLayoutRestore()).toBeUndefined()
-
-      // Missed-event safety timeout: never hangs when no reconnect/restore ever settles.
-      vi.useFakeTimers()
-      try {
-        mainWin.sender.sent.length = 0
-        restore.onBackendConnectionChanged(false)
-        subscribe(mainWin.event, { subscriptionId: 'sub-timeout', method: 'layout.subscribe' })
-        await vi.advanceTimersByTimeAsync(15_000)
-        expect(mainWin.sender.sent).toHaveLength(1)
-        expect(mainWin.sender.sent[0]?.payload).toMatchObject({
-          ok: false,
-          error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE }
-        })
-        expect(forwarder.activeStreamCount()).toBe(0)
-      } finally {
-        vi.useRealTimers()
-      }
-    } finally {
-      snapshotSpy.mockRestore()
-      forwarder.dispose()
-      restore.dispose()
-    }
   })
 })
 

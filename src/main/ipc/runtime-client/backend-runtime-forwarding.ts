@@ -54,8 +54,7 @@ type ActiveStream = {
  */
 export function createBackendRuntimeForwarder(
   backend: BackendRuntimeControlClient,
-  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
-  waitForLayoutRestore?: (signal: AbortSignal) => Promise<void> | undefined
+  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
 ): BackendRuntimeForwarder {
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
   let catalogConnected: boolean | undefined
@@ -174,20 +173,8 @@ export function createBackendRuntimeForwarder(
             () => releaseStream(streamKey, subscriptionId, entry, senderSubscriptions),
             { once: true }
           )
-          void (async () => {
-            if (windowKey !== undefined && waitForLayoutRestore) {
-              for (
-                let wait = waitForLayoutRestore(controller.signal);
-                wait;
-                wait = waitForLayoutRestore(controller.signal)
-              ) {
-                await wait
-              }
-            }
-            if (controller.signal.aborted || sender.isDestroyed()) {
-              return
-            }
-            await backend.callRuntimeControl(
+          void backend
+            .callRuntimeControl(
               BACKEND_RUNTIME_SUBSCRIBE_METHOD,
               {
                 subscriptionId,
@@ -199,7 +186,6 @@ export function createBackendRuntimeForwarder(
               controller.signal,
               { idleExempt: true }
             )
-          })()
             .catch(() => {
               if (!terminalSent) {
                 terminalSent = true

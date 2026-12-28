@@ -165,6 +165,16 @@ export async function initializeBackendOwnedMainProcessReady(
       await import('../media/backend-media-preview-reader')
     return handleBackendMediaPreviewRequest(request, backend.callRuntimeControl)
   })
+  const forwarder = createBackendRuntimeForwarder(backend, jiraImages.recordGrants)
+  const coreIpcForwarder = createBackendCoreIpcForwarder(backend, {
+    trackSender: (sender) => forwarder.trackSender(sender),
+    getBackendIncarnation: () => backend.getConnectionState().incarnation,
+    noteAiVaultScanProgress: (scanKey, active) => forwarder.noteAiVaultScanProgress(scanKey, active)
+  })
+  const terminalForwarder = createBackendTerminalForwarder(backend, {
+    getMainWindow: () => mainWindow() ?? undefined,
+    trackSender: (sender) => forwarder.trackSender(sender)
+  })
   const backendCheckpoints = createBackendShutdownCheckpointService(backend)
   const nativeUiWrites = createBackendNativeUiWrites({ nativeSettings, backend })
   const windowHostBridge = createBackendWindowHostBridge({
@@ -174,18 +184,6 @@ export async function initializeBackendOwnedMainProcessReady(
     onQuitAborted: abortMainProcessQuit,
     getKeybindings: () => state.core.keybindings?.getOverrides(),
     onWindowUnregistered: (windowKey) => backendCheckpoints.onWindowClosed(windowKey)
-  })
-  const forwarder = createBackendRuntimeForwarder(backend, jiraImages.recordGrants, (signal) =>
-    windowHostBridge.waitForLayoutRestore(signal)
-  )
-  const coreIpcForwarder = createBackendCoreIpcForwarder(backend, {
-    trackSender: (sender) => forwarder.trackSender(sender),
-    getBackendIncarnation: () => backend.getConnectionState().incarnation,
-    noteAiVaultScanProgress: (scanKey, active) => forwarder.noteAiVaultScanProgress(scanKey, active)
-  })
-  const terminalForwarder = createBackendTerminalForwarder(backend, {
-    getMainWindow: () => mainWindow() ?? undefined,
-    trackSender: (sender) => forwarder.trackSender(sender)
   })
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   setDesktopSettingsSnapshotHandler((next) => nativeSettings.applySettings(next))
@@ -229,27 +227,19 @@ export async function initializeBackendOwnedMainProcessReady(
     visibility.invalidate()
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
-  const publishConnection = (
-    connected: boolean,
-    incarnation?: string | null,
-    unavailable = false
-  ) => {
+  const publishConnection = (connected: boolean, incarnation?: string | null) => {
     nativeUiWrites.onConnectionChanged(connected)
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
     windowGraphLifecycle.connectionChanged(connected)
-    windowHostBridge.onBackendConnectionChanged(connected, incarnation, unavailable)
+    windowHostBridge.onBackendConnectionChanged(connected, incarnation)
   }
   const initialConnection = backend.getConnectionState()
   if (initialConnection.connected) {
     markDesktopCoreOwnerBackendReady()
   }
-  publishConnection(
-    initialConnection.connected,
-    initialConnection.incarnation,
-    initialConnection.unavailable
-  )
+  publishConnection(initialConnection.connected, initialConnection.incarnation)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
-    publishConnection(next.connected, next.incarnation, next.unavailable)
+    publishConnection(next.connected, next.incarnation)
     if (next.connected) {
       markDesktopCoreOwnerBackendReady()
     }
