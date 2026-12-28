@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
@@ -373,27 +374,29 @@ export function NativeChatUsageLimitCard({
           />
         </div>
       </div>
-      {hasDetails && detailsShown ? (
-        <div className="px-2 pb-1.5">
-          <ProviderFrameRow
-            block={block}
-            detail={detail}
-            showProvider={false}
-            summary={t('components.native-chat.notices.details', 'Details')}
-            summaryClassName="px-1.5"
-            bodyClassName="[overflow-wrap:anywhere]"
-            open
-            onOpenChange={(open, details) => {
-              if (open) {
-                return
-              }
-              if (details.contains(document.activeElement)) {
-                pendingFocus.current = 'more'
-              }
-              setDetailsShown(false)
-            }}
-          />
-        </div>
+      {hasDetails ? (
+        <Collapse open={detailsShown}>
+          <div className="px-2 pb-1.5">
+            <ProviderFrameRow
+              block={block}
+              detail={detail}
+              showProvider={false}
+              summary={t('components.native-chat.notices.details', 'Details')}
+              summaryClassName="px-1.5"
+              bodyClassName="[overflow-wrap:anywhere]"
+              open
+              onOpenChange={(open, details) => {
+                if (open) {
+                  return
+                }
+                if (details.contains(document.activeElement)) {
+                  pendingFocus.current = 'more'
+                }
+                setDetailsShown(false)
+              }}
+            />
+          </div>
+        </Collapse>
       ) : null}
     </NativeChatDockJoinedCardFrame>
   )

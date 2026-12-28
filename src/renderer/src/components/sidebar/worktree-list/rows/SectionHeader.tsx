@@ -111,6 +111,7 @@ export function renderWorktreeSectionHeaderRow(
     <SectionHeaderCollapseAffordance
       collapsed={isHeaderCollapsed}
       highlightOnRowHover={isPinnedHeader}
+      besideTitle={ctx.foldBesideTitle && !isPinnedHeader}
       onToggle={toggleHeader}
     />
   ) : null
@@ -227,9 +228,10 @@ export function renderWorktreeSectionHeaderRow(
               {...drag.handleAttributes}
               className={cn(
                 'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
-                // Reserve the actions' width only while they overlay the host label.
-                hostContext &&
-                  'can-hover:group-hover:pr-18 can-hover:group-has-[:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18',
+                // Reserve the actions' width only while they overlay the fold arrow.
+                ctx.foldBesideTitle &&
+                  (hostContext || isRepoHeader || isProjectGroupHeader) &&
+                  'can-hover:group-hover:pr-12 can-hover:group-has-[:focus-visible]:pr-12 can-hover:group-has-[button[aria-expanded=true]]:pr-12',
                 drag.isDraggable && 'cursor-grab active:cursor-grabbing'
               )}
             >
@@ -247,7 +249,7 @@ export function renderWorktreeSectionHeaderRow(
                     {label}
                   </div>
                   {isRepoHeader && <HiddenStatusCount projectKey={row.key} />}
-                  {isPinnedHeader ? collapseAffordance : null}
+                  {isPinnedHeader || ctx.foldBesideTitle ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                   <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />
                   <FolderPathStatusIndicator status={projectGroupPathStatus} />
@@ -274,7 +276,7 @@ export function renderWorktreeSectionHeaderRow(
                 folderBackedProjectGroup={folderBackedProjectGroup}
                 folderPathStatus={projectGroupPathStatus}
               >
-                {collapseAffordance}
+                {ctx.foldBesideTitle ? null : collapseAffordance}
               </SectionHeaderActions>
             )}
           </div>

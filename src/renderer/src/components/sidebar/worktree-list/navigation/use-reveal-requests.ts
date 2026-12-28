@@ -66,8 +66,19 @@ function hiddenProjectsFor(
     : indexHiddenProjects(args.repos, args.defaultHostId)
 }
 
-type SidebarRevealArgs = {
-  pendingRevealWorktree: PendingSidebarWorktreeReveal | null
+type ProjectStatusReveal =
+  | {
+      pendingRevealWorktree: PendingSidebarWorktreeReveal | null
+      projectStatusFilter?: SidebarProjectStatusFilter
+      revealProjectStatus: (worktree: Worktree) => void
+      projectGrouping: ProjectGroupingModel
+    }
+  | {
+      pendingRevealWorktree?: never
+      projectStatusFilter?: never
+    }
+
+type SidebarRevealArgs = ProjectStatusReveal & {
   groupBy: WorktreeGroupBy
   defaultHostId: ExecutionHostId
   ignoreHiddenProjects?: boolean
@@ -80,11 +91,8 @@ type SidebarRevealArgs = {
   worktrees: readonly Worktree[]
   folderWorkspaces: readonly FolderWorkspace[]
   hasFilters: boolean
-  projectStatusFilter?: SidebarProjectStatusFilter
-  revealProjectStatus: (worktree: Worktree) => void
   revealWorkspaceFilters: (worktree: Worktree) => void
   repos: readonly Repo[]
-  projectGrouping: ProjectGroupingModel
 }
 
 function adjustRevealFilters(latest: SidebarRevealArgs, activeWorktree: Worktree): boolean {
@@ -107,7 +115,7 @@ function adjustRevealFilters(latest: SidebarRevealArgs, activeWorktree: Worktree
     return false
   }
   if (!workspacePassesFilters(target, latest.visibleWorktrees, latest.visibleFolderWorkspaces)) {
-    if (latest.projectStatusFilter?.(target) === false) {
+    if (latest.projectStatusFilter && !latest.projectStatusFilter(target)) {
       const repoMap = new Map(latest.repos.map((r) => [r.id, r]))
       const projectIndex = buildProjectGroupingIndex(latest.projectGrouping)
       const projectKey = getProjectGroupingForRepo(target.repoId, repoMap, projectIndex).key

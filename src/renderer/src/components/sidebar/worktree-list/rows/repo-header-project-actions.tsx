@@ -51,7 +51,7 @@ export type RepoHeaderProjectActions = {
 }
 
 type RepoHeaderMenuContextValue = {
-  readonly projectKey: string
+  readonly projectKey?: string
   readonly buttonMenuOpen: boolean
   readonly onButtonOpenChange: (open: boolean) => void
   readonly resolvedWindowEntries: readonly ResolvedProjectWindowEntry[] | null
@@ -69,7 +69,7 @@ export function RepoHeaderMenuScope({
   actions,
   children
 }: {
-  projectKey: string
+  projectKey?: string
   repo: Repo | null
   iconRepo?: Repo
   hostRepos?: ReadonlyMap<string, Repo>

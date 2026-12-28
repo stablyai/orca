@@ -115,7 +115,7 @@ export function RepoHeaderProjectActionsMenuContent({
         <Shapes className="size-3.5" />
         {t('auto.components.sidebar.WorktreeList.e82d3589a1', 'Change Project Icon')}
       </DropdownMenuItem>
-      <ProjectStatusMenu projectKey={projectKey ?? `repo:${repo.id}`} />
+      {projectKey && <ProjectStatusMenu projectKey={projectKey} />}
       {isGitRepoKind(repo) ? (
         <DropdownMenuItem onSelect={() => actions.onOpenWorktreeVisibility(repo)}>
           <Eye className="size-3.5" />
