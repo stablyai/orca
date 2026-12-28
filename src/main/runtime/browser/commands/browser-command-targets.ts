@@ -150,7 +150,13 @@ export class RuntimeBrowserCommandTargets {
     browserPageId: string
   ): boolean | Promise<boolean> {
     // A freed or not-yet-restarted serve page is closed by its saved tab, even when only the page is named.
-    const owner = worktreeId ?? this.host.serveBrowserTabs?.savedWorktreeOf(browserPageId)
+    const owner =
+      worktreeId ??
+      (this.host.serveBrowserTabs
+        ? this.host.serveBrowserTabs.savedWorktreeOf(browserPageId)
+        : this.host
+            .readBrowserTabBar?.(undefined)
+            .find((tab) => !tab.clientHosted && tab.browserPageId === browserPageId)?.worktreeId)
     if (owner === undefined) {
       return false
     }

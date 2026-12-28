@@ -1,7 +1,10 @@
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import type { BrowserCommandName } from '../runtime/browser/commands/browser-command-arguments'
-import type { BrowserTabBarEntry } from '../runtime/browser/tabs/browser-tab-listing'
+import {
+  resolveBrowserPageIdFromTabBar,
+  type BrowserTabBarEntry
+} from '../runtime/browser/tabs/browser-tab-listing'
 import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
 
 type Host = Required<RuntimeBrowserCommandHost>
@@ -34,14 +37,21 @@ export async function readBrowserHostSnapshot(
       ? 'resolveBrowserWorkspace'
       : 'resolveWorkspaceSelector'
   const value = selector ? await host[lookup](selector) : undefined
-  const tabs = command === 'browserTabCreate' ? [] : (host.readBrowserTabBar?.(value?.id) ?? [])
+  const bar = command === 'browserTabCreate' ? [] : (host.readBrowserTabBar?.(value?.id) ?? [])
+  // Switching reports the index in the full list, even when the caller names a page.
+  const pageId =
+    command !== 'browserTabSwitch' && typeof target.page === 'string' && target.page
+      ? resolveBrowserPageIdFromTabBar(bar, target.page)
+      : undefined
+  const tabs = pageId ? bar.filter((tab) => tab.browserPageId === pageId) : bar
   const snapshot: BrowserHostSnapshot = { runtimeId: host.getRuntimeId(), tabs }
   if (selector && value) {
     const { id, repoId, hostId } = value
     snapshot.workspace = { selector, lookup, value: { id, repoId, hostId } }
   }
   if (command === 'browserTabAnnotations') {
-    snapshot.notes = tabs.map(({ browserPageId }) => [
+    const pages = pageId ? tabs.slice(0, 1) : tabs
+    snapshot.notes = pages.map(({ browserPageId }) => [
       browserPageId,
       host.readBrowserPageAnnotations?.(browserPageId) ?? []
     ])
