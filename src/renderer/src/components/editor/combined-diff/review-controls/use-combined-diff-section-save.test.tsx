@@ -189,6 +189,28 @@ it.each([
   expect(disk.files.get('/repo/edited.ts')).toBe(shown)
 })
 
+// Data loss: a diff that grew too large to show drops its stored text, which must not reach the file.
+it('leaves a file alone that the earlier save made too large to show', async () => {
+  const typed = 'typed, not saved\n'.repeat(600_000)
+  let finishWrite = (): void => {}
+  const writing = new Promise<void>((resolve) => (finishWrite = resolve))
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
+  showEditedFileAsUnstaged()
+  const { result } = renderSectionSave(() => {})
+  act(() =>
+    result.current.setSections((prev) => prev.map((s) => ({ ...s, modifiedContent: typed })))
+  )
+  const save = result.current.handleSectionSaveRef.current(0)
+  await vi.waitFor(() => expect(disk.writeFile).toHaveBeenCalled())
+
+  const stage = stageEditedFile({ kind: 'local' })
+  finishWrite()
+  await Promise.all([save, stage])
+
+  expect(disk.files.get('/repo/edited.ts')?.length).toBe(typed.length)
+  expect(result.current.sections).toMatchObject([{ modifiedContent: '', dirty: false }])
+})
+
 // Data loss: converting a file to UTF-8 can't be undone, so Stage must not offer or do it.
 it('refuses to stage a file that is not UTF-8 without asking to convert it', async () => {
   const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' })

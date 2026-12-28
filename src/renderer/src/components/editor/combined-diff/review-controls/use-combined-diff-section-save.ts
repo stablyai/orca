@@ -31,6 +31,11 @@ import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialo
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
 import { shownCombinedDiffSaves } from './shown-combined-diff-saves'
 
+/** A diff too large to show drops its text once saved, so its '' must not count as an edit. */
+function isSavedWithoutText(section: DiffSection): boolean {
+  return !section.dirty && !!section.diffResult && isPrunedTextDiffResult(section.diffResult)
+}
+
 export function useCombinedDiffSectionSave({
   file,
   isVisible,
@@ -69,7 +74,9 @@ export function useCombinedDiffSectionSave({
       if (
         !modifiedEditor &&
         !section.dirty &&
-        (writtenContent === undefined || writtenContent === section.modifiedContent)
+        (writtenContent === undefined ||
+          writtenContent === section.modifiedContent ||
+          isSavedWithoutText(section))
       ) {
         return 'written'
       }
@@ -156,7 +163,7 @@ export function useCombinedDiffSectionSave({
         writtenBySectionRef.current.set(sectionKey, { operation, content })
         setSections((prev) =>
           prev.map((s) => {
-            if (s.key !== sectionKey || s.operation !== operation) {
+            if (s.key !== sectionKey || s.operation !== operation || isSavedWithoutText(s)) {
               return s
             }
             const written =
