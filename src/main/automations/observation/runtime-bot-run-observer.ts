@@ -141,7 +141,7 @@ export async function observeBotAutomationRun(
   if (!send) {
     return null
   }
-  const linkStore = typeof runtime.requireStore === 'function' ? runtime.requireStore() : undefined
+  const linkStore = runtime.parts.host.requireStore()
   const deliveryTarget = resolveReattachedBotRunDeliveryTarget(
     automation,
     run,

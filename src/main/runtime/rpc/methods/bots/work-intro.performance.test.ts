@@ -18,9 +18,9 @@ async function chatAndTurnReads(botWorkIntro: BotWorkIntro): Promise<[number, nu
     questions: 'needs-you'
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a store with only the settings the intro reads.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue({
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
     getSettings: () => ({ botWorkIntro })
-  } as unknown as ReturnType<OrcaRuntimeService['requireStore']>)
+  } as unknown as ReturnType<typeof runtime.parts.host.requireStore>)
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   // The read needs the database first, so the count stops there.
   const reads = vi

@@ -59,7 +59,8 @@ async function launchedOnAnotherCodexAccount(
   }
   const record = await readCodexPaneAccount(ptyId)
   return (
-    record !== undefined && isStaleCodexPaneRecord(record, runtime.requireStore().getSettings())
+    record !== undefined &&
+    isStaleCodexPaneRecord(record, runtime.parts.host.requireStore().getSettings())
   )
 }
 
