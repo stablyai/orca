@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown, Plus, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Command, CommandInput, CommandList } from '@/components/ui/command'
+import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
@@ -299,17 +299,14 @@ export default function AutomationProjectCombobox({
                 onSelect={handleSelectBot}
               />
               {recordedChoice ? (
-                <button
-                  type="button"
-                  className={cn(
-                    COMBOBOX_MENU_ROW,
-                    'w-full text-left hover:bg-accent hover:text-accent-foreground'
-                  )}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => handleSelect(recordedChoice.id)}
+                <CommandItem
+                  value={recordedChoice.id}
+                  density="menu"
+                  className="min-h-9"
+                  onSelect={() => handleSelect(recordedChoice.id)}
                 >
                   {recordedChoice.label}
-                </button>
+                </CommandItem>
               ) : null}
               {filteredGroups.length === 0 && filteredBots.length === 0 && !recordedChoice ? (
                 <div className="px-3 py-6 text-center text-xs text-muted-foreground">
@@ -362,7 +359,15 @@ export default function AutomationProjectCombobox({
             </div>
           </CommandList>
           {allowAddProject ? (
-            <div className="border-t border-border p-1">
+            <div
+              className="border-t border-border p-1"
+              onKeyDown={(event) => {
+                // cmdk's root turns Enter into a select of the highlighted row.
+                if (event.key === 'Enter') {
+                  event.stopPropagation()
+                }
+              }}
+            >
               <button
                 type="button"
                 disabled={isAdding}

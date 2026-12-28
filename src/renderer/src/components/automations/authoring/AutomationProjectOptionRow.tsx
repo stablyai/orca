@@ -102,17 +102,27 @@ export function AutomationProjectOptionRow({
         rowButton
       )}
       {hasHostMenu ? (
-        <AutomationProjectHostMenu
-          sources={sources}
-          selectedSourceId={selectedSource.id}
-          open={hostMenuOpen}
-          onOpenChange={onHostMenuOpenChange}
-          onHoverChange={(hovered) => onHostMenuHover('content', hovered)}
-          hostLabelOf={(source) =>
-            (showHostLabels ? getRepoHostLabel?.(source) : null) ?? getRepoExecutionHostId(source)
-          }
-          onSelect={onSelect}
-        />
+        <div
+          className="flex shrink-0"
+          onKeyDown={(event) => {
+            // cmdk's root turns Enter into a select of the highlighted row.
+            if (event.key === 'Enter') {
+              event.stopPropagation()
+            }
+          }}
+        >
+          <AutomationProjectHostMenu
+            sources={sources}
+            selectedSourceId={selectedSource.id}
+            open={hostMenuOpen}
+            onOpenChange={onHostMenuOpenChange}
+            onHoverChange={(hovered) => onHostMenuHover('content', hovered)}
+            hostLabelOf={(source) =>
+              (showHostLabels ? getRepoHostLabel?.(source) : null) ?? getRepoExecutionHostId(source)
+            }
+            onSelect={onSelect}
+          />
+        </div>
       ) : null}
     </div>
   )
