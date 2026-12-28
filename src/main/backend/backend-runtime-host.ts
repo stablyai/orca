@@ -222,10 +222,10 @@ export async function startDesktopBackendRuntimeHost(args: {
           abortSignal
         )
       },
-      prepareFirstRunEducation: async (store, startup, profileStateAuthority) => {
+      prepareFirstRunEducation: async (store, profileStateAuthority) => {
         registerCleanup(installCookieLimitReader(control, abortSignal))
         registerCleanup(installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal))
-        backendBrowser.bindStore(store, startup)
+        backendBrowser.bindStore(store)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))

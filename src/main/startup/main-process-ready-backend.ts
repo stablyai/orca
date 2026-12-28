@@ -148,8 +148,10 @@ export async function initializeBackendOwnedMainProcessReady(
   updateGpuAccelerationAboutPanel()
   const profile = ensureActiveOrcaProfile()
   state.activeOrcaProfile = profile
-  void startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile)
-  await initializeBrowserClientHostId(profile.profileDirectory)
+  await Promise.all([
+    startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile),
+    initializeBrowserClientHostId(profile.profileDirectory)
+  ])
   const nativeSettings = createDetachedNativeSettingsProjection(app.getPath('home'))
   state.nativeSettings = nativeSettings
   state.initialProxyApplicationReady = applyElectronProxySettings(
