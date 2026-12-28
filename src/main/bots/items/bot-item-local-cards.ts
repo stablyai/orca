@@ -20,8 +20,6 @@ import {
   fitOptionMeanings,
   optionMeanings
 } from '../../external-conversations/external-conversation-option-meanings'
-import { isLarkTransientError, LarkApiError } from '../../lark/lark-http-transport'
-import { TelegramApiError } from '../../telegram/telegram-api-types'
 import { recordBotItemCardAnswer, type BotItemAnswerDeps } from './bot-item-answer-admission'
 import { BotItemSlackDrain, type BotItemSlackDrainDeps } from './bot-item-slack-drain'
 import type { BotItemCardSource, BotItemSlackIntentRecord } from './bot-item-slack-origin'
@@ -134,19 +132,26 @@ function closedCard(
   return { how: tapped ? 'answeredHere' : 'answeredInOrca', ...(label ? { label } : {}) }
 }
 
-function sendFailure(error: unknown): ConnectorFailure {
-  const refused =
-    error instanceof LarkApiError
-      ? !isLarkTransientError(error)
-      : error instanceof TelegramApiError && [400, 401, 403, 404].includes(error.httpStatus)
-  const known = error instanceof LarkApiError || error instanceof TelegramApiError
-  const wait = known ? error.retryAfterSec : null
-  console.warn('[bots] item card not sent', error)
+/** An app's refusal of a card. `lasting`: sending it again won't help. */
+export class ItemCardRefusal extends Error {
+  constructor(
+    cause: Error & { retryAfterSec?: number | null },
+    readonly lasting: boolean
+  ) {
+    super(cause.message, { cause })
+    this.retryAfterMs = (cause.retryAfterSec ?? 0) * 1000 || null
+  }
+  readonly retryAfterMs: number | null
+}
+
+function sendFailure(cause: unknown): ConnectorFailure {
+  console.warn('[bots] item card not sent', cause)
+  const refusal = cause instanceof ItemCardRefusal ? cause : null
   return {
     ok: false,
-    status: refused ? 400 : null,
+    status: refusal?.lasting ? 400 : null,
     error: null,
-    retryAfterMs: wait ? wait * 1000 : null
+    retryAfterMs: refusal?.retryAfterMs ?? null
   }
 }
 

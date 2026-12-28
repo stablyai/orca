@@ -4,7 +4,7 @@ import type {
   ConversationSnapshot
 } from '../external-conversations/external-conversation-events'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
-import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
+import { ItemCardRefusal, type BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { dispatchLarkActivityPatch } from './lark-activity-patch'
@@ -15,7 +15,7 @@ import {
 } from './lark-bridge-delivery'
 import type { LarkBridgeDeps } from './lark-bridge-types'
 import { LarkConversationTurns, type LarkRun } from './lark-conversation-turns'
-import { isLarkQuotaExceededError } from './lark-http-transport'
+import { isLarkQuotaExceededError, isLarkTransientError, LarkApiError } from './lark-http-transport'
 import { isLarkSendPermissionError } from './lark-send-permission'
 import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
@@ -256,7 +256,13 @@ export class LarkBridge {
     const client = this.deps.getClient(appId)
     const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
     return client && target
-      ? putLarkItemCard(client, target, externalId, card, ref, this.replyInThreadDisabled)
+      ? putLarkItemCard(client, target, externalId, card, ref, this.replyInThreadDisabled).catch(
+          (error: unknown) => {
+            throw error instanceof LarkApiError
+              ? new ItemCardRefusal(error, !isLarkTransientError(error))
+              : error
+          }
+        )
       : null
   }
 

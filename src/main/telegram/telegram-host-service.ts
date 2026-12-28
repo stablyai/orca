@@ -7,12 +7,15 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { telegramReplyAccount } from './telegram-addressing'
 import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
-import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
+import {
+  displayNameOf,
+  resolveTelegramOwnerPlace,
+  telegramReplyAccount
+} from './telegram-addressing'
 import type { TelegramRouteDecision } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'

@@ -68,6 +68,18 @@ function callbackExternalId(botId: string, msg: TelegramMessage, store?: Telegra
   return chain
 }
 
+const answerItemCard = async (cb: TelegramRoutedCallback): Promise<boolean | undefined> =>
+  localItemCards()?.answer({
+    key: cb.token,
+    index: cb.optionIndex ?? -1,
+    ref: String(cb.query.message?.message_id),
+    account: telegramReplyAccount(cb.botRef.telegramBotId),
+    botId: cb.bot.id,
+    userId: cb.senderId,
+    name: cb.senderName,
+    role: cb.role === 'owner' ? 'owner' : 'member'
+  })
+
 export async function resolveTelegramCallback(params: {
   cb: TelegramRoutedCallback
   client: TelegramBotApiClient
@@ -108,17 +120,7 @@ export async function resolveTelegramCallback(params: {
     return
   }
   if (parseBotItemCardKey(cb.token)) {
-    const answered = await localItemCards()?.answer({
-      key: cb.token,
-      index: cb.optionIndex ?? -1,
-      ref: String(cb.query.message?.message_id),
-      account: telegramReplyAccount(cb.botRef.telegramBotId),
-      botId: cb.bot.id,
-      userId: cb.senderId,
-      name: cb.senderName,
-      role: cb.role === 'owner' ? 'owner' : 'member'
-    })
-    await answer(answered ? undefined : 'This prompt is no longer pending.')
+    await answer((await answerItemCard(cb)) ? undefined : 'This prompt is no longer pending.')
     return
   }
   const pending = prompts.find(cb.token)

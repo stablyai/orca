@@ -13,6 +13,7 @@ import { buildPromptKeyboard, putTelegramItemCard } from '../../telegram/telegra
 import type { TelegramStateStore } from '../../telegram/telegram-state-store'
 import type { BotItemAnswerDeps } from './bot-item-answer-admission'
 import {
+  ItemCardRefusal,
   LocalItemCards,
   parseBotItemCardKey,
   type BotItemCardTap,
@@ -392,11 +393,7 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
   it('tells the owner in Orca when the app refuses the card', async () => {
     const { state, start, add, ask } = setUp()
     ask(add('Release notes', CHAT), 'Which day?', 'Tuesday', 'Thursday')
-    state.fails = new TelegramApiError({
-      method: 'sendMessage',
-      httpStatus: 403,
-      description: 'Forbidden: the assistant was blocked by the user'
-    })
+    state.fails = new ItemCardRefusal(new Error('blocked by the user'), true)
     start()
     await vi.waitFor(() => expect(state.notes).toHaveLength(1))
     expect(state.notes[0]).toContain("wasn't posted in the Telegram chat: Telegram refused it")
