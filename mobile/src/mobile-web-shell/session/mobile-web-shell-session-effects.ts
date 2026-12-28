@@ -203,6 +203,29 @@ export async function download(
   })
 }
 
+// Yield briefly after connect so foreground workspace/chat RPCs finish before background bundle downloads share the socket.
+const BACKGROUND_STAGE_UPDATE_DELAY_MS = 2_000
+
+function waitWithSignal(delayMs: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) {
+    return Promise.resolve(false)
+  }
+  if (delayMs <= 0) {
+    return Promise.resolve(true)
+  }
+  return new Promise<boolean>((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve(false)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve(!signal.aborted)
+    }, delayMs)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 // Stage a newer build behind a running page and leave its commit to an entry with no readers.
 export async function stageUpdate(
   args: Omit<FetchArgs, 'client'> & { client: RpcClient | null }
@@ -215,6 +238,11 @@ export async function stageUpdate(
   // Wait out another page fetching it, and skip it once staged; restaging would rewrite the waiting tree.
   const leaving = new AbortController()
   args.downloads.add(leaving)
+  const ready = await waitWithSignal(BACKGROUND_STAGE_UPDATE_DELAY_MS, leaving.signal)
+  if (!ready) {
+    args.downloads.delete(leaving)
+    return
+  }
   const release = await store.claimUpdate(hostKey, opened.manifest.buildId)
   args.downloads.delete(leaving)
   if (release === null) {

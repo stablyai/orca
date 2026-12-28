@@ -119,7 +119,7 @@ async function runtimeWithAgyTerminal(
   const runtime = new AgyTerminalTestRuntime(store)
   createdRuntimes.push(runtime)
   const events: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
@@ -237,7 +237,7 @@ it.each([
 it('rechecks Antigravity after an inconclusive read even when the cached name has changed to a shell', async () => {
   const { runtime } = await runtimeWithAgyTerminal()
   let sampled = false
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => (sampled ? 'zsh' : null),

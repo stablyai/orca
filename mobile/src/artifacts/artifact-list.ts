@@ -25,7 +25,15 @@ const item = z
       shareUrl,
       title,
       updated: Date.parse(artifact.updatedAt) || 0,
-      searchText: [title, artifact.originalFileName].join('\n').toLowerCase()
+      searchText: [
+        title,
+        artifact.originalFileName,
+        artifact.slug,
+        // Keeping `text/` would make "text" match every artifact.
+        artifact.sourceContentType.replace(/^text\//, '')
+      ]
+        .join('\n')
+        .toLowerCase()
     }
   })
 

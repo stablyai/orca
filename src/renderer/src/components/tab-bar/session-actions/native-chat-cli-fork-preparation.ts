@@ -10,7 +10,6 @@ import {
   type AiVaultPrepareSessionResumeRequest,
   type AiVaultPrepareSessionResumeResult
 } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { prepareAiVaultSessionForFork } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
@@ -98,7 +97,7 @@ export async function prepareNativeChatCliFork(
     host.kind === 'local' ||
     (
       await observe(30_000, (signal) =>
-        callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, callOptions(30_000, signal))
+        callRuntimeRpc(target, 'status.get', undefined, callOptions(30_000, signal))
       )
     ).capabilities?.includes(AI_VAULT_CHAT_FORK_SOURCE_CAPABILITY) === true
   if (!options.isCurrent()) {

@@ -1,42 +1,34 @@
-import { useProjectGroupSetup } from './workspace-setup/use-project-group-setup'
-import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
+import { useShallow } from '@/store/shallow'
 import type { ComposerGroups } from './composer-groups'
-import { useMemo } from 'react'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { createWorktreePathsSelector } from '@/store/workspaces/catalog/worktree-list-projections'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useMemo, useState } from 'react'
 import {
   parseGitHubIssueOrPRNumber,
   parseGitHubIssueOrPRLink
 } from '../../../../shared/github/repositories/links'
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
 import { getWorkspaceSeedName } from '@/lib/workspace/creation/new-workspace'
-import { getSetupConfig } from '../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { useRetiredWorktreeNames } from '@/hooks/composer-state/workspace-identity/useRetiredWorktreeNames'
 import { getSuggestedCreatureName } from '@/lib/workspace/creation/worktree-name-suggestions'
+
+const NO_PATHS: Record<string, readonly string[]> = {}
 
 export function useDerivedComposerState(
   groups: Pick<
     ComposerGroups,
     | 'composerTargetStore'
-    | 'initialTargetState'
     | 'runtimeTargetSelection'
     | 'sourceContextState'
     | 'workspaceIdentityState'
-    | 'asyncComposerState'
     | 'selectedRepoSlug'
-    | 'setupHookCheck'
   >
 ) {
-  const { worktreesByRepo } = groups.composerTargetStore
-  const { selectedProjectGroup } = groups.initialTargetState
-  const { isProjectGroupTarget, repoId, selectedRepo, selectedRepoHookContextKey } =
-    groups.runtimeTargetSelection
+  const { repoId } = groups.runtimeTargetSelection
   const { name } = groups.sourceContextState
   const { linkedGitLabMR, linkedIssue, linkedPR } = groups.workspaceIdentityState
-  const { setupDecision } = groups.asyncComposerState
   const { selectedRepoSlug } = groups
-  const { checkedHooksContextKey, yamlHooks } = groups.setupHookCheck
-
-  const groupSetup = useProjectGroupSetup(isProjectGroupTarget ? selectedProjectGroup : null)
 
   const parsedLinkedIssueNumber = useMemo(
     () => (linkedIssue.trim() ? parseGitHubIssueOrPRNumber(linkedIssue) : null),
@@ -61,48 +53,28 @@ export function useDerivedComposerState(
     return null
   }, [linkedPR, name, selectedRepoSlug])
 
-  const currentYamlHooks = checkedHooksContextKey === selectedRepoHookContextKey ? yamlHooks : null
-
-  const setupSupport = useFolderSetupSupport(selectedRepo)
-  const setupSupported = setupSupport === 'supported'
-  const setupConfig = useMemo(
-    () => (selectedRepo && setupSupported ? getSetupConfig(selectedRepo, currentYamlHooks) : null),
-    [currentYamlHooks, selectedRepo, setupSupported]
-  )
-  const isSetupCheckPending =
-    setupSupport === 'pending' ||
-    (setupSupported &&
-      Boolean(selectedRepo) &&
-      Boolean(selectedRepoHookContextKey) &&
-      checkedHooksContextKey !== selectedRepoHookContextKey)
-  const {
-    setupPolicy,
-    requiresExplicitSetupChoice,
-    resolvedSetupDecision,
-    shouldWaitForSetupCheck
-  } = deriveWorkspaceSetupState(
-    selectedRepo,
-    setupConfig,
-    setupDecision,
-    setupSupport !== 'unsupported',
-    isSetupCheckPending
-  )
-
   // Blank unseeded names need globally unique creature names; exclude retired paths too.
-  const retiredNamesRefreshKey = useMemo(
-    () =>
-      (worktreesByRepo[repoId] ?? [])
-        .map((worktree) => worktree.path)
-        .sort()
-        .join('\0'),
-    [repoId, worktreesByRepo]
+  const [selectPaths] = useState(createWorktreePathsSelector)
+  const usedPaths = useAppStoreFieldsWhen(
+    groups.composerTargetStore.preparingWorkspace,
+    ['worktreesByRepo'],
+    useShallow((state) => selectPaths(selectWorktreesByRepo(state))),
+    NO_PATHS
   )
-
-  const retiredWorktreeNames = useRetiredWorktreeNames(repoId, retiredNamesRefreshKey)
-
+  const retiredWorktreeNames = useRetiredWorktreeNames(
+    groups.composerTargetStore.preparingWorkspace ? repoId : null,
+    usedPaths[repoId]
+  )
   const fallbackCreatureName = useMemo(
-    () => getSuggestedCreatureName(worktreesByRepo, undefined, retiredWorktreeNames),
-    [worktreesByRepo, retiredWorktreeNames]
+    () =>
+      getSuggestedCreatureName(
+        {
+          used: Object.values(usedPaths).flatMap((paths) => paths.map((path) => ({ path })))
+        },
+        undefined,
+        retiredWorktreeNames
+      ),
+    [usedPaths, retiredWorktreeNames]
   )
 
   const workspaceSeedName = useMemo(
@@ -118,15 +90,8 @@ export function useDerivedComposerState(
   )
 
   return {
-    groupSetup,
     parsedLinkedIssueNumber,
     effectiveLinkedPR,
-    setupConfig,
-    setupSupport,
-    setupPolicy,
-    requiresExplicitSetupChoice,
-    resolvedSetupDecision,
-    shouldWaitForSetupCheck,
     fallbackCreatureName,
     workspaceSeedName
   }

@@ -192,10 +192,14 @@ export function useGroupItemOwnerCheck(
     if (pending.current) {
       return pending.current
     }
-    const request = callBotRpc<{ item: BotItem }>({ hostId }, 'bots.items.owner.show', {
-      item: uid,
-      newest: true
-    })
+    const request = callBotRpc<'bots.items.owner.show', { item: object }>(
+      { hostId },
+      'bots.items.owner.show',
+      {
+        item: uid,
+        newest: true
+      }
+    )
       .then(({ item }): OwnerCheckResult => {
         if (pending.current === request && item.owner.botId !== botId) {
           onMoved({

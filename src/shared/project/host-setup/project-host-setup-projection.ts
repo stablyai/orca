@@ -206,7 +206,11 @@ function parseGitHubRemoteUrl(remoteUrl: string | undefined): ProjectProviderIde
   }
   try {
     const url = new URL(trimmed)
-    if (!['git:', 'git+ssh:', 'http:', 'https:', 'ssh:'].includes(url.protocol.toLowerCase())) {
+    if (
+      !['git:', 'git+ssh:', 'http:', 'https:', 'ssh:', 'ssh+git:'].includes(
+        url.protocol.toLowerCase()
+      )
+    ) {
       return null
     }
     const path = parseGitHubRemotePath(url.pathname)

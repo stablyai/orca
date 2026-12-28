@@ -177,7 +177,7 @@ function setupRuntime(args: {
   })
   const stopped: string[] = []
   const spawned = new Map<string | undefined, string | undefined>()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
