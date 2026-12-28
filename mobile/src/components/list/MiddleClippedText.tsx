@@ -3,14 +3,47 @@ import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-na
 // Paths and names differ at the end, so the end stays: "C:\Users\aleksandra.wisn…\source\repos".
 const MAX_TAIL = 24
 
-/** Where the kept end starts, in code points: the last path segment when short, else the last few characters. */
-export function middleClipSplit(text: string): number {
-  const chars = Array.from(text)
-  const separator = Math.max(chars.lastIndexOf('/'), chars.lastIndexOf('\\'))
-  if (separator > 0 && chars.length - separator <= MAX_TAIL) {
+let cachedSegmenterCtor: typeof Intl.Segmenter | undefined
+let cachedGraphemeSegmenter: Intl.Segmenter | null = null
+
+function getGraphemeSegmenter(): Intl.Segmenter | null {
+  const SegmenterCtor = typeof Intl !== 'undefined' ? Intl.Segmenter : undefined
+  if (typeof SegmenterCtor !== 'function') {
+    return null
+  }
+  if (cachedSegmenterCtor !== SegmenterCtor || !cachedGraphemeSegmenter) {
+    cachedSegmenterCtor = SegmenterCtor
+    cachedGraphemeSegmenter = new SegmenterCtor(undefined, { granularity: 'grapheme' })
+  }
+  return cachedGraphemeSegmenter
+}
+
+function segmentGraphemes(segmenter: Intl.Segmenter, text: string): string[] {
+  return Array.from(segmenter.segment(text), (part) => part.segment)
+}
+
+function middleClipSplitParts(parts: readonly string[]): number {
+  let trimmedEnd = parts.length
+  while (trimmedEnd > 1 && (parts[trimmedEnd - 1] === '/' || parts[trimmedEnd - 1] === '\\')) {
+    trimmedEnd -= 1
+  }
+  const separator = Math.max(
+    parts.lastIndexOf('/', trimmedEnd - 1),
+    parts.lastIndexOf('\\', trimmedEnd - 1)
+  )
+  if (separator > 0 && parts.length - separator <= MAX_TAIL) {
     return separator
   }
-  return chars.length - Math.min(MAX_TAIL / 2, Math.floor(chars.length / 2))
+  return parts.length - Math.min(MAX_TAIL / 2, Math.floor(parts.length / 2))
+}
+
+/** Where the kept end starts, in grapheme clusters: the last path segment when short, else the last few graphemes. */
+export function middleClipSplit(text: string): number {
+  const segmenter = getGraphemeSegmenter()
+  if (!segmenter) {
+    return 0
+  }
+  return middleClipSplitParts(segmentGraphemes(segmenter, text))
 }
 
 /** One line cut in the middle (the page ignores ellipsizeMode="middle"): the start shrinks, the end stays. */
@@ -21,16 +54,26 @@ export function MiddleClippedText({
   style: StyleProp<TextStyle>
   children: string
 }) {
-  // Code points, so an emoji or other astral character is never cut in half.
-  const chars = Array.from(children)
-  const split = middleClipSplit(children)
+  const segmenter = getGraphemeSegmenter()
+  if (!segmenter) {
+    return (
+      <View style={styles.frame} accessible accessibilityLabel={children}>
+        <Text style={[style, styles.head]} numberOfLines={1} ellipsizeMode="middle">
+          {children}
+        </Text>
+      </View>
+    )
+  }
+  // Grapheme clusters, so an emoji, flag, or combining sequence is never split across Text nodes.
+  const parts = segmentGraphemes(segmenter, children)
+  const split = middleClipSplitParts(parts)
   return (
     <View style={styles.frame} accessible accessibilityLabel={children}>
       <Text style={[style, styles.head]} numberOfLines={1}>
-        {chars.slice(0, split).join('')}
+        {parts.slice(0, split).join('')}
       </Text>
       <Text style={[style, styles.tail]} numberOfLines={1}>
-        {chars.slice(split).join('')}
+        {parts.slice(split).join('')}
       </Text>
     </View>
   )

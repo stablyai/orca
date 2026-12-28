@@ -87,6 +87,7 @@ function SessionHistoryList({
         return (
           <SectionHeader
             title={section.label}
+            clipMiddle
             trailing={
               current
                 ? `${t('agentHistory.sessionHistoryList.thisWorkspace', 'This workspace')} · ${section.data.length}`
