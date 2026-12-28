@@ -36152,6 +36152,8 @@
         "groupsHeading": "Grupos de {{service}}",
         "addPeopleOrGroups": "Adicionar pessoas ou grupos",
         "noMatchWithGroups": "Nenhum grupo ou pessoa corresponde a “{{query}}”",
+        "noMatchColleaguesDetail": "Aqui aparecem os grupos dos quais {{name}} participa e as pessoas que o bot pode procurar em {{org}}.",
+        "findColleagues": "Para encontrar qualquer colega pelo nome, <permissions>permita que este app procure pessoas</permissions>",
         "noMatchWithGroupsDetail": "Aqui aparecem os grupos dos quais {{name}} participa e as pessoas que o bot já viu em {{org}}.",
         "outsidersWithGroups": "As demais pessoas de {{org}} que não fazem parte de {{groups}} são informadas de que só o proprietário e as pessoas convidadas podem fazer pedidos.",
         "groupNoteOne": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesse grupo. Não podem enviar mensagens diretas ao bot nem aprovar ações.",
