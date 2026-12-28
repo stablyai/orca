@@ -4,7 +4,7 @@ import { runPluginWorkerHookHandlers } from '#shared/plugins/workers/plugin-work
 import { runAgentPromptPluginHook } from './terminal-send-plugin-hook'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
 const GIT_WORKTREE_ID = 'repo-1::C:\\code\\feature'
 const PANE_HANDLE = 'term_pane_only'
