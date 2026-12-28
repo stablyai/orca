@@ -35,6 +35,7 @@ export type McpServerIssueCode =
 export type McpConfigInspectionErrorCode =
   | 'config-too-large'
   | 'invalid-json'
+  | 'invalid-collection'
   | 'collection-too-large'
 
 export type McpServerSummary = {
@@ -161,7 +162,14 @@ export function inspectMcpConfigContent(
 
   const rawServers = extractObjectAtPath(parsed, candidate.serversPath)
   if (!rawServers) {
-    return { candidate, exists: true, status: 'valid', servers: [] }
+    return {
+      candidate,
+      exists: true,
+      status: 'invalid',
+      servers: [],
+      error: 'mcpServers must be an object keyed by server name.',
+      errorCode: 'invalid-collection'
+    }
   }
   const serverEntries = collectMcpServerEntries(rawServers)
   if (!serverEntries) {
@@ -219,7 +227,10 @@ function extractObjectAtPath(
   let current = value
   for (const segment of pathSegments) {
     if (!current || typeof current !== 'object' || Array.isArray(current)) {
-      return null
+      return {}
+    }
+    if (!Object.hasOwn(current, segment)) {
+      return {}
     }
     current = (current as Record<string, unknown>)[segment]
   }

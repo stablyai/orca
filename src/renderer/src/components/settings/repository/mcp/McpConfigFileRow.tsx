@@ -19,7 +19,9 @@ function statusLabel(config: LoadedMcpConfigInspection, t: Translate = translate
     return t('settings.mcp.notFound', 'Not found')
   }
   if (config.status === 'invalid') {
-    return t('settings.mcp.invalidJson', 'Invalid JSON')
+    return config.errorCode === 'invalid-json'
+      ? t('settings.mcp.invalidJson', 'Invalid JSON')
+      : t('settings.mcp.invalidConfig', 'Invalid config')
   }
   if (config.servers.length === 0) {
     return t('settings.mcp.noServers', 'No servers')

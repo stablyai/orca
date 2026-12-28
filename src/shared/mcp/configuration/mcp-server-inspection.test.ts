@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest'
+import { inspectMcpConfigContent, MCP_CONFIG_CANDIDATES } from './mcp-config'
 import { summarizeMcpServer } from './mcp-server-inspection'
+
+describe('inspectMcpConfigContent', () => {
+  it.each(['[{"name":"github","command":"github-mcp-server"}]', 'null'])(
+    'rejects mcpServers set to %s',
+    (collection) => {
+      const config = inspectMcpConfigContent(
+        MCP_CONFIG_CANDIDATES[0],
+        `{"mcpServers":${collection}}`
+      )
+      expect(config).toMatchObject({
+        exists: true,
+        status: 'invalid',
+        servers: [],
+        errorCode: 'invalid-collection'
+      })
+    }
+  )
+})
 
 describe('summarizeMcpServer', () => {
   it('masks Slack xapp- app-level tokens even under non-secret env key names', () => {
