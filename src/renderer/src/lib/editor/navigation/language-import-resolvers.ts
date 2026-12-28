@@ -38,9 +38,13 @@ export function clearComposerPsr4Cache(): void {
   goDirCache.clear()
 }
 
+// Why: stopping at the next `use` keyword keeps unclosed groups from rescanning each other.
+const RUST_USE_GROUP = String.raw`\{((?:[^;u]|\Bu|\bu(?!se\b)){0,4096})\}`
 // Matches `use path::{...};`, `use path;`, and rustfmt's root-level `use {...};`.
-const RUST_USE_PATTERN =
-  /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?use\s+(?:\{([^;]{0,4096})\}|([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)(?:\s*::\s*\{([^;]{0,4096})\}|\s+as\s+([A-Za-z_]\w*))?)\s*;/gm
+const RUST_USE_PATTERN = new RegExp(
+  String.raw`^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?use\s+(?:${RUST_USE_GROUP}|([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)(?:\s*::\s*${RUST_USE_GROUP}|\s+as\s+([A-Za-z_]\w*))?)\s*;`,
+  'gm'
+)
 const RUST_NESTED_USE_GROUP = /^((?:[A-Za-z_]\w*\s*::\s*)*)\{([\s\S]*)\}$/
 const RUST_MOD_PATTERN = /^[^\S\r\n]*(?:pub(?:\([^)\r\n]{0,64}\))?\s+)?mod\s+([A-Za-z_]\w*)\s*;/gm
 const RUST_IDENT_PATTERN = /^[A-Za-z_]\w*$/
