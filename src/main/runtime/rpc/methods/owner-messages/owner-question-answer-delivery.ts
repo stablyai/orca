@@ -20,6 +20,8 @@ import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { runLifecycleWriteTransaction } from '../../../orchestration/db/lifecycle-write-transaction-runner'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { AGENT_PROCESS_MARK_PREFIX } from '../../../orchestration/terminal-authority/asking-agent-confirmation'
+import { handTypedAgentStillRuns } from './hand-typed-agent-caller'
 
 function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolean {
   const store = readAgentSessionRecordStore()
@@ -59,6 +61,14 @@ export function askerHandleOf(
     : null
 }
 
+function askerUnavailable(question: OwnerMessage): OrchestrationError {
+  return new OrchestrationError(
+    'asker_unavailable',
+    `The agent that asked "${question.title}" is not running here any more, or is no longer the same agent, so it cannot receive the answer. The question stays open.`,
+    { effectsApplied: false }
+  )
+}
+
 function askerHandle(runtime: OrcaRuntimeService, question: OwnerMessage): string {
   const handle = askerHandleOf(runtime, {
     ...runtime.getOrchestrationDb().ownerMessages.askerOf(question.id),
@@ -68,11 +78,30 @@ function askerHandle(runtime: OrcaRuntimeService, question: OwnerMessage): strin
   if (handle) {
     return handle
   }
-  throw new OrchestrationError(
-    'asker_unavailable',
-    `The agent that asked "${question.title}" is not running here any more, or is no longer the same agent, so it cannot receive the answer. The question stays open.`,
-    { effectsApplied: false }
-  )
+  throw askerUnavailable(question)
+}
+
+/** An asker proved by its agent process is still that process in its terminal; the terminal alone, which
+ *  outlives its agent, is not enough to send it the answer. Others are checked as the answer is recorded. */
+export async function confirmProcessAsker(
+  runtime: OrcaRuntimeService,
+  question: OwnerMessage
+): Promise<void> {
+  const { processIncarnation, launchTokenHash } = runtime
+    .getOrchestrationDb()
+    .ownerMessages.askerOf(question.id)
+  if (
+    question.state !== 'open' ||
+    !question.paneKey ||
+    !processIncarnation ||
+    !launchTokenHash?.startsWith(AGENT_PROCESS_MARK_PREFIX)
+  ) {
+    return
+  }
+  const asker = { paneKey: question.paneKey, processIncarnation, agentMark: launchTokenHash }
+  if (!(await handTypedAgentStillRuns(runtime, asker))) {
+    throw askerUnavailable(question)
+  }
 }
 
 /** The mailbox the asker reads, as for any sender's mail to it; a Run coordinator's is its Run's. */

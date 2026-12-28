@@ -93,8 +93,25 @@ describe.skipIf(process.platform === 'win32')(
       await expect(call({ pid: 220 })).resolves.toEqual({
         worktreeId: 'wt_1',
         paneKey: PANE_A,
-        orcaSessionId: null
+        orcaSessionId: null,
+        processIncarnation: 'pty_a:inc_1',
+        launchTokenHash: expect.stringMatching(/^agent-process:[0-9a-f]{64}$/),
+        askerHost: 'local'
       })
+    })
+
+    it('is accepted when its launch survived an Orca restart that left its token unprovable', async () => {
+      await expect(call({ pid: 220, launchToken: 'stale' })).resolves.toMatchObject({
+        paneKey: PANE_A
+      })
+    })
+
+    it('is known by its agent process, not by the terminal that outlives it', async () => {
+      const first = await call({ pid: 220 })
+      const next = TABLE.map((r) => (r.pid === 200 ? { ...r, pid: 230 } : r)).map((r) =>
+        r.ppid === 200 ? { ...r, ppid: 230 } : r
+      )
+      await expect(call({ pid: 220, table: async () => next })).resolves.not.toEqual(first)
     })
 
     it('is accepted after its pane moved to another tab', async () => {
@@ -118,7 +135,6 @@ describe.skipIf(process.platform === 'win32')(
         { pid: 620, paneKey: PANE_B }
       ],
       ['a call that names no process', {}],
-      ['a launched agent whose token failed', { pid: 220, launchToken: 'stale' }],
       ['a paired device', { pid: 220, caller: { kind: 'paired-device', deviceId: 'd1' } as const }],
       [
         'a process table that could not be read',

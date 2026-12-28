@@ -33,6 +33,8 @@ export type OwnerMessageRow = {
   asker_host: string | null
   /** The mail that carried the current answer; each answer gets its own. */
   answer_mail_id: string | null
+  agent: string | null
+  model: string | null
 }
 
 /** Who writes: a chat by its session, a terminal agent by its pane, process and launch. */
@@ -61,7 +63,13 @@ function parseReplies(json: string | null): OwnerQuestionReplies | null {
   }
 }
 
-export function toOwnerMessage(row: OwnerMessageRow): OwnerMessage {
+/** The columns a message shows; the asker's proof stays out of what the owner reads. */
+export type OwnerMessageShownRow = Omit<
+  OwnerMessageRow,
+  'asker_incarnation' | 'asker_launch_hash' | 'asker_host' | 'answer_mail_id'
+>
+
+export function toOwnerMessage(row: OwnerMessageShownRow): OwnerMessage {
   return {
     id: row.id,
     kind: row.kind,
@@ -78,7 +86,9 @@ export function toOwnerMessage(row: OwnerMessageRow): OwnerMessage {
     closedBy: row.closed_by,
     replies: row.kind === 'question' ? parseReplies(row.ask_json) : null,
     answerText: row.answer_text,
-    closeNote: row.close_note
+    closeNote: row.close_note,
+    agent: row.agent,
+    model: row.model
   }
 }
 

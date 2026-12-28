@@ -65,7 +65,7 @@ describe('answering an agent question from Activity', () => {
         'ownerMessages.add',
         { kind: 'question', title: 'Who?' },
         h.context('agent')
-      ).toThrow('Only an agent that Orca started')
+      ).toThrow('Only an agent running in an Orca terminal')
 
       expect(() =>
         db.messages.insertMessage({ from: 'orca:questions', to: 'term_live_a', subject: 'x' })

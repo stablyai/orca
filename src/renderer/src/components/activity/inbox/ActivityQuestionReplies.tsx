@@ -7,6 +7,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { BotItemQuickReply } from '#shared/bots/items/bot-item-ask'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { BotItemQuickReplyRows } from '@/components/bots/items/questions/BotItemQuickReplyRows'
 import { answerOwnerQuestion } from './owner-messages'
 import {
@@ -42,9 +43,12 @@ function refusalText(failure: unknown, t: Translate): string {
 }
 
 export function ActivityQuestionReplies({
-  question
+  question,
+  hostId
 }: {
   question: OwnerMessage
+  /** The computer that holds the question: only there does the asking agent run. */
+  hostId: ExecutionHostId
 }): React.JSX.Element {
   const t = useTranslate()
   const [text, setText] = useState(() => questionDraft(question.id)?.text ?? '')
@@ -79,7 +83,7 @@ export function ActivityQuestionReplies({
     }
     setSending(true)
     setError(null)
-    answerOwnerQuestion(question, answer).then(
+    answerOwnerQuestion(hostId, question, answer).then(
       () => forgetQuestionDraft(question.id),
       (failure: unknown) => {
         setSending(false)

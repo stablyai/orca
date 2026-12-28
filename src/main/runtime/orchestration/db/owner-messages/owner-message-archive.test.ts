@@ -6,7 +6,14 @@ import { OWNER_MESSAGE_ARCHIVE_PREVIEW_CHARS } from '#shared/owner-messages/owne
 import { OrchestrationDb } from '../orchestration-db'
 import { readOwnerMessageArchivePage } from './owner-message-archive-reads'
 
-const author = { worktreeId: 'wt_1', paneKey: null, orcaSessionId: null }
+const author = {
+  worktreeId: 'wt_1',
+  paneKey: null,
+  orcaSessionId: null,
+  processIncarnation: null,
+  launchTokenHash: null,
+  askerHost: null
+}
 const dirs: string[] = []
 
 afterEach(() => {
@@ -16,7 +23,10 @@ afterEach(() => {
 })
 
 function add(db: OrchestrationDb, title: string, worktreeId = 'wt_1', body = ''): string {
-  return db.ownerMessages.add({ ...author, worktreeId }, { kind: 'note', title, body }).id
+  return db.ownerMessages.add(
+    { ...author, worktreeId },
+    { kind: 'note', title, body, agent: null, model: null }
+  ).id
 }
 
 const page = (db: OrchestrationDb, limit: number, before?: { closedAt: number; id: string }) =>
@@ -29,7 +39,7 @@ it('archives what a database from before the archive had already closed', () => 
   const before = new OrchestrationDb(file)
   const cleared = add(before, 'cleared')
   add(before, 'open')
-  before.ownerMessages.close(cleared, 'owner')
+  before.ownerMessages.closeByOwner(cleared)
   before.db.exec('DROP INDEX idx_owner_messages_archive')
   before.close()
 
@@ -54,7 +64,7 @@ it('pages newest closed first, then by id, and never deletes an open message', (
   const open = add(db, 'open')
   const closedAt = [100, 300, 300, 400, 500]
   for (const [index, at] of closedAt.entries()) {
-    db.ownerMessages.close(ids[index]!, 'agent')
+    db.ownerMessages.closeByOwner(ids[index]!)
     db.db.prepare('UPDATE owner_messages SET closed_at = ? WHERE id = ?').run(at, ids[index])
   }
   const tied = [ids[1]!, ids[2]!].toSorted()

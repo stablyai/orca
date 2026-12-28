@@ -7,14 +7,17 @@ import {
   type OwnerMessageArchiveSource
 } from '#shared/owner-messages/owner-message'
 import type { OrchestrationDbConnection } from '../orchestration-db'
+import { toOwnerMessage, type OwnerMessageShownRow } from './owner-message-rows'
 
 export type OwnerMessageArchivePageArgs = { limit: number; before?: OwnerMessageArchiveCursor }
 
-// Aliased to the message's own field names, so a row needs no mapping but bodyCut's 0 or 1.
-const PREVIEW_COLUMNS = `id, kind, worktree_id AS worktreeId, pane_key AS paneKey,
-  orca_session_id AS orcaSessionId, title, substr(body, 1, ${OWNER_MESSAGE_ARCHIVE_PREVIEW_CHARS}) AS body,
-  length(body) > ${OWNER_MESSAGE_ARCHIVE_PREVIEW_CHARS} AS bodyCut, created_at AS createdAt,
-  closed_at AS closedAt, closed_by AS closedBy`
+// Every column a message shows, the body cut to a preview and whether it was cut.
+const PREVIEW_COLUMNS = `id, kind, worktree_id, pane_key, orca_session_id, title,
+  substr(body, 1, ${OWNER_MESSAGE_ARCHIVE_PREVIEW_CHARS}) AS body,
+  length(body) > ${OWNER_MESSAGE_ARCHIVE_PREVIEW_CHARS} AS body_cut, created_at, closed_at, closed_by,
+  state, ask_json, answer_text, close_note, updated_at, revision, agent, model`
+
+type ArchivedRow = OwnerMessageShownRow & { closed_at: number; body_cut: number }
 
 /** Newest closed first, then by id, after `before`; bodies cut to a preview. */
 export function readOwnerMessageArchivePage(
@@ -30,10 +33,13 @@ export function readOwnerMessageArchivePage(
        WHERE closed_at IS NOT NULL ${after} ORDER BY closed_at DESC, id LIMIT ?`
     )
     .all(...(before ? [before.closedAt, before.closedAt, before.id] : []), limit + 1)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PREVIEW_COLUMNS names every field, bodyCut as 0 or 1.
-  const closed = (rows as (Omit<ArchivedOwnerMessage, 'bodyCut'> & { bodyCut: number })[]).map(
-    (row) => ({ ...row, bodyCut: row.bodyCut === 1 })
-  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: PREVIEW_COLUMNS names every field of ArchivedRow; closed_at is set by the WHERE.
+  const closed = (rows as ArchivedRow[]).map((row): ArchivedOwnerMessage => ({
+    ...toOwnerMessage(row),
+    closedAt: row.closed_at,
+    closedBy: row.closed_by ?? 'owner',
+    bodyCut: row.body_cut === 1
+  }))
   return { messages: closed.slice(0, limit), truncated: closed.length > limit }
 }
 

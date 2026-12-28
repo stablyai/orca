@@ -79,7 +79,9 @@ export const CheckParams = lazyZodSchema(() =>
       /** The worker Dispatch to read when the caller also coordinates a helper Run. */
       dispatch: OptionalString,
       wait: OptionalBoolean,
-      timeoutMs: OptionalFiniteNumber
+      timeoutMs: OptionalFiniteNumber,
+      // The calling orca process, so an agent proved by its process reads the answers it asked for.
+      callerProcessId: z.number().int().positive().optional()
     })
     .superRefine((params, ctx) => {
       // Why: CLI encodes --peek as {peek:true, unread:false} for pre-peek runtimes, so that pair is one mode, not a conflict.

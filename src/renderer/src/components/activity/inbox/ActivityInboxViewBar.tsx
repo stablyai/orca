@@ -1,11 +1,8 @@
-// Above the list: the All / Messages / Chats switch, the Messages archive, and a failed read of the messages.
+// Above the list: the All / Messages / Chats switch and the Messages archive.
 import React from 'react'
-import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import type { ActivityInboxView } from '#shared/agent-status/presentation/agents-view-thread-filters'
-import { retryOwnerMessages, useOwnerMessagesReadFailed } from './owner-messages'
 import { ActivityInboxArchive } from './ActivityInboxArchive'
-import { ActivityInboxReadFailed } from './ActivityInboxReadFailed'
 import { ActivityInboxViewSwitch } from './ActivityInboxViewSwitch'
 
 export function ActivityInboxViewBar({
@@ -18,8 +15,6 @@ export function ActivityInboxViewBar({
   archiveShown: boolean
   onArchiveOpenChange: (open: boolean) => void
 }): React.JSX.Element {
-  const t = useTranslate()
-  const readFailed = useOwnerMessagesReadFailed()
   return (
     <>
       <ActivityInboxViewSwitch
@@ -33,12 +28,6 @@ export function ActivityInboxViewBar({
         }
       />
       {archiveShown ? <ActivityInboxArchive onBack={() => onArchiveOpenChange(false)} /> : null}
-      {readFailed && !archiveShown && view !== 'chats' ? (
-        <ActivityInboxReadFailed
-          text={t('activityInbox.messagesReadFailed', "Couldn't read agent messages.")}
-          onRetry={retryOwnerMessages}
-        />
-      ) : null}
     </>
   )
 }

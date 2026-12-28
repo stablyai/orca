@@ -53,6 +53,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
     handler: async (
       params,
       {
+        caller: rpcCaller,
         orchestrationCompatibilityEvidence,
         orchestrationCaller,
         runtime,
@@ -99,8 +100,13 @@ export const ORCHESTRATION_CHECK_METHODS = [
             ? result
             : withReplyFollowUps(runtime, db, reader, result)
         )
-        const asker = { runtime, orchestrationCaller, orchestrationCompatibilityEvidence }
-        return read.then((shown) => revealOwnAnswers(asker, db, shown))
+        const asker = {
+          runtime,
+          caller: rpcCaller,
+          orchestrationCaller,
+          orchestrationCompatibilityEvidence
+        }
+        return read.then((shown) => revealOwnAnswers(asker, db, shown, params.callerProcessId))
       }
       // A known worker's stale handle that exact recovery refused must not fall back to a by-handle or
       // pane lookup, Run binding included: that could read its replaced Dispatch's mail, or a successor's

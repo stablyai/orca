@@ -22,6 +22,14 @@ const list = (title: string): OwnerMessageList => ({
       title,
       body: '',
       createdAt: 1,
+      updatedAt: 1,
+      state: 'open',
+      revision: 1,
+      closedAt: null,
+      closedBy: null,
+      replies: null,
+      answerText: null,
+      closeNote: null,
       agent: null,
       model: null
     }

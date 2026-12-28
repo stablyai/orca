@@ -57,25 +57,38 @@ export function askingAgentOf(context: AgentContext): OwnerMessageAuthor | null 
   }
 }
 
+/** The agent behind a call, or null: as askingAgentOf proves it, else by its agent process (an agent typed
+ *  by hand, or one whose launch an Orca restart left unprovable), known then by that process's mark. */
+export async function verifiedAgentOf(
+  context: AgentContext & Pick<RpcContext, 'caller'>,
+  callerPid: number | undefined,
+  readProcessTable?: ReadProcessTable
+): Promise<OwnerMessageAuthor | null> {
+  const proved = askingAgentOf(context)
+  if (proved) {
+    return proved
+  }
+  const agent = await handTypedAgentPane(context, callerPid, readProcessTable)
+  return agent
+    ? {
+        worktreeId: context.runtime.getTerminalWorktreeIdForPaneKey(agent.paneKey),
+        paneKey: agent.paneKey,
+        orcaSessionId: null,
+        processIncarnation: agent.processIncarnation,
+        launchTokenHash: agent.agentMark,
+        askerHost: LOCAL_EXECUTION_HOST_ID
+      }
+    : null
+}
+
 export async function authorOf(
-  context: RpcContext,
+  context: AgentContext & Pick<RpcContext, 'caller'>,
   callerPid: number | undefined,
   readProcessTable?: ReadProcessTable
 ): Promise<OwnerMessageAuthor> {
-  const author = askingAgentOf(context)
-  if (author) {
-    return author
-  }
-  const paneKey = await handTypedAgentPane(context, callerPid, readProcessTable)
-  if (!paneKey) {
+  const author = await verifiedAgentOf(context, callerPid, readProcessTable)
+  if (!author) {
     throw new InvalidArgumentError(AGENTS_ONLY)
   }
-  return {
-    worktreeId: context.runtime.getTerminalWorktreeIdForPaneKey(paneKey),
-    paneKey,
-    orcaSessionId: null,
-    processIncarnation: null,
-    launchTokenHash: null,
-    askerHost: LOCAL_EXECUTION_HOST_ID
-  }
+  return author
 }

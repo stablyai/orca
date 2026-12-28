@@ -7,12 +7,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClampedText'
 import type { ArchivedOwnerMessage } from '#shared/owner-messages/owner-message'
 import { ActivityInboxRow } from './ActivityInboxRow'
+import { ownBotHost } from '@/lib/bot-hosts'
 import { openOwnerMessageAgent } from './open-owner-message-agent'
 import { useOwnerMessageSourceLabel } from './owner-message-source-label'
 
-/** How it ended. An answer, once messages carry one, is shown here first. */
-function useArchivedOutcome({ kind, closedBy }: ArchivedOwnerMessage): string {
+/** How it ended; an answer is shown first. */
+function useArchivedOutcome({ kind, closedBy, answerText }: ArchivedOwnerMessage): string {
   const t = useTranslate()
+  if (answerText !== null) {
+    return t('activityInbox.archiveAnswered', 'Answered: {{answer}}', { answer: answerText })
+  }
   if (closedBy === 'agent') {
     return t('activityInbox.archiveTakenBack', 'Taken back by the agent')
   }
@@ -91,7 +95,7 @@ export function ActivityInboxArchiveRow({
         </Tooltip>
       }
       selected={false}
-      onOpen={() => openOwnerMessageAgent(message)}
+      onOpen={() => openOwnerMessageAgent(message, ownBotHost().hostId)}
     />
   )
 }

@@ -36,7 +36,7 @@ describe('an owner answer its asking agent never read', () => {
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a terminal exit reaches.
     runtime = new OrcaRuntimeService(store as never)
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     registerBoundPty(runtime, 'pty-c', 'wt', null, {
       tabId: 'tab_c',
       leafId: LEAF,
@@ -57,7 +57,7 @@ describe('an owner answer its asking agent never read', () => {
         launchTokenHash: createHash('sha256').update(TOKEN).digest('hex'),
         askerHost: 'local'
       },
-      { kind: 'question', title: 'Merge now?', body: '' }
+      { kind: 'question', title: 'Merge now?', body: '', agent: null, model: null }
     )
     const mailId = questionAnswerMailId(question.id)
     db.ownerQuestionAnswers.answer(question.id, 'Wait', 1, mailId)
@@ -76,7 +76,7 @@ describe('an owner answer its asking agent never read', () => {
   it('is taken back, and its question reopened, when the asking launch ends with its terminal', async () => {
     const question = answerAskedByThisLaunch()
 
-    await runtime.onPtyExit('pty-c', 0)
+    await runtime.parts.exits.onPtyExit('pty-c', 0)
 
     expect(db.inbox.getUnreadMessages('term_c')).toEqual([])
     expect(db.ownerMessages.get(question.id)).toMatchObject({ state: 'open', answerText: null })
@@ -89,7 +89,7 @@ describe('an owner answer its asking agent never read', () => {
     })
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
-    await runtime.onPtyExit('pty-c', 0)
+    await runtime.parts.exits.onPtyExit('pty-c', 0)
     const check = ORCHESTRATION_CHECK_METHODS[0]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a terminal's check reads only the runtime from its context.
     const context = { runtime } as unknown as RpcContext

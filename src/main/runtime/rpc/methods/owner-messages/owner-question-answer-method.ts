@@ -3,7 +3,7 @@ import { OwnerMessagesOwnerAnswer } from '#shared/rpc-contract/owner-messages/ow
 import { questionNotFound } from '../../../orchestration/db/owner-messages/owner-question-answers'
 import { defineMethod, notShared } from '../../core'
 import { ownerOnly } from '../bots/access/caller-gates'
-import { answerQuestionAndMailAsker } from './owner-question-answer-delivery'
+import { answerQuestionAndMailAsker, confirmProcessAsker } from './owner-question-answer-delivery'
 
 export const OWNER_QUESTION_ANSWER_METHODS = [
   defineMethod({
@@ -11,12 +11,15 @@ export const OWNER_QUESTION_ANSWER_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' } as const,
     params: OwnerMessagesOwnerAnswer,
-    handler: ({ id, revision, text }, context) => {
+    handler: async ({ id, revision, text }, context) => {
       ownerOnly(context, 'Only your owner answers questions, in Orca.')
-      const existing = context.runtime.getOrchestrationDb().ownerMessages.get(id)
-      if (!existing || existing.kind !== 'question') {
+      const asked = context.runtime.getOrchestrationDb().ownerMessages.get(id)
+      if (!asked || asked.kind !== 'question') {
         throw questionNotFound(id)
       }
+      await confirmProcessAsker(context.runtime, asked)
+      // Read again: the agent may have reworded or removed it while its process was read.
+      const existing = context.runtime.getOrchestrationDb().ownerMessages.get(id) ?? asked
       const { question, first } = answerQuestionAndMailAsker(
         context.runtime,
         existing,

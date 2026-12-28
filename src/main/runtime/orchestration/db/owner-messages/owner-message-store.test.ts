@@ -20,7 +20,14 @@ describe('owner message columns', () => {
 
     const db = new OrchestrationDb(path)
     db.ownerMessages.add(
-      { worktreeId: null, paneKey: null, orcaSessionId: null },
+      {
+        worktreeId: null,
+        paneKey: null,
+        orcaSessionId: null,
+        processIncarnation: null,
+        launchTokenHash: null,
+        askerHost: null
+      },
       { kind: 'note', title: 'New', body: '', agent: 'claude', model: 'claude-opus-5-5' }
     )
 

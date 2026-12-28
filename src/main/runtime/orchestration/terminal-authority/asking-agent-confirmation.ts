@@ -3,8 +3,12 @@
 import type { OrchestrationCompatibilityTerminalAuthority } from './orchestration-compatibility-authority'
 import { proveTerminalLaunch, type TerminalLaunchProofReaders } from './terminal-launch-proof'
 
-/** What an agent proved: its PTY process, and the hash of the launch token that proved its launch (null
- *  when it proved none, which no terminal asker is confirmed without). */
+/** Stands where a launch-token hash would for an agent proved by its own process instead (typed by hand,
+ *  or launched before a restart that left its launch unprovable). */
+export const AGENT_PROCESS_MARK_PREFIX = 'agent-process:'
+
+/** What an agent proved: its PTY process, and the hash of the launch token that proved its launch, or the
+ *  mark of its agent process (null when it proved neither, which no terminal asker is confirmed without). */
 export type AskingAgentIdentity = { processIncarnation: string; launchTokenHash: string | null }
 
 type AskingAgentReaders = TerminalLaunchProofReaders & {
@@ -30,6 +34,11 @@ export function confirmAskingAgent(
   }
   if (identity.launchTokenHash === null) {
     return null
+  }
+  // Its terminal process still runs, so it is not proved gone; delivery reads the process table for the
+  // agent itself, and only that agent process can read the answer.
+  if (identity.launchTokenHash.startsWith(AGENT_PROCESS_MARK_PREFIX)) {
+    return handle
   }
   const proved = proveTerminalLaunch(read, terminal, identity.launchTokenHash, paneKey, {
     currentRuntimeLaunchSufficient: true
