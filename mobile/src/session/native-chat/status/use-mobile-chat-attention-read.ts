@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useReducer, useRef } from 'react'
 import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
 import { AGENT_SESSION_PHONE_ATTENTION_ACK_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
@@ -10,9 +10,7 @@ import { useRouteRelaysCapability } from '../../../worktree/execution-hosts/work
 import { callAgentSession } from '../agent-session/mobile-structured-agent-session-rpc'
 import { isPageUnderModal, onPageModalClosed } from './page-modal-cover'
 
-const RETRY_DELAY_MS = 10_000
-
-/** How far a chat's live transcript reaches; null while it loads or shows only a saved copy. */
+/** How far a chat's live transcript reaches; null while it loads, is offline or shows only a saved copy. */
 export type MobileChatAttentionRead = {
   client: RpcClient
   sessionId: string
@@ -24,13 +22,15 @@ export function useMobileChatAttentionReadState(args: {
   client: RpcClient | null
   sessionId: string | null
   supported: boolean
+  online: boolean
   state: StructuredAgentSessionState
   savedAt: number | null
 }): MobileChatAttentionRead | null {
-  const { client, sessionId, supported, state, savedAt } = args
+  const { client, sessionId, supported, online, state, savedAt } = args
   return useMemo(
     () =>
       supported &&
+      online &&
       client &&
       sessionId &&
       state.status === 'ready' &&
@@ -43,24 +43,23 @@ export function useMobileChatAttentionReadState(args: {
             observationKey: structuredAttentionReadObservation(state)
           }
         : null,
-    [client, savedAt, sessionId, state, supported]
+    [client, online, savedAt, sessionId, state, supported]
   )
 }
 
 /** Tells the host this chat was read up to what is on screen, once per settled turn or prompt as the desktop does. */
 export function useMobileChatAttentionRead(
   read: MobileChatAttentionRead | null,
-  shown = true
+  shown: boolean
 ): void {
   const active = useAppActive()
   const topRoute = useContext(RouteBackActiveContext)
   const covered = useContext(ScreenCoveredContext)
   const relayed = useRouteRelaysCapability(AGENT_SESSION_PHONE_ATTENTION_ACK_RUNTIME_CAPABILITY)
-  const onScreen = active && shown && topRoute && !covered && relayed
+  const onScreen = read !== null && active && shown && topRoute && !covered && relayed
   const sent = useRef<MobileChatAttentionRead | null>(null)
   const [uncovered, recheck] = useReducer((count: number) => count + 1, 0)
-  const [failed, setFailed] = useState<MobileChatAttentionRead | null>(null)
-  // An alert can land for a turn already read here, so each new look sends again.
+  // An alert can land for a turn already read here, so each new look or reconnect sends again.
   useEffect(
     () => () => {
       sent.current = null
@@ -84,31 +83,6 @@ export function useMobileChatAttentionRead(
     void callAgentSession(client, 'agentSession.acknowledgeAttention', {
       sessionId,
       observedCursor
-    }).catch(() => {
-      if (sent.current === read) {
-        setFailed(read)
-      }
-    })
-  }, [failed, onScreen, read, uncovered])
-  // Held for a delay, or a streaming reply would resend on every update.
-  useEffect(() => {
-    if (!failed) {
-      return
-    }
-    const timer = setTimeout(() => {
-      if (sent.current === failed) {
-        sent.current = null
-      }
-      setFailed(null)
-    }, RETRY_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [failed])
-}
-
-/** Inside the chat's Activity, so a hidden chat runs no effect and reads nothing. */
-export function MobileNativeChatAttentionRead(props: {
-  read: MobileChatAttentionRead | null
-}): null {
-  useMobileChatAttentionRead(props.read)
-  return null
+    }).catch(() => {})
+  }, [onScreen, read, uncovered])
 }

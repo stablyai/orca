@@ -241,6 +241,7 @@ export function useMobileStructuredAgentSession(
     client,
     sessionId,
     supported: hostSupport?.phoneAttentionAck === true,
+    online,
     state,
     savedAt
   })
