@@ -25,7 +25,7 @@ export async function withNeedsYouTip(
   const { needsYouTip: tip } = botWorkChoiceTexts(runtime.bots.workChoices(writer.bot)).questions
   const advice = posted && tip ? { codes: [], tip } : wording
   const asks = posted && !wording?.codes.some((code) => code === 'no_ask' || code === 'no_question')
-  const intro = asks ? await prepareBotWorkIntroTip(runtime, writer, 'questions') : null
+  const intro = asks ? await prepareBotWorkIntroTip(runtime, () => writer, 'questions') : null
   return {
     ...result,
     ...(advice ? { advice } : {}),
