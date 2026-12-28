@@ -118,7 +118,7 @@ async function startOrca() {
     }
     outbox.repliesFilled()
   }
-  return { state, outbox, working, connect, ask, answer }
+  return { state, outbox, working, connection, connect, ask, answer }
 }
 const texts = () => [...shown.values()]
 const WORKING = 'Working on it…'
@@ -223,6 +223,20 @@ it('takes a post away by itself when the limit of the app is over, and not befor
   await expect.poll(texts, { timeout: 3_000 }).toEqual(['Answer to q1'])
 })
 
+it('takes the other posts away while one of them does not go', async () => {
+  const { ask, answer } = await startOrca()
+  ask('q1')()
+  await expect.poll(texts).toEqual([WORKING])
+  app = (call) => (call === 'remove' ? Promise.resolve({ kind: 'unknown' }) : undefined)
+  answer('q1')
+  await expect.poll(texts).toEqual([WORKING, 'Answer to q1'])
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  app = () => undefined
+  ask('q2')()
+  answer('q2')
+  await expect.poll(texts).toEqual(['Answer to q1', 'Answer to q2'])
+})
+
 it('holds up no answer, whatever the app does with the small posts', async () => {
   const slow = Promise.withResolvers<void>()
   const { ask, answer } = await startOrca()
@@ -281,43 +295,64 @@ it('posts none beside a question that is gone', async () => {
   expect(gone).toBe(0)
 })
 
-it('says that it is over in an app that cannot take a post away, and posts none without edit', async () => {
-  can = ['remove']
-  const { ask: askThere } = await startOrca()
-  askThere('q0')()
+it('posts none in an app that lacks one of the two calls, also after an update', async () => {
+  for (const one of ['remove', 'edit']) {
+    can = [one]
+    const { ask } = await startOrca()
+    ask('q0')()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(texts()).toEqual([])
+  }
+  can = ['edit', 'remove']
+  const { ask, answer, connect } = await startOrca()
+  ask('q1')()
+  await expect.poll(texts).toEqual([WORKING])
+  can.length = 0
+  const calls: string[] = []
+  app = (call) => void calls.push(call)
+  connect()
+  answer('q1')
+  await expect.poll(texts).toEqual([WORKING, 'Answer to q1'])
   await new Promise((resolve) => setTimeout(resolve, 20))
-  expect(texts()).toEqual([])
-  can = ['edit']
-  const { ask, answer, working, connect } = await startOrca()
+  expect(calls).toEqual(['send'])
+})
+
+it('changes a post one step at a time, and never after it was taken away', async () => {
+  const { ask, answer, working } = await startOrca()
   ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
   const slow = Promise.withResolvers<void>()
-  app = (call) => {
-    if (call !== 'edit') {
-      return undefined
-    }
-    app = () => undefined
-    return slow.promise
+  let edits = 0
+  app = (call) => (call === 'edit' && ++edits ? slow.promise : undefined)
+  const now = Date.now()
+  for (const [text, at] of Object.entries({ Reading: 3_000, Testing: 6_000 })) {
+    vi.spyOn(Date, 'now').mockReturnValue(now + at)
+    const conversation = { source: 'plugin', externalId: ROOM }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
+    working.handle({ kind: 'activity', conversation, text } as ConversationEvent)
   }
-  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_000)
-  const conversation = { source: 'plugin', externalId: ROOM }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
-  working.handle({ kind: 'activity', conversation, text: 'Reading' } as ConversationEvent)
   answer('q1')
   await expect.poll(texts).toEqual([WORKING, 'Answer to q1'])
   await new Promise((resolve) => setTimeout(resolve, 20))
   slow.resolve()
   await new Promise((resolve) => setTimeout(resolve, 20))
-  await expect.poll(texts).toEqual(['Done.', 'Answer to q1'])
-  // An update can take both away again; then nothing of it is called.
-  ask('q2')()
-  await expect.poll(texts).toEqual(['Done.', 'Answer to q1', WORKING])
-  can.length = 0
-  const calls: string[] = []
-  app = (call) => void calls.push(call)
-  connect()
-  answer('q2')
-  await expect.poll(texts).toEqual(['Done.', 'Answer to q1', WORKING, 'Answer to q2'])
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  expect(calls).toEqual(['send'])
+  await expect.poll(texts).toEqual(['Answer to q1'])
+  expect(edits).toBe(1)
+})
+
+it('gives up after a few tries, until the app connects again', async () => {
+  const { ask, answer, connect, outbox, connection } = await startOrca()
+  ask('q1')()
+  await expect.poll(texts).toEqual([WORKING])
+  let tries = 0
+  app = (call) => (call === 'remove' && ++tries ? Promise.resolve({ kind: 'unknown' }) : undefined)
+  answer('q1')
+  for (let again = 0; again < 8; again += 1) {
+    connect()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  expect(tries).toBe(5)
+  app = () => undefined
+  outbox.connected(ACCOUNT, { ...connection })
+  await expect.poll(texts).toEqual(['Answer to q1'])
 })

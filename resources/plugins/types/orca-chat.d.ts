@@ -126,7 +126,7 @@ declare module 'orca/chat' {
 
   // Optional parts. Each adds to the types above; leave out what the app cannot do.
 
-  // A "working" post. Orca takes it away when the answer comes; without `remove` it says "Done."
+  // A "working" post, for apps with `edit` and `remove`. Orca takes it away when the answer comes.
   // Leave `edit` out if the app cannot post without a sound: `edit` is what asks for this post.
 
   export interface Connection {

@@ -50,7 +50,7 @@ export type ChatAppOutboxDeps = {
   /** Null while the chats of this computer are not open. */
   journal: () => Promise<DiscardableReplyJournal | null>
   tellOwner: (notice: ChatAppOwnerNotice) => void
-  /** What was owed to the account has been tried. */
+  /** An answer is out, or all that was owed to the account has been tried. */
   drained: (account: string) => void
   now?: () => number
 }
@@ -237,6 +237,7 @@ export class ChatAppOutbox {
       ({ conversation: { externalId }, fill }) => {
         this.deps.state.setPlan(open.account.id, answerKey(externalId, fill.answerDeliveryId), null)
         notifyLocalLeaveLineTaken('plugin', externalId, fill.turnStartedAt)
+        this.deps.drained(open.account.id)
       }
     )
   }
@@ -282,6 +283,10 @@ export class ChatAppOutbox {
         this.tell(open, row, 'answerTooOld')
         return 'over'
       }
+      if (result.alone) {
+        plan.alone = true
+        plan.thread = undefined
+      }
       if (result.kind === 'unknown') {
         await this.unsure(open, row, plan)
         continue
@@ -306,8 +311,6 @@ export class ChatAppOutbox {
         plan.posts = []
       } else {
         plan.posts.splice(0, 1, ...(halves ?? []).map(newPost))
-        plan.alone ??= result.alone
-        plan.thread = result.alone ? undefined : plan.thread
         plan.thread ??= result.kind === 'done' ? threadAround(result) : undefined
       }
       state.setPlan(open.account.id, key, plan)
@@ -389,8 +392,8 @@ export class ChatAppOutbox {
     const { state, now = Date.now } = this.deps
     const { chat, kind, id } = parsePluginConversation(externalId)
     const root = kind === 'reply' ? id : undefined
-    // No answer waits for a "working" post.
-    const queue = `${account.id}:${chat}${post.working ? '\0working' : ''}`
+    // A "working" post waits for nothing, and nothing waits for it.
+    const queue = post.working ? post.id : `${account.id}:${chat}`
     return runKeyedSerializedOperation(this.chats, queue, async () => {
       const isOver = () => this.open.get(account.id) !== open
       if (isOver() || (before && !(await before()))) {

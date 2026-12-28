@@ -1,6 +1,6 @@
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import type { ChatMessageAt, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatMessageAt } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationEvent } from '../../external-conversations/external-conversation-events'
 import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-replies'
 import { turnStatusText } from '../../local-connectors/plan-steps'
@@ -9,12 +9,12 @@ import type { ChatAppOutbox } from './chat-app-outbox'
 import { cutPosts, escapePostText } from './chat-app-post-text'
 import type { ChatAppStateStore } from './chat-app-state-store'
 
-/** What a post says that the app cannot take away. */
-const OVER = 'Done.'
 /** Activity already comes 3 seconds apart. */
 const EDIT_GAP_MS = 2_500
 const RETRY_MS = 60_000
 const LEAVE_MS = 3_000
+/** To take one post away, on one connection. */
+const MOST_TRIES = 5
 
 /** `at`: once the app has it. */
 type Post = {
@@ -33,8 +33,13 @@ export class ChatAppWorkingPosts {
   /** Questions on their way to the chat, so not in the outbox yet. */
   private readonly onTheWay = new Set<string>()
   private readonly cleaning = new Map<string, Promise<void>>()
-  /** Accounts whose app takes nothing away just now. */
-  private readonly rests = new Set<string>()
+  /** For the next try. `isLimit`: the app takes nothing away until then. */
+  private readonly waits = new Map<
+    string,
+    { timer: ReturnType<typeof setTimeout>; isLimit: boolean }
+  >()
+  /** One entry for each that failed. */
+  private readonly tries = new WeakMap<PluginChatConnection, ChatMessageAt[]>()
 
   constructor(
     private readonly deps: {
@@ -46,7 +51,8 @@ export class ChatAppWorkingPosts {
 
   /** Before the chat gets the question. Call the result once the chat has it, or never will. */
   begin(account: string, externalId: string, deliveryId: string, question: string): () => void {
-    if (!this.deps.outbox.connectionOf(account)?.can.includes('edit')) {
+    const live = this.deps.outbox.connectionOf(account)
+    if (!live?.can.includes('edit') || !live.can.includes('remove')) {
       return () => undefined
     }
     const way = `${account}\0${deliveryId}`
@@ -90,12 +96,16 @@ export class ChatAppWorkingPosts {
     if (live && event.kind === 'activity') {
       const [text] = cutPosts(escapePostText(turnStatusText(event)), live.limits.text)
       const mayEdit = live.can.includes('edit') && Date.now() >= post.nextEditAt
-      if (post.at && mayEdit && text && text !== post.text) {
+      if (post.at && mayEdit && !post.editing && text && text !== post.text) {
         post.text = text
         post.nextEditAt = Date.now() + EDIT_GAP_MS
         post.editing = live.edit(post.at, { text }).then((said) => {
-          post.nextEditAt += said.kind === 'later' ? (said.afterMs ?? 0) : 0
-          post.nextEditAt = said.kind === 'never' ? Infinity : post.nextEditAt
+          post.editing = undefined
+          if (said.kind === 'later') {
+            post.nextEditAt = Date.now() + (said.afterMs ?? EDIT_GAP_MS)
+          } else if (said.kind === 'never') {
+            post.nextEditAt = Infinity
+          }
         })
       }
     } else if (post && event.kind === 'unlinked') {
@@ -116,7 +126,7 @@ export class ChatAppWorkingPosts {
 
   private async pass(account: string): Promise<void> {
     const { state, outbox } = this.deps
-    const entries = state.workingPosts(account)
+    const entries = this.waits.get(account)?.isLimit ? [] : state.workingPosts(account)
     const journal = entries.length > 0 ? await this.deps.journal() : null
     const asked = entries
       .flatMap(({ deliveryIds }) => deliveryIds)
@@ -127,58 +137,50 @@ export class ChatAppWorkingPosts {
     const over = new Set(asked).difference(new Set(rows?.map(({ deliveryId }) => deliveryId)))
     for (const { statusRef: at, deliveryIds } of entries) {
       const live = outbox.connectionOf(account)
-      if (!rows || !live || this.rests.has(account)) {
+      if (!rows || !live || this.waits.get(account)?.isLimit) {
         return
       }
       const [conversation, post] = [...this.posts].find(([, { at: its }]) => its === at) ?? []
-      if ((post?.deliveryIds ?? deliveryIds).some((id) => !over.has(id))) {
+      const tries = this.tries.get(live) ?? []
+      if (
+        !live.can.includes('remove') ||
+        tries.filter((its) => its === at).length === MOST_TRIES ||
+        (post?.deliveryIds ?? deliveryIds).some((id) => !over.has(id))
+      ) {
         continue
       }
       // The next question gets a post of its own.
       this.posts.delete(conversation ?? '')
       await post?.editing
-      const said = await this.takeAway(live, at)
-      if (said) {
-        const isOver = said.kind === 'done' || said.kind === 'never'
-        // Else the last one from now on, as it may never go.
-        state.setWorking(account, at, isOver ? null : [])
-        if (!isOver) {
-          this.rest(account, said.kind === 'later' ? said.afterMs : undefined)
-        }
+      const said = await live.remove(at)
+      if (said.kind === 'done' || said.kind === 'never') {
+        state.setWorking(account, at, null)
+        continue
       }
+      state.setWorking(account, at, [])
+      this.tries.set(live, [...tries, at])
+      clearTimeout(this.waits.get(account)?.timer)
+      const isLimit = said.kind === 'later'
+      const ms = (isLimit && said.afterMs) || RETRY_MS
+      const again = () => this.waits.delete(account) && this.clean(account)
+      const timer = setTimeout(again, Math.min(Math.max(ms, 1_000), 60 * RETRY_MS))
+      timer.unref?.()
+      this.waits.set(account, { timer, isLimit })
     }
-  }
-
-  private rest(account: string, ms = RETRY_MS): void {
-    this.rests.add(account)
-    const again = () => {
-      this.rests.delete(account)
-      this.clean(account)
-    }
-    setTimeout(again, Math.min(Math.max(ms, 1_000), 60 * RETRY_MS)).unref?.()
-  }
-
-  /** Null in an app that can do neither, as after an update; the next connection may. */
-  private async takeAway(
-    live: PluginChatConnection,
-    at: ChatMessageAt
-  ): Promise<ChatSendResult | null> {
-    if (live.can.includes('remove')) {
-      return live.remove(at)
-    }
-    return live.can.includes('edit') ? live.edit(at, { text: OVER }) : null
   }
 
   /** The account goes: one short try, as nobody can take them away later. */
   async leave(account: string): Promise<void> {
     const live = this.deps.outbox.connectionOf(account)
-    const tries = live
-      ? this.deps.state.workingPosts(account).map((post) => this.takeAway(live, post.statusRef))
+    const tries = live?.can.includes('remove')
+      ? this.deps.state.workingPosts(account).map((post) => live.remove(post.statusRef))
       : []
     await withTimeout(Promise.all(tries), LEAVE_MS, [])
   }
 
   forget(account: string): void {
+    clearTimeout(this.waits.get(account)?.timer)
+    this.waits.delete(account)
     for (const [conversation, post] of this.posts) {
       if (post.account === account) {
         this.posts.delete(conversation)

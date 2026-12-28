@@ -363,7 +363,8 @@ function createPostCalls(deps: {
         : result
     } catch (error) {
       log('warn', `${live.input.app}: send failed: ${live.ownerText(errorMessage(error))}`)
-      if (errorCode(error) === 'timeout') {
+      // Without a "working" post nothing is lost, so it must not cut off an answer under way.
+      if (errorCode(error) === 'timeout' && !post.working) {
         // Its process may be stuck, and then every other post would be lost the same way. Closing
         // shows it, and ends the process if need be.
         end(live, 'a post got no answer')
