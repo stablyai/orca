@@ -236,6 +236,7 @@ export function MobileBrowserPane({
         lastZoomResetUrlRef.current = settled.url
         resetBrowserZoomState()
       }
+      return settled !== null
     },
     [resetBrowserZoomState, sendBrowserRequest]
   )
@@ -244,9 +245,9 @@ export function MobileBrowserPane({
     const url = normalizeBrowserUrl(addressValue)
     if (!url) {
       setError(translate('browser.pane.invalidUrl', 'Enter a valid URL.'))
-      return
+      return false
     }
-    await navigateTo(url)
+    return navigateTo(url)
   }, [addressValue, navigateTo])
 
   const { setViewportSurfaceNode, cancelGesture, pageInput, sendDialogCommand } =
@@ -276,9 +277,16 @@ export function MobileBrowserPane({
     (send: BrowserPageCommandSend) => {
       void pageInput.queue([
         {
-          run: () => {
+          run: async () => {
             cancelGestureRef.current()
-            return sendBrowserRequest(send, { suppressError: true })
+            const delivered = await sendBrowserRequest(
+              async (rpc, page, options) => {
+                await send(rpc, page, options)
+                return true
+              },
+              { suppressError: true }
+            )
+            return delivered === true
           }
         }
       ])

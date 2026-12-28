@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 /** One thing the user does to the page: type text, press a key, or (any other command) tap. */
-export type PageInputStep = { text: string } | { key: string } | { run: () => Promise<unknown> }
+export type PageInputStep = { text: string } | { key: string } | { run: () => Promise<boolean> }
 type QueuedPageInput = PageInputStep & { settle: (delivered: boolean) => void }
 
 export type MobileBrowserPageInput = {
@@ -48,25 +48,18 @@ export function useMobileBrowserPageInputQueue({
           step.settle(false)
           continue
         }
-        if ('run' in step) {
-          await step.run()
-          step.settle(true)
-          continue
-        }
         const delivered =
-          'text' in step
-            ? await sendersRef.current.sendText(step.text)
-            : await sendersRef.current.sendKeypress(step.key)
+          'run' in step
+            ? await step.run()
+            : 'text' in step
+              ? await sendersRef.current.sendText(step.text)
+              : await sendersRef.current.sendKeypress(step.key)
         step.settle(delivered)
-        // The page no longer matches what was typed after it; drop the rest instead of typing it out of place.
+        // A failed edit invalidates this field's remaining steps. A failed tap leaves their target unknown.
         if (!delivered) {
-          queue.steps = queue.steps.filter((next) => {
-            if ('run' in next) {
-              return true
-            }
-            next.settle(false)
-            return false
-          })
+          while (queue.steps[0] && !('run' in queue.steps[0])) {
+            queue.steps.shift()?.settle(false)
+          }
         }
       }
     } finally {

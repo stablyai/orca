@@ -90,6 +90,7 @@ export function useMobileBrowserLiveTyping({
   const sentRef = useRef('')
   // The hidden field's own text, including an IME word not yet picked (and so not sent).
   const fieldRef = useRef('')
+  const focusGenerationRef = useRef(0)
 
   const resetMirror = useCallback(() => {
     sentRef.current = ''
@@ -97,16 +98,24 @@ export function useMobileBrowserLiveTyping({
     setValue('')
   }, [])
   // A tap or navigation may move the page to another field, which holds none of what was typed.
-  useEffect(() => pageInput.onFocusMove(resetMirror), [pageInput, resetMirror])
+  useEffect(
+    () =>
+      pageInput.onFocusMove(() => {
+        focusGenerationRef.current += 1
+        resetMirror()
+      }),
+    [pageInput, resetMirror]
+  )
 
   const send = useCallback(
     (steps: PageInputStep[]) => {
       if (steps.length === 0) {
         return
       }
+      const focusGeneration = focusGenerationRef.current
       void pageInput.queue(steps).then((delivered) => {
         // The field no longer matches the page; stop so a later Backspace can't delete what was there before.
-        if (!delivered) {
+        if (!delivered && focusGeneration === focusGenerationRef.current) {
           resetMirror()
           inputRef.current?.blur()
         }
