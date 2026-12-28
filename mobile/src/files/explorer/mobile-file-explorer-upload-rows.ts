@@ -11,7 +11,7 @@ export type UploadNode = {
   showDestination?: true
 }
 
-/** Keep uploads in their folder when visible, and surface otherwise hidden errors at the top. */
+/** Keep uploads in their folder when visible, and surface otherwise hidden stalled uploads at the top. */
 export function withUploadRows(
   rows: FileExplorerRow[],
   uploads: readonly UploadRow[],
@@ -46,7 +46,10 @@ export function withUploadRows(
       topLevel.push(node(upload, 0))
     } else if (
       !placed.has(upload.id) &&
-      (upload.status === 'failed' || upload.status === 'unconfirmed')
+      (upload.status === 'clash' ||
+        upload.status === 'offline' ||
+        upload.status === 'failed' ||
+        upload.status === 'unconfirmed')
     ) {
       topLevel.push({ ...node(upload, 0), showDestination: true })
     }

@@ -222,7 +222,7 @@ export async function activateBackendRuntime(
   })
   bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
   profileShutdown.paneGrids = runtime.parts.views
-  profileShutdown.browserMetadata = runtime
+  profileShutdown.browserMetadata = runtime.parts.browser
   profileShutdown.paintLedger = runtime.parts.output
   runtime.parts.chats.beginStructuredAgentSessionStartupOpen(
     chatJournal.maintenanceAfter,
@@ -340,7 +340,7 @@ export async function activateBackendRuntime(
       profileStore.parts.orcadCatalogImports.hasStagedOrcadMigrationCatalog(),
     automationsBusy: () => orcadSchedulersKeepHostBusy(runtime, profileStore),
     emulatorsBusy: async () =>
-      (await runtime.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
+      (await runtime.parts.browser.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
     registerCleanup
   })
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
