@@ -1,20 +1,21 @@
 import { expect, it } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import {
   asLoaded,
   build,
   terminalTab,
   testContext,
   WS
-} from '../../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { paneKeyOf } from '../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { paneKeyOf } from '#shared/workspace-layout/workspace-layout-model'
 import {
   applyLayoutCommand,
   renameTabCommandsOf
-} from '../../../../shared/workspace-layout/workspace-layout-commands'
+} from '#shared/workspace-layout/workspace-layout-commands'
 import { AgentGeneratedTabTitles } from './agent-generated-tab-titles'
 
 const status = (paneKey: string, prompt: string): AgentStatusIpcPayload => ({
@@ -75,13 +76,14 @@ it('clears generated titles on /clear and renames after clear without touching p
     await inFlightApply
   }
 
+  const settings = createGlobalSettingsFixture({ tabAutoGenerateTitle: true })
   const titles = new AgentGeneratedTabTitles({
     getStore: () => ({
       getSettings: () => {
         flushes += 1
         notifyFlush?.()
         notifyFlush = null
-        return { tabAutoGenerateTitle: true } as never
+        return settings
       },
       getWorkspaceSession: () => saveWorkspaceLayout(asLoaded(model))
     }),

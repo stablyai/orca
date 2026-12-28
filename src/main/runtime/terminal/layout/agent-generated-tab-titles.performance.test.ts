@@ -1,17 +1,18 @@
 import { expect, it } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { RenameTabsCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { RenameTabsCommand } from '#shared/workspace-layout/workspace-layout-command-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import {
   asLoaded,
   build,
   terminalTab,
   testContext,
   WS
-} from '../../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { paneKeyOf } from '../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { paneKeyOf } from '#shared/workspace-layout/workspace-layout-model'
 import { AgentGeneratedTabTitles } from './agent-generated-tab-titles'
 
 // #89265 read terminalLayoutsByTabId on every ordinary prompt-bearing status update.
@@ -44,13 +45,14 @@ it.each([100, 1000])(
       }
     })
 
+    const settings = createGlobalSettingsFixture({ tabAutoGenerateTitle: true })
     const titles = new AgentGeneratedTabTitles({
       getStore: () => ({
         getSettings: () => {
           flushes += 1
           notifyFlush?.()
           notifyFlush = null
-          return { tabAutoGenerateTitle: true } as never
+          return settings
         },
         getWorkspaceSession: () => session
       }),
@@ -154,13 +156,14 @@ it.each([100, 1000])(
     let notifyFlush: (() => void) | null = null
     let inFlightApply: Promise<void> = Promise.resolve()
 
+    const settings = createGlobalSettingsFixture({ tabAutoGenerateTitle: true })
     const titles = new AgentGeneratedTabTitles({
       getStore: () => ({
         getSettings: () => {
           flushes += 1
           notifyFlush?.()
           notifyFlush = null
-          return { tabAutoGenerateTitle: true } as never
+          return settings
         },
         getWorkspaceSession: () => session
       }),
