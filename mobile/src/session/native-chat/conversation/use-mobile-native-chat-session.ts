@@ -311,8 +311,11 @@ export function useMobileNativeChatSession(args: {
           // Bound by retained capacity, not the read page, so busy turns cannot drop rows under a scrolled-up reader.
           limit: MAX_MESSAGES,
           replaceSnapshot: !snapshotSeen,
-          // Only this page's live copy can anchor the reader. Revalidate a stored copy from scratch.
-          retainOpenCodePages: !!history && (snapshotSeen || cached?.savedAt === undefined)
+          // A replacement can keep live pages only when older reads stop before the retained rows.
+          retainOpenCodePages:
+            !!history &&
+            (snapshotSeen || cached?.savedAt === undefined) &&
+            (frame.type !== 'replacement' || beforeOffsetRef.current !== null)
         })
         history?.observe(frame, applied)
         if (applied.kind === 'ignored') {
@@ -359,9 +362,15 @@ export function useMobileNativeChatSession(args: {
           beforeOffsetRef.current = applied.beforeOffset
         }
         if (applied.cursorInvalidated) {
-          // After trimming invalidates the cursor, growing-tail reads avoid gaps behind the retained window.
           supersede()
           beforeOffsetRef.current = null
+        }
+        // OpenCode rows carry their own page cursor, even after trimming drops the snapshot cursor.
+        if (history && beforeOffsetRef.current === null && !applied.pending) {
+          const first = applied.messages[0]?.transcriptOffset
+          if (first !== undefined && Number.isSafeInteger(first) && first >= 0) {
+            beforeOffsetRef.current = first
+          }
         }
         readyRef.current = !applied.pending
         setRead({ client, identity, status: applied.pending ? 'awaiting-transcript' : 'ready' })
