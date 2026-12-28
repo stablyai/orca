@@ -369,6 +369,8 @@ function submitsNextPrompt(
   return (
     event.hasExplicitPrompt === true &&
     (startsFromRest ||
+      // OpenCode and Command Code have no prompt event; new text is how one sent while working shows.
+      (hasNewText && event.payload.state === 'working') ||
       (event.source !== undefined &&
         isNewTurnEvent(event.source, event.hookEventName) &&
         // Antigravity repeats its turn event within one turn.
