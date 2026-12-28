@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 
 const MAX_PI_AUTH_FILE_BYTES = 1024 * 1024
 

@@ -1,5 +1,5 @@
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
 import { PromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 
 type WslAuthLane = {

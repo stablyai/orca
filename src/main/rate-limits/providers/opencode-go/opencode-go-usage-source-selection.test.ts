@@ -7,7 +7,7 @@ import SyncDatabase from '../../../sqlite/sync-database'
 import { readCodexBackendFile } from '../codex/codex-backend-auth'
 import type { OpenCodeGoApiKeyResolution } from './opencode-go-api-key-source'
 import { fetchOpenCodeGoUsage } from './opencode-go-usage-source-selection'
-import type * as BoundedFileReader from '../../../../shared/file-content/node-bounded-file-reader'
+import type * as BoundedFileReader from '#shared/file-content/node-bounded-file-reader'
 
 const readerWorker = vi.hoisted(() => ({ crash: false }))
 
@@ -37,7 +37,7 @@ vi.mock('./opencode-go-request-session', () => ({
   clearOpenCodeSessionCookies: async () => {}
 }))
 
-vi.mock('../../../../shared/file-content/node-bounded-file-reader', async (importOriginal) => {
+vi.mock('#shared/file-content/node-bounded-file-reader', async (importOriginal) => {
   const actual = await importOriginal<typeof BoundedFileReader>()
   return {
     ...actual,

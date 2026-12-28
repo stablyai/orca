@@ -9,8 +9,8 @@ import {
   foldWslUncPathCaseInsensitiveParts,
   isWslUncPath
 } from '../../../../shared/file-access/wsl-paths'
-import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 import { resolveOpenCodeDataDirectory } from '../../../opencode/accounts/opencode-data-directory'
 import { readOpenCodeGoCredential } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
@@ -62,7 +62,7 @@ function readPiGoKey(accountDir: string, signal?: AbortSignal): Promise<string |
 }
 
 /** Nonsecret source label, safe to log. */
-export type OpenCodeGoApiKeyTier =
+type OpenCodeGoApiKeyTier =
   | 'settings'
   | 'environment'
   | 'opencode-auth-content'
@@ -141,7 +141,7 @@ function readOpenCodeInlineGoKey(environment: NodeJS.ProcessEnv): {
 }
 
 /** OpenCode 1.x /connect stores opencode-go as an api record with a key in auth.json. */
-export function readOpenCodeAuthFileGoKey(
+function readOpenCodeAuthFileGoKey(
   environment: NodeJS.ProcessEnv = process.env,
   homeDirectory?: string
 ): string | null {
