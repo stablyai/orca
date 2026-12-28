@@ -2,7 +2,7 @@ import '../../../daemon/pty-subprocess/testing/mock-descendant-sweep'
 import { shutdownProviderAndDetectExit } from '../../../ipc/pty/provider/shutdown-detect'
 import { installPtyRuntimeController } from '../../../ipc/pty/runtime/controller'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -39,7 +39,9 @@ import type { RestoredPane } from '../recovery/restored-pane-start'
 import {
   THREAD_ID,
   codexAccountHomes,
-  codexSpawnDeps
+  codexSpawnDeps,
+  prepareParentPath,
+  recoveryHome
 } from './restart-pane-selected-account.test-fixture'
 
 const TAB_ID = 'tab_codex_restart'
@@ -234,7 +236,7 @@ async function setupPlatformPane(
   })
   installPtyRuntimeController({ ...spawnDeps, runtime, shutdownProviderAndDetectExit })
   const controller = runtime.parts.ptyHost.ptyController!
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => 'codex',
@@ -274,12 +276,13 @@ async function setupPlatformPane(
   }
   return {
     runtime,
+    settings,
     homeA,
     homeB,
     spawned,
     launches: () => launches,
     stoppedAndWaited,
-    saved: () => session.sleepingAgentSessionsByPaneKey?.[PANE_KEY],
+    saved: () => session.sleepingAgentSessionsByPaneKey![PANE_KEY]!,
     ensureStarted: () => runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane),
     applyRestart: () =>
       runtime.parts.layout.splitWorkspaces.applyClient(restartCommand, undefined, undefined)
@@ -324,6 +327,58 @@ describe('remembering the prepared Codex account after a failed Restart', () => 
       }
     )
   }
+
+  const posix = it.skipIf(realPlatform === 'win32')
+  posix.each(['pathless', '/review'])('remembers the parent found by ID (%s)', async (mode) => {
+    const env = await setupPlatformPane('linux')
+    const name = basename(env.saved().providerSession.transcriptPath!)
+    await prepareParentPath(env, mode)
+    await failFirstStart(env)
+    expect(env.saved().providerSession.transcriptPath).toBe(
+      join(env.homeB, 'sessions', '2026', '12', '16', name)
+    )
+    await env.ensureStarted()
+    expect(env.spawned.codexHome).toBe(env.homeB)
+    expect(env.spawned.command).toContain(THREAD_ID)
+  })
+
+  posix('remembers the archived rollout prepared for B', async () => {
+    const env = await setupPlatformPane('linux')
+    const path = env.saved().providerSession.transcriptPath!
+    const archive = join(env.homeA, 'archived_sessions')
+    await mkdir(archive)
+    await rename(path, join(archive, basename(path)))
+    await failFirstStart(env)
+    expect(env.saved().providerSession.transcriptPath).toBe(
+      join(env.homeB, 'archived_sessions', basename(path))
+    )
+    await env.ensureStarted()
+    expect(env.spawned.codexHome).toBe(env.homeB)
+    expect(env.spawned.command).toContain(THREAD_ID)
+  })
+
+  posix.each(['known', 'spent'])(
+    'remembers the recovery home when B hits its limit during stop (A %s)',
+    async (owner) => {
+      const env = await setupPlatformPane('linux')
+      env.settings.automaticAccountSwitching = true
+      const name = basename(env.saved().providerSession.transcriptPath!)
+      await prepareParentPath(env, 'pathless')
+      const home = await recoveryHome(dataDir, env.settings, OLD_PTY, owner, env.homeA)
+      const controller = env.runtime.parts.ptyHost.ptyController!
+      const stop = controller.stopAndWait!
+      controller.stopAndWait = async (id) => {
+        env.settings.accountCooldowns = {
+          codex: { ...env.settings.accountCooldowns?.codex, 'acc-b': Number.MAX_SAFE_INTEGER }
+        }
+        return stop(id)
+      }
+      await failFirstStart(env)
+      expect(env.saved().providerSession.transcriptPath).toBe(
+        join(home, 'sessions', '2026', '12', '16', name)
+      )
+    }
+  )
 
   it('keeps the old account path when history sharing turns off before arming', async () => {
     const env = await setupPlatformPane(platforms[0], true)
