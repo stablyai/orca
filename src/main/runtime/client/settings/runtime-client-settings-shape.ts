@@ -55,6 +55,8 @@ export type RuntimeClientSettings = Pick<
   | 'machineName'
   | 'nativeChatPermissionMode'
   | 'botFollowUps'
+  | 'botCodeWork'
+  | 'botQuestions'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
 > & {
