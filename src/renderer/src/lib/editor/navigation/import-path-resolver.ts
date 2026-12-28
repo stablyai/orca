@@ -11,6 +11,7 @@ import {
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
+import { stripInlineTypeModifier } from './named-reexport-specifiers'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
 import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
@@ -242,7 +243,7 @@ function matchEsImportClause(
   if (braceStart !== -1 && braceEnd > braceStart) {
     const inside = bindings.slice(braceStart + 1, braceEnd)
     for (const rawItem of inside.split(',')) {
-      const item = rawItem.replace(/^\s*type\s+/, '').trim()
+      const item = stripInlineTypeModifier(rawItem)
       if (!item) {
         continue
       }
