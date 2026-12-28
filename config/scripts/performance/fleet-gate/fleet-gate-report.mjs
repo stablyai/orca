@@ -252,6 +252,35 @@ function judgePair(row, normal, baseline, diff, deltas, incomplete) {
   }
 }
 
+function reportMainBlocks(runs, scenarios, rows, notes, incomplete) {
+  const complete = !incomplete.length && !rows.some((row) => row.verdict === 'n/a')
+  for (const mode of new Set(runs.map((r) => r.mode))) {
+    const arm = runs.filter((r) => r.mode === mode)
+    const start = Math.max(...arm.map((r) => r.startBlock))
+    const blocks = scenarios.map((phase) => ({
+      phase,
+      ms: Math.max(
+        ...arm
+          .filter((r) => !r.windows[phase]?.undriven)
+          .map((r) => r.windows[phase]?.metrics?.stallMaxMs)
+          .filter(Number.isFinite)
+      )
+    }))
+    const longest = blocks.sort((a, b) => b.ms - a.ms)[0]
+    const measured = Number.isFinite(longest.ms)
+      ? `${longest.ms.toFixed(3)} ms in ${longest.phase}`
+      : 'unavailable'
+    const uncertainty = longest.ms >= 50 && longest.ms <= 60 ? ' (unclear, may be over 50)' : ''
+    notes.push(
+      `${mode} main timer interval: startup after probe attachment ${start.toFixed(2)} ms (not judged), longest measured ${measured}${uncertainty}`
+    )
+    if (mode === 'backend' && complete && longest.ms > 60) {
+      const metric = { label: 'backend block >50 ms' }
+      rows.push({ scenario: longest.phase, metric, verdict: 'FAIL' })
+    }
+  }
+}
+
 export function pairedRows(runs, scenarios, options, notes, incomplete) {
   notes.push(
     'Start runs from spawn to the workspace list and a letter in the workspace title field. Clicks end on target workspace content or the last chat message. Keys end on the letter in drawn terminal rows or composer text. All stop two frames after the DOM update.'
@@ -349,32 +378,7 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
       judgePair(row, normal, baseline, diff, deltas, incomplete)
     }
   }
-  const complete = !incomplete.length && !rows.some((row) => row.verdict === 'n/a')
-  for (const mode of new Set(runs.map((r) => r.mode))) {
-    const arm = runs.filter((r) => r.mode === mode)
-    const start = Math.max(...arm.map((r) => r.startBlock))
-    const blocks = scenarios.map((phase) => ({
-      phase,
-      ms: Math.max(
-        ...arm
-          .filter((r) => !r.windows[phase]?.undriven)
-          .map((r) => r.windows[phase]?.metrics?.stallMaxMs)
-          .filter(Number.isFinite)
-      )
-    }))
-    const longest = blocks.sort((a, b) => b.ms - a.ms)[0]
-    const measured = Number.isFinite(longest.ms)
-      ? `${longest.ms.toFixed(3)} ms in ${longest.phase}`
-      : 'unavailable'
-    const uncertainty = longest.ms >= 50 && longest.ms <= 60 ? ' (unclear, may be over 50)' : ''
-    notes.push(
-      `${mode} main timer interval: startup after probe attachment ${start.toFixed(2)} ms (not judged), longest measured ${measured}${uncertainty}`
-    )
-    if (mode === 'backend' && complete && longest.ms > 60) {
-      const metric = { label: 'backend block >50 ms' }
-      rows.push({ scenario: longest.phase, metric, verdict: 'FAIL' })
-    }
-  }
+  reportMainBlocks(runs, scenarios, rows, notes, incomplete)
   if (options.writeFloors) {
     if (
       busy ||
