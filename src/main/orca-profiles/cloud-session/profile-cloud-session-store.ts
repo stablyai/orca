@@ -138,8 +138,7 @@ export async function awaitNewProfileSession(
 ): Promise<void> {
   const key = orcaCloudSessionKey(profileId, userDataPath)
   await pendingSessionSave(key)
-  const saved = memorySessions.get(key)
-  if (unsavedRotations.has(key) || saved?.status !== 'found' || saved.persistence !== 'encrypted') {
+  if (unsavedRotations.has(key)) {
     throw new Error('orca_cloud_session_save_failed')
   }
 }

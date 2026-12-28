@@ -26,8 +26,12 @@ import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-render
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { mainProcessState as state } from '../../startup/main-process-state'
-import { isQuittingOrUpdating } from '../../startup/quit/installed-bundle-restart'
-import { scheduleProfileRelaunch } from '../profiles/orca-profile-relaunch'
+import { fenceMainProcessCloudOnQuit } from '../../startup/cloud-startup/cloud-lifecycle'
+import {
+  scheduleProfileRelaunch,
+  type ProfileRelaunchReason,
+  type ProfileReopenNotice
+} from '../profiles/orca-profile-relaunch'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
@@ -172,6 +176,28 @@ export function forwardSystemPowerSignalsToBackend(
   return unsubscribe
 }
 
+let profileRelaunchRegistered = false
+
+export function relaunchBackendProfile(
+  reason: ProfileRelaunchReason,
+  senderId?: number,
+  notice?: ProfileReopenNotice
+) {
+  // A veto leaves Electron's registered relaunch in place, including if the core then exits.
+  if (profileRelaunchRegistered) {
+    return 'relaunching'
+  }
+  state.isQuitting = true
+  fenceMainProcessCloudOnQuit()
+  const exit = scheduleProfileRelaunch(
+    reason,
+    senderId === undefined ? null : (webContents.fromId(senderId) ?? null),
+    notice
+  )
+  profileRelaunchRegistered = exit === 'relaunching'
+  return exit
+}
+
 export async function handleDesktopHostAction(
   parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
   onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
@@ -199,15 +225,7 @@ export async function handleDesktopHostAction(
     return Boolean(await hasShownVisibleWindow())
   }
   if (parsed.op === 'profileRelaunch') {
-    if (isQuittingOrUpdating()) {
-      return 'relaunch-failed'
-    }
-    state.isQuitting = true
-    return scheduleProfileRelaunch(
-      parsed.reason,
-      webContents.fromId(parsed.senderId) ?? null,
-      parsed.notice
-    )
+    return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
   }
   if (parsed.op === 'openExternal') {
     try {

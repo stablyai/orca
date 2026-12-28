@@ -229,7 +229,7 @@ export class BackendSupervisor {
   }
 
   private async ensureReady(explicit: boolean): Promise<void> {
-    if (!this.desiredRunning) {
+    if (!this.desiredRunning || (!this.ready && this.options?.deferRestart?.())) {
       throw new Error('Orca is shutting down.')
     }
     if (explicit && this.disposeFailedStartup && !this.disposeFailedStartup()) {

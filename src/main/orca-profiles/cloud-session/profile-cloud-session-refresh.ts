@@ -105,15 +105,7 @@ function finishRotation(key: string): void {
   rotating.delete(key)
 }
 
-export async function settleCloudSessions(reason: 'switch' | 'quit' = 'quit'): Promise<void> {
-  if (reason === 'switch') {
-    // Include refreshes waiting on an earlier save or the replay delay.
-    do {
-      await Promise.allSettled(inflightCloudSessionRefreshes.values())
-      await settleSessionSaves()
-    } while (inflightCloudSessionRefreshes.size)
-    return
-  }
+export async function settleCloudSessions(): Promise<void> {
   await Promise.all(Array.from(rotating.values(), (rotation) => rotation.promise))
   await settleSessionSaves()
 }

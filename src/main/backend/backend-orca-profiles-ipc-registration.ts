@@ -21,8 +21,8 @@ export function registerBackendOrcaProfilesIpcHandlers(
     (event) => resolveBackendSenderWindow(event.sender) !== null,
     {
       store: options.store,
-      beforeProfileSwitch: () =>
-        withinProfilePersistenceDeadline(() => settleCloudSessions('switch')),
+      beforeProfileSwitch: () => withinProfilePersistenceDeadline(settleCloudSessions),
+      onRelaunchCommitted: options.services.fenceCloudForRelaunch,
       onBeforeRelaunch: async () => {
         const { preserveAgentAuthBeforeRestart } =
           await import('../providers/accounts/agent-auth-restart-preservation')

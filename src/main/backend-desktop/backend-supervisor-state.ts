@@ -9,6 +9,7 @@ import { backendDocumentRole } from './backend-desktop-capabilities'
 
 export type BackendSupervisorOptions = {
   role?: BackendSupervisorRole
+  deferRestart?: () => boolean
   rpcLimits?: BackendChannelLimits
   stallTimeoutMs?: number
   probeTimeoutMs?: number

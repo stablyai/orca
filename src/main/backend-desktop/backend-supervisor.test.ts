@@ -5,7 +5,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
-import { recoverProfileOnBackendLoss } from '../startup/profile-startup/backend-profile-recovery'
+import {
+  backendLossRecovery,
+  createBackendProfileRecovery
+} from '../startup/profile-startup/backend-profile-recovery'
 import { getOrcaProfileIndexPath } from '../orca-profiles/profile-storage-paths'
 import {
   ownProfileIndexInThisProcess,
@@ -190,7 +193,10 @@ describe('BackendSupervisor crash detection without idle heartbeat', () => {
 
   it('never starts a replacement under old windows after a committed profile switch', async () => {
     const root = mkdtempSync(join(tmpdir(), 'profile-switch-'))
+    const actions: string[] = []
+    const recovery = createBackendProfileRecovery((reason) => actions.push(reason))
     const supervisor = new BackendSupervisor(null, {
+      deferRestart: recovery.deferRestart,
       role: 'runtime',
       listTrustedWindows: () => []
     })
@@ -203,14 +209,23 @@ describe('BackendSupervisor crash detection without idle heartbeat', () => {
       expect(readProfileIndex(index)?.activeProfileId).toBe(original.id)
       supervisor.onConnectionStateChanged(({ phase }) => {
         if (phase === 'reconnecting') {
-          recoverProfileOnBackendLoss(supervisor, root, original.id, false, () => {})
+          recovery.onLoss(supervisor, backendLossRecovery(root, original.id), true)
         }
       })
       emitRuntimeReady(state.children[0], 'old')
-      writeFileSync(index, JSON.stringify({ activeProfileId: 'other', profiles }))
       state.children[0].emit('exit', 137)
       await vi.advanceTimersByTimeAsync(10_000)
       expect(state.children).toHaveLength(1)
+      recovery.onQuitAborted(supervisor)
+      emitRuntimeReady(state.children[1], 'same-profile')
+      writeFileSync(index, JSON.stringify({ activeProfileId: 'other', profiles }))
+      state.children[1].emit('exit', 137)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(actions).toEqual([])
+      await expect(supervisor.restart()).rejects.toThrow(/shutting down/)
+      recovery.onQuitAborted(supervisor)
+      expect(actions).toEqual(['profile-switch'])
+      expect(state.children).toHaveLength(2)
       expect(supervisor.getConnectionState().phase).toBe('stopped')
     } finally {
       await stopSupervisorWithFakeTimers(supervisor)
