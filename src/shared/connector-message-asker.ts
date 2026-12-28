@@ -136,7 +136,7 @@ const askerSchema = lazyZodSchema(() =>
       role: z.enum(['owner', 'member']),
       place: z.object({
         kind: z.enum(CONNECTOR_ASKER_PLACE_KINDS),
-        id: z.string().min(1).max(256)
+        id: z.string().min(1).max(512)
       }),
       url: optionalUrl,
       avatarUrl: optionalUrl,

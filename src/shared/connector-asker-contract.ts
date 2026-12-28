@@ -105,7 +105,7 @@ export const ConnectorAsker = lazyZodSchema(() =>
   z.object({
     ...createPersonFields(),
     role: z.enum(['owner', 'member']),
-    place: z.object({ kind: z.enum(CONNECTOR_ASKER_PLACE_KINDS), id: z.string().min(1).max(256) }),
+    place: z.object({ kind: z.enum(CONNECTOR_ASKER_PLACE_KINDS), id: z.string().min(1).max(512) }),
     text: z.string().min(1),
     context: z.array(ConnectorContextItem),
     // Shown with the asker's tag: where they wrote it, and their picture. Unchecked here; see

@@ -161,7 +161,11 @@ async function readLocalChatConnectors(
   if (pluginAccounts.length > 0) {
     const host = await pluginAccountHost?.startIfConfigured()
     const connected = new Set(
-      host?.list().flatMap(({ listedId, state }) => (state === 'connected' ? [listedId] : []))
+      host
+        ?.list()
+        .flatMap(({ botId, listedId, state }) =>
+          botId === bot.id && state === 'connected' ? [listedId] : []
+        )
     )
     for (const { id, appName, name } of pluginAccounts) {
       const available = connected.has(id)

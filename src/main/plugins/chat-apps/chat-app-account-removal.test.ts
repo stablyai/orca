@@ -138,6 +138,8 @@ describe('Removing the accounts of a chat app', () => {
     const { bindChatAppPlugins } = await import('./chat-app-plugin-slot')
     const { chatAppAccountsPath } = await import('./chat-app-account-store')
     const { PluginService } = await import('../plugin-service')
+    const { BOT_PLUGIN_METHODS } =
+      await import('../../runtime/rpc/methods/bots/connectors/bots-plugin')
     const bots = [makeTestBot({ id: 'bot-1', folder: 'scout' })]
     const store = {
       getBots: () => bots,
@@ -146,7 +148,7 @@ describe('Removing the accounts of a chat app', () => {
       getSettings: () => ({}),
       getFolderWorkspaces: () => [],
       getProjectGroups: () => [],
-      flushPendingOrThrowAsync: async () => undefined
+      flushPendingOrThrowAsync: async (): Promise<void> => undefined
     }
     const messaging: Partial<BotMessagingHosts> = {}
     const runtime = {
@@ -181,12 +183,12 @@ describe('Removing the accounts of a chat app', () => {
       ...rest,
       findApprovedPlugin: (key: string) => approved() && findApprovedPlugin(key)
     } as never)
-    const connect = async (token: string) => {
+    const connect = async (token: string, name = token) => {
       const started = await host().ensureStarted()
       if (started.status !== 'ready') {
         throw new Error(started.status)
       }
-      world.plugin.me = { id: token, name: token }
+      world.plugin.me = { id: token, name }
       return started.host.connect({
         pluginKey: installed.pluginKey,
         app: 'my-app',
@@ -206,8 +208,13 @@ describe('Removing the accounts of a chat app', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleting a bot calls only these members.
     const controller: BotController = new Controller(deps as never)
     world.quitOrca = async () => host().stop()
+    const [remove] = BOT_PLUGIN_METHODS
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only the runtime.
+    const context = { runtime } as never
     return {
       bots,
+      store,
+      disconnect: (id: string) => remove!.handler({ botId: 'bot-1', accountId: id }, context),
       update: runtime.bots.update,
       host,
       start,
@@ -281,6 +288,49 @@ describe('Removing the accounts of a chat app', () => {
     start()
     await vi.waitFor(() => expect(bots[0]!.pluginAccounts).toEqual(pluginAccounts))
     start()
+    await deleteBot()
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
+  })
+
+  // The list is all that is left of an account once its login is gone, and its people hang on it.
+  it('saves the list before the login goes, and can remove an account without a login', async () => {
+    const { bots, connect, disconnect, file, store } = await startApp()
+    await connect('first')
+    const { pluginAccounts } = bots[0]!
+    const listed = Promise.withResolvers<void>()
+    store.flushPendingOrThrowAsync = () => listed.promise
+    const removed = disconnect(pluginAccounts![0]!.id)
+    await vi.waitFor(() => expect(bots[0]!.pluginAccounts).toEqual([]))
+    await world.passed(1_000)
+    expect(existsSync(file)).toBe(true)
+    listed.resolve()
+    await removed
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
+    bots[0] = { ...bots[0]!, pluginAccounts }
+    await disconnect(pluginAccounts![0]!.id)
+    expect(bots[0]!.pluginAccounts).toEqual([])
+  })
+
+  it('tells two accounts of one name apart', async () => {
+    const { bots, connect } = await startApp()
+    await connect('first', 'Scout')
+    await connect('second', 'Scout')
+    await connect('third')
+    expect(bots[0]!.pluginAccounts!.map(({ name }) => name)).toEqual([
+      'Scout (first chat.example.com)',
+      'Scout (second chat.example.com)',
+      'third'
+    ])
+  })
+
+  it('deletes the logins of a deleted bot at once, also after its plugin crashed', async () => {
+    const { connect, deleteBot, file } = await startApp()
+    await connect('first')
+    for (const wait of [1_000, 10_000, 60_000]) {
+      world.plugin.crash()
+      world.plugin.startAgain()
+      await world.passed(wait)
+    }
     await deleteBot()
     await vi.waitFor(() => expect(existsSync(file)).toBe(false))
   })

@@ -33,6 +33,20 @@ export type ChatAppAccountStatus = Omit<ChatAppAccount, 'login' | 'halted' | 'le
 const listedId = ({ me, ...row }: ChatAppAccount): string | null =>
   me ? pluginAccountId({ ...row, me }) : null
 
+/** Beside another one of the same name, also what the app itself tells them apart by. */
+function listedName(row: ChatAppAccount, rows: readonly ChatAppAccount[]): string | undefined {
+  const { app, appName = app, me, server } = row
+  const twins = rows.filter(
+    (other) => (other.appName ?? other.app) === appName && other.me?.name === me?.name
+  )
+  if (twins.length < 2 || !me) {
+    return me?.name
+  }
+  const servers = new Set(twins.map((twin) => twin.server))
+  const told = server && servers.size === twins.length ? server : [me.id, server].join(' ').trim()
+  return me.name ? `${me.name} (${told})` : told
+}
+
 /**
  * Keeps every account of a chat app plugin connected, on this computer. The file says what is wanted,
  * and one loop for each account (`ChatAppLine`) makes it so; what happens here only writes and wakes.
@@ -67,14 +81,18 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
 
   private async updateBot(botId: string): Promise<void> {
     if (this.deps.botExists(botId)) {
-      const accounts = Object.values(this.deps.store.rows).flatMap((row) => {
-        const { pluginKey, app, appName = app, me } = row
-        const id = listedId(row)
-        return row.botId === botId && !row.leaving && id
-          ? [{ id, pluginKey, appName, ...(me?.name ? { name: me.name } : {}) }]
-          : []
-      })
-      await this.deps.listAccounts(botId, accounts)
+      const rows = Object.values(this.deps.store.rows).filter(
+        (row) => row.botId === botId && !row.leaving
+      )
+      await this.deps.listAccounts(
+        botId,
+        rows.flatMap((row) => {
+          const { pluginKey, app, appName = app } = row
+          const id = listedId(row)
+          const name = listedName(row, rows)
+          return id ? [{ id, pluginKey, appName, ...(name ? { name } : {}) }] : []
+        })
+      )
     }
   }
 
