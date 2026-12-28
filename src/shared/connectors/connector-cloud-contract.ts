@@ -39,7 +39,8 @@ export { CONNECTOR_PATHS } from './connector-cloud-paths'
 export {
   CONNECTOR_CONNECT_SOURCES,
   CONNECTOR_TRIP_SOURCES,
-  type ConnectorConnectSource
+  type ConnectorConnectSource,
+  type ConnectorSignInSource
 } from './connector-return-link-url'
 
 /** An operation fenced to an Orca account that is no longer active. */

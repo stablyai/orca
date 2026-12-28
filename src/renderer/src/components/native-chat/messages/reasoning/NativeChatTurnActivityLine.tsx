@@ -6,6 +6,7 @@ import {
 } from '../../markdown/native-chat-reply-reveals'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatTranscriptRowContext } from '../rows/NativeChatTranscriptRow'
+import { isNativeChatThoughtHeadline } from '#shared/native-chat/tools/native-chat-live-step'
 import { useContext, useId } from 'react'
 import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -205,6 +206,39 @@ function localizedRetryStatus(
   }
 }
 
+function activityLabel(
+  resolved: NativeChatActiveTurnLabel,
+  remainingSeconds: number,
+  t: Translate
+): string {
+  switch (resolved.source) {
+    case 'retry':
+      return retryStatusLabel(resolved.retry, remainingSeconds, t)
+    case 'activity':
+      return resolved.text
+    case 'waiting':
+      return resolved.delivering
+        ? t('components.native-chat.status.sendingTo', 'Sending to {{agent}}…', {
+            agent: resolved.agentName
+          })
+        : t('components.native-chat.status.waitingFor', 'Waiting for {{agent}}…', {
+            agent: resolved.agentName
+          })
+    case 'compacting':
+      return t('components.native-chat.status.compacting', 'Compacting context…')
+    case 'status':
+      return statusLabel(resolved.key, t)
+  }
+}
+
+/** Why the turn is retrying: a known reason in our words, else the provider's own. */
+function retryCause(
+  { reason, rawMessage }: AgentSessionTurnRetryActivity,
+  t: Translate
+): string | undefined {
+  return (reason ? retryReasonLabel(reason, t) : undefined) ?? rawMessage
+}
+
 const pauseWords = ({ earlier = [], markdown }: NativeChatLiveReasoning): string =>
   [...earlier, markdown].join('\n\n')
 
@@ -225,27 +259,8 @@ export function NativeChatTurnActivityLine({
   const resolved = describeNativeChatActiveTurnLabel(line)
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingSeconds = useRetryCountdownSeconds(retryAt)
-  const retryTooltip =
-    resolved.source === 'retry'
-      ? ((resolved.retry.reason ? retryReasonLabel(resolved.retry.reason, t) : undefined) ??
-        resolved.retry.rawMessage)
-      : undefined
-  const label =
-    resolved.source === 'retry'
-      ? retryStatusLabel(resolved.retry, remainingSeconds, t)
-      : resolved.source === 'activity'
-        ? resolved.text
-        : resolved.source === 'waiting'
-          ? resolved.delivering
-            ? t('components.native-chat.status.sendingTo', 'Sending to {{agent}}…', {
-                agent: resolved.agentName
-              })
-            : t('components.native-chat.status.waitingFor', 'Waiting for {{agent}}…', {
-                agent: resolved.agentName
-              })
-          : resolved.source === 'compacting'
-            ? t('components.native-chat.status.compacting', 'Compacting context…')
-            : statusLabel(resolved.key, t)
+  const retryTooltip = resolved.source === 'retry' ? retryCause(resolved.retry, t) : undefined
+  const label = activityLabel(resolved, remainingSeconds, t)
   const { reasoning } = line
   // The finished row reads this key too, so a block opened here lands open once it ends.
   const disclosureKey = reasoning
@@ -264,7 +279,9 @@ export function NativeChatTurnActivityLine({
       </div>
     )
   }
-  const thinking = resolved.source === 'status' && resolved.key !== 'stopping'
+  const headline =
+    resolved.source === 'activity' && isNativeChatThoughtHeadline(line.thinking, resolved.text)
+  const thinking = headline || (resolved.source === 'status' && resolved.key !== 'stopping')
   const joinsAbove =
     above?.kind === 'message' && (above.status !== undefined || above.message.role !== 'user')
   const waits = line.waitingFor === null && (thinking || resolved.source === 'activity')
@@ -273,13 +290,21 @@ export function NativeChatTurnActivityLine({
   if (textsAppearing > 0 && waits && !open) {
     return null
   }
+  const clock = thinking ? (
+    <NativeChatThinkingLabel
+      startedAt={line.startedAt ?? null}
+      endedAt={line.endedAt}
+      thoughtId={line.reasoning?.rowIds?.at(-1)}
+      headed={headline}
+    />
+  ) : null
   const shimmeringLabel = (
     <span id={labelId} className="relative min-w-0 truncate tabular-nums text-muted-foreground">
-      {thinking ? (
+      {thinking && !headline ? (
         <>
           {/* Announced once: the visible words change every second. */}
           <span className="sr-only">{label}</span>
-          <NativeChatThinkingLabel startedAt={line.startedAt ?? null} />
+          {clock}
         </>
       ) : (
         <>
@@ -325,6 +350,7 @@ export function NativeChatTurnActivityLine({
         ) : (
           shimmeringLabel
         )}
+        {headline ? clock : null}
         {reasoning ? (
           <>
             <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />

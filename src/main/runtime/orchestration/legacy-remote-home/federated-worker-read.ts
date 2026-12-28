@@ -47,7 +47,8 @@ export async function readFederatedWorkerOutput(args: {
     return legacy
   }
   try {
-    const remote = (await args.runtime.callOrchestrationWorkerServer(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationReadOutput answers this shape.
+    const remote = (await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
       args.server.environmentId,
       'orchestration.federationReadOutput',
       {

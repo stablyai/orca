@@ -34,6 +34,8 @@ export type PRWorkItemReadOptions = {
   rejectOnFailure?: boolean
   /** For callers that use neither the repository's merge settings nor the PR's stack. */
   omitMergeSettings?: boolean
+  /** Fails with gh instead of asking REST too, for a number that may well not be a PR. */
+  skipRestFallback?: boolean
 }
 
 async function withCompletePRChecks(
@@ -216,7 +218,10 @@ export async function fetchPullRequestWorkItem(
       } catch {
         return mapped
       }
-    } catch {
+    } catch (error) {
+      if (readOptions.skipRestFallback) {
+        throw error
+      }
       const stdout = await revalidateGitHubRestJson(
         ownerRepo,
         `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}`,

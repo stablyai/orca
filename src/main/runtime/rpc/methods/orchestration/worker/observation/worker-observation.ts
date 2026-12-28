@@ -87,7 +87,7 @@ export async function inspectWorkerTerminal(
       if (
         resource?.process_incarnation === processIncarnation &&
         // Lost contact looks the same here; only the host's own answer proves the process ended.
-        (await runtime.inspectTerminalProcessIncarnationLiveness(
+        (await runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
           processIncarnation,
           resource.host_scope
         )) === 'exited'
@@ -120,7 +120,8 @@ export async function inspectWorkerTerminal(
     const persistedHostScope = parseWorkerTerminalHostScope(
       dispatch?.host_scope ?? resource?.host_scope ?? null
     )
-    const currentHostScope = runtime.getOrchestrationDispatchAuthority?.(effectiveHandle)?.hostScope
+    const currentHostScope =
+      runtime.parts.orchestration.getOrchestrationDispatchAuthority(effectiveHandle)?.hostScope
     if (persistedHostScope?.kind === 'ssh' || currentHostScope?.kind === 'ssh') {
       return {
         terminal,
@@ -244,7 +245,7 @@ export function readShownWorkerStatuses(
   return confirmRestingAgents(
     runtime,
     db.terminalListing.listWorkerTerminalResources({ dispatchIds: [dispatchId], limit: 1 }),
-    runtime.getOrchestrationFleetAgentStatusSnapshot(),
+    runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot(),
     Date.now()
   )
 }
@@ -266,7 +267,8 @@ export function projectFleetWorkerPage(
     return null
   }
   const now = Date.now()
-  const statuses = options?.statuses ?? runtime.getOrchestrationFleetAgentStatusSnapshot()
+  const statuses =
+    options?.statuses ?? runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot()
   return projectWorkerFleet({
     rows,
     attentionFacts: db.terminalListing.getWorkerAttentionFactsForDispatches([dispatchId], now),
@@ -343,7 +345,8 @@ export async function callFederatedWorkerShow(
   }
 }> {
   const server = await resolvePinnedFederatedServer(runtime, federated)
-  return (await runtime.callOrchestrationWorkerServer(
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationShow answers this shape; fields older hosts lack are optional.
+  return (await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     'orchestration.federationShow',
     { dispatchId: federated.dispatch_id },
