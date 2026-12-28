@@ -40,7 +40,7 @@ import { isTaskListControlFrameMessage } from '../../../src/shared/native-chat/i
 import { createStructuredQuestionProjection } from '../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
 import { nativeChatUndrawnQuietAnswers } from '../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
-import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
+import { nativeChatQuietAnswers } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { botCodedText } from '../../../src/shared/bots/core/bot-failure-copy'
 import {
@@ -194,9 +194,8 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     const turnKeys = messages.map(() => turn.operationId)
     return nativeChatUndrawnQuietAnswers(messages, turnKeys, {
       automationTurns: nativeChatAutomationTurnKeys(messages, turnKeys),
-      actingTurns: nativeChatActingTurnKeys(messages, turnKeys),
-      working: () => working,
-      botAnswers: true
+      ...nativeChatQuietAnswers(messages, turnKeys, { botAnswers: true }),
+      working: () => working
     })
   }, [messages, turn.operationId, working])
   const fold = useMemo(

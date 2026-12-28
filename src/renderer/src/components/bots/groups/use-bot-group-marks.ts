@@ -127,7 +127,7 @@ export function useBotGroupMarks(
     () =>
       group && !threadId
         ? (postId: string) =>
-            void startBotGroupThread(group, postId).catch((error: unknown) =>
+            void startBotGroupThread(group, undefined, undefined, postId).catch((error: unknown) =>
               toast.error(botErrorText(error))
             )
         : null,

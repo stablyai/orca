@@ -172,10 +172,13 @@ export function useNativeChatExternalAttachments({
         stagingScope: structuredSession.attachmentStagingScope
       }
     }
+    if (
+      (structuredSession?.runtimeEnvironmentId || structuredSession?.runtime === 'remote') &&
+      structuredSession.sessionPending
+    ) {
+      return { kind: 'not-ready', notice: structuredSession.sessionPendingNotice }
+    }
     if (structuredWorktreeId && structuredSession?.runtimeEnvironmentId) {
-      if (structuredSession.sessionPending) {
-        return { kind: 'not-ready', notice: structuredSession.sessionPendingNotice }
-      }
       return resolveNativeChatRuntimeSessionAttachmentOwner({
         sessionId: structuredSession.sessionId,
         runtimeEnvironmentId: structuredSession.runtimeEnvironmentId
