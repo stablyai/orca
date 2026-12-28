@@ -5,8 +5,12 @@ import { basename, dirname, isAbsolute, resolve } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { isPathMissing, isProbeableLocalPath } from '../../../filesystem/known-sibling-mount-proof'
+import { writeFileAtomicallyIfUnchanged } from '../../../filesystem/atomic-file-publication'
+import {
+  createLocalWorktreeGoneProbe,
+  isPathMissing,
+  isProbeableLocalPath
+} from '../../../filesystem/known-sibling-mount-proof'
 import { isDirectory } from '../claude-profile-homes'
 
 const MAX_OBSERVED_CONFIG_DIRS = 32
@@ -38,6 +42,7 @@ function homePath(home: ObservedHome): string {
 /** Claude config folders Orca saw in use but the login shell does not name, e.g. a wrapper's CLAUDE_CONFIG_DIR. */
 export class ClaudeObservedConfigDirs {
   private observed: ObservedHome[] | undefined
+  private saved: string | null = null
   // WSL/remote paths name no folder here; skip re-statting them on every hook.
   private readonly missing = new Set<string>()
 
@@ -49,7 +54,7 @@ export class ClaudeObservedConfigDirs {
   /** Orca's Claude launch-environment setting first, then folders seen in hook transcript paths. */
   list(): string[] {
     this.observed ??= this.load()
-    return this.withSettings(this.observed.filter(isConfigDir))
+    return this.withSettings(this.observed.filter(isConfigDir).slice(0, MAX_OBSERVED_CONFIG_DIRS))
   }
 
   private withSettings(dirs: string[]): string[] {
@@ -85,15 +90,48 @@ export class ClaudeObservedConfigDirs {
         known.set(path, home)
       }
     }
-    const homes = [...known.values()]
+    this.saved = persisted ?? null
+    this.observed = [...known.values()]
+    if (this.observed.length > MAX_RESTORE_HOMES && persisted !== undefined) {
+      persisted = await this.pruneRemovedWrappers(this.observed, persisted)
+    }
     if (
-      known.size > MAX_RESTORE_HOMES ||
-      homes.filter(isConfigDir).length > MAX_OBSERVED_CONFIG_DIRS
+      this.observed.length > MAX_RESTORE_HOMES ||
+      this.observed.filter(isConfigDir).length > MAX_OBSERVED_CONFIG_DIRS
     ) {
       throw new Error('Cannot verify all observed Claude config folders')
     }
-    this.observed = homes
-    return { dirs: this.withSettings([...known.keys()]), persisted }
+    return { dirs: this.withSettings(this.observed.map(homePath)), persisted }
+  }
+
+  private async pruneRemovedWrappers(snapshot: ObservedHome[], persisted: string): Promise<string> {
+    // A missing projects folder is normal at startup. Require the home itself to be
+    // gone and a known sibling to prove its volume is still mounted.
+    const gone = createLocalWorktreeGoneProbe(() => snapshot.map(homePath))
+    const kept: ObservedHome[] = []
+    for (const home of snapshot) {
+      if (typeof home === 'string' || !(await gone(dirname(home.restoreOnly), home.restoreOnly))) {
+        kept.push(home)
+      }
+    }
+    if (kept.length === snapshot.length) {
+      return persisted
+    }
+    if (this.observed !== snapshot) {
+      throw new Error('Observed Claude config folders changed during cleanup')
+    }
+    const next = this.save(kept, persisted)
+    this.observed = kept
+    return next
+  }
+
+  private save(homes: ObservedHome[], expected: string | null): string {
+    const next = JSON.stringify(homes)
+    if (!writeFileAtomicallyIfUnchanged(this.filePath, expected, next, { mode: 0o600 })) {
+      throw new Error('Observed Claude config folders changed on disk')
+    }
+    this.saved = next
+    return next
   }
 
   /** Claude writes `<config>/projects/<encoded-cwd>/<id>.jsonl`; other shapes are ignored. */
@@ -128,15 +166,15 @@ export class ClaudeObservedConfigDirs {
     }
     const next = [home, ...this.observed.filter((entry) => homePath(entry) !== configDir)]
     const confirmed = next.filter(isConfigDir)
-    // Keep the existing 32 theme targets independent of early hooks. Retired targets still
-    // matter for restore. One extra entry makes an incomplete scan fail even after restart.
+    // Limit the restore scan, not its evidence. Dropping the oldest wrapper here
+    // would make a later cleanup appear complete without checking its transcript.
     this.observed = [
       ...confirmed.slice(0, MAX_OBSERVED_CONFIG_DIRS),
       ...confirmed.slice(MAX_OBSERVED_CONFIG_DIRS).map((restoreOnly) => ({ restoreOnly })),
       ...next.filter((entry) => typeof entry !== 'string')
-    ].slice(0, MAX_RESTORE_HOMES + 1)
+    ]
     try {
-      writeFileAtomically(this.filePath, JSON.stringify(this.observed), { mode: 0o600 })
+      this.save(this.observed, this.saved)
     } catch (error) {
       console.warn('[claude-profile] Could not save observed Claude config folders:', error)
     }
@@ -144,7 +182,8 @@ export class ClaudeObservedConfigDirs {
 
   private load(): ObservedHome[] {
     try {
-      const parsed: unknown = JSON.parse(readFileSync(this.filePath, 'utf8'))
+      this.saved = readFileSync(this.filePath, 'utf8')
+      const parsed: unknown = JSON.parse(this.saved)
       return Array.isArray(parsed) ? parsed.filter(isObservedHome) : []
     } catch {
       return []

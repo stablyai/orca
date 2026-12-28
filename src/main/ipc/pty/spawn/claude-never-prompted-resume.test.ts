@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -157,6 +165,37 @@ it.skipIf(process.platform === 'win32')(
     expect(await restore()).toEqual({ command: COMMAND, resumeArgvDropped: false })
     expect(restarted.list()).toEqual(homes)
 
+    rmSync(moved)
+    expect((await restore()).resumeArgvDropped).toBe(true)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps a moved transcript through registry loss and resumes fresh starts after wrapper cleanup',
+  async () => {
+    const observed = join(home, 'observed.json')
+    const registry = () => new ClaudeObservedConfigDirs(observed, () => ({}))
+    const writer = registry()
+    for (let index = 0; index < 66; index++) {
+      const dir = join(home, `wrapper-${index}`)
+      mkdirSync(dir)
+      writer.observeTranscriptPath(join(dir, 'projects', '-repo', `${ID}.jsonl`))
+    }
+    const bucket = join(home, 'wrapper-0', 'projects', '-repo')
+    mkdirSync(bucket, { recursive: true })
+    const moved = join(bucket, `${ID}.jsonl`)
+    writeFileSync(moved, '')
+    installClaudeObservedConfigDirs(registry())
+    expect((await restore()).resumeArgvDropped).toBe(false)
+    const saved = readFileSync(observed)
+    rmSync(observed)
+    expect((await restore()).resumeArgvDropped).toBe(false)
+
+    writeFileSync(observed, saved)
+    rmSync(join(home, 'wrapper-1'), { recursive: true })
+    rmSync(join(home, 'wrapper-2'), { recursive: true })
+    installClaudeObservedConfigDirs(registry())
+    expect((await restore()).resumeArgvDropped).toBe(false)
     rmSync(moved)
     expect((await restore()).resumeArgvDropped).toBe(true)
   }
