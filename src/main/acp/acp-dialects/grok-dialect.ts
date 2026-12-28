@@ -3,6 +3,12 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import type { AcpDialect, AcpDialectNotification, AcpHookBlock } from './acp-dialect'
 import type { AvailableCommand, ToolCallUpdate } from '../generated/acp-protocol.generated'
+import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
+import {
+  grokBillingReset,
+  isGrokBalanceExhausted,
+  isGrokFreeUsageExhausted
+} from './grok-usage-limit'
 import { grokRequest, grokSettleRequest } from './grok-requests'
 import { grokBilledUsed, grokLiveContextUsage, grokResponded } from './grok-context-usage'
 import { grokBackgroundTaskNotification, grokToolBackgroundTasks } from './grok-background-tasks'
@@ -52,7 +58,21 @@ const hookDeniedSchema = lazyZodSchema(() =>
     cancellationContext: z.looseObject({ reason: z.string().optional() }).nullish()
   })
 )
+// A 429 is also ordinary throttling, so only Grok's own code makes it a used-up allowance.
+const rateLimitFailure = (words: string | null | undefined) =>
+  isGrokFreeUsageExhausted(words)
+    ? { stopReason: 'rate_limit' }
+    : { stopReason: 'error', providerFailure: true }
+// The notices carry no code, so a spent balance's stop is read from its words.
+const noticeFailure = (stopReason: string, words: string | null | undefined) =>
+  FAILED_STOP_REASONS.includes(stopReason) && isGrokBalanceExhausted(words)
+    ? { stopReason: 'rate_limit', readUsageLimitReset: true as const }
+    : stopReason === 'rate_limit'
+      ? rateLimitFailure(words)
+      : { stopReason }
 const promptErrorDataSchema = lazyZodSchema(() => z.looseObject({ message: z.string() }))
+const promptErrorDetail = (error: AcpAgentError) =>
+  promptErrorDataSchema.safeParse(error.data).data?.message
 // Grok's code for an HTTP 429; /compact keeps it when it wraps the error.
 const RATE_LIMITED_ERROR_CODE = -32003
 const FAILED_STOP_REASONS = ['error', 'rate_limit']
@@ -104,7 +124,7 @@ function completionEnd(
   const detail = failureDetail(completion.stop_reason, completion.agent_result)
   const blocked = hookBlock(meta)
   return {
-    stopReason: completion.stop_reason,
+    ...noticeFailure(completion.stop_reason, completion.agent_result),
     durationMs: completion.elapsed_ms,
     ...(detail ? { failureDetail: detail } : {}),
     ...(blocked ? { hookBlock: blocked } : {})
@@ -155,7 +175,7 @@ function notification(
           disposition: 'map',
           turn: parsed.data.promptId,
           failure: {
-            stopReason: parsed.data.stopReason,
+            ...noticeFailure(parsed.data.stopReason, parsed.data.agentResult),
             ...(detail ? { failureDetail: detail } : {})
           }
         }
@@ -304,8 +324,13 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   promptUsage: grokLiveContextUsage,
   usageAwaitsResponse: true,
   compactionUsageIsStale: true,
-  promptErrorDetail: (error) => promptErrorDataSchema.safeParse(error.data).data?.message,
+  promptErrorDetail,
   promptFailure: (error) =>
-    error.code === RATE_LIMITED_ERROR_CODE ? { stopReason: 'rate_limit' } : undefined,
+    error.code === RATE_LIMITED_ERROR_CODE
+      ? rateLimitFailure(promptErrorDetail(error) ?? acpErrorDataWords(error.data))
+      : isGrokBalanceExhausted(promptErrorDetail(error) ?? error.message, error.data)
+        ? { stopReason: 'rate_limit', readUsageLimitReset: true }
+        : undefined,
+  usageLimitReset: { method: '_x.ai/billing', read: grokBillingReset },
   failedTurnText: () => 'Grok ended this turn with an error.'
 }

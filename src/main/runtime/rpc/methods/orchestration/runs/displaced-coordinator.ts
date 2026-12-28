@@ -11,7 +11,7 @@ import {
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { observeChatAssignee } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 
-type CoordinatorLivenessRuntime = Pick<
+export type CoordinatorLivenessRuntime = Pick<
   OrcaRuntimeService,
   'getLiveTerminalPaneKey' | 'getTerminalHandleForPaneKey'
 > & {
@@ -82,4 +82,13 @@ function coordinatorLiveness(
     return 'live'
   }
   return verdict?.status ?? 'unverifiable'
+}
+
+/** The mailbox address of the terminal or chat coordinating `run` now; null when it has none. */
+export function currentCoordinatorAddress(
+  runtime: CoordinatorLivenessRuntime,
+  db: OrchestrationDb,
+  run: RunRow
+): string | null {
+  return mailboxAddressOf(currentCoordinator(runtime, db, runCoordinatorKey(run)).key)
 }

@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type IpVersion = 4 | 6
 
@@ -36,13 +36,15 @@ function ruleHasSufficientScope(rule: unknown, localSubnet: IpRange | null): boo
     : [rule.remoteAddresses]
 
   return addresses.some(
-    (address) => typeof address === 'string' && addressScopeIsSufficient(address, localSubnet)
+    (address) =>
+      typeof address === 'string' &&
+      address.split(',').some((entry) => addressScopeIsSufficient(entry, localSubnet))
   )
 }
 
 function addressScopeIsSufficient(scope: string, localSubnet: IpRange | null): boolean {
   const normalized = scope.trim().toLowerCase()
-  if (normalized === 'any' || normalized === 'localsubnet') {
+  if (normalized === 'any' || normalized === '*' || normalized === 'localsubnet') {
     return true
   }
   if (

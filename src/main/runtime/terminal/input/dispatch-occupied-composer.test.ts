@@ -1,6 +1,8 @@
 import { rmSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { temporaryDirectories } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import { TERMINAL_SEND_METHODS } from '../../rpc/methods/terminal/terminal-send-method'
 import { startHeldPromptPane } from './held-agent-prompt-pane.test-support'
 
 afterEach(() => {
@@ -119,3 +121,41 @@ it.each<{
     }
   }
 )
+
+it('refuses a CLI prompt over a draft a person typed, not over one the CLI typed', async () => {
+  const pane = await startHeldPromptPane({
+    agent: 'claude',
+    idleScreen: claude('/hel'),
+    afterPaste: `${claude('/helpBuild is green.')}\x1b[?25h`,
+    onEnter: () => claude('')
+  })
+  const { runtime, handle, writes } = pane
+  const rpc = new RpcDispatcher({ runtime, methods: TERMINAL_SEND_METHODS })
+  const cliSend = (params: { text: string; enter?: true; agentPrompt?: true }) =>
+    rpc.dispatch({
+      id: 'send',
+      authToken: 'token',
+      method: 'terminal.send',
+      params: { terminal: handle, client: { id: 'orca-cli', type: 'desktop' }, ...params }
+    })
+  try {
+    runtime.terminalRunFacts.recordInput('pty-claude', 'driving', '/hel')
+    await expect(
+      cliSend({ text: 'Build is green.', enter: true, agentPrompt: true })
+    ).resolves.toMatchObject({
+      ok: true,
+      result: { send: { handle, accepted: false, bytesWritten: 0 } }
+    })
+    expect(writes).toEqual([])
+
+    await cliSend({ text: 'p' })
+    await pane.paint(claude('/help'))
+    await pane.send('Build is green.', {
+      inputKind: 'driving',
+      refuseComposerDraft: 'person-typed'
+    })
+    expect(writes[1]).toContain('Build is green.')
+  } finally {
+    await pane.exit()
+  }
+})

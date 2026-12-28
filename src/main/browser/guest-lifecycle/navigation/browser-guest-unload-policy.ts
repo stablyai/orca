@@ -1,4 +1,4 @@
-import { BROWSER_GUEST_UNLOAD_TIMEOUT_MS } from '../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import { BROWSER_GUEST_UNLOAD_TIMEOUT_MS } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 
 // Chromium can report proceed=true after its 500 ms beforeunload timeout.
 const NATIVE_UNLOAD_REPLY_DEADLINE_MS = 450

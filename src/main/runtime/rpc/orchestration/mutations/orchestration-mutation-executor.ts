@@ -115,7 +115,9 @@ export class OrchestrationMutationExecutor {
           {}
         )
         newPromptBindingHash = hashCanonical(
-          this.runtime.getTerminalPromptRequestBinding((params as { terminal: string }).terminal)
+          this.runtime.parts.input.getTerminalPromptRequestBinding(
+            (params as { terminal: string }).terminal
+          )
         )
       } catch (error) {
         // Nothing before the receipt begins can reach the terminal.

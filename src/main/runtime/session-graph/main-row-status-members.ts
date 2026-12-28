@@ -3,7 +3,7 @@ import {
   isTerminalLeafId,
   makePaneKey,
   parsePaneKey
-} from '../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/stable-pane-id'
 import {
   hasValidMobileTerminalTabIdentity,
   warnInvalidMobileTerminalTab
@@ -12,10 +12,10 @@ import { isTabWide } from '../session-tabs/layout/main-session-tab-rows'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncedTab
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import type { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
-import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
 import { verifyMainRowStatusMembersScope } from '../terminal/surface/graph-sync-cache-oracle'
 

@@ -6,12 +6,12 @@ import {
   browserClientHostedPageInventoryByteLength,
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { isChromeExtensionSchemeUrl } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { isChromeExtensionSchemeUrl } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
 import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 
 export function createBrowserClientPageInventory(
   event: BrowserClientHostCommandEvent,

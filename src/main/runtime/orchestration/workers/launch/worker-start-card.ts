@@ -57,7 +57,7 @@ export function startedAgentSender(
   agent: AgentType | null,
   dispatchId?: string
 ): AgentMessageSender {
-  const sender = runtime.orchestrationSenderNames.sender(address, dispatchId)
+  const sender = runtime.parts.mail.orchestrationSenderNames.sender(address, dispatchId)
   return sender.agent || !agent ? sender : { ...sender, agent }
 }
 

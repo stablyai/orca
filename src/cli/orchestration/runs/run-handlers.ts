@@ -5,7 +5,6 @@ import { printOrchestrationResult } from '../agent-view'
 import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orchestration-run-pagination'
-import type { RunRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
 import type { DisplacedCoordinator } from '../../../shared/orchestration/displaced-coordinator'
 import type { RunCoordinator } from '#shared/orchestration/run-coordinator'
 import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
@@ -18,23 +17,27 @@ import {
   findRunOlderRuntimeWillUnbind,
   olderRuntimeUnboundRunNext
 } from '../recovery/older-runtime-run-binding'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const RUN_LIST_DEFAULT_LIMIT = 10
-
-/** Null when no coordinator is bound; absent from an older server. */
-type RunCoordinatorField = { coordinator?: RunCoordinator | null }
 
 export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   'orchestration run-create': async ({ flags, client, json }) => {
     const from = await resolveCoordinatorTerminalHandle(flags, client)
     const unboundRunId = await findRunOlderRuntimeWillUnbind(client, from).catch(() => null)
-    const result = await callOrchestrationMutation<{
-      run: { id: string; objective: string; consumer_generation: number }
-      next?: string
-    }>(client, flags, 'orchestration.runCreate', {
-      objective: getRequiredStringFlag(flags, 'objective'),
-      from
-    })
+    // The CLI adds `next` itself for an older host.
+    const result: RuntimeRpcSuccess<
+      RpcResultByMethod['orchestration.runCreate'] & { next?: string }
+    > = await callOrchestrationMutation<RpcResultByMethod['orchestration.runCreate']>(
+      client,
+      flags,
+      'orchestration.runCreate',
+      {
+        objective: getRequiredStringFlag(flags, 'objective'),
+        from
+      }
+    )
     if (unboundRunId && unboundRunId !== result.result.run.id) {
       result.result.next = olderRuntimeUnboundRunNext(unboundRunId)
     }
@@ -51,14 +54,16 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
 
   'orchestration run-use': async ({ flags, client, json }) => {
     const from = await resolveCoordinatorTerminalHandle(flags, client)
-    const result = await callOrchestrationMutation<{
-      run: { id: string; objective: string; consumer_generation: number }
-      previousCoordinator?: DisplacedCoordinator
-    }>(client, flags, 'orchestration.runUse', {
-      id: getRequiredStringFlag(flags, 'id'),
-      from,
-      ...(flags.has('takeover-legacy') ? { takeoverLegacy: true } : {})
-    })
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.runUse']>(
+      client,
+      flags,
+      'orchestration.runUse',
+      {
+        id: getRequiredStringFlag(flags, 'id'),
+        from,
+        ...(flags.has('takeover-legacy') ? { takeoverLegacy: true } : {})
+      }
+    )
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (r) => ({
@@ -79,10 +84,10 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
 
   'orchestration run-current': async ({ flags, client, json }) => {
     const from = await resolveCoordinatorTerminalHandle(flags, client)
-    const result = await client.call<{
-      run: { id: string; objective: string } | null
-      next?: string
-    }>('orchestration.runCurrent', { from })
+    const result = await client.call<RpcResultByMethod['orchestration.runCurrent']>(
+      'orchestration.runCurrent',
+      { from }
+    )
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (r) => (r.run ? { ...runFields(r.run), next: r.next } : { runId: null })
@@ -97,10 +102,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration run-list': async ({ flags, client, json }) => {
-    const result = await client.call<{
-      runs: ({ id: string; objective: string; legacy: number } & RunCoordinatorField)[]
-      nextCursor: string | null
-    }>('orchestration.runList', {
+    const result = await client.call('orchestration.runList', {
       // A 100-Run first page costs an agent thousands of tokens; --full keeps today's page.
       limit:
         getOptionalPositiveIntegerValueFlag(flags, 'limit') ??
@@ -142,16 +144,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   'orchestration run-show': async ({ flags, client, json }) => {
     const cursor = getPresentStringFlag(flags, 'cursor')
     const removed = flags.has('removed') || cursor !== undefined
-    const result = await client.call<{
-      run: {
-        id: string
-        objective: string
-        consumer_generation: number
-        legacy: number
-        created_at: string
-      } & RunCoordinatorField
-      removedWork?: RunRemovedWork
-    }>('orchestration.runShow', {
+    const result = await client.call('orchestration.runShow', {
       id: getRequiredStringFlag(flags, 'id'),
       ...(removed ? { removed: true } : {}),
       ...(cursor ? { cursor } : {})
@@ -194,7 +187,7 @@ function formatDisplacedCoordinator(previous: DisplacedCoordinator): string {
 }
 
 function formatRunCoordinatorLine(
-  coordinator: RunCoordinatorField['coordinator'],
+  coordinator: RunCoordinator | null | undefined,
   indent = ''
 ): string {
   if (coordinator === undefined) {

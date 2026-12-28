@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { pages } from './browser-page-memory-state'
 
 const freshLoads = new WeakMap<Electron.WebContents, { urlDigest: string; load: Promise<void> }>()

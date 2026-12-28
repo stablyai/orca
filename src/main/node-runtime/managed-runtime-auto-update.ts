@@ -6,14 +6,11 @@ import { randomUUID } from 'node:crypto'
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../shared/app-lifecycle/identity/app-version'
-import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import type { ManagedRuntimeOperation } from '#shared/agent-launch/installation/managed-runtime-install'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { runtimeReleaseId, type ManagedRuntimePin } from './managed-runtime-release'
 
 /** Automatic attempts per release; after that only Update fetches it. */

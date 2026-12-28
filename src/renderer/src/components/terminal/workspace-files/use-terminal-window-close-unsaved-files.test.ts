@@ -52,7 +52,10 @@ beforeEach(() => {
       confirmWindowClose: () => nativeAnswers.push('close'),
       cancelWindowClose: () => nativeAnswers.push('cancel')
     },
-    app: { awaitBeforeUnloadCheckpoint: () => Promise.resolve() }
+    app: {
+      awaitBeforeUnloadCheckpoint: () => Promise.resolve(),
+      onAutomaticUnload: subscribe
+    }
   })
   useAppStore.setState({
     openFiles: [unsavedFile('a.txt'), unsavedFile('b.txt')],
@@ -286,4 +289,34 @@ it.each([
     saved ? [[expect.objectContaining({ content: saved })]] : []
   )
   expect(nativeAnswers).toEqual(['close'])
+})
+
+it('sends an issue command revert before the first edit finishes writing', async () => {
+  const firstWrite = Promise.withResolvers<void>()
+  const writeIssueCommand = vi.fn((_args: { content: string }) => firstWrite.promise)
+  vi.stubGlobal('api', {
+    ...window.api,
+    hooks: {
+      readIssueCommand: () => Promise.resolve({ status: 'ok', localContent: 'old' }),
+      writeIssueCommand
+    }
+  })
+  const { result, unmount } = renderHook(() =>
+    useRepositoryIssueCommand({
+      repoId: 'repo-1',
+      repoHostIdentity: 'local repo-1',
+      selectedHostId: 'local'
+    })
+  )
+  await settled(() => {})
+  for (const draft of ['typed', 'old']) {
+    await settled(() => {
+      result.current.setIssueCommandDraft(draft)
+      void result.current.commitIssueCommand()
+    })
+  }
+  unmount()
+
+  expect(writeIssueCommand.mock.calls.map(([args]) => args.content)).toEqual(['typed', 'old'])
+  firstWrite.resolve()
 })

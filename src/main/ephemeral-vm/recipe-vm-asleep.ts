@@ -1,19 +1,19 @@
 import {
   findEnvironmentEphemeralVmRuntime,
   isEphemeralVmSuspended
-} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
-import { listEphemeralVmRuntimesCachedAsync } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
-import { onEphemeralVmRuntimesChanged } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
-import type { EphemeralVmHostLifecycle } from '../../shared/execution-host/execution-host-health'
-import type { ManagedOrcadDeploymentSummary } from '../../shared/execution-host/managed-orcad-execution-host'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
+import { listEphemeralVmRuntimesCachedAsync } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { onEphemeralVmRuntimesChanged } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
+import type { EphemeralVmHostLifecycle } from '#shared/execution-host/execution-host-health'
+import type { ManagedOrcadDeploymentSummary } from '#shared/execution-host/managed-orcad-execution-host'
 import {
   isEphemeralVmRuntimeEnvironment,
   type RuntimeEnvironmentSource
-} from '../../shared/remote-runtime/host-catalog/runtime-environments'
-import { listEphemeralVmRuntimes } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
-import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import { isRuntimeOwnedSshTargetId } from '../../shared/execution-host/execution-host'
-import { resolveEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { listEphemeralVmRuntimes } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { isRuntimeOwnedSshTargetId } from '#shared/execution-host/execution-host'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getRecipeVmWaker,
   onRecipeVmWakeStateChanged

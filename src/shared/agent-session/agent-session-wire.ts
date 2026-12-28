@@ -57,6 +57,8 @@ export type AgentSessionLatestTurn = {
   /** Host clock at the record's creation, as on its own row; a revision does not move it. */
   observedAt: number
   turn: AgentJournalTurnLifecycle
+  /** Client-only: the turn this one replaced, whose record was above the loaded rows. */
+  unloadedPrevious?: AgentSessionLatestTurn
 }
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
@@ -313,6 +315,8 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
+  /** When a person last sent this chat a message, queued ones included. Older hosts omit it. */
+  personSentAt?: number
 } & AgentSessionHostExecutionFields &
   AgentSessionStatusPermissionFields
 

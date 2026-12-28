@@ -9,10 +9,10 @@
  * retained row (as SSH's delta does; see `planOrcadDeltaMove`). The same goes for a project the
  * host still holds after its move was dropped from the journal.
  */
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { isOrcadMigrationLocalWslSource } from '../../../../shared/orcad-migration/orcad-migration-source-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
+import { isOrcadMigrationLocalWslSource } from '#shared/orcad-migration/orcad-migration-source-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   isWslMoveCutoverFinished,
   wslMoveCutoverVersionFor,
@@ -20,12 +20,12 @@ import {
   type WslMoveCutover,
   type WslMoveFocusBeforePause,
   type WslMoveInitiator
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive,
   type WslMoveDriveFolder
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
 import {
   wslMoveLocalRowIdentity,
@@ -46,7 +46,7 @@ import {
   type WslMoveDriveWorkspaces
 } from './wsl-move-drive-workspaces'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
-import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
+import { wslMoveHostPathConflicts } from '#shared/wsl-move/wsl-move-host-path-conflicts'
 
 /** What the destination host holds now, read before planning: the journal alone can't say. */
 export type WslMoveHostHolding = {
@@ -92,7 +92,12 @@ export type WslMovePlan = {
 
 export type WslMovePlanResult =
   | { outcome: 'ready'; plan: WslMovePlan }
-  | { outcome: 'refused'; code: WslMovePlanRefusal; refused?: WslMoveScope['refused'] }
+  | {
+      outcome: 'refused'
+      code: WslMovePlanRefusal
+      refused?: WslMoveScope['refused']
+      heldByHost?: WslMoveRowRef[]
+    }
 
 /** Throws only when the journal cannot be read. */
 export function planWslMove(
@@ -214,7 +219,7 @@ export function planWslMove(
   }
   if (moving.length === 0) {
     // The reasons go along, or "already on the host" would hide why nothing can move.
-    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused }
+    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused, heldByHost }
   }
   const repoIds = moving.filter((ref) => ref.kind === 'repo').map((ref) => ref.id)
   return {

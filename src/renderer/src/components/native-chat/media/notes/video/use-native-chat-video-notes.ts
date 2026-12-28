@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { NATIVE_CHAT_NOTES_ERROR_ID } from '../NativeChatMediaNotesPanel'
+import { NATIVE_CHAT_NOTES_ERROR_ID } from '../NativeChatMediaNotesStatus'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { nativeChatFitOnlyPanZoom } from '../native-chat-media-viewport-keys'
 import {
@@ -25,8 +25,7 @@ export function useNativeChatVideoNotes({
   tabPlayer,
   src,
   editor,
-  place,
-  showPanel
+  place
 }: {
   active: boolean
   tabPlayer?: HTMLMediaElement
@@ -34,14 +33,11 @@ export function useNativeChatVideoNotes({
   editor: NativeChatNotesEditor
   /** Starts a note on `mark` at `time` (the viewer's own placing). */
   place: (mark: NativeChatNoteMark, time: number) => void
-  /** Brings the notes panel back, for something the user must see or answer there. */
-  showPanel: () => void
 }) {
   const t = useTranslate()
-  // A failed capture is said where the notes are: the panel open and the error focused.
+  // A failed capture is said by the toolbar, and focused.
   const onCaptureFailed = (result: Exclude<NativeChatVideoCaptureResult, 'held'>): void => {
     editor.setStatus({ kind: 'error', message: nativeChatVideoCaptureFailedText(t, result) })
-    showPanel()
     requestAnimationFrame(() => document.getElementById(NATIVE_CHAT_NOTES_ERROR_ID)?.focus())
   }
   const player = useNativeChatVideoPlayer(active ? src : null, editor.editing?.time, tabPlayer)

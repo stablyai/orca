@@ -45,6 +45,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
     handler: async (params, context, emitFrame) => {
       const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
         context
+      const { layout } = runtime.parts
       // Main's and secondary windows' first snapshot waits for the restore reserve.
       if (windowKey !== undefined) {
         await runtime.windowOwnership.ready
@@ -71,12 +72,8 @@ export const WORKSPACE_LAYOUT_METHODS = [
         if (windowKey === undefined) {
           throw new Error('forbidden')
         }
-        const remote = runtime.remoteServerLayouts
-        if (!remote) {
-          emit({ type: 'end' })
-          return
-        }
-        await remote.partitions?.ready()
+        const remote = layout.remoteServerLayouts
+        await remote.partitions.ready()
         if (signal?.aborted) {
           emit({ type: 'end' })
           return
@@ -154,22 +151,22 @@ export const WORKSPACE_LAYOUT_METHODS = [
         }
         const subscribed =
           windowKey !== undefined
-            ? runtime.subscribeWorkspaceLayoutsForWindow(windowKey, (event) => emit(event), wanted)
-            : runtime.subscribeWorkspaceLayouts(
+            ? layout.subscribeWorkspaceLayoutsForWindow(windowKey, (event) => emit(event), wanted)
+            : layout.subscribeWorkspaceLayouts(
                 (event) => (teammate ? teammate.event(event, forward) : forward(event)),
                 connectionId !== undefined ? { remote: true } : undefined
               )
         const { seq, epoch, unsubscribe } = subscribed
         const snapshot = teammate ? teammate.snapshot(subscribed.snapshot) : subscribed.snapshot
         if (windowKey !== undefined) {
-          runtime.noteWindowLayoutSubscriptionOpened(windowKey)
+          layout.noteWindowLayoutSubscriptionOpened(windowKey)
         }
         runtime.registerSubscriptionCleanup(
           cleanupKey,
           () => {
             unsubscribe()
             if (windowKey !== undefined) {
-              runtime.noteWindowLayoutSubscriptionClosed(windowKey)
+              layout.noteWindowLayoutSubscriptionClosed(windowKey)
             }
             teammate?.dispose()
             signal?.removeEventListener('abort', release)
@@ -216,7 +213,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
         (await listEnvironments(getAppEnvironment().getPath('userData'))).map(({ id }) => id)
       )
       return {
-        snapshots: runtime.getRemoteLayoutSnapshots(known)
+        snapshots: runtime.parts.layout.getRemoteLayoutSnapshots(known)
       }
     }
   })
@@ -252,6 +249,16 @@ export const LAYOUT_APPLY_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutApplyParams,
     handler: async (params, { runtime, clientCapabilities, pairedDeviceId, windowKey }) => {
+      const { command } = params
+      // Two title syncs that pick different sessions for a tab would overwrite each other forever.
+      if (
+        pairedDeviceId != null &&
+        command.type === 'renameTab' &&
+        command.kind === 'aiVault' &&
+        runtime.parts.tabs.sessionTitles.windowNamesTabsOf(command.workspace)
+      ) {
+        return { ok: true, result: {} }
+      }
       const hidesGraph = !readsGitGraph(clientCapabilities)
       const hidesPr = pairedDeviceId != null
       const visibility: LayoutClientVisibility | undefined =
@@ -262,8 +269,8 @@ export const LAYOUT_APPLY_METHODS = [
             : hidesPr
               ? { tab: (tab) => tab.kind !== 'pull-request' }
               : undefined
-      return runtime.splitWorkspaces.applyClient(
-        withCallerClientHost(params.command, pairedDeviceId),
+      return runtime.parts.layout.splitWorkspaces.applyClient(
+        withCallerClientHost(command, pairedDeviceId),
         windowKey,
         visibility,
         params.durable === true

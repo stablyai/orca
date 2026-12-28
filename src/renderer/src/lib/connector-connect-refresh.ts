@@ -10,7 +10,8 @@ const REFRESH: Record<ConnectorConnectSource, (hostId: ExecutionHostId) => Promi
   linear: (hostId) => Promise.all([refreshBotLinear(hostId), refreshConnectorLinks(hostId)]),
   github: (hostId) => Promise.all([refreshBotGitHub(hostId), refreshConnectorLinks(hostId)]),
   slack: refreshConnectorLinks,
-  discord: (hostId) => Promise.all([refreshBotDiscord(hostId), refreshConnectorLinks(hostId)])
+  discord: (hostId) => Promise.all([refreshBotDiscord(hostId), refreshConnectorLinks(hostId)]),
+  teams: refreshConnectorLinks
 }
 
 export function refreshAfterConnectorConnect(

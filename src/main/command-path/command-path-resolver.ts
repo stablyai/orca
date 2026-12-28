@@ -4,10 +4,11 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import {
   getExecutableNames,
+  isVsCodeCopilotShim,
   stripWindowsPathQuotes
-} from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { isRunnableWindowsAppExecutionAlias } from '../../shared/shell/command-resolution/windows-app-execution-alias'
-import { forEachWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { isRunnableWindowsAppExecutionAlias } from '#shared/shell/command-resolution/windows-app-execution-alias'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { directoryNameKey } from './command-path-directory'
 import { readDetectionDirectoryViaWorker } from './command-path-directory-worker-client'
 import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
@@ -266,7 +267,7 @@ export async function findCommandsOnLocalPath(
           // POSIX stat must decide volume case sensitivity, even for a folded-name match.
           const candidate = joinCandidatePath(isWin, dir, isWin ? (listed ?? wanted) : wanted)
           const candidateKey = isWin ? candidate.toLowerCase() : candidate
-          if (seenCandidates.has(candidateKey)) {
+          if (seenCandidates.has(candidateKey) || isVsCodeCopilotShim(platform, candidate)) {
             continue
           }
           seenCandidates.add(candidateKey)

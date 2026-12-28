@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
-import { AntigravityLoginUnsubscribeParams } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import { AntigravityLoginUnsubscribeParams } from '#shared/rpc-contract/accounts/antigravity-accounts-params'
 import {
   agyLoginRevision,
   followAgyLoginChanges

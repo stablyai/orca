@@ -1,5 +1,5 @@
 import { GRAB_PICK_CONTROL_SCRIPT } from './grab-guest-pick-control-script'
-import { BROWSER_GRAB_HOVER_ATTRIBUTE } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+import { BROWSER_GRAB_HOVER_ATTRIBUTE } from '#shared/browser/annotations/browser-annotation-viewport-bridge'
 import { GRAB_GUEST_DOM_NAV_SCRIPT } from './grab-guest-dom-nav-script'
 import { GRAB_GUEST_HOVER_TRACKING_SCRIPT } from './grab-guest-hover-tracking-script'
 import { GRAB_GUEST_LABEL_PLACEMENT_SCRIPT } from './grab-guest-overlay-helpers-script'

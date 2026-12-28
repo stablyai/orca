@@ -32,6 +32,11 @@ import {
   sessionCallerOf
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { activeCreatorDispatch } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import {
+  currentCoordinatorAddress,
+  type CoordinatorLivenessRuntime
+} from '../runs/displaced-coordinator'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { AgentWorkersPart } from '../../../../orchestration/workers/agent-workers-part'
 import type { RpcContext } from '../../../core'
 import { workerApprovalAccess, type WorkerApprovalAccess } from '../access/worker-approval-access'
@@ -68,10 +73,13 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
   })
 ]
 
-type ApprovalAnswerRuntime = Pick<
-  RpcContext['runtime'],
-  'getOrchestrationDb' | 'notifyMessageArrived'
-> & { parts: { workers: Pick<AgentWorkersPart, 'terminalWorkerApprovals'> } }
+type ApprovalAnswerRuntime = Pick<RpcContext['runtime'], 'getOrchestrationDb'> &
+  CoordinatorLivenessRuntime & {
+    parts: {
+      mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+      workers: Pick<AgentWorkersPart, 'terminalWorkerApprovals'>
+    }
+  }
 
 /** Answers a worker's open approval as Orca, and closes the card at once when the prompt is already
  *  gone; the access check decided who may answer and with what reason. */
@@ -94,8 +102,10 @@ export async function answerWorkerApproval(
       { effectsApplied: false }
     )
   }
-  const notify = (handle: string, type: string): void => runtime.notifyMessageArrived(handle, type)
+  const notify = (handle: string, type: string): void =>
+    runtime.parts.mail.notifyMessageArrived(handle, type)
   const selfAnswered = isReportMailboxCaller(
+    runtime,
     db,
     dispatch,
     params.from,
@@ -239,7 +249,9 @@ function mailApprovalReason(
     runtime,
     orchestrationCaller
   }: {
-    runtime: Pick<ApprovalAnswerRuntime, 'getOrchestrationDb' | 'notifyMessageArrived'>
+    runtime: Pick<ApprovalAnswerRuntime, 'getOrchestrationDb'> & {
+      parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> }
+    }
     orchestrationCaller?: RpcContext['orchestrationCaller']
   },
   access: WorkerApprovalAccess,
@@ -272,12 +284,13 @@ function mailApprovalReason(
       body: access.reason,
       runId: dispatch.run_id
     })
-  runtime.notifyMessageArrived(message.to_handle, message.type)
+  runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
   return message
 }
 
 /** True only when the answering caller owns the mailbox that receives this approval's close note. */
 function isReportMailboxCaller(
+  runtime: CoordinatorLivenessRuntime,
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   from: string | undefined,
@@ -306,12 +319,16 @@ function isReportMailboxCaller(
   if (!run || run.legacy === 1) {
     return false
   }
+  if (sessionCaller && runBoundToCoordinator(run, sessionCaller)) {
+    return true
+  }
+  // The stored handle stays a valid name after a restart: run-show still prints it.
+  const coordinatorNames = [run.coordinator_handle, currentCoordinatorAddress(runtime, db, run)]
   if (sessionCaller) {
     return (
-      runBoundToCoordinator(run, sessionCaller) ||
-      run.coordinator_handle === sessionCaller.address ||
+      coordinatorNames.includes(sessionCaller.address) ||
       (sessionCaller.terminalHandle !== null &&
-        run.coordinator_handle === sessionCaller.terminalHandle)
+        coordinatorNames.includes(sessionCaller.terminalHandle))
     )
   }
   if (!from) {
@@ -320,6 +337,6 @@ function isReportMailboxCaller(
   const fromSession = parseOrcaSessionAddress(from)
   return (
     (fromSession !== null && currentRunCoordinatorOrcaSessionId(run) === fromSession) ||
-    run.coordinator_handle === from
+    coordinatorNames.includes(from)
   )
 }

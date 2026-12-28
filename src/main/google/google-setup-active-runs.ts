@@ -1,4 +1,4 @@
-import { googleSetupRunActive, type GoogleSetupRun } from '../../shared/google/google-setup-run'
+import { googleSetupRunActive, type GoogleSetupRun } from '#shared/google/google-setup-run'
 
 export type GoogleSetupRunMap = Record<string, GoogleSetupRun>
 
