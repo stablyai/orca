@@ -120,10 +120,7 @@ export function createWebSpeechApi(): Pick<
       try {
         const audio = takePendingAudio(dictation)
         dictation.sentAudioSeconds += audio.length / dictation.sampleRate
-        const reply = await callRuntimeResult<{
-          text?: string
-          audioLimitReached?: boolean
-        }>('speech.dictation.chunk', {
+        const reply = await callRuntimeResult('speech.dictation.chunk', {
           dictationId: dictation.dictationId,
           audioBase64: encodePcm16Base64(audio),
           sampleRate: dictation.sampleRate,
@@ -221,7 +218,7 @@ export function createWebSpeechApi(): Pick<
           await cancelOnHost(dictation)
           return
         }
-        const { text } = await callRuntimeResult<{ text: string }>(
+        const { text } = await callRuntimeResult(
           'speech.dictation.finish',
           { dictationId: dictation.dictationId },
           pairedDictationFinishTimeoutMs(dictation.sentAudioSeconds)

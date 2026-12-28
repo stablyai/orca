@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useCallback, useEffect, useState, type KeyboardEvent, type RefObject } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
@@ -132,7 +133,7 @@ export function useRemoteBrowserPageFind({
         return null
       }
       try {
-        const result = await callRuntimeRpc<BrowserFindInPageResult>(
+        const result = await callRuntimeRpc<RpcResultByMethod['browser.findInPage']>(
           target,
           method,
           { worktree: runtimeWorktree, page: pageId, ...params },
