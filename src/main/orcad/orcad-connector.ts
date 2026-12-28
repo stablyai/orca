@@ -25,12 +25,12 @@ export function installOrcadConnector(
     connect: () => {
       registerCleanup(async () => {
         stopping = true
-        runtime.getConnectorCloud()?.fence()
+        runtime.parts.bots.getConnectorCloud()?.fence()
         host.stop()
         // Records of which Slack drawing each bot shows get one bounded last try before exit.
         await runtime.parts.bots.records.slackIcons.shownRecords.finalSave()
       })
-      runtime.getConnectorCloud()?.connect()
+      runtime.parts.bots.getConnectorCloud()?.connect()
     }
   }
 }

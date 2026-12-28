@@ -98,11 +98,13 @@ function call(name: string, params: object, callerScope?: object): Promise<unkno
       bot = updates ? stampBotLinkOwners(bot, applyBotUpdates(bot, updates), () => account) : bot
     }
   }
-  const runtime = {
-    notifyConnectorStatusChanged: () => void told++,
+  const countNotice = () => void told++
+  const bots = {
+    notifyConnectorStatusChanged: countNotice,
     getConnectorCloud: () => cloud,
-    parts: { bots: { records } }
+    records
   }
+  const runtime = { parts: { bots } }
   const method = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS].find((m) => m.name === name)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
   const parsed = method.params!.parse(params) as never

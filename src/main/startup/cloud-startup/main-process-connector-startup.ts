@@ -82,7 +82,7 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   const store = state.store
   const sharedBotHosts = registerSharedBotHostsHandlers({
     userDataPath,
-    cloud: () => runtime.getConnectorCloud(),
+    cloud: () => runtime.parts.bots.getConnectorCloud(),
     isFenced: isMainProcessCloudFenced,
     // Old homes go through the runtime's own delete, as a bot home's do.
     homes: {
@@ -90,12 +90,12 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
       deleteFolderWorkspace: (id) =>
         runtime.deleteFolderWorkspace(id, { discardUnsavedDrafts: true })
     },
-    phoneSharesChanged: () => runtime.notifySharedBotsChanged(),
+    phoneSharesChanged: () => runtime.parts.bots.notifySharedBotsChanged(),
     ownAgents: () => ({
       bots: store.getBots(),
       hostKey: runtime.parts.host.botShareDevices?.getE2EEPublicKey() ?? null
     }),
-    onOwnKeyReady: (listener) => runtime.onBotShareHostKeyReady(listener)
+    onOwnKeyReady: (listener) => runtime.parts.bots.onBotShareHostKeyReady(listener)
   })
   setMainProcessSharedBotHosts(sharedBotHosts)
   onSystemResume(() => {

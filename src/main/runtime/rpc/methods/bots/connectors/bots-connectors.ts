@@ -150,8 +150,8 @@ async function readLocalChatConnectors(
       }))
     )
   }
-  if (!covered.has('imessage') && runtime.imessageHost) {
-    const ownerPlace = await runtime.imessageHost.ownerPlace(bot.id).catch(() => null)
+  if (!covered.has('imessage') && runtime.parts.bots.imessageHost) {
+    const ownerPlace = await runtime.parts.bots.imessageHost.ownerPlace(bot.id).catch(() => null)
     if (ownerPlace) {
       services.push({
         source: 'imessage',

@@ -105,7 +105,7 @@ export const BOT_METHODS = [
       const paired =
         params.allComputers && context.pairedDeviceId === undefined
           ? readPairedBotRosters(runtime.parts.orchestration).then((rosters) => {
-              runtime.pairedBotRosters.remember(rosters, { complete: true })
+              runtime.parts.bots.pairedBotRosters.remember(rosters, { complete: true })
               return rosters
             })
           : null

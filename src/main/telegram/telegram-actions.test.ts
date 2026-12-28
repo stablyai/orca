@@ -450,7 +450,7 @@ describe('orca telegram actions via connector.act', () => {
       result: { ok: true }
     })
 
-    vi.spyOn(runtime.lookAround, 'botOfLook').mockReturnValue('bot-scout')
+    vi.spyOn(runtime.parts.bots.lookAround, 'botOfLook').mockReturnValue('bot-scout')
     expect(await act('find', undefined)).toMatchObject({ ok: true, result: { ok: true } })
     expect(await act('post', '@sam', { text: 'nope' })).toMatchObject({
       ok: false,
