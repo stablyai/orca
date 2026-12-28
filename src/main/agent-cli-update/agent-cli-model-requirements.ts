@@ -6,7 +6,8 @@ import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response
 import { getMainHttpClient } from '../network/http-client'
 import {
   claudeModelVersion,
-  compareVersions
+  compareVersions,
+  namesRelease
 } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type {
@@ -16,9 +17,9 @@ import type {
 import bundled from './agent-cli-model-requirements.json'
 import { createAgentCliCachedLookup } from './agent-cli-cached-lookup'
 
-// Released apps read the same file on main, so it must stay at this path there.
+// Every released app reads this path, so the file must stay where it is.
 const LIST_URL =
-  'https://raw.githubusercontent.com/stablyai/orca/model-catalog/src/main/agent-cli-update/agent-cli-model-requirements.json'
+  'https://raw.githubusercontent.com/stablyai/orca/main/src/main/agent-cli-update/agent-cli-model-requirements.json'
 const LIST_TIMEOUT_MS = 10_000
 const LIST_MAX_BYTES = 2 * 1024 * 1024
 const ON_DEMAND_TTL_MS = 5 * 60_000
@@ -50,16 +51,21 @@ export type AgentCliModelRequirementList = {
   models: PublishedModel[]
   newestFirst: PublishedModel[]
   signature: string
+  /** Always `toISOString()`'s form, so text order is time order; empty without such a date. */
+  updatedAt: string
 }
 
 /** Only rows that can add a Claude model or ask for a version; a file without one is refused. */
 function parseList(value: unknown): AgentCliModelRequirementList {
-  const rows = z.object({ models: z.array(z.unknown()) }).parse(value).models
+  const { updatedAt, models: rows } = z
+    .object({ updatedAt: z.iso.datetime({ precision: 3 }).catch(''), models: z.array(z.unknown()) })
+    .parse(value)
   const models = rows.flatMap((row) => {
     const model = modelSchema.safeParse(row).data
     const claude = model?.agent === 'claude' ? claudeModelVersion(model.id) : null
     const usable = claude
-      ? claude.family === model?.family
+      ? claude.family === model?.family &&
+        namesRelease(model.name, `${claude.family} ${claude.version.join('.').replace(/\.0$/, '')}`)
       : model?.agent === 'codex' && model.runsFrom
     return model && usable ? [{ ...model, version: claude?.version ?? [] }] : []
   })
@@ -69,7 +75,8 @@ function parseList(value: unknown): AgentCliModelRequirementList {
   return {
     models,
     newestFirst: models.toSorted((a, b) => compareVersions(b.version, a.version)),
-    signature: JSON.stringify(models, (key, value) => (key === 'version' ? undefined : value))
+    signature: JSON.stringify(models, (key, value) => (key === 'version' ? undefined : value)),
+    updatedAt
   }
 }
 
@@ -86,7 +93,9 @@ async function fetchList(): Promise<AgentCliModelRequirementList> {
     await response.body?.cancel().catch(() => undefined)
     throw new Error(`model list lookup failed (${response.status})`)
   }
-  return parseList(await readFetchResponseJsonWithinLimit(response, LIST_MAX_BYTES))
+  const next = parseList(await readFetchResponseJsonWithinLimit(response, LIST_MAX_BYTES))
+  const known = knownModelRequirements()
+  return next.updatedAt < known.updatedAt ? known : next
 }
 
 const readPublishedList = createAgentCliCachedLookup('model list', fetchList)
