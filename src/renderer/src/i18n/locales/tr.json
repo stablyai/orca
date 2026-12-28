@@ -28990,7 +28990,7 @@
     "reviewKeptBranchesWarning": "Bir branch'i silmek merge edilmemiş commit'lerin kaybolmasına neden olabilir.",
     "protectedBranchLabel": "Korumalı",
     "unverifiedBranchLabel": "Varsayılan bilinmiyor",
-    "protectedBranchDescription": "Bu branch korunuyor.",
+    "protectedBranchDescription": "Bu branch korumalı.",
     "unverifiedBranchDescription": "Orca varsayılan branch'i doğrulayamadı.",
     "preservedBranchDescription": "Git bunu güvenli bir şekilde silemedi.",
     "detachedCommitsWorkspaceTitle": "Çalışma alanı silindi, commit'ler kaydedildi",
