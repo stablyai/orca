@@ -1,10 +1,10 @@
-import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import type {
   UnifiedTaskItem,
   UnifiedTaskSourceReport,
   UnifiedTaskSourceStatus,
   UnifiedTaskStateFilter
-} from '../../../../../shared/work-items/unified-task-item'
+} from '#shared/work-items/unified-task-item'
 
 export type ProviderErrorLike = string | { message?: string } | undefined
 
@@ -38,9 +38,7 @@ export function builtinReport(
   }
 }
 
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
+export { errorMessage } from '#shared/errors/error-message'
 
 export function providerErrorText(error: ProviderErrorLike): string | null {
   if (!error) {

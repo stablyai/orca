@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { PluginTaskListRequest } from '../../../../../shared/work-items/unified-task-item'
+import type { Repo } from '#shared/repository/repo-types'
+import type { PluginTaskListRequest } from '#shared/work-items/unified-task-item'
 import {
   listUnifiedTasks,
   listUnifiedTaskSources,

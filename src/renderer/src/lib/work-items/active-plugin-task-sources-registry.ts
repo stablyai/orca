@@ -1,4 +1,4 @@
-import type { TaskSourceId } from '../../../../shared/work-items/task-providers'
+import type { TaskSourceId } from '#shared/work-items/task-providers'
 
 let readyPluginTaskSources: readonly TaskSourceId[] | null = null
 

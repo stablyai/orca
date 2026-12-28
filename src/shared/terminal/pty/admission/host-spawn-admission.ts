@@ -98,17 +98,18 @@ export function decideSpawnAdmission(args: {
       : { kind: 'wait', charge, retryAt: null }
   }
   const negotiated = facts.declaredIntent !== null
-  if (pressure === 'critical') {
-    if (negotiated) {
-      return { kind: 'defer', reason: 'pressure' }
-    }
-    // Legacy clients clear resume handles before spawning; refuse only after the entire admission window.
-    return now >= facts.deadlineAt
-      ? { kind: 'refuse_retryable' }
-      : { kind: 'wait', charge, retryAt: null }
-  }
   // Why: a user's resume past its allowance is paced, never put back to sleep in front of them.
   const mayDefer = negotiated && facts.declaredIntent !== 'user-resume'
+  if (pressure === 'critical') {
+    if (mayDefer) {
+      return { kind: 'defer', reason: 'pressure' }
+    }
+    if (now < facts.deadlineAt) {
+      return { kind: 'wait', charge, retryAt: null }
+    }
+    // Legacy clients clear resume handles before spawning; refuse only after the entire admission window.
+    return negotiated ? { kind: 'admit', charge } : { kind: 'refuse_retryable' }
+  }
   if (mayDefer && mode.kind === 'paused') {
     return { kind: 'defer', reason: 'paused' }
   }

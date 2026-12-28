@@ -25,6 +25,3 @@ export const TasksListParams = lazyZodSchema(() =>
     })
     .optional()
 )
-
-export type TasksSourcesRequest = z.infer<typeof TasksSourcesParams>
-export type TasksListRequest = z.infer<typeof TasksListParams>

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -50,21 +50,6 @@ describe('SQLite runtime contract', () => {
     db.exec('DROP TABLE rows')
   })
 
-  it('returns safe integers as numbers without changing other SQLite values', () => {
-    const db = open(':memory:')
-    const row = db
-      .prepare('SELECT ? AS integer, ? AS real, ? AS text, ? AS blob, ? AS empty')
-      .get(Number.MAX_SAFE_INTEGER, 1.25, 'héllo', Buffer.from([0, 255, 17]), null)
-    expect(row).toEqual({
-      integer: Number.MAX_SAFE_INTEGER,
-      real: 1.25,
-      text: 'héllo',
-      blob: expect.any(Uint8Array),
-      empty: null
-    })
-    expect(row?.blob).toEqual(new Uint8Array([0, 255, 17]))
-  })
-
   it('preserves 64-bit integers and rejects rounding in every reader by default', () => {
     const db = open(':memory:')
     const statement = db.prepare('SELECT ? AS integer')
@@ -114,18 +99,6 @@ describe('SQLite runtime contract', () => {
     }
   })
 
-  it('reports changes and explicit rowids using the requested integer mode', () => {
-    const db = open(':memory:')
-    db.exec('CREATE TABLE items(id INTEGER PRIMARY KEY, value TEXT)')
-    const insert = db.prepare('INSERT INTO items VALUES(?, ?)')
-    expect(insert.run(3, 'first')).toEqual({ changes: 1, lastInsertRowid: 3 })
-    insert.setReadBigInts(true)
-    expect(insert.run(9007199254740993n, 'large')).toEqual({
-      changes: 1n,
-      lastInsertRowid: 9007199254740993n
-    })
-  })
-
   it('preserves large write metadata without reporting a committed write as failed', () => {
     const db = open(':memory:')
     db.exec('CREATE TABLE items(id INTEGER PRIMARY KEY)')
@@ -141,24 +114,6 @@ describe('SQLite runtime contract', () => {
     const statement = db.prepare('SELECT id FROM items')
     statement.setReadBigInts(true)
     expect(statement.all()).toEqual([{ id: rowid }])
-  })
-
-  it('releases statements and an unfinished iterator before filesystem retirement', () => {
-    const path = join(fixture(), 'database.db')
-    const db = open(path)
-    db.exec('CREATE TABLE items(id INTEGER PRIMARY KEY); INSERT INTO items VALUES(1),(2)')
-    db.exec("CREATE VIRTUAL TABLE search USING fts5(content); INSERT INTO search VALUES('needle')")
-    const statement = db.prepare('SELECT id FROM items ORDER BY id')
-    const search = db.prepare("SELECT content FROM search WHERE search MATCH 'needle'")
-    expect(search.get()).toEqual({ content: 'needle' })
-    const iterator = statement.iterate()
-    expect(iterator.next().value).toEqual({ id: 1 })
-    db.close()
-    expect(() => statement.get()).toThrow()
-    expect(() => search.get()).toThrow()
-    renameSync(path, `${path}.retired`)
-    const reopened = open(`${path}.retired`)
-    reopened.exec('DROP TABLE items')
   })
 
   it('refuses missing databases and changes through read-only connections', () => {

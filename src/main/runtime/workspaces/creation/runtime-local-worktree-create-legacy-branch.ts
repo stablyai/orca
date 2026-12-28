@@ -3,8 +3,8 @@ import {
   BranchNamespaceConflictError,
   getBranchConflictKind
 } from '../../../git/refs/resolution/repo-branch-conflict'
-import { getSelectedReviewBranch } from '../../integrations/reviews/selected-review-branch'
-import { resolveCreateBranchName } from './runtime-worktree-create-git'
+import { getSelectedReviewBranch } from '../../../workspaces/creation/selected-review-branch'
+import { resolveCreateBranchName } from '../../../workspaces/creation/worktree-create-branch'
 
 export async function resolveLegacyRemoteBranch(args: {
   request: RuntimeManagedWorktreeCreateArgs

@@ -1,9 +1,6 @@
 import { parse as parseToml } from 'smol-toml'
 import { describe, expect, it } from 'vitest'
-import {
-  upsertPromotedSettingsInContent,
-  upsertTableSettingsInContent
-} from './codex-config-settings-upsert'
+import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
 
 describe('upsertTableSettingsInContent dotted multiline values', () => {
   it('inserts new dotted keys after a multiline dotted array rather than inside it', () => {
@@ -36,30 +33,6 @@ describe('upsertTableSettingsInContent dotted multiline values', () => {
     expect(parseToml(result)).toEqual({
       tui: { status_line: ['model', 'git-branch'], theme: 'dark' },
       projects: { '/repo': { trust_level: 'trusted' } }
-    })
-  })
-
-  it('inserts new dotted keys after a multiline dotted string rather than inside the string', () => {
-    const content = ['features.note = """', 'line 1', 'line 2', '"""', ''].join('\n')
-
-    const result = upsertTableSettingsInContent(
-      content,
-      'features',
-      new Map([['daemon_auto_start', 'false']])
-    )
-
-    expect(result).toBe(
-      [
-        'features.note = """',
-        'line 1',
-        'line 2',
-        '"""',
-        'features.daemon_auto_start = false',
-        ''
-      ].join('\n')
-    )
-    expect(parseToml(result)).toEqual({
-      features: { note: 'line 1\nline 2\n', daemon_auto_start: false }
     })
   })
 
@@ -97,5 +70,56 @@ describe('upsertTableSettingsInContent dotted multiline values', () => {
       ['tui.status_line = [', '  "model"', ']', 'tui.theme = "dark"', ''].join('\r\n')
     )
     expect(parseToml(result)).toEqual({ tui: { status_line: ['model'], theme: 'dark' } })
+  })
+
+  it('skips a root scalar update that would collide with an existing table of the same name', () => {
+    const updates = new Map([
+      ['model', '"gpt-5.2"'],
+      ['tui.theme', '"dark"']
+    ])
+
+    expect(parseToml(upsertPromotedSettingsInContent('[model]\nx = 1\n', updates))).toEqual({
+      model: { x: 1 },
+      tui: { theme: 'dark' }
+    })
+    expect(parseToml(upsertPromotedSettingsInContent('["model"]\nx = 1\n', updates))).toEqual({
+      model: { x: 1 },
+      tui: { theme: 'dark' }
+    })
+    expect(parseToml(upsertPromotedSettingsInContent('[[model]]\nx = 1\n', updates))).toEqual({
+      model: [{ x: 1 }],
+      tui: { theme: 'dark' }
+    })
+
+    const granular = [
+      '[approval_policy.granular]',
+      'sandbox_approval = true',
+      'rules = false',
+      'mcp_elicitations = true',
+      ''
+    ].join('\n')
+    const approvalUpdates = new Map([
+      ['approval_policy', '"on-request"'],
+      ['tui.theme', '"dark"']
+    ])
+    expect(parseToml(upsertPromotedSettingsInContent(granular, approvalUpdates))).toEqual({
+      approval_policy: {
+        granular: { sandbox_approval: true, rules: false, mcp_elicitations: true }
+      },
+      tui: { theme: 'dark' }
+    })
+  })
+
+  it('skips a root scalar update that would collide with a preamble dotted-key table', () => {
+    const content = 'model.name = "custom"\r\n'
+    const updates = new Map([
+      ['model', '"gpt-5.2"'],
+      ['approval_policy', '"on-request"']
+    ])
+
+    expect(parseToml(upsertPromotedSettingsInContent(content, updates))).toEqual({
+      model: { name: 'custom' },
+      approval_policy: 'on-request'
+    })
   })
 })

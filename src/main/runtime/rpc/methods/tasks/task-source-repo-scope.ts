@@ -1,6 +1,6 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TaskSourceId } from '../../../../../shared/work-items/task-providers'
-import type { TaskSourceHandler } from '../../../../../shared/work-items/task-source-handlers'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TaskSourceId } from '#shared/work-items/task-providers'
+import type { TaskSourceHandler } from '#shared/work-items/task-source-handlers'
 import { InvalidArgumentError } from '../../core'
 import type { PluginTaskSourceEntry } from './task-source-plugin-query'
 

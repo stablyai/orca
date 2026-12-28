@@ -5,16 +5,16 @@ import { selectBotsEnabled } from '@/lib/bots-enabled'
 import {
   isHostedBotChatTab,
   isPinRefusedSideChatTab
-} from '../../../../../shared/bots/bot-home-tab'
+} from '../../../../../shared/bots/chats/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { serverLayoutApplyFor } from '@/runtime/workspace-layout/server/server-layout-apply'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet } from '../../types'
 import type { RuntimeStatuses } from '../runtime-status/views/runtime-status-subscriptions'
-import type { TabPinOptions, TabsSlice, TabsSliceGet } from './tabs-slice-contract'
+import type { TabPinOptions, TabsSlice } from './tabs-slice-contract'
 import { findTabAndWorktree } from './tab-group-state'
 
 /** Whether a remote side chat's host refuses its pin outright: an older host, or a teammate's list,
@@ -47,7 +47,7 @@ function sideChatPinReachesHost(state: AppState, tab: Tab, opts?: TabPinOptions)
 
 /** `pinTab` that leaves a remote side chat unpinned where its host would not keep the pin; unpinning is never refused. */
 export function refusingBotSideChats(
-  get: TabsSliceGet,
+  get: AppStoreGet,
   readStatuses: () => RuntimeStatuses,
   pinTab: TabsSlice['pinTab']
 ): TabsSlice['pinTab'] {

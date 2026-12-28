@@ -1,5 +1,5 @@
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
-import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
+import { parseSavedGitHubItemLink } from '../../../../../../shared/github/repositories/links'
 import { parseGitLabIssueOrMRLink } from '../../../../../../shared/new-workspace/gitlab-links'
 import { parseLinearIssueInput } from '../../../../../../shared/linear/links'
 import { parseJiraIssueUrl } from '../../../../../../shared/jira/jira-issue-url'
@@ -64,7 +64,7 @@ export function getWorkspaceAttachmentSourceLabel(item: WorkspaceAttachment): st
   }
   if (item.provider === 'github') {
     const repo =
-      (item.url ? parseGitHubIssueOrPRLink(item.url)?.slug : null) ??
+      (item.url ? parseSavedGitHubItemLink(item.url)?.slug : null) ??
       (identity?.provider === 'github' ? identity : null)
     if (repo) {
       const host = repo.host && repo.host.toLowerCase() !== 'github.com' ? `${repo.host}/` : ''

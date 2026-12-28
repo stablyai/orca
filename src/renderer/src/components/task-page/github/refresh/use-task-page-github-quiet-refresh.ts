@@ -1,16 +1,14 @@
-import type { TaskPageGitHubLandingRefreshModel } from './use-task-page-github-landing-refresh'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useRef } from 'react'
-import type { QuietRevalidateRunOwner } from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-state'
+import type { QuietRevalidateRunOwner } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import { advanceTaskPageQuietRevalidateScope } from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-revalidate'
-import { useTaskPageGitHubQuietRefreshEffect } from './use-task-page-github-quiet-refresh-effect'
-export type TaskPageGitHubQuietRefreshPreludeModel = ReturnType<
-  typeof useTaskPageGitHubQuietRefreshPrelude
->
-export function useTaskPageGitHubQuietRefreshPrelude(model: TaskPageGitHubLandingRefreshModel) {
-  const { githubWorkItemMutationQueryKey, sourceConsumedReposKey } = model
+export function useTaskPageGitHubQuietRefreshScope(
+  groups: Pick<TaskPageGroups, 'githubMutations' | 'sourceState'>
+) {
+  const { githubWorkItemMutationQueryKey } = groups.githubMutations
   // Track routed repository scope separately from the mutation query key so stale-route writes are rejected while trailing drains for the same mutation query still fire.
-  const quietRevalidateRoutingKey = sourceConsumedReposKey ?? ''
+  const quietRevalidateRoutingKey = groups.sourceState.sourceConsumedReposKey ?? ''
   // Nonce rerenders must preserve shared in-flight/trailing bookkeeping; track true unmount only.
   const quietRevalidateMountedRef = useMountedRef()
   const quietRevalidateOwnerRef = useRef<QuietRevalidateRunOwner>({})
@@ -27,19 +25,10 @@ export function useTaskPageGitHubQuietRefreshPrelude(model: TaskPageGitHubLandin
     quietRevalidateRoutingKey
   )
 
-  // Why: dedicated quiet revalidate path (K23) — never tasksFiltering / skeleton,
-  // never blanks pages, never bumps taskRefreshNonce. Single-flight with backoff
-  // trailing; never clear confirmed authority (K21).
   return {
-    ...model,
     quietRevalidateMountedRef,
     quietRevalidateOwnerRef,
     quietRevalidateScopeRef,
     quietRevalidateRoutingKey
   }
 }
-export function useTaskPageGitHubQuietRefresh(model: TaskPageGitHubLandingRefreshModel) {
-  const preludeModel = useTaskPageGitHubQuietRefreshPrelude(model)
-  return useTaskPageGitHubQuietRefreshEffect(preludeModel)
-}
-export type TaskPageGitHubQuietRefreshModel = ReturnType<typeof useTaskPageGitHubQuietRefresh>

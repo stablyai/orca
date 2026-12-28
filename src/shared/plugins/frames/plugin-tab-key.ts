@@ -39,17 +39,3 @@ export function pluginTaskSourceKey(qualifiedKey: string, sourceId: string): `pl
 export function isPluginTaskSourceKey(value: string): value is `plugin:${string}` {
   return isPluginPanelTabKey(value)
 }
-
-export function parsePluginTaskSourceKey(
-  value: string
-): { pluginKey: string; sourceId: string } | null {
-  if (!isPluginTaskSourceKey(value)) {
-    return null
-  }
-  const rest = value.slice('plugin:'.length)
-  const slash = rest.indexOf('/')
-  return {
-    pluginKey: rest.slice(0, slash),
-    sourceId: rest.slice(slash + 1)
-  }
-}

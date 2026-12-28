@@ -1,4 +1,4 @@
-/** Whether the move orchestrator still has a reason to keep a distro's record (D3a-2 pruning). */
+/** Whether the move orchestrator still has a reason to keep a distro's record. */
 import { readWslHostDeployments } from '../../../../shared/remote-runtime/host-store/runtime-environment-registry'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'

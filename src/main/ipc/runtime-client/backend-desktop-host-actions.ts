@@ -1,4 +1,13 @@
-import { BrowserWindow, shell, webContents } from 'electron'
+import { app, BrowserWindow, shell, webContents } from 'electron'
+import {
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
+  BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
+  BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
+  BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
+} from '../../../shared/backend/backend-control-lane'
+import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
+import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
 import {
   isCatalogBroadcast,
   type BackendRuntimeCoreIpcHostParams,
@@ -6,17 +15,26 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import type { BackendWindowHostAction } from '../../../shared/backend/backend-window-host-contract'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
+import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
+import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
+import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
-import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
+import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
 } from '../source-control/github-work-item-mutation-events'
 import { routeAgentStatusHostSend } from './backend-agent-status-routing'
+import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-export type DesktopWindowHostActionHandler = (action: BackendWindowHostAction) => Promise<unknown>
+export type DesktopWindowHostActionHandler = (
+  action: BackendWindowHostAction,
+  signal?: AbortSignal
+) => Promise<unknown>
 export type DesktopSettingsSnapshotHandler = (settings: Readonly<GlobalSettings>) => void
 export type DesktopUiStateChangedHandler = (ui: unknown) => void
 
@@ -24,12 +42,14 @@ let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
 let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 let uiStateChangedHandler: DesktopUiStateChangedHandler | null = null
 
-const SENDER_ONLY_HOST_SEND_CHANNELS = new Set([
+const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'ownership:createdElsewhere',
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
   'workspaceCleanup:scanProgress',
-  'workspaceSpace:progress'
+  'workspaceSpace:progress',
+  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
+  ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS
 ])
 
 export function setDesktopWindowHostActionHandler(
@@ -50,37 +70,100 @@ export function setDesktopUiStateChangedHandler(
   uiStateChangedHandler = handler
 }
 
-export function maybeBroadcastWslRetry(result: unknown, arg: unknown, key: string): void {
-  if (
-    typeof result === 'object' &&
-    result !== null &&
-    'refusedWslDistro' in result &&
-    typeof result.refusedWslDistro === 'string' &&
-    typeof arg === 'object' &&
-    arg !== null &&
-    'repoId' in arg &&
-    typeof arg.repoId === 'string' &&
-    arg.repoId
-  ) {
-    broadcastWhenWslDistroRunning(result.refusedWslDistro, `${key}:${arg.repoId}`)
+/** Windows only: forwards window focus and main-side WSL launch signals to the backend. */
+export function forwardWslSignalsToBackend(
+  backend: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>,
+  isQuitting: () => boolean
+): () => void {
+  if (process.platform !== 'win32') {
+    return () => {}
   }
+  const notify = (
+    channel:
+      | typeof BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
+      | typeof BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
+    args: unknown[]
+  ): void => {
+    if (isQuitting()) {
+      return
+    }
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
+        channel,
+        senderId: 0,
+        args
+      })
+      .catch(() => {})
+  }
+  const onFocus = (): void => notify(BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL, [])
+  app.on('browser-window-focus', onFocus)
+  const stopLaunch = onWslDistroLaunchSignal((distro) =>
+    notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro])
+  )
+  return () => {
+    app.off('browser-window-focus', onFocus)
+    stopLaunch()
+  }
+}
+
+/** Forwards OS sleep and wake lifecycle transitions from Electron main to the desktop backend. */
+export function forwardSystemPowerSignalsToBackend(
+  backend: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>,
+  isQuitting: () => boolean
+): () => void {
+  const notify = (
+    channel:
+      | typeof BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL
+      | typeof BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL
+  ): void => {
+    if (isQuitting()) {
+      return
+    }
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
+        channel,
+        senderId: 0,
+        args: []
+      })
+      .catch(() => {})
+  }
+  let initialized = false
+  const unsubscribe = subscribeSystemPowerLifecycle({
+    onSuspend: () => notify(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL),
+    onResume: () => {
+      if (initialized) {
+        notify(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL)
+      }
+    }
+  })
+  initialized = true
+  return unsubscribe
 }
 
 export async function handleDesktopHostAction(
   parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
-  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
+  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
+  signal?: AbortSignal
 ): Promise<unknown> {
-  if (parsed.op === 'window') {
-    return windowHostActionHandler ? windowHostActionHandler(parsed.action) : null
-  }
-  if (parsed.op === 'rewatchMountedPaths') {
-    const { rewatchLocalRootAfterRemount } =
-      await import('../filesystem/watchers/filesystem-watcher-local-subscription')
-    await Promise.all(parsed.paths.map(rewatchLocalRootAfterRemount))
+  if (signal?.aborted) {
     return null
   }
+  if (parsed.op === 'window') {
+    return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
+  }
+  if (parsed.op === 'shownVisibleWindow') {
+    return Boolean(await hasShownVisibleWindow())
+  }
   if (parsed.op === 'trash') {
-    await shell.trashItem(parsed.path)
+    try {
+      await shell.trashItem(parsed.path)
+    } catch (error) {
+      // BackendPortRpc serializes only message; preserve canonical ENOENT so repeat deletes stay idempotent.
+      if (isENOENT(error) && !/\bENOENT: no such file or directory\b/.test(errorMessage(error))) {
+        throw new Error(`ENOENT: no such file or directory, trashItem '${parsed.path}'`)
+      }
+      throw error
+    }
     return null
   }
   if (parsed.op === 'jiraGrant') {
@@ -90,6 +173,10 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'settingsSnapshot') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
     settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
+    return null
+  }
+  if (parsed.op === 'profileSaveDelay') {
+    reportProfileStateSaveDelay(parsed.delayed)
     return null
   }
   await applySavedProxySettings(parsed)
@@ -126,6 +213,10 @@ export function routeBackendHostSend(
         sendToSenderWindow(window.webContents, parsed.channel, ...parsed.args)
       }
     }
+    return
+  }
+  if (parsed.channel === 'settings:file-status-changed') {
+    options.broadcastToWindows(parsed.channel, parsed.args)
     return
   }
   if (parsed.channel === 'ui:stateChanged') {

@@ -26,7 +26,7 @@ import {
   readPluginFrameShell,
   type PluginFrameContributionKind
 } from './plugin-panel-frame-loader'
-import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
+import { isPluginSourceModulePath } from '#shared/plugins/frames/plugin-frame-source-modules'
 
 type PluginPanelControllerOptions = {
   resolveApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null

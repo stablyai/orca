@@ -18,7 +18,7 @@ import type {
 import type { BrowserOverlayViewport } from '../describe-page/browser-annotation-geometry'
 import type { BrowserGuestAnnotationViewportBridge } from '../annotate/use-browser-guest-annotate-tools'
 import { attachBrowserPageWebview } from './lifecycle/attach-browser-page-webview'
-import { webviewRegistry } from './webview-registry'
+import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
 import { setBrowserPageWebviewInputLock } from './lifecycle/browser-page-webview'
 import type {
   BrowserPageRecoveryNavigationValidation,

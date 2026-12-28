@@ -1,15 +1,15 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   BUILTIN_TASK_SOURCE_HANDLERS,
   createTaskSourceHandlerRegistry,
   type TaskSourceHandler,
   type TaskSourceHandlerRegistry
-} from '../../../../../shared/work-items/task-source-handlers'
+} from '#shared/work-items/task-source-handlers'
 import {
   TASK_PROVIDERS,
   type TaskProvider,
   type TaskSourceId
-} from '../../../../../shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 import {
   PLUGIN_TASK_SOURCE_LIST_METHOD,
   sortUnifiedTaskItems,
@@ -17,7 +17,7 @@ import {
   type UnifiedTaskSourceDescriptor,
   type UnifiedTaskSourceReport,
   type UnifiedTaskStateFilter
-} from '../../../../../shared/work-items/unified-task-item'
+} from '#shared/work-items/unified-task-item'
 import {
   queryGitHubSource,
   queryGitLabSource,

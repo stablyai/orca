@@ -1,11 +1,8 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import type { JiraIssue, JiraIssueFilter } from '../../../../../shared/jira/jira-types'
-import {
-  LINEAR_CLOSED_STATE_TYPES,
-  type LinearIssue
-} from '../../../../../shared/linear/issue-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import type { JiraIssue, JiraIssueFilter } from '#shared/jira/jira-types'
+import { LINEAR_CLOSED_STATE_TYPES, type LinearIssue } from '#shared/linear/issue-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   normalizeGitHubWorkItemToUnifiedTask,
   normalizeGitLabWorkItemToUnifiedTask,
@@ -13,7 +10,7 @@ import {
   normalizeLinearIssueToUnifiedTask,
   type UnifiedTaskItem,
   type UnifiedTaskStateFilter
-} from '../../../../../shared/work-items/unified-task-item'
+} from '#shared/work-items/unified-task-item'
 import type { PluginTaskQueryFn, SingleSourceQueryResult } from './task-source-plugin-query'
 import {
   buildGitHubSearchQueries,

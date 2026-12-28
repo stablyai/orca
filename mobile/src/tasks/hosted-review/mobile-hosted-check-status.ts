@@ -14,32 +14,13 @@ import {
   type GitLabMRMergeStateKind
 } from '../../../../src/shared/gitlab/gitlab-mr-merge-state'
 import type { GitHubWorkItem, GitLabWorkItem } from '../mobile-tasks-provider-detail-types'
-import {
-  getProviderChecksLabel,
-  getProviderChecksOutcome
-} from '../../../../src/shared/source-control/checks/provider-check-summary'
+import { getProviderChecksOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
 
 export type MobileHostedReviewStatus = {
   checksSummary?: ProviderCheckSummary
   reviewDecision?: string | null
   reviewRequests?: readonly unknown[]
   reviewerCount?: number
-}
-
-export function getHostedReviewLabel(item: MobileHostedReviewStatus): string {
-  if (item.reviewDecision === 'approved' || item.reviewDecision === 'APPROVED') {
-    return 'Approved'
-  }
-  if (item.reviewDecision === 'changes_requested' || item.reviewDecision === 'CHANGES_REQUESTED') {
-    return 'Changes requested'
-  }
-  if (item.reviewDecision === 'review_required' || item.reviewDecision === 'REVIEW_REQUIRED') {
-    return 'Review required'
-  }
-  const reviewerCount = item.reviewerCount ?? item.reviewRequests?.length
-  return reviewerCount
-    ? `${reviewerCount} reviewer${reviewerCount === 1 ? '' : 's'}`
-    : 'No reviewers'
 }
 
 export type HostedMergeChip = { label: string; tone: HostedReviewMergeTone }
@@ -200,15 +181,6 @@ export function getGitLabMergeChip(t: Translate, item: GitLabWorkItem): HostedMe
       mergeable: item.mergeable
     }).kind
   )
-}
-
-export function getHostedChecksLabel(
-  t: Translate,
-  item: { checksSummary?: ProviderCheckSummary }
-): string {
-  return getProviderChecksOutcome(item.checksSummary) === 'cancelled'
-    ? t('pullRequest.checkStatus.cancelled', 'Cancelled')
-    : getProviderChecksLabel(item.checksSummary)
 }
 
 export function getHostedReviewSignalTone(

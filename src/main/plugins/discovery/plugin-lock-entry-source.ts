@@ -1,6 +1,6 @@
-import type { PluginLockfile } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { pluginSourceLabel } from '../../../shared/plugins/catalog/plugin-marketplace'
-import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
+import type { PluginLockfile } from '#shared/plugins/installation/plugin-install-lockfile'
+import { pluginSourceLabel } from '#shared/plugins/catalog/plugin-marketplace'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 
 type PluginLockEntry = PluginLockfile['plugins'][string]
 

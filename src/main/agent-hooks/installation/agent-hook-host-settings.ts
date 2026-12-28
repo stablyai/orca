@@ -1,9 +1,10 @@
+import type { HookServerStartOptions } from '../server/transport/hook-server-start-options'
 import * as hooks from './managed-agent-hook-status-report'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
+import type { TerminalOutputPart } from '../../runtime/terminal/output/terminal-output-part'
 import { titleHasAgentName } from '../../../shared/agent-status/title/agent-name-token-match'
-import type { HookServerStartOptions } from '../server/server-types'
 import type * as LazyWslHookRelay from '../wsl-relay/lazy-wsl-hook-relay'
-import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
+import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentHookServer } from '../server/agent-hook-server'
@@ -14,14 +15,24 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { Store } from '../../persistence/loading-store/store'
-import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  readAgentHookAdmissionPhase,
+  type LocalAgentHookAdmission
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
+import { firstLocalCliHookListener } from './first-cli-launch-hook-notice'
+
+/** Only version 3 records govern this computer's hooks; older ones left them on. */
+function localHookAdmission(settings: HookSettings): LocalAgentHookAdmission | undefined {
+  const admission = settings?.agentHookAdmission
+  return admission?.version === 3 ? admission : undefined
+}
 
 /** Only automatic desktop holds are local. An explicit off also stops the guest. */
 export function agentHookHostSettings<T extends HookSettings>(settings: T, isWsl: boolean): T {
-  const admission = settings?.agentHookAdmission
+  const admission = localHookAdmission(settings)
   const pending = pendingAgentHookBirthProof()
-  if (!settings || (!pending && admission?.version !== 3)) {
+  if (!settings || (!pending && !admission)) {
     return settings
   }
   if (isWsl) {
@@ -29,12 +40,10 @@ export function agentHookHostSettings<T extends HookSettings>(settings: T, isWsl
       ...settings,
       agentHookAdmission: undefined,
       agentStatusHooksEnabled:
-        pending || (admission?.version === 3 && admission.autoOff)
-          ? true
-          : settings.agentStatusHooksEnabled
+        pending || admission?.autoOff ? true : settings.agentStatusHooksEnabled
     }
   }
-  return pending || (admission?.version === 3 && admission.phase === 'waiting')
+  return pending || admission?.phase === 'waiting'
     ? { ...settings, agentStatusHooksEnabled: false }
     : settings
 }
@@ -50,7 +59,7 @@ export function agentHookTransportEnabled(
 export function localAgentHookFilter(
   settings: HookSettings
 ): ((agent: TuiAgent, paneKey?: string) => boolean) | undefined {
-  if (!pendingAgentHookBirthProof() && settings?.agentHookAdmission?.version !== 3) {
+  if (!pendingAgentHookBirthProof() && !localHookAdmission(settings)) {
     return undefined
   }
   const local = agentHookHostSettings(settings, false)
@@ -65,6 +74,7 @@ export function localAgentHookFilter(
 }
 
 export type PtyHookSelection = {
+  pendingPlugins?: boolean
   awaitingHookDecision?: boolean
   allowLocalHook?: (agent: TuiAgent) => boolean
   wslClaudePreparation?: Pick<GlobalSettings, 'disabledTuiAgents'>
@@ -76,22 +86,87 @@ export async function catchUpPlugins(
   files: hooks.PluginFiles | undefined,
   getSettings: () => GlobalSettings | undefined
 ) {
-  const current = () => localAgentHookFilter(getSettings())
-  if (pluginInstallPending || !hooks.pluginAgents.some((a) => files?.[a] && current()?.(a))) {
+  // No filter means the profile check ended undecided, so the saved settings apply.
+  const allowed = (agent: TuiAgent) => {
+    const settings = getSettings()
+    return (
+      localAgentHookFilter(settings)?.(agent) ??
+      (!isHookStartupQuitting() && isAgentStatusHooksEnabledForAgent(settings, agent))
+    )
+  }
+  if (pluginInstallPending || !hooks.pluginAgents.some((a) => files?.[a] && allowed(a))) {
     return
   }
   pluginInstallPending = true
   await new Promise<void>((resolve) => setImmediate(resolve))
   // A terminal published after this pass reads the map needs its own pass.
   pluginInstallPending = false
-  const agents = hooks.pluginAgents.filter((a) => current()?.(a))
+  const agents = hooks.pluginAgents.filter(allowed)
   if (agents.length) {
     const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
     await installManagedAgentHooks(getSettings(), {
       agents,
-      shouldContinue: (a) => current()?.(a) === true
+      birthProof: true,
+      shouldContinue: allowed
     })
   }
+}
+
+/** Whether a terminal opened now must be ready for hooks the user has yet to choose. */
+function awaitsHookDecision(settings: HookSettings, held: boolean): boolean {
+  if (held) {
+    return true
+  }
+  const admission = localHookAdmission(settings)
+  return (
+    admission !== undefined &&
+    (admission.phase === 'waiting' ||
+      admission.autoOff === true ||
+      (isAgentStatusHooksEnabled(settings) && admission.selectedHookIds !== undefined))
+  )
+}
+
+function keepFoundPlugins(
+  files: hooks.PluginFiles,
+  found: ReadonlySet<TuiAgent>,
+  disabled: readonly TuiAgent[] | undefined
+): void {
+  for (const agent of ['opencode', 'opencode2', 'pi'] as const) {
+    if (!found.has(agent) || disabled?.includes(agent)) {
+      delete files[agent]
+    }
+  }
+  if (files.opencode) {
+    delete files.opencode2
+  }
+}
+
+/** Offers a started terminal's plugin files for install, once the PATH search says which apply. */
+async function publishTerminalPlugins(
+  id: string,
+  files: hooks.PluginFiles,
+  launchSettings: GlobalSettings | undefined,
+  getSettings: () => GlobalSettings | undefined
+): Promise<void> {
+  if (!Object.keys(files).length) {
+    return
+  }
+  hooks.waitingPlugins.set(id, files)
+  if (files.probing) {
+    // OMP already has an Orca-owned fallback independent of PATH.
+    void catchUpPlugins({ omp: files.omp }, getSettings).catch(() => {})
+    const found = await files.probing
+    if (hooks.waitingPlugins.get(id) !== files) {
+      return
+    }
+    delete files.probing
+    keepFoundPlugins(files, found, launchSettings?.disabledTuiAgents)
+    if (!Object.keys(files).length) {
+      hooks.waitingPlugins.delete(id)
+      return
+    }
+  }
+  void catchUpPlugins(files, getSettings).catch(() => {})
 }
 
 export function ptyHookSettings(
@@ -101,29 +176,20 @@ export function ptyHookSettings(
   const initial = getSettings?.()
   const settings = agentHookHostSettings(initial, isWsl)
   const held = pendingAgentHookBirthProof() !== null
-  const controlled = held || initial?.agentHookAdmission?.version === 3
-  const record = initial?.agentHookAdmission
-  const awaitingHookDecision =
-    !isWsl &&
-    (held ||
-      (record?.version === 3 &&
-        (record.phase === 'waiting' ||
-          record.autoOff === true ||
-          (initial?.agentStatusHooksEnabled !== false && record.selectedHookIds !== undefined))))
+  const controlled = held || localHookAdmission(initial) !== undefined
+  const awaitingHookDecision = !isWsl && awaitsHookDecision(initial, held)
+  const track = controlled && !isWsl && !process.argv.includes('--serve')
+  // Set only while a spawn is preparing its environment; the spawn publishes once it has an id.
   const preparation = hooks.preparingPlugins.getStore()
-  if (preparation && awaitingHookDecision && getSettings) {
-    preparation.publish = (id) => {
-      const { files } = preparation
-      if (Object.keys(files).length) {
-        hooks.waitingPlugins.set(id, files)
-        void catchUpPlugins(files, getSettings).catch(() => {})
-      }
-    }
+  if (preparation && (awaitingHookDecision || track) && getSettings) {
+    preparation.publish = (id) =>
+      publishTerminalPlugins(id, preparation.files, initial, getSettings)
   }
   const enabled = isAgentStatusHooksEnabled(settings)
   const claudeEnabled = isAgentStatusHooksEnabledForAgent(settings, 'claude')
   return {
     settings,
+    pluginFiles: track && getSettings ? preparation?.files : undefined,
     awaitingHookDecision,
     enabled: enabled || awaitingHookDecision,
     claudeEnabled: claudeEnabled || awaitingHookDecision,
@@ -131,6 +197,7 @@ export function ptyHookSettings(
       const current = controlled ? (getSettings?.() ?? initial) : initial
       const allow = localAgentHookFilter(current)
       return {
+        pendingPlugins: !!preparation?.files.probing,
         awaitingHookDecision,
         agentStatusHooksEnabled:
           enabled &&
@@ -150,7 +217,12 @@ export function ptyHookSettings(
 export function hookServerSettings(
   settings: HookSettings,
   getRuntime: () =>
-    | Pick<OrcaRuntimeService, 'getPaneTerminalAgent' | 'getTrackedPtyTitle'>
+    | {
+        parts: {
+          agents: Pick<PaneAgentsPart, 'getPaneTerminalAgent'>
+          output: Pick<TerminalOutputPart, 'getTrackedPtyTitle'>
+        }
+      }
     | null
     | undefined
 ): HookServerStartOptions {
@@ -158,17 +230,18 @@ export function hookServerSettings(
   return {
     statusHooksEnabled: agentHookTransportEnabled(settings),
     allowLocalHook,
+    firstLocalHook: firstLocalCliHookListener(settings),
     hookPaneAgent: (paneKey) => {
       const ptyId = getPtyIdForPaneKey(paneKey)
       const runtime = getRuntime()
       if (!ptyId || !runtime) {
         return undefined
       }
-      const agent = runtime.getPaneTerminalAgent(ptyId)
+      const agent = runtime.parts.agents.getPaneTerminalAgent(ptyId)
       if (agent === 'claude' || agent === 'openclaude') {
         return agent
       }
-      return titleHasAgentName(runtime.getTrackedPtyTitle(ptyId) ?? '', 'openclaude')
+      return titleHasAgentName(runtime.parts.output.getTrackedPtyTitle(ptyId) ?? '', 'openclaude')
         ? 'openclaude'
         : undefined
     }
@@ -176,7 +249,11 @@ export function hookServerSettings(
 }
 
 export function applyHookSettings(server: AgentHookServer, settings: HookSettings): void {
-  server.setStatusHooksEnabled(agentHookTransportEnabled(settings), localAgentHookFilter(settings))
+  server.setStatusHooksEnabled(
+    agentHookTransportEnabled(settings),
+    localAgentHookFilter(settings),
+    firstLocalCliHookListener(settings)
+  )
 }
 
 export async function afterAgentHookDecision(
@@ -218,7 +295,7 @@ export function updateHookTransport(
     } else {
       relay.disposeLoadedWslHookRelays({ permanent: false })
     }
-  } else if ('disabledTuiAgents' in updates && settings.agentHookAdmission?.version === 3) {
+  } else if ('disabledTuiAgents' in updates && localHookAdmission(settings)) {
     applyHookSettings(server, settings)
   }
 }

@@ -4,7 +4,7 @@ import type { BrowserHostLeaseRegistryOptions } from './browser-host-lease-regis
 import type { BrowserHostPageInitializationInput } from '../client-pages/browser-host-page-initialization'
 import { switchBrowserHostClientProfile } from '../profiles/browser-host-client-profile-switch'
 import { randomUUID } from 'node:crypto'
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserHostCommandResultParams } from '../commands/browser-host-command-state'
 import { requireBrowserHostCommandResultLedger } from './browser-host-lease-records'
 import type {
@@ -30,7 +30,7 @@ import {
 import type {
   RuntimeBrowserClientPlacement,
   RuntimeBrowserPlacement
-} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import { requireLiveBrowserClientPage } from '../reconciliation/browser-host-page-authority'
 import type { BrowserHostFenceReason } from './browser-host-lease-fence'
 import { dispatchBrowserHostLeaseFence } from './browser-host-lease-fence-dispatch'

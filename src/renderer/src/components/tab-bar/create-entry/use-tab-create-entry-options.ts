@@ -15,7 +15,7 @@ export function useTabCreateEntryOptions(args: {
   allowAbsolutePaths: boolean
   fileList: RuntimeFileListState
   hasMatchingMenuOptions: boolean
-  localPlatform: TabEntryLocalPlatform
+  localPlatform: TabEntryLocalPlatform | undefined
   query: string
   searchEngine: SearchEngine
   tabResults: TabSearchResults
@@ -40,6 +40,7 @@ export function useTabCreateEntryOptions(args: {
         const entryOptions = dropFileEntriesCoveredByTabResults(
           getTabEntryOptions(query, fileList, 4, {
             allowAbsolutePaths,
+            hasWorkspace: worktreePath !== null,
             taskMembers,
             localPlatform,
             searchEngine

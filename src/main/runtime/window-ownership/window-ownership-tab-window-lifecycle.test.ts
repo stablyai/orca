@@ -21,7 +21,14 @@ const HOST = LOCAL_EXECUTION_HOST_ID
 const WS_ID = workspaceIdentityOf(HOST, WS)
 const REPO = WS.split('::')[0]!
 
-function harness() {
+function harness(
+  options: {
+    refusesWrites?: boolean
+    splitLastTab?: boolean
+    ownerGroup?: () => string
+    shownTab?: () => string
+  } = {}
+) {
   const context = testContext()
   const built = build(context, [
     { type: 'createTerminalTab', workspace: WS },
@@ -33,6 +40,15 @@ function harness() {
     throw new Error('expected three terminal tabs')
   }
   let model: WorkspaceLayoutModel = built.model
+  if (options.splitLastTab) {
+    const besideGroupId = model.workspaces[WS]!.groups[0]!.id
+    model = build(
+      context,
+      [{ type: 'splitGroup', workspace: WS, tabId: c, besideGroupId, direction: 'right' }],
+      model
+    ).model
+  }
+  const payloads = new Map<string, unknown>()
   const live = new Set<string>([MAIN_WINDOW_KEY])
   const crashed = new Set<string>()
   const rendererIds = new Map<string, number>([[MAIN_WINDOW_KEY, 1]])
@@ -41,6 +57,7 @@ function harness() {
   const held: { ptyId: string; to: string; text?: string }[] = []
   const destroyed: string[] = []
   const closed: string[] = []
+  const fronted: { windowKey: string; tabId?: string; leafId?: string }[] = []
   const aborts: { windowKey: string; transferId: string }[] = []
   const moveFailed: { windowKey: string; reason: string }[] = []
   let releaseOverride:
@@ -71,6 +88,9 @@ function harness() {
         live.delete(key)
       },
       focusWindow: () => true,
+      selectWorkspace: (windowKey, _ref, selected) => {
+        fronted.push({ windowKey, ...selected })
+      },
       requestRelease: async (windowKey, request) => {
         if (releaseOverride) {
           return await releaseOverride(windowKey, request)
@@ -104,9 +124,15 @@ function harness() {
     },
     layout: {
       publishOwnerChange: () => {},
+      ...(options.ownerGroup ? { activeGroupOfOwner: options.ownerGroup } : {}),
+      ...(options.shownTab ? { activeTabOfGroup: options.shownTab } : {}),
+      activePaneOfTab: (_ws, entityId) => `caret of ${entityId}`,
       readWorkspace: (ws) => model.workspaces[ws.slice(ws.indexOf('|') + 1)],
       hasLayoutPartition: () => true,
       applyInCommit: async (_ws, command, commit, visibility) => {
+        if (options.refusesWrites) {
+          return { ok: false, code: 'group_set_changed' }
+        }
         const applied = applyLayoutCommand(model, command, { ...context, visibility })
         if (!applied.ok) {
           return { ok: false, code: applied.code }
@@ -118,7 +144,10 @@ function harness() {
         return { ok: true, result: applied.result }
       }
     },
-    persistence: { setWindowPayload: () => {}, clearWindowPayload: () => {} },
+    persistence: {
+      setWindowPayload: (key, payload) => void payloads.set(key, payload),
+      clearWindowPayload: () => {}
+    },
     catalog: {
       getMembershipInput: () => ({ rows: [wt(WS, REPO)] }),
       getRestoreCatalogSnapshot: () => ({
@@ -162,11 +191,31 @@ function harness() {
     setReleaseOverride: (fn: typeof releaseOverride) => {
       releaseOverride = fn
     },
-    popOut
+    popOut,
+    payloads,
+    fronted,
+    layout: () => model.workspaces[WS]!,
+    /** A plain layout write from outside the service. */
+    write: (command: Parameters<typeof build>[1][number]) => {
+      model = build(context, [command], model).model
+    },
+    groupOf: (tabId: string) =>
+      model.workspaces[WS]!.groups.find((group) => group.tabOrder.includes(tabId))!.id
   }
 }
 
 describe('tab window transfer failure and crash recovery lifecycle', () => {
+  it('tells the window of a tab that its host refused the move', async () => {
+    const h = harness({ refusesWrites: true })
+    const moved = await h.service.groups.claimTab(
+      { kind: 'tab', hostId: HOST, workspaceKey: WS, tabId: h.b },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(moved).toEqual({ ok: false, code: 'commit_failed' })
+    expect(h.moveFailed).toEqual([{ windowKey: 'main', reason: 'layout_write_refused' }])
+  })
+
   it('keeps a tab window open and reports failure when quiesce times out or draft flush is incomplete (Row 68)', async () => {
     const h = harness()
     h.service.bindPty('pty-b', WS_ID, h.b)

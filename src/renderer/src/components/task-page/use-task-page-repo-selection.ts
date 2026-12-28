@@ -1,4 +1,6 @@
-import type { TaskPageStoreBindingsModel } from './use-task-page-store-bindings'
+import { recomputeOn } from '@/lib/recompute-on'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { useMemo, useState, useRef, useEffect, useCallback } from 'react'
 import {
   getTaskEligibleRepos,
@@ -15,7 +17,7 @@ import {
   type TaskProvider,
   type TaskSourceId
 } from '../../../../shared/work-items/task-providers'
-import { createTaskSourceHandlerRegistry } from '../../../../shared/work-items/task-source-handlers'
+import { createTaskSourceHandlerRegistry } from '#shared/work-items/task-source-handlers'
 import { usePluginTaskSources } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
 import {
@@ -33,18 +35,28 @@ import {
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
-export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
-  const {
-    settings,
-    pageData,
-    repos,
-    updateSettings,
-    linearStatus,
-    preflightStatus,
-    jiraStatus,
-    preflightStatusCurrent,
-    linearConnected
-  } = model
+
+const readLocalizedOptions = () => ({
+  sourceOptions: getSourceOptions(),
+  githubModeButtons: getGitHubModeButtons(),
+  linearModeOptions: getLinearModeOptions(),
+  jiraPresets: getJiraPresets(),
+  gitLabIssueFilters: getGitLabIssueFilters(),
+  gitLabMRFilters: getGitLabMRFilters(),
+  linearViewOptions: getLinearViewOptions(),
+  linearGroupOptions: getLinearGroupOptions(),
+  linearOrderOptions: getLinearOrderOptions(),
+  linearDisplayPropertyOptions: getLinearDisplayProperties()
+})
+
+export function useTaskPageRepoSelection(
+  groups: Pick<TaskPageGroups, 'taskPage' | 'repoCatalog' | 'providerStatus'>
+) {
+  const { languageRevision, settings, pageData } = groups.taskPage
+  const { repos } = groups.repoCatalog
+  const { linearStatus, preflightStatus, jiraStatus, preflightStatusCurrent, linearConnected } =
+    groups.providerStatus
+  const { updateSettings } = appStoreActions
   const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
 
   const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
@@ -100,7 +112,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   )
 
   // Reuse this provider-independent key while GitLab supplies no projectRef; adding one requires GitLab provider identity in the key.
-  const selectedReposKey = useMemo(
+  const repoSelectionKey = useMemo(
     () => buildSelectedReposKey(selectedRepos, (r) => getTaskPageRepoSourceContext(r, 'github')),
     [selectedRepos]
   )
@@ -147,16 +159,8 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     ]
   )
   const pluginTaskSources = usePluginTaskSources()
-  const sourceOptions = getSourceOptions()
-  const githubModeButtons = getGitHubModeButtons()
-  const linearModeOptions = getLinearModeOptions()
-  const jiraPresets = getJiraPresets()
-  const gitLabIssueFilters = getGitLabIssueFilters()
-  const gitLabMRFilters = getGitLabMRFilters()
-  const linearViewOptions = getLinearViewOptions()
-  const linearGroupOptions = getLinearGroupOptions()
-  const linearOrderOptions = getLinearOrderOptions()
-  const linearDisplayPropertyOptions = getLinearDisplayProperties()
+  const localizedOptions = recomputeOn([languageRevision], readLocalizedOptions)
+  const { sourceOptions } = localizedOptions
   const visibleTaskSources = useMemo<TaskSourceId[]>(
     () => [...visibleTaskProviders, ...pluginTaskSources.map((source) => source.sourceKey)],
     [pluginTaskSources, visibleTaskProviders]
@@ -189,15 +193,6 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     () => taskSourceHandlerRegistry.resolveForRepos(selectedRepos),
     [selectedRepos, taskSourceHandlerRegistry]
   )
-  const matchedPluginTaskSources = useMemo(() => {
-    const byKey = new Map<TaskSourceId, (typeof pluginTaskSources)[number]>(
-      pluginTaskSources.map((source) => [source.sourceKey, source])
-    )
-    return resolvedHandlersForSelectedRepos.matched.flatMap((handler) => {
-      const source = byKey.get(handler.id)
-      return source ? [source] : []
-    })
-  }, [pluginTaskSources, resolvedHandlersForSelectedRepos.matched])
   const fallbackPluginTaskSources = useMemo(() => {
     const byKey = new Map<TaskSourceId, (typeof pluginTaskSources)[number]>(
       pluginTaskSources.map((source) => [source.sourceKey, source])
@@ -237,46 +232,36 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     [defaultTaskSource, pluginTaskSources, preferredVisibleTaskProviders, updateSettings]
   )
 
-  // Return a shallow copy instead of mutating `model` so React Compiler treats the hook output as pure.
   return {
-    ...model,
-    eligibleRepos,
-    resolvedInitialSelection,
-    repoSelection,
-    setRepoSelection,
-    taskPickerGroups,
-    taskPickerRepos,
-    prevTaskPickerCountRef,
-    selectedRepos,
-    selectedReposKey,
-    primaryRepo,
-    linearWorkspaces,
-    selectedLinearWorkspaceId,
-    selectedLinearWorkspace,
-    jiraSites,
-    selectedJiraSiteId,
-    selectedJiraSite,
-    preferredVisibleTaskProviders,
-    defaultTaskSource,
-    visibleTaskProviders,
-    pluginTaskSources,
-    visibleTaskSources,
-    taskSourceHandlerRegistry,
-    resolvedHandlersForSelectedRepos,
-    matchedPluginTaskSources,
-    fallbackPluginTaskSources,
-    sourceOptions,
-    githubModeButtons,
-    linearModeOptions,
-    jiraPresets,
-    gitLabIssueFilters,
-    gitLabMRFilters,
-    linearViewOptions,
-    linearGroupOptions,
-    linearOrderOptions,
-    linearDisplayPropertyOptions,
-    visibleSourceOptions,
-    hideTaskSource
+    repoScope: {
+      eligibleRepos,
+      resolvedInitialSelection,
+      repoSelection,
+      setRepoSelection,
+      taskPickerGroups,
+      taskPickerRepos,
+      selectedRepos,
+      repoSelectionKey,
+      primaryRepo
+    },
+    accountScope: {
+      linearWorkspaces,
+      selectedLinearWorkspaceId,
+      selectedLinearWorkspace,
+      jiraSites,
+      selectedJiraSiteId,
+      selectedJiraSite
+    },
+    listOptions: {
+      defaultTaskSource,
+      visibleTaskProviders,
+      pluginTaskSources,
+      visibleTaskSources,
+      taskSourceHandlerRegistry,
+      fallbackPluginTaskSources,
+      ...localizedOptions,
+      visibleSourceOptions,
+      hideTaskSource
+    }
   }
 }
-export type TaskPageRepoSelectionModel = ReturnType<typeof useTaskPageRepoSelection>

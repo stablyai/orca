@@ -1,13 +1,14 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { TaskPageJiraCreationMetadataModel } from '../../jira/creation/use-task-page-jira-creation-metadata'
 
-// Why the list projection's input model: the landing run's later-stage model carries these same fields.
 type LandingRequestInput = Pick<
-  TaskPageJiraCreationMetadataModel,
-  'selectedReposKey' | 'appliedTaskSearch' | 'taskRefreshNonce' | 'workItemsInvalidationNonce'
-> & {
-  sourceConsumedReposKey?: string
-}
+  TaskPageGroups['githubLoad'],
+  'selectedReposKey' | 'taskRefreshNonce'
+> &
+  Pick<TaskPageGroups['githubSearch'], 'appliedTaskSearch'> &
+  Pick<TaskPageGroups['repoCatalog'], 'workItemsInvalidationNonce'> & {
+    sourceConsumedReposKey?: string
+  }
 
 /** The request a landing run dispatches for these inputs; until a run records it, that request is owed. */
 export function taskPageGitHubLandingRequestKey(input: LandingRequestInput): string {
@@ -27,29 +28,32 @@ export function taskPageGitHubLandingRequestKey(input: LandingRequestInput): str
  * pending. An answer is accepted data: page one needs every selected row's cache entry (an empty list included).
  */
 export function useTaskPageGitHubListPending(
-  model: LandingRequestInput &
-    Pick<
-      TaskPageJiraCreationMetadataModel,
-      | 'selectedRepos'
-      | 'taskSource'
-      | 'githubMode'
-      | 'tasksLoading'
-      | 'landingRequestKey'
-      | 'selectedWorkItemsCacheEntries'
-      | 'pages'
-      | 'currentPage'
-    > & { sourceConsumedRepos?: readonly unknown[] }
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoCatalog'
+    | 'repoScope'
+    | 'sourceState'
+    | 'githubModeState'
+    | 'githubSearch'
+    | 'githubPages'
+    | 'githubLoad'
+    | 'githubCache'
+  >
 ): boolean {
-  const { selectedRepos, tasksLoading, selectedWorkItemsCacheEntries, pages, currentPage } = model
+  const { selectedRepos } = groups.repoScope
+  const { sourceConsumedRepos, sourceConsumedReposKey } = groups.sourceState
+  const { pages, currentPage } = groups.githubPages
+  const { tasksLoading, landingRequestKey, selectedReposKey, taskRefreshNonce } = groups.githubLoad
+  const { selectedWorkItemsCacheEntries } = groups.githubCache
   // Why a store selector: a save's begin and settlement publish repos/nonce, and retirement runs inside that publication.
   const savePending = useAppStoreKey('githubSourceCollections', (githubSourceCollections) =>
     selectedRepos.some((repo) => githubSourceCollections.saving(repo))
   )
   if (
-    model.taskSource !== 'github' ||
-    model.githubMode !== 'items' ||
+    groups.sourceState.taskSource !== 'github' ||
+    groups.githubModeState.githubMode !== 'items' ||
     selectedRepos.length === 0 ||
-    (Array.isArray(model.sourceConsumedRepos) && model.sourceConsumedRepos.length === 0)
+    (Array.isArray(sourceConsumedRepos) && sourceConsumedRepos.length === 0)
   ) {
     return false
   }
@@ -62,6 +66,14 @@ export function useTaskPageGitHubListPending(
       ? Boolean(pages[currentPage])
       : selectedWorkItemsCacheEntries.length > 0 &&
         selectedWorkItemsCacheEntries.every((entry) => Boolean(entry?.data))
-  const owed = model.landingRequestKey !== taskPageGitHubLandingRequestKey(model)
+  const owed =
+    landingRequestKey !==
+    taskPageGitHubLandingRequestKey({
+      selectedReposKey,
+      sourceConsumedReposKey,
+      appliedTaskSearch: groups.githubSearch.appliedTaskSearch,
+      taskRefreshNonce,
+      workItemsInvalidationNonce: groups.repoCatalog.workItemsInvalidationNonce
+    })
   return !answered && (owed || savePending)
 }

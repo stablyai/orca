@@ -1,13 +1,11 @@
-import type { PluginJsonValue } from '../../../../../shared/plugins/workers/plugin-host-api-storage-schemas'
-import {
-  TasksListParams,
-  TasksSourcesParams
-} from '../../../../../shared/rpc-contract/tasks/tasks-params'
-import { normalizeVisibleTaskProviders } from '../../../../../shared/work-items/task-providers'
+import { errorMessage } from '#shared/errors/error-message'
+import type { PluginJsonValue } from '#shared/plugins/workers/plugin-host-api-storage-schemas'
+import { TasksListParams, TasksSourcesParams } from '#shared/rpc-contract/tasks/tasks-params'
+import { normalizeVisibleTaskProviders } from '#shared/work-items/task-providers'
 import {
   PLUGIN_TASK_SOURCE_LIST_METHOD,
   type PluginTaskListRequest
-} from '../../../../../shared/work-items/unified-task-item'
+} from '#shared/work-items/unified-task-item'
 import { PluginHostCallError } from '../../../../plugins/workers/host-api/plugin-host-call-scope'
 import { defineMethod, notShared, type RpcContext } from '../../core'
 import {
@@ -128,7 +126,7 @@ async function queryPluginTaskSourceViaBridge(
     }
     return {
       status: 'error',
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }
   }
 }
@@ -137,7 +135,7 @@ function createAggregatorDeps(context: RpcContext): TaskSourceAggregatorDeps {
   const { runtime } = context
   return {
     listRepos: () => {
-      runtime.enrichMissingRepoGitRemoteIdentities?.()
+      runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
       return runtime.listVisibleRepos()
     },
     listWorktreeHints: async () => {
@@ -169,6 +167,7 @@ export const TASKS_METHODS = [
   defineMethod({
     name: 'tasks.sources',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TasksSourcesParams,
     handler: async (params, context) =>
       listUnifiedTaskSources(createAggregatorDeps(context), {
@@ -179,6 +178,7 @@ export const TASKS_METHODS = [
   defineMethod({
     name: 'tasks.list',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TasksListParams,
     handler: async (params, context) =>
       listUnifiedTasks(createAggregatorDeps(context), {

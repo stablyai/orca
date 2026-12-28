@@ -10,13 +10,10 @@ import {
 import { normalizeWorkspaceLinkedItem } from './workspace-linked-item'
 import { getProvenWorkspaceReferenceIdentity } from './workspace-reference-identity'
 import { isWorkspaceLinkedItemSourceContextMatch } from './workspace-linked-item-source-context'
+import { isPlainRecord } from '../validation/plain-record'
 
 function nonEmpty(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 const ATTACHMENT_PROVIDERS = new Set<string>([
@@ -32,9 +29,8 @@ const ATTACHMENT_PROVIDERS = new Set<string>([
 
 const isAttachmentProvider = (value: unknown): value is WorkspaceAttachment['provider'] =>
   typeof value === 'string' && ATTACHMENT_PROVIDERS.has(value)
-
 export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachment | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const raw = value

@@ -1,4 +1,3 @@
-import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type {
   Tab,
@@ -116,7 +115,8 @@ export type TabsSlice = {
       preserveAgentSession?: boolean
       /** closeFile/close-all already own content cleanup and reopen capture. */
       editorRetirementHandled?: boolean
-      /** Whether main keeps an editor tab for reopen; absent, as the window's own list would. */
+      /** Whether an editor tab (kept by main) or a chat (kept by this window) can be reopened.
+       *  Absent: an editor as the window's own list would, a chat never. */
       recordClose?: 'user' | 'cleanup'
       /** User confirmed Don't Save; force-retire any host-held unsaved draft for mirrored editor tabs. */
       discardUnsavedDraft?: boolean
@@ -209,7 +209,3 @@ export type TabsSlice = {
     options?: WorkspaceSessionHydrationOptions
   ) => void
 }
-
-type TabsStateCreator = StateCreator<AppState, [], [], TabsSlice>
-export type TabsSliceSet = Parameters<TabsStateCreator>[0]
-export type TabsSliceGet = Parameters<TabsStateCreator>[1]

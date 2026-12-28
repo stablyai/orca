@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { readAnswerSenderSnapshot } from '../../../../../shared/agent-session/journal/answer-sender-snapshot'
-import { agentMessageSenderName } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { readAnswerSenderSnapshot } from '#shared/agent-session/journal/answer-sender-snapshot'
+import { agentMessageSenderName } from '#shared/agent-session/journal/agent-session-message-source'
 
 const reportSchema = lazyZodSchema(() =>
   z.object({

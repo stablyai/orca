@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { PluginHostResult } from '../../../../shared/plugins/workers/plugin-host-api'
-import { sanitizeRemoteUrlForPlugin } from '../../../../shared/work-items/task-source-handlers'
+import { sanitizeRemoteUrlForPlugin } from '#shared/work-items/task-source-handlers'
 import {
   PLUGIN_HOST_ID_MAX_LENGTH,
   PLUGIN_PROJECT_LIST_LIMIT,

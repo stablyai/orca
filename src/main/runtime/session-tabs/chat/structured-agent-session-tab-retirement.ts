@@ -1,9 +1,9 @@
 import { retireMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
 /** Share tab retirement between user close and orchestration settlement so dead tabs cannot reattach sessions. */
 
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 
 export function findStructuredAgentSessionTab(
   snapshot: RuntimeMobileSessionTabsSnapshot,
@@ -35,27 +35,4 @@ export function retireStructuredAgentSessionTabFrom(
     nextTabs,
     new Set([tab.id])
   )
-}
-
-/** Retire only after proven close; missing/older runtime methods and snapshot errors must not turn a settled stop into release_unknown. No renderer required. */
-export function retireSettledStructuredWorkerTab(
-  sessionId: string,
-  runtime:
-    | {
-        retireStructuredAgentSessionTabFromSnapshot?: (
-          sessionId: string,
-          expectedTabId?: string
-        ) => boolean
-      }
-    | undefined,
-  expectedTabId: string | null
-): void {
-  if (!expectedTabId) {
-    return
-  }
-  try {
-    runtime?.retireStructuredAgentSessionTabFromSnapshot?.(sessionId, expectedTabId)
-  } catch (error) {
-    console.warn('[orchestration] structured worker tab retirement failed', sessionId, error)
-  }
 }

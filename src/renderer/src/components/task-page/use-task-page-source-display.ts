@@ -1,34 +1,38 @@
-import type { TaskPageLinearCreationStateModel } from './linear/creation/use-task-page-linear-creation-state'
+import type { TaskPageGroups } from './task-page-groups'
 import { useMemo } from 'react'
-import type { GitHubTaskKind } from '../../../../shared/work-items/task-github-search'
-import { isPluginTaskSourceId } from '../../../../shared/work-items/task-providers'
+import { isPluginTaskSourceId } from '#shared/work-items/task-providers'
 import { buildGitHubRepoUrl } from '../../../../shared/github/repositories/links'
 import { getTaskSourceContextSummary } from './source-selection/task-source-context-summary'
 import { getGitHubProjectSourceSummary } from './task-page-source-context'
 
-type TaskPageSourceDisplayInput = TaskPageLinearCreationStateModel & {
-  activeGithubTaskKind: GitHubTaskKind
-}
-
 /** The Tasks source claims (summary, repo link) come from the list's resolved sources once mode and kind are known. */
-export function useTaskPageSourceDisplay<Model extends TaskPageSourceDisplayInput>(model: Model) {
+export function useTaskPageSourceDisplay(
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoScope'
+    | 'accountScope'
+    | 'listOptions'
+    | 'sourceState'
+    | 'taskHosts'
+    | 'sourceHosts'
+    | 'githubModeState'
+    | 'githubSources'
+    | 'githubMutations'
+  >
+) {
+  const { selectedRepos } = groups.repoScope
+  const { selectedLinearWorkspace, selectedJiraSite } = groups.accountScope
+  const { sourceOptions, pluginTaskSources } = groups.listOptions
+  const { taskSource } = groups.sourceState
+  const { taskSourceRepoContexts, hostRegistryById, hostLabelById } = groups.taskHosts
   const {
-    taskSource,
-    githubMode,
-    sourceOptions,
-    selectedRepos,
-    perRepoSourceState,
-    githubSourceDisplayState,
-    taskSourceRepoContexts,
     taskSourceHostAvailability,
     accountBackedTaskSourceHostId,
-    accountBackedTaskSourceHostAvailability,
-    hostRegistryById,
-    hostLabelById,
-    selectedLinearWorkspace,
-    selectedJiraSite,
-    activeGithubTaskKind
-  } = model
+    accountBackedTaskSourceHostAvailability
+  } = groups.sourceHosts
+  const { githubMode } = groups.githubModeState
+  const { perRepoSourceState, githubSourceDisplayState } = groups.githubSources
+  const { activeGithubTaskKind } = groups.githubMutations
   // Why strict kind: Issues and PRs resolve independently; the other kind's repo is not this list's source.
   const githubActiveSources = useMemo(
     () =>
@@ -44,8 +48,7 @@ export function useTaskPageSourceDisplay<Model extends TaskPageSourceDisplayInpu
   const taskSourceContextSummary = useMemo(() => {
     if (isPluginTaskSourceId(taskSource)) {
       const label =
-        model.pluginTaskSources.find((source) => source.sourceKey === taskSource)?.title ??
-        taskSource
+        pluginTaskSources.find((source) => source.sourceKey === taskSource)?.title ?? taskSource
       return { label, title: label }
     }
     const providerLabel =
@@ -93,7 +96,7 @@ export function useTaskPageSourceDisplay<Model extends TaskPageSourceDisplayInpu
     hostRegistryById,
     jiraSiteName,
     linearWorkspaceName,
-    model.pluginTaskSources,
+    pluginTaskSources,
     selectedRepos.length,
     sourceOptions,
     taskSource,
@@ -119,8 +122,5 @@ export function useTaskPageSourceDisplay<Model extends TaskPageSourceDisplayInpu
     const url = buildGitHubRepoUrl(slug)
     return url && slug ? { url, label: `${slug.owner}/${slug.repo}` } : null
   }, [activeGithubTaskKind, githubActiveSources, githubMode, perRepoSourceState, selectedRepos])
-  return Object.assign(model, {
-    taskSourceContextSummary,
-    selectedGitHubRepoExternalLink
-  })
+  return { taskSourceContextSummary, selectedGitHubRepoExternalLink }
 }

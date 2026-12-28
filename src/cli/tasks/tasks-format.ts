@@ -3,7 +3,7 @@ import type {
   UnifiedTaskListResult,
   UnifiedTaskSourceDescriptor,
   UnifiedTaskSourceReport
-} from '../../shared/work-items/unified-task-item'
+} from '#shared/work-items/unified-task-item'
 
 export type UnifiedTaskSourcesResponse = {
   sources: UnifiedTaskSourceDescriptor[]

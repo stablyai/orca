@@ -31,8 +31,16 @@ export function unwrapBeginPatch(
 }
 
 /** Search only patch/command arguments; other values may be file data quoting an unrelated patch.
- * `cmd` is the shell line of Codex's exec_command. */
-const ENVELOPE_ARGUMENTS = ['input', 'command', 'cmd', 'patch', 'arguments', 'script'] as const
+ * `cmd` is the shell line of Codex's exec_command; `patchText` is OpenCode's apply_patch. */
+const ENVELOPE_ARGUMENTS = [
+  'input',
+  'command',
+  'cmd',
+  'patch',
+  'patchText',
+  'arguments',
+  'script'
+] as const
 /** Accepted apply-command spellings distinguish applying from quoting an envelope. */
 const APPLY_COMMAND = /apply_?patch/
 

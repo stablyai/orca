@@ -119,5 +119,3 @@ export const pluginTaskSourceContributionSchema = lazyZodSchema(() =>
   description:
     'A custom task source shown in the Tasks page. Requires the `sandboxed-ui` execution profile or higher.'
 })
-
-export type PluginTaskSourceContribution = z.infer<typeof pluginTaskSourceContributionSchema>

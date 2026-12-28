@@ -16,8 +16,7 @@ const LOADER_CALL_RE =
 
 function isPackage(specifier) {
   return (
-    !specifier.startsWith('.') &&
-    !specifier.startsWith('/') &&
+    !/^[./#]/.test(specifier) &&
     !specifier.startsWith('node:') &&
     specifier !== 'electron' &&
     // Test support outside *.test files (fixtures, mocks) imports these; they never ship.
@@ -105,6 +104,7 @@ export function prAddsPackageImport(diffBase, isTestFile) {
         '--unified=1000000',
         '--no-renames',
         '--no-color',
+        '--no-ext-diff',
         '--src-prefix=a/',
         '--dst-prefix=b/',
         diffBase,

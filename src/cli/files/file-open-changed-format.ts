@@ -1,4 +1,4 @@
-import type { RuntimeFileOpenResult } from '../../shared/file-access/runtime-editor-file-open'
+import type { RuntimeFileOpenResult } from '#shared/file-access/runtime-editor-file-open'
 
 export type FileOpenMode = 'edit' | 'diff'
 export type OpenChangedMode = FileOpenMode | 'both'

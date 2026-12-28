@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef } from 'react'
-import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
-import { pluginEvent } from '../../../../../shared/plugins/frames/plugin-protocol'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { extractTaskSourceRemoteInfo } from '../../../../../shared/work-items/task-source-handlers'
+import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '#shared/plugins/frames/plugin-frame-bridge'
+import { pluginEvent } from '#shared/plugins/frames/plugin-protocol'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { extractTaskSourceRemoteInfo } from '#shared/work-items/task-source-handlers'
 import { fillPluginPanelShell } from '../../plugins/frames/plugin-panel-design-token-css'
 import {
   PluginFrameView,
@@ -15,7 +15,7 @@ import { usePluginFrameHost } from '../../plugins/frames/use-plugin-frame-host'
 import { PluginDeclarativePanel } from '../../right-sidebar/plugin-panels/declarative/PluginDeclarativePanel'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../task-page-groups'
 
 const TASK_SOURCE_CONTEXT_EVENT = 'orca.taskSource.context'
 
@@ -28,12 +28,13 @@ function PluginTaskSourceMessage({ children }: { children: React.ReactNode }): R
 }
 
 export function PluginTaskSourceView({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'listOptions' | 'sourceState'>
 }): React.JSX.Element {
   const t = useTranslate()
-  const { taskSource, pluginTaskSources, sourceRepoSelection } = model
+  const { pluginTaskSources } = groups.listOptions
+  const { taskSource, sourceRepoSelection } = groups.sourceState
   const source = useMemo(
     () => pluginTaskSources.find((entry) => entry.sourceKey === taskSource) ?? null,
     [pluginTaskSources, taskSource]

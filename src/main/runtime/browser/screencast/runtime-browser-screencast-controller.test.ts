@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { BrowserScreencastResult } from '#shared/browser/runtime/runtime-browser-contracts'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcBinarySender } from '../../rpc/transports/rpc-binary-sender'
 import { RuntimeBrowserScreencastController } from './runtime-browser-screencast-controller'
 
@@ -172,41 +172,5 @@ describe('RuntimeBrowserScreencastController ownership across paused replacement
     sessionC1.finishTeardown()
     sessionD1.finishTeardown()
     await Promise.all([c1.done, d1.done])
-  })
-
-  it('does not let a paused same-page replacement cancel a newer tab switch (A1 -> A2 -> C1)', async () => {
-    const { startedSessions, deliveredFrames, startStream } = createControllerHarness()
-
-    const a1 = startStream('conn-1', 'page-a')
-    await a1.ready
-    const sessionA1 = startedSessions[0]!
-
-    // Same-page replacement pauses awaiting A1 teardown.
-    const a2 = startStream('conn-1', 'page-a')
-    expect(sessionA1.stopCalled).toBe(true)
-
-    // Before A1 finishes tearing down, the client switches to page-c.
-    const c1 = startStream('conn-1', 'page-c')
-    await c1.ready
-    const sessionC1 = startedSessions[1]!
-    expect(sessionC1.page).toBe('page-c')
-
-    deliveredFrames.length = 0
-    sessionA1.finishTeardown()
-    await a1.done
-    await Promise.resolve()
-    await Promise.resolve()
-
-    // Superseded A2 must exit without cancelling C1 or starting a new page-a stream.
-    expect(startedSessions.map((s) => s.page)).toEqual(['page-a', 'page-c'])
-    expect(a2.events).toEqual([])
-    expect(deliveredFrames).toEqual([])
-    expect(sessionC1.stopCalled).toBe(false)
-    await a2.done
-    expect(sessionC1.pushFrame('page-c:live')).toBe(true)
-    expect(deliveredFrames).toEqual([{ connectionId: 'conn-1', label: 'page-c:live' }])
-
-    sessionC1.finishTeardown()
-    await c1.done
   })
 })

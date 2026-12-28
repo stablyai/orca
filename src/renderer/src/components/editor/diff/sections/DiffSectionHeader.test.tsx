@@ -19,6 +19,6 @@ it('keeps the spoken line counts outside the wrapper a narrow header hides', () 
     />
   )
   // main.css sets display:none on .diff-section-header-counts below 16rem, which also hides descendants from AT.
-  const spoken = screen.getByText('2 lines added, 1 lines deleted')
+  const spoken = screen.getByText('2 additions, 1 deletion')
   expect(spoken.closest('.diff-section-header-counts')).toBeNull()
 })

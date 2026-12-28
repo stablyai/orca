@@ -1,11 +1,12 @@
 import {
   buildPluginPanelShellHtml,
   type PluginFrameSurface
-} from '../../../shared/plugins/frames/plugin-panel-shell'
-import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
+} from '#shared/plugins/frames/plugin-panel-shell'
+import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '#shared/plugins/frames/plugin-frame-entry-limits'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { errorMessage } from '#shared/errors/error-message'
 import type { PluginPanelSessionBinding } from './panel-lifetime/plugin-panel-sessions'
 
 export type PluginFrameContributionKind = NonNullable<PluginPanelSessionBinding['contributionKind']>
@@ -54,9 +55,7 @@ export async function readPluginFrameShell(
     }
     return html
   } catch (error) {
-    log(
-      `${surface} entry ${entryPath} rejected: ${error instanceof Error ? error.message : String(error)}`
-    )
+    log(`${surface} entry ${entryPath} rejected: ${errorMessage(error)}`)
     return null
   }
 }

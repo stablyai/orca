@@ -41,18 +41,18 @@ export type PaneExternalDropTarget = {
   id: string
   rect: DOMRect
   overlayKind?: 'area' | 'insertion'
+  drop: () => void
 }
 
-export type PaneExternalDropResolver = (args: {
-  sourcePaneId: number
-  clientX: number
-  clientY: number
-}) => PaneExternalDropTarget | null
+export type PaneExternalDrag = {
+  resolve: (clientX: number, clientY: number) => PaneExternalDropTarget | null
+  end: () => void
+}
 
-export type PaneExternalDropHandler = (
+export type BeginExternalPaneDrag = (
   sourcePaneId: number,
-  target: PaneExternalDropTarget
-) => boolean
+  refresh: () => void
+) => PaneExternalDrag | null
 
 export type PaneDropTaker = (
   drop: { sourcePaneId: number; targetPaneId: number; zone: DropZone },
@@ -79,8 +79,7 @@ export type PaneManagerOptions = {
   restructureWhileUnzoomed?: (restructure: () => void) => void
   // Temporarily bypass Electron webview pointers during pane drags or webviews steal the stream.
   onPaneDragActiveChange?: (active: boolean) => void
-  resolveExternalPaneDropTarget?: PaneExternalDropResolver
-  onExternalPaneDrop?: PaneExternalDropHandler
+  beginExternalPaneDrag?: BeginExternalPaneDrag
   /** A user's divider drag or reset ended; runs after `onLayoutChanged`. */
   onDividerRatiosCommitted?: () => void
   /** Takes an in-tab pane drop instead of moving it now: true means `move` runs later or never. */
@@ -113,7 +112,7 @@ export type PaneStyleOptions = {
   activePaneOpacity?: number
   opacityTransitionMs?: number
   dividerThicknessPx?: number
-  // Use the existing runtime-settings bag for this behavior flag; split behavior/style types when another flag warrants it (focus-follows-mouse-design.md).
+  // Use the existing runtime-settings bag for this behavior flag; split behavior/style types when another flag warrants it.
   focusFollowsMouse?: boolean
   paddingX?: number
   paddingY?: number

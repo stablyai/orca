@@ -1,7 +1,7 @@
 import type {
   UnifiedTaskListResult,
   UnifiedTaskStateFilter
-} from '../../shared/work-items/unified-task-item'
+} from '#shared/work-items/unified-task-item'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
