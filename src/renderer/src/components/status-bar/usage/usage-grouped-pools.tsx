@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { compareUsageWindows } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPoolWindowLabel } from './usage-pool-label'
+import type { FormatPendingReset } from './usage-reset-caption'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { useTranslate } from '../../../i18n/use-translate'
 
@@ -28,12 +29,14 @@ export function GroupedPoolUsage({
   visibleBuckets,
   allBuckets,
   display,
-  now
+  now,
+  formatReset
 }: {
   visibleBuckets: readonly GroupedUsagePool[]
   allBuckets: readonly RateLimitBucket[]
   display: UsagePercentageDisplay
   now?: number
+  formatReset?: FormatPendingReset
 }): React.JSX.Element {
   const t = useTranslate()
   const poolLabels = createPoolGroupLabelIndex(allBuckets)
@@ -57,7 +60,7 @@ export function GroupedPoolUsage({
             </span>
             {windows.map(({ bucket, key }, index) => {
               const percentage = formatBareUsagePercentage(bucket.usedPercent, display, t)
-              const window = formatPoolWindowLabel(bucket, t, now)
+              const window = formatPoolWindowLabel(bucket, t, now, formatReset)
               return (
                 <React.Fragment key={key}>
                   {index > 0 ? <span className="text-muted-foreground">·</span> : null}

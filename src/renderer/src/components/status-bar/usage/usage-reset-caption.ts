@@ -1,6 +1,7 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { UsageSection } from './usage-headline-sections'
 import type { RateLimitWindow } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageResetDisplay } from '#shared/agent-usage/display/usage-reset-display'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
@@ -34,16 +35,38 @@ export function formatLocalizedResetDuration(
   )
 }
 
-/** "resets in 3h 35m" / "reset at 2:32 PM"; null when the window reports no reset. */
+export type FormatPendingReset = (resetsAt: number, now: number) => string | null
+
+/** A pending reset for a narrow spot: "3h 35m", or "Wed 9:00 AM" by date; null when unknown or passed. */
+export function formatShortReset(
+  resetsAt: number | null | undefined,
+  now: number,
+  intlLocale: string,
+  display: UsageResetDisplay
+): string | null {
+  const at = validResetAt(resetsAt)
+  return display === 'dateTime' && at !== null && at > now
+    ? formatUsageLimitResetClock(at, now, intlLocale, { short: true })
+    : formatLocalizedResetDuration(at, now, intlLocale)
+}
+
+/** "resets in 3h 35m", by date "resets Wed, Dec 30, 9:00 AM", or "reset at 2:32 PM" once passed; null
+ *  when the window reports no reset. */
 export function formatResetsInCaption(
   resetsAt: number | null | undefined,
   now: number,
   intlLocale: string,
-  t: Translate
+  t: Translate,
+  display: UsageResetDisplay
 ): string | null {
   const at = validResetAt(resetsAt)
   if (at == null) {
     return null
+  }
+  if (display === 'dateTime' && at > now) {
+    return t('auto.components.status.bar.InlineUsageBars.resetsAtTime', 'resets {{time}}', {
+      time: formatUsageLimitResetClock(at, now, intlLocale)
+    })
   }
   const duration = formatLocalizedResetDuration(at, now, intlLocale)
   return duration === null
@@ -62,6 +85,7 @@ export function soonestResetLabel(
   now: number,
   intlLocale: string,
   t: Translate,
+  display: UsageResetDisplay,
   blocked?: ReadonlyMap<RateLimitWindow, RateLimitWindow> | null
 ): string | null {
   const resets = sections
@@ -74,6 +98,11 @@ export function soonestResetLabel(
   // Why: a passed reset in a stale snapshot must not hide the next pending one.
   const pending = resets.filter((resetAt) => resetAt > now)
   const nextReset = pending.length > 0 ? Math.min(...pending) : Math.max(...resets)
+  if (display === 'dateTime' && nextReset > now) {
+    return t('auto.components.status.bar.UsageRosterPanel.resetsAtTime', 'Resets {{time}}', {
+      time: formatUsageLimitResetClock(nextReset, now, intlLocale)
+    })
+  }
   const duration = formatLocalizedResetDuration(nextReset, now, intlLocale)
   return duration === null
     ? t('auto.components.status.bar.UsageRosterPanel.resetAt', 'Reset at {{time}}', {

@@ -85,6 +85,7 @@ export const ClientUiStatusBarFields = {
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),
+  usageResetDisplay: lazyZodSchema(() => z.enum(['countdown', 'dateTime']).optional()),
   statusBarUsageMode: lazyZodSchema(() => z.enum(['verbose', 'compact']).optional()),
   statusBarUsageFormat: lazyZodSchema(() => StatusBarUsageFormat.optional())
 }

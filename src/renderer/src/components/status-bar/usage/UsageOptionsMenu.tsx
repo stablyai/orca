@@ -20,6 +20,8 @@ import {
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { appStoreActions } from '@/store/actions'
+import type { UsageResetDisplay } from '#shared/agent-usage/display/usage-reset-display'
+import { useUsageResetDisplay } from './use-usage-reset-display'
 
 const COLLISION_PADDING = { top: 8, bottom: 32, left: 8, right: 8 } as const
 export const OPTIONS_MENU_ATTR = { 'data-usage-options-menu': '' } as const
@@ -81,7 +83,7 @@ export function UsageHeaderRefreshButton({
   )
 }
 
-/** Header options button (sliders) for the usage popover: Detailed/Compact and Left/Used. */
+/** Header options button (sliders) for the usage popover: Detailed/Compact, Left/Used and how resets read. */
 export function UsageOptionsMenu(): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -123,6 +125,7 @@ function UsageOptionsMenuContent(): React.JSX.Element {
     >
       <ViewToggle />
       <DisplayToggle />
+      <ResetToggle />
     </DropdownMenuContent>
   )
 }
@@ -156,6 +159,21 @@ function DisplayToggle(): React.JSX.Element {
       options={[
         ['remaining', t('auto.components.status.bar.AccountSwitchList.left', 'Left')],
         ['used', t('auto.components.status.bar.AccountSwitchList.used', 'Used')]
+      ]}
+    />
+  )
+}
+
+function ResetToggle(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <MenuSegmentedToggle<UsageResetDisplay>
+      label={t('auto.components.status.bar.UsageOptionsMenu.resets', 'Resets')}
+      value={useUsageResetDisplay()}
+      onChange={appStoreActions.setUsageResetDisplay}
+      options={[
+        ['countdown', t('auto.components.status.bar.UsageOptionsMenu.countdown', 'Countdown')],
+        ['dateTime', t('auto.components.status.bar.UsageOptionsMenu.dateTime', 'Date and time')]
       ]}
     />
   )

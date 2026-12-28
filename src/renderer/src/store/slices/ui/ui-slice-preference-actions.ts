@@ -1,4 +1,8 @@
 import {
+  DEFAULT_USAGE_RESET_DISPLAY,
+  normalizeUsageResetDisplay
+} from '#shared/agent-usage/display/usage-reset-display'
+import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
   normalizeStatusBarUsageFormat
 } from '../../../../../shared/status-bar/status-bar-usage-format'
@@ -294,6 +298,12 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
         usagePercentageDisplay: normalized,
         usagePercentageDisplayChangeNoticeDismissed: true
       })
+    },
+    usageResetDisplay: DEFAULT_USAGE_RESET_DISPLAY,
+    setUsageResetDisplay: (display) => {
+      const usageResetDisplay = normalizeUsageResetDisplay(display)
+      window.api.ui.set({ usageResetDisplay }).catch(console.error)
+      set({ usageResetDisplay })
     },
     statusBarUsageFormat: { ...DEFAULT_STATUS_BAR_USAGE_FORMAT },
     setStatusBarUsageFormat: (format) => {

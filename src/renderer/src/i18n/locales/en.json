@@ -8056,6 +8056,7 @@
             "earlierReading": "Earlier reading from {{time}}",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
+            "resetsAtTime": "Resets {{time}}",
             "resetAt": "Reset at {{time}}",
             "refreshProvider": "Refresh {{provider}} usage",
             "refreshing": "Refreshing…",
@@ -8227,7 +8228,8 @@
           },
           "InlineUsageBars": {
             "resetAt": "reset at {{time}}",
-            "resetsIn": "resets in {{duration}}"
+            "resetsIn": "resets in {{duration}}",
+            "resetsAtTime": "resets {{time}}"
           },
           "UsageDisplayToggle": {
             "showRemaining": "Show remaining usage",
@@ -8263,7 +8265,10 @@
             "machine": "Machine",
             "unreachable": "Can’t reach",
             "show": "Show",
-            "view": "View"
+            "view": "View",
+            "resets": "Resets",
+            "countdown": "Countdown",
+            "dateTime": "Date and time"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Active",

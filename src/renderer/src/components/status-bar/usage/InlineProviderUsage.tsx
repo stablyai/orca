@@ -20,7 +20,12 @@ import { STRONG_USAGE_TRACK_CLASS, usageBarClass } from './usage-health-tone'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
 import { getUsageRosterRowState } from './usage-roster-row-state'
-import { formatLocalizedResetDuration, formatResetsInCaption } from './usage-reset-caption'
+import {
+  formatLocalizedResetDuration,
+  formatResetsInCaption,
+  formatShortReset
+} from './usage-reset-caption'
+import { useUsageResetDisplay } from './use-usage-reset-display'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
@@ -41,6 +46,7 @@ export function InlineUsageBars({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const resetDisplay = useUsageResetDisplay()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   // Why: tick every displayed reset countdown live via one boundary-scheduled clock (#5399).
   const now = useResetCountdownClock([
@@ -99,7 +105,7 @@ export function InlineUsageBars({
 
   return (
     <div
-      className={`grid w-full grid-cols-[2rem_minmax(0,1fr)_minmax(2rem,auto)_minmax(2.75rem,auto)] items-center gap-x-1 gap-y-1.5 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+      className={`@container grid w-full grid-cols-[2rem_minmax(0,1fr)_minmax(2rem,auto)_minmax(2.75rem,auto)] items-center gap-x-1 gap-y-1.5 ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
       {showSpend ? (
         <span className="col-span-full text-3xs tabular-nums text-muted-foreground">
@@ -107,7 +113,14 @@ export function InlineUsageBars({
         </span>
       ) : null}
       {usageWindows.map((window) => {
-        const resetCaption = formatResetsInCaption(window.resetsAt, now, intlLocale, t)
+        const resetCaption = formatResetsInCaption(
+          window.resetsAt,
+          now,
+          intlLocale,
+          t,
+          resetDisplay
+        )
+        const countdown = formatLocalizedResetDuration(window.resetsAt, now, intlLocale)
         const blocker = blocked.get(window.source)
         const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
         return (
@@ -115,7 +128,9 @@ export function InlineUsageBars({
             key={window.key}
             role="img"
             className={`col-span-full grid min-w-0 grid-cols-subgrid items-center text-3xs text-muted-foreground ${blocker ? 'opacity-50' : ''}`}
-            title={blockedReason ?? undefined}
+            title={
+              blockedReason ?? (resetDisplay === 'dateTime' ? resetCaption : null) ?? undefined
+            }
             aria-label={`${window.label}: ${formatUsagePercentageLabel(window.used, display, t)}${resetCaption ? `, ${resetCaption}` : ''}${blockedReason ? `, ${blockedReason}` : ''}`}
           >
             <span className="truncate">{window.label}</span>
@@ -129,7 +144,17 @@ export function InlineUsageBars({
               {formatBareUsagePercentage(window.used, display, t)}
             </span>
             <span className="text-right break-keep tabular-nums">
-              {formatLocalizedResetDuration(window.resetsAt, now, intlLocale)}
+              {resetDisplay === 'dateTime' ? (
+                <>
+                  <span className="whitespace-nowrap @max-[160px]:hidden">
+                    {formatShortReset(window.resetsAt, now, intlLocale, resetDisplay)}
+                  </span>
+                  {/* Why: a date squeezes the bar out of a narrow row; the title still has it. */}
+                  <span className="hidden @max-[160px]:inline">{countdown}</span>
+                </>
+              ) : (
+                countdown
+              )}
             </span>
           </div>
         )

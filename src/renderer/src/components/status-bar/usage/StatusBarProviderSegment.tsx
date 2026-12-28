@@ -45,6 +45,7 @@ import {
   getStatusBarUsageSections
 } from '../composition/status-bar-usage-sections'
 import { GroupedPoolUsage } from './usage-grouped-pools'
+import { useChipResetFormatter } from './use-usage-reset-display'
 import { formatStatusBarSectionLabel } from './usage-pool-label'
 import {
   createPoolGroupLabelIndex,
@@ -243,6 +244,7 @@ export function ProviderSegment({
 }: ProviderSegmentProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const formatReset = useChipResetFormatter()
   const provider = p?.provider ?? 'claude'
   const usageFormat = useAppStoreKey('statusBarUsageFormat')
   const template = resolveStatusBarUsageTemplate(usageFormat, provider)
@@ -267,7 +269,7 @@ export function ProviderSegment({
   )
   const activeNow = countdownActive ? now : undefined
   // Why: measuring copies have no clock, so they measure the widest form a lifting block returns to.
-  const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring)
+  const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring, formatReset)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
 
   const compactBar = barMode === 'compact'
@@ -400,6 +402,7 @@ export function ProviderSegment({
           allBuckets={p.buckets ?? []}
           display={display}
           now={activeNow}
+          formatReset={formatReset}
         />
       ) : balanceLabel ? (
         <span className={compactBar ? 'tabular-nums text-foreground' : 'tabular-nums'}>
