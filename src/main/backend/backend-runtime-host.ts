@@ -1,9 +1,8 @@
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
-import { BackendDocumentDelivery } from './backend-document-delivery'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
-import { startBackendSsh } from './backend-ssh-ipc-registration'
+import { startBackendSsh, withServerStreams } from './backend-ssh-ipc-registration'
 import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
 import { createBackendNoticeSurface } from './backend-notifications'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
@@ -43,6 +42,7 @@ import {
 } from '../../shared/backend/backend-control-lane'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { invokeHostUsageAnalytics } from '../usage/host-usage-analytics'
@@ -207,8 +207,13 @@ export async function startDesktopBackendRuntimeHost(args: {
       statusBarVisibility: statusBarVisibility.source,
       installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerCleanup) =>
         installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
-      startDesktopSsh: (runtime, store) =>
-        startBackendSsh({
+      startDesktopSsh: (runtime, store) => {
+        runtime.parts.layout.remoteServerLayouts.partitions.overlay.setDesktopRun(
+          config.desktopLaunchId
+        )
+        return startBackendSsh({
+          userDataPath: config.paths.userData,
+          registerCleanup,
           onLaunchHoldsReady: () =>
             publishBackendSshHolds(
               (value) => void notifyHost({ op: 'sshHolds', value }),
@@ -221,7 +226,8 @@ export async function startDesktopBackendRuntimeHost(args: {
           hostSend,
           callHost,
           awaitAfterProfileSave
-        }),
+        })
+      },
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(
@@ -300,33 +306,13 @@ export async function startDesktopBackendRuntimeHost(args: {
     awaitAfterProfileSave
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+  setTeammateViewHost({ runtime, dispatcher })
+  registerCleanup(() => setTeammateViewHost(null))
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
   registerCleanup(() => documentLifecycle.dispose())
 
   return {
-    terminal: {
-      ...terminalDirect,
-      onAdmit: (binding, send) => {
-        const delivery =
-          process.parentPort && binding.trust === 'full'
-            ? new BackendDocumentDelivery(send)
-            : undefined
-        if (documentLifecycle.admit(binding, delivery)) {
-          terminalDirect.onAdmit(binding, delivery?.send ?? send)
-        }
-      },
-      onStream(binding, frame) {
-        if (frame.t === 'receipt') {
-          documentLifecycle.delivery(binding)?.confirm(frame.p)
-        } else {
-          terminalDirect.onStream(binding, frame)
-        }
-      },
-      onRetire: (binding, reason) => {
-        terminalDirect.onRetire(binding, reason)
-        documentLifecycle.retire(binding)
-      }
-    },
+    terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store),
     async invokeControl(method, params, signal) {
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)

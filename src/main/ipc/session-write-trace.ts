@@ -231,6 +231,7 @@ export function registerSessionReadAndFlushHandlers(
         }
         await partitions.ready()
         applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, sender.windowKey, patch)
+        return partitions.overlay.afterPatch()
       }
     }
   )
