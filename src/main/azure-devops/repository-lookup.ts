@@ -64,7 +64,11 @@ export async function readPushRepositoryIds(
     }
     const pushRepo = parseAzureDevOpsRepoRef(url)
     // The token belongs to the origin's server; never send it to another push host.
-    const sameServer = new URL(url).origin === new URL(repo.webBaseUrl).origin
+    // Azure serves one organization on both dev.azure.com and <organization>.visualstudio.com.
+    const sameServer =
+      new URL(url).origin === new URL(repo.webBaseUrl).origin ||
+      (repo.organization &&
+        pushRepo?.organization?.toLowerCase() === repo.organization.toLowerCase())
     const id = pushRepo && sameServer ? (await getRepository(pushRepo)).id : null
     if (!id) {
       return null
