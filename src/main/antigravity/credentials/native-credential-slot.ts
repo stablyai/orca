@@ -48,15 +48,13 @@ export const isAgyLoginTempFileName = (name: string): boolean => TEMP.test(name)
 export const isAgyLoginArtifactFileName = (name: string): boolean =>
   ARTIFACT.test(name) || TEMP.test(name)
 
-let suppliedHostDefault = false
-
 export function inheritsAgyDefault(env: NodeJS.ProcessEnv): boolean {
-  return suppliedHostDefault && env.AGY_UNIFIED_LOGIN === '1'
+  return process.env.ORCA_AGY_LOGIN_DEFAULT === '1' && env.AGY_UNIFIED_LOGIN === '1'
 }
 
 // A surviving terminal daemon may predate the app's login default.
 export function applyAgyTerminalLogin(env: NodeJS.ProcessEnv, project: NodeJS.ProcessEnv): void {
-  if (inheritsAgyDefault(process.env) && envValue(project, 'AGY_UNIFIED_LOGIN')) {
+  if (envValue(project, 'AGY_UNIFIED_LOGIN')) {
     return
   }
   if (process.env.AGY_UNIFIED_LOGIN && !envValue(env, 'AGY_UNIFIED_LOGIN')?.trim()) {
@@ -69,7 +67,7 @@ export function defaultAgyUnifiedLogin(env: NodeJS.ProcessEnv, platform = proces
   if (!envValue(env, 'AGY_UNIFIED_LOGIN', platform)?.trim()) {
     env.AGY_UNIFIED_LOGIN = '1'
     if (env === process.env) {
-      suppliedHostDefault = true
+      env.ORCA_AGY_LOGIN_DEFAULT = '1'
     }
   }
 }

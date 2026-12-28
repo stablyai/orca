@@ -169,8 +169,19 @@ describe('local plugin selection', () => {
     return spawnOptions.env
   }
 
+  it.each([
+    ['1', '0'],
+    ['0', '1']
+  ])('lets a terminal project override host login %s with %s', async (host, project) => {
+    vi.stubEnv('AGY_UNIFIED_LOGIN', host)
+    vi.stubEnv('ORCA_AGY_LOGIN_DEFAULT', undefined)
+    const pane = await terminal(false, { AGY_UNIFIED_LOGIN: project })
+    expect(pane?.AGY_UNIFIED_LOGIN).toBe(project)
+  })
+
   it('lets the project choose the terminal login when Orca supplied the host default', async () => {
     vi.stubEnv('AGY_UNIFIED_LOGIN', undefined)
+    vi.stubEnv('ORCA_AGY_LOGIN_DEFAULT', undefined)
     defaultAgyUnifiedLogin(process.env)
     const project = { AGY_UNIFIED_LOGIN: '0' }
     expect((await terminal(false, project))?.AGY_UNIFIED_LOGIN).toBe('0')
@@ -184,6 +195,7 @@ describe('local plugin selection', () => {
     vi.stubEnv('AGY_UNIFIED_LOGIN', '0')
     vi.stubEnv('WSLENV', 'AGY_UNIFIED_LOGIN/u')
     const pane = await terminal(true, {})
+    expect(pane?.AGY_UNIFIED_LOGIN).toBeUndefined()
     expect({ ...process.env, ...pane }.AGY_UNIFIED_LOGIN).toBe('0')
   })
 

@@ -12,7 +12,10 @@ import {
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { defaultAgyUnifiedLogin } from '../../../antigravity/credentials/native-credential-slot'
 import { resolveBotSessionEnv } from '../../../bots/workspaces/bot-project-runtime-env'
-import { mergeSessionEnvironment } from './structured-session-child-env'
+import {
+  mergeSessionEnvironment,
+  sealStructuredLaunchChildAsync
+} from './structured-session-child-env'
 import { resolveChatProjectEnv } from './chat-project-env'
 
 function projectFixture(envVars: Record<string, string>) {
@@ -61,14 +64,27 @@ it('keeps project defaults out of other users and workers in the same checkout',
   expect(await read()).toEqual({})
 })
 
+function startOrca(inherited?: string) {
+  vi.stubEnv('AGY_UNIFIED_LOGIN', inherited)
+  vi.stubEnv('ORCA_AGY_LOGIN_DEFAULT', inherited)
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  defaultAgyUnifiedLogin(process.env)
+}
+
+it('lets a project override a login default inherited by a child Orca process', () => {
+  startOrca('1')
+  const base = { AGY_UNIFIED_LOGIN: process.env.AGY_UNIFIED_LOGIN ?? '' }
+  const project = { AGY_UNIFIED_LOGIN: '0' }
+  expect(mergeSessionEnvironment(project, base, []).env.AGY_UNIFIED_LOGIN).toBe('0')
+})
+
 it.each(['chat', 'bot'])(
   'lets a project override the inherited login default in a %s',
   async (kind) => {
-    vi.stubEnv('AGY_UNIFIED_LOGIN', undefined)
-    onTestFinished(() => {
-      vi.unstubAllEnvs()
-    })
-    defaultAgyUnifiedLogin(process.env)
+    startOrca()
+    expect(process.env.ORCA_AGY_LOGIN_DEFAULT).toBe('1')
     const { read, store, projectId } = projectFixture({ AGY_UNIFIED_LOGIN: '0' })
     const project =
       kind === 'bot'
@@ -82,3 +98,17 @@ it.each(['chat', 'bot'])(
     ).toBe('1')
   }
 )
+
+it('keeps an explicit agent login when sealing a child with a different project login', async () => {
+  startOrca()
+  const { env } = await sealStructuredLaunchChildAsync({
+    agent: 'antigravity',
+    sessionId: 'session',
+    spawnToken: 'token',
+    env: { AGY_UNIFIED_LOGIN: '1' },
+    inheritedEnvToDelete: [],
+    explicitLaunchEnv: { AGY_UNIFIED_LOGIN: '1' },
+    sessionEnv: { AGY_UNIFIED_LOGIN: '0' }
+  })
+  expect(env.AGY_UNIFIED_LOGIN).toBe('1')
+})
