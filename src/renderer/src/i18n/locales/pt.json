@@ -10033,9 +10033,9 @@
             "settingsOwn": "Ler e alterar as próprias configurações",
             "terminalRun": "Executar comandos nos seus terminais, incluindo SSH",
             "agentsRead": "Receber notificações quando o status do agente mudar",
-            "terminalRead": "Leia a saída dos seus terminais, incluindo SSH",
-            "workspaceWrite": "Abra seus espaços de trabalho e arquivos e execute comandos integrados",
-            "agentLaunch": "Inicie agentes em seus espaços de trabalho, incluindo SSH",
+            "terminalRead": "Ler a saída dos seus terminais, incluindo SSH",
+            "workspaceWrite": "Abrir seus espaços de trabalho e arquivos e executar comandos integrados",
+            "agentLaunch": "Iniciar agentes em seus espaços de trabalho, incluindo SSH",
             "appearanceWrite": "Publicar e selecionar as cores do aplicativo desktop, do editor e do terminal",
             "workspaceCreate": "Criar espaços de trabalho (novas branches e worktrees do Git) nos seus projetos locais e nos acessados via SSH. O Orca só executa o script de configuração se as configurações do projeto permitirem",
             "automationRead": "Ler suas automações, incluindo nomes, prompts, agentes, projetos, espaços de trabalho e agendamentos",
@@ -10044,7 +10044,7 @@
           },
           "decisionFailed": "Não foi possível salvar a decisão de permissão. Tente novamente.",
           "fullAccessWarning": "Acesso total: é executado como um programa normal e pode ler seus arquivos, usar seus logins salvos e chaves SSH, usar a rede, executar outros programas e controlar o Orca, incluindo seus terminais e agentes.",
-          "uiWarning": "Executa o código do editor dentro do Orca para desenhar a visualização. O Orca mostra a que ele pode acessar e pergunta antes de ativá-lo."
+          "uiWarning": "Executa o código do publicador dentro do Orca para desenhar a visualização. O Orca mostra o que o plugin pode acessar e pergunta antes de ativá-lo."
         },
         "SparsePresetSettingsSection": {
           "6fa754d20f": "Excluir",
@@ -10194,7 +10194,7 @@
           "viewLogs": "Ver logs",
           "disableLabel": "Desativar {{value0}}",
           "enableLabel": "Ativar {{value0}}",
-          "invalidPluginError": "O manifesto do plugin ou os arquivos instalados são inválidos. Corrija o plugin e atualize.",
+          "invalidPluginError": "Os arquivos deste plugin são inválidos. Corrija-os e depois atualize.",
           "syntaxFailed": "O realce parou: esta gramática falhou."
         },
         "WslCliRegistration": {
@@ -11139,7 +11139,7 @@
           "title": "Plugins",
           "description": "Temas, idiomas, comandos e mais.",
           "logsFailed": "Não foi possível carregar os logs do plugin.",
-          "rollbackFailed": "Não foi possível reverter este plugin. Uma versão imutável anterior pode não estar disponível.",
+          "rollbackFailed": "Não foi possível reverter este plugin.",
           "fileTypeSuggestionsLabel": "Sugerir plugins para arquivos desconhecidos",
           "restartFailed": "Não foi possível reiniciar {{value0}}."
         },
@@ -11664,12 +11664,12 @@
           "incompatible": "Este plugin requer uma versão diferente do Orca.",
           "installUnsafePath": "O plugin contém um caminho de arquivo ou link simbólico inseguro e não foi instalado.",
           "installLimit": "O plugin excede os limites de tamanho de instalação ou contagem de arquivos do Orca.",
-          "installGit": "O Orca não conseguiu obter a revisão Git fixada. Verifique a URL, o #ref, o acesso e a configuração do Git do sistema.",
+          "installGit": "Não foi possível obter esta revisão do Git. Verifique a URL, o #ref e o acesso.",
           "invalidManifestMissing": "A raiz do plugin está sem o orca-plugin.json. Adicione-o e depois atualize os plugins.",
           "invalidManifest": "orca-plugin.json é inválido. Corrija-o e depois atualize os plugins.",
           "installedManifestUnloadable": "Esta versão não pode ser carregada neste Orca. Atualize-a ou reinstale-a.",
           "invalidArtifact": "Um arquivo de worker ou painel declarado está ausente ou é inseguro. Corrija os arquivos do plugin e depois atualize.",
-          "consentChanged": "O plugin mudou enquanto você o revisava. Feche esta caixa de diálogo e revise as permissões atualizadas.",
+          "consentChanged": "Este plugin mudou enquanto você o revisava. Revise-o novamente.",
           "installGitMoved": "O repositório mudou depois que o Orca o verificou. Tente novamente.",
           "installReservedIdentity": "Este plugin usa um nome reservado para plugins oficiais do Orca, que só são instalados pelo catálogo do Orca. Para sua própria cópia ou fork, altere \"id\" em orca-plugin.json para que não comece com \"orca-\" e defina \"publisher\" com o seu próprio nome."
         },
@@ -11873,7 +11873,7 @@
           "placeholder": "Caminho para uma pasta de plugin",
           "add": "Adicionar caminho",
           "teamDisabled": "As pastas de desenvolvimento foram desativadas pela sua equipe.",
-          "reviewHelp": "Revisado uma vez. Edições de código depois rodam sem perguntar.",
+          "reviewHelp": "Revisadas uma vez. Edições de código posteriores são executadas sem perguntar.",
           "dialogTitle": "Pastas de desenvolvimento"
         },
         "GeneralPane": {
@@ -12985,7 +12985,7 @@
             "history": "Histórico",
             "appearance": "Aparência",
             "notifications": "Notificações",
-            "ownData": "Seus próprios dados",
+            "ownData": "Os próprios dados",
             "files": "Arquivos de {{value0}}"
           },
           "fullAccessTitle": "Acesso total, como qualquer aplicativo que você instala",
@@ -13160,10 +13160,10 @@
           "history": "Ver as alterações no {{value0}}"
         },
         "PluginNotOfficialWarning": {
-          "unknownPublisher": "seu editor",
-          "install": "Confirme que você confia em {{value0}} antes de instalar. Este plugin executa o código do editor dentro do Orca.",
-          "update": "Confirme que você confia em {{value0}} antes de atualizar. Este plugin executa o código do editor dentro do Orca.",
-          "installed": "Confirme que você confia em {{value0}}. Este plugin executa o código do editor dentro do Orca.",
+          "unknownPublisher": "quem o publicou",
+          "install": "Confirme que você confia em {{value0}} antes de instalar. Este plugin executa o código do publicador dentro do Orca.",
+          "update": "Confirme que você confia em {{value0}} antes de atualizar. Este plugin executa o código do publicador dentro do Orca.",
+          "installed": "Confirme que você confia em {{value0}}. Este plugin executa o código do publicador dentro do Orca.",
           "label": "Não é um plugin oficial:",
           "translations": "Traduções podem alterar qualquer texto do Orca. Confirme que você confia em {{value0}}.",
           "community": "Plugin da comunidade"
@@ -23854,7 +23854,7 @@
           "searchPlaceholder": "Pesquisar plugins",
           "updates": "Atualizações",
           "clearSearch": "Limpar busca",
-          "notInstalled": "Não instalado"
+          "notInstalled": "Não instalados"
         },
         "PluginListRow": {
           "official": "Oficial"
@@ -30028,7 +30028,7 @@
       "daemonProtocolDowngrade": "Esta versão pode usar um serviço de terminal mais antigo que esta cópia do Orca, então instalá-la aqui pode interromper seus terminais e chats abertos. Para usá-la mesmo assim, feche seus terminais e chats, encerre o Orca e instale-a manualmente pela página da versão.",
       "profileStateRollbackRequired": "Esta versão é anterior ao armazenamento de perfis em SQLite. Encerre o Orca e execute “{{command}}” com a CLI atual para cada perfil antes de instalá-la manualmente.",
       "channelUnsupportedPlatform": "As versões do canal “{{channel}}” estão disponíveis apenas para macOS, Windows e Linux.",
-      "unsignedDevChannel": "As versões do canal “{{channel}}” não são assinadas. A versão assinada atual só instala atualizações assinadas pelo editor do Orca. Baixe o instalador na página de versões e execute-o uma vez. Depois, as atualizações voltam a funcionar normalmente, inclusive para voltar ao canal estável.",
+      "unsignedDevChannel": "As versões do canal “{{channel}}” não são assinadas. A versão assinada atual só instala atualizações assinadas pelo publicador do Orca. Baixe o instalador na página de versões e execute-o uma vez. Depois, as atualizações voltam a funcionar normalmente, inclusive para voltar ao canal estável.",
       "linuxPackageMissing": "O pacote baixado não está mais no cache de atualizações. Baixe a atualização novamente ou obtenha-a na página oficial de releases.",
       "linuxPackageNotRegular": "O pacote baixado não é mais um arquivo válido no cache de atualizações. Baixe a atualização novamente ou obtenha-a na página oficial de releases.",
       "linuxPackageHashMismatch": "O pacote baixado não corresponde mais ao release verificado, por isso o Orca não o encaminhará a um gerenciador de pacotes. Baixe a atualização novamente ou obtenha-a na página oficial de releases.",
