@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import { normalizeProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
 import { errorMessage } from '../../../src/shared/errors/error-message'
@@ -64,11 +64,14 @@ export function useMobileAccountsSnapshot({
   // Dated by when its read was sent, so a failure from an earlier connection doesn't outlive it.
   const [failure, setFailure] = useState<{ message: string; at: number } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const readGeneration = useRef(0)
+  const refreshGeneration = useRef(0)
   // Data this screen didn't read itself, such as a previous visit's in the same document, can't vouch for usage.
   const [mountedAt] = useState(Date.now)
 
   const acceptSnapshot = useCallback(
     (nextSnapshot: AccountsSnapshot) => {
+      readGeneration.current += 1
       queryClient.setQueryData(accountsSnapshotKey(hostId), nextSnapshot)
       setFailure(null)
     },
@@ -77,6 +80,7 @@ export function useMobileAccountsSnapshot({
   const rejectInvalidSnapshot = useCallback(
     (readAt = Date.now()) => {
       // Fail closed on unrecognized snapshot: stale data can expose finite reset for wrong account.
+      readGeneration.current += 1
       queryClient.setQueryData(accountsSnapshotKey(hostId), null)
       setFailure({
         message: t('accounts.screen.invalidSnapshot', 'Invalid accounts snapshot from host'),
@@ -90,13 +94,15 @@ export function useMobileAccountsSnapshot({
     if (!client) {
       return
     }
+    const readAtGeneration = ++readGeneration.current
+    const refreshAtGeneration = ++refreshGeneration.current
     setRefreshing(true)
     const sentAt = Date.now()
     // A reply sent before a reconnect speaks for the old connection; the new one's stream answers instead.
     const reconnectedSince = () => (client.getLastConnectedAt() ?? 0) > sentAt
     try {
       const res = await client.sendRequest('accounts.list')
-      if (reconnectedSince()) {
+      if (readAtGeneration !== readGeneration.current || reconnectedSince()) {
         return
       }
       if (res.ok) {
@@ -105,7 +111,7 @@ export function useMobileAccountsSnapshot({
         setFailure({ message: res.error.message, at: sentAt })
       }
     } catch (e) {
-      if (reconnectedSince()) {
+      if (readAtGeneration !== readGeneration.current || reconnectedSince()) {
         return
       }
       if (e instanceof AccountsSnapshotError) {
@@ -114,7 +120,9 @@ export function useMobileAccountsSnapshot({
         setFailure({ message: errorMessage(e), at: sentAt })
       }
     } finally {
-      setRefreshing(false)
+      if (refreshAtGeneration === refreshGeneration.current) {
+        setRefreshing(false)
+      }
     }
   }, [acceptSnapshot, client, rejectInvalidSnapshot])
 
