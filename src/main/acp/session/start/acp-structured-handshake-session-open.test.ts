@@ -23,10 +23,19 @@ import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import {
+  replaceAgentSessionRecordOptions,
+  replaceAtRestAgentSessionOptionsBatch
+} from '../../../runtime/agent-session/records/agent-session-record-options'
 import { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
 import { savedItemRecorded } from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import { createDeferredStructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { applyStructuredAgentSessionLaunchOptionsBatch } from '../../../native-chat/agent-session-wire/options/structured-agent-session-launch-options'
 import { providerTimelineSink } from '../../../native-chat/agent-session-timeline/provider-timeline-plan'
+import { acpStructuredAgentDefinition } from '../acp-structured-agent-definitions'
+import { applyAcpSessionOption } from '../../options/acp-session-option-write'
+import { prepareAcpMessageOptions } from '../../turns/acp-message-execution-options'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
 const folders: string[] = []
 afterEach(async () => {
@@ -454,4 +463,256 @@ describe('pre-session authenticate failure on reopen', () => {
     await expect(cancelledTakeover.result).rejects.toThrow()
     expect(discardCancelled).not.toHaveBeenCalled()
   })
+})
+
+describe('clearing a pinned bot model', () => {
+  function launchSyncHarness(
+    provider: string,
+    initialOptions: Record<string, string>,
+    savedModels:
+      | { origin: 'unknown' }
+      | {
+          origin: 'probe'
+          models: {
+            id: string
+            label: string
+            isDefault: boolean
+            efforts: readonly { value: string; label: string }[]
+          }[]
+        }
+  ) {
+    const records = new Map<string, AgentSessionRecord>([
+      [
+        'chat-1',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the launch-options fields are read by this test.
+        {
+          sessionId: 'chat-1',
+          provider,
+          accountHome: { variable: 'GEMINI_HOME', path: '/fixture/home' },
+          location: { executionHostId: 'local', workspaceId: 'ws-1', wslDistro: null },
+          launchDirectory: '/fixture/ws',
+          lease: { runtimeFence: 2, claimStatus: 'released', ownerProcess: null },
+          options: { ...initialOptions },
+          updatedAt: 1
+        } as unknown as AgentSessionRecord
+      ]
+    ])
+    const definition = acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC)
+    const store = {
+      deletedChats: { hasSession: () => false },
+      isSessionUnreadable: () => false,
+      getRecord: (id: string) => records.get(id) ?? null,
+      replaceSessionOptions: async (
+        replacement: Parameters<typeof replaceAgentSessionRecordOptions>[1]
+      ) => {
+        const next = replaceAgentSessionRecordOptions(
+          records.get(replacement.sessionId)!,
+          replacement
+        )
+        records.set(replacement.sessionId, next)
+        return next
+      },
+      replaceAtRestOptions: async (
+        batch: Parameters<typeof replaceAtRestAgentSessionOptionsBatch>[1]
+      ) => replaceAtRestAgentSessionOptionsBatch(records, batch)
+    }
+    const context = {
+      deps: {
+        store,
+        adapter: {},
+        agents: { definition: () => definition },
+        logger: { warn: () => {}, error: () => {} },
+        modelCatalog: { read: async () => savedModels }
+      },
+      sessions: new Map(),
+      startFlights: new Map(),
+      serialize: <T>(_id: string, fn: () => Promise<T>) => fn(),
+      now: () => 42,
+      publish: () => {},
+      publishRecordNotes: () => {}
+    }
+    return {
+      records,
+      clear: () =>
+        applyStructuredAgentSessionLaunchOptionsBatch(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host context for launch-options sync.
+          context as unknown as Parameters<typeof applyStructuredAgentSessionLaunchOptionsBatch>[0],
+          ['chat-1'],
+          {
+            provider,
+            options: {},
+            previousOptions: { ...initialOptions },
+            changedBy: { at: 42, via: 'settings' }
+          }
+        )
+    }
+  }
+
+  async function resumeAndPromptAntigravity(persistedOptions: Record<string, string>) {
+    const spec = ANTIGRAVITY_LAUNCH_SPEC
+    const agent = new AcpScriptedAgent()
+    const cwd = tmpdir()
+    const availableModels = [
+      { modelId: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
+      { modelId: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' }
+    ]
+    let activeModel = 'gemini-2.5-pro'
+    let promptModel: string | undefined
+    agent.on('initialize', (frame) =>
+      agent.reply(frame, {
+        protocolVersion: 1,
+        agentCapabilities: { sessionCapabilities: { resume: {} } }
+      })
+    )
+    agent.on('session/resume', (frame) => {
+      activeModel = 'gemini-2.5-pro'
+      agent.reply(frame, { models: { currentModelId: activeModel, availableModels } })
+    })
+    agent.on('session/set_model', (frame) => {
+      activeModel = (frame.params as { modelId: string }).modelId
+      agent.reply(frame, {})
+    })
+    agent.on('session/prompt', (frame) => {
+      promptModel = activeModel
+      agent.reply(frame, { stopReason: 'end_turn' })
+    })
+    const connection = new FakeAcpChild({ command: 'agy', args: [], cwd, env: {} }, {}, agent)
+    const options = new AcpStructuredOptions(spec.dialect)
+    const child = {
+      sessionId: 'chat-1',
+      fence: 2,
+      ended: false,
+      closeRequested: false,
+      journalClosed: null,
+      connection,
+      spec,
+      options
+    }
+    let lane: AcpStructuredLane | undefined
+    const clearLane = () => {
+      lane?.dispose()
+      lane = undefined
+    }
+    const signal = new AbortController().signal
+    try {
+      await initializeAcpStructuredSession(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: in-memory handshake fixture.
+        {
+          acquire: {
+            identity: { sessionId: 'chat-1' },
+            fence: 2,
+            permissionMode: 'own',
+            options: persistedOptions
+          },
+          signal,
+          deps: { now: () => 42 },
+          launch: {
+            spec,
+            cwd,
+            env: {},
+            intendedOptions: persistedOptions,
+            resume: {
+              sessionId: 'earlier-session',
+              key: 'earlier-key',
+              cursor: '{"v":1,"auth":"agy-login","model":"gemini-2.5-flash","mcp":[]}',
+              mayBeUnsaved: async () => false,
+              lossKeys: []
+            }
+          },
+          connection,
+          options,
+          prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
+          child,
+          abandoned: () => false,
+          lanes: {
+            create: (id: string) =>
+              (lane = new AcpStructuredLane({
+                sessionId: 'chat-1',
+                providerSessionId: id,
+                agent: spec.agent,
+                agentName: 'Antigravity',
+                generation: 'generation-2',
+                dialect: spec.dialect,
+                sink: { tryAppendTransition: () => ({ accepted: true }) },
+                logger: { warn: () => {}, error: () => {} },
+                onFailed: () => {},
+                onInputAccepted: () => {}
+              })),
+            clear: clearLane,
+            finishLoad: () => null
+          },
+          onSettled: () => {},
+          onSessionLost: () => {},
+          poisoned: { has: () => false, clear: () => {} }
+        } as unknown as Parameters<typeof initializeAcpStructuredSession>[0]
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake populates turns on child.
+      const session = child as unknown as AcpStructuredSession
+      const bound = { agent: spec.agent, timeoutMs: 5_000, signal }
+      await prepareAcpMessageOptions(
+        session,
+        persistedOptions,
+        (key, value) => applyAcpSessionOption(session, { key, value }, bound),
+        () => true,
+        signal
+      )
+      session.turns!.dispatch(
+        { clientMessageId: 'send-1', requestedAt: 42, prompt: [{ type: 'text', text: 'Next' }] },
+        'cancel'
+      )
+      await session.turns!.whenIdle()
+      return promptModel
+    } finally {
+      clearLane()
+      agent.close()
+    }
+  }
+
+  it('runs the announced default after clearing a pinned Antigravity model, and keeps Flash without a clear', async () => {
+    const saved = {
+      origin: 'probe' as const,
+      models: [
+        { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', isDefault: false, efforts: [] },
+        { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', isDefault: true, efforts: [] }
+      ]
+    }
+    const cleared = launchSyncHarness('antigravity', { model: 'gemini-2.5-flash' }, saved)
+    await cleared.clear()
+    const clearedRecord = cleared.records.get('chat-1')!
+    expect(await resumeAndPromptAntigravity(clearedRecord.options ?? {})).toBe('gemini-2.5-pro')
+    expect(clearedRecord.pendingModelChange).toMatchObject({
+      fromModel: 'gemini-2.5-flash',
+      toModel: 'gemini-2.5-pro',
+      toModelLabel: 'Gemini 2.5 Pro'
+    })
+
+    const untouched = launchSyncHarness('antigravity', { model: 'gemini-2.5-flash' }, saved)
+    expect(await resumeAndPromptAntigravity(untouched.records.get('chat-1')!.options ?? {})).toBe(
+      'gemini-2.5-flash'
+    )
+  })
+
+  it.each([
+    {
+      provider: 'antigravity',
+      initial: { model: 'gemini-2.5-flash', effort: 'low' },
+      expectedOptions: { model: 'gemini-2.5-flash', effort: 'low' },
+      expectsNotice: false
+    },
+    {
+      provider: 'grok',
+      initial: { model: 'grok-3', effort: 'low' },
+      expectedOptions: {},
+      expectsNotice: true
+    }
+  ] as const)(
+    'with no saved default row, $provider ends with $expectedOptions and notice=$expectsNotice',
+    async ({ provider, initial, expectedOptions, expectsNotice }) => {
+      const harness = launchSyncHarness(provider, { ...initial }, { origin: 'unknown' })
+      await harness.clear()
+      const record = harness.records.get('chat-1')!
+      expect(record.options).toEqual(expectedOptions)
+      expect(record.pendingModelChange !== undefined).toBe(expectsNotice)
+    }
+  )
 })

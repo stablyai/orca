@@ -181,6 +181,17 @@ export function queuedPickPermissionMode(
   return switchedChatPermissionMode(agent, pickedMode, current, configuredMode?.(agent, current))
 }
 
+export async function resolveSavedDefaultCatalogModel(
+  deps: Parameters<typeof savedAgentSessionCatalogModels>[0],
+  agent: StructuredAgentId,
+  sessionId?: string,
+  workspacePath?: string | null
+) {
+  return (await savedAgentSessionCatalogModels(deps, agent, sessionId, workspacePath, false))?.find(
+    (m) => m.isDefault
+  )
+}
+
 export async function resolveSwitchModelDisplayLabel(
   deps: Parameters<typeof savedAgentSessionCatalogModels>[0],
   agent: StructuredAgentId,
@@ -192,9 +203,11 @@ export async function resolveSwitchModelDisplayLabel(
   const pick = (r?: readonly R[]) =>
     (modelId ? listedModelDescribing(r ?? [], undefined, modelId) : r?.find((m) => m.isDefault))
       ?.label
-  const live = await savedAgentSessionCatalogModels(deps, agent, sessionId, workspacePath, false)
+  const live = modelId
+    ? pick(await savedAgentSessionCatalogModels(deps, agent, sessionId, workspacePath, false))
+    : (await resolveSavedDefaultCatalogModel(deps, agent, sessionId, workspacePath))?.label
   const seed = getAgentSessionOptionLaunchCatalog(agent)?.models
-  const raw = pick(live) ?? pick(seed) ?? (modelId ? unlistedModelLabel(agent, modelId) : undefined)
+  const raw = live ?? pick(seed) ?? (modelId ? unlistedModelLabel(agent, modelId) : undefined)
   return raw ? raw.slice(0, 512) : undefined
 }
 
