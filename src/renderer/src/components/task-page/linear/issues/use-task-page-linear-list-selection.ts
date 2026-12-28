@@ -1,6 +1,6 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
-import { useState, useMemo } from 'react'
+import { useMemo } from 'react'
 import { LINEAR_ISSUE_LIST_MAX } from '../../../../../../shared/linear/issue-read-limits'
 import { useTranslate } from '@/i18n/use-translate'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
@@ -9,7 +9,6 @@ import {
   buildLinearTeamUrl,
   getLinearOrganizationUrlKeyFromIssueUrl
 } from '../../../../../../shared/linear/links'
-import { reconcileLinearTeamSelection } from '@/components/task-page/linear/issues/task-page-linear-team-selection'
 
 function linearTeamsFromIssues(issues: readonly LinearIssue[]): LinearTeam[] {
   const seen = new Set<string>()
@@ -78,8 +77,12 @@ export function useTaskPageLinearListSelection(
     linearCustomViewContentsError
   } = groups.linearCustomViews
   const { availableTeams } = groups.linearTeams
-  const { defaultLinearTeamSelection, linearTeamSelection, setLinearTeamSelection } =
-    groups.linearTeamChoice
+  const {
+    defaultLinearTeamSelection,
+    linearTeamSelection,
+    setLinearTeamSelection,
+    settleLinearTeamSelection
+  } = groups.linearTeamChoice
   const activeLinearIssues =
     selectedLinearProject && linearProjectTab === 'issues'
       ? linearProjectIssuesResult.items
@@ -184,25 +187,9 @@ export function useTaskPageLinearListSelection(
     })
   }, [availableTeams, linearIssueTeams])
 
-  // Why: team IDs belong to one workspace, so a workspace switch must not leave the list filtered by stale team IDs.
-  // Reconcile during render, keyed on team ids: options are rebuilt every render while an issue target change is pending.
-  const linearTeamOptionIds = useMemo(
-    () => linearTeamOptions.map((team) => team.id).join('\n'),
-    [linearTeamOptions]
-  )
-  const [reconciledTeamInputs, setReconciledTeamInputs] = useState<{
-    teamIds: string
-    selection: string[] | null
-  } | null>(null)
-  if (
-    linearTeamOptions.length > 0 &&
-    (reconciledTeamInputs?.teamIds !== linearTeamOptionIds ||
-      reconciledTeamInputs.selection !== defaultLinearTeamSelection)
-  ) {
-    setReconciledTeamInputs({ teamIds: linearTeamOptionIds, selection: defaultLinearTeamSelection })
-    setLinearTeamSelection(
-      reconcileLinearTeamSelection(linearTeamOptions, defaultLinearTeamSelection)
-    )
+  // Until the team list lands, the teams of the loaded issues are the ones to tick.
+  if (availableTeams.length === 0) {
+    settleLinearTeamSelection(linearIssueTeams)
   }
   return {
     linearTeamPicker: {

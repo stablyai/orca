@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { LinearIssueAttributeFilter } from '#shared/linear/issue-attribute-filter'
+import type { LinearTeam } from '#shared/linear/workspace-types'
 import type { TaskPageGroups } from '../../task-page-groups'
 import type { LinearReadScope } from '@/store/slices/linear/linear-slice-scope'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -9,6 +10,7 @@ import {
   storedLinearTeamSelection
 } from '@/store/slices/linear/linear-team-choice'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
+import { reconcileLinearTeamSelection } from './task-page-linear-team-selection'
 import { useAllTeamsLinearListExtent } from './use-all-teams-linear-list-extent'
 
 /** The ticked teams, with the paging of the issue list that is read for them. */
@@ -35,6 +37,27 @@ export function useTaskPageLinearTeamList(
     }
     return new Set(defaultLinearTeamSelection)
   })
+  const [settledTeamInputs, setSettledTeamInputs] = useState<{
+    teamIds: string
+    selection: string[] | null
+  } | null>(null)
+  // Settled in this same render, so paging never compares new teams with the old choice.
+  const settleLinearTeamSelection = (teams: LinearTeam[]): ReadonlySet<string> => {
+    const teamIds = teams.map((team) => team.id).join('\n')
+    if (
+      teams.length === 0 ||
+      (settledTeamInputs?.teamIds === teamIds &&
+        settledTeamInputs.selection === defaultLinearTeamSelection)
+    ) {
+      return linearTeamSelection
+    }
+    const settled = reconcileLinearTeamSelection(teams, defaultLinearTeamSelection)
+    setSettledTeamInputs({ teamIds, selection: defaultLinearTeamSelection })
+    setLinearTeamSelection(settled)
+    return settled
+  }
+  const { availableTeams } = groups.linearTeams
+  const settledTeamSelection = settleLinearTeamSelection(availableTeams)
   const allTeamsListExtent = useAllTeamsLinearListExtent(
     scope,
     groups.accountScope.selectedLinearWorkspaceId,
@@ -46,7 +69,7 @@ export function useTaskPageLinearTeamList(
     (entry) => hostListsLinearIssuesByTeam(target, entry)
   )
   const tickedTeamIds = listsIssues
-    ? linearTeamIdsForHost(groups.linearTeams.availableTeams, linearTeamSelection)
+    ? linearTeamIdsForHost(availableTeams, settledTeamSelection)
     : undefined
   // The list view already filters by team, so only a truncated list needs a read of its own.
   const linearTeamKey =
@@ -68,7 +91,12 @@ export function useTaskPageLinearTeamList(
     setLinearIssueLimit(allTeamsListExtent)
   }
   return {
-    linearTeamChoice: { defaultLinearTeamSelection, linearTeamSelection, setLinearTeamSelection },
+    linearTeamChoice: {
+      defaultLinearTeamSelection,
+      linearTeamSelection: settledTeamSelection,
+      setLinearTeamSelection,
+      settleLinearTeamSelection
+    },
     linearTeamPaging: {
       linearTeamKey,
       linearIssueLimit,
