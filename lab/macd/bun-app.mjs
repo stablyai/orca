@@ -432,6 +432,63 @@ async function freeze() {
   }
   say(`FREEZE ${JSON.stringify(count)}`)
 }
+/** Turned off on the version that is running: when do live terminals leave Bun? */
+async function switchoff() {
+  m.install(NEW)
+  const data = join(UD, 'orca-data.json')
+  const optedIn = (on) => {
+    const d = JSON.parse(readFileSync(data, 'utf8'))
+    d.settings.experimentalBunAotRuntime = on
+    writeFileSync(data, JSON.stringify(d))
+  }
+  for (const how of ['kill switch', 'opted out']) {
+    const bun = await serveOn('bun', ['s1', 's2'])
+    await m.quit()
+    if (how === 'opted out') {
+      optedIn(false)
+    } else {
+      m.policy(1001, true)
+    }
+    for (const n of [1, 2]) {
+      await m.open()
+      if (how === 'opted out') {
+        verdict(
+          (await m.page('window.api.settings.get()')).value?.experimentalBunAotRuntime === false,
+          `${how}: the app sees it`
+        )
+      }
+      await m.same(`${how}, app start ${n}`)
+      verdict(
+        (await m.only()).pid === bun.pid,
+        `${how}, app start ${n}: live terminals stay on the same Bun daemon`
+      )
+      await delay(70_000)
+      verdict(
+        alive(bun.pid) && shells().every(alive),
+        `${how}, app start ${n}: a clean-up later they still do`,
+        `Bun copies on disk ${m.ready().length}`
+      )
+      await m.quit()
+    }
+    // As after a restart of the computer: daemon and shells are gone, the app starts a new daemon.
+    process.kill(exact(bun.pid), 'SIGTERM')
+    await until(() => !alive(bun.pid), 10_000, 50)
+    sh(`/bin/launchctl bootout ${DOMAIN}/${bun.launchd} 2>/dev/null`)
+    shells()
+      .filter(alive)
+      .forEach((p) => process.kill(exact(p), 'SIGKILL'))
+    m.forget()
+    await m.open()
+    await m.term('fresh')
+    await on('node', `${how}, a new daemon after the old one ended`)
+    unmarked(how)
+    await delay(70_000)
+    verdict(!m.ready().length, `${how}: the unused Bun copy is deleted`, m.ready().join())
+    await m.same(`${how}, on Node`)
+    await m.quit()
+    await m.stopEverything()
+  }
+}
 const N = 12
 /** Lines of each long terminal that the renderer holds, by opening every tab. */
 async function lines(why, wanted) {
@@ -600,7 +657,7 @@ async function updater() {
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater }[part]()
+  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

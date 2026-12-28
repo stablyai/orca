@@ -57,4 +57,8 @@ PUBLISHED Added 2026-12-28 before any of these runs. NEW = published v1.4.325 (t
                     ahead: Node to Bun, three reopens, then Bun to Node. Every shell keeps its process number and takes typing each time, a
                     running loop goes on, and under NEW no terminal has fewer than 4,900 of its 5,000 lines. ONE lost terminal or ONE short
                     terminal under NEW = no-go. Back to Node goes through 1.4.324, because nobody here can sign a later version.
+          switchoff v1.4.325 with live terminals on Bun, then the policy's kill switch, and separately the opt-in setting off, set while the app
+                    is closed. Two app starts: the same Bun daemon and shells serve on, also after the background clean-up. Then the daemon
+                    ends as in a restart of the computer: the next one is Node, no failure marker, the Bun copy is deleted. `fresh` covers
+                    "Restart terminals", which ends the terminals. ONE lost terminal = no-go.
           A fault of the harness is fixed and that part alone rerun; both runs are reported. M4 Air: function only.
