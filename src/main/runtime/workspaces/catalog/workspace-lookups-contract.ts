@@ -25,6 +25,7 @@ import type { TerminalRecords } from '../../terminal/records/terminal-records-co
 import type { WorkspaceIdentityHostHint } from '../../window-ownership/workspace-identity-resolution'
 import type { RuntimeWorkspaceSelection } from '../runtime-workspace-selection'
 import type { SavedSessions } from '../session-hosts/saved-sessions-contract'
+import type { HostedReviewCheckouts } from '../source-control/hosted-review-checkouts'
 import type { WorkspaceSelectorLookup } from '../workspace-selector-lookup'
 import type { RepoWorktreeScans } from './repo-worktree-scans'
 import type { ResolvedWorktreeCatalog } from './resolved-worktree-catalog'
@@ -73,10 +74,7 @@ export type WorkspaceLookups = {
     includeSidebarHidden?: boolean
   ): ResolvedWorktreeSnapshot
   isWorkspaceNotificationMuted(workspaceId: string): boolean
-  resolveHostedReviewTarget(args: { repoSelector: string; worktreeSelector?: string }): Promise<{
-    repo: Repo
-    repoPath: string
-  }>
+  resolveHostedReviewTarget: HostedReviewCheckouts['targetOf']
   getHostedReviewExecutionOptions(
     repo: Repo,
     admissionTier?: GitAdmissionTier
@@ -172,39 +170,3 @@ export type WorkspaceLookupsDeps = {
   tabs: Late<SessionTabLists, 'mobileSessionTabsByWorktree'>
   commands: Late<RuntimeCommands, 'runtimeFileTargets' | 'workspaceFileTargets'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const WORKSPACE_LOOKUPS_API = [
-  'createRuntimeWorkspacePathResolver',
-  'detectProjectLaunchContext',
-  'findWorkspaceReferences',
-  'getExplicitSessionWorktreeIdSelector',
-  'getKnownWorktreeIdForPty',
-  'invalidateResolvedWorktreeCache',
-  'invalidateSshWorktreeScanCache',
-  'invalidateWorktreeCatalog',
-  'invalidateWorktreeScanCacheForRepo',
-  'isWorkspaceNotificationMuted',
-  'listCrossStoreLineage',
-  'listDetectedManagedWorktrees',
-  'listManagedWorktrees',
-  'listRepos',
-  'listRetiredWorktreeNames',
-  'listVisibleRepos',
-  'listWorkspaceReferences',
-  'peekPublishedWorkspaceFileTarget',
-  'readAgentWorkerWorkspaces',
-  'readAgentWorkspaceSet',
-  'repoScans',
-  'resolveAgentDetectionHost',
-  'resolveManagedFolderWorkspace',
-  'resolveManagedTerminalWorkspaceTarget',
-  'resolveProjectRuntimeForWorktree',
-  'resolveRuntimeWorkspacePath',
-  'resolveTerminalWorkspaceLaunchScope',
-  'resolveWorkspaceIdentity',
-  'showManagedTerminalWorkspace',
-  'showManagedWorktree',
-  'showTerminalWorkspaceLaunchScope',
-  'worktreeCatalog'
-] as const

@@ -117,10 +117,19 @@ export function applyJournalSqlRewindCommand(
     const providerHandle = agentSessionJournalProviderHandle({
       agent: record.provider,
       providerHandle: rewind.providerFork
-        ? claudeProviderHandle(
-            rewind.providerFork.sessionId,
-            rewind.providerFork.resumeCursor ?? null
-          )
+        ? record.provider === 'claude'
+          ? claudeProviderHandle(
+              rewind.providerFork.sessionId,
+              rewind.providerFork.resumeCursor ?? null
+            )
+          : {
+              transport: handle?.transport ?? 'zcode-app-server',
+              agent: record.provider,
+              nativeId: rewind.providerFork.sessionId,
+              ...(rewind.providerFork.resumeCursor
+                ? { resumeCursor: rewind.providerFork.resumeCursor }
+                : {})
+            }
         : (handle ?? null)
     })
     const nativeOrigin =
@@ -131,8 +140,11 @@ export function applyJournalSqlRewindCommand(
             raw: {
               version: 1 as const,
               kind: 'native_copy' as const,
-              agent: 'claude',
-              unit: 'claude-entry' as const,
+              agent: record.provider,
+              unit:
+                record.provider === 'zcode'
+                  ? ('zcode-message' as const)
+                  : ('claude-entry' as const),
               providerHandle,
               ids: rewind.providerFork.coverage
             }

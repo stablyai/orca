@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -130,15 +131,22 @@ beforeEach(async () => {
   } as unknown as StructuredAgentSessionHost)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these ports are used, over real item, attachment and mail stores.
   runtime = {
-    getOrchestrationDb: () => mail,
-    getExistingOrchestrationDb: () => mail,
-    ensureStructuredAgentSessionHost: async () => {},
     parts: {
-      chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' }
+      orchestration: {
+        getOrchestrationDb: () => mail,
+        getExistingOrchestrationDb: () => mail
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+      chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
+      mail: { notifyMessageArrived: () => {} }
     },
-    notifyMessageArrived: () => {},
     lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
-    bots: { list: () => [MAKER, FIXER], assertEnabled: () => {}, setHome: async () => MAKER },
+    bots: {
+      list: () => [MAKER, FIXER],
+      assertEnabled: () => {},
+      setHome: async () => MAKER,
+      workChoices: () => BOT_WORK_CHOICE_DEFAULTS
+    },
     botItems: {
       store: () => memoryBotItemsRemote(items),
       showView: async (item: BotItemRecord, after: number, limit: number) => {

@@ -101,7 +101,7 @@ export function runtimeBotItems(runtime: {
     sendMail: runtime.sendMail
   })
   const stopMailNotices = onBotItemMail(
-    () => runtime.workRuntime.getOrchestrationDb(),
+    () => runtime.workRuntime.parts.orchestration.getOrchestrationDb(),
     runtime.notify
   )
   // Which item numbers an agent's link may name; a profile without an items file has none.
