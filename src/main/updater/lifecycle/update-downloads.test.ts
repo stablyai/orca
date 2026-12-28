@@ -1,11 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ChangelogData } from '#shared/updater/update-status-types'
 import type { AppUpdateOutcome as O } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
-const { dl, bus, F, N, P } = await vi.hoisted(async () => {
+const { dl, bus, metered, F, N, P } = await vi.hoisted(async () => {
   const { EventEmitter: E } = await import('node:events')
   const dl = vi.fn<(t?: { cancelled?: boolean }) => Promise<string[]>>()
-  const bus = Object.assign(new E(), { autoInstallOnAppQuit: false, downloadUpdate: dl })
-  return { dl, bus, F: () => false, N: () => null, P: () => Promise.resolve() }
+  const metered = vi.fn<() => Promise<boolean>>(() => Promise.resolve(false))
+  const bus = Object.assign(new E(), {
+    autoInstallOnAppQuit: false,
+    downloadUpdate: dl,
+    setFeedURL: vi.fn()
+  })
+  return { dl, bus, metered, F: () => false, N: () => null, P: () => Promise.resolve() }
 })
 vi.mock('electron', async () => {
   const { EventEmitter: E } = await import('node:events')
@@ -25,6 +30,7 @@ vi.mock('../mac-install/updater-mac-install', () => {
   return { ...a, ...b, resetMacInstallState: vi.fn() }
 })
 vi.mock('./electron-updater-proxy-session', () => ({ prepareElectronUpdaterProxySession: vi.fn() }))
+vi.mock('./metered-network', () => ({ isMeteredNetwork: metered }))
 vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => bus }))
 import { createUpdaterCollaborators } from '../updater-collaborators'
 import { registerAutoUpdaterHandlers } from '../updater-events'
@@ -40,7 +46,10 @@ const dlOut: DlOut = (trigger, result, reason) => ({ stage: 'download', trigger,
 const prog = (d: number, t: number, p: number) =>
   bus.emit('download-progress', { delta: d, transferred: t, percent: p })
 const adv = (ms: number) => vi.advanceTimersByTime(ms)
-const flush = () => Promise.resolve().then(() => {})
+const flush = () =>
+  Promise.resolve()
+    .then(() => {})
+    .then(() => {})
 const nCalls = (fn: { mock: { calls: unknown[] } }) => fn.mock.calls.length
 const ok = (): Promise<string[]> => Promise.resolve([])
 const never = () => new Promise<string[]>(() => {})
@@ -56,6 +65,7 @@ function makeHarness(impl: (t?: Token) => Promise<string[]>) {
   bus.removeAllListeners()
   bus.autoInstallOnAppQuit = false
   dl.mockReset().mockImplementation(impl)
+  metered.mockReset().mockResolvedValue(false)
   const outcomes: O[] = []
   setUpdaterOutcomeSink((o) => outcomes.push(o))
   const u = (active = createUpdaterCollaborators())
@@ -81,14 +91,14 @@ afterEach(() => {
 it('keeps background downloads in downloaded state and settles macOS late Squirrel errors', async () => {
   const h1 = makeHarness(ok)
   h1.offer()
-  await Promise.resolve()
+  await flush()
   h1.u.downloads.publishProgress({ state: 'downloaded', version: '1.6.0' })
   const dlSt = { state: 'downloaded', version: '1.6.0', automaticDownload: true }
   eq([nCalls(h1.installSpy), h1.u.status.current], [0, dlSt])
   expect(h1.outcomes).toContainEqual(dlOut('background', 'succeeded', 'none'))
   const h2 = makeHarness(ok)
   h2.offer()
-  await Promise.resolve()
+  await flush()
   h2.u.macStaging.start('1.6.0')
   const p100 = { state: 'downloading' as const, percent: 100, version: '1.6.0' }
   h2.u.downloads.publishProgress(p100)
@@ -113,15 +123,16 @@ it('caps auto download failures at 2 and resets on version change or success', a
   const after17 = nCalls(dl)
   fail = false
   offer('1.6.0')
-  await Promise.resolve()
+  await flush()
   u.downloads.publishProgress({ state: 'downloaded', version: '1.6.0' })
   eq([after17, nCalls(dl), u.status.current.state], [3, 4, 'downloaded'])
 })
-it('requires strictly increasing transferred bytes to reset stall timer and isolates late progress', () => {
+it('requires strictly increasing transferred bytes to reset stall timer and isolates late progress', async () => {
   vi.useFakeTimers()
   let token: Token
   const { u, outcomes, offer } = makeHarness((t) => ((token = t), never()))
   offer()
+  await flush()
   adv(STALL - 60_000)
   prog(1024, 1024, 25)
   adv(STALL - 60_000)
@@ -140,6 +151,7 @@ it.each(['after-retry', 'before-retry'] as const)('manual Retry watchdog (%s)', 
   const impl = (t?: Token) => (tokens.push(t), tokens.length === 1 ? first.p : never())
   const { u, outcomes, offer } = makeHarness(impl)
   offer()
+  await flush()
   adv(STALL)
   eq([tokens[0]?.cancelled, u.status.current.state], [true, 'available'])
   if (order === 'after-retry') {
@@ -167,6 +179,7 @@ it('retains zero waiters across 10 expired retries when a cancelled promise stay
   let calls = 0
   const { u, offer } = makeHarness(() => (++calls === 1 ? first.p : ok()))
   offer()
+  await flush()
   adv(STALL)
   eq([nCalls(thenSpy), nCalls(catchSpy), u.status.current.state], [1, 0, 'available'])
   for (let i = 0; i < 10; i += 1) {
@@ -192,6 +205,7 @@ it('invalidates active download timers and prevents stale restores after policy 
   const getTeamUpdatePolicy = () => (disabled ? policy : undefined)
   u.settings.connect({ getAutomaticUpdateMode: () => 'auto', getTeamUpdatePolicy })
   offer()
+  await flush()
   eq(u.status.current.state, 'downloading')
   disabled = true
   u.monitors.applyTeamPolicyChange(policy)
@@ -205,6 +219,7 @@ it('invalidates active download timers and prevents stale restores after policy 
   disabled = false
   dl.mockResolvedValueOnce([])
   offer('1.7.0')
+  await flush()
   match(u.status.current, { state: 'downloading', version: '1.7.0' })
 })
 it('clears active download and stall watchdog when a Linux manual-install status finishes', async () => {
@@ -231,4 +246,70 @@ it('clears active download and stall watchdog when a Linux manual-install status
   eq([during, hasActive(), token?.cancelled, vi.getTimerCount()], [false, false, false, 0])
   adv(STALL + 60_000)
   eq([u.status.current, nCalls(errSpy), outcomes.length], [manual, 0, 0])
+})
+it('defers automatic downloads on metered networks without burning retries, while manual and team updates bypass', async () => {
+  const { u, outcomes, offer } = makeHarness(() => Promise.reject(new Error('net')))
+  metered.mockResolvedValue(true)
+  offer()
+  await flush()
+  eq([nCalls(dl), u.status.current], [0, avail()])
+  eq(outcomes, [dlOut('background', 'deferred', 'metered_network')])
+  // Deferral must not burn the 2-attempt automatic retry budget.
+  metered.mockResolvedValue(false)
+  offer()
+  await flush()
+  offer()
+  await flush()
+  eq(nCalls(dl), 2)
+  // Manual download bypasses the metered probe even on a metered network.
+  metered.mockReset().mockResolvedValue(true)
+  dl.mockReset().mockImplementation(never)
+  u.downloads.download(false)
+  eq([nCalls(metered), nCalls(dl), u.status.current.state], [0, 1, 'downloading'])
+  // Team-required updates bypass the metered probe.
+  const h2 = makeHarness(never)
+  metered.mockReset().mockResolvedValue(true)
+  const reqPolicy = { minimumVersion: '1.6.0', orgIds: ['org-1'] }
+  h2.u.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getTeamUpdatePolicy: () => reqPolicy
+  })
+  h2.u.teamRules.pinApprovedFeed('https://example.test/v1.6.0', reqPolicy, ['v1.6.0'])
+  h2.offer()
+  eq([nCalls(metered), nCalls(dl), h2.u.status.current.state], [0, 1, 'downloading'])
+})
+it('does not restore stale available state when offer is withdrawn or started manually during metered probe', async () => {
+  let resolveProbe!: (v: boolean) => void
+  const { u, outcomes, offer } = makeHarness(never)
+  metered.mockImplementationOnce(() => new Promise<boolean>((r) => (resolveProbe = r)))
+  offer()
+  u.available.clear()
+  u.status.send({ state: 'idle' })
+  resolveProbe(true)
+  await flush()
+  eq([nCalls(dl), u.status.current, outcomes.length], [0, { state: 'idle' }, 0])
+  // Manual download starting mid-probe wins and ignores a later metered result.
+  const h2 = makeHarness(never)
+  metered.mockImplementationOnce(() => new Promise<boolean>((r) => (resolveProbe = r)))
+  h2.offer()
+  h2.u.downloads.download(false)
+  resolveProbe(true)
+  await flush()
+  eq([nCalls(dl), h2.u.status.current.state, h2.outcomes.length], [1, 'downloading', 0])
+  // Policy withdrawal mid-probe keeps the policy error instead of restoring available.
+  const h3 = makeHarness(never)
+  const policy = { disableUpdates: true, orgIds: ['org-1'] }
+  let disabled = false
+  h3.u.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getTeamUpdatePolicy: () => (disabled ? policy : undefined)
+  })
+  metered.mockImplementationOnce(() => new Promise<boolean>((r) => (resolveProbe = r)))
+  h3.offer()
+  disabled = true
+  h3.u.monitors.applyTeamPolicyChange(policy)
+  resolveProbe(true)
+  await flush()
+  match(h3.u.status.current, { state: 'error', messageCode: 'teamUpdatePolicy' })
+  eq([nCalls(dl), h3.outcomes.length], [0, 0])
 })
