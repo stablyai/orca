@@ -197,6 +197,24 @@ function verifyMuseApprovalModeResult(result: unknown, requested: MspApprovalMod
   }
 }
 
+export async function setMuseMspApprovalWireMode(input: {
+  connection: MspConnection
+  sessionId: string
+  wireMode: MspApprovalMode
+  signal?: AbortSignal
+}): Promise<MspApprovalMode> {
+  const { result } = await input.connection.command(
+    'session/setApprovalMode',
+    {
+      sessionId: input.sessionId,
+      mode: input.wireMode
+    },
+    { signal: input.signal }
+  )
+  verifyMuseApprovalModeResult(result, input.wireMode)
+  return input.wireMode
+}
+
 export async function applyMuseMspApprovalMode(input: {
   connection: MspConnection
   sessionId: string
@@ -207,16 +225,12 @@ export async function applyMuseMspApprovalMode(input: {
   if (!wireMode) {
     return undefined
   }
-  const { result } = await input.connection.command(
-    'session/setApprovalMode',
-    {
-      sessionId: input.sessionId,
-      mode: wireMode
-    },
-    { signal: input.signal }
-  )
-  verifyMuseApprovalModeResult(result, wireMode)
-  return wireMode
+  return setMuseMspApprovalWireMode({
+    connection: input.connection,
+    sessionId: input.sessionId,
+    wireMode,
+    signal: input.signal
+  })
 }
 
 export function buildMuseReportedOptions(state: {

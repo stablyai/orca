@@ -12,7 +12,7 @@ import {
   musePermissionForApprovalMode,
   type MuseMspResolvedLaunch
 } from './msp-launch'
-import { applyMuseMspApprovalMode } from './msp-options'
+import { applyMuseMspApprovalMode, setMuseMspApprovalWireMode } from './msp-options'
 import { parseMspApprovalMode, type MspApprovalMode } from './msp-protocol'
 
 export class MuseMspSessionApprovalMode {
@@ -105,7 +105,8 @@ export class MuseMspSessionApprovalMode {
     reported: MspApprovalMode | undefined,
     options: Pick<StructuredAgentSessionProviderOpenInput, 'permissionMode' | 'signal'>
   ): Promise<void> {
-    let inEffect = this.observedWireMode ?? reported
+    const initialWireMode = this.observedWireMode ?? reported
+    let inEffect = initialWireMode
     const readDesired = () =>
       // A judge-off process only runs Ask; the host replaces it before delivery for any other pick.
       this.launch.disableApprovalJudge
@@ -117,6 +118,18 @@ export class MuseMspSessionApprovalMode {
       const mode = readDesired()
       const wireMode = museApprovalModeForPermission(mode)
       if (!wireMode) {
+        if (attempt > 0 && inEffect !== initialWireMode) {
+          if (!initialWireMode) {
+            throw new Error('Muse approval mode changed before switching to own settings')
+          }
+          await setMuseMspApprovalWireMode({
+            connection: this.connection,
+            sessionId,
+            wireMode: initialWireMode,
+            signal: options.signal
+          })
+          this.observedWireMode = initialWireMode
+        }
         this.current = mode
         return
       }

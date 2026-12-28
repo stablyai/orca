@@ -155,4 +155,20 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
       await h.adapter.closeAll()
     }
   })
+
+  it('restores Muse’s initial mode when switching back to own after an intervening startup override', async () => {
+    const h = createFakeMuseHarness('resumed-promptUnmatched', {
+      ...FULL_ACCESS_LAUNCH,
+      resumeSessionId: 'muse-s1'
+    })
+    try {
+      await acquireAndOpen(h, () =>
+        approvalModesSet(h.transitions).length === 0 ? 'full-access' : 'own'
+      )
+      expect(approvalModesSet(h.transitions)).toEqual(['allowAll', 'promptUnmatched'])
+      expect(h.adapter.runningPermissionMode(IDENTITY.sessionId)).toBe('own')
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
 })
