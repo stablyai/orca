@@ -22,7 +22,7 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
-import { isFirstReadingPending, isSetUpHere, type OwnerUsageState } from './owner-usage-rate-limits'
+import { isFirstReadingPending, type OwnerUsageState } from './owner-usage-rate-limits'
 import {
   isChatBillingOnlyPush,
   useWslAntigravityOwnerUsage
@@ -143,12 +143,10 @@ export function useWslOwnerUsage(
       (s.statusBarItems ? s.statusBarItems.includes('copilot') : true) &&
       (isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) || s.statusBarVisible !== false)
   )
-  // Why: Copilot is read for the distro only when enabled and set up here, so no other user pays a wsl.exe read.
+  // Why no isSetUpHere: Copilot is often signed in only inside the distro; without a sign-in there
+  // the read is one probe that returns missing-credentials with no `gh` call, then a 30-minute cooldown.
   const copilotKey =
-    distro &&
-    copilotEnabled &&
-    !isProviderDisabledSnapshot(local.copilot) &&
-    isSetUpHere(local, 'copilot')
+    distro && copilotEnabled && !isProviderDisabledSnapshot(local.copilot)
       ? wslProviderUsageKey(distro, 'copilot', null)
       : null
   // Why no isSetUpHere: Grok is often signed in only inside the distro; without a sign-in there the
