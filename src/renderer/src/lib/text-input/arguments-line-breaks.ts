@@ -4,8 +4,8 @@ export function joinArgumentLines(text: string): string {
     /('[^']*'|"(?:\\[^]|[^"\\])*")|(\\[^\S\r\n](?=[\r\n]))|\\[^\r\n]|(?<=\s)[\\`^](?=[\r\n])/g,
     (part: string, quoted?: string, escapedSpaceAtEnd?: string) => {
       if (quoted) {
-        // Shells differ on signs inside quotes, so none is removed there.
-        return joinLines(quoted, /\s/)
+        // Shells differ on signs inside quotes, so none is removed there; `\` joins lines only in double quotes.
+        return joinLines(quoted, quoted.startsWith('"') ? /[\s\\]/ : /\s/)
       }
       if (escapedSpaceAtEnd) {
         return `${escapedSpaceAtEnd} `
