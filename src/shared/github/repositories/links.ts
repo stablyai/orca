@@ -1,4 +1,6 @@
 // Share URL parsing between main terminal side-effect PR facts and renderer link pickers.
+import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-host'
+
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
 
 export type RepoSlug = {
@@ -45,6 +47,11 @@ function parseGitHubItemNumber(value: string): number | null {
   return parsed > 0 ? parsed : null
 }
 
+function isKnownNonGitHubPublicForge(url: URL): boolean {
+  const provider = getPublicForgeProviderForHost(url.host)
+  return provider !== null && provider !== 'github'
+}
+
 /** Parse bare/# issue or PR numbers and full GitHub URLs. */
 export function parseGitHubIssueOrPRNumber(input: string): number | null {
   const trimmed = input.trim()
@@ -58,7 +65,7 @@ export function parseGitHubIssueOrPRNumber(input: string): number | null {
   }
 
   const url = parseHttpUrl(trimmed)
-  if (!url) {
+  if (!url || isKnownNonGitHubPublicForge(url)) {
     return null
   }
 
@@ -78,7 +85,7 @@ export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | n
   }
 
   const url = parseHttpUrl(trimmed)
-  if (!url) {
+  if (!url || isKnownNonGitHubPublicForge(url)) {
     return null
   }
 
