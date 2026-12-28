@@ -5,10 +5,8 @@ import { nativeChatShowsCiResultLines } from '../../../../shared/native-chat/set
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-type ChatPreferences = {
+type ChatPreferences = BotWorkChoiceDefaults & {
   readonly botFollowUps?: 'queue' | 'steer'
-  readonly botCodeWork?: BotWorkChoiceDefaults['botCodeWork']
-  readonly botQuestions?: BotWorkChoiceDefaults['botQuestions']
   readonly nativeChatQueueFollowUps?: unknown
   readonly nativeChatCiResultLines?: unknown
 }

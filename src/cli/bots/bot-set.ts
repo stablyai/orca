@@ -11,16 +11,14 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots, findBot } from './bot'
-import { readCallerBot } from './bot-caller-choices'
-
-type Flags = Map<string, string | boolean>
+import { readCallerBot } from './caller-bot'
 
 const defaultToNull = (value: string) => (value.toLowerCase() === 'default' ? null : value)
 function invalid(message: string): never {
   throw new RuntimeClientError('invalid_argument', message)
 }
 
-function parseBotSetSetupEdit(flags: Flags): BotSetupEdit {
+function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdit {
   const rawAgent = getPresentNonBlankStringFlag(flags, 'agent')
   const rawModel = getPresentNonBlankStringFlag(flags, 'model')
   const rawEffort = getPresentNonBlankStringFlag(flags, 'effort')
@@ -48,7 +46,7 @@ function parseBotSetSetupEdit(flags: Flags): BotSetupEdit {
 }
 
 /** `--code-work` and `--questions`, `default` as null; null when neither was passed. */
-function parseWorkChoices(flags: Flags): BotWorkChoicesEdit | null {
+function parseWorkChoices(flags: HandlerContext['flags']): BotWorkChoicesEdit | null {
   const read = (flag: string) => {
     const raw = getPresentNonBlankStringFlag(flags, flag)
     return raw === undefined ? undefined : defaultToNull(raw.toLowerCase())
