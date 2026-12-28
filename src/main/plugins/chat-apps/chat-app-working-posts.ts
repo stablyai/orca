@@ -192,9 +192,10 @@ export class ChatAppWorkingPosts {
   /** The account goes: one short try, as nobody can take them away later. */
   async leave(account: string): Promise<void> {
     const live = this.deps.outbox.connectionOf(account)
-    const tries = this.deps.state
-      .shown(account)
-      .map(({ statusRef: at, isSign }) => (isSign ? live?.busy(at, false) : live?.remove(at)))
+    const tries = this.deps.state.shown(account).map(async ({ statusRef: at, isSign }) => {
+      await this.calls.get(at)
+      await (isSign ? live?.busy(at, false) : live?.remove(at))
+    })
     await withTimeout(Promise.all(tries), LEAVE_MS, [])
   }
 

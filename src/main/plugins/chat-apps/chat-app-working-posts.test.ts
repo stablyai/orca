@@ -396,3 +396,20 @@ it('takes the sign off each question with its own answer, also after a restart',
   await expect.poll(() => [...signs]).toEqual([])
   expect(texts()).toEqual(['Answer to q1', 'Answer to q2'])
 })
+
+it('takes off a sign that is just being put on when the account goes', async () => {
+  can = ['busy']
+  const { ask, working, outbox } = await startOrca()
+  const slow = Promise.withResolvers<void>()
+  app = () => {
+    app = () => undefined
+    return slow.promise
+  }
+  ask('q1')()
+  const left = working.leave(ID)
+  outbox.disconnected(ID)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  slow.resolve()
+  await left
+  expect([...signs]).toEqual([])
+})
