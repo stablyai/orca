@@ -271,6 +271,7 @@ class Reader {
       said.map(async (post) => ({
         id: post.id,
         chat: { id: chat, kind: 'group' as const },
+        thread: post.root_id || undefined,
         sender: this.person(await this.user(post.user_id)),
         sentAt: post.create_at,
         text: post.message,
