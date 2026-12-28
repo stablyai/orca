@@ -1,7 +1,7 @@
 import {
   agentSessionFailureWords,
   type AgentSessionFailureWordsContext
-} from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure-words'
 import { readAgyConversationBackend } from '../../../antigravity/sessions/agy-conversation-backend'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
