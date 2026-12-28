@@ -17612,7 +17612,10 @@
             "operationRunUnknown": "Es ist nicht erkennbar, welcher Vorgang angehalten ist, daher kannst du ihn hier nicht abbrechen. Aktualisiere die Quellcodeverwaltung oder brich den Vorgang im Terminal ab.",
             "generateCommitFailed": "Commit-Nachricht konnte nicht generiert werden",
             "loadCommitsFailed": "Commits konnten nicht geladen werden",
-            "pullAutostashConflict": "Pull abgeschlossen. Deine nicht committeten Änderungen konnten nicht sauber wieder angewendet werden; sie sind im Stash gespeichert."
+            "pullAutostashConflict": "Pull abgeschlossen. Deine nicht committeten Änderungen konnten nicht sauber wieder angewendet werden; sie sind im Stash gespeichert.",
+            "compareUnavailableWith": "Vergleich mit {{ref}} nicht möglich",
+            "compareBaseNotFound": "{{ref}} wurde nicht gefunden",
+            "compareUnbornHead": "Dieser Branch hat noch keine Commits"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Der ausgewählte Agent konnte nicht gestartet werden.",
@@ -34700,6 +34703,10 @@
       "toolCodexNoSignInPage": "Codex hat keine Anmeldeseite für {{name}} geliefert.",
       "toolClaudeSignInFailed": "Claude konnte die Anmeldung bei {{name}} nicht starten.",
       "toolClaudeNoSignInPage": "Claude hat keine Anmeldeseite für {{name}} geöffnet.",
+      "toolsChanged": "Die Tools wurden geändert, seit dieser Editor geöffnet wurde. Schließe ihn und öffne ihn erneut, bevor du speicherst.",
+      "mcpServerGone": "Dieser Server ist nicht mehr auf diesem Host vorhanden.",
+      "mcpServerNameTaken": "Auf diesem Host gibt es bereits einen Server namens {{name}}.",
+      "mcpServerStale": "Dieser Server wurde geändert, seit der Editor geöffnet wurde. Öffne ihn erneut, bevor du speicherst.",
       "groupMessageIdReused": "Die Nachrichtenkennung wurde bereits verwendet.",
       "groupChangedBeforeSend": "Die Gruppe hat sich geändert. Prüfe die aktuellen Mitglieder vor dem Senden.",
       "groupEmptyBeforeSend": "Alle Bots haben diese Gruppe verlassen. Füge vor dem Senden einen Bot hinzu.",
@@ -35032,7 +35039,8 @@
         "noKeyring": "Dieser Computer hat keinen System-Schlüsselbund, daher kann Orca hier keine Anmeldung speichern.",
         "denied": "Der Zugriff wurde nicht erlaubt.",
         "expired": "Die Anmeldung ist abgelaufen. Versuche es erneut.",
-        "couldNotSignIn": "Anmeldung nicht möglich. Versuche es erneut."
+        "couldNotSignIn": "Anmeldung nicht möglich. Versuche es erneut.",
+        "forServer": "{{server}}: {{message}}"
       },
       "lostLogin": "Gespeicherte Anmeldung oder Schlüssel fehlt"
     },
