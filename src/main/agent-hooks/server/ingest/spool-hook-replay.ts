@@ -37,8 +37,11 @@ export class SpoolHookReplay {
     }
   ) {}
 
-  /** `answerBy`: the one deadline a whole drain shares for its owner checks. */
-  replay(record: SpoolRecord, answerBy?: number): Promise<void> | void {
+  /** `drain.answerBy`: the one deadline a whole drain shares for its owner checks. */
+  replay(
+    record: SpoolRecord,
+    drain: { startedAt: number; answerBy?: number }
+  ): Promise<void> | void {
     if (
       !isAgentHookSource(record.source) ||
       !this.parts.localHooks.accepts(record.source, record)
@@ -51,7 +54,7 @@ export class SpoolHookReplay {
         if (!current()) {
           throw new Error('Status hook spool replay interrupted')
         }
-        const run = () => this.apply(record, body)
+        const run = () => this.apply(record, body, drain.startedAt)
         ;(prefetched?.run ?? ((fn: () => void) => fn()))(run)
       } finally {
         prefetched?.release()
@@ -59,7 +62,7 @@ export class SpoolHookReplay {
     }
     const source = record.source
     const body = this.parts.aliases.normalizeHookBody(buildSpoolHookBody(record))
-    const pending = this.parts.ownerChecks.check(source, body, answerBy)
+    const pending = this.parts.ownerChecks.check(source, body, drain.answerBy)
     if (source === 'codex' || source === 'antigravity') {
       return Promise.resolve(pending)
         .then(() =>
@@ -70,7 +73,7 @@ export class SpoolHookReplay {
     return pending ? pending.then(() => applyWhileCurrent()) : applyWhileCurrent()
   }
 
-  private apply(record: SpoolRecord, body: unknown): void {
+  private apply(record: SpoolRecord, body: unknown, drainStartedAt: number): void {
     if (
       !isAgentHookSource(record.source) ||
       !this.parts.localHooks.accepts(record.source, record)
@@ -83,7 +86,8 @@ export class SpoolHookReplay {
     }
     const exit = this.parts.exits.get(this.parts.aliases.resolve(normalized.event.paneKey))
     // Whole-second spool timestamps prove pre-exit ownership only with a full second of separation.
-    if (exit && record.receivedAt + 1000 <= exit.at) {
+    // An exit this drain recorded is dated now, so only the spool's order shows what followed it.
+    if (exit && exit.at < drainStartedAt && record.receivedAt + 1000 <= exit.at) {
       return
     }
     const replay = { ...normalized.event, isReplay: true as const }

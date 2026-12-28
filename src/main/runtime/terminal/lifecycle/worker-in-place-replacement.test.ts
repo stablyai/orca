@@ -1,5 +1,5 @@
 import { SESSION_ID, seedReadyWorker } from './worker-in-place-replacement.test-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -17,7 +17,7 @@ import {
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
-import { buildBody, postHookEvent } from '../../../agent-hooks/server/testing/server.test-fixtures'
+import { buildBody } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
@@ -391,51 +391,61 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
   })
 
   it.each([
-    { exit: 'the SessionEnd of its own process', proven: true, status: 'failed' },
-    { exit: 'only a command mark', proven: false, status: 'dispatched' }
+    { offline: 'its agent exits', hooks: ['prompt', 'exit'], status: 'failed' },
+    {
+      offline: 'its agent exits and a successor starts in its pane',
+      hooks: ['prompt', 'exit', 'successor'],
+      status: 'dispatched'
+    },
+    { offline: 'only a command mark ends', hooks: ['prompt'], status: 'dispatched' }
   ])(
-    'settles an exit recorded before its terminal was restored only when proven: $exit',
-    async ({ proven, status }) => {
+    'leaves a worker $status after a restart when $offline while Orca is down',
+    async ({ hooks, status }) => {
       const db = new OrchestrationDb(':memory:')
       const userDataPath = mkdtempSync(join(tmpdir(), 'orca-unheard-exit-'))
       temporaryDirectories.push(userDataPath)
-      const post = (payload: Record<string, unknown>) =>
-        postHookEvent(
-          agentHookServer,
-          buildBody(
-            { session_id: SESSION_ID, ...payload },
-            {
-              paneKey: PANE_KEY,
-              tabId: TAB_ID,
-              ...(proven
-                ? {
-                    agentProcess: JSON.stringify({
-                      pid: 4001,
-                      platform: process.platform,
-                      startTime: 'b'
-                    })
-                  }
-                : {})
+      const prompt = { hook_event_name: 'UserPromptSubmit', session_id: SESSION_ID, prompt: 'task' }
+      const payloads: Record<string, Record<string, unknown>> = {
+        prompt,
+        exit: { ...prompt, hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' },
+        successor: { ...prompt, session_id: 'successor-session' }
+      }
+      const records = hooks.map((hook) => ({
+        ...buildBody(payloads[hook], { paneKey: PANE_KEY, tabId: TAB_ID }),
+        // Another platform's process is never probed, so only the hooks decide.
+        agentProcess: hooks.includes('exit')
+          ? {
+              pid: hook === 'successor' ? 4002 : 4001,
+              platform: process.platform === 'linux' ? 'darwin' : 'linux',
+              startTime: 'b'
             }
-          )
-        )
+          : undefined,
+        source: 'claude',
+        receivedAt: Date.now() - 60_000
+      }))
+      const spool = join(userDataPath, 'agent-hooks', 'spool')
+      mkdirSync(spool, { recursive: true })
+      writeFileSync(
+        join(spool, 'pane.jsonl'),
+        records.map((record) => `${JSON.stringify(record)}\n`).join('')
+      )
       try {
         const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
         const dispatchId = seedReadyWorker(db, { presence: 'working' })
         await agentHookServer.start({ env: 'production', userDataPath })
-        await post({ hook_event_name: 'UserPromptSubmit', prompt: 'task' })
-        if (proven) {
-          await post({ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' })
-        } else {
+        if (!hooks.includes('exit')) {
           agentHookServer.retireProcessAuthority(PANE_KEY, { confirmedExit: true })
         }
-        expect(await agentHookServer.checkAgentPresenceSince(PANE_KEY, 0)).toBe('exited')
+        expect(await agentHookServer.checkAgentPresenceSince(PANE_KEY, 0)).toBe(
+          hooks.includes('successor') ? 'unverifiable' : 'exited'
+        )
 
         await runtime.parts.recovery.continueAfterStartupRestoration(Promise.resolve())
         await runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
         expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe(status)
       } finally {
         agentHookServer.stop()
+        agentHookServer.clearPaneState(PANE_KEY, { forgetAgentExit: true })
         db.close()
       }
     }
