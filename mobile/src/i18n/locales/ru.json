@@ -8819,7 +8819,10 @@
         "later": "Позже сегодня",
         "monday": "В понедельник",
         "week": "Через неделю",
-        "inHours": "Через {{count}} часа"
+        "inHours_one": "Через {{count}} час",
+        "inHours_other": "Через {{count}} часа",
+        "inHours_few": "Через {{count}} часа",
+        "inHours_many": "Через {{count}} часов"
       },
       "readFailedTitle": "Не удалось загрузить элементы",
       "wait": {
@@ -9329,6 +9332,7 @@
       "kindGithub": "Ветка GitHub",
       "kindAutomation": "Запуск автоматизации",
       "kindSide": "Побочный чат",
+      "personHome": "Home ({{name}})",
       "replyingState": "Отвечает",
       "showMoreWorkers_one": "Показать ещё {{count}} исполнителя",
       "showMoreWorkers_other": "Показать ещё {{count}} исполнителя",

@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -21,12 +22,10 @@ export type WorkspaceCleanupHostRules =
   | { state: 'error'; message: string }
   | { state: 'ready'; rules: WorkspaceCleanupRules; supportsBotWorkspaces: boolean }
 
-type HostSettings = { settings: Partial<GlobalSettings> }
-
 const HOST_SETTINGS_TIMEOUT_MS = 15_000
 
 export function readWorkspaceCleanupHostRules(
-  settings: Partial<GlobalSettings>
+  settings: Pick<HostSettingsReply, 'workspaceCleanupPolicy'>
 ): WorkspaceCleanupHostRules {
   const parsed = readHostWorkspaceCleanupRules(settings)
   if (!parsed.supported) {
@@ -40,14 +39,9 @@ export function readWorkspaceCleanupHostRules(
 }
 
 function readEnvironmentRules(environmentId: string): Promise<WorkspaceCleanupHostRules> {
-  return callRuntimeRpc<HostSettings>(
-    { kind: 'environment', environmentId },
-    'settings.get',
-    undefined,
-    {
-      timeoutMs: HOST_SETTINGS_TIMEOUT_MS
-    }
-  ).then(
+  return callRuntimeRpc({ kind: 'environment', environmentId }, 'settings.get', undefined, {
+    timeoutMs: HOST_SETTINGS_TIMEOUT_MS
+  }).then(
     (result) => readWorkspaceCleanupHostRules(result.settings),
     (error: unknown): WorkspaceCleanupHostRules => ({
       state: 'error',
@@ -152,7 +146,7 @@ export function useWorkspaceCleanupHostRules(
     reload,
     update: async (rules) => {
       try {
-        const result = await callRuntimeRpc<HostSettings>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           'settings.update',
           {

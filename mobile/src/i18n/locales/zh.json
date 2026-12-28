@@ -8537,7 +8537,8 @@
         "later": "今天晚些时候",
         "monday": "周一",
         "week": "一周后",
-        "inHours": "{{count}} 小时后"
+        "inHours_one": "{{count}} 小时后",
+        "inHours_other": "{{count}} 小时后"
       },
       "readFailedTitle": "无法加载事项",
       "readFailedClosedPage": "无法读取更多已关闭的事项",
@@ -10085,6 +10086,7 @@
       "kindGithub": "GitHub 话题",
       "kindAutomation": "自动化运行",
       "kindSide": "支线聊天",
+      "personHome": "{{name}} 的 Home",
       "replyingState": "正在回复",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",
       "showMoreWorkers_other": "再显示 {{count}} 个工作者",
