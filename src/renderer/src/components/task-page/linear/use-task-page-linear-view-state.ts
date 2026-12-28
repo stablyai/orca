@@ -97,7 +97,7 @@ export function useTaskPageLinearViewState(
   const source = linearTaskSourceContext ?? defaultScopeSource(settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const scope = recomputeOn([scopeKey], () => getLinearSourceScope(source))
-  const { linearTeamChoice, linearTeamPaging } = useTaskPageLinearTeamList(
+  const { linearTeamChoice, linearTeamSeedIssues, linearTeamPaging } = useTaskPageLinearTeamList(
     groups,
     scope,
     linearAttributeFilter,
@@ -114,7 +114,7 @@ export function useTaskPageLinearViewState(
       linearMode === 'in-orca' ? inOrcaLinkedLinearRefsSignature : null
     ]),
     linearTeamPaging.linearIssueLimit,
-    [],
+    linearTeamSeedIssues,
     scope
   )
   const {

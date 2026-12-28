@@ -11,7 +11,7 @@ import {
 } from '@/store/slices/linear/linear-team-choice'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 import { reconcileLinearTeamSelection } from './task-page-linear-team-selection'
-import { useAllTeamsLinearListExtent } from './use-all-teams-linear-list-extent'
+import { useAllTeamsLinearList } from './use-all-teams-linear-list'
 
 /** The ticked teams, with the paging of the issue list that is read for them. */
 export function useTaskPageLinearTeamList(
@@ -58,7 +58,7 @@ export function useTaskPageLinearTeamList(
   }
   const { availableTeams } = groups.linearTeams
   const settledTeamSelection = settleLinearTeamSelection(availableTeams)
-  const allTeamsListExtent = useAllTeamsLinearListExtent(
+  const { extent: allTeamsListExtent, issues: allTeamsIssues } = useAllTeamsLinearList(
     scope,
     groups.accountScope.selectedLinearWorkspaceId,
     attributeFilter
@@ -74,6 +74,11 @@ export function useTaskPageLinearTeamList(
   // The list view already filters by team, so only a truncated list needs a read of its own.
   const linearTeamKey =
     hostListsByTeam && allTeamsListExtent === 'truncated' ? tickedTeamIds?.join() : undefined
+  // Rows already loaded for the ticked teams stay up until, or unless, their own read lands.
+  const linearTeamSeedIssues = useMemo(() => {
+    const teamIds = new Set(linearTeamKey?.split(','))
+    return allTeamsIssues.filter((issue) => teamIds.has(issue.team.id))
+  }, [allTeamsIssues, linearTeamKey])
   const [pagedLinearTeamKey, setPagedLinearTeamKey] = useState(linearTeamKey)
   // Reset in render: an effect would first read the new teams at the old limit.
   if (pagedLinearTeamKey !== linearTeamKey) {
@@ -97,6 +102,7 @@ export function useTaskPageLinearTeamList(
       setLinearTeamSelection,
       settleLinearTeamSelection
     },
+    linearTeamSeedIssues,
     linearTeamPaging: {
       linearTeamKey,
       linearIssueLimit,

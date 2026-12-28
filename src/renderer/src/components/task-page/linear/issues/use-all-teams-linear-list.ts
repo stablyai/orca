@@ -9,14 +9,18 @@ import {
 } from '@/store/slices/linear/linear-slice-scope'
 import { linearListExtent, type LinearListExtent } from '@/store/slices/linear/linear-team-choice'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import { LINEAR_ISSUE_LIST_MAX } from '#shared/linear/issue-read-limits'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 
-/** What the cache knows about the size of the list read without a team choice. */
-export function useAllTeamsLinearListExtent(
+const NO_ISSUES: LinearIssue[] = []
+
+/** What the cache knows about the list read without a team choice: its size, and its loaded rows. */
+export function useAllTeamsLinearList(
   scope: LinearReadScope,
   workspaceId: LinearWorkspaceSelection | null | undefined,
   attributeFilter: LinearIssueAttributeFilter
-): LinearListExtent {
+): { extent: LinearListExtent; issues: LinearIssue[] } {
   const listFilter =
     workspaceId === 'all' ? undefined : normalizeListAttributeFilter(attributeFilter)
   const listKeyAt = (limit: number): string =>
@@ -34,8 +38,17 @@ export function useAllTeamsLinearListExtent(
   const extent = useAppStoreKey('linearListCache', (cache) =>
     linearListExtent(LINEAR_ITEM_LIMIT, (limit) => cache[listKeyAt(limit)]?.data, knownExtent)
   )
+  const issues = useAppStoreKey('linearListCache', (cache) => {
+    for (let limit = LINEAR_ISSUE_LIST_MAX; limit > 0; limit -= LINEAR_ITEM_LIMIT) {
+      const items = cache[listKeyAt(limit)]?.data?.items
+      if (items) {
+        return items
+      }
+    }
+    return NO_ISSUES
+  })
   if (!sameList || known.extent !== extent) {
     setKnown({ contextKey, listKey, extent })
   }
-  return extent
+  return { extent, issues }
 }
