@@ -37,7 +37,7 @@ export function nativeChatTurnEvidenceObserverForAgent(agent: AgentType) {
     observe(line: string, fallbackId: string, offset: number, decoded: NativeChatDecodedLine) {
       const message = nativeChatDecodedMessages(decoded).at(-1) ?? null
       // A background command can end at any time, so its record says nothing about the turn.
-      if (message && isCodexScriptItemId(message.id)) {
+      if (message && isCodexScriptItemId(message.id) && !isTextReply(message)) {
         return
       }
       if (proved || invalid || (newest && newest.state !== 'completed')) {

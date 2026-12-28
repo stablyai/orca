@@ -183,7 +183,9 @@ function transcriptTurnState(
   }
   // A background command that ends after the reply does not reopen the turn.
   const newest = messages.findLastIndex(
-    (message) => !isCodexScriptItemId(message.id) && transcriptEntries([message]).length > 0
+    (message) =>
+      transcriptEntries([message]).length > 0 &&
+      !(isCodexScriptItemId(message.id) && message.blocks.some(({ type }) => type === 'tool-call'))
   )
   const [reply] = transcriptEntries(messages.slice(newest, newest + 1))
   return turn?.state === 'completed' &&
