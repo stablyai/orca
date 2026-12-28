@@ -4,8 +4,9 @@ import { exitedWithCode1 } from './git-optional-stdout'
 const TEXT_DRIVER = 'git merge-file -q %A %O %B'
 const UNION_KEY = 'merge.union.driver'
 // Union can put back a line the branch removed, so only a branch side that just adds lines may use it.
+// Comparing blobs keeps a clean filter from hiding a removed line.
 const ADDITIONS_ONLY_UNION_DRIVER =
-  'u=; case $(git diff --no-index --no-ext-diff --shortstat %O %B) in ' +
+  'u=; case $(git diff --no-ext-diff --shortstat $(git hash-object --no-filters %O %B)) in ' +
   '*deletion*) ;; *insertion*) u=--union ;; esac; git merge-file -q $u %A %O %B'
 
 /**
