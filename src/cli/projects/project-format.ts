@@ -8,7 +8,7 @@ import type {
 } from '../../shared/project/project-types'
 import { projectTags } from '../../shared/project/project-tags'
 
-type ProjectListRow = Pick<Project, 'id' | 'displayName' | 'providerIdentity'>
+type ProjectListRow = Pick<Project, 'id' | 'displayName' | 'providerIdentity' | 'tags'>
 
 export function formatProjectList(result: { projects: ProjectListRow[] }): string {
   if (result.projects.length === 0) {

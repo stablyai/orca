@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import type { AppStoreGet, AppStoreSet } from '../types'
+import type { Project } from '../../../../shared/project/project-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import type { RepoSlice } from '../repos/repo-state'
