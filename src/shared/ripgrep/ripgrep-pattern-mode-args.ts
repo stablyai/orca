@@ -35,12 +35,12 @@ function withPortableCodePoints(query: string): string {
 
 // Every spelling of LF that rg's engines accept, once \u and \U are spelled \x.
 const LINE_FEED_ESCAPE = /\\(?:n|c[jJ]|012|o\{0*12\}|x0[aA]|x\{0*[aA]\}|N\{U\+0*[aA]\})/y
-const INLINE_FLAGS = /\(\?([a-zA-Z]*)(?:-([a-zA-Z]*))?([:)])/y
-const EXTENDED_COMMENT = /#[^\n]*/y
-const ANY_CHARACTER_CLASS = /\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
+// (?s) only exists to let . match a line break, and [\s\S] to match any character.
+const ANY_CHARACTER =
+  /\(\?[a-zA-Z]*s[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]|\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
 
 // PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
-const QUOTED_TEXT_OR_COMMENT = /\\Q[^]*?(?:\\E|$)|\(\?#[^)]*(?:\)|$)/y
+const QUOTED_TEXT = /\\Q[^]*?(?:\\E|$)/y
 const POSIX_CLASS = /\[:\^?\w+:\]/y
 
 function matchAt(pattern: RegExp, text: string, index: number): string | undefined {
@@ -55,17 +55,12 @@ function multilineRegex(query: string): string | null {
   let classStart = -1
   let negatedClass = false
   let previousToken = ''
-  let extended = false
-  const outerModes: boolean[] = []
   for (let index = 0; index < query.length; index += 1) {
     const ch = query[index]
     const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
-    let token =
+    const token =
       lineFeed ??
-      (extended && ch === '#' && classStart === -1
-        ? matchAt(EXTENDED_COMMENT, query, index)
-        : undefined) ??
-      matchAt(classStart === -1 ? QUOTED_TEXT_OR_COMMENT : POSIX_CLASS, query, index) ??
+      matchAt(classStart === -1 ? QUOTED_TEXT : POSIX_CLASS, query, index) ??
       (ch === '\\' ? query.slice(index, index + 2) : ch)
     const isLineBreak = lineFeed !== undefined
     index += token.length - 1
@@ -81,24 +76,10 @@ function multilineRegex(query: string): string | null {
       pattern += previousToken === '\\r' ? '\\n' : '(?:\\r?\\n)'
     } else {
       // \R already matches CRLF, and only PCRE2 has it.
-      namesLineBreak ||= token === '\\R'
-      if (token === '(') {
-        INLINE_FLAGS.lastIndex = index
-        const flags = INLINE_FLAGS.exec(query)
-        // (?x) lasts to the end of the enclosing group, (?x:...) only to its own closing parenthesis.
-        if (flags?.[3] !== ')') {
-          outerModes.push(extended)
-        }
-        if (flags) {
-          namesLineBreak ||= flags[1].includes('s')
-          extended = !flags[2]?.includes('x') && (flags[1].includes('x') || extended)
-          token = flags[0]
-          index += token.length - 1
-        }
-      } else if (token === ')') {
-        extended = outerModes.pop() ?? false
-      } else if (token === '[') {
-        namesLineBreak ||= matchAt(ANY_CHARACTER_CLASS, query, index) !== undefined
+      namesLineBreak ||=
+        token === '\\R' ||
+        ((token === '(' || token === '[') && matchAt(ANY_CHARACTER, query, index) !== undefined)
+      if (token === '[') {
         negatedClass = query[index + 1] === '^'
         // A `]` that comes first is a member, not the end.
         classStart = index + (negatedClass ? 2 : 1)
