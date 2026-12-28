@@ -93,8 +93,7 @@ export function AutomationDetailHealth({
   runsUnavailable?: boolean
   latestRun: AutomationRun | undefined
   now: number
-  /** The paused bot stopping it. */
-  pausedBot?: { name: string } | null
+  pausedBot?: string
   onOpenRun?: (run: AutomationRun) => void
 }): React.JSX.Element {
   const t = useTranslate()

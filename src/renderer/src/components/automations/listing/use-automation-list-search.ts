@@ -1,5 +1,4 @@
 import { useDeferredValue, useEffect, useMemo, useRef } from 'react'
-import type { Bot } from '#shared/bot-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { resolveAutomationListSearchQuery } from './automation-list-search-query'
 import type { AutomationListRow } from './automation-list-row-identity'
@@ -45,7 +44,6 @@ export function useAutomationListSearch({
   listSearchQuery,
   listFilter,
   botHost = null,
-  bots,
   rows: catalogRows,
   externalAutomationEntries: hostExternalEntries,
   repoMap,
@@ -60,8 +58,6 @@ export function useAutomationListSearch({
   listFilter: AutomationListFilter
   /** Where a bot filter's automations are listed; see `automationListBotHost`. */
   botHost?: AutomationListBotHost | null
-  /** A paused one's automations match the Paused filter. */
-  bots?: readonly Bot[]
   rows: readonly AutomationListRow[]
   externalAutomationEntries: readonly ExternalAutomationListEntry[]
   repoMap: ReadonlyMap<string, Repo>
@@ -97,8 +93,8 @@ export function useAutomationListSearch({
   const isListSearchActive = activeListSearchQuery !== null
   const hostRows = useMemo(() => listedAutomationRows(catalogRows), [catalogRows])
   const rows = useMemo(
-    () => filterAutomationListRows(hostRows, listFilter, { botHost, bots }),
-    [botHost, bots, hostRows, listFilter]
+    () => filterAutomationListRows(hostRows, listFilter, { botHost }),
+    [botHost, hostRows, listFilter]
   )
   const externalAutomationEntries = useMemo(
     () => filterExternalAutomationListEntries(hostExternalEntries, listFilter),

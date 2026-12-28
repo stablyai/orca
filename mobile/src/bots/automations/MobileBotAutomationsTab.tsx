@@ -31,9 +31,11 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { BotAutomationRow } from '../../../../src/shared/bots/automations/bot-automation-rows'
 import type { BotAutomationView } from '../../../../src/shared/bots/work/bot-activity-schema'
 import type { SheetBot } from '../core/bot-sheet-operations'
+import { automationBotPausedLabel } from '../../automations/automation-next-run-label'
 import { automationWhenText, automationWontFireNote } from '../core/mobile-bot-sheet-copy'
 import { useBotAutomations } from './use-bot-automations'
 import { optionStylesSheet } from '../settings/mobile-bot-option-styles'
+import type { Translate } from '../../i18n/mobile-i18n'
 import type { PresentAutomationSheet } from '../../automations/AutomationSheets'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -46,6 +48,12 @@ export type BotAutomationRowActions = {
   onViewRuns: ((automationId: string) => void) | null
   /** Opens a confirm beside the drawer; null where none can open, which leaves out Delete. */
   present: PresentAutomationSheet | null
+}
+
+/** An automation's or wait's line, naming the paused bot stopping it. */
+function whenLine(when: string, automation: BotAutomationView, bot: SheetBot, t: Translate) {
+  const pausedBot = automationPausedBot(automation, [bot])
+  return pausedBot ? `${when} · ${automationBotPausedLabel(pausedBot.name, t)}` : when
 }
 
 function AutomationRow(props: {
@@ -129,11 +137,11 @@ function AutomationRow(props: {
       <ListRow
         emphasis="content"
         title={automation.name}
-        subtitle={automationWhenText(
+        subtitle={whenLine(
+          automationWhenText(automation, automation.enabled, t),
           automation,
-          automation.enabled,
-          t,
-          automationPausedBot(automation, [props.bot])?.name
+          props.bot,
+          t
         )}
         subtitleNote={
           props.row.needsSignIn
@@ -175,6 +183,7 @@ function AutomationRow(props: {
  *  desktop). */
 function WaitRow(props: {
   row: BotAutomationRow<BotAutomationView>
+  bot: SheetBot
   now: number
   disabled: boolean
   onCancel: () => void
@@ -189,13 +198,16 @@ function WaitRow(props: {
       emphasis="content"
       title={automation.name}
       leading={<Hourglass {...KIND_GLYPH} color={colors.textSecondary} />}
-      subtitle={
+      subtitle={whenLine(
         by === undefined
           ? t('bots.waits.noDeadline', 'No deadline')
           : t('bots.waits.until', 'Until {{time}}', {
               time: new Intl.DateTimeFormat(intlLocale, botWaitTimeFormat(by, props.now)).format(by)
-            })
-      }
+            }),
+        automation,
+        props.bot,
+        t
+      )}
       accessory={
         <MobileStateButton
           inRow
@@ -281,6 +293,7 @@ export function MobileBotAutomationsTab(props: {
             <WaitRow
               key={`wait:${row.key}`}
               row={row}
+              bot={props.bot}
               now={now}
               disabled={!props.online || saving.has(row.automation.id)}
               onCancel={() => void remove(row.automation.id)}

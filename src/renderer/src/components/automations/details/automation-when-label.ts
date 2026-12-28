@@ -42,8 +42,8 @@ export function automationNextRunDisplay(
   now: number,
   t: Translate = translate,
   intlLocale?: string,
-  /** The paused bot stopping it; see `automationPausedBot`. */
-  pausedBot: { name: string } | null = null
+  /** The name of the paused bot stopping it. */
+  pausedBot?: string
 ): AutomationNextRunDisplay {
   if (!automation.enabled) {
     return {
@@ -52,7 +52,7 @@ export function automationNextRunDisplay(
     }
   }
   if (pausedBot) {
-    return { label: automationBotPausedLabel(pausedBot.name, t), scheduledAt: null }
+    return { label: automationBotPausedLabel(pausedBot, t), scheduledAt: null }
   }
   // Without a reachable schedule only a wait has a next run: when its host runs it.
   const dueAt = hasAutomationSchedule(automation) ? automation.nextRunAt : waitRunsAt(automation)

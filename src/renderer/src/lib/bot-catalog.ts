@@ -34,6 +34,7 @@ import {
   readHasSyncedBot,
   readBotHostIds,
   readBotRoster,
+  readPausedBots,
   readHostBots,
   stampBotHost,
   subscribeToBotChanges
@@ -101,6 +102,8 @@ export function useBots(
   const read = enabled ? active : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
+
+export const usePausedBots = (): readonly Bot[] => useCatalogRead(readPausedBots)
 
 const readHasAnyBot = (): boolean => readBots().length > 0
 const readFalse = (): boolean => false

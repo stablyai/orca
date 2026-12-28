@@ -29,7 +29,6 @@ import { homeListStylesSheet as listSheet } from '../home-list-styles'
 export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(props: {
   row: MobileAutomationRow
   project: string | undefined
-  pausedBot: string | undefined
   enabled: boolean
   disabled: boolean
   onToggle: (row: MobileAutomationRow, enabled: boolean) => void
@@ -42,13 +41,7 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const [pressed, setPressed] = useState(false)
   const { automation } = props.row
-  const { subtitle, orphan } = automationRowSubtitle(
-    props.row,
-    props.project,
-    t,
-    intlLocale,
-    props.pausedBot
-  )
+  const { subtitle, orphan } = automationRowSubtitle(props.row, props.project, t, intlLocale)
   return (
     // Siblings, not nested, so screen readers reach the switch apart from the row.
     <View style={[list.row, pressed && list.rowPressed]}>

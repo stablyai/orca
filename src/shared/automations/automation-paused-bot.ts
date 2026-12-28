@@ -1,6 +1,6 @@
 import type { AutomationBotTarget } from '../automation-bot-target'
 
-/** The paused bot stopping an automation that is itself on; the automation keeps its own switch. */
+/** The paused one of its computer's `bots` stopping an automation or wait that is itself on. */
 export function automationPausedBot<B extends { id: string; paused?: boolean }>(
   automation: { enabled: boolean; bot?: Pick<AutomationBotTarget, 'botId'> },
   bots: readonly B[]

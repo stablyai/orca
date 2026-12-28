@@ -22,9 +22,9 @@ import { buildExternalAutomationListEntries } from '../external/external-automat
 import { externalAutomationScopeEntries } from '../external/external-automation-scope-gating'
 import { externalAutomationUncheckedSummary } from '../external/external-automation-unchecked-hosts'
 import { buildAutomationListViewItems, sortAutomationListViewItems } from './automation-list-view'
-import { useBots } from '@/lib/bot-catalog'
+import { usePausedBots } from '@/lib/bot-catalog'
 import { useIntlLocale } from '@/i18n/use-translate'
-import { automationListBotHost } from './automation-list-bot-host'
+import { automationListBotHost, withPausedBots } from './automation-list-bot-host'
 import { unscopedAutomationListRows } from './automation-list-row-identity'
 import { useAutomationHostCatalog } from '../hosts/use-automation-host-catalog'
 import { useAutomationListSearch } from './use-automation-list-search'
@@ -56,7 +56,6 @@ export function useAutomationsPageListState({
   >
 }) {
   const intlLocale = useIntlLocale()
-  const bots = useBots()
   const { repoMap, worktreeMap, selectedId, setSelectedId } = store
   const {
     automations,
@@ -82,7 +81,12 @@ export function useAutomationsPageListState({
     scopeEntries: externalScopeEntries
   })
   const unscopedRows = useMemo(() => unscopedAutomationListRows(automations), [automations])
-  const visibleRows = hostCatalog.rows.answered ? hostCatalog.rows.rows : unscopedRows
+  const listedRows = hostCatalog.rows.answered ? hostCatalog.rows.rows : unscopedRows
+  const pausedBots = usePausedBots()
+  const visibleRows = useMemo(
+    () => withPausedBots(listedRows, pausedBots, hostCatalog.desktopAliasEnvironmentId),
+    [hostCatalog.desktopAliasEnvironmentId, listedRows, pausedBots]
+  )
   const capturedAutomationOwners = hostCatalog.rows.capturedOwners
   const botHostId = listFilter.bot?.hostId ?? null
   const botHost = useMemo(
@@ -140,7 +144,6 @@ export function useAutomationsPageListState({
     listSearchQuery,
     listFilter,
     botHost,
-    bots,
     rows: visibleRows,
     externalAutomationEntries,
     repoMap,
@@ -220,13 +223,12 @@ export function useAutomationsPageListState({
       sortAutomationListViewItems(
         buildAutomationListViewItems({
           rows: filteredRows,
-          externalEntries: filteredExternalAutomationEntries,
-          bots
+          externalEntries: filteredExternalAutomationEntries
         }),
         listSort,
         sortLocale
       ),
-    [bots, filteredExternalAutomationEntries, filteredRows, listSort, sortLocale]
+    [filteredExternalAutomationEntries, filteredRows, listSort, sortLocale]
   )
 
   return {

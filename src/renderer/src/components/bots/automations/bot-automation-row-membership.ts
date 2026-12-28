@@ -1,5 +1,6 @@
 import { useBotWebhooks } from '@/lib/bot-catalog'
 import type { Translate } from '@/i18n/use-translate'
+import { automationPausedBot } from '#shared/automations/automation-paused-bot'
 import type { Bot } from '../../../../../shared/bot-types'
 import { automationWontFire } from '../../automations/details/automation-wont-fire'
 import type { BotAutomationCardRow } from './bot-automation-card'
@@ -61,7 +62,11 @@ export function botAutomationMembershipState(
   t: Translate,
   enabled: boolean
 ): BotRowState | null {
-  const stopped = pausedState(t, enabled, facts.bot)
+  const stopped = pausedState(
+    t,
+    enabled,
+    automationPausedBot({ ...card.row.automation, enabled }, [facts.bot])
+  )
   if (stopped && !card.running) {
     return stopped
   }

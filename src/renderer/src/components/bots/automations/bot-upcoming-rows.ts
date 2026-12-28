@@ -1,4 +1,5 @@
 // Upcoming in a bot's Activity list: its routines, automations and waits as one list in a fixed order.
+import { automationPausedBot } from '#shared/automations/automation-paused-bot'
 import { tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
 import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
 import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
@@ -26,6 +27,8 @@ export function botUpcomingRows(
   activity: Pick<BotActivity, 'automations' | 'waits'>
 ): BotUpcomingRow[] {
   const rows: BotUpcomingRow[] = []
+  const runs = ({ automation }: BotAutomationRow): boolean =>
+    automation.enabled && !automationPausedBot(automation, [bot])
   if (tidyUpSupported(bot.agent)) {
     rows.push({ kind: 'tidy-up', key: 'tidy-up', on: !bot.paused && botTidyUp(bot).on })
   }
@@ -34,16 +37,11 @@ export function botUpcomingRows(
     rows.push({ kind: 'look-around', key: 'look-around', on: !bot.paused && botLookAround(bot).on })
   }
   for (const row of [...activity.automations].sort(byCreation)) {
-    rows.push({
-      kind: 'automation',
-      key: `automation:${row.key}`,
-      row,
-      on: !bot.paused && row.automation.enabled
-    })
+    rows.push({ kind: 'automation', key: `automation:${row.key}`, row, on: runs(row) })
   }
   // Waits keep the host's order, soonest due first; they have no switch to flip.
   for (const row of activity.waits) {
-    rows.push({ kind: 'wait', key: `wait:${row.key}`, row, on: true })
+    rows.push({ kind: 'wait', key: `wait:${row.key}`, row, on: runs(row) })
   }
   return rows
 }

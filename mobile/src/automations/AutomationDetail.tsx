@@ -202,13 +202,12 @@ export function automationDetailBar(
   onBack: () => void,
   actions: DetailMenuActions,
   t: Translate,
-  intlLocale: string,
-  pausedBot?: string
+  intlLocale: string
 ): AutomationHeaderBar {
   return {
     page: {
       title: row.automation.name,
-      subtitle: automationNextRunShortLabel(row.automation, t, intlLocale, pausedBot),
+      subtitle: automationNextRunShortLabel(row.automation, t, intlLocale, row.pausedBot),
       onBack
     },
     trailing: <AutomationDetailMenu {...actions} name={row.automation.name} />

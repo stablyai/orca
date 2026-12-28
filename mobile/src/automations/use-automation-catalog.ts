@@ -10,10 +10,6 @@ import {
   type SetStateAction
 } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  botChangeConcerns,
-  readBotChangeScope
-} from '../../../src/shared/bots/core/bot-change-scope'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
@@ -29,6 +25,7 @@ import {
   automationOutcomeUnknownMessage,
   automationUpdateRefusal
 } from './automation-error'
+import { useRowsWithPausedBots } from './use-paused-automation-bots'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 type AutomationCatalog = {
@@ -64,13 +61,7 @@ const automationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalo
   gcTime: 30 * 60_000,
   // A hidden page only marks the list stale on change events; coming back reads it.
   refetchOnWindowFocus: true,
-  // A bot paused or resumed re-reads too: its automations say so.
-  signal: {
-    events: ['automationsChanged', 'botsChanged'],
-    matches: (event) =>
-      event.type !== 'botsChanged' ||
-      botChangeConcerns(readBotChangeScope(event), { kinds: ['bot'] })
-  }
+  signal: { events: ['automationsChanged'] }
 })
 
 const serverAutomationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalog>({
@@ -107,6 +98,7 @@ export function useAutomationCatalog(
     NO_INPUT,
     { refetchInterval: server ? SERVER_POLL_MS : false }
   )
+  const rows = useRowsWithPausedBots(hostId, client, catalog.data?.rows ?? NO_ROWS, executionHost)
   // What went wrong, kept untranslated so its line follows a language change and its kind is read from the failure.
   const [actionWarning, setActionWarningState] = useState<ActionWarning | null>(null)
   const [busy, setBusy] = useState(false)
@@ -236,7 +228,7 @@ export function useAutomationCatalog(
         ? null
         : actionWarning.failure
   return {
-    rows: catalog.data?.rows ?? NO_ROWS,
+    rows,
     setRows,
     capabilities: catalog.data?.capabilities ?? NO_CAPABILITIES,
     loaded: catalog.data !== undefined,

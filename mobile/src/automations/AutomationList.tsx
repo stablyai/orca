@@ -24,7 +24,6 @@ export function AutomationList(props: {
   search: AutomationListSearch
   disabled: boolean
   projectName: (automation: MobileAutomationRow['automation']) => string | undefined
-  pausedBot: (automation: MobileAutomationRow['automation']) => string | undefined
   onCreate: () => void
   onOpen: (row: MobileAutomationRow) => void
   onToggle: (row: MobileAutomationRow, enabled: boolean) => void
@@ -32,23 +31,17 @@ export function AutomationList(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const { rows, projectName, pausedBot } = props
+  const { rows, projectName } = props
   const { query, setQuery } = props.search
   const index = useMemo(
     () =>
       buildAutomationSearchIndex(rows, (row) => ({
         name: row.automation.name,
-        subtitle: automationRowSubtitle(
-          row,
-          projectName(row.automation),
-          t,
-          intlLocale,
-          pausedBot(row.automation)
-        ).subtitle,
+        subtitle: automationRowSubtitle(row, projectName(row.automation), t, intlLocale).subtitle,
         agent: mobileTuiAgentLabel(row.automation.agentId),
         prompt: row.automation.prompt
       })),
-    [rows, projectName, pausedBot, t, intlLocale]
+    [rows, projectName, t, intlLocale]
   )
   const matches = useMemo(() => searchAutomations(index, query), [index, query])
   if (!props.loaded) {
@@ -171,15 +164,14 @@ export function AutomationListBar({
   )
 }
 
-/** A row's one line: its schedule, paused bot and project, or what broke its owner. Shared with Home's tab. */
+/** A row's one line: its schedule and project, or what broke its owner. Shared with Home's tab. */
 export function automationRowSubtitle(
   row: MobileAutomationRow,
   project: string | undefined,
   t: Translate,
-  intlLocale: string,
-  pausedBot?: string
+  intlLocale: string
 ): { subtitle: string; orphan: boolean } {
-  const { automation, item } = row
+  const { automation, item, pausedBot } = row
   return item.selector.kind === 'orphan'
     ? { subtitle: automationOrphanIssueText(item.selector.issue, t), orphan: true }
     : {

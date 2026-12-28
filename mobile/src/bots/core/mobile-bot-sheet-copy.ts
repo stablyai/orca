@@ -14,7 +14,6 @@ import { isConnectorSource } from '../../../../src/shared/automation-event-trigg
 import { automationUnheardSources } from '../../../../src/shared/bot-event-sources'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { joinSentences } from '../../../../src/shared/text/sentence-joining'
-import { automationBotPausedLabel } from '../../automations/automation-next-run-label'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { formatList } from '../../i18n/list-format'
 import type { AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
@@ -96,12 +95,11 @@ export function eventLabel(trigger: { source: string; event?: string }, t: Trans
   )
 }
 
-/** When an automation runs, in words, with "Paused" when it is off or its paused bot's name. */
+/** When an automation runs, in words, with "Paused" when it is off. */
 export function automationWhenText(
   automation: BotAutomationView,
   enabled: boolean,
-  t: Translate,
-  pausedBot?: string
+  t: Translate
 ): string {
   const when = botAutomationWhenParts(automation)
     .map((part) =>
@@ -110,10 +108,7 @@ export function automationWhenText(
         : eventLabel(part.trigger, t)
     )
     .join(' · ')
-  const paused = enabled
-    ? pausedBot && automationBotPausedLabel(pausedBot, t)
-    : t('bots.automations.paused', 'Paused')
-  return [when, paused].filter(Boolean).join(' · ')
+  return enabled ? when : [when, t('bots.automations.paused', 'Paused')].filter(Boolean).join(' · ')
 }
 
 function dotsStatus(dots: readonly AgentDotState[]): WorktreeStatus {
