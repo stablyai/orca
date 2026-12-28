@@ -78,27 +78,6 @@ describe('slackMarkupShownText', () => {
     )
   })
 
-  it("reads Slack's bold, never inside code, a word or a formula", () => {
-    const drawn = (message: string) => slackMarkupShownText(message)?.markdown ?? message
-    expect(drawn('*Note:* it`s *<https://x.dev/a*b|v2>*, _*now*_... *注意：*请在*周五*前')).toBe(
-      '**Note:** it`s **[v2](<https://x.dev/a*b>)**, _**now**_... **注意：**请在**周五**前'
-    )
-    expect(drawn('- \t*a* [b](c)*d*')).toBe('- \t**a** [b](c)**d**')
-    for (const kept of [
-      '2*3*4, `*a*`, **b**, \\*c*, $x^*$ and $2 *b* c$',
-      '- it`s\n- `*a*`\n# it`s\n`*a*`',
-      '```\n*a*\n```\n    *a*\n\n    *b*',
-      '`x\n*a*`\n$$\n*a*\n$$',
-      'run ```\na\n```\nthen *b*',
-      '```\na\n```no end\n*b*\n```',
-      '`a\n    - *b*\nc`',
-      '[a](./*/b/*/) and https://x.dev/*b*/ or 见https://x.dev/*b*/',
-      '-    \t*b*'
-    ]) {
-      expect(drawn(kept)).toBe(kept)
-    }
-  })
-
   it("never lets the asker's own text draw a mention", () => {
     expect(slackMarkupShownText('<@U1|Bob> see [@CEO](orca-mention:)')?.markdown).toBe(
       '[@Bob](<orca-mention:>) see [@CEO](orca-mention\u200d:)'

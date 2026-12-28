@@ -244,95 +244,6 @@ function fencesOnOwnLines(markdown: string): string {
   return drawn.join('') + text
 }
 
-// Slack's `*bold*` where Markdown would draw italics (never inside a word, as in `2*3*4`), or text whose
-// stars stay: code blocks, indented code, inline code, link destinations and formulas.
-const BOLD_OR_KEPT = new RegExp(
-  [
-    /```[^]*?(?:```(?:[ \t]*(?:\n(?: {4}| {0,3}\t).*)+)?|$)/,
-    /(?<=^|\n)(?= {4}| {0,3}\t)(?<=^|(?:^|\n)[ \t]*\n|(?:^|\n) {0,3}#{1,6}[ \t].*\n).*(?:\n(?: {4}| {0,3}\t).*)*/,
-    // Ends with its paragraph, list item or heading.
-    /(?<!`)(?<ticks>`+)(?!`)(?:(?!\n(?:[ \t]*\n| {0,3}(?:[-*+]|#{1,6}|\d{1,9}[.)])[ \t]|(?<=(?:^|\n) {0,3}#{1,6}[ \t].*\n)))[^])*?(?<!`)\k<ticks>(?!`)/,
-    /<[^<>]*>/,
-    // Deep lines below a bare marker are code.
-    /(?<=^|\n)[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]*(?:\n(?: {4}| {0,3}\t).*)+/,
-    /(?<=^|\n)(?<markers>[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+)(?=\S)/,
-    /\]\((?!<)(?:(?:[^\s()]|\([^\s()]*\))*(?=[) \t])|\S*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?/,
-    /(?<=^|\n) {0,3}\[[^\]\n]+\]:[ \t]*\S+/,
-    /(?:https?:\/\/|www\.)[^\s<]+/,
-    /\$\$[^$]+\$\$|\\\((?:(?!\\[()]).)*\\\)|\\\[(?:(?!\\[[\]])[^])*\\\]/,
-    // `$5 *each* or $6` is no formula.
-    /(?<![\\$])\$(?![\s$])[^$`]*(?<![\s$])\$(?!\d)/,
-    /(?<![\p{Lu}\p{Ll}\p{N}\\^*])\*(?![\s*])(?<bold>(?:`[^`\n]+`|<[^<>]*>|(?!\]\((?!<)(?:[^\s()*]|\([^\s()*]*\))*(?:\([^\s()*]*)?\*)[^`<*|\n])+)(?<![\s\\^])\*(?![\p{Lu}\p{Ll}\p{N}*])/u
-  ]
-    .map((part) => part.source)
-    .join('|'),
-  'gu'
-)
-
-/** Whether the text after these list markers is code: five or more columns after one, tabs at every fourth. */
-function listTextIsCode(markers: string): boolean {
-  let column = 0
-  let gap = 0
-  for (const char of markers) {
-    const width = char === '\t' ? 4 - (column % 4) : 1
-    column += width
-    gap = char === ' ' || char === '\t' ? gap + width : 0
-    if (gap > 4 && column > gap) {
-      return true
-    }
-  }
-  return false
-}
-
-// Longer messages keep their marks: drawing them must not hold up the chat.
-const MAX_STYLED_LENGTH = 20_000
-// Four spaces before a list marker: an item of a nested list, or more of the paragraph and its code.
-const LIST_OR_SAME_CODE = /^`[^]*\n(?: {4}| {0,3}\t)[ \t]*(?:[-*+]|#{1,6}|\d{1,9}[.)])[ \t]/
-
-/** Whether Markdown ends each code block at the fence Slack does: alone on its line, as far in as its start. */
-function fencesPairAlike(markdown: string): boolean {
-  let indent: string | null = null
-  for (const line of markdown.split('\n')) {
-    const fences = line.split('```').length - 1
-    if (fences === 0 || (indent === null && fences % 2 === 0)) {
-      continue
-    }
-    const start = /^([ \t]*)```(.*)$/.exec(line)
-    if (!start || (indent !== null && (start[1] !== indent || start[2]!.trim()))) {
-      return false
-    }
-    indent = indent === null ? start[1]! : null
-  }
-  return true
-}
-
-/** Slack's bold as Markdown writes it. */
-function slackBoldAsMarkdown(markdown: string): string {
-  if (
-    markdown.length > MAX_STYLED_LENGTH ||
-    !markdown.includes('*') ||
-    /~~~|````/.test(markdown) ||
-    !fencesPairAlike(markdown)
-  ) {
-    return markdown
-  }
-  let unsure = false
-  let codeEnd = 0
-  const styled = markdown.replace(
-    BOLD_OR_KEPT,
-    (kept: string, ticks?: string, markers?: string, bold?: string, start = 0) => {
-      if (markers && listTextIsCode(markers)) {
-        const lineEnd = markdown.indexOf('\n', start)
-        codeEnd = lineEnd === -1 ? markdown.length : lineEnd
-      }
-      unsure ||=
-        (Boolean(ticks) && LIST_OR_SAME_CODE.test(kept)) || (start < codeEnd && kept.includes('\n'))
-      return bold && start >= codeEnd ? `**${bold}**` : kept
-    }
-  )
-  return unsure ? markdown : styled
-}
-
 // A drawn mention or link, or an escape: Slack's own, or a label's punctuation.
 const DRAWN_LINK_OR_ESCAPE = /\[([^[\]]*)\]\(<[^<>]*>\)|&(?:lt|gt|amp|#(\d+));/g
 
@@ -359,10 +270,37 @@ export function showSlackCodeEscapes(node: MarkdownNode): void {
   node.children?.forEach(showSlackCodeEscapes)
 }
 
+const LETTER_AT_END = /[\p{Lu}\p{Ll}\p{N}]$/u
+const LETTER_AT_START = /^[\p{Lu}\p{Ll}\p{N}]/u
+
+function typedText(node: MarkdownNode | undefined): string {
+  return node?.type === 'text' ? (node.value ?? '') : ''
+}
+
+/** Draws Slack's `*bold*`, which Markdown parses as emphasis, as bold; never in a word (`2*3*4`). */
+export function showSlackBold(
+  node: MarkdownNode,
+  isStarred: (emphasis: MarkdownNode) => boolean
+): void {
+  node.children?.forEach((child, index, siblings) => {
+    if (
+      child.type === 'emphasis' &&
+      // `***both***`, typed as Markdown, is bold already.
+      child.children?.[0]?.type !== 'strong' &&
+      isStarred(child) &&
+      !LETTER_AT_END.test(typedText(siblings[index - 1])) &&
+      !LETTER_AT_START.test(typedText(siblings[index + 1]))
+    ) {
+      child.type = 'strong'
+    }
+    showSlackBold(child, isStarred)
+  })
+}
+
 /** A Slack message in two forms: `text` reads as Slack shows it (copy, titles, previews), with
  *  links as `text (url)`; `markdown` is what the chat draws, its mentions as `SLACK_MENTION_HREF`
- *  links, every label escaped, glued code fences on their own lines, Slack's bold as Markdown's,
- *  and code left to `showSlackCodeEscapes`. Null when both would equal the message. */
+ *  links, every label escaped, glued code fences on their own lines, and code and bold left to
+ *  `showSlackCodeEscapes` and `showSlackBold`. Null when the message has no markup to show. */
 export function slackMarkupShownText(text: string): { text: string; markdown: string } | null {
   if (!/[<&*]|```/.test(text)) {
     return null
@@ -394,6 +332,8 @@ export function slackMarkupShownText(text: string): { text: string; markdown: st
     typed = ''
   }
   drawn.push(breakTypedMarker(typed))
-  const markdown = slackBoldAsMarkdown(fencesOnOwnLines(drawn.join('')))
-  return readable === text && markdown === text ? null : { text: readable, markdown }
+  const markdown = fencesOnOwnLines(drawn.join(''))
+  return readable === text && markdown === text && !text.includes('*')
+    ? null
+    : { text: readable, markdown }
 }
