@@ -133,6 +133,8 @@ const aiVaultListResultEnvelopeSchema = lazyZodSchema(() =>
       hiddenRowCount: z.number().int().nonnegative().optional().catch(undefined),
       issues: z.array(z.unknown()),
       scannedAt: z.string(),
+      wslReaderPreparing: z.literal(true).optional(),
+      cancelled: z.literal(true).optional(),
       fingerprint: z
         .string()
         .regex(/^[0-9a-f]{64}$/)
@@ -204,6 +206,8 @@ export function parseAiVaultListResult(value: unknown): AiVaultListResult {
     ...(envelope.data.hiddenRowCount ? { hiddenRowCount: envelope.data.hiddenRowCount } : {}),
     issues,
     scannedAt: envelope.data.scannedAt,
+    ...(envelope.data.wslReaderPreparing ? { wslReaderPreparing: true as const } : {}),
+    ...(envelope.data.cancelled ? { cancelled: true as const } : {}),
     ...(envelope.data.fingerprint ? { fingerprint: envelope.data.fingerprint } : {}),
     ...(envelope.data.unchanged ? { unchanged: true as const } : {})
   }

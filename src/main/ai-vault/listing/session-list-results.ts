@@ -72,12 +72,16 @@ export function mergeAiVaultListResults(
   const byId = new Map<string, AiVaultSession>()
   const issues: AiVaultScanIssue[] = []
   let hiddenRowCount = 0
+  let wslReaderPreparing = false
+  let cancelled = false
   for (const result of results) {
     for (const session of result.sessions) {
       byId.set(session.id, session)
     }
     issues.push(...result.issues)
     hiddenRowCount += result.hiddenRowCount ?? 0
+    wslReaderPreparing ||= result.wslReaderPreparing === true
+    cancelled ||= result.cancelled === true
   }
   return truncateAiVaultListResult(
     {
@@ -85,6 +89,8 @@ export function mergeAiVaultListResults(
         (left, right) => sessionSortTime(right) - sessionSortTime(left)
       ),
       ...(hiddenRowCount > 0 ? { hiddenRowCount } : {}),
+      ...(wslReaderPreparing ? { wslReaderPreparing: true as const } : {}),
+      ...(cancelled ? { cancelled: true as const } : {}),
       issues,
       // Reuse accepted scan times so unchanged host results cannot fabricate freshness.
       scannedAt: latestAiVaultScannedAt(results)
