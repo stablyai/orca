@@ -63,6 +63,11 @@ export const SkillInstallDestinationSchema = lazyZodSchema(() =>
 /** Agents the user picked. Absent means every detected agent. */
 const SkillInstallProvidersSchema = lazyZodSchema(() => z.array(z.string().min(1).max(64)).max(64))
 
+/** Digests the caller installed there before: files matching one are untouched and may be updated. */
+export const KnownSkillDigestsSchema = lazyZodSchema(() =>
+  z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(512)
+)
+
 export const SkillInstallRequestSchema = lazyZodSchema(() =>
   z
     .object({
@@ -73,7 +78,8 @@ export const SkillInstallRequestSchema = lazyZodSchema(() =>
       providers: SkillInstallProvidersSchema.optional(),
       conflictResolution: z
         .enum(['replace-unmodified', 'replace-and-discard-local', 'cancel'])
-        .optional()
+        .optional(),
+      knownDigests: KnownSkillDigestsSchema.optional()
     })
     .strict()
 )
@@ -83,7 +89,8 @@ export const SkillInstallPreviewRequestSchema = lazyZodSchema(() =>
     .object({
       package: SkillPackageIdentitySchema,
       name: SkillNameSchema,
-      destination: SkillInstallDestinationSchema
+      destination: SkillInstallDestinationSchema,
+      knownDigests: KnownSkillDigestsSchema.optional()
     })
     .strict()
 )

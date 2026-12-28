@@ -7,6 +7,7 @@ import {
   verifiedProcessKeyValue
 } from '#shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { TerminalQueriesPart } from '../query/terminal-queries-part'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
@@ -16,24 +17,22 @@ import { readConsistentForegroundEvidence } from './launched-agent-foreground-ow
 const SHELL_RETURN_MARKERS = ['\x1b[?2004', '\x1b]133;'] as const
 const MARKER_CARRY_CHARS = Math.max(...SHELL_RETURN_MARKERS.map((marker) => marker.length)) - 1
 
-export type LaunchedAgentWriteGuardRuntime = Pick<
-  OrcaRuntimeService,
-  'readLaunchedAgentForeground'
-> & {
-  parts: { output: Pick<TerminalOutputPart, 'subscribeToTerminalData'> }
-} & Partial<
-    Pick<
-      OrcaRuntimeService,
+export type LaunchedAgentWriteGuardRuntime = {
+  parts: {
+    agents: Pick<
+      PaneAgentsPart,
       | 'launchedAgentHostProvesAgent'
       | 'launchedAgentHostProvesShellAlone'
       | 'launchedAgentTerminalIdentity'
+      | 'readLaunchedAgentForeground'
     >
-  >
+    output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
+  }
+}
 
 export type ReusedWorkerBriefWriteGuardRuntime = LaunchedAgentWriteGuardRuntime &
   Partial<Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>> & {
     parts: {
-      output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
       queries: Pick<TerminalQueriesPart, 'inspectTerminalProcess'>
     }
   }
@@ -55,10 +54,12 @@ export type LaunchedAgentWriteOwnership = {
 }
 
 export function launchedAgentTerminalBinding(
-  runtime: Pick<LaunchedAgentWriteGuardRuntime, 'launchedAgentTerminalIdentity'>,
+  runtime: {
+    parts: { agents: Pick<PaneAgentsPart, 'launchedAgentTerminalIdentity'> }
+  },
   ptyId: string
 ): { identity: unknown; incarnation: unknown } {
-  const identity = runtime.launchedAgentTerminalIdentity?.(ptyId)
+  const identity = runtime.parts.agents.launchedAgentTerminalIdentity(ptyId)
   return {
     identity,
     incarnation:
@@ -73,7 +74,9 @@ function bindingIsKnown(binding: { identity: unknown; incarnation: unknown }): b
 }
 
 export function pinLaunchedAgentWriteOwnership(
-  runtime: Pick<LaunchedAgentWriteGuardRuntime, 'launchedAgentTerminalIdentity'>,
+  runtime: {
+    parts: { agents: Pick<PaneAgentsPart, 'launchedAgentTerminalIdentity'> }
+  },
   ptyId: string,
   processKey: unknown
 ): LaunchedAgentWriteOwnership | null {
@@ -104,7 +107,7 @@ export async function pinVerifiedLaunchedAgentForeground(
       return null
     }
     const exact: ExactAgentName = { named: false }
-    const foreground = await runtime
+    const foreground = await runtime.parts.agents
       .readLaunchedAgentForeground(ptyId, agent, exact)
       .catch(() => 'unknown' as const)
     const after = launchedAgentTerminalBinding(runtime, ptyId)
@@ -141,6 +144,7 @@ export function createLaunchedAgentWriteGuard(
     ) => void
   } = {}
 ): LaunchedAgentWriteGuard {
+  const { agents, output } = runtime.parts
   let disposed = false
   const requiresFreshProof = requiresVerifiedForegroundAgent(agent)
   let ownership: LaunchedAgentWriteOwnership | null =
@@ -225,7 +229,7 @@ export function createLaunchedAgentWriteGuard(
     }
     current = watch
     // Subscribe before probing so shell return during the read cannot be missed.
-    watch.unsubscribe = runtime.parts.output.subscribeToTerminalData(ptyId, (data) => {
+    watch.unsubscribe = output.subscribeToTerminalData(ptyId, (data) => {
       const window = carry + data
       carry = window.slice(-MARKER_CARRY_CHARS)
       if (SHELL_RETURN_MARKERS.some((marker) => window.includes(marker))) {
@@ -235,12 +239,12 @@ export function createLaunchedAgentWriteGuard(
     try {
       const exact: ExactAgentName | undefined = requiresFreshProof ? { named: false } : undefined
       const foreground: LaunchedAgentForeground = exact
-        ? await runtime.readLaunchedAgentForeground(ptyId, agent, exact)
-        : await runtime.readLaunchedAgentForeground(ptyId, agent)
+        ? await agents.readLaunchedAgentForeground(ptyId, agent, exact)
+        : await agents.readLaunchedAgentForeground(ptyId, agent)
       if (
         disposed ||
         current !== watch ||
-        runtime.launchedAgentTerminalIdentity?.(ptyId) !== identity ||
+        agents.launchedAgentTerminalIdentity(ptyId) !== identity ||
         (identity &&
           typeof identity === 'object' &&
           'incarnationId' in identity &&
@@ -261,9 +265,9 @@ export function createLaunchedAgentWriteGuard(
         foreground === 'shell' ||
         requiresFreshProof ||
         unprovableHost === 'refuse' ||
-        runtime.launchedAgentHostProvesAgent?.(ptyId) !== false ||
+        agents.launchedAgentHostProvesAgent(ptyId) !== false ||
         (unprovableHost === 'write-if-shell-provable' &&
-          runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true)
+          agents.launchedAgentHostProvesShellAlone(ptyId) !== true)
       ) {
         onHold?.(foreground === 'shell' ? 'launch_foreground_shell' : 'launch_foreground_unknown')
         throw new Error('agent_not_in_foreground')
@@ -359,9 +363,6 @@ async function inspectReusedVerifiedForegroundAgent(
   terminalHandle: string,
   expectedIncarnationId?: string
 ): Promise<{ agent: TerminalAgent | null; processKey?: string }> {
-  if (typeof runtime.parts.queries.inspectTerminalProcess !== 'function') {
-    return { agent: null }
-  }
   try {
     const inspection = await runtime.parts.queries.inspectTerminalProcess(terminalHandle, {
       ...(expectedIncarnationId ? { expectedIncarnationId } : {}),

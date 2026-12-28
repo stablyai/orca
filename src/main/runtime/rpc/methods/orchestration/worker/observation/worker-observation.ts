@@ -87,7 +87,7 @@ export async function inspectWorkerTerminal(
       if (
         resource?.process_incarnation === processIncarnation &&
         // Lost contact looks the same here; only the host's own answer proves the process ended.
-        (await runtime.inspectTerminalProcessIncarnationLiveness(
+        (await runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
           processIncarnation,
           resource.host_scope
         )) === 'exited'
@@ -214,6 +214,10 @@ export async function showContextOnlyWorker(
 
 // Decode residual_resources once and emit only residualResources; competing raw/parsed forms obscure authority.
 export function exposeWorker(worker: WorkerDispatchRow) {
+  const startOptions: unknown = JSON.parse(worker.start_options)
+  if (startOptions && typeof startOptions === 'object' && 'itemWaitEvent' in startOptions) {
+    delete startOptions.itemWaitEvent
+  }
   return {
     dispatchId: worker.dispatch_id,
     runtimeEpoch: worker.runtime_epoch,
@@ -224,7 +228,7 @@ export function exposeWorker(worker: WorkerDispatchRow) {
     setupState: worker.setup_state,
     effects: JSON.parse(worker.effects) as unknown[],
     residualResources: JSON.parse(worker.residual_resources) as unknown[],
-    startOptions: JSON.parse(worker.start_options) as unknown,
+    startOptions,
     lastError: worker.last_error,
     createdAt: worker.created_at,
     updatedAt: worker.updated_at

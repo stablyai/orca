@@ -45,18 +45,23 @@ function windowsRuntime(
   options: { expectedIncarnationId?: string; shellAloneProvable?: boolean } = {}
 ): LaunchedAgentWriteGuardRuntime {
   return {
-    readLaunchedAgentForeground: (ptyId, agent, exact) =>
-      readLaunchedAgentForeground(
-        controller,
-        { remote: false, windows: true },
-        ptyId,
-        agent,
-        options.expectedIncarnationId,
-        exact
-      ),
-    parts: { output: { subscribeToTerminalData: () => () => {} } },
-    launchedAgentHostProvesAgent: () => false,
-    launchedAgentHostProvesShellAlone: () => options.shellAloneProvable === true
+    parts: {
+      agents: {
+        readLaunchedAgentForeground: (ptyId, agent, exact) =>
+          readLaunchedAgentForeground(
+            controller,
+            { remote: false, windows: true },
+            ptyId,
+            agent,
+            options.expectedIncarnationId,
+            exact
+          ),
+        launchedAgentTerminalIdentity: () => undefined,
+        launchedAgentHostProvesAgent: () => false,
+        launchedAgentHostProvesShellAlone: () => options.shellAloneProvable === true
+      },
+      output: { subscribeToTerminalData: () => () => {} }
+    }
   }
 }
 
@@ -226,25 +231,28 @@ it('refuses a proven Step whose shell returns during re-inspection', async () =>
     confirmShellForeground: async () => false
   }
   const runtime: LaunchedAgentWriteGuardRuntime = {
-    readLaunchedAgentForeground: (ptyId, agent, exact) =>
-      readLaunchedAgentForeground(
-        controller,
-        { remote: false, windows: true },
-        ptyId,
-        agent,
-        undefined,
-        exact
-      ),
     parts: {
+      agents: {
+        readLaunchedAgentForeground: (ptyId, agent, exact) =>
+          readLaunchedAgentForeground(
+            controller,
+            { remote: false, windows: true },
+            ptyId,
+            agent,
+            undefined,
+            exact
+          ),
+        launchedAgentTerminalIdentity: () => undefined,
+        launchedAgentHostProvesAgent: () => false,
+        launchedAgentHostProvesShellAlone: () => true
+      },
       output: {
         subscribeToTerminalData: (_ptyId, callback) => {
           subscriber.emit = callback
           return () => {}
         }
       }
-    },
-    launchedAgentHostProvesAgent: () => false,
-    launchedAgentHostProvesShellAlone: () => true
+    }
   }
   const guard = createLaunchedAgentWriteGuard(runtime, 'step', {
     unprovableHost: 'write-if-shell-provable'
@@ -295,10 +303,15 @@ it('refuses a Step whose owner changed between phases without terminal markers',
 it('reuses a proven non-verified agent between phases', async () => {
   const verdicts: LaunchedAgentForeground[] = ['agent', 'shell']
   const runtime: LaunchedAgentWriteGuardRuntime = {
-    readLaunchedAgentForeground: async () => verdicts.shift() ?? 'unknown',
-    parts: { output: { subscribeToTerminalData: () => () => {} } },
-    launchedAgentHostProvesAgent: () => true,
-    launchedAgentHostProvesShellAlone: () => false
+    parts: {
+      agents: {
+        readLaunchedAgentForeground: async () => verdicts.shift() ?? 'unknown',
+        launchedAgentTerminalIdentity: () => undefined,
+        launchedAgentHostProvesAgent: () => true,
+        launchedAgentHostProvesShellAlone: () => false
+      },
+      output: { subscribeToTerminalData: () => () => {} }
+    }
   }
   const guard = createLaunchedAgentWriteGuard(runtime, 'claude', {
     unprovableHost: 'write-unless-shell'
@@ -315,20 +328,26 @@ function stepGuardRuntime(options: { readKey: () => string | undefined }): {
   const identity = { incarnationId: 'inc-1' }
   let exactReads = 0
   const runtime: LaunchedAgentForegroundPinRuntime = {
-    readLaunchedAgentForeground: async (_ptyId, _agent, exact) => {
-      if (!exact) {
-        throw new Error('expected an exact read')
-      }
-      exactReads += 1
-      const key = options.readKey()
-      exact.named = key !== undefined
-      if (key !== undefined) {
-        exact.foregroundProcessKey = key
-      }
-      return 'agent'
+    parts: {
+      agents: {
+        readLaunchedAgentForeground: async (_ptyId, _agent, exact) => {
+          if (!exact) {
+            throw new Error('expected an exact read')
+          }
+          exactReads += 1
+          const key = options.readKey()
+          exact.named = key !== undefined
+          if (key !== undefined) {
+            exact.foregroundProcessKey = key
+          }
+          return 'agent'
+        },
+        launchedAgentTerminalIdentity: () => identity,
+        launchedAgentHostProvesAgent: () => false,
+        launchedAgentHostProvesShellAlone: () => true
+      },
+      output: { subscribeToTerminalData: () => () => {} }
     },
-    parts: { output: { subscribeToTerminalData: () => () => {} } },
-    launchedAgentTerminalIdentity: () => identity,
     getTerminalPtyIdForHandle: () => 'pty-1'
   }
   return { runtime, exactReads: () => exactReads }
@@ -554,8 +573,10 @@ function stepFollowupFixture(options: {
   }
   vi.spyOn(runtime.parts.startupPrompts, 'waitForFreshWorkerComposer').mockResolvedValue(wait)
   vi.spyOn(runtime.parts.output, 'subscribeToTerminalData').mockReturnValue(() => {})
-  vi.spyOn(runtime, 'launchedAgentTerminalIdentity').mockReturnValue({ incarnationId: 'inc-1' })
-  vi.spyOn(runtime, 'readLaunchedAgentForeground').mockImplementation(
+  vi.spyOn(runtime.parts.agents, 'launchedAgentTerminalIdentity').mockReturnValue({
+    incarnationId: 'inc-1'
+  })
+  vi.spyOn(runtime.parts.agents, 'readLaunchedAgentForeground').mockImplementation(
     async (_ptyId, _agent, exact) => {
       const key = options.foregroundKey()
       if (exact) {

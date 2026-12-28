@@ -21,6 +21,7 @@ import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permission
 import { injectTerminalProjectEnv, resolveTerminalProjectEnv } from './terminal-project-env'
 import { keepClaudePluginUpdates } from './claude-plugin-update-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
+import { withClaudeNeverPromptedFreshStart } from './claude-never-prompted-resume'
 import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type { PtySpawnIpcArgs } from './spawn-types'
@@ -89,6 +90,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   terminalMcp: TerminalMcpPaneLaunch | null
   /** Run again right before the provider starts it: a team rule can arrive while it waits. */
   applyTeamRules: (spawnOptions: PtySpawnOptions) => void
+  /** A never-prompted Claude restore starts fresh, so commit must not publish the saved session. */
+  resumeArgvDropped: boolean
 }> {
   const { args } = input
   const connectionId = args.connectionId ?? undefined
@@ -128,12 +131,13 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
-  const resumeCommand = await withClaudeForkResumeFallback(
+  const neverPrompted = await withClaudeNeverPromptedFreshStart(
     input,
-    openCodeLaunch.command,
+    await withClaudeForkResumeFallback(input, openCodeLaunch.command, launchAgent, shell),
     launchAgent,
     shell
   )
+  const resumeCommand = neverPrompted.command
   const projectEnv = connectionId
     ? {}
     : await resolveTerminalProjectEnv(input.store, args.worktreeId)
@@ -306,6 +310,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       ? { launchConfigAgentCommand: verification.agentCommand }
       : {}),
     terminalMcp: mcp.pane,
-    applyTeamRules
+    applyTeamRules,
+    resumeArgvDropped: neverPrompted.resumeArgvDropped
   }
 }

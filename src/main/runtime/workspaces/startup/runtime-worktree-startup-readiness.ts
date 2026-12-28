@@ -141,7 +141,7 @@ export async function deliverStartupFollowupPrompt(
       })
     }
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
-    if (ptyId && runtime.launchedAgentHostProvesAgent?.(ptyId) === false) {
+    if (ptyId && runtime.parts.agents.launchedAgentHostProvesAgent(ptyId) === false) {
       const proof: { verifiedProcessKey?: string } = {}
       if (
         !(await waitForWorktreeStartupFollowup(host, handle, agent, signal, proof, {
@@ -155,7 +155,7 @@ export async function deliverStartupFollowupPrompt(
       }
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
       const typed = !options.agentLaunch && !manualContinuation
-      if (typed && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
+      if (typed && runtime.parts.agents.launchedAgentHostProvesShellAlone(ptyId) !== true) {
         await writePrePastePrefix({
           beforePaste,
           ptyId,

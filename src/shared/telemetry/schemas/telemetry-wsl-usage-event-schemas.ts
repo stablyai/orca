@@ -83,6 +83,19 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
         .max(WSL_BRIDGE_HOLD_REASON_VALUES.length)
         .optional(),
       /**
+       * Whether `orca serve` ever ran on this profile, from builds that mark it. That server hosts no
+       * WSL distro and sends no event, so one whose app is never opened is missing here.
+       */
+      profile_served_by_orca_serve: z.boolean().optional(),
+      /**
+       * Whether `gh` or `glab` answered from the default distro in the last 7 days because Windows
+       * has none. Only calls without a project folder fall back there.
+       */
+      gh_from_default_distro: z.boolean().optional(),
+      glab_from_default_distro: z.boolean().optional(),
+      /** Whether the floating workspace starts in a folder reached through a distro; omitted on an unknown drive. */
+      floating_folder_in_distro: z.boolean().optional(),
+      /**
        * Movable bridge projects (`\\wsl.localhost` paths run from Windows, not on `/mnt/<x>`, and
        * from builds that send `bridge_projects_unknown_drive`, drives mapped to one).
        * `bridge_projects` and the version and move-state buckets count unmoved ones only;

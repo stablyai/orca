@@ -2,6 +2,7 @@
 
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isMspRecord } from './msp-protocol-errors'
 
 export {
   MSP_ERROR_CODES,
@@ -134,15 +135,7 @@ export const mspSessionSchema = lazyZodSchema(() =>
       .nullish(),
     modelId: z.string().nullish(),
     reasoningEffort: z.string().nullish(),
-    approvalMode: z
-      .union([
-        z.string(),
-        z.looseObject({
-          mode: z.string().optional(),
-          effectiveMode: z.string().optional()
-        })
-      ])
-      .nullish(),
+    approvalMode: z.unknown().nullish(),
     goal: z.unknown().nullish(),
     contextUsage: z.unknown().nullish()
   })
@@ -402,6 +395,11 @@ export const mspItemSchema = lazyZodSchema(() =>
       .optional(),
     workflowRunId: z.string().optional(),
     declaredPhase: z.string().optional(),
+    scriptId: z.string().optional(),
+    entryId: z.string().optional(),
+    finalSummary: z.string().optional(),
+    message: z.string().optional(),
+    stopAvailable: z.boolean().optional(),
     children: z.array(mspWorkflowChildSchema).optional(),
     taskId: z.string().optional(),
     commandText: z.string().optional(),
@@ -459,20 +457,44 @@ export function mspSessionEffectiveModelId(session: MspSessionSnapshot): string 
   return session.model?.modelId ?? session.modelId ?? undefined
 }
 
+function extractMspApprovalModeRaw(raw: unknown): string | undefined {
+  if (typeof raw === 'string') {
+    return raw
+  }
+  if (!isMspRecord(raw)) {
+    return undefined
+  }
+  if (raw.effectiveMode !== undefined && raw.effectiveMode !== null) {
+    if (typeof raw.effectiveMode === 'string') {
+      return raw.effectiveMode
+    }
+    if (isMspRecord(raw.effectiveMode)) {
+      const inner =
+        raw.effectiveMode.effectiveMode !== undefined && raw.effectiveMode.effectiveMode !== null
+          ? raw.effectiveMode.effectiveMode
+          : raw.effectiveMode.mode
+      return typeof inner === 'string' ? inner : undefined
+    }
+    return undefined
+  }
+  return typeof raw.mode === 'string' ? raw.mode : undefined
+}
+
+export function parseMspApprovalMode(raw: unknown): MspApprovalMode | undefined {
+  const mode = extractMspApprovalModeRaw(raw)
+  if (
+    mode === 'allowAll' ||
+    mode === 'promptUnmatched' ||
+    mode === 'onRequest' ||
+    mode === 'denyUnmatched'
+  ) {
+    return mode
+  }
+  return undefined
+}
+
 export function mspSessionEffectiveApprovalMode(
   session: MspSessionSnapshot
 ): MspApprovalMode | undefined {
-  const raw =
-    typeof session.approvalMode === 'string'
-      ? session.approvalMode
-      : (session.approvalMode?.effectiveMode ?? session.approvalMode?.mode)
-  if (
-    raw === 'allowAll' ||
-    raw === 'promptUnmatched' ||
-    raw === 'onRequest' ||
-    raw === 'denyUnmatched'
-  ) {
-    return raw
-  }
-  return undefined
+  return parseMspApprovalMode(session.approvalMode)
 }

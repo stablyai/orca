@@ -5,6 +5,7 @@ import type {
 import type { StructuredAgentSessionAdapter } from './structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from './structured-agent-registry'
 import { agentPinsAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isCompatibleProviderHandleTransportMigration } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export function adapterSupportsCreate(
   adapter: StructuredAgentSessionAdapter,
@@ -42,10 +43,10 @@ export function agentDrivesSession(
     session.providerHandleChain.every(
       ({ handle }) =>
         (handle.transport === definition.handleTransport ||
-          // COMPAT(muse-msp-migration): legacy acp/muse chats share Muse's UUID; revisit 2027-06-30.
-          (definition.agent === 'muse' &&
-            definition.handleTransport === 'muse-msp' &&
-            handle.transport === 'acp')) &&
+          isCompatibleProviderHandleTransportMigration(handle, {
+            agent: definition.agent,
+            transport: definition.handleTransport
+          })) &&
         handle.agent === definition.agent
     )
   )

@@ -34,6 +34,8 @@ type BranchPullRequests = {
   current?: RawGiteaPullRequest
   /** Replaces a merged `current` that belongs to an earlier use of the branch name. */
   newerClosed?: RawGiteaPullRequest
+  /** `current` is a fork's PR, and the branch's push repository could not be read. */
+  isUnverifiedFork?: boolean
 }
 
 /** An open PR wins, then the latest merge. PR numbers decide: a comment on an old PR reorders the listing. */
@@ -70,7 +72,7 @@ export async function findOwnedBranchPullRequests(
   if (matching.every((raw) => !isFromFork(raw))) {
     return selectCurrent(matching)
   }
-  const pushesTo = await readReviewPushRepoNames(args, giteaFullName)
+  const pushesTo = await readGiteaPushRepoNames(args)
   if (pushesTo !== null) {
     const owned = matching.filter((raw) => {
       if (!isFromFork(raw)) {
@@ -82,9 +84,14 @@ export async function findOwnedBranchPullRequests(
     return selectCurrent(owned)
   }
   // An unreadable push source proves nothing; never promote an unverified fork PR over a newer one.
-  return {
-    current: matching.find((raw) => !isFromFork(raw) && isOpenOrDraft(raw)) ?? matching[0]
-  }
+  const current = matching.find((raw) => !isFromFork(raw) && isOpenOrDraft(raw)) ?? matching[0]
+  return { current, isUnverifiedFork: isFromFork(current) }
+}
+
+export function readGiteaPushRepoNames(
+  args: ReviewPushRepoArgs
+): Promise<readonly string[] | null> {
+  return readReviewPushRepoNames(args, giteaFullName)
 }
 
 function giteaFullName(url: string): string | null {

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -294,5 +294,78 @@ describe('an agent ending during host or OS shutdown', () => {
     runtime.parts.ingestion.onPtyData('pty-1', '\x1b]133;D;0\x07', 1)
     await settle()
     expectKept()
+  })
+})
+
+describe('an Antigravity conversation reopened by a new process', () => {
+  let server: AgentHookServer
+  let userDataPath: string
+
+  beforeEach(async () => {
+    userDataPath = mkdtempSync(join(tmpdir(), 'orca-agy-reopen-'))
+    server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath })
+    probe.mockResolvedValue('live')
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => true,
+      isPlaced: () => true
+    })
+  })
+
+  afterEach(() => {
+    server.stop()
+    rmSync(userDataPath, { recursive: true, force: true })
+    probe.mockReset()
+  })
+
+  it.each([
+    ['a slept pane, and binds the process', true],
+    ['a finished pane with no known process', false]
+  ])('keeps the turn, transcript and model of %s', async (_name, slept) => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const transcriptPath = join(userDataPath, 'transcript_full.jsonl')
+    writeFileSync(
+      transcriptPath,
+      `${JSON.stringify({ source: 'USER_EXPLICIT', type: 'USER_INPUT', content: 'Earlier prompt' })}\n`
+    )
+    const model = 'gemini-neon-xhigh'
+    const providerSession = { key: 'conversation_id' as const, id, transcriptPath, model }
+    const agentProcess = (pid: number) =>
+      JSON.stringify({ pid, platform: process.platform, startTime: 'a' })
+    const post = (payload: Record<string, unknown>, sender?: string) =>
+      postHookEvent(server, buildBody(payload, { agentProcess: sender }), '/hook/antigravity')
+
+    await post(
+      {
+        hook_event_name: 'Stop',
+        conversationId: id,
+        transcriptPath,
+        model,
+        fullyIdle: true,
+        last_assistant_message: 'Earlier reply.'
+      },
+      slept ? agentProcess(4101) : undefined
+    )
+    if (slept) {
+      expect(server.settleTerminalPaneSleep(PANE, 'pty-1', 'first')).toBe(true)
+      server.retireSleepingPaneOnSpawn(PANE, { agentType: 'antigravity', providerSession })
+    }
+    expect(server.hasVerifiableAgentProcess(PANE)).toBe(false)
+
+    await post(
+      { hook_event_name: 'TuiConversationChanged', conversation_id: id, agent_state: 'idle' },
+      agentProcess(4102)
+    )
+
+    // A record that never named a process takes one only on the host's proof.
+    expect(server.paneAgentIdentity(PANE)?.sessionOwner?.pid).toBe(slept ? 4102 : undefined)
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'done',
+      prompt: 'Earlier prompt',
+      lastAssistantMessage: 'Earlier reply.',
+      providerSession
+    })
   })
 })

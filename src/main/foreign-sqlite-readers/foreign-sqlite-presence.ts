@@ -239,7 +239,8 @@ export async function probeHermesSubagents(query: HermesSubagentsQuery) {
     lastHermesSubagentStampByKey.delete(key)
     return { value: { status: 'missing', children: [] } satisfies HermesSubagentsReadResult }
   }
-  const stamp = triplet.token
+  const activeKey = query.activeChildIds?.length ? query.activeChildIds.join('\0') : ''
+  const stamp = triplet.token !== null ? `${triplet.token}\0${activeKey}` : null
   if (
     !query.seed &&
     stamp !== null &&

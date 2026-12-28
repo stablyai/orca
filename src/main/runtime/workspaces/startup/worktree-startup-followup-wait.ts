@@ -113,7 +113,8 @@ export async function waitForWorktreeStartupFollowup(
           (!verifyForeground || processKey !== undefined)) ||
         (attempt >= 4 &&
           !verifyForeground &&
-          !isShellProcess(foregroundProcess ?? '') &&
+          foregroundProcess?.trim() &&
+          !isShellProcess(foregroundProcess) &&
           ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
       if (matched) {
         if (proofSink) {

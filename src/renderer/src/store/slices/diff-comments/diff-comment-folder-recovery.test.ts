@@ -56,6 +56,19 @@ describe('folder review notes after a write that landed without an answer', () =
     ])
   })
 
+  it("keeps another client's delete of a note whose file is renamed here", async () => {
+    const renamed = { ...note('b', undefined, FOLDER_KEY), source: 'markdown' as const }
+    const store = createFolderStore([note('a', undefined, FOLDER_KEY), renamed])
+
+    host.dropNextAck = true
+    await store.getState().updateDiffComment(FOLDER_OWNER, 'a', 'First edit')
+    host.notes = host.notes.filter((n) => n.id !== 'b')
+
+    store.getState().moveMarkdownReviewNotes(FOLDER_OWNER, () => 'renamed.md')
+    await store.getState().updateDiffComment(FOLDER_OWNER, 'a', 'Second edit')
+    expect(host.notes.map((n) => [n.id, n.body])).toEqual([['a', 'Second edit']])
+  })
+
   it("undoes this copy's own landed edit and delete, which it showed as failed", async () => {
     const store = createFolderStore(['a', 'b', 'c'].map((id) => note(id, undefined, FOLDER_KEY)))
 

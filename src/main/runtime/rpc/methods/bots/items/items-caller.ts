@@ -146,3 +146,18 @@ export function itemsWriter(
     }
   }
 }
+
+/** A bot's own chat; null for a worker, a background run and anyone's own agent. */
+export function ownBotChat(
+  runtime: RpcContext['runtime'],
+  sessionId: string
+): BotItemWriter | null {
+  try {
+    return itemsWriter(sessionId, { runtime, pairedDeviceId: undefined })
+  } catch (error) {
+    if (error instanceof BotItemError) {
+      return null
+    }
+    throw error
+  }
+}

@@ -25,6 +25,29 @@ it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
 })
 
+it('redacts AWS AKIA and ASIA temporary access key IDs without touching lookalikes', () => {
+  const secret = 'sts ASIAIOSFODNN7EXAMPLE and iam AKIAIOSFODNN7EXAMPLE'
+  expect(containsSecretLike(secret)).toBe(true)
+  expect(redactSecretLike(secret)).toBe('sts [redacted-secret] and iam [redacted-secret]')
+  expect(sanitizeCrashReportString(secret)).toBe('sts [redacted-secret] and iam [redacted-secret]')
+
+  const prose = 'region ASIA, label ASIAN1234567890123456, prefix MYASIA0123456789ABCD and AKIA123'
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
+})
+
+it('redacts Slack xapp- app-level tokens', () => {
+  const token = 'xapp-1-A0123456789-1234567890123-madeupexample'
+  expect(containsSecretLike(token)).toBe(true)
+  expect(redactSecretLike(`socket ${token} closed`)).toBe('socket [redacted-secret] closed')
+  expect(sanitizeCrashReportString(`socket ${token} closed`)).toBe(
+    'socket [redacted-secret] closed'
+  )
+  const names = 'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev'
+  expect(redactSecretLike(names)).toBe(names)
+})
+
 it('redacts a whole private key that follows a secret key name', () => {
   const key =
     '-----BEGIN RSA PRIVATE KEY-----\nmade-up-body\nmade-up-end\n-----END RSA PRIVATE KEY-----'
@@ -183,4 +206,46 @@ it('leaves bare file:// in prose alone and does not cross newlines in quoted fil
   const multiline = sanitizeCrashReportString('"file:///Users/alice/a.log\nkeep this line"', 4_000)
   expect(multiline).toContain('keep this line')
   expect(multiline).not.toContain('alice')
+})
+
+it('redacts forward-slash Windows drive and home paths without touching tilde prose', () => {
+  const winInput = [
+    'open "C:/Users/alice/My Projects/secret-repo/a.log",',
+    'C:/secret.txt and C:/Users/alice/My\\ Docs/b.log'
+  ].join(' ')
+  const winOut = sanitizeCrashReportString(winInput, 4_000)
+  expect(winOut).toBe('open [redacted-path], [redacted-path] and [redacted-path]')
+  expect(sanitizeCrashReportString(winOut, 4_000)).toBe(winOut)
+
+  const homeInput = [
+    'read ~\\acme\\secret.txt and ~/secret.txt and',
+    '"~/My Notes/a.txt", \'~\\My Docs\\b.txt\', `~/My Notes/c.txt` and ~/My\\ Notes/d.txt'
+  ].join(' ')
+  const homeOut = sanitizeCrashReportString(homeInput, 4_000)
+  expect(homeOut).toBe(
+    'read [redacted-path] and [redacted-path] and [redacted-path], [redacted-path], [redacted-path] and [redacted-path]'
+  )
+  expect(sanitizeCrashReportString(homeOut, 4_000)).toBe(homeOut)
+
+  const prose =
+    'created ~/.codex, bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
+  expect(sanitizeCrashReportString(prose, 4_000)).toBe(prose)
+})
+
+it('never shows a secret that follows or is glued to a path', () => {
+  expect(sanitizeCrashReportString('cwd C:\\Users\\alice\\ failed to open')).toBe(
+    'cwd [redacted-path] failed to open'
+  )
+  const token = 'a1b2c3d4e5f6g7h8i9j0k1l2'
+  for (const [input, expected] of [
+    ['cwd C:/Users/alice\\ password: hunter2 x', 'cwd [redacted-path] x'],
+    ['cwd ~\\a\\ password: hunter2 x', 'cwd [redacted-path] x'],
+    ['C:/app,password: hunter2 x', '[redacted-path] x'],
+    ['"~/app failed, password="hunter2 abc"', '"[redacted-path] failed, password=[redacted]'],
+    [`~/app,bearer ${token} x`, '[redacted-path] x'],
+    ['password="C:/a b token=x y z"', 'password=[redacted]'],
+    ['\\\\srv\\share\\f&~/My\\ Docs/a&token: ~/x', '[redacted-path] Docs/a&token=[redacted]']
+  ]) {
+    expect(sanitizeCrashReportString(input)).toBe(expected)
+  }
 })

@@ -1,6 +1,5 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -15,6 +14,7 @@ import {
 } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import {
+  cutTelegramPrompt,
   promptWithStatus,
   retireTelegramPrompts,
   type PendingTelegramPrompt
@@ -78,7 +78,14 @@ export async function resolveTelegramCallback(params: {
 }): Promise<void> {
   const { cb, client, seam, host, resolveStop, prompts, answering, stateStore } = params
   const answer = (text?: string, showAlert?: boolean) =>
-    client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
+    client
+      .answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
+      .catch((error: unknown) => {
+        // Telegram still delivers a tap for a while after it stops taking an answer to it.
+        if (!(error instanceof TelegramApiError && /query is too old/i.test(error.description))) {
+          throw error
+        }
+      })
   const allowed = canActOnLocalConversation(
     cb.bot,
     'telegram',
@@ -96,9 +103,12 @@ export async function resolveTelegramCallback(params: {
       await answer('No active turn to stop.')
       return
     }
-    await answer('Stopping…')
     const key = { source: 'telegram' as const, externalId: target.externalId }
-    await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
+    // Together, so a slow or failed ack neither loses the Stop nor lets it reach newer work.
+    await Promise.all([
+      answer('Stopping…').catch(() => undefined),
+      seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
+    ])
     return
   }
   if (!allowed) {
@@ -123,10 +133,7 @@ export async function resolveTelegramCallback(params: {
             .catch(() => null)
         : null
     const expected = open
-      ? sliceAtCodeUnitLimit(
-          open.header ? `${open.header}\n\n${open.text}` : open.text,
-          TELEGRAM_MAX_MESSAGE_CHARS
-        )
+      ? cutTelegramPrompt(open.header ? `${open.header}\n\n${open.text}` : open.text)
       : null
     const status =
       expected && shown.trim() === expected.trim() ? 'Reply in this chat to answer.' : closed
@@ -149,7 +156,8 @@ export async function resolveTelegramCallback(params: {
     await answer('Invalid option.')
     return
   }
-  // Held while submitting so a double tap is not sent twice; a failed ack leaves the card open.
+  // Held while submitting so a double tap is not sent twice; a failed ack leaves the card open,
+  // unless the tap was only too old.
   answering.add(cb.token)
   const key = { source: 'telegram' as const, externalId: pending.externalId }
   const answerMeta = {

@@ -56,7 +56,10 @@ export function managedInstalledOnLabel(
     : null
 }
 
-function uncheckedNote(unchecked: ManagedSkillInstall['unchecked'], t: Translate): string | null {
+export function uncheckedNote(
+  unchecked: ManagedSkillInstall['unchecked'],
+  t: Translate
+): string | null {
   if (!unchecked) {
     return null
   }

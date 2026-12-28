@@ -49,16 +49,22 @@ export function useMobileSlackMirror(
       return
     }
     let current = true
-    let listed = false
+    let issued = 0
+    let lastApplied = 0
     const read = (): void => {
+      const readId = ++issued
       void slackMirrorLinksRead
         .request(client)
         .then((reply) => {
-          const answer = readHostMethodReply(reply, slackMirrorLinksRead.interpret)
-          if (!current || answer.kind !== 'answered') {
+          // A multipart folder list can finish after a newer thread update.
+          if (!current || readId < lastApplied) {
             return
           }
-          listed = true
+          const answer = readHostMethodReply(reply, slackMirrorLinksRead.interpret)
+          if (answer.kind !== 'answered') {
+            return
+          }
+          lastApplied = readId
           const found = (answer.value[folderId] ?? []).find(
             (entry) =>
               entry.sessionId === sessionId &&
@@ -74,7 +80,7 @@ export function useMobileSlackMirror(
       client,
       appState: AppState,
       refresh: read,
-      listed: () => listed,
+      listed: () => lastApplied > 0,
       interest: () => ({ kinds: ['threads'] })
     })
     return () => {

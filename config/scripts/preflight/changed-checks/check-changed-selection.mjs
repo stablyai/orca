@@ -4,7 +4,10 @@ import {
   classifyPrJobs,
   isDocsOnlyPath
 } from '../../workflow/source-routing/pr-code-change-scope.mjs'
-import { listRatchetScripts } from '../../static-analysis/ratchet-runner/run-ratchets.mjs'
+import {
+  listRatchetScripts,
+  MAIN_BLOCKING_RATCHETS
+} from '../../static-analysis/ratchet-runner/run-ratchets.mjs'
 
 // Any of these can change what every check reports, so they select all of them.
 const SELECT_ALL_FILES = new Set(['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'])
@@ -46,10 +49,19 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
   'src/preload/',
   'src/packages/',
   'src/cli/',
+  LOCALES,
+  'cloud/packages/',
+  'tsconfig.json',
   'config/build-plugins/',
   'config/main-blocking-worker-entries.json',
+  'config/scripts/static-analysis/module-requests/',
   'config/scripts/static-analysis/process-boundaries/main-blocking-source-paths.mjs',
-  'config/scripts/workspace/source-exports/'
+  'config/scripts/static-analysis/process-boundaries/test-only-source-path.mjs',
+  'config/scripts/static-analysis/ratchet-baseline/',
+  'config/scripts/static-analysis/ratchet-runner/',
+  'config/scripts/static-analysis/tree-snapshot/',
+  'config/scripts/workspace/source-exports/',
+  'config/scripts/workspace/source-imports/'
 ]
 
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
@@ -66,7 +78,8 @@ const RATCHET_INPUTS = {
     'src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts'
   ],
   'check-layout-writer-ratchets.mjs': ['src/main/', 'src/renderer/src/'],
-  // Both build the event-loop import graph, so anything that changes graph edges selects them.
+  // All three use the same event-loop import graph to exclude worker-only code.
+  'check-main-blocking-api-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-blocking-helper-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-sync-fs-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-sync-spawn-ratchet.mjs': [
@@ -337,6 +350,8 @@ export const VERIFY_CHECKS = [
   {
     // Compiles Tailwind (~1.5s), so it runs only for inputs that can change the emitted CSS.
     name: 'compiled :has() restyle scope',
+    runtime: 'bun',
+    fallback: 'node',
     args: ['config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs'],
     inputs: ['electron.vite.config.ts'],
     matches: (files) =>
@@ -468,19 +483,16 @@ export function selectTypecheckProjects(files) {
   ).map(({ config }) => config)
 }
 
-const MAIN_BLOCKING_RATCHET_SCRIPTS = [
-  'check-main-blocking-api-ratchet.mjs',
-  'check-main-blocking-helper-ratchet.mjs',
-  'check-main-sync-fs-ratchet.mjs'
-]
-
 const FILE_COUNT_RATCHETS = [
+  'check-daemon-blocking-call-ratchet.mjs',
   'check-layout-writer-ratchets.mjs',
   'check-render-path-translate-ratchet.mjs'
 ]
 const CLONE_CACHED_RATCHETS = [
   ...FILE_COUNT_RATCHETS,
+  ...MAIN_BLOCKING_RATCHETS,
   'check-mobile-react-compiler-hazard-ratchet.mjs',
+  'check-older-host-reply-ratchet.mjs',
   'check-react-compiler-compat-ratchet.mjs',
   'check-unused-export-ratchet.mjs',
   'check-whole-hot-map-selector-ratchet.mjs',
@@ -490,10 +502,8 @@ const CLONE_CACHED_RATCHETS = [
 // Shared analysis modules select every ratchet built on them.
 const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs': [
-    'check-main-blocking-api-ratchet.mjs',
-    'check-main-blocking-helper-ratchet.mjs',
+    ...MAIN_BLOCKING_RATCHETS,
     'check-daemon-blocking-call-ratchet.mjs',
-    'check-main-sync-fs-ratchet.mjs',
     'check-main-sync-spawn-ratchet.mjs',
     'check-recurring-timer-ratchet.mjs'
   ],
@@ -504,14 +514,14 @@ const RATCHET_SHARED_MODULES = {
       'main-blocking-declarations.mjs'
     ].map((module) => [
       `config/scripts/static-analysis/process-boundaries/${module}`,
-      MAIN_BLOCKING_RATCHET_SCRIPTS
+      [...MAIN_BLOCKING_RATCHETS]
     ])
   ),
   ...Object.fromEntries(
     ['main-blocking-import-graph.mjs', 'repo-source-resolver.mjs', 'source-import-scan.mjs'].map(
       (module) => [
         `config/scripts/static-analysis/process-boundaries/${module}`,
-        [...MAIN_BLOCKING_RATCHET_SCRIPTS, 'check-runtime-electron-ratchet.mjs']
+        [...MAIN_BLOCKING_RATCHETS, 'check-runtime-electron-ratchet.mjs']
       ]
     )
   ),

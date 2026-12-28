@@ -1,5 +1,6 @@
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
+import { splitWorktreeId } from '../../../src/shared/worktree/id'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
   agentStatusGroup,
@@ -87,6 +88,11 @@ function groupRows(
   return [...groups.values()]
 }
 
+// Two projects can share a name; a folder workspace's id names no project, so its group's name stands in.
+function agentRowProjectKey({ hostId, entry }: AgentListRow): string {
+  return `${hostId}:${splitWorktreeId(entry.worktreeId)?.repoId ?? entry.repo}`
+}
+
 // Groups with something that needs the user lead, then the most recently active; ties by computer, then key.
 function sortByUrgencyThenRecent(drafts: readonly GroupDraft[]): GroupDraft[] {
   return drafts
@@ -112,6 +118,25 @@ const STATUS_SECTIONS: readonly AgentStatusGroup[] = [
   'done',
   'idle'
 ]
+
+// Workers are in tree order. A hidden parent must not leave its children under the previous sibling.
+function filterWorkers(row: AgentListRow, shown: (worker: AgentListRow) => boolean): AgentListRow {
+  if (!row.workers.length) {
+    return row
+  }
+  const visibleDepth = [0]
+  const workers: AgentListRow[] = []
+  for (const worker of row.workers) {
+    const parentDepth = visibleDepth[worker.depth - 1] ?? 0
+    const keep = shown(worker)
+    const depth = keep ? parentDepth + 1 : parentDepth
+    visibleDepth[worker.depth] = depth
+    if (keep) {
+      workers.push(depth === worker.depth ? worker : { ...worker, depth })
+    }
+  }
+  return { ...row, workers }
+}
 
 export function buildAgentList(
   input: AgentListInput,
@@ -165,7 +190,11 @@ export function buildAgentList(
     }
     // A worker that needs the user can't hide inside a folded coordinator.
     const surfaced = host.roots.flatMap((root) => root.workers.filter(rowNeedsYou).map(asTopLevel))
-    return [...host.roots, ...surfaced].filter(shown)
+    const rows = [...host.roots, ...surfaced]
+    if (!view.unreadOnly) {
+      return rows
+    }
+    return rows.filter(shown).map((row) => filterWorkers(row, shown))
   }
 
   const section = (
@@ -254,7 +283,7 @@ export function buildAgentList(
         }))
       : view.groupBy === 'project'
         ? groupRows(rows, (row) => ({
-            key: `${row.hostId}:${row.entry.repo}`,
+            key: agentRowProjectKey(row),
             title: row.entry.repo,
             hostId: row.hostId
           }))

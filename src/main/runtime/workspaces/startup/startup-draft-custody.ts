@@ -38,17 +38,21 @@ function createStepDraftGuard(
     throw new Error('agent_not_in_foreground')
   }
   const runtime: LaunchedAgentWriteGuardRuntime = {
-    readLaunchedAgentForeground: (ptyId, foregroundAgent, exact) =>
-      foregroundAgent === null
-        ? Promise.resolve('unknown')
-        : readForeground(ptyId, foregroundAgent, exact),
     parts: {
+      agents: {
+        readLaunchedAgentForeground: (ptyId, foregroundAgent, exact) =>
+          foregroundAgent === null
+            ? Promise.resolve('unknown')
+            : readForeground(ptyId, foregroundAgent, exact),
+        launchedAgentTerminalIdentity: (ptyId) => host.readPty(ptyId),
+        launchedAgentHostProvesAgent: () => false,
+        launchedAgentHostProvesShellAlone: () => false
+      },
       output: {
         subscribeToTerminalData: (ptyId, listener) =>
           host.readiness.subscribeToData(ptyId, listener)
       }
-    },
-    launchedAgentTerminalIdentity: (ptyId) => host.readPty(ptyId)
+    }
   }
   return createLaunchedAgentWriteGuard(runtime, agent, { unprovableHost: 'refuse' })
 }

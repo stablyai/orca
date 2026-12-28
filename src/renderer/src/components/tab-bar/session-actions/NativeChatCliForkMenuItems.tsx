@@ -16,12 +16,14 @@ export function NativeChatCliForkMenuItems({
   nativeChat,
   leadingSeparator,
   menuKind = 'context',
+  iconClassName,
   onComplete
 }: {
   tab: { id: string; worktreeId: string }
   nativeChat: NativeChatTabSession
   leadingSeparator: boolean
   menuKind?: 'context' | 'dropdown'
+  iconClassName?: string
   onComplete?: () => void
 }): React.JSX.Element | null {
   const confirm = useContext(ConfirmationDialogContext)
@@ -44,6 +46,7 @@ export function NativeChatCliForkMenuItems({
         action="copy"
         menuKind={menuKind}
         tooltipSide="right"
+        iconClassName={iconClassName}
         cliPending={pending}
         onResumeInNewCli={(event) => {
           event.preventDefault()

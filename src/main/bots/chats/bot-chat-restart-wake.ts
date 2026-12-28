@@ -5,6 +5,7 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import { allowBotChatRestartWake } from '../../runtime/orchestration/mailbox/structured-pointer/restored-mail-admission'
 import type { StructuredAgentSessionLaunchContinuationOnce } from '../../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { AgentMailPart } from '../../runtime/orchestration/mailbox/agent-mail-part'
 import type { BotController } from '../core/bot-controller'
 import { closeFinishedBotChatsOnStart } from './bot-finished-chat-sweeps'
 import { isBotOwnChat } from './bot-own-chat'
@@ -13,11 +14,15 @@ import { botOfSession } from './bot-session-tabs'
 type BotChatRestartWakeRuntime = {
   bots: Pick<BotController, 'list' | 'enabled'>
   getOrchestrationDb: () => OrchestrationDb
-  structuredAgentSessionLaunchContinuation: Pick<
-    StructuredAgentSessionLaunchContinuationOnce,
-    'continued'
-  >
-  redriveRestoredStructuredMail: (onlyChat?: (sessionId: string | undefined) => boolean) => void
+  parts: {
+    chats: {
+      structuredAgentSessionLaunchContinuation: Pick<
+        StructuredAgentSessionLaunchContinuationOnce,
+        'continued'
+      >
+    }
+    mail: Pick<AgentMailPart, 'redriveRestoredStructuredMail'>
+  }
 }
 
 /** An unpaused bot's own chat with bots on; never a worker a Dispatch started in its home. */
@@ -35,7 +40,7 @@ function wakeableBotChat(runtime: BotChatRestartWakeRuntime, sessionId: string):
  *  can start. Waits for the continuation that ran (a retried restoration's included); one that failed
  *  or never ran leaves what the last run cut unknown, so no bot chat is woken. */
 export function wakeRestartHeldBotChats(runtime: BotChatRestartWakeRuntime): void {
-  void runtime.structuredAgentSessionLaunchContinuation.continued
+  void runtime.parts.chats.structuredAgentSessionLaunchContinuation.continued
     .then(async (settled) => {
       if (settled.cutUnknown) {
         return
@@ -50,7 +55,7 @@ export function wakeRestartHeldBotChats(runtime: BotChatRestartWakeRuntime): voi
       allowBotChatRestartWake(outsideCut)
       // Mail an earlier pass skipped before this was known; with the database not open yet, its
       // opening pass reaches these chats instead.
-      runtime.redriveRestoredStructuredMail(outsideCut)
+      runtime.parts.mail.redriveRestoredStructuredMail(outsideCut)
     })
     .catch((error: unknown) => {
       console.warn('[bots] could not wake bot chats a restart held', error)

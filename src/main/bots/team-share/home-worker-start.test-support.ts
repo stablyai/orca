@@ -94,6 +94,6 @@ export async function startTerminalWorker(
 }
 
 export const hostChatsOf = async (r: Rig, worktreeId: string) =>
-  (await r.runtime.listMobileSessionTabs(worktreeId)).tabs.flatMap((tab) =>
+  (await r.runtime.parts.tabs.listMobileSessionTabs(worktreeId)).tabs.flatMap((tab) =>
     tab.type === 'agent-session' ? [tab.sessionId] : []
   )

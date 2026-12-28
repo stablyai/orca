@@ -1,4 +1,5 @@
 import { normalizePosixUnderRoot } from './import-candidate-paths'
+import { normalizePythonImportText } from './import-path-resolver'
 import { extractJavaPackageName } from './package-sibling-resolver'
 
 export type PolyglotImportMatch = {
@@ -60,9 +61,11 @@ export function findPythonAbsoluteSymbolImport(
     pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
   }
 
-  for (const match of importText.matchAll(PY_ABS_FROM_IMPORT)) {
+  const code = normalizePythonImportText(importText)
+
+  for (const match of code.matchAll(PY_ABS_FROM_IMPORT)) {
     const modPath = match[1]
-    const rawList = (match[2] ?? match[3] ?? '').replace(/#[^\n]*/g, '')
+    const rawList = match[2] ?? match[3] ?? ''
     for (const part of rawList.split(',')) {
       const item = part.trim()
       if (!item || item === '*') {
@@ -82,7 +85,7 @@ export function findPythonAbsoluteSymbolImport(
     }
   }
 
-  for (const match of importText.matchAll(PY_ABS_IMPORT)) {
+  for (const match of code.matchAll(PY_ABS_IMPORT)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim()
       const alias = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)

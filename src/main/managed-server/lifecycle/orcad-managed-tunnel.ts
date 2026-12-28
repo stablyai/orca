@@ -92,6 +92,15 @@ export async function rebuildOrcadManagedTunnel(
   )
 }
 
+export function rebuildOrcadManagedTunnelOverLiveSsh(
+  userDataPath: string,
+  environment: KnownRuntimeEnvironment
+): Promise<void> {
+  return managedTunnels.rebuildOverLiveSsh(environment, () =>
+    resolveEnvironmentOrNull(userDataPath, environment.id)
+  )
+}
+
 /** Reprove pinned-server refusal before repair; foreign servers must fail identity validation. */
 export function recoverRefusedManagedOrcadPairing(
   userDataPath: string,
