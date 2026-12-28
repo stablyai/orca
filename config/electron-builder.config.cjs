@@ -511,6 +511,9 @@ module.exports = {
     'out/main/computer-sidecar.js',
     'out/main/parcel-watcher-process-entry.js',
     'out/main/orcad/orcad-local-serve-selection-entry.js',
+    'out/main/orcad/instance-lock/orcad-instance-lock.js',
+    'out/main/orcad/instance-lock/orcad-instance-lock-record.js',
+    'out/main/orcad/instance-lock/orcad-process-start-time.js',
     'out/main/orcad/instance-lock/orcad-stale-lock-reclaim.js',
     'out/main/orcad/profile-state/orcad-host-identity-reset.js',
     'out/main/managed-server/orcad-serve-update-runtime.js',
@@ -1026,8 +1029,8 @@ module.exports = {
         rank: 'Alternate'
       }))
     ],
-    // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Kept until
-    // Kelvin decides. The update-manifest gate reads this from Info.plist.
+    // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Not lowered
+    // since. The update-manifest gate reads this from Info.plist.
     minimumSystemVersion: '13.4',
     icon: 'resources/build/icon.icns',
     entitlements: 'resources/build/entitlements.mac.plist',

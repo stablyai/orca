@@ -256,7 +256,7 @@ export function appendToNativeChatComposerDraft(
     position?.({ text, images, document, pastedTextFiles })
   )
   if (text !== current.text) {
-    notifyDraftAppend(scopeKey, placed, current)
+    notifyDraftAppend(scopeKey, independent ? { ...placed, independent } : placed, current)
   }
   const after = records.get(scopeKey)
   if (!after) {
@@ -266,9 +266,15 @@ export function appendToNativeChatComposerDraft(
   if (after === before && !hasLocalChange(scopeKey) && !refusedScopes.has(scopeKey)) {
     return true
   }
-  return (
-    isNativeChatMemoryOnlyDraft(scopeKey) ||
-    journalNativeChatComposerDraftAddition(scopeKey, placed, after.savedAt)
+  if (isNativeChatMemoryOnlyDraft(scopeKey)) {
+    return true
+  }
+  return journalNativeChatComposerDraftAddition(
+    scopeKey,
+    placed,
+    after.savedAt,
+    independent ? current.text : undefined,
+    placed.launchSource ? undefined : after.owner
   )
 }
 

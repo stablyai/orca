@@ -15,6 +15,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { isPairedDesktopPerson } from '../orchestration/access/desktop-person-caller'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
+import { remembersInteractiveChatPicks } from '#shared/native-chat/input/native-chat-session-options'
 import { keepSessionPicksOnBot } from '../../../../bots/chats/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/access/bot-team-policy'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
@@ -47,8 +48,7 @@ function uiForCaller(
 ): PairedUiState & Pick<PersistedUIState, 'hideWorkspacesFromOtherDevices'> {
   const committedState: PersistedUIState = {
     ...state,
-    trustedOrcaHooks:
-      context.runtime.getCommittedTrustedOrcaHooks?.() ?? state.trustedOrcaHooks ?? {}
+    trustedOrcaHooks: context.runtime.parts.commands.getCommittedTrustedOrcaHooks()
   }
   const ui = omitPairingLocalUiFields(committedState)
   // Presence tells the phone this host shares the filter; older hosts omit it, preserving the phone's local value.
@@ -70,7 +70,7 @@ export const CLIENT_UI_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: (_params, { runtime }) =>
-      normalizeJiraQuickFilterState(runtime.getUIState().jiraQuickFilterState)
+      normalizeJiraQuickFilterState(runtime.parts.commands.getUIState().jiraQuickFilterState)
   }),
   defineMethod({
     name: 'ui.setJiraQuickFilters',
@@ -80,7 +80,7 @@ export const CLIENT_UI_METHODS = [
     params: JiraQuickFilterStateParam,
     handler: (params, { runtime }) => {
       const state = normalizeJiraQuickFilterState(params)
-      runtime.updateUIState({ jiraQuickFilterState: state })
+      runtime.parts.commands.updateUIState({ jiraQuickFilterState: state })
       return state
     }
   }),
@@ -91,7 +91,7 @@ export const CLIENT_UI_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: (_params, { runtime }) =>
-      normalizeJiraSavedFilterState(runtime.getUIState().jiraSavedFilterState)
+      normalizeJiraSavedFilterState(runtime.parts.commands.getUIState().jiraSavedFilterState)
   }),
   defineMethod({
     name: 'ui.mutateJiraSavedFilters',
@@ -100,8 +100,11 @@ export const CLIENT_UI_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: JiraSavedFilterMutationParam,
     handler: (params, { runtime }) => {
-      const state = mutateJiraSavedFilterState(runtime.getUIState().jiraSavedFilterState, params)
-      runtime.updateUIState({ jiraSavedFilterState: state })
+      const state = mutateJiraSavedFilterState(
+        runtime.parts.commands.getUIState().jiraSavedFilterState,
+        params
+      )
+      runtime.parts.commands.updateUIState({ jiraSavedFilterState: state })
       return state
     }
   }),
@@ -111,7 +114,9 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
-    handler: (_params, { runtime }) => ({ settings: runtime.clientSettings.getAgentLaunch() })
+    handler: (_params, { runtime }) => ({
+      settings: runtime.parts.commands.clientSettings.getAgentLaunch()
+    })
   }),
   defineMethod({
     name: 'settings.mutateAgentLaunch',
@@ -120,7 +125,7 @@ export const CLIENT_UI_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentLaunchSettingsMutation,
     handler: async (params, { runtime }) => ({
-      settings: await runtime.clientSettings.mutateAgentLaunch(params)
+      settings: await runtime.parts.commands.clientSettings.mutateAgentLaunch(params)
     })
   }),
   defineMethod({
@@ -171,7 +176,10 @@ export const CLIENT_UI_METHODS = [
         assertTeamAllowsBots()
       }
       return {
-        settings: projectSettingsForCaller(await runtime.clientSettings.update(params), context),
+        settings: projectSettingsForCaller(
+          await runtime.parts.commands.clientSettings.update(params),
+          context
+        ),
         ...(botsBlockedByTeam() ? { botsBlockedByTeam: true } : {})
       }
     }
@@ -185,7 +193,7 @@ export const CLIENT_UI_METHODS = [
     // Keep command bodies (up to ~240 KB) out of unrelated settings reads over paired/relay links.
     handler: (_params, ctx) => ({
       terminalQuickCommands: projectTerminalQuickCommandsForClient(
-        ctx.runtime.clientSettings.getTerminalQuickCommands(),
+        ctx.runtime.parts.commands.clientSettings.getTerminalQuickCommands(),
         ctx
       )
     })
@@ -198,13 +206,13 @@ export const CLIENT_UI_METHODS = [
     params: TerminalQuickCommandsUpdate,
     handler: (params, ctx) => {
       assertTerminalQuickCommandMutationReadableForClient(
-        ctx.runtime.clientSettings.getTerminalQuickCommands(),
+        ctx.runtime.parts.commands.clientSettings.getTerminalQuickCommands(),
         params.mutation,
         ctx
       )
       return {
         terminalQuickCommands: projectTerminalQuickCommandsForClient(
-          ctx.runtime.clientSettings.updateTerminalQuickCommands(params.mutation),
+          ctx.runtime.parts.commands.clientSettings.updateTerminalQuickCommands(params.mutation),
           ctx
         )
       }
@@ -218,7 +226,7 @@ export const CLIENT_UI_METHODS = [
     params: PRBotAuthorOverrideUpdate,
     handler: (params, context) => ({
       settings: projectSettingsForCaller(
-        context.runtime.clientSettings.updatePRBotAuthorOverride(params),
+        context.runtime.parts.commands.clientSettings.updatePRBotAuthorOverride(params),
         context
       )
     })
@@ -233,8 +241,8 @@ export const CLIENT_UI_METHODS = [
       const mutation = withoutSendCheckedEffortPicks(params)
       if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
         const bot = await keepSessionPicksOnBot(runtime.bots, mutation)
-        if (!bot && mutation.agent === 'codex') {
-          runtime.clientSettings.updateNativeChatSessionOptions(mutation)
+        if (!bot && remembersInteractiveChatPicks(mutation.agent)) {
+          runtime.parts.commands.clientSettings.updateNativeChatSessionOptions(mutation)
         }
       }
       return { ok: true as const }
@@ -246,7 +254,9 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
-    handler: (_params, context) => ({ ui: uiForCaller(context.runtime.getUIState(), context) })
+    handler: (_params, context) => ({
+      ui: uiForCaller(context.runtime.parts.commands.getUIState(), context)
+    })
   }),
   defineMethod({
     name: 'ui.set',
@@ -273,8 +283,8 @@ export const CLIENT_UI_METHODS = [
       } as Partial<PersistedUIState>
       const persisted =
         updates.trustedOrcaHooks !== undefined
-          ? await context.runtime.clientUi.updateWithHookTrust(updates)
-          : context.runtime.updateUIState(updates)
+          ? await context.runtime.parts.commands.clientUi.updateWithHookTrust(updates)
+          : context.runtime.parts.commands.updateUIState(updates)
       return { ui: uiForCaller(persisted, context) }
     }
   }),
@@ -288,7 +298,7 @@ export const CLIENT_UI_METHODS = [
       if (context.plugin || !isPersonCaller(context)) {
         throw new InvalidArgumentError('Only a person can change orca.yaml hook trust.')
       }
-      const persisted = await context.runtime.clientUi.mutateHookTrust(params)
+      const persisted = await context.runtime.parts.commands.clientUi.mutateHookTrust(params)
       return { ui: uiForCaller(persisted, context) }
     }
   }),
@@ -299,7 +309,7 @@ export const CLIENT_UI_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: UiSetWorkspaceNotificationMuted,
     handler: ({ worktreeId, muted }, context) => {
-      const next = { ...context.runtime.getUIState().notificationsMutedByWorktree }
+      const next = { ...context.runtime.parts.commands.getUIState().notificationsMutedByWorktree }
       if (muted) {
         next[worktreeId] = true
       } else {
@@ -307,7 +317,7 @@ export const CLIENT_UI_METHODS = [
       }
       return {
         ui: uiForCaller(
-          context.runtime.updateUIState({ notificationsMutedByWorktree: next }),
+          context.runtime.parts.commands.updateUIState({ notificationsMutedByWorktree: next }),
           context
         )
       }
@@ -320,7 +330,7 @@ export const CLIENT_UI_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: FeatureInteractionIdParam,
     handler: (params, context) => ({
-      ui: uiForCaller(context.runtime.recordFeatureInteraction(params), context)
+      ui: uiForCaller(context.runtime.parts.commands.recordFeatureInteraction(params), context)
     })
   })
 ]

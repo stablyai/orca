@@ -12,6 +12,7 @@ import { useProjectAdmissionHosts } from '../../project-admission/use-project-ad
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
 import { hostRepoId } from '../repositories/twin-repo-ids'
 
 const NO_SERVERS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
@@ -30,7 +31,10 @@ type PendingCreate = AddFor & {
  * item's Create Workspace again. It goes on only if the added project is that repository; otherwise the
  * same sheet comes back, since a folder that isn't the repository can't take the item.
  */
-export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
+export function useMobileTasksAddProject(
+  model: ConnectionPresentationModel,
+  workspaceFormTarget: WorkspaceCreation['form']['target']
+) {
   const {
     hostId,
     desktopClient,
@@ -40,8 +44,7 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     repoListReload,
     repos,
     githubProjectRepoSlugReady,
-    createWorkspaceFromProjectRow,
-    workspaceCreateDraft
+    createWorkspaceFromProjectRow
   } = model
   const label = useHostDisplay(useHostProfile(hostId)).title
   // Creates to run again once their projects list (one per add, so two adds never overwrite each other);
@@ -92,7 +95,7 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
   // The reread lists the new project and resolves its GitHub identity before the item can match it.
   // One at a time: a create fills the one workspace draft, so the next waits until that draft closes.
   useEffect(() => {
-    if (pending.current.length === 0 || !githubProjectRepoSlugReady || workspaceCreateDraft) {
+    if (pending.current.length === 0 || !githubProjectRepoSlugReady || workspaceFormTarget) {
       return
     }
     const ready = pending.current.find((waiting) =>
@@ -115,7 +118,7 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     githubProjectRepoSlugReady,
     pendingSince,
     repos,
-    workspaceCreateDraft
+    workspaceFormTarget
   ])
 
   function start(way: 'clone' | 'folder'): void {

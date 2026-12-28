@@ -3,13 +3,17 @@ import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agen
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { parseGitHubRemoteIdentity } from '../../../../../../../github/repositories/github-remote-identity-parsing'
 import { gitExecFileAsync } from '../../../../../../../git/command-runner/git-exec-file'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { RuntimeCommands } from '../../../../../../construction/runtime-commands-contract'
 import type { CloudWorker } from '../../../../../../orchestration/workers/cloud/cloud-worker'
 import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
 import { refuseCloudWorker, requireCloudWorkerVendor } from './cloud-worker-start'
+
+type CloudWorkerRuntime = {
+  parts: { commands: Pick<RuntimeCommands, 'resolveRuntimeFileTarget'> }
+}
 
 type CloudWorkerSource = Pick<CloudWorker, 'repo' | 'branch' | 'commit'> & {
   /** What the workspace has that the cloud will not see. */
@@ -19,10 +23,10 @@ type CloudWorkerSource = Pick<CloudWorker, 'repo' | 'branch' | 'commit'> & {
 /** The commit a cloud worker starts from, once it is known to be on GitHub: the cloud clones it from
  *  there. Orca never commits or pushes to make a task fit. */
 async function resolveCloudWorkerSource(
-  runtime: Pick<OrcaRuntimeService, 'resolveRuntimeFileTarget'>,
+  runtime: CloudWorkerRuntime,
   worktreeId: string
 ): Promise<CloudWorkerSource> {
-  const target = await runtime.resolveRuntimeFileTarget(`id:${worktreeId}`)
+  const target = await runtime.parts.commands.resolveRuntimeFileTarget(`id:${worktreeId}`)
   if (target.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
     return refuseCloudWorker(
       'cloud_worker_unsupported',
@@ -77,7 +81,7 @@ async function resolveCloudWorkerSource(
 
 /** Everything a `--cloud` start needs before its Dispatch exists; undefined for any other start. */
 export async function prepareCloudWorker(
-  runtime: Pick<OrcaRuntimeService, 'resolveRuntimeFileTarget'>,
+  runtime: CloudWorkerRuntime,
   start: {
     agent: CloudChatAgent | null | undefined
     why: string | undefined

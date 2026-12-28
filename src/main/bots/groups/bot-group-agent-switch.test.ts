@@ -309,6 +309,51 @@ it.each(['a new save', 'an earlier save'])(
   }
 )
 
+it('moves usage-limit-held and incoming orchestration mail to the saved agent', async () => {
+  const { env, ran, save, post, mail, queued, settle, reachLimit, said } = await switchRoom()
+  await post('Read the plan.')
+  await settle(0)
+  await reachLimit()
+  await mail('Peer asks before the switch.')
+  await queued()
+  expect(ran).toHaveLength(1)
+  await save(codex)
+  await settle(1)
+  expect(ran[1]).toBe('codex:gpt-5.4')
+  expect(said(1)).toContain('Peer asks before the switch.')
+
+  // Incoming mail on a room already saved on another agent also leaves the old agent's limit.
+  await reachLimit()
+  await env.bots.update('scout', claude)
+  await mail('Peer asks after the switch.')
+  await settle(2)
+  expect(ran[2]).toBe('claude:claude-opus-4-6')
+  expect(said(2)).toContain('Peer asks after the switch.')
+})
+
+it('keeps usage-limit-held orchestration mail waiting while the old agent still owes work', async () => {
+  const { rig, ran, save, post, mail, queued, settle, reachLimit, said } = await switchRoom()
+  await post('Read the plan.')
+  await settle(0)
+  await reachLimit()
+  const handle = { idKind: 'task_id', id: 'limit-helper' } as const
+  const child = { handle, kind: 'agent', residency: 'background', state: 'working' } as const
+  rig.host.publishChildWorkEvidence(SEAT, [
+    { type: 'live', observedAt: HOST_TEST_NOW, child: { ...child, stoppable: true } }
+  ])
+  await mail('Peer asks while child runs.')
+  await queued()
+  await save(codex)
+  await rig.host.serialize(SEAT, async () => {})
+  expect(ran).toHaveLength(1)
+  rig.host.publishChildWorkEvidence(SEAT, [
+    { type: 'ended', observedAt: HOST_TEST_NOW, handle, outcome: 'succeeded' }
+  ])
+  await settle(1)
+  expect(ran).toEqual(['claude:claude-sonnet-4-6', 'codex:gpt-5.4'])
+  expect(said(1)).toContain('Peer asks while child runs.')
+})
+
 it.each(['paused', 'switched off'])(
   'keeps a held post for later when the agent changes while the assistant is %s',
   async (off) => {

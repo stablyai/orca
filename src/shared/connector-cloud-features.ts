@@ -136,11 +136,24 @@ export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
 /** The cloud reads `source` on `/v1/connector/actions` to scope resolution strictly to that app. */
 export const CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE = 'actions.source'
 
+/** Listed only for an account Teams is switched on for: without it this Orca asks, sends and shows
+ *  nothing of Teams. Its own constant, as the cloud's contract keeps it. */
+export const CONNECTOR_CLOUD_TEAMS_FEATURE = 'teams'
+
 /** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
 export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
 
-/** Cloud feature flag required to leave threads on Slack or Discord. */
-export const leaveThreadCloudFeature = (source: 'slack' | 'discord'): string =>
-  source === 'discord'
-    ? CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE
-    : CONNECTOR_CLOUD_MENTIONED_FEATURE
+/** What a cloud must list before a thread of the source can be left. One that offers Teams at all
+ *  can. */
+const LEAVE_THREAD_CLOUD_FEATURES = {
+  slack: CONNECTOR_CLOUD_MENTIONED_FEATURE,
+  discord: CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE,
+  teams: CONNECTOR_CLOUD_TEAMS_FEATURE
+}
+export type LeaveThreadCloudSource = keyof typeof LEAVE_THREAD_CLOUD_FEATURES
+export const isLeaveThreadCloudSource = (source: string): source is LeaveThreadCloudSource =>
+  Object.hasOwn(LEAVE_THREAD_CLOUD_FEATURES, source)
+
+/** Cloud feature flag required to leave the source's threads. */
+export const leaveThreadCloudFeature = (source: LeaveThreadCloudSource): string =>
+  LEAVE_THREAD_CLOUD_FEATURES[source]

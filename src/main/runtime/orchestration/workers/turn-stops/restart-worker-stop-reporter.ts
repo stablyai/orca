@@ -24,6 +24,7 @@ import type { TerminalWorkerRestartResume } from '../restart-resume/terminal-wor
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
 export type RestartWorkerStopReporterHost = {
+  runtimeId: string
   launch: StructuredAgentSessionLaunchContinuationOnce
   messageWaiters: Pick<RuntimeMessageWaiters, 'onWaitEnded'>
   reportDeps: WorkerTurnStopReportDeps
@@ -105,6 +106,7 @@ export class RestartWorkerStopReporter {
         ReturnType<StructuredAgentSessionRestartResume['offeredCuts']>
       >()
       await reportWorkerStopsAcrossRestart({
+        runtimeId: this.host.runtimeId,
         db,
         reportDeps: this.host.reportDeps,
         reportRestingPane: (paneKey) => this.host.getTurnStops().reportRestingPane(paneKey),

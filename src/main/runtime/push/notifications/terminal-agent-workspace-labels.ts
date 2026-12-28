@@ -1,7 +1,7 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { TerminalAgentWorkspaceLabels } from './terminal-agent-phone-push'
 
 /** A terminal agent alert's workspace and project names, from memory only; `fallback` names a

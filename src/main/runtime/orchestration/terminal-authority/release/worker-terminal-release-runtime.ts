@@ -1,6 +1,9 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { PtyRegistryPart } from '../../../terminal/lifecycle/pty-registry-part'
+import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import type { StructuredSessionSurfaceRuntime } from '../../../agent-session/lifecycle/structured-agent-session-close'
 import type { SessionTabClosingPart } from '../../../session-lifecycle/close/session-tab-closing-part'
+import type { SessionTabLists } from '../../../session-tabs/publication/session-tab-lists-contract'
 import type { AgentWorkersPart } from '../../workers/agent-workers-part'
 
 /** What looking at a worker needs, here or on its server; has no local close. */
@@ -10,16 +13,19 @@ export type WorkerObservationRuntime = Pick<
   | 'callOrchestrationWorkerServer'
   | 'getOrchestrationFleetAgentStatusSnapshot'
   | 'getOrchestrationDb'
-  | 'showTerminal'
   | 'resolveTerminalHandleByProcessIncarnation'
   | 'getTerminalPaneKey'
   | 'getTerminalProcessIncarnation'
-  | 'getTerminalLivenessVerdict'
   | 'checkTerminalAgentPresence'
   | 'getOrchestrationDispatchAuthority'
   | 'ensureStructuredAgentSessionHost'
   | 'inspectTerminalProcessIncarnationLiveness'
->
+> & {
+  parts: {
+    queries: Pick<TerminalQueriesPart, 'showTerminal'>
+    registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'>
+  }
+}
 
 /** Closes the terminals bound to a worker: its setup, its configured tabs and those it created. */
 export type BoundTerminalCloseRuntime = Pick<
@@ -42,12 +48,8 @@ export type WorkerTerminalReleaseRuntime = WorkerObservationRuntime &
   > & {
     parts: {
       workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession' | 'isWorkerAgentInTurn'>
+      tabs: Pick<SessionTabLists, 'listMobileSessionTabs'>
     }
   } &
-  // Lower runtime layers declare neither; without them a release closes its chat.
-  Partial<
-    Pick<
-      OrcaRuntimeService,
-      'sleepWorkspaces' | 'bots' | 'listMobileSessionTabs' | 'savedTabsForWorktree'
-    >
-  >
+  // Lower runtime layers declare none of these; without them a release closes its chat.
+  Partial<Pick<OrcaRuntimeService, 'sleepWorkspaces' | 'bots' | 'savedTabsForWorktree'>>

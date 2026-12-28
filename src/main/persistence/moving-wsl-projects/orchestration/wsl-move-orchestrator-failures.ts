@@ -6,7 +6,7 @@
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 
 /** Delay after failed attempt n; the attempt after the last delay parks if it fails. */

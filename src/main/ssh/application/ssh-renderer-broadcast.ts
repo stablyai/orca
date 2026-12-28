@@ -4,9 +4,9 @@ import type {
   EnrichedDetectedPort,
   SshConnectionState,
   SshManagedServerStatus
-} from '../../../shared/remote-runtime/ssh/ssh-types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { isOwnedSshTargetId } from '../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { isOwnedSshTargetId } from '#shared/execution-host/execution-host'
 import {
   enrichSshDetectedPorts,
   enrichSshForwardEntries,
@@ -64,7 +64,7 @@ function withSshRemotePlatform(targetId: string, state: SshConnectionState): Ssh
 /** Read when published: a reload of the window shows the edits too. */
 function withUnshownMovedEdits(status: SshManagedServerStatus): SshManagedServerStatus {
   return status.kind === 'managed' &&
-    currentRuntime?.remoteServerLayouts?.partitions.overlay.moved.isUnreadBy(
+    currentRuntime?.parts.layout.remoteServerLayouts.partitions.overlay.moved.isUnreadBy(
       status.environmentId,
       MAIN_WINDOW_KEY
     )

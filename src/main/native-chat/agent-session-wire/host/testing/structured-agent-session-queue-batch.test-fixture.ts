@@ -1,7 +1,7 @@
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentSessionQueueBatch } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { QueuedMessagesSendAllParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentSessionQueueBatch } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { QueuedMessagesSendAllParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,

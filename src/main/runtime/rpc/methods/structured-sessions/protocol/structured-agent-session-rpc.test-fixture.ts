@@ -16,10 +16,12 @@ import {
 } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionStatusSubscriber } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-status-feed-deps'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { ChatTabsPart } from '../../../../session-tabs/chat/chat-tabs-part'
 import type { RpcAnyMethodDeclaration, RpcContext, RpcResponse } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
 import { STRUCTURED_AGENT_SESSION_METHODS } from '../structured-agent-session'
 import { recordingStructuredAgentSessionLogger } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
+import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.test-fixtures'
 // Share one dispatcher harness; repopulate stable hostCalls/runtimeCalls objects per test so imports keep their identities.
 
 export const hostCalls: Record<string, ReturnType<typeof vi.fn>> = {}
@@ -151,11 +153,6 @@ export function dispatcher(
 ): RpcDispatcher {
   reset(runtimeCalls)
   Object.assign(runtimeCalls, {
-    // Switch-on layout-write methods answer through the runtime; no frames here.
-    answerLayoutWrite: vi.fn(async (request: () => Promise<object>) => ({
-      ...(await request()),
-      frameSeq: 0
-    })),
     getStructuredAgentSessionCreateSupport: vi.fn(async () => ({ supported: true })),
     structuredAgentSessionLaunchSeedOptions: vi.fn(() => undefined),
     openAgentSessionRecordStore: vi.fn(async () => ({})),
@@ -178,16 +175,7 @@ export function dispatcher(
           ? { model: 'opus', effort: 'high' }
           : { model: 'gpt-5.6-sol', effort: 'medium' },
       runtimeKind: 'native'
-    })),
-    prepareStructuredAgentSessionRevealWorkspace: vi.fn(availableRevealWorkspace),
-    currentLocalStructuredSessionPresentation: vi.fn(() => null),
-    captureStructuredAgentSessionPresentation: vi.fn(() => ({ raw: null, saved: [] })),
-    removeCapturedStructuredSessionSavedTabs: vi.fn(),
-    chatTabPerson: vi.fn(() => 'owner' as const),
-    chatTabPeople: vi.fn(() => ['owner' as const]),
-    publishStructuredAgentSessionTab: vi.fn<OrcaRuntimeService['publishStructuredAgentSessionTab']>(
-      async (input) => input.capture?.({ tableId: null, presentation: { raw: null, saved: [] } })
-    )
+    }))
   })
   const runtime = {
     structuredAgentModelCatalog: async () => getStructuredAgentSessionHost()?.deps.modelCatalog,
@@ -200,7 +188,29 @@ export function dispatcher(
     cleanupSubscription: vi.fn(),
     cleanupSubscriptionsByPrefix: vi.fn(),
     bots: { list: () => [] },
-    parts: { tabClose: { closeChatTabs: async () => ({ hostList: true }) } },
+    parts: {
+      browser: noClientBrowserPages,
+      chats: {
+        prepareStructuredAgentSessionRevealWorkspace: vi.fn(availableRevealWorkspace),
+        currentLocalStructuredSessionPresentation: vi.fn(() => null),
+        captureStructuredAgentSessionPresentation: vi.fn(() => ({ raw: null, saved: [] })),
+        removeCapturedStructuredSessionSavedTabs: vi.fn(),
+        chatTabPerson: vi.fn(() => 'owner' as const),
+        chatTabPeople: vi.fn(() => ['owner' as const]),
+        publishStructuredAgentSessionTab: vi.fn<ChatTabsPart['publishStructuredAgentSessionTab']>(
+          async (input) =>
+            input.capture?.({ tableId: null, presentation: { raw: null, saved: [] } })
+        )
+      },
+      // Switch-on layout-write methods answer through the layout part; no frames here.
+      layout: {
+        answerLayoutWrite: async (request: () => Promise<object>) => ({
+          ...(await request()),
+          frameSeq: 0
+        })
+      },
+      tabClose: { closeChatTabs: async () => ({ hostList: true }) }
+    },
     ...runtimeCalls,
     ...runtimeOverrides
   }
