@@ -29,7 +29,6 @@ export const REMOTE_BROWSER_FIND_UNAVAILABLE_NOTICE_ID = 'remote-browser-find-un
 export type RemoteBrowserPaneNotice = {
   // An ID lets the owner deduplicate and retract its notice.
   id?: string
-  addressRejected?: boolean
   kind: 'direct' | 'consequence'
   text: string
 }

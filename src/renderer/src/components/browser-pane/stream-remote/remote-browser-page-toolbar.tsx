@@ -169,7 +169,8 @@ export function RemoteBrowserPageToolbar({
           }
           loading={busy || loading}
           navigationPending={loading}
-          loadFailed={addressRejected || loadErrorCode !== null}
+          loadFailed={loadErrorCode !== null}
+          addressRejected={addressRejected}
         />
       }
       reloadLabel={stopHardReloadSupported ? reloadLabels.reloadButtonLabel : undefined}

@@ -58,6 +58,7 @@ type BrowserAddressBarProps = {
   /** Page loading alone when the progress indicator also covers host setup. */
   navigationPending?: boolean
   loadFailed?: boolean
+  addressRejected?: boolean
 }
 
 export default function BrowserAddressBar({
@@ -77,7 +78,8 @@ export default function BrowserAddressBar({
   trailing,
   loading = false,
   navigationPending = loading,
-  loadFailed = false
+  loadFailed = false,
+  addressRejected = false
 }: BrowserAddressBarProps): React.ReactElement {
   const t = useTranslate()
   const [focused, setFocused] = useState(false)
@@ -213,9 +215,8 @@ export default function BrowserAddressBar({
         : (suggestions[0]?.url ?? '')
   const selectedRow = suggestions.find((suggestion) => suggestion.url === selectedValue)
   const switchFocused = switchToTab.focusedUrl === selectedValue
-
-  // A host can reject a submitted URL asynchronously without ever changing the page.
-  const rejected = loadFailed && !navigationPending && autocompleteQuery !== committedAddress
+  const rejected =
+    (addressRejected || loadFailed) && !navigationPending && autocompleteQuery !== committedAddress
   useEffect(() => {
     if (rejected && addressAtFocusRef.current === committedAddress) {
       addressAtFocusRef.current = null
@@ -267,8 +268,7 @@ export default function BrowserAddressBar({
     blurredAddressRef.current = autocompleteQuery
     setFocused(false)
     // Delay close for suggestion clicks and allow focus retries to settle; their transient blurs must not dismiss the list.
-    const elapsed = Date.now() - openedAtRef.current
-    const grace = elapsed < 400
+    const grace = Date.now() - openedAtRef.current < 400
     clearTimerRef(blurCloseTimerRef)
     blurCloseTimerRef.current = window.setTimeout(() => {
       blurCloseTimerRef.current = null

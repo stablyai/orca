@@ -31,6 +31,7 @@ type RemoteBrowserNavigationCommandOptions = Pick<
   | 'setPaneNotice'
   | 'setPaneBusy'
 > & {
+  setAddressRejected: (rejected: boolean) => void
   navigationSequence: { current: number }
   applyRemoteTabMetadata: (tab: Pick<BrowserTabInfo, 'url' | 'title'>) => void
   /** Normalized URL this pane last filed in history, if any. */
@@ -55,6 +56,7 @@ export async function runRemoteBrowserNavigationCommand(
     onUpdatePageState,
     setPaneNotice,
     setPaneBusy,
+    setAddressRejected,
     navigationSequence,
     applyRemoteTabMetadata,
     readFiledRemoteHistoryUrl,
@@ -130,6 +132,7 @@ export async function runRemoteBrowserNavigationCommand(
   }
   setPaneBusy(true)
   setPaneNotice(null)
+  setAddressRejected(false)
   // A standing failure stays visible until the native outcome is observed.
   setLocalLoading(true)
   try {
@@ -177,9 +180,9 @@ export async function runRemoteBrowserNavigationCommand(
         if (tab.loadError === undefined) {
           reportFailure(commandError)
         } else {
+          setAddressRejected(method === 'browser.goto')
           setPaneNotice({
             kind: 'consequence',
-            addressRejected: method === 'browser.goto',
             text:
               commandError instanceof Error
                 ? commandError.message
