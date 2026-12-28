@@ -24,7 +24,7 @@ export function detectCsvDelimiter(
   const tabs = countDelimiterOutsideQuotes(firstRecord, '\t')
   const semicolons = countDelimiterOutsideQuotes(firstRecord, ';')
   const commas = countDelimiterOutsideQuotes(firstRecord, ',')
-  const truncated = options.truncated ?? false
+  const truncated = options.truncated || text.length > CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS
   const existingCount = Math.max(tabs, commas)
   if (semicolons === 0 || semicolons < existingCount) {
     const { delimiter, records } = pickCommaOrTab(text, firstRecord, commas, tabs, truncated)
@@ -201,7 +201,7 @@ function sampleCsvDelimiterCounts(
     hasContent ||= !isCsvSniffWhitespace(text.charCodeAt(index))
   }
   // A truncated prefix ends mid-record, so its unterminated tail is not a complete row.
-  if (!truncated && scanLength === text.length && records.length < CSV_SNIFF_RECORDS && !inQuotes) {
+  if (!truncated && records.length < CSV_SNIFF_RECORDS && !inQuotes) {
     pushRecord()
   }
   return records
