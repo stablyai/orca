@@ -36,6 +36,31 @@ export class PaneLiveFacts<T> {
     }
   }
 
+  /** The same terminal moved. Keep its original generation so a later rebind still expires the fact. */
+  move(from: string, to: string, ptyId: string | null): void {
+    const entry = this.byPaneKey.get(from)
+    if (!entry || from === to) {
+      return
+    }
+    const follows = ptyId && this.peekBoundTo(from, ptyId) !== null
+    this.byPaneKey.delete(from)
+    if (follows) {
+      this.byPaneKey.set(to, entry)
+      this.changed(to)
+    }
+    this.changed(from)
+  }
+
+  get size(): number {
+    return this.byPaneKey.size
+  }
+
+  *entries(): IterableIterator<[string, T]> {
+    for (const [paneKey, entry] of this.byPaneKey) {
+      yield [paneKey, entry.fact]
+    }
+  }
+
   /** The fact as set, without pinning it to a binding (tests and logs). */
   peek(paneKey: string): T | null {
     return this.byPaneKey.get(paneKey)?.fact ?? null

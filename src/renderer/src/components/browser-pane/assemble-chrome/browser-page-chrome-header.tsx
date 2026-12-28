@@ -70,7 +70,7 @@ export function BrowserPageChromeHeader({
   resolveOpenExternal: (url: string) => (() => void) | null
   isBlankTab: boolean
   resourceNotice: BrowserResourceNotice | null
-  setResourceNotice: (notice: string | null) => void
+  setResourceNotice: (notice: string | BrowserResourceNotice | null) => void
 }): React.JSX.Element {
   return (
     <div ref={chromeHeaderRef} className="pointer-events-auto shrink-0">
@@ -127,6 +127,15 @@ export function BrowserPageChromeHeader({
         resourceNotice={resourceNotice}
         setResourceNotice={setResourceNotice}
         onReloadPage={() => reload.reloadWebviewOrRecoverGuest(false)}
+        signInImport={{
+          profileId: sessionProfileId,
+          onImported: ({ site, browserLabel, summary }) =>
+            setResourceNotice({
+              kind: 'cookies-imported',
+              count: summary.importedCookies,
+              fromSignIn: { site, browserLabel }
+            })
+        }}
         tools={{ grab, grabAnnotations, annotationSend }}
         worktreeId={worktreeId}
       />

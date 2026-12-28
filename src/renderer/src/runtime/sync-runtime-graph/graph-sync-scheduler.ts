@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { syncRuntimeGraph, setTrailingGraphSyncScheduler } from './graph-publication'
 import { graphState, RUNTIME_GRAPH_SYNC_COALESCE_MS } from './graph-state'
 import { subscribeMountedTerminalTabChanges } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
@@ -6,6 +7,7 @@ import { onPaneFitSucceeded } from '@/lib/pane-manager/terminal-fit/pane-fit-web
 import {
   getCachedTerminalGroupGridSizes,
   invalidateTerminalGroupGridSizes,
+  shouldRecheckTerminalGroupGridSizesOnPaneFit,
   trackTerminalGroupGridSizeObserver
 } from './terminal-group-grid-sizes'
 export function setRuntimeGraphStoreStateGetter(getter: (() => AppState) | null): void {
@@ -31,7 +33,22 @@ function clearGridSizeRecheck(): void {
   }
 }
 
-function scheduleDeferredGridSizeRecheck(): void {
+function scheduleDeferredGridSizeRecheck(pane: ManagedPane): void {
+  const state = graphState.getStoreState?.()
+  const hasPublishedGrid =
+    graphState.publishedTerminalGroupGridSizesKey !== '' &&
+    graphState.publishedTerminalGroupGridSizesKey !== 'null'
+  if (
+    hasPublishedGrid &&
+    state &&
+    !shouldRecheckTerminalGroupGridSizesOnPaneFit(
+      pane,
+      state.settings?.terminalFontSize ?? 14,
+      state.settings
+    )
+  ) {
+    return
+  }
   invalidateTerminalGroupGridSizes()
   if (!graphState.syncEnabled || gridSizeRecheckTimer !== null) {
     return
@@ -108,6 +125,7 @@ async function runRuntimeGraphSync(): Promise<void> {
     graphState.syncPendingAfterFlight = true
     return
   }
+  clearGridSizeRecheck()
   graphState.syncInFlight = true
   try {
     await syncRuntimeGraph()

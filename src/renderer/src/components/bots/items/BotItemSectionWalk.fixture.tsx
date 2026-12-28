@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_NO_FILTER,
@@ -10,13 +10,13 @@ import {
   groupBotItems,
   type BotItemFilter
 } from '../../../../../shared/bots/bot-item-groups'
-import { botItemWalkReturnRow } from '../../../../../shared/bots/bot-item-walk'
+import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
 import { BotItemPaneFrame, type BotItemPaneSlots } from './BotItemPane'
 import { BotItemBody } from './BotItemView'
-import { BotItemsList } from './BotItemsList'
+import { BotItemsList } from './list/BotItemsList'
 import { useBotItemBackFocus } from './use-bot-item-back-focus'
 import { useBotItemWalk } from './use-bot-item-walk'
-import type { BotItemsClosedPage } from './use-bot-items-shown-list'
+import type { BotItemsClosedPage } from './list/use-bot-items-shown-list'
 
 // A live walk: the real list, grouping and walk hook over seeded items, the pane on top when one is open.
 // Needs you 3, In progress 4, Waiting 1, Snoozed 2, Stale 2, Closed 5 loaded of 40 (6 in the Design chat).
@@ -233,6 +233,7 @@ function SectionWalkItem({ item: shown, slots }: { item: BotItem; slots: BotItem
         item: shown,
         events: [],
         eventsRead: true,
+        refreshed: true,
         hasEarlier: false,
         failed: false,
         deleted: false,

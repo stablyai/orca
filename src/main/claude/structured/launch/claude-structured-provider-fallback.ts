@@ -3,6 +3,7 @@ import {
   claudeModelFallbackText
 } from '../../../../shared/native-chat/transcript/notices/claude-model-fallback'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
 import type {
   AgentJournalPlainStatusItem,
   AgentJournalStatusItem
@@ -107,7 +108,7 @@ export function claudeResultFailure(
 }
 
 /** Keep unknown wire kinds in disclosure, with readable placeholder text on the row. */
-export const CLAUDE_UNRENDERABLE_CONTENT_TEXT = 'Claude sent content Orca cannot display yet'
+export const CLAUDE_UNRENDERABLE_CONTENT_TEXT = HOST_COPY.claudeUnrenderableContent
 
 export function isModeledClaudeContent(value: unknown): boolean {
   const part = claudeRecord(value)

@@ -34,6 +34,9 @@ export function resolveProjectSubPage(
   if (!sectionId) {
     return null
   }
+  if (sectionId === 'hosts') {
+    return 'hosts'
+  }
   if (sectionId === 'project-secrets') {
     return 'secrets'
   }
@@ -209,7 +212,7 @@ export function ProjectSettingsHub({
           )}
           onClick={() => onOpenSubpage('worktrees')}
         />
-        {!isFolder && isLocalWindowsProject ? (
+        {isLocalWindowsProject ? (
           <SettingsNavigationRow
             icon={<Laptop className="size-4" />}
             title={t('settings.project.hub.hosts', 'Hosts & runtime')}

@@ -43,9 +43,10 @@ export function withLaunchEffortDefault(
   rows: SessionOptionDescriptor[],
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
-  t: Translate
+  t: Translate,
+  offered = true
 ): SessionOptionDescriptor[] {
-  if (!launchEffortDefaultOffered(entry, draft)) {
+  if (!offered || !launchEffortDefaultOffered(entry, draft)) {
     return rows
   }
   return rows.map((row) =>

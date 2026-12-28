@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getDisplayedUsagePercentage,
   normalizeUsagePercentageDisplay,
@@ -12,6 +12,7 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { usageBarClass, type UsageBarTone } from './usage-health-tone'
+import { appStoreActions } from '@/store/actions'
 
 /**
  * Track stays neutral; the fill is the displayed %. Only a provider's details card passes
@@ -78,8 +79,8 @@ export function UsageDisplayToggle({
   asMenuItem?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
-  const setDisplay = useAppStore((s) => s.setUsagePercentageDisplay)
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const setDisplay = appStoreActions.setUsagePercentageDisplay
   const label = useUsageDisplayLabel(display)
   const next: UsagePercentageDisplay = display === 'used' ? 'remaining' : 'used'
   const actionLabel =

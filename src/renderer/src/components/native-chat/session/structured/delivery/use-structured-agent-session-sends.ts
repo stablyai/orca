@@ -2,30 +2,30 @@ import type {
   StructuredAgentSessionSendControl,
   StructuredAgentSessionAttachment
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionSendWire } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
-import type { StructuredAgentSessionSendRequest } from './structured-agent-session-send-slot'
+import type { StructuredAgentSessionSendRequest } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
 import { useCallback, useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   structuredAgentSessionQueueRequest,
-  structuredAgentSessionSendSteers,
   type StructuredAgentSessionQueueDelivery
 } from '../../../queue/structured-agent-session-queue-request'
 import {
   sendStructuredAgentSessionMessage,
   settleStructuredAgentSessionSendsFromJournal,
   stopStructuredAgentSessionSends
-} from './structured-agent-session-message-sender'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import {
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,
   structuredAgentSessionSendsHeld,
   subscribeToStructuredAgentSessionPendingSends
-} from './structured-agent-session-pending-sends'
-import { noteStructuredAgentSessionFence } from './structured-agent-session-send-attempt'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { recoverLegacyStructuredAgentSessionOutbox } from './structured-agent-session-legacy-outbox'
 import { pendingSendsOutsideQueuedCards } from '../../../queue/structured-agent-session-sending-queued-cards'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
@@ -34,6 +34,7 @@ import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-
 export function useStructuredAgentSessionSends(args: {
   sessionId: string
   target: RuntimeClientTarget
+  activeAgent: string
   fence: number | null
   cursor?: AgentJournalCursor | null
   submissions: readonly AgentJournalSubmission[]
@@ -53,6 +54,7 @@ export function useStructuredAgentSessionSends(args: {
   sendOptions?: () => Readonly<Record<string, string>> | undefined
 }) {
   const {
+    activeAgent,
     cursor,
     fence,
     historyLoaded,
@@ -120,10 +122,12 @@ export function useStructuredAgentSessionSends(args: {
       if (!text.trim() && attachments.length === 0) {
         return false
       }
-      const delivery = structuredAgentSessionQueueRequest(queue, request?.alternate)
-      const sendsTargetSelection = Boolean(
-        request?.targetSelection && !structuredAgentSessionSendSteers(isWorking, Boolean(delivery))
-      )
+      const wire = structuredAgentSessionSendWire({
+        requested: structuredAgentSessionQueueRequest(queue, request?.alternate),
+        queueSupported: queue.capability === 'supported',
+        targetSelection: request?.targetSelection,
+        currentAgent: activeAgent
+      })
       const captured = sendSelection?.() ?? { options: sendOptions?.() }
       const sent = sendStructuredAgentSessionMessage({
         sessionId,
@@ -137,8 +141,7 @@ export function useStructuredAgentSessionSends(args: {
         ...(request?.usageLimitContinuationOfTurnItemId
           ? { usageLimitContinuationOfTurnItemId: request.usageLimitContinuationOfTurnItemId }
           : {}),
-        ...(delivery ? { delivery } : {}),
-        ...(sendsTargetSelection ? { targetSelection: request?.targetSelection } : {}),
+        ...wire,
         ...captured,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})
@@ -159,6 +162,7 @@ export function useStructuredAgentSessionSends(args: {
         : true
     },
     [
+      activeAgent,
       isWorking,
       queue,
       queuedMessageIds,

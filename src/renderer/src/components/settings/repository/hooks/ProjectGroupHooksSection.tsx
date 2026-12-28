@@ -17,11 +17,13 @@ import { getFolderSourceRepos } from '../../../../../../shared/folder-workspaces
 import { projectGroupSetupExample } from '../../../../../../shared/project/groups/project-group-setup-example'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
+import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { getFolderWorkspaceAgentLaunchFact } from '@/components/sidebar/workspace-creation/folder/folder-workspace-agent-startup'
+import { getFolderWorkspaceAgentLaunchFact } from '@/lib/workspace/creation/folder/folder-workspace-agent-startup'
 import { RepositoryHooksSection } from './RepositoryHooksSection'
 import { groupHookYamlPresentation } from './repository-hook-settings-draft'
 import type {
@@ -107,9 +109,11 @@ function GroupHooksEditor({
   const example = platform
     ? projectGroupSetupExample(getFolderSourceRepos(repos, groups, group), platform)
     : undefined
-  const updateHookSettings = (hookSettings: NonNullable<ProjectGroup['hookSettings']>): void => {
+  const updateHookSettings = (
+    hookSettings: NonNullable<ProjectGroup['hookSettings']>
+  ): Promise<void> => {
     if (!inspection || inspection.unavailable || inspection.status === 'error') {
-      return
+      return Promise.resolve()
     }
     if (fieldset.current) {
       setInspection({ ...inspection, hookSettings })
@@ -164,6 +168,7 @@ function GroupHooksEditor({
         }
       }
     })
+    return save
   }
   const yamlPresentation = groupHookYamlPresentation(support.archive)
   const inspectionReady =
@@ -185,19 +190,24 @@ function GroupHooksEditor({
         groupId: group.id
       })
       if (result.upgraded) {
-        const appState = useAppStore.getState()
-        await Promise.all([
-          appState.fetchReposForAllHosts(),
-          appState.fetchProjectGroupsForAllHosts(),
-          appState.fetchFolderWorkspacesForAllHosts()
-        ])
-        toast.success(
-          t(
-            'settings.projectGroup.upgradedToMultiRepo',
-            'Upgraded "{{name}}" to a Multi-Repo Project',
-            { name: group.name }
+        await applyMultiRepoProjectUpgradeResult(result)
+        if (result.sessionRekeyFailed) {
+          toast.warning(
+            t(
+              'settings.projectGroup.upgradedToMultiRepoSessionRekeyWarning',
+              'Upgraded "{{name}}" to a Multi-Repo Project, but existing chats could not be re-linked yet. Restart Orca to finish linking them.',
+              { name: group.name }
+            )
           )
-        )
+        } else {
+          toast.success(
+            t(
+              'settings.projectGroup.upgradedToMultiRepo',
+              'Upgraded "{{name}}" to a Multi-Repo Project',
+              { name: group.name }
+            )
+          )
+        }
       } else {
         toast.info(
           t(
@@ -208,7 +218,7 @@ function GroupHooksEditor({
       }
       setUpgrading(false)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
       setUpgrading(false)
     }
   }

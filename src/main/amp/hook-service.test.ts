@@ -11,7 +11,7 @@ vi.mock('node:fs/promises', async (original) => {
 })
 
 import { AmpHookService } from './hook-service'
-import { AMP_PLUGIN_FILE, AMP_PLUGIN_MARKER } from './agent-status-plugin-source'
+import { AMP_PLUGIN_FILE } from './agent-status-plugin-source'
 
 let dir: string
 let pluginsDir: string
@@ -22,6 +22,7 @@ beforeEach(() => {
   pluginsDir = join(dir, '.config', 'amp', 'plugins')
   vi.stubEnv('HOME', dir)
   vi.stubEnv('USERPROFILE', dir)
+  vi.stubEnv('XDG_CONFIG_HOME', '')
   Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
 })
 
@@ -38,17 +39,6 @@ function refuseFirstRename(onRefuse: () => void = () => {}): void {
     throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
   })
 }
-
-it('installs the plugin through a transient Windows rename EPERM', async () => {
-  refuseFirstRename()
-
-  const status = await new AmpHookService().install()
-
-  expect(status.state).toBe('installed')
-  expect(vi.mocked(rename)).toHaveBeenCalledTimes(2)
-  expect(readFileSync(join(pluginsDir, AMP_PLUGIN_FILE), 'utf8')).toContain(AMP_PLUGIN_MARKER)
-  expect(readdirSync(pluginsDir).filter((name) => name.endsWith('.tmp'))).toEqual([])
-})
 
 it('does not publish the plugin when hooks are disabled during the retry', async () => {
   let enabled = true

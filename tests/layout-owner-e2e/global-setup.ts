@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { prepareDockerSshHostImage } from './helpers/docker-ssh-host-image'
+import { assertMacGuiLaunchAllowed } from '../../config/scripts/gui-launch/macos-gui-launch-preflight.mjs'
 import { prepareE2ESocketOwnerHelper } from './helpers/e2e-socket-owner-helper'
 
 export const E2E_TEST_REPO_PATH_FILE_ENV = 'ORCA_E2E_TEST_REPO_PATH_FILE'
@@ -33,6 +33,7 @@ const CLI_E2E_BUILD_TIMEOUT_MS = 120_000
 const WEB_E2E_BUILD_TIMEOUT_MS = 300_000
 
 export default function globalSetup(): void {
+  assertMacGuiLaunchAllowed()
   // Run from an Orca terminal, orca-dev.mjs would hand spec CLI calls to that Orca's CLI instead of the app under test.
   delete process.env.ORCA_CLI_COMMAND
   // Why: workers and teardown need this run's path, never another concurrent run's.
@@ -88,11 +89,6 @@ export default function globalSetup(): void {
       console.error('[e2e] Web client build complete.')
     }
   }
-  if (process.env.ORCA_E2E_SSH_DOCKER === '1') {
-    console.error('[e2e] Preparing Docker OpenSSH fixture image...')
-    prepareDockerSshHostImage(root)
-  }
-
   prepareE2ESocketOwnerHelper(root)
 
   const testRepoDir = seedTestRepository()

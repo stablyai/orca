@@ -3,7 +3,7 @@ import type { Repo } from '../repository/repo-types'
 import { applyManualRepoOrder } from '../repository/manual-repo-order'
 import {
   getProjectIdentityKey,
-  isHostLocalProjectId,
+  isRepoKeyedProjectId,
   isProjectRemoteIdentityPending
 } from '../project/host-setup/project-host-setup-projection'
 
@@ -28,7 +28,13 @@ export type RecordProjectOrderFileResult = ProjectOrderFileState & {
 
 export type CanonicalProjectOrderRepo = Pick<
   Repo,
-  'id' | 'kind' | 'displayName' | 'upstream' | 'repoIcon' | 'gitRemoteIdentity'
+  | 'id'
+  | 'kind'
+  | 'displayName'
+  | 'upstream'
+  | 'repoIcon'
+  | 'gitRemoteIdentity'
+  | 'linkedFolderProjectId'
 >
 
 const FOLDER_KEY_PREFIX = 'folder:'
@@ -120,7 +126,7 @@ export function normalizeCanonicalProjectOrder(
 
 export function getCanonicalProjectOrderKey(repo: CanonicalProjectOrderRepo): string {
   const identityKey = getProjectIdentityKey(repo)
-  if (!isHostLocalProjectId(identityKey)) {
+  if (!isRepoKeyedProjectId(identityKey)) {
     return normalizeCanonicalProjectOrderKey(identityKey) ?? identityKey.normalize('NFC')
   }
   const normalizedName = repo.displayName.trim().normalize('NFC').toLowerCase()

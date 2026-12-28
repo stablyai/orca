@@ -16,6 +16,7 @@ import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 import { mobileChatTabId } from './agent-session-tab-identity'
 import { resolveChatTabPlacement } from './agent-session-tab-layout'
+import type { ChatTabDestinations } from './chat-tab-controls'
 
 export type VisibleStructuredSessionRow = {
   sessionId: string
@@ -111,7 +112,7 @@ export function collectVisibleLocalStructuredSessions(
   }
   const rows: VisibleStructuredSessionRow[] = []
   for (const sessionId of sessionIds) {
-    const record = host.isSessionTabVisible(sessionId)
+    const record = host.tabs.isSessionTabVisible(sessionId)
       ? host.deps.store.getConversation(sessionId)
       : null
     if (record?.location.executionHostId === LOCAL_EXECUTION_HOST_ID) {
@@ -127,15 +128,10 @@ export function collectVisibleLocalStructuredSessions(
 
 /** Batch-project visible restored or crash-recovered chats per worktree without focus steals, duplicates, or per-chat layout reloads. */
 export function projectVisibleStructuredSessionTabsBatch(
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'mobileSessionTabsByWorktree'
-    | 'storeMobileSessionSnapshot'
-    | 'resolveLocalStructuredSessionSnapshotDestination'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot'> &
+    Pick<ChatTabDestinations, 'resolveLocalStructuredSessionSnapshotDestination'>,
   sessions: Iterable<VisibleStructuredSessionRow>,
   options: {
-    readSavedOrder: boolean
     getLocalSession: () => WorkspaceSessionState | null | undefined
     fallbackSavedOrder: (worktreeId: string) => MainSessionTabRows | undefined
     reopenClosedTabs: (tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>) => void
@@ -176,13 +172,11 @@ export function projectVisibleStructuredSessionTabsBatch(
     }
     worktreeSessions.set(tabId, { sessionId: session.sessionId, tabId, agent: session.agent })
   }
-  const getSavedOrder = options.readSavedOrder
-    ? createBatchSavedStructuredSessionTabOrderReader(
-        options.getLocalSession,
-        options.fallbackSavedOrder,
-        new Set(byWorktree.keys())
-      )
-    : () => undefined
+  const getSavedOrder = createBatchSavedStructuredSessionTabOrderReader(
+    options.getLocalSession,
+    options.fallbackSavedOrder,
+    new Set(byWorktree.keys())
+  )
   const changedWorktrees = new Set<string>()
   const repairedWorktrees = new Set<string>()
   const reopenedByWorktree = new Map<string, Set<string>>()

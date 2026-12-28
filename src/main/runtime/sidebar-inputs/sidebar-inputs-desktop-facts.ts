@@ -35,7 +35,6 @@ export const CATALOG_EVENTS = new Set<RuntimeClientEvent['type']>([
 // The host's sidebar view settings, each its own entity; ui.get serves the same fields.
 export const SIDEBAR_VIEW_UI_FIELDS = [
   'groupBy',
-  'groupByHost',
   'sortBy',
   'projectOrderBy',
   'hideSleepingWorkspaces',

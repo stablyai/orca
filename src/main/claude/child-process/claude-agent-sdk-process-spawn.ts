@@ -2,7 +2,9 @@ import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/start
 import { awaitProviderChildSpawn, type ProviderChild } from '../../provider-process/provider-child'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import type {
+  CanUseTool,
   McpServerConfig,
+  OnElicitation,
   SpawnOptions as ClaudeAgentSdkSpawnOptions
 } from '@anthropic-ai/claude-agent-sdk'
 import { spawnProcess } from '@orca/process-host'
@@ -28,6 +30,10 @@ import {
   createClaudeChildTreeReaper,
   type ClaudeChildTreeReaper
 } from './claude-agent-sdk-exit-proof'
+import {
+  claudeAgentEndedCanUseTool,
+  claudeAgentEndedOnElicitation
+} from '../claude-agent-ended-abort'
 
 export type ClaudeCodeProcessSpawn = {
   /** SDK spawn hook; Orca retains process ownership. */
@@ -47,6 +53,14 @@ export type ClaudeCodeProcessSpawn = {
   handled: (message: Record<string, unknown>) => void
   /** Descendant evidence for the close ladder; the daemon's own exit proof when relayed. */
   treeReaper: (exited: () => boolean) => ClaudeChildTreeReaper
+  /** The SDK's `canUseTool` option, whose aborts after this child's output ended say so. */
+  agentEndedCanUseTool: (canUseTool: CanUseTool | undefined) => {
+    canUseTool?: CanUseTool
+  }
+  /** The SDK's `onElicitation` option, marked the same way. */
+  agentEndedOnElicitation: (onElicitation: OnElicitation | undefined) => {
+    onElicitation?: OnElicitation
+  }
 }
 
 function definedEnv(env: Record<string, string | undefined>): Record<string, string> {
@@ -85,8 +99,11 @@ export function createClaudeCodeProcessSpawn(
     prefixArgs?: readonly string[]
     /** The chat whose agent should run under the terminal daemon, so it outlives a restart. */
     relayChatKey?: string
-    /** Its MCP servers, keyed in the relay's note so a reattach knows the set it launched with. */
-    options?: { mcpServers?: Readonly<Record<string, McpServerConfig>> }
+    /** Its MCP servers and per-task stop declaration, noted on the relay so a reattach knows them. */
+    options?: {
+      mcpServers?: Readonly<Record<string, McpServerConfig>>
+      perTaskStopAffordance?: boolean
+    }
   },
   onStdout?: (chunk: Buffer | string) => void
 ): ClaudeCodeProcessSpawn {
@@ -139,7 +156,8 @@ export function createClaudeCodeProcessSpawn(
               markers: CLAUDE_RELAY_WORK_MARKERS,
               keep: claudeRelayKeepFor(
                 args,
-                await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => '')
+                await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => ''),
+                launch?.options?.perTaskStopAffordance
               ),
               inheritedEnv,
               only: 'spawn',
@@ -192,6 +210,9 @@ export function createClaudeCodeProcessSpawn(
       return relayed
     },
     handled: (message) => taking?.handled(message),
+    agentEndedCanUseTool: (canUseTool) => claudeAgentEndedCanUseTool(canUseTool, () => managed),
+    agentEndedOnElicitation: (onElicitation) =>
+      claudeAgentEndedOnElicitation(onElicitation, () => managed),
     treeReaper: (exited) => {
       if (relayed || !managed) {
         return relayedClaudeChildTree(exited)

@@ -38,7 +38,7 @@ export function splitA1(range: string): {
   }
 }
 
-const cellText = (value: string) => value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ⏎ ')
+const cellText = (value: string) => value.replace(/\|/g, '\\|').replace(/\r\n?|\n/g, ' ⏎ ')
 
 /** Rows under column letters, each row led by its number. */
 export function sheetTable(values: string[][], origin: { row: number; column: number }): string {

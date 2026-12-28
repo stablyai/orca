@@ -14,7 +14,7 @@ import {
   type SetSessionModelRequest,
   type SetSessionModelResponse
 } from '../generated/acp-protocol.generated'
-import type { AcpPromptRequest } from '../protocol/acp-prompt-request'
+import type { AcpPromptRequest, AcpPromptRequestObserver } from '../protocol/acp-prompt-request'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 
 export type AcpMeta = PromptRequest['_meta']
@@ -83,28 +83,31 @@ export function sendLeasePrompt(
   prompt: PromptRequest['prompt'],
   meta: AcpMeta,
   received?: (response: PromptResponse) => void,
-  rejected?: (error: unknown) => void
+  rejected?: (error: unknown) => void,
+  busyObserver?: AcpPromptRequestObserver
 ): Promise<PromptResponse> {
   const params: PromptRequest = { sessionId, prompt, ...withAcpMeta(meta) }
-  return prompts.run((release) =>
-    invoke(
-      'session/prompt',
-      params,
-      PromptResponseSchema,
-      (res) => {
-        release()
-        received?.(res)
-      },
-      null,
-      {
-        rejected: (err) => {
-          if (!prompts.willRetry(err)) {
-            release()
-            rejected?.(err)
+  return prompts.run(
+    (release) =>
+      invoke(
+        'session/prompt',
+        params,
+        PromptResponseSchema,
+        (res) => {
+          release()
+          received?.(res)
+        },
+        null,
+        {
+          rejected: (err) => {
+            if (!prompts.willRetry(err)) {
+              release()
+              rejected?.(err)
+            }
           }
         }
-      }
-    )
+      ),
+    busyObserver
   )
 }
 
@@ -113,10 +116,11 @@ export function sendLeaseSetModel(
   sessionId: string,
   modelId: string,
   meta: AcpMeta,
+  received: ((response: SetSessionModelResponse) => void) | undefined,
   timeoutMs: number | null
 ): Promise<SetSessionModelResponse> {
   const params: SetSessionModelRequest = { sessionId, modelId, ...withAcpMeta(meta) }
-  return invoke('session/set_model', params, SetSessionModelResponseSchema, undefined, timeoutMs)
+  return invoke('session/set_model', params, SetSessionModelResponseSchema, received, timeoutMs)
 }
 
 export function sendLeaseSetConfigOption(

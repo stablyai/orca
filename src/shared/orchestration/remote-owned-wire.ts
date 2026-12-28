@@ -10,7 +10,9 @@ export const RemoteOwnedPeerRun = lazyZodSchema(() =>
   z.object({
     runId: z.string().min(1).max(256),
     conversationId: z.string().min(1).max(256),
-    label: z.string().min(1).max(256)
+    label: z.string().min(1).max(256),
+    // Sender's coordinator-approvals switch was on; older receivers strip and ignore it.
+    coordinatorApprovalsEnabled: z.boolean().optional()
   })
 )
 export type RemoteOwnedPeerRun = z.infer<typeof RemoteOwnedPeerRun>
@@ -69,7 +71,9 @@ export const RemoteOwnedWorkerState = lazyZodSchema(() =>
       // started it (a worker's own helper) or that it continues (a follow-up), so home places it.
       worktreeId: z.string().min(1).nullish(),
       creatorDispatchId: z.string().min(1).nullish(),
-      followUpOf: z.string().min(1).nullish()
+      followUpOf: z.string().min(1).nullish(),
+      dispatchedAt: z.string().min(1).max(64).nullish(),
+      completedAt: z.string().min(1).max(64).nullish()
     }),
     task: z.object({
       status: z.enum(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked']),

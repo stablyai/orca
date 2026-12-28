@@ -1,21 +1,18 @@
-import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   nativeChatMarkdownImageSources,
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
 import { useContext, useDeferredValue, useMemo, useState } from 'react'
 import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/agent-session/agent-session-wire'
-import {
-  nativeChatLiveLine,
-  type NativeChatLiveLine
-} from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
+import { nativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
-import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
-import type { NativeChatSideChatForkPoint } from '../../messages/actions/native-chat-side-chat-fork-point'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
+import { useResolvedAskMessageIds } from '../../bot-items/bot-item-live-read'
 import { useBotRequestFoldedMail } from '../../bot-request-folded-mail'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
@@ -31,6 +28,7 @@ import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-cha
 import { useUsageLimitContinueClock } from '../../usage/use-usage-limit-continue-clock'
 import {
   NO_LEAVING_TURNS,
+  createNativeChatTurnWatch,
   useNativeChatQuietTurnLeave
 } from '../turns/use-native-chat-quiet-turn-leave'
 
@@ -39,32 +37,27 @@ import {
 const ALWAYS_DRAW_USAGE_LIMIT = (): boolean => true
 
 const NO_ROWS: readonly NativeChatMessage[] = []
-export function useNativeChatTranscriptSlots({
-  line,
-  structureMessages,
-  agentName,
-  ...input
-}: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'> & {
-  /** `messages` as of their last change other than a streaming reply's text, row for row. */
-  structureMessages?: readonly NativeChatMessage[]
-  agentName?: string
-  line: {
-    /** The row drawn under the transcript, if any. */
-    tailRow: 'awaiting-input' | 'activity' | null
-    thinking: boolean
-    stopping?: boolean
-    activityText?: string | null
-    retry?: AgentSessionTurnRetryActivity | null
-    waitingFor?: string | null
-    delivering?: boolean
+export function useNativeChatTranscriptSlots(
+  input: Omit<
+    NativeChatTranscriptSlotsInput,
+    'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'
+  > & {
+    /** `messages` as of their last change other than a streaming reply's text, row for row. */
+    structureMessages?: readonly NativeChatMessage[]
+    agentName?: string
+    line: {
+      /** The row drawn under the transcript, if any. */
+      tailRow: 'awaiting-input' | 'activity' | null
+      thinking: boolean
+      stopping?: boolean
+      activityText?: string | null
+      retry?: AgentSessionTurnRetryActivity | null
+      waitingFor?: string | null
+      delivering?: boolean
+    }
   }
-}): {
-  slots: NativeChatTranscriptSlot[]
-  forkPoint: NativeChatSideChatForkPoint | null
-  liveLine: NativeChatLiveLine | null
-  botChat: boolean
-  unfoldedForFind: boolean
-} {
+) {
+  const { line, structureMessages, agentName } = input
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const antigravityAuth = useNativeChatAntigravityAuth()
@@ -137,6 +130,7 @@ export function useNativeChatTranscriptSlots({
   )
   const workers = useNativeChatWorkers()
   const botChat = useNativeChatInBotChat()
+  const chatBot = useBotForChat(botChat ? visualOwner : null)
   const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
   const { findActive } = useContext(NativeChatToolRunWindowContext)
   const unfoldedForFind = useDeferredValue(botChat && findActive, false)
@@ -148,6 +142,7 @@ export function useNativeChatTranscriptSlots({
     unresolvedRowIds,
     typography,
     turnKeys,
+    partialTurnKey,
     liveTurnKey,
     receipts,
     turnStatuses,
@@ -155,6 +150,7 @@ export function useNativeChatTranscriptSlots({
     openedPullRequests,
     expandedTurnKeys,
     isWorking,
+    queueSendsNext,
     lifecycleWorking,
     subagentHeads,
     forkOffer,
@@ -174,46 +170,43 @@ export function useNativeChatTranscriptSlots({
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
   const foldedRequestMail = useBotRequestFoldedMail(botChat ? structureRows : undefined)
-  const liveTurnHasRows = useMemo(
-    () =>
-      structureRows.some((message, index) =>
-        isNativeChatRowInLiveWorkingTurn(
-          turnKeys[index],
-          liveTurnKey,
-          working,
-          unresolvedRowIds?.has(message.id)
-        )
-      ),
+  const resolvedAskMessageIds = useResolvedAskMessageIds(botChat, chatBot, structureRows)
+  const liveTurnRows = useMemo(
+    () => liveTurnRowsForReasoning(structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds),
     [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds]
   )
+  const liveTurnMessages = liveTurnRows.length ? messages : liveTurnRows
+  const liveReasoningMessages =
+    draws && thinking && !stopping && retry === null ? liveTurnMessages : NO_ROWS
   const liveLine = useMemo(
     () =>
-      nativeChatLiveLine({
-        draws,
-        thinking,
-        stopping,
-        activityText,
-        retry,
-        waitingFor,
-        delivering,
-        messages: liveTurnHasRows ? messages : NO_ROWS,
-        inLiveWorkingTurn: (index) =>
-          isNativeChatRowInLiveWorkingTurn(
-            turnKeys[index],
-            liveTurnKey,
-            working,
-            unresolvedRowIds?.has(messages[index]!.id)
-          )
-      }),
+      !draws
+        ? null
+        : nativeChatLiveLine({
+            draws,
+            thinking,
+            stopping,
+            activityText,
+            retry,
+            waitingFor,
+            delivering,
+            messages: liveReasoningMessages,
+            inLiveWorkingTurn: (index) =>
+              isNativeChatRowInLiveWorkingTurn(
+                turnKeys[index],
+                liveTurnKey,
+                working,
+                unresolvedRowIds?.has(liveReasoningMessages[index]!.id)
+              )
+          }),
     [
       activityText,
       retry,
       waitingFor,
       delivering,
       draws,
-      liveTurnHasRows,
+      liveReasoningMessages,
       liveTurnKey,
-      messages,
       stopping,
       thinking,
       turnKeys,
@@ -222,7 +215,8 @@ export function useNativeChatTranscriptSlots({
     ]
   )
   const liveReasoningId = liveLine?.reasoning?.message.id ?? null
-  const [leavingTurnKeys, setLeavingTurnKeys] = useState(NO_LEAVING_TURNS)
+  const [leavingTurns, setLeavingTurns] = useState(NO_LEAVING_TURNS)
+  const [turnWatch] = useState(createNativeChatTurnWatch)
   // Built from the saved rows, so a live window that only grows a reply rebuilds no structure.
   const saved = structureRows
   const buildInput = useMemo(
@@ -231,6 +225,7 @@ export function useNativeChatTranscriptSlots({
       unresolvedRowIds,
       typography,
       turnKeys,
+      partialTurnKey,
       liveTurnKey,
       receipts,
       turnStatuses,
@@ -238,18 +233,21 @@ export function useNativeChatTranscriptSlots({
       openedPullRequests,
       expandedTurnKeys,
       isWorking,
+      queueSendsNext,
       lifecycleWorking,
       subagentHeads,
       liveReasoningId,
       forkOffer,
       workers,
-      leavingTurnKeys,
+      leavingTurns,
+      turnWatch,
       botAnswers,
       botChat,
       usageLimitNoticeDraws,
       unfoldBotUpdates: unfoldedForFind,
       inSubagentSheet,
       foldedRequestMail,
+      resolvedAskMessageIds,
       timedRows: botChat ? timedRows : undefined
     }),
     [
@@ -258,18 +256,22 @@ export function useNativeChatTranscriptSlots({
       unfoldedForFind,
       inSubagentSheet,
       foldedRequestMail,
+      resolvedAskMessageIds,
       timedRows,
-      leavingTurnKeys,
+      leavingTurns,
+      turnWatch,
       usageLimitNoticeDraws,
       workers,
       expandedTurnKeys,
       imageSources,
       forkOffer,
       isWorking,
+      queueSendsNext,
       lifecycleWorking,
       liveReasoningId,
       liveTurnKey,
       openedPullRequests,
+      partialTurnKey,
       receipts,
       subagentHeads,
       turnDiffs,
@@ -280,22 +282,38 @@ export function useNativeChatTranscriptSlots({
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys } = useMemo(
+  const { slots, forkPoint, quietTurnKeys, foldedTurnOf } = useMemo(
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
-    working: isWorking || lifecycleWorking,
-    leaving: leavingTurnKeys,
-    setLeaving: setLeavingTurnKeys
-  })
-  return {
-    slots,
-    forkPoint,
     liveLine,
-    botChat,
-    unfoldedForFind
-  }
+    watch: turnWatch,
+    working: isWorking || lifecycleWorking,
+    leaving: leavingTurns,
+    setLeaving: setLeavingTurns
+  })
+  return { slots, foldedTurnOf, forkPoint, liveLine, botChat, unfoldedForFind, quietTurnKeys }
+}
+
+function liveTurnRowsForReasoning(
+  structureRows: readonly NativeChatMessage[],
+  turnKeys: NativeChatTranscriptSlotsInput['turnKeys'],
+  liveTurnKey: string | undefined,
+  working: boolean,
+  unresolvedRowIds: ReadonlySet<string> | undefined
+): readonly NativeChatMessage[] {
+  return working &&
+    structureRows.some((message, index) =>
+      isNativeChatRowInLiveWorkingTurn(
+        turnKeys[index],
+        liveTurnKey,
+        working,
+        unresolvedRowIds?.has(message.id)
+      )
+    )
+    ? structureRows
+    : NO_ROWS
 }

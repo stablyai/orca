@@ -3,7 +3,7 @@ import { ChevronsUpDown, LoaderCircle, RefreshCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SparsePresetChooser } from './SparsePresetChooser'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   focusSparseNameIfOwned,
   focusSparseSearchIfOwned,
@@ -18,11 +18,16 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SparsePresetDraft } from './SparseCheckoutPresetDraftForm'
 import { SparsePresetInlineEditor } from './SparsePresetInlineEditor'
+import { appStoreActions } from '@/store/actions'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type { SparsePresetDraftState }
 
 type SparseCheckoutPresetSelectProps = {
   repoId: string
+  hostId: ExecutionHostId
   presets: SparsePreset[]
   selectedPresetId: string | null
   onSelectPreset: (preset: SparsePreset | null) => void
@@ -36,6 +41,7 @@ type SparseCheckoutPresetSelectProps = {
 
 export default function SparseCheckoutPresetSelect({
   repoId,
+  hostId,
   presets,
   selectedPresetId,
   onSelectPreset,
@@ -47,13 +53,16 @@ export default function SparseCheckoutPresetSelect({
   labelId
 }: SparseCheckoutPresetSelectProps): React.JSX.Element {
   const t = useTranslate()
-  const repo = useAppStore((s) => s.repos.find((entry) => entry.id === repoId))
-  const fetchSparsePresets = useAppStore((s) => s.fetchSparsePresets)
-  const saveSparsePreset = useAppStore((s) => s.saveSparsePreset)
-  const presetsForRepo = useAppStore((s) => s.sparsePresetsByRepo[repoId])
-  const presetsLoadStatus = useAppStore((s) => s.sparsePresetsLoadStatusByRepo[repoId] ?? 'idle')
+  const repo = useAppStoreKey('repos', (repos) =>
+    repos.find((entry) => repoMatchesHostIdentity(entry, repoId, hostId))
+  )
+  const cacheKey = sparsePresetCacheKey(repoId, hostId)
+  const fetchSparsePresets = appStoreActions.fetchSparsePresets
+  const saveSparsePreset = appStoreActions.saveSparsePreset
+  const presetsForRepo = useAppStoreEntry('sparsePresetsByRepo', cacheKey)
+  const presetsLoadStatus = useAppStoreEntry('sparsePresetsLoadStatusByRepo', cacheKey) ?? 'idle'
   const presetsLoading = presetsLoadStatus === 'loading'
-  const presetsLoadError = useAppStore((s) => s.sparsePresetsErrorByRepo[repoId] ?? null)
+  const presetsLoadError = useAppStoreEntry('sparsePresetsErrorByRepo', cacheKey) ?? null
 
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<SparsePresetDraft | null>(null)
@@ -178,8 +187,8 @@ export default function SparseCheckoutPresetSelect({
     shouldFocusSearchAfterLoadRef.current = true
     setDraft(null)
     setEditorOpen(false)
-    void fetchSparsePresets(repoId)
-  }, [disabled, fetchSparsePresets, presetsLoading, repoId])
+    void fetchSparsePresets(repoId, hostId)
+  }, [disabled, fetchSparsePresets, hostId, presetsLoading, repoId])
 
   const startEditPreset = useCallback(
     (preset: SparsePreset): void => {
@@ -202,6 +211,7 @@ export default function SparseCheckoutPresetSelect({
     try {
       const saved = await saveSparsePreset({
         repoId,
+        hostId,
         id: draft.presetId,
         name: trimmedName,
         directories: parsedDirectories.directories
@@ -232,6 +242,7 @@ export default function SparseCheckoutPresetSelect({
     canSave,
     draft,
     finishDraft,
+    hostId,
     mountedRef,
     onSelectPreset,
     parsedDirectories,
@@ -402,7 +413,7 @@ export default function SparseCheckoutPresetSelect({
           parsedDirectories={parsedDirectories}
           nameError={nameError}
           submitting={submitting}
-          canSave={canSave}
+          canSave={!disabled && !submitting && presetsLoaded}
           setNameInputNode={setNameInputNode}
           onDraftChange={setDraft}
           onCancel={finishDraft}

@@ -42,6 +42,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
+          package-manager-cache: false
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -66,7 +67,8 @@ jobs:
         uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           build-root-directory: mobile/android
-          cache-provider: basic
+          # Weekly submission should not consume ~800 MB of the shared 7 GB Actions cache budget.
+          cache-disabled: true
           # Submit only the shipped Android release runtime classpath (excluding Gradle buildscript/AGP/test-only deps).
           dependency-graph-include-projects: '^:app$'
           dependency-graph-include-configurations: '^releaseRuntimeClasspath$'

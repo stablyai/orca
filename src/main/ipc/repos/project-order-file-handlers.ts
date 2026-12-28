@@ -5,11 +5,11 @@ import type {
 } from '../../../shared/project-order-file/canonical-project-order'
 import { isWslMoveWindowWriteHeld } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import type { ProjectOrderFileSync } from '../../project-order-file/project-order-file-sync'
-import { sendToTrustedUIRenderer } from '../ui'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
 
 export function registerProjectOrderFileHandlers(projectOrderFileSync: ProjectOrderFileSync): void {
   projectOrderFileSync.subscribe((state) => {
-    sendToTrustedUIRenderer('repos:projectOrderFileChanged', state)
+    sendToAllFullWindows('repos:projectOrderFileChanged', state)
   })
 
   ipcMain.handle('repos:getProjectOrderFile', (): Promise<ProjectOrderFileState> => {

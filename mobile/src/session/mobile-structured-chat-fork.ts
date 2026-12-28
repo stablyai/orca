@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
@@ -14,7 +15,7 @@ import {
   forkMobileStructuredAgentSession
 } from './native-chat/agent-session/mobile-structured-agent-session-launch'
 import {
-  AGENT_LAUNCH_UNCONFIRMED_MESSAGE,
+  agentLaunchUnconfirmedMessage,
   launchAgentInExistingWorkspace
 } from './agent-launch/mobile-existing-agent-launch'
 import { readAgentLaunchSupport } from './agent-launch/agent-launch-request'
@@ -30,38 +31,28 @@ import {
   withoutUnansweredLaunch
 } from './tabs/pending-session-selection'
 import { releaseTerminalCreateLock } from '../terminal/session/creation/terminal-create-lock'
-import type { MobileSessionAttachmentsModel } from '../files/attachments/use-mobile-session-attachments'
-import type { MobileSessionTerminalCreateOptions } from '../terminal/session/creation/mobile-session-terminal-create-request'
 
-type ForkScope = Pick<
-  MobileSessionAttachmentsModel,
-  | 'hostId'
-  | 'client'
-  | 'worktreeId'
-  | 'creatingTerminalRef'
-  | 'setCreating'
-  | 'pendingSelectionRef'
-  | 'fetchSessionTabs'
-  | 'showToast'
-  | 'hostCapabilities'
-  | 'sessionTabsRef'
-  | 'activeSessionTabId'
-> & {
-  handleCreateTerminal?: (
-    agent?: TuiAgent,
-    options?: MobileSessionTerminalCreateOptions
-  ) => Promise<unknown>
-}
+export type MobileStructuredChatForkScope = Pick<
+  MobileSessionGroups,
+  | 'route'
+  | 'connection'
+  | 'tabState'
+  | 'creation'
+  | 'selection'
+  | 'feedback'
+  | 'tabReconciliation'
+  | 'terminalCreate'
+>
 
 type PreparedDraft = { draft: MobileCreatedSessionMessageDraft; fallbackText: string }
 
-function reportLaunchError(scope: Pick<ForkScope, 'showToast'>, message: string): void {
+function reportLaunchError(scope: Pick<MobileSessionGroups, 'feedback'>, message: string): void {
   triggerError()
-  scope.showToast(message, 3000)
+  scope.feedback.showToast(message, 3000)
 }
 
 function finishLaunchedSurface(
-  scope: ForkScope,
+  scope: MobileStructuredChatForkScope,
   lock: string,
   target: { sessionId: string } | { handle: string },
   draft: MobileCreatedSessionMessageDraft | null,
@@ -70,15 +61,20 @@ function finishLaunchedSurface(
   let blocked = false
   if (draft) {
     const isSession = 'sessionId' in target
-    const tabId = scope.sessionTabsRef.current.find((t) =>
+    const tabId = scope.tabState.sessionTabsRef.current.find((t) =>
       isSession
         ? t.type === 'agent-session' && t.sessionId === target.sessionId
         : t.type === 'terminal' && t.terminal === target.handle
     )?.id
     const targetId = isSession ? target.sessionId : `terminal:${target.handle}`
     blocked =
-      attachMobileCreatedChatDraft(scope.hostId, scope.worktreeId, tabId, targetId, draft) ===
-      'blocked'
+      attachMobileCreatedChatDraft(
+        scope.route.hostId,
+        scope.route.worktreeId,
+        tabId,
+        targetId,
+        draft
+      ) === 'blocked'
   }
   const toast = blocked
     ? mobileCreatedChatDraftBlockedMessage()
@@ -86,26 +82,30 @@ function finishLaunchedSurface(
       ? translate('chat.newChat.imagesNotCopied', "Some images couldn't be copied to the new chat.")
       : null
   if (toast) {
-    scope.showToast(toast, 3500)
+    scope.feedback.showToast(toast, 3500)
   }
-  scope.pendingSelectionRef.current = withLaunchReply(
-    scope.pendingSelectionRef.current,
+  scope.selection.pendingSelectionRef.current = withLaunchReply(
+    scope.selection.pendingSelectionRef.current,
     lock,
     target
   )
-  void scope.fetchSessionTabs()
+  void scope.tabReconciliation.fetchSessionTabs()
 }
 
 /** Right after the source chat's tab, read before anything awaits so a later tab switch can't move it.
  *  The host finds the tab's group; a missing anchor falls back to its usual place. */
 export function mobileChatForkTabPlacement(
-  scope: Pick<ForkScope, 'hostCapabilities' | 'sessionTabsRef'>,
+  scope: Pick<MobileSessionGroups, 'connection' | 'tabState'>,
   sourceSessionId: string
 ): StructuredAgentSessionCreateParams['tabPlacement'] {
-  if (!scope.hostCapabilities?.includes(AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY)) {
+  if (
+    !scope.connection.hostCapabilities?.includes(
+      AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY
+    )
+  ) {
     return undefined
   }
-  const source = scope.sessionTabsRef.current.find(
+  const source = scope.tabState.sessionTabsRef.current.find(
     (tab) => tab.type === 'agent-session' && tab.sessionId === sourceSessionId
   )
   return source ? { afterTabId: source.id } : undefined
@@ -114,35 +114,39 @@ export function mobileChatForkTabPlacement(
 /** Creates the fork through the phone's ordinary chat create and selects it; the source is untouched.
  *  Resolves once the outcome is known, so the caller's action stays disabled until then. */
 export async function forkMobileStructuredChat(
-  scope: ForkScope,
+  scope: MobileStructuredChatForkScope,
   agent: TuiAgent,
   forkFrom: StructuredAgentSessionForkSource
 ): Promise<void> {
   const agentName = TUI_AGENT_DISPLAY_NAMES[agent]
-  const { client } = scope
+  const { client } = scope.connection
   const tabPlacement = mobileChatForkTabPlacement(scope, forkFrom.sessionId)
-  if (!client || scope.creatingTerminalRef.current) {
+  if (!client || scope.creation.creatingTerminalRef.current) {
     reportLaunchError(scope, mobileChatForkCopy.busy(agentName))
     return
   }
   const lock = `mobile-fork:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-  scope.creatingTerminalRef.current = lock
-  scope.setCreating(true)
+  scope.creation.creatingTerminalRef.current = lock
+  scope.creation.setCreating(true)
   // Arm before requesting so later user tab picks supersede the fork.
-  scope.pendingSelectionRef.current = launchedSelection(lock, {}, null)
+  scope.selection.pendingSelectionRef.current = launchedSelection(lock, {}, null)
   try {
     const result = await forkMobileStructuredAgentSession(
       client,
-      scope.worktreeId,
+      scope.route.worktreeId,
       agent,
       forkFrom,
       tabPlacement
     )
     if (result.kind === 'created') {
-      scope.pendingSelectionRef.current = withLaunchReply(scope.pendingSelectionRef.current, lock, {
-        sessionId: result.sessionId
-      })
-      void scope.fetchSessionTabs()
+      scope.selection.pendingSelectionRef.current = withLaunchReply(
+        scope.selection.pendingSelectionRef.current,
+        lock,
+        {
+          sessionId: result.sessionId
+        }
+      )
+      void scope.tabReconciliation.fetchSessionTabs()
     } else if (result.kind === 'unknown') {
       reportLaunchError(scope, mobileChatForkCopy.unconfirmed(agentName))
     } else {
@@ -151,36 +155,37 @@ export async function forkMobileStructuredChat(
   } catch {
     reportLaunchError(scope, mobileChatForkCopy.unconfirmed(agentName))
   } finally {
-    scope.pendingSelectionRef.current = withoutUnansweredLaunch(
-      scope.pendingSelectionRef.current,
+    scope.selection.pendingSelectionRef.current = withoutUnansweredLaunch(
+      scope.selection.pendingSelectionRef.current,
       lock
     )
-    releaseTerminalCreateLock(scope, lock)
+    releaseTerminalCreateLock(scope.creation, lock)
   }
 }
 
 /** Opens a fresh chat of the same agent in this workspace with the message prefilled in its composer. */
 export async function startMobileChatWithMessage(
-  scope: ForkScope,
+  scope: MobileStructuredChatForkScope,
   agent: TuiAgent,
   prepareDraft: () => Promise<PreparedDraft | null>,
   onResolvedCopyText?: (text: string) => void
 ): Promise<void> {
   const agentName = TUI_AGENT_DISPLAY_NAMES[agent]
-  const { client, hostCapabilities, worktreeId } = scope
-  if (!client || scope.creatingTerminalRef.current) {
+  const { client, hostCapabilities } = scope.connection
+  const { worktreeId } = scope.route
+  if (!client || scope.creation.creatingTerminalRef.current) {
     return reportLaunchError(scope, mobileNewChatCopy.busy(agentName))
   }
   const lock = `mobile-new-chat:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
   const reservation = reserveMobileAgentLaunch(agent, hostCapabilities, randomV4Uuid)
   const activeTab = hostCapabilities?.includes(AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY)
-    ? scope.sessionTabsRef.current.find((c) => c.id === scope.activeSessionTabId)
+    ? scope.tabState.sessionTabsRef.current.find((c) => c.id === scope.tabState.activeSessionTabId)
     : undefined
   const afterTabId = activeTab?.type === 'terminal' ? activeTab.parentTabId : activeTab?.id
   const launchSupport = readAgentLaunchSupport(hostCapabilities)
-  scope.creatingTerminalRef.current = lock
-  scope.setCreating(true)
-  scope.pendingSelectionRef.current = launchedSelection(lock, reservation, null)
+  scope.creation.creatingTerminalRef.current = lock
+  scope.creation.setCreating(true)
+  scope.selection.pendingSelectionRef.current = launchedSelection(lock, reservation, null)
   let terminalFallback: { text: string; hasAnyImages: boolean } | null = null
   try {
     const prepared = await prepareDraft()
@@ -230,15 +235,15 @@ export async function startMobileChatWithMessage(
       }
     }
   } catch {
-    reportLaunchError(scope, AGENT_LAUNCH_UNCONFIRMED_MESSAGE)
+    reportLaunchError(scope, agentLaunchUnconfirmedMessage())
   } finally {
-    scope.pendingSelectionRef.current = withoutUnansweredLaunch(
-      scope.pendingSelectionRef.current,
+    scope.selection.pendingSelectionRef.current = withoutUnansweredLaunch(
+      scope.selection.pendingSelectionRef.current,
       lock
     )
-    releaseTerminalCreateLock(scope, lock)
+    releaseTerminalCreateLock(scope.creation, lock)
   }
-  if (terminalFallback && scope.handleCreateTerminal) {
+  if (terminalFallback) {
     const noImages = translate(
       'chat.newChat.terminalImagesNotCopied',
       "Images couldn't be copied to the terminal."
@@ -247,7 +252,7 @@ export async function startMobileChatWithMessage(
     if (hasAnyImages && !text.trim()) {
       return reportLaunchError(scope, noImages)
     }
-    await scope.handleCreateTerminal(
+    await scope.terminalCreate.handleCreateTerminal(
       agent,
       text.trim()
         ? {

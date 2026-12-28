@@ -1,0 +1,102 @@
+{
+  "capability": "layout.intents.v1",
+  "workspaceKey": "repo-1::/Users/dev/orca",
+  "frames": [
+    {
+      "type": "snapshot",
+      "subscriptionId": "layout-conn-1-1",
+      "epoch": "epoch-v0-1",
+      "seq": 1,
+      "workspaces": [
+        {
+          "key": "repo-1::/Users/dev/orca",
+          "layout": {
+            "worktreeId": "repo-1::/Users/dev/orca",
+            "groups": [
+              {
+                "id": "group-1",
+                "tabIds": ["tab-term-1", "tab-editor-1"]
+              }
+            ],
+            "tabs": [
+              {
+                "id": "tab-term-1",
+                "kind": "terminal",
+                "entityId": "tab-term-1",
+                "executionHostId": "local",
+                "createdAt": 1700000001000,
+                "customTitle": "server shell",
+                "color": null,
+                "terminal": {
+                  "root": {
+                    "type": "leaf",
+                    "leafId": "00000000-0000-4000-8000-0000000000a1"
+                  },
+                  "panes": [
+                    {
+                      "leafId": "00000000-0000-4000-8000-0000000000a1",
+                      "ptyId": "pty-v0-1",
+                      "ptyGeneration": 1,
+                      "title": "main"
+                    }
+                  ],
+                  "defaultTitle": "Terminal 1"
+                }
+              },
+              {
+                "id": "tab-editor-1",
+                "kind": "editor",
+                "entityId": "/Users/dev/orca/README.md",
+                "executionHostId": "local",
+                "createdAt": 1700000002000,
+                "customTitle": null,
+                "color": null
+              }
+            ],
+            "editorFiles": [
+              {
+                "filePath": "/Users/dev/orca/README.md",
+                "relativePath": "README.md",
+                "language": "markdown"
+              }
+            ],
+            "browserTabs": []
+          }
+        }
+      ]
+    },
+    {
+      "type": "records",
+      "epoch": "epoch-v0-1",
+      "seq": 2,
+      "workspaces": [
+        {
+          "key": "repo-1::/Users/dev/orca",
+          "change": "records",
+          "bindings": {
+            "set": [
+              {
+                "leafId": "00000000-0000-4000-8000-0000000000a1",
+                "status": "sleeping"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "type": "records",
+      "epoch": "epoch-v0-1",
+      "seq": 3,
+      "workspaces": [
+        {
+          "key": "repo-1::/Users/dev/orca",
+          "change": "removed"
+        }
+      ]
+    },
+    {
+      "type": "end"
+    }
+  ]
+}

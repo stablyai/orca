@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentDashboardDrawer } from '@/components/dashboard/AgentDashboardDrawer'
+import { appStoreActions } from '@/store/actions'
 
 type AgentDashboardSidebarHostProps = {
   sidebarOpen: boolean
@@ -17,8 +18,8 @@ export default function AgentDashboardSidebarHost({
   leftSidebarStyle,
   statusBarVisible
 }: AgentDashboardSidebarHostProps): React.JSX.Element | null {
-  const drawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
-  const setDrawerOpen = useAppStore((s) => s.setAgentDashboardDrawerOpen)
+  const drawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
+  const setDrawerOpen = appStoreActions.setAgentDashboardDrawerOpen
 
   useEffect(() => {
     if (!sidebarOpen && drawerOpen) {

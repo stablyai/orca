@@ -163,6 +163,7 @@ export function trackHistorySwipe({
   }
   const gesture = new HistorySwipeGesture()
   let touchActive = false
+  let scrollAwaitingTouch = false
   let armed = false
   let locked = false
 
@@ -173,6 +174,18 @@ export function trackHistorySwipe({
     }
     armed = false
     locked = false
+    scrollAwaitingTouch = false
+  }
+
+  const arm = (): void => {
+    if (
+      !contents.isDestroyed() &&
+      !isSuppressed() &&
+      systemPreferences.isSwipeTrackingFromScrollEventsEnabled()
+    ) {
+      armed = true
+      contents.send(HISTORY_SWIPE_GESTURE_CHANNEL, gesture.begin())
+    }
   }
 
   // Why: suppression can start after the last wheel sample, so recheck it before a commit.
@@ -205,6 +218,11 @@ export function trackHistorySwipe({
   const offPhase = onMacTrackpadPhase((phase) => {
     if (phase === 'begin') {
       touchActive = true
+      // Why: the native begin is async, so without a blocking wheel listener it lands after the scroll begin.
+      if (scrollAwaitingTouch) {
+        scrollAwaitingTouch = false
+        arm()
+      }
     } else if (phase === 'cancel') {
       cancel()
     } else {
@@ -221,14 +239,11 @@ export function trackHistorySwipe({
       const hadTouch = touchActive
       touchActive = false
       end()
-      if (
-        hadTouch &&
-        !contents.isDestroyed() &&
-        !isSuppressed() &&
-        systemPreferences.isSwipeTrackingFromScrollEventsEnabled()
-      ) {
-        armed = true
-        contents.send(HISTORY_SWIPE_GESTURE_CHANNEL, gesture.begin())
+      if (hadTouch) {
+        arm()
+      } else if (!isSuppressed()) {
+        // Why: a scroll injected while suppressed must stay unarmed even if a touch begins after suppression lifts.
+        scrollAwaitingTouch = true
       }
     } else if (input.type === 'gestureScrollEnd') {
       end()

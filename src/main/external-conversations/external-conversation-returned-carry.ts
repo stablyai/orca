@@ -6,7 +6,10 @@
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { NativeChatBlock } from '../../shared/native-chat/native-chat-types'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalCarriedCard } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
+import type {
+  AgentJournalCarriedCard,
+  AgentJournalConnectorDelivery
+} from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../shared/agent-session/agent-session-attachments'
 import { connectorSentLine } from '../../shared/connector-asker-prompt'
@@ -14,7 +17,7 @@ import {
   readAgentSessionFailureFact,
   type AgentSessionFailureKind
 } from '../../shared/agent-session/failures/agent-session-failure'
-import type { JournalReturnedCard } from '../native-chat/agent-session-journal/journal-domain-queue-reads'
+import type { JournalReturnedCard } from '../native-chat/agent-session-journal/queued-messages/journal-domain-queue-reads'
 import type { ConversationChat } from './external-conversation-chat'
 
 // What a later send can get past: the agent itself couldn't take the message. A refusal of the
@@ -22,6 +25,7 @@ import type { ConversationChat } from './external-conversation-chat'
 // A usage limit never returns a message: it cuts the turn, which its auto-continue sends again.
 const AVAILABILITY_FAILURES: ReadonlySet<AgentSessionFailureKind> = new Set([
   'notSignedIn',
+  'antigravityAuthUnreachable',
   'cliMissing',
   'runtimeNotInstalled',
   'agentCommandNotRunnable',
@@ -38,6 +42,7 @@ export type CarriedMessages = {
   cards: AgentJournalCarriedCard[]
   /** Their reply rows on the same account, which this turn now answers. */
   deliveryIds: string[]
+  directedSlack?: AgentJournalConnectorDelivery['directedSlack']
   /** For the leave mark: each card's asker, only when its own batch could leave the thread. */
   askers: (ConnectorMessageAsker | undefined)[]
   /** Everyone who asked a carried message, nested carries included; null for one Orca can't name. */
@@ -98,6 +103,11 @@ export function carriedMessages(
   if (carried.length === 0) {
     return NOTHING_CARRIED
   }
+  const stamps = carried.flatMap(({ card }) => {
+    const stamp = card.body.connectorDelivery
+    return stamp && stamp.account === account ? [stamp] : []
+  })
+  const directedSlack = stamps.flatMap((stamp) => stamp.directedSlack ?? [])
   return {
     blocks: carried.flatMap(({ card, submittedAt }) => {
       const sent =
@@ -121,10 +131,8 @@ export function carriedMessages(
       messageId: card.messageId,
       fingerprint: card.fingerprint
     })),
-    deliveryIds: carried.flatMap(({ card }) => {
-      const stamp = card.body.connectorDelivery
-      return stamp && stamp.account === account ? [stamp.deliveryId, ...(stamp.carried ?? [])] : []
-    }),
+    deliveryIds: stamps.flatMap((stamp) => [stamp.deliveryId, ...(stamp.carried ?? [])]),
+    ...(directedSlack.length ? { directedSlack } : {}),
     // A batch that couldn't leave the thread stays unable to when carried again.
     askers: carried.map(({ card }) =>
       card.body.leaveEligible === true ? card.body.asker : undefined

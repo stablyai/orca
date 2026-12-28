@@ -1,4 +1,3 @@
-import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type { WorktreeCardIdentityScope } from '../../workspace-card/template/worktree-card-identity-scope'
 import {
   WORKSPACE_AGENT_ACTIVITY_LAYOUT_CHOICES,
@@ -7,7 +6,7 @@ import {
   WORKSPACE_GROUP_BY_CHOICES,
   WORKSPACE_PROJECT_ORDER_CHOICES,
   WORKSPACE_SORT_BY_CHOICES,
-  WORKSPACE_CARD_DISPLAY_CHOICES,
+  type WORKSPACE_CARD_DISPLAY_CHOICES,
   type WorkspaceViewChoice
 } from '../../../../../../shared/workspace-view/workspace-view-options'
 import { translate } from '@/i18n/i18n'
@@ -55,8 +54,7 @@ export const GROUP_BY_OPTIONS = localizeChoices<ChoiceId<typeof WORKSPACE_GROUP_
       translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.e029a2d775', 'Status'),
     'pr-status': () =>
       translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.0f9b959b31', 'PR'),
-    repo: projectLabel,
-    host: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.host', 'Host')
+    repo: projectLabel
   }
 )
 
@@ -143,26 +141,22 @@ export const PROPERTY_OPTIONS = localizeChoices<ChoiceId<typeof WORKSPACE_CARD_P
   }
 )
 
+// Short labels: the Card display menu groups them under Workspace, Links, Agents and More.
 const CARD_DISPLAY_LABELS: Record<
-  ChoiceId<typeof WORKSPACE_CARD_DISPLAY_CHOICES>,
+  CardDisplayChoiceId,
   (identityScope: WorktreeCardIdentityScope) => string
 > = {
-  issue: () =>
-    translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.bdd23b4e07', 'GitHub issues'),
-  'linear-issue': () =>
-    translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.44713a5d04', 'Linear issues'),
-  'jira-issue': () =>
-    translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.jiraIssues', 'Jira issues'),
-  pr: () =>
-    translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.b8dcc6f321', 'PR/MR link'),
+  issue: () => 'GitHub',
+  'linear-issue': () => 'Linear',
+  'jira-issue': () => 'Jira',
+  pr: () => translate('sidebar.cardDisplay.pr', 'PR/MR'),
   comment: () =>
     translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.8d62c68b35', 'Notes'),
   automation: () =>
     translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.automation', 'Automation'),
   cli: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.cli', 'Orca CLI'),
   ports: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.2d74665a56', 'Ports'),
-  'inline-agents': () =>
-    translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.65a9820bd1', 'Agent statuses'),
+  'inline-agents': () => translate('sidebar.cardDisplay.status', 'Status'),
   host: () => translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.host', 'Host'),
   branch: (identityScope) =>
     identityScope === 'folder'
@@ -175,16 +169,14 @@ const CARD_DISPLAY_LABELS: Record<
             'auto.components.sidebar.SidebarWorkspaceOptionsMenu.folderPathIdentity',
             'Branch / folder path'
           )
-        : translate('auto.components.sidebar.SidebarWorkspaceOptionsMenu.219ebf1961', 'Branch name')
+        : translate('sidebar.cardDisplay.branch', 'Branch')
 }
 
-export function getWorktreeCardDisplayOptions(
+export type CardDisplayChoiceId = ChoiceId<typeof WORKSPACE_CARD_DISPLAY_CHOICES>
+
+export function getWorktreeCardDisplayLabel(
+  id: CardDisplayChoiceId,
   identityScope: WorktreeCardIdentityScope
-): { id: WorktreeCardProperty; readonly label: string }[] {
-  return WORKSPACE_CARD_DISPLAY_CHOICES.map(({ id }) => ({
-    id,
-    get label() {
-      return CARD_DISPLAY_LABELS[id](identityScope)
-    }
-  }))
+): string {
+  return CARD_DISPLAY_LABELS[id](identityScope)
 }

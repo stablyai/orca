@@ -1,9 +1,33 @@
 import type { Terminal } from '@xterm/xterm'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { resolveTerminalLigaturesEnabled } from '../../../../../shared/terminal/appearance/terminal-ligatures'
-import { TerminalLigaturesAddon } from '@/lib/pane-manager/terminal-rendering/terminal-ligatures-addon'
+import type { TerminalLigaturesAddon } from '@/lib/pane-manager/terminal-rendering/terminal-ligatures-addon'
+import {
+  getTerminalLigaturesAddonConstructor,
+  primeTerminalLigaturesAddon
+} from '@/lib/pane-manager/terminal-rendering/terminal-ligatures-addon-loader'
 
 const ligatureAddonsByTerminal = new WeakMap<Terminal, TerminalLigaturesAddon>()
+const ligatureDesiredByTerminal = new WeakMap<Terminal, boolean>()
+
+function attachPreviewLigatures(terminal: Terminal): void {
+  if (!ligatureDesiredByTerminal.get(terminal) || ligatureAddonsByTerminal.has(terminal)) {
+    return
+  }
+  const Addon = getTerminalLigaturesAddonConstructor()
+  if (!Addon || !terminal.element?.isConnected) {
+    return
+  }
+  try {
+    const addon = new Addon()
+    terminal.loadAddon(addon)
+    ligatureAddonsByTerminal.set(terminal, addon)
+    // Why: ligatures can turn on after rows rendered; force a glyph-run recompute.
+    terminal.refresh(0, terminal.rows - 1)
+  } catch {
+    /* ignore: ligatures are cosmetic, never fail the preview over them */
+  }
+}
 
 /** Match live pane ligature settings; DOM previews need no WebGL atlas rebuild. */
 export function syncPreviewTerminalLigatures(
@@ -14,24 +38,25 @@ export function syncPreviewTerminalLigatures(
     settings?.terminalLigatures,
     settings?.terminalFontFamily
   )
+  ligatureDesiredByTerminal.set(terminal, enabled)
   const attached = ligatureAddonsByTerminal.get(terminal)
-  if (enabled === Boolean(attached)) {
-    return
-  }
   if (!enabled) {
-    try {
-      attached?.dispose()
-    } catch {}
-    ligatureAddonsByTerminal.delete(terminal)
+    if (attached) {
+      try {
+        attached.dispose()
+      } catch {}
+      ligatureAddonsByTerminal.delete(terminal)
+    }
     return
   }
-  try {
-    const addon = new TerminalLigaturesAddon()
-    terminal.loadAddon(addon)
-    ligatureAddonsByTerminal.set(terminal, addon)
-    // Why: ligatures can turn on after rows rendered; force a glyph-run recompute.
-    terminal.refresh(0, terminal.rows - 1)
-  } catch {
-    /* ignore: ligatures are cosmetic, never fail the preview over them */
+  if (attached) {
+    return
+  }
+  if (getTerminalLigaturesAddonConstructor()) {
+    attachPreviewLigatures(terminal)
+  } else {
+    void primeTerminalLigaturesAddon().then(() => {
+      attachPreviewLigatures(terminal)
+    })
   }
 }

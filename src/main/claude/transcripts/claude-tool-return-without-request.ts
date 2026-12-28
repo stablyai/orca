@@ -3,6 +3,7 @@
  *  included (Claude 2.1.325, 300 sessions), but only behind an internal flag, and a compaction's
  *  request writes none. So this says yes only when the transcript proves it, and null on any doubt. */
 import { readClaudeTranscriptTailText } from './claude-transcript-tail-text'
+import { isRecord } from '#shared/validation/record'
 
 // Many request rows, and the newest tool batch, fit well inside this.
 const TAIL_BYTES = 512 * 1024
@@ -187,8 +188,4 @@ function parseRow(line: string): Record<string, unknown> | null {
   } catch {
     return null
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
