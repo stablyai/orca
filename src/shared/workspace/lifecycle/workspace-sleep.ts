@@ -64,6 +64,8 @@ export type WorkspaceSleepNotice =
       projectMovePauseId?: string
       /** The terminals main proved stopped, as the window's PTY ids; null when unknown. */
       stoppedPtyIds: string[] | null
+      /** On a failed sleep, the hosts that did prove all their terminals stopped. */
+      stoppedHosts?: WorkspaceSleepHost[]
       slept: boolean
       /** The agents main recorded for wake, which the window reads; null when another host keeps them. */
       records: SleepingAgentSessionRecord[] | null

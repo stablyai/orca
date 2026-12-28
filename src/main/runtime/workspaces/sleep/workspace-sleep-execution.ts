@@ -110,18 +110,25 @@ async function sleepHostTerminals(
   return result.stoppedPtyIds
 }
 
-type TerminalStops = { stoppedPtyIds: string[]; failure?: string; lostContact: boolean }
+type TerminalStops = {
+  stoppedPtyIds: string[]
+  /** An older server proves its stop without naming the terminals. */
+  stoppedHosts: WorkspaceSleepHost[]
+  failure?: string
+  lostContact: boolean
+}
 
 /** Every copy's host stops its own terminals; one that cannot prove it fails the whole sleep. */
 async function sleepTerminals(
   deps: WorkspaceSleepDeps,
   { worktreeId, terminalHost, twinTerminalHosts = [] }: WorkspaceSleepTarget
 ): Promise<TerminalStops> {
-  const stops: TerminalStops = { stoppedPtyIds: [], lostContact: false }
+  const stops: TerminalStops = { stoppedPtyIds: [], stoppedHosts: [], lostContact: false }
   await Promise.all(
     [terminalHost, ...twinTerminalHosts].map(async (host) => {
       try {
         stops.stoppedPtyIds.push(...(await sleepHostTerminals(deps, worktreeId, host)))
+        stops.stoppedHosts.push(host)
       } catch (error) {
         stops.failure ??= errorMessage(error)
         stops.lostContact ||= terminalLostContact(host, error)
@@ -249,42 +256,50 @@ export async function sleepWorkspace(
   await deps.vmWakeSettled(worktreeId)
   deps.notify({ worktreeId, phase: 'started', ...move })
   let vmSuspendFailure: string | undefined
-  let terminals: TerminalStops
+  let terminals: TerminalStops | undefined
   let chats = noChatStops()
+  let slept = false
+  let records: ReturnType<WorkspaceSleepDeps['ownRecords']> | null = null
   // A refused chat stays awake, so the workspace is not asleep and the window keeps it open.
   let refused = false
   const gate: WorkspaceChatStopAdmission | undefined =
     admit && ((sessionId, work) => admit(sessionId, work) || ((refused = true), false))
   try {
-    terminals = await sleepTerminals(deps, target)
-    if (teardownStops('sleep', 'structured-chat')) {
-      chats = await stopChats(deps, target, markAsleep, gate, projectMovePauseId !== undefined)
-    }
-  } finally {
-    batch.chatsSettled()
-  }
-  const { failure, stoppedPtyIds } = terminals
-  // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
-  if (!failure && !refused && deps.suspendVm) {
-    await batch.batchChatsSettled
     try {
-      // Reopened mid-sleep, even while the suspend waits its turn: it is the user's again, so
-      // its VM keeps running.
-      await deps.suspendVm(worktreeId, () => !reopened())
-    } catch (error) {
-      console.error('[workspace-sleep] host suspension failed', { worktreeId, error })
-      vmSuspendFailure = errorMessage(error)
+      terminals = await sleepTerminals(deps, target)
+      if (teardownStops('sleep', 'structured-chat')) {
+        chats = await stopChats(deps, target, markAsleep, gate, projectMovePauseId !== undefined)
+      }
+    } finally {
+      batch.chatsSettled()
     }
+    // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
+    if (!terminals.failure && !refused && deps.suspendVm) {
+      await batch.batchChatsSettled
+      try {
+        // Reopened mid-sleep, even while the suspend waits its turn: it is the user's again, so
+        // its VM keeps running.
+        await deps.suspendVm(worktreeId, () => !reopened())
+      } catch (error) {
+        console.error('[workspace-sleep] host suspension failed', { worktreeId, error })
+        vmSuspendFailure = errorMessage(error)
+      }
+    }
+    records = target.terminalHost.kind === 'self' ? deps.ownRecords(worktreeId) : null
+    slept = !terminals.failure && !refused
+  } finally {
+    // The window holds every pane of the workspace closed until this arrives.
+    deps.notify({
+      worktreeId,
+      phase: 'ended',
+      slept,
+      stoppedPtyIds: terminals?.stoppedPtyIds ?? null,
+      ...(slept || !terminals ? {} : { stoppedHosts: terminals.stoppedHosts }),
+      records,
+      ...move
+    })
   }
-  const records = target.terminalHost.kind === 'self' ? deps.ownRecords(worktreeId) : null
-  deps.notify({
-    worktreeId,
-    phase: 'ended',
-    slept: !failure && !refused,
-    stoppedPtyIds,
-    records,
-    ...move
-  })
+  const { failure } = terminals
   return {
     worktreeId,
     ...(failure ? { failure } : {}),

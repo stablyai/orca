@@ -15,42 +15,31 @@ import type {
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  workspacePublishingHosts,
-  workspaceSurvivingHosts
-} from '@/store/slices/worktrees/teardown/host-twin-purge-scopes'
+import { workspaceOtherCopyHosts } from '@/store/slices/worktrees/teardown/host-twin-purge-scopes'
 import { resolveTerminalTeardownOwner } from '@/store/terminals/sleep/terminal-teardown-owner'
 import type { AppState } from '@/store/types'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 
-/** Every host whose rows or folder surfaces hold this workspace. */
-function workspaceHosts(state: AppState, workspaceId: string): ExecutionHostId[] {
-  const listed = workspacePublishingHosts(state, workspaceId)
-  return listed.length > 0
-    ? [...listed, ...workspaceSurvivingHosts(state, workspaceId, new Set(listed))]
-    : listed
+export type SleepSelection = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+
+/** Everything one Sleep stops, read once: the dialog names it, the confirmation returns it, main runs it. */
+export type WorkspaceSleepPlan = {
+  targets: WorkspaceSleepTarget[]
+  /** Workspaces with a copy whose terminals no known host answers for. */
+  refusals: { worktreeId: string; refused: string }[]
+  /** The hosts of the copies the user did not select; the dialog must name each. */
+  alsoSlept: ExecutionHostId[]
 }
 
-/** The hosts with a copy of their own, by the rule that names them in the Sleep dialog. */
-function workspaceCopyHosts(
-  state: AppState,
-  workspaceId: string,
-  hosts: readonly ExecutionHostId[]
-): ExecutionHostId[] {
-  return hosts.filter((host) => {
-    const others = new Set(hosts.filter((other) => other !== host))
-    return workspaceSurvivingHosts(state, workspaceId, others).includes(host)
-  })
-}
-
-/** One runtime per copy of the workspace; with no listing row, the workspace's route. */
+/** One runtime per copy of the workspace. */
 function chatHostTargets(
   state: AppState,
   workspaceId: string,
   hosts: readonly ExecutionHostId[]
 ): Map<ExecutionHostId, RuntimeClientTarget> {
   const targets = new Map<ExecutionHostId, RuntimeClientTarget>()
-  for (const hostId of hosts.length > 0 ? hosts : [undefined]) {
-    const match = resolveOwner(state, hostId ? { workspaceId, hostId } : { workspaceId })
+  for (const hostId of hosts) {
+    const match = resolveOwner(state, { workspaceId, hostId })
     const owner =
       match.kind === 'resolved'
         ? match.owner
@@ -103,27 +92,53 @@ function copyTerminalHosts(
   return own.length === 1 ? [{ kind: 'self' }, ...environments] : [...own, ...environments]
 }
 
+/** Same-id copies share one entry: sleeping one sleeps the whole workspace. */
+export function planWorkspaceSleep(
+  state: AppState,
+  selections: readonly SleepSelection[]
+): WorkspaceSleepPlan {
+  const selectedHosts = new Map<string, Set<ExecutionHostId>>()
+  for (const { id, hostId, runtimeOwnerEnvironmentId: environmentId } of selections) {
+    // Why: an unstamped row is this app's copy, as the listing and the purge read it.
+    const host =
+      hostId ?? (environmentId ? toRuntimeExecutionHostId(environmentId) : LOCAL_EXECUTION_HOST_ID)
+    selectedHosts.set(id, (selectedHosts.get(id) ?? new Set()).add(host))
+  }
+  const plan: WorkspaceSleepPlan = { targets: [], refusals: [], alsoSlept: [] }
+  const alsoSlept = new Set<ExecutionHostId>()
+  for (const [worktreeId, selected] of selectedHosts) {
+    // Sorted, so a reordered listing does not read as a changed plan.
+    const others = workspaceOtherCopyHosts(state, worktreeId, selected).sort()
+    others.forEach((host) => alsoSlept.add(host))
+    const target = workspaceSleepTarget(state, worktreeId, [...selected, ...others])
+    if ('refused' in target) {
+      plan.refusals.push({ worktreeId, refused: target.refused })
+    } else {
+      plan.targets.push(target)
+    }
+  }
+  plan.alsoSlept = [...alsoSlept].sort()
+  return plan
+}
+
 /**
- * Resolve the terminal host and every chat host; refuse sleep if terminal ownership is unknown.
- * `host: 'local'`: the caller names this computer as the owner (a project move pauses only its
- * local rows), so a same-id twin on another host neither refuses the sleep nor is slept.
+ * Resolve the terminal host and every chat host of these copies; refuse sleep if terminal ownership
+ * is unknown. `'this-computer'`: the caller names this computer as the owner (a project move pauses
+ * only its local rows), so a same-id twin on another host neither refuses the sleep nor is slept.
  */
 export function workspaceSleepTarget(
   state: AppState,
   worktreeId: string,
-  options: { host?: 'local' } = {}
+  copies: readonly ExecutionHostId[] | 'this-computer'
 ): WorkspaceSleepTarget | { refused: string } {
-  const local = options.host === 'local'
-  const hosts = local ? [] : workspaceHosts(state, worktreeId)
+  const local = copies === 'this-computer'
   // A local-owned sleep always reaches this computer's chats, whatever row the window lists.
   const chatHosts: WorkspaceSleepHost[] = local
     ? [{ kind: 'self' }]
-    : [...chatHostTargets(state, worktreeId, hosts).values()].map(sleepHostOf)
-  const copyHosts = workspaceCopyHosts(state, worktreeId, hosts)
-  if (copyHosts.length > 1) {
+    : [...chatHostTargets(state, worktreeId, copies).values()].map(sleepHostOf)
+  if (!local && copies.length > 1) {
     // Sleeping one copy sleeps them all, so no single terminal owner can answer for the rest.
-    const [terminalHost, ...twinTerminalHosts] =
-      copyTerminalHosts(state, worktreeId, copyHosts) ?? []
+    const [terminalHost, ...twinTerminalHosts] = copyTerminalHosts(state, worktreeId, copies) ?? []
     return terminalHost
       ? { worktreeId, terminalHost, twinTerminalHosts, chatHosts }
       : { refused: 'ambiguous_terminal_owner' }
