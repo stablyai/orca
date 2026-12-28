@@ -7871,7 +7871,7 @@
             "0d8d7cfe15": "等待 Claude 工作階段",
             "1804cd8c3f": "正在重新整理登入",
             "f8f0f9d8cc": "網路問題",
-            "bf2e739f18": "登入不可用",
+            "bf2e739f18": "無法取得登入資訊",
             "f8b8dbed85": "用量不可用",
             "remoteOwnerUnreachable": "無法取得用量：無法連線至 {{server}}",
             "remoteOwnerNoUsage": "無法取得用量：{{server}} 未回報用量。請更新該主機上的 Orca。",
@@ -17857,7 +17857,7 @@
                   },
                   "bare": {
                     "title": "裸存放庫",
-                    "body": "此存放庫是裸存放庫，因此此處無法使用 {{reviewLabel}} 狀態。"
+                    "body": "此存放庫是裸存放庫，因此此處無法取得 {{reviewLabel}} 狀態。"
                   },
                   "archived": {
                     "title": "存放庫已封存",
@@ -18607,7 +18607,7 @@
             "0c1645ebd0": "展開堆疊 #{{value0}}",
             "e3ee2daa32": "堆疊 #{{value0}}",
             "cb440931b7": "{{value0}} / {{value1}} · {{value2}}",
-            "525259fa17": "堆疊詳細資訊暫時無法使用。"
+            "525259fa17": "暫時無法取得堆疊詳細資訊。"
           },
           "CreateHostedReviewBasePicker": {
             "205ef284fa": "基礎分支",
@@ -21363,7 +21363,7 @@
           "noGrace": "無寬限期",
           "graceMinutes_other": "{{count}} 分鐘",
           "graceHours_other": "{{count}} 小時",
-          "usageUnavailable": "無法使用",
+          "usageUnavailable": "無法取得",
           "noRuns": "無執行紀錄",
           "projectDefault": "專案預設值",
           "reuseLiveSession": "重複使用執行中的工作階段",
@@ -21784,11 +21784,11 @@
           "runs": "執行",
           "local": "本機",
           "remote": "遠端",
-          "historyUnavailable_other": "{{count}} 個自動化的執行歷程無法使用。計數僅包含可用的歷程記錄。",
+          "historyUnavailable_other": "無法取得 {{count}} 個自動化的執行歷程。計數僅包含可用的歷程記錄。",
           "searchLabel": "搜尋執行",
           "noLoadedMatches": "已載入的執行記錄中沒有符合項目",
           "loadMore": "載入更多執行記錄",
-          "historyUnavailable_one": "{{count}} 個自動化的執行歷程無法使用。計數僅包含可用的歷程記錄。"
+          "historyUnavailable_one": "無法取得 {{count}} 個自動化的執行歷程。計數僅包含可用的歷程記錄。"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "自動化麵包屑"
@@ -29011,7 +29011,9 @@
       "cancel": "取消",
       "retry": "重新檢查",
       "deleting": "正在刪除…",
-      "preservedBranches": "部分巢狀工作樹分支已保留"
+      "preservedBranches": "部分巢狀工作樹分支已保留",
+      "pairedRefreshFailed": "無法重新整理此主機上的工作區清單",
+      "scanTimedOut": "SSH 工作區掃描逾時。"
     },
     "setupTerminalTitle": "初始設定",
     "delete": {
@@ -29662,7 +29664,7 @@
     "pty": {
       "bound": "有分頁",
       "unbound": "無分頁",
-      "unavailable": "無法使用",
+      "unavailable": "無法取得",
       "ownerPresent": "存在",
       "ownerAbsent": "不存在",
       "ownerUnknown": "未知",
@@ -35905,7 +35907,7 @@
   },
   "usage": {
     "failure": {
-      "unavailable": "用量目前無法使用。請嘗試按「重新整理」以重新連線。",
+      "unavailable": "目前無法取得用量。請嘗試按「重新整理」以重新連線。",
       "setting": "無法確認用量追蹤設定的變更。請嘗試再次變更。",
       "refresh": "上次重新整理未能完成。請再次按「重新整理」。",
       "read": "無法載入用量。請再次按「重新整理」。",

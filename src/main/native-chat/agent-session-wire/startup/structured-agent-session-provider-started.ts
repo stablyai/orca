@@ -220,7 +220,8 @@ function settleReady(
             publish: () => context.publishStatus?.(event.sessionId),
             logger: context.deps.logger
           },
-          sourceChild.permissionMode
+          context.deps.adapter.runningPermissionMode?.(event.sessionId) ??
+            sourceChild.permissionMode
         )
       }
       void context.wakeDelivery(event.sessionId)

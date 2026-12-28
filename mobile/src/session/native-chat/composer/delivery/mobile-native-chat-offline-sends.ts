@@ -8,9 +8,11 @@ import { restoredMobileNativeChatReply } from './mobile-native-chat-offline-repl
 import {
   restoredFiles,
   restoredImages,
-  savedMobileNativeChatFiles,
-  type MobileNativeChatInFlightSend,
-  type MobileNativeChatSavedQueuedSend
+  savedMobileNativeChatFiles
+} from '../drafts/mobile-native-chat-saved-payloads'
+import type {
+  MobileNativeChatInFlightSend,
+  MobileNativeChatSavedQueuedSend
 } from '../drafts/mobile-native-chat-saved-drafts'
 
 export {

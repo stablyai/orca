@@ -6,10 +6,8 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from './mobile-native-chat-draft-persistence'
-import type {
-  MobileNativeChatSavedTargetSelection,
-  MobileNativeChatUnconfirmedPost
-} from './mobile-native-chat-saved-drafts'
+import type { MobileNativeChatSavedTargetSelection } from './mobile-native-chat-saved-drafts'
+import type { MobileNativeChatUnconfirmedPost } from './mobile-native-chat-saved-payloads'
 import { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-destination'
 export { MobileNativeChatDraftDestination }
 

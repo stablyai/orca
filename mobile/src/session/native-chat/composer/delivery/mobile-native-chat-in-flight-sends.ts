@@ -8,10 +8,8 @@ import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-i
 import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile-native-chat-pending-echo'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import { saveMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-persistence'
-import {
-  savedMobileNativeChatFiles,
-  type MobileNativeChatInFlightSend
-} from '../drafts/mobile-native-chat-saved-drafts'
+import { savedMobileNativeChatFiles } from '../drafts/mobile-native-chat-saved-payloads'
+import type { MobileNativeChatInFlightSend } from '../drafts/mobile-native-chat-saved-drafts'
 import {
   readMobileNativeChatOfflineSends,
   removeMobileNativeChatOfflineSends
@@ -43,7 +41,7 @@ export {
   restoredFiles,
   restoredImages,
   savedMobileNativeChatFiles
-} from '../drafts/mobile-native-chat-saved-drafts'
+} from '../drafts/mobile-native-chat-saved-payloads'
 
 export function useMobileNativeChatSavedInFlightVersion(): number {
   const read = (): number => savedInFlightVersion

@@ -1,9 +1,6 @@
 import { mobileNativeChatDraftDestination } from '../drafts/mobile-native-chat-draft-inputs'
-import {
-  restoredFiles,
-  restoredImages,
-  type MobileNativeChatInFlightSend
-} from '../drafts/mobile-native-chat-saved-drafts'
+import { restoredFiles, restoredImages } from '../drafts/mobile-native-chat-saved-payloads'
+import type { MobileNativeChatInFlightSend } from '../drafts/mobile-native-chat-saved-drafts'
 import {
   nextMobileNativeChatOfflineSendSeq,
   updateMobileNativeChatOfflineQueue,
