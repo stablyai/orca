@@ -23961,7 +23961,8 @@
         "questionNotSent": "{{agent}} 未收到你的问题",
         "questionNotSentDetail": "你的问题仍在此聊天中，请再次发送 /btw 重试",
         "questionUnconfirmed": "{{agent}} 无法确认支线聊天是否已收到你的问题",
-        "questionUnconfirmedDetail": "请先查看支线聊天再重新提问，你的问题仍在此聊天中"
+        "questionUnconfirmedDetail": "请先查看支线聊天再重新提问，你的问题仍在此聊天中",
+        "pendingSwitch": "支线聊天会使用 {{target}}。请切回该智能体，或先发送一条普通消息完成切换。"
       },
       "urlRequest": {
         "title": "请求登录",
