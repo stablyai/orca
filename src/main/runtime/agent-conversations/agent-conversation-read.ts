@@ -6,6 +6,7 @@ import {
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
+import { isCodexScriptItemId } from '#shared/native-chat/tools/native-chat-codex-script-rows'
 import type { NativeChatTurnEvidence } from '../../native-chat/transcript-decoding/transcript-turn-evidence'
 import type { RpcContext } from '../rpc/core'
 import {
@@ -159,7 +160,7 @@ async function readTerminalTranscript(
     )
   }
   const entries = transcriptEntries(transcript.messages)
-  const state = transcriptTurnState(transcript.turn, transcript.messages, entries)
+  const state = transcriptTurnState(transcript.turn, transcript.messages)
   return {
     orcaSessionId,
     kind: 'terminal',
@@ -175,14 +176,16 @@ async function readTerminalTranscript(
  *  needs an explicit end whose reply is the newest entry here. Anything else is unknown. */
 function transcriptTurnState(
   turn: NativeChatTurnEvidence | undefined,
-  messages: readonly NativeChatMessage[],
-  entries: readonly AgentReadEntry[]
+  messages: readonly NativeChatMessage[]
 ): AgentStatusState | undefined {
   if (turn?.state === 'working') {
     return 'working'
   }
-  const reply = entries.at(-1)
-  const newest = messages.findLastIndex((message) => transcriptEntries([message]).length > 0)
+  // A background command that ends after the reply does not reopen the turn.
+  const newest = messages.findLastIndex(
+    (message) => !isCodexScriptItemId(message.id) && transcriptEntries([message]).length > 0
+  )
+  const [reply] = transcriptEntries(messages.slice(newest, newest + 1))
   return turn?.state === 'completed' &&
     turn.replyIndex === newest &&
     reply?.kind === 'message' &&

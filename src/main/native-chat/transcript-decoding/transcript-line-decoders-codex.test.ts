@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
 import { mergeNativeChatMessages } from '#shared/native-chat/transcript/streaming/native-chat-merge'
+import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-chat-codex-script-rows'
 import { visibleNativeChatPendingSends } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 function responseItem(payload: Record<string, unknown>): string {
@@ -105,4 +107,41 @@ describe('Codex legacy prompts with attached images', () => {
       expect(visibleNativeChatPendingSends([pending], decoded)).toEqual([])
     }
   )
+})
+
+describe('Codex tools run from a script', () => {
+  const lines = readFileSync(
+    new URL('../../codex/__fixtures__/codex-rollout-a-0.162.1.jsonl', import.meta.url),
+    'utf8'
+  )
+    .trim()
+    .split('\n')
+
+  it('shows a recorded command once, and its script only while nothing else does', () => {
+    const rows = withoutRecordedCodexScripts(
+      lines.flatMap((line, index) => decodeCodexTranscriptLine(line, `line-${index}`) ?? [])
+    )
+    const tools = rows.flatMap(({ blocks }) =>
+      blocks.flatMap((block) =>
+        block.type === 'tool-call'
+          ? [block.name]
+          : block.type === 'tool-result'
+            ? [block.isError ? `error: ${block.output}` : block.output.split('\n')[0]]
+            : []
+      )
+    )
+    expect(tools).toEqual([
+      'shell',
+      "qa a'b",
+      'shell',
+      'error: Exit code 7',
+      'shell',
+      'exec',
+      'Script completed',
+      'exec',
+      'aborted by user after 7.1s',
+      'shell',
+      'error: Exit code -1'
+    ])
+  })
 })

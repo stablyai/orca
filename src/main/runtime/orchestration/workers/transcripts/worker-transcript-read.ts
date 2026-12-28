@@ -1,5 +1,6 @@
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-chat-codex-script-rows'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { resolveNativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
 import type { OrchestrationWorkerReadFallbackReason } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
@@ -230,7 +231,9 @@ async function readResolvedWorkerTranscript(
           : expandOversizedLeadingGroup(page.messages, forwardBoundCandidate, filePath)
     // A newest-first bound drops the page's oldest messages, which shifts the reply's index.
     const dropped = page.messages.length - bounded.messages.length
-    const replyIndex = (page.turn?.replyIndex ?? -1) - dropped
+    const messages = withoutRecordedCodexScripts(bounded.messages)
+    const reply = bounded.messages[(page.turn?.replyIndex ?? -1) - dropped]
+    const replyIndex = reply ? messages.indexOf(reply) : -1
     const turn =
       page.turn?.state === 'completed'
         ? replyIndex >= 0
@@ -242,7 +245,7 @@ async function readResolvedWorkerTranscript(
       filePath,
       sourceFingerprint: page.sourceFingerprint,
       boundaryCheckpoint: page.boundaryCheckpoint,
-      messages: bounded.messages,
+      messages: [...messages],
       nextOffset: page.nextOffset,
       limited: page.limited || bounded.limited,
       clipping: [

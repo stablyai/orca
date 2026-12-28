@@ -4,6 +4,7 @@ import type { AgentType } from '../../../agent-status/contracts/agent-status-typ
 import { getVerifiedNativeChatCommands } from '../../input/commands/native-chat-agent-profiles'
 import { surfaceSkillInvocationUserTurns } from './native-chat-command-envelope'
 import { surfaceNativeChatCommandOutputs } from '../../tools/native-chat-command-output'
+import { withoutRecordedCodexScripts } from '../../tools/native-chat-codex-script-rows'
 import { normalizeImageTranscriptMessages } from '../images/native-chat-image-transcript-markers'
 import type { NativeChatMessage } from '../../native-chat-types'
 
@@ -14,7 +15,7 @@ export function surfaceNativeChatHarnessTurns(
 ): NativeChatMessage[] {
   const commandNames = new Set(getVerifiedNativeChatCommands(agent).map((command) => command.name))
   return surfaceNativeChatCommandOutputs(
-    surfaceSkillInvocationUserTurns(messages, commandNames),
+    surfaceSkillInvocationUserTurns(withoutRecordedCodexScripts(messages), commandNames),
     agent
   )
 }

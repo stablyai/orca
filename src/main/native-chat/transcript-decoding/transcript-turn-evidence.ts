@@ -7,6 +7,7 @@ import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-cha
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '#shared/text/trimmed-string'
+import { isCodexScriptItemId } from '#shared/native-chat/tools/native-chat-codex-script-rows'
 import { nativeChatDecodedMessages, type NativeChatDecodedLine } from './transcript-decoded-line'
 import { decodeClaudeTurnLifecycle, decodeCodexTurnLifecycle } from './transcript-turn-lifecycle'
 import {
@@ -35,6 +36,10 @@ export function nativeChatTurnEvidenceObserverForAgent(agent: AgentType) {
   return {
     observe(line: string, fallbackId: string, offset: number, decoded: NativeChatDecodedLine) {
       const message = nativeChatDecodedMessages(decoded).at(-1) ?? null
+      // A background command can end at any time, so its record says nothing about the turn.
+      if (message && isCodexScriptItemId(message.id)) {
+        return
+      }
       if (proved || invalid || (newest && newest.state !== 'completed')) {
         return
       }
