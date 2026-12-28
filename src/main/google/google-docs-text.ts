@@ -246,8 +246,11 @@ function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean):
         continue
       }
       const collect = (content: Element[], inCell: boolean) => {
+        const canJoin = (element: Element | undefined): boolean =>
+          joinBodyParagraphs &&
+          Boolean(element?.paragraph && (!inCell || canJoinCellParagraph(element.paragraph)))
         let found: DocText | undefined
-        for (const element of content) {
+        for (const [index, element] of content.entries()) {
           for (const row of element.table?.tableRows ?? []) {
             for (const cell of row.tableCells ?? []) {
               collect(cell.content ?? [], true)
@@ -257,13 +260,7 @@ function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean):
             found = undefined
             continue
           }
-          const canJoin = joinBodyParagraphs && (!inCell || canJoinCellParagraph(element.paragraph))
-          if (!canJoin) {
-            found = undefined
-          } else if (inCell && found) {
-            // Match the space shown by `docs read` at the original newline's index.
-            found.text = found.text.replace(/\n$/, ' ')
-          }
+          const joinsNext = canJoin(element) && canJoin(content[index + 1])
           let lastRun = ''
           for (const part of element.paragraph.elements ?? []) {
             // An image, footnote or other non-text element breaks an exact text match.
@@ -285,13 +282,14 @@ function collectDocumentTexts(doc: GoogleDocument, joinBodyParagraphs: boolean):
               }
               texts.push(found)
             }
-            found.text += content
+            // `docs read` joins a cell's paragraphs with a space.
+            found.text += inCell && joinsNext ? content.replace(/\n$/, ' ') : content
             for (let i = 0; i < content.length; i++) {
               found.at.push((part.startIndex ?? 0) + i)
             }
             lastRun = content
           }
-          if (!canJoin || !lastRun.endsWith('\n')) {
+          if (!joinsNext || !lastRun.endsWith('\n')) {
             found = undefined
           }
         }
