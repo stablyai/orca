@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import { useTranslate } from '@/i18n/use-translate'
+import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import type { NativeChatToolCallBlock } from '#shared/native-chat/native-chat-types'
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
@@ -30,8 +31,8 @@ export function NativeChatLiveSweep({ words }: { words: string }): React.JSX.Ele
 }
 
 /** What "Thinking for" last showed while each thought was the newest, and the start it counted from,
- *  by thought. Written as the clock moves and read once the pause is over, so it redraws nothing. */
-export type NativeChatShownPauses = Map<string, { startedAt: number | null; seconds: number }>
+ *  by thought; no seconds while nobody could see it. Written as the clock moves and read once the pause is over, so it redraws nothing. */
+export type NativeChatShownPauses = Map<string, { startedAt: number | null; seconds?: number }>
 
 /** Whether the live line counted both without starting over: a retry or a limit between them does. */
 export function nativeChatSharesPause(
@@ -49,6 +50,8 @@ export type NativeChatLiveStep = {
   /** This client's time for the step's start. */
   startedAt: number | null
   shownPauses: NativeChatShownPauses
+  /** The chat is shown and caught up. */
+  inView?: boolean
 }
 
 export const NativeChatLiveStepContext = createContext<NativeChatLiveStep>({
@@ -104,22 +107,27 @@ export function NativeChatLiveClock(): React.JSX.Element {
 /** Counts from when the turn went quiet. */
 export function NativeChatThinkingLabel({
   startedAt,
+  endedAt,
   thoughtId
 }: {
   startedAt: number | null
+  endedAt?: number
   /** The pause's newest thought, once it has one. */
   thoughtId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const seconds = useNativeChatElapsedSeconds(startedAt, true)
-  const shownPauses = useContext(NativeChatShownPausesContext)
+  const counted = useNativeChatElapsedSeconds(startedAt, endedAt === undefined)
+  const seconds =
+    endedAt === undefined ? counted : Math.floor((endedAt - (startedAt ?? endedAt)) / 1000)
+  const { shownPauses, inView } = useContext(NativeChatLiveStepContext)
   useEffect(() => {
     const before = thoughtId === undefined ? undefined : shownPauses.get(thoughtId)
     // A clock that started over counts for the thoughts after it.
     if (thoughtId !== undefined && (!before || before.startedAt === startedAt)) {
-      shownPauses.set(thoughtId, { startedAt, seconds })
+      const seen = inView && isWindowVisible()
+      shownPauses.set(thoughtId, { startedAt, ...(seen ? { seconds } : {}) })
     }
-  }, [thoughtId, seconds, shownPauses, startedAt])
+  }, [thoughtId, seconds, shownPauses, startedAt, inView])
   const words = t('components.native-chat.status.thinkingFor', 'Thinking for {{duration}}', {
     duration: formatNativeChatDuration(seconds, t)
   })

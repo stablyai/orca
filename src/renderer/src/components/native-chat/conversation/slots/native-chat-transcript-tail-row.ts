@@ -157,6 +157,8 @@ type LiveStepSource = {
   hostClockOffsetMs?: number
   /** A retry, compaction or other named activity takes the quiet line, whose clock starts after it. */
   heldUp: boolean
+  /** False while the chat is hidden or behind its host. */
+  readCurrent?: boolean
 }
 
 /** The host's time for the step on the turn's latched clock, else when this chat first saw it. Outside
@@ -203,6 +205,16 @@ export function useNativeChatLiveStep(
   }
   const call = tail.kind === 'running' ? tail.call : undefined
   const { startedAt } = step
-  const [shownPauses] = useState<NativeChatShownPauses>(() => new Map())
-  return useMemo(() => ({ call, startedAt, shownPauses }), [call, startedAt, shownPauses])
+  // What another visit showed says nothing about this one.
+  const newVisit = () => ({ key: source.transcriptKey, shownPauses: new Map() })
+  const [visit, setVisit] = useState<{ key: string; shownPauses: NativeChatShownPauses }>(newVisit)
+  if (visit.key !== source.transcriptKey) {
+    setVisit(newVisit())
+  }
+  const { shownPauses } = visit
+  const inView = source.readCurrent !== false
+  return useMemo(
+    () => ({ call, startedAt, shownPauses, inView }),
+    [call, startedAt, shownPauses, inView]
+  )
 }

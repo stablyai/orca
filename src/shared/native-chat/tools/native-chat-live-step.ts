@@ -9,7 +9,10 @@ import type {
 } from '../native-chat-types'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../input/questions/codex-async-question-input'
 import { isNativeChatThought } from '../transcript/row-content/native-chat-narration'
-import { deriveNativeChatRowContent } from '../transcript/row-content/native-chat-row-content'
+import {
+  deriveNativeChatRowContent,
+  nativeChatRowRendersContent
+} from '../transcript/row-content/native-chat-row-content'
 import { drawsOnlyQuietMarker } from '../transcript/turns/native-chat-quiet-turns'
 import { NATIVE_CHAT_STREAMING_ID } from '../transcript/streaming/native-chat-streaming'
 import type { AgentSessionTurnActivity } from '../../agent-session/agent-session-wire'
@@ -22,7 +25,8 @@ import { openStatelessCalls, pairToolBlocks } from './native-chat-tool-pairs'
 /** `reply`: words that may still grow are the newest thing. `running`: a call is, of the subagent
  *  `agentId` if any. `quiet`: neither, one pause since the step `id` ended or, with none before them,
  *  since its first thought; `startedAt` is the host's time for that, when it sent one. `thoughts` are
- *  that pause's rows, oldest first: the live line stands for them all. */
+ *  that pause's rows below the last message or notice, oldest first, or one still open above it: the
+ *  live line stands for them. */
 export type NativeChatLiveTail =
   | { kind: 'reply' }
   | { kind: 'running'; id: string; call: NativeChatToolCallBlock; agentId: string | null }
@@ -43,6 +47,8 @@ export function nativeChatLiveTail(
   let lastStep: { id: string; startedAt?: number } | undefined
   let agentId: string | null = null
   const thoughts: number[] = []
+  let opener: number | undefined
+  let parted = false
   let newest = true
   // Only a call with no state of its own runs until its result arrives, here or in a later row.
   const unresolved: (readonly NativeChatBlock[])[] = []
@@ -59,6 +65,7 @@ export function nativeChatLiveTail(
       row.pendingSend === 'queued' ||
       row.deliveryState !== undefined
     ) {
+      parted ||= row.role === 'system' && nativeChatRowRendersContent(row.blocks)
       continue
     }
     // Codex can finish a note while the reply above it still grows: read on through text.
@@ -68,6 +75,7 @@ export function nativeChatLiveTail(
     }
     if (row.role === 'user') {
       newest = false
+      parted = true
       continue
     }
     if (!inLiveTurn(index)) {
@@ -75,7 +83,10 @@ export function nativeChatLiveTail(
     }
     if (isNativeChatThought(row)) {
       if (!lastStep) {
-        thoughts.push(index)
+        opener = index
+        if (!parted || (thoughts.length === 0 && row.state === 'running')) {
+          thoughts.push(index)
+        }
       }
       newest = false
       continue
@@ -122,7 +133,7 @@ export function nativeChatLiveTail(
   if (open) {
     return { kind: 'running', id: open.callId ?? lastStep!.id, call: open, agentId }
   }
-  const first = rows[thoughts.at(-1) ?? -1]
+  const first = rows[opener ?? -1]
   lastStep ??= first && { id: first.id, startedAt: first.timestamp ?? undefined }
   return { kind: 'quiet', ...lastStep, thoughts: thoughts.toReversed() }
 }
