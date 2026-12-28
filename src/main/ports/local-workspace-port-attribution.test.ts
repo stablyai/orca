@@ -63,6 +63,7 @@ describe('attributePortToWorkspace path separators', () => {
     expect(owner('python -m http.server "--directory=\\work\\demo copy"')).toBeUndefined()
     expect(owner('node "\\work\\demo\\server.js"')).toBe('demo')
     expect(owner('"C:\\Program Files\\node.exe" \\work\\demo --watch')).toBe('demo')
+    expect(owner(`python -c "import os; os.chdir(r'\\work\\demo')"`)).toBe('demo')
   })
 })
 

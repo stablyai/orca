@@ -38,7 +38,12 @@ function isPathStartBoundary(text: string, index: number): boolean {
   return /\s/.test(text[index - 1])
 }
 
-function isCommandEndBoundary(text: string, index: number, inDoubleQuotes: boolean): boolean {
+function isCommandEndBoundary(
+  text: string,
+  index: number,
+  inDoubleQuotes: boolean,
+  inNestedSingleQuotes: boolean
+): boolean {
   if (index >= text.length) {
     return true
   }
@@ -48,7 +53,7 @@ function isCommandEndBoundary(text: string, index: number, inDoubleQuotes: boole
     return true
   }
   if (inDoubleQuotes) {
-    return false
+    return inNestedSingleQuotes && code === 39
   }
   if (code < 128) {
     return isAsciiWhitespace(code) || code === 39
@@ -166,12 +171,17 @@ export class WorkspacePortPathIndex {
     const windows = process.platform === 'win32'
     const command = windows ? commandLine.toLowerCase() : commandLine
     let inDoubleQuotes = false
+    // Inline code (`-c "chdir('C:\\app')"`) quotes a path again inside the argument.
+    let inNestedSingleQuotes = false
     let node = this.root
     let best: IndexedProbe | undefined
     for (let i = 0; i < command.length; i++) {
       const code = command.charCodeAt(i)
       if (windows && code === 34 && !isEscapedByBackslash(command, i)) {
         inDoubleQuotes = !inDoubleQuotes
+        inNestedSingleQuotes = false
+      } else if (inDoubleQuotes && code === 39) {
+        inNestedSingleQuotes = !inNestedSingleQuotes
       }
       const separator = isSeparator(code, windows)
       const symbol = pathSymbolAt(command, i, separator ? 47 : code)
@@ -185,7 +195,7 @@ export class WorkspacePortPathIndex {
         next = getChild(node, symbol)
       }
       node = next ?? this.root
-      if (node.best && isCommandEndBoundary(command, i + 1, inDoubleQuotes)) {
+      if (node.best && isCommandEndBoundary(command, i + 1, inDoubleQuotes, inNestedSingleQuotes)) {
         best = preferredProbe(best, node.best)
       }
     }
