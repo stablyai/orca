@@ -253,6 +253,8 @@ export class ChatDeliveries {
       signal: AbortSignal
       /** Images saved on this machine for the turn to see, beside its words. */
       images?: readonly string[]
+      /** Re-checked before dispatch and before writing/updating the link back. */
+      bindingValid?: () => boolean
     }
   ): Promise<Delivery> {
     // A send starts the chat's agent, so the host is installed for it as any send would.
@@ -300,7 +302,7 @@ export class ChatDeliveries {
       if (sent) {
         this.unadmit(chat.sessionId, sent)
       }
-    } else {
+    } else if (!delivery.bindingValid || delivery.bindingValid()) {
       // Marked first, so a turn the link joins is the delivery's.
       this.delivered.add(chat.sessionId)
       this.link(key, target, delivery.asker?.text ?? delivery.text, delivery.asker)

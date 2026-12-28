@@ -36,6 +36,7 @@ export async function deliverToChat(
     deliveryId?: string
     images?: readonly string[]
     resolveSwitch?: BotThreadSwitch['resolve']
+    bindingValid?: () => boolean
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -146,6 +147,13 @@ async function sendConnectorTurn(
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const directedSlack = [...(carried.directedSlack ?? []), ...(delivery.reply?.directedSlack ?? [])]
+  // Re-check abort and binding validity right before switch resolution so cancelled/rebound turns write no pendingAgentSwitch.
+  if (signal.aborted) {
+    throw new Error(refusalOf(signal))
+  }
+  if (delivery.bindingValid && !delivery.bindingValid()) {
+    throw new Error('binding_changed')
+  }
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
   const record = delivery.resolveSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
   const targetSelection = record ? (delivery.resolveSwitch?.(record) ?? undefined) : undefined
@@ -206,6 +214,9 @@ async function sendConnectorTurn(
       beforeRun: () => {
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
+        }
+        if (delivery.bindingValid && !delivery.bindingValid()) {
+          throw new Error('binding_changed')
         }
         if (
           delivery.answerAsyncQuestionId &&

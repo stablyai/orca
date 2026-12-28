@@ -10,9 +10,10 @@ import * as chatHost from './external-conversation-chat'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import * as aq from './external-conversation-async-questions'
 import {
-  captureEarlyBotClosedTabBaseline,
+  bindingModeForStart,
   deliverBotSideChatWithReopen,
-  disposeEarlyClosedTabBaseline,
+  withEarlyClosedTabBaseline,
+  type DeliveryBindingMode,
   type EarlyClosedTabBaseline
 } from './bot-closed-tab-reopen'
 import { botChatFor } from './external-conversation-bots'
@@ -282,13 +283,36 @@ export class ExternalConversationSeam {
     const opening = { ...message, text: prompt, deliveryId }
     const args = [agent, target, prompt]
     const initial = await this.deps.receipts.run(key, deliveryId, 'connector.start', args, () =>
-      this.chain.deliver(conversationId(key), opening, prepare, async (delivered, signal) => {
-        if (!isBotAgent(agent)) {
-          return refused('unsupported_agent')
-        }
-        const chat = await botChatFor(this.deps.store, host.bots, key, target, delivered, signal)
-        return 'outcome' in chat ? chat : this.deliverToChat(host, key, chat, delivered, signal)
-      })
+      withEarlyClosedTabBaseline(
+        { store: this.deps.store, bots: host.bots, chatHost: host.chat, key },
+        (earlyBaseline) =>
+          this.chain.deliver(conversationId(key), opening, prepare, async (delivered, signal) => {
+            if (!isBotAgent(agent)) {
+              return refused('unsupported_agent')
+            }
+            const existing = findLink(this.deps.store, key)
+            const chat = await botChatFor(
+              this.deps.store,
+              host.bots,
+              key,
+              target,
+              delivered,
+              signal
+            )
+            if ('outcome' in chat) {
+              return chat
+            }
+            return this.deliverToChat(
+              host,
+              key,
+              chat,
+              delivered,
+              signal,
+              bindingModeForStart(existing, chat),
+              earlyBaseline
+            )
+          })
+      )
     )
     return { conversation: key, initial }
   }
@@ -301,37 +325,25 @@ export class ExternalConversationSeam {
     prepare?: ReadyAsker
   ): Promise<Delivery> {
     const id = conversationId(key)
-    return this.deps.receipts.run(key, deliveryId, 'connector.send', [message.text], async () => {
+    return this.deps.receipts.run(key, deliveryId, 'connector.send', [message.text], () => {
       const queued = findLink(this.deps.store, key)
       if (queued) {
         this.linked.set(id, { key, worktreeId: queued.workspace.worktreeId })
       }
-      // Capture target + closure baseline before async prepare() (e.g. Lark topic fetch) runs.
-      let earlyBaseline = captureEarlyBotClosedTabBaseline({
-        store: this.deps.store,
-        bots: host.bots,
-        chatHost: host.chat,
-        key
-      })
-      try {
-        return await this.chain.deliver(
-          id,
-          { ...message, deliveryId },
-          prepare,
-          async (ready, signal) => {
+      return withEarlyClosedTabBaseline(
+        { store: this.deps.store, bots: host.bots, chatHost: host.chat, key },
+        (baseline) =>
+          this.chain.deliver(id, { ...message, deliveryId }, prepare, async (ready, signal) => {
             const linked = findLink(this.deps.store, key)
             if (!linked) {
               throw new Error('external_conversation_not_found')
             }
-            const baseline = earlyBaseline
-            earlyBaseline = null
-            const delivered = await this.deliver(host, key, linked, ready, signal, baseline)
-            return this.goneChats.settle(key, delivered)
-          }
-        )
-      } finally {
-        disposeEarlyClosedTabBaseline(earlyBaseline)
-      }
+            return this.goneChats.settle(
+              key,
+              await this.deliver(host, key, linked, ready, signal, baseline)
+            )
+          })
+      )
     })
   }
 
@@ -412,45 +424,49 @@ export class ExternalConversationSeam {
     chat: LinkableChat,
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal,
+    binding: DeliveryBindingMode,
     earlyBaseline?: EarlyClosedTabBaseline | null
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
+    const { store, askerImages } = this.deps
+    const { bots, chat: chatHostRef, account } = host
     return deliverBotSideChatWithReopen({
-      store: this.deps.store,
-      bots: host.bots,
-      chatHost: host.chat,
+      store,
+      bots,
+      chatHost: chatHostRef,
       key,
       chat,
+      binding,
       signal,
       earlyBaseline,
-      fetchImages: (resolvedChatHost) =>
+      fetchImages: (live) =>
         fetchAskerImages(
-          this.deps.askerImages,
+          askerImages,
           chat,
           key,
           message,
           signal,
-          chatHost.sessionProviderOf(resolvedChatHost, chat.sessionId)
+          chatHost.sessionProviderOf(live, chat.sessionId)
         ),
-      dispatch: async (resolvedChatHost, images) => {
-        const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
-        const latestLink = findLink(this.deps.store, key)
-        // Before the send: the turn it starts may begin, and is told, before it returns.
-        if (host.account && latestLink && latestLink.link.account !== host.account) {
-          labelLink(this.deps.store, latestLink, host.account)
+      dispatch: async (live, images, bindingValid) => {
+        const latest = findLink(store, key)
+        if (account && latest && latest.link.account !== account && bindingValid()) {
+          labelLink(store, latest, account)
         }
         const delivered = await this.chatDeliveries.deliver(
-          resolvedChatHost,
+          live,
           key,
-          { ...chat, account: host.account },
-          payload
+          { ...chat, account },
+          { ...message, signal, bindingValid, ...(images.length > 0 ? { images } : {}) }
         )
         if (message.reply) {
           this.deps.replyAdmitted?.(chat.sessionId)
         }
-        if (delivered.outcome !== 'refused') {
-          const loc = { worktreeId: chat.worktreeId, sshHostId: null }
-          recordLastTurn(this.deps, key, 'conversation', loc)
+        if (delivered.outcome !== 'refused' && bindingValid()) {
+          recordLastTurn(this.deps, key, 'conversation', {
+            worktreeId: chat.worktreeId,
+            sshHostId: null
+          })
         }
         return delivered
       }
@@ -469,14 +485,12 @@ export class ExternalConversationSeam {
       ? await botChatFor(this.deps.store, host.bots, key, link.bot, message, signal)
       : linkedChat(workspace.worktreeId, link)
     if ('outcome' in chat) {
-      disposeEarlyClosedTabBaseline(earlyBaseline)
       return chat
     }
     const refusal = await resumeRefusal(message, host.chat, chat.sessionId, { workspace, link })
-    if (refusal) {
-      disposeEarlyClosedTabBaseline(earlyBaseline)
-      return refusal
-    }
-    return this.deliverToChat(host, key, chat, message, signal, earlyBaseline)
+    return (
+      refusal ??
+      this.deliverToChat(host, key, chat, message, signal, { kind: 'existing' }, earlyBaseline)
+    )
   }
 }

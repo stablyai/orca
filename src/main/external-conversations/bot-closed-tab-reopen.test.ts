@@ -8,6 +8,7 @@ import { admitStructuredSessionTabPublication } from '../runtime/session-tabs/ch
 import { removeLink } from './external-conversation-links'
 import {
   attachClaudeTab,
+  BOT_ID,
   createAgentSwitchHarness,
   journalUserTexts,
   settleInitialTurn,
@@ -253,7 +254,7 @@ describe('closed bot side-chat tab reopen and host revalidation', () => {
     expect(h.rig.store.isSessionExplicitlyClosed(SESSION)).toBe(true)
     expect(projected).toEqual([])
 
-    // 2) M5 before prepare(): opening & re-closing a closed tab during async prepare() keeps it closed.
+    // 2) M5 before prepare(): opening & re-closing a closed tab during async prepare() keeps it closed (send & start).
     expect(
       await h.seam.send(
         h.host,
@@ -269,6 +270,52 @@ describe('closed bot side-chat tab reopen and host revalidation', () => {
     ).toEqual({ outcome: 'accepted' })
     expect(h.rig.store.isSessionExplicitlyClosed(SESSION)).toBe(true)
     expect(projected).toEqual([])
+
+    const startedExisting = await h.seam.start(
+      h.host,
+      SLACK_THREAD,
+      'd-start-reclosed-in-prepare',
+      {
+        agent: 'claude',
+        target: { kind: 'bot', botId: BOT_ID },
+        prompt: 'Start reusing closed chat during prepare'
+      },
+      async () => {
+        await h.rig.host.tabs.setSessionTabVisibility(SESSION, true)
+        await h.rig.host.tabs.setSessionTabVisibility(SESSION, false)
+        return OWNER_ASKER
+      }
+    )
+    expect(startedExisting.initial).toEqual({ outcome: 'accepted' })
+    expect(h.rig.store.isSessionExplicitlyClosed(SESSION)).toBe(true)
+    expect(projected).toEqual([])
+
+    // 2b) R2: A rejected preliminary lookup (pressItemAsk) disposes the early store observer without leaking listeners.
+    let activeTabListeners = 0
+    const origOnRecordsChanged = h.rig.store.onRecordsChanged.bind(h.rig.store)
+    vi.spyOn(h.rig.store, 'onRecordsChanged').mockImplementation((listener) => {
+      activeTabListeners += 1
+      const unsub = origOnRecordsChanged(listener)
+      let released = false
+      return () => {
+        if (!released) {
+          released = true
+          activeTabListeners -= 1
+        }
+        unsub()
+      }
+    })
+    h.host.bots!.pressItemAsk = async () => {
+      throw new Error('item_store_failed')
+    }
+    await expect(
+      h.seam.send(h.host, SLACK_THREAD, 'd-press-rejects', {
+        text: 'Press choice',
+        choice: { postId: 'item-ask:item-1:1', index: 0 }
+      })
+    ).rejects.toThrow('item_store_failed')
+    expect(activeTabListeners).toBe(0)
+    vi.restoreAllMocks()
 
     // 3) M5 writer fence: unlinking AFTER the main-queue check and BEFORE journalDatabase.effects applies aborts commit.
     const reopenedAtBefore = h.rig.store.getRecord(SESSION)?.reopenedAt
@@ -301,21 +348,32 @@ describe('closed bot side-chat tab reopen and host revalidation', () => {
     expect(projected).toEqual([])
   })
 
-  it('re-resolves replaced or initially-null hosts after deferred image I/O and avoids pendingAgentSwitch on cancel', async () => {
+  it('re-resolves replaced or initially-null hosts after deferred image I/O, skips reopen after swap+reclose, and aborts cleanly on cancel', async () => {
+    const published: string[] = []
     let imageHook: ((signal: AbortSignal) => Promise<string[]>) | undefined
     const h = await createHarness({
       initialAgent: 'claude',
-      askerImages: async ({ signal }) => (imageHook ? imageHook(signal) : [])
+      askerImages: async ({ signal }) => (imageHook ? imageHook(signal) : []),
+      publishTab: async (input) => {
+        input.workspaceAuthority?.check()
+        published.push(input.sessionId)
+        input.workspaceAuthority?.committed()
+      }
     })
     await settleInitialTurn(h)
 
-    // 1) N2: Cancelling during deferred image I/O aborts before botSwitch/pendingAgentSwitch writes.
+    // 1) N2 + L3: Cancelling during deferred image I/O resolves immediately on abort signal (no 5s timeout) and writes no pendingAgentSwitch.
     h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
-    const cancelGate = Promise.withResolvers<void>()
     const cancelEntered = Promise.withResolvers<void>()
-    imageHook = async () => {
+    imageHook = async (signal) => {
       cancelEntered.resolve()
-      await cancelGate.promise
+      await new Promise<void>((resolve) => {
+        if (signal.aborted) {
+          resolve()
+          return
+        }
+        signal.addEventListener('abort', () => resolve(), { once: true })
+      })
       return []
     }
     const linkSnapshotBefore = structuredClone(h.link())
@@ -324,9 +382,10 @@ describe('closed bot side-chat tab reopen and host revalidation', () => {
       asker: OWNER_ASKER
     })
     await cancelEntered.promise
-    await h.seam.cancel(h.host, SLACK_THREAD, 'cancel-img-op')
-    cancelGate.resolve()
-    expect(await cancelledSend).toMatchObject({ outcome: 'refused' })
+    const cancelOutcome = await h.seam.cancel(h.host, SLACK_THREAD, 'cancel-img-op')
+    const sendOutcome = await cancelledSend
+    expect(cancelOutcome.outcome).not.toBe('refused')
+    expect(sendOutcome).toEqual({ outcome: 'refused', reason: 'conversation_cancelled' })
     expect(h.link()).toEqual(linkSnapshotBefore)
     expect(h.link()?.pendingAgentSwitch).toBeUndefined()
     h.setBot({ agent: 'claude', launch: undefined })
@@ -354,7 +413,10 @@ describe('closed bot side-chat tab reopen and host revalidation', () => {
       ).toBe(true)
     )
 
-    // 3) N1 (host replacement A -> B): replacing host during image I/O dispatches to live host B, never A.
+    // 3) N1 + M5 (host replacement A -> B with publishTab enabled): dispatches to B, and opening+closing on B MUST NOT reopen.
+    await h.rig.host.tabs.setSessionTabVisibility(SESSION, false)
+    await h.rig.store.backfillBackgroundSessions(() => false)
+    expect(h.rig.store.isSessionExplicitlyClosed(SESSION)).toBe(true)
     const rigB = await createQueuedMessageTestRig({
       agent: 'claude',
       restartable: true,
@@ -366,6 +428,8 @@ describe('closed bot side-chat tab reopen and host revalidation', () => {
       }
     })
     cleanups.push(() => rigB.dispose())
+    await rigB.host.tabs.setSessionTabVisibility(SESSION, false)
+    await rigB.store.backfillBackgroundSessions(() => false)
     const swapEntered = Promise.withResolvers<void>()
     const swapRelease = Promise.withResolvers<void>()
     imageHook = async () => {
@@ -379,6 +443,9 @@ describe('closed bot side-chat tab reopen and host revalidation', () => {
     })
     await swapEntered.promise
     h.setChatHost(rigB.host)
+    await rigB.host.tabs.setSessionTabVisibility(SESSION, true)
+    await rigB.host.tabs.setSessionTabVisibility(SESSION, false)
+    expect(rigB.store.isSessionExplicitlyClosed(SESSION)).toBe(true)
     swapRelease.resolve()
     expect(await swappedSend).toEqual({ outcome: 'accepted' })
     await eventually(async () =>
@@ -393,5 +460,7 @@ describe('closed bot side-chat tab reopen and host revalidation', () => {
         text.includes('Delivered to replacement host B')
       )
     ).toBe(false)
+    expect(published).toEqual([])
+    expect(rigB.store.isSessionExplicitlyClosed(SESSION)).toBe(true)
   })
 })

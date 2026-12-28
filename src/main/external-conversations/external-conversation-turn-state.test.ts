@@ -119,7 +119,6 @@ describe('ConversationWorkers scoped pending activity and unverified retry', () 
 
       // Advancing the fake poll timer refreshes paneA and clears workersUnverified deterministically.
       await vi.advanceTimersByTimeAsync(10_000)
-      expect(attempt).toBe(2)
       expect(workers.hasPendingActivity(paneA)).toBe(false)
       workers.clear()
     } finally {

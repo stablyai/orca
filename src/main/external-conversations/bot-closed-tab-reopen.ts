@@ -6,6 +6,38 @@ import type { LinkableChat } from './external-conversation-chat-delivery'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import { refused, type ConversationKey, type Delivery } from './external-conversation-types'
 
+export type DeliveryBindingMode =
+  | { kind: 'existing' }
+  | {
+      kind: 'fresh'
+      prior: {
+        sessionId: string
+        botId: string | undefined
+        botKind: 'bot' | 'bot-chat' | undefined
+      } | null
+    }
+
+export function bindingModeForStart(
+  existing: {
+    link: { sessionId: string; bot?: { botId: string; kind: 'bot' | 'bot-chat' } }
+  } | null,
+  chat: Pick<LinkableChat, 'sessionId'>
+): DeliveryBindingMode {
+  if (existing && existing.link.sessionId === chat.sessionId) {
+    return { kind: 'existing' }
+  }
+  return {
+    kind: 'fresh',
+    prior: existing
+      ? {
+          sessionId: existing.link.sessionId,
+          botId: existing.link.bot?.botId,
+          botKind: existing.link.bot?.kind
+        }
+      : null
+  }
+}
+
 export type EarlyClosedTabBaseline = {
   botId: string
   sessionId: string
@@ -62,6 +94,41 @@ function matchesExistingBotSideChat(
   )
 }
 
+/** Verifies existing deliveries stay bound to the same target and fresh starts have no concurrent conflicting binding. */
+export function isDeliveryBindingStillValid(
+  store: ExternalConversationLinkStore,
+  key: ConversationKey,
+  chat: LinkableChat,
+  binding: DeliveryBindingMode
+): boolean {
+  const linked = findLink(store, key)
+  if (binding.kind === 'existing') {
+    if (!linked || linked.link.sessionId !== chat.sessionId) {
+      return false
+    }
+    if (chat.bot?.kind === 'bot') {
+      return linked.link.bot?.kind === 'bot' && linked.link.bot.botId === chat.bot.botId
+    }
+    return true
+  }
+  if (!linked) {
+    return binding.prior === null
+  }
+  if (
+    linked.link.sessionId === chat.sessionId &&
+    (chat.bot?.kind !== 'bot' ||
+      (linked.link.bot?.kind === 'bot' && linked.link.bot.botId === chat.bot.botId))
+  ) {
+    return true
+  }
+  return (
+    binding.prior !== null &&
+    linked.link.sessionId === binding.prior.sessionId &&
+    linked.link.bot?.botId === binding.prior.botId &&
+    linked.link.bot?.kind === binding.prior.botKind
+  )
+}
+
 export function disposeClosedBotTabReopenSafely(
   handle: ClosedTabReopenHandle | null,
   sessionId: string
@@ -111,6 +178,19 @@ export function captureEarlyBotClosedTabBaseline(input: {
     hostPresent: true,
     host: currentHost,
     handle: captureReopenSafely(bots, key, botId, sessionId)
+  }
+}
+
+/** Captures an early baseline before async preparation and always disposes it in finally (even on thrown lookups). */
+export async function withEarlyClosedTabBaseline<T>(
+  input: Parameters<typeof captureEarlyBotClosedTabBaseline>[0],
+  run: (baseline: EarlyClosedTabBaseline | null) => Promise<T>
+): Promise<T> {
+  const baseline = captureEarlyBotClosedTabBaseline(input)
+  try {
+    return await run(baseline)
+  } finally {
+    disposeEarlyClosedTabBaseline(baseline)
   }
 }
 
@@ -207,10 +287,8 @@ async function resolvePreImageReopenState(input: {
       }
     }
     disposeClosedBotTabReopenSafely(sameEarly.handle, chat.sessionId)
-    const reopen = initialHost
-      ? captureReopenSafely(bots, key, chat.bot.botId, chat.sessionId)
-      : null
-    return { aborted: false, initialHost, reopen, baselineCaptured: true, ensuredInDelivery }
+    // Fail closed on automatic reopen across host replacement so a later user close on the new host is never overridden.
+    return { aborted: false, initialHost, reopen: null, baselineCaptured: true, ensuredInDelivery }
   }
   if (initialHost) {
     const reopen = captureReopenSafely(bots, key, chat.bot.botId, chat.sessionId)
@@ -231,6 +309,7 @@ async function revalidateHostAfterImages(input: {
   chatHost: ConversationChatHost
   key: ConversationKey
   chat: LinkableChat
+  binding: DeliveryBindingMode
   signal: AbortSignal
   initialHost: ConversationChat | null
   reopen: ClosedTabReopenHandle | null
@@ -244,20 +323,20 @@ async function revalidateHostAfterImages(input: {
       reopen: ClosedTabReopenHandle | null
     }
 > {
-  const { store, bots, chatHost, key, chat, signal, initialHost, baselineCaptured } = input
+  const { store, bots, chatHost, key, chat, binding, signal, initialHost, baselineCaptured } = input
   let { reopen } = input
   const liveHost = await chatHost.ensure()
   if (signal.aborted) {
     return { kind: 'aborted' }
   }
-  if (chat.bot?.kind === 'bot' && !matchesExistingBotSideChat(store, key, chat)) {
+  if (!isDeliveryBindingStillValid(store, key, chat, binding)) {
     return { kind: 'refused', delivery: refused('agent_not_reachable') }
   }
   if (liveHost !== initialHost) {
-    const hadClosedHandle = reopen !== null
     disposeClosedBotTabReopenSafely(reopen, chat.sessionId)
+    // Capture reopen only when no baseline existed yet (initially null host -> first live host); fail closed on A -> B swap.
     reopen =
-      liveHost && chat.bot?.kind === 'bot' && (!baselineCaptured || hadClosedHandle)
+      liveHost && !baselineCaptured && matchesExistingBotSideChat(store, key, chat) && chat.bot
         ? captureReopenSafely(bots, key, chat.bot.botId, chat.sessionId)
         : null
   }
@@ -271,15 +350,28 @@ export async function deliverBotSideChatWithReopen(input: {
   chatHost: ConversationChatHost | undefined
   key: ConversationKey
   chat: LinkableChat
+  binding: DeliveryBindingMode
   signal: AbortSignal
   earlyBaseline?: EarlyClosedTabBaseline | null
   fetchImages: (resolvedChatHost: ConversationChatHost | undefined) => Promise<readonly string[]>
   dispatch: (
     resolvedChatHost: ConversationChatHost | undefined,
-    images: readonly string[]
+    images: readonly string[],
+    bindingValid: () => boolean
   ) => Promise<Delivery>
 }): Promise<Delivery> {
-  const { store, bots, chatHost, key, chat, signal, earlyBaseline, fetchImages, dispatch } = input
+  const {
+    store,
+    bots,
+    chatHost,
+    key,
+    chat,
+    binding,
+    signal,
+    earlyBaseline,
+    fetchImages,
+    dispatch
+  } = input
   const pre = await resolvePreImageReopenState({
     store,
     bots,
@@ -296,11 +388,15 @@ export async function deliverBotSideChatWithReopen(input: {
   let resolvedChatHost = pre.ensuredInDelivery
     ? liveCheckingChatHost(chatHost, pre.initialHost)
     : chatHost
+  const bindingValid = () => isDeliveryBindingStillValid(store, key, chat, binding)
   try {
     const images = await fetchImages(resolvedChatHost)
-    // Check cancellation immediately after image I/O before link/switch side effects or dispatch.
+    // Check cancellation and binding validity immediately after image I/O on both same and replaced hosts.
     if (signal.aborted) {
       return refused(refusalOf(signal))
+    }
+    if (!bindingValid()) {
+      return refused('agent_not_reachable')
     }
     if (chatHost && (pre.initialHost === null || chatHost.current() !== pre.initialHost)) {
       const next = await revalidateHostAfterImages({
@@ -309,6 +405,7 @@ export async function deliverBotSideChatWithReopen(input: {
         chatHost,
         key,
         chat,
+        binding,
         signal,
         initialHost: pre.initialHost,
         reopen,
@@ -323,8 +420,8 @@ export async function deliverBotSideChatWithReopen(input: {
       resolvedChatHost = next.chatHost
       reopen = next.reopen
     }
-    const delivered = await dispatch(resolvedChatHost, images)
-    if (delivered.outcome === 'accepted') {
+    const delivered = await dispatch(resolvedChatHost, images, bindingValid)
+    if (delivered.outcome === 'accepted' && bindingValid()) {
       await reopenClosedBotTabSafely(reopen, chat.sessionId)
     }
     return delivered

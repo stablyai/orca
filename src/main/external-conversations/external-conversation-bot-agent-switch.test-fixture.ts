@@ -165,6 +165,7 @@ export type Harness = {
   bot: () => Bot
   setBot: (next: Partial<Bot>) => void
   link: () => ExternalConversationLink | undefined
+  allLinks: () => readonly ExternalConversationLink[]
   readonly onLinked: ReturnType<typeof vi.fn>
   dispose: () => Promise<void>
 }
@@ -178,6 +179,7 @@ export async function createAgentSwitchHarness(
     botOverrides?: Partial<Bot>
     beforeChatEnsure?: () => Promise<void>
     askerImages?: AskerImages
+    openSessionId?: () => string
     resolveSwitchAccountHome?: (agent: string) => Promise<typeof CLAUDE_HOME | typeof CODEX_HOME>
     publishTab?: (input: PublishTabInput) => Promise<void>
     getExistingOrchestrationDb?: (db: OrchestrationDb) => OrchestrationDb
@@ -302,7 +304,10 @@ export async function createAgentSwitchHarness(
       ...bots,
       open: async (target) => ({
         worktreeId: WORKTREE_ID,
-        sessionId: target.kind === 'bot-chat' ? (bot.chatSessionId ?? SESSION) : SESSION,
+        sessionId:
+          target.kind === 'bot-chat'
+            ? (bot.chatSessionId ?? SESSION)
+            : (options.openSessionId?.() ?? SESSION),
         agent: bot.agent
       })
     }
@@ -342,6 +347,7 @@ export async function createAgentSwitchHarness(
       bot = { ...bot, ...next }
     },
     link: () => folderRecord.externalConversations?.[0],
+    allLinks: () => folderRecord.externalConversations ?? [],
     get onLinked() {
       return active.onLinked
     },
