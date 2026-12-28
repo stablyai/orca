@@ -307,7 +307,10 @@ jobs:
              p.rename(dest)
           retire('install')
 
-          import sys
+          import sys,shutil
+          get_outputs="import {PACKAGES} from './config/scripts/workspace-package-build/build-workspace-packages.mjs';console.log(JSON.stringify(PACKAGES.flatMap(p=>p.outputs.map(f=>p.dir+'/'+f))))"
+          outputs=json.loads(sp.check_output(['node','--input-type=module','-e',get_outputs],text=True,timeout=25))
+          assert 'src/packages/xterm/headless/source' in outputs
           peer=d/'second'
           assert not peer.exists()
           order=[('before',before),('after',real)]
@@ -319,6 +322,12 @@ jobs:
            git('worktree','add','--quiet','--detach',peer,commit)
            try:
             (peer/'node_modules').symlink_to(root/'node_modules',target_is_directory=True)
+            # Worktree add skips generated outputs. Use the same installed package versions and tsconfigs.
+            for folder in outputs:
+             assert folder.startswith('src/packages/') and '..' not in Path(folder).parts
+             shutil.copytree(root/folder,peer/folder,dirs_exist_ok=True)
+            config='src/packages/xterm/headless/source/tsconfig.json'
+            assert (root/config).read_bytes()==(peer/config).read_bytes()
             roots=[root,peer]
             print('Comparing',kind,commit,flush=True)
             for group in ['targets','bigger']:
@@ -344,7 +353,6 @@ jobs:
              finally:
               for p,original in zip(targets,originals):p.write_bytes(original)
              retire(kind+'-'+group)
-             import shutil
              for rel in ['.tmp/vitest-zod-cache','.cache']:
               if (peer/rel).is_dir():shutil.rmtree(peer/rel)
             assert not git('diff','--name-only') and not git('-C',peer,'diff','--name-only')
