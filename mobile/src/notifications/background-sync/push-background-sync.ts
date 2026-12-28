@@ -4,6 +4,7 @@ import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
 import { showPassOf } from '../../account/computers/phone-pass'
 import { processDeviceStore } from '../../device-store/device-store'
 import { loadHosts } from '../../host-catalog/host-store'
+import { isHostUserDisconnected } from '../../host-catalog/host-user-disconnect'
 import { readMobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import {
   HOST_LIST_TARGET,
@@ -14,18 +15,18 @@ import {
 } from '../../host-screen/catalog/host-list-queries'
 import { randomSecureBytes } from '../../platform/random-secure-bytes'
 import { hostObserverOptions } from '../../query/host-query'
-import { createHostQueryPersistence } from '../../query/host-query-persistence'
-import { createOrcaQueryClient } from '../../query/orca-query-client'
+import {
+  createHostQueryPersistence,
+  type HostQueryPersistence
+} from '../../query/host-query-persistence'
+import { keepNativeHostQueries } from '../../query/native-query-persistence'
+import { createOrcaQueryClient, getActiveNativeQueryClient } from '../../query/orca-query-client'
 import { sessionTabsFamily, sessionTabsKey } from '../../session/tabs/mobile-session-last-tabs'
 import { sessionTabsListRead } from '../../session/tabs/mobile-session-tab-read-operations'
 import { prepareMobileDeviceKeyAuthSession } from '../../transport/encryption/mobile-device-key-auth-session'
 import { connectMobileRelayRpcSession } from '../../transport/relay/mobile-relay-rpc-session'
 import { waitForAuthenticated } from '../../transport/relay/replacement-session-authentication'
-import {
-  homeWorktreeCountsQuery,
-  type HomeWorktreeCounts
-} from '../../worktree/catalog/home-host-worktree-fetch'
-import { readWorktreeCatalogSnapshot } from '../../worktree/catalog/worktree-catalog-snapshot-client'
+import { homeWorktreeCountsQuery } from '../../worktree/catalog/home-host-worktree-fetch'
 import type { OrcaPushPayload } from '../payload-identity/push-payload'
 import { resolveHostIdForFingerprint } from '../payload-identity/push-host-fingerprint'
 
@@ -56,31 +57,11 @@ function recordSyncAttempt(fingerprint: string, now: number): void {
   lastSyncByFingerprint.set(fingerprint, now)
 }
 
-function summarizeWorktreeCounts(
-  worktrees: readonly {
-    isArchived?: boolean
-    liveTerminalCount?: number
-    hasAttachedPty?: boolean
-  }[]
-): HomeWorktreeCounts {
-  let totalWorktrees = 0
-  let activeCount = 0
-  for (const row of worktrees) {
-    if (row.isArchived === true) {
-      continue
-    }
-    totalWorktrees += 1
-    if ((row.liveTerminalCount ?? 0) > 0 || row.hasAttachedPty === true) {
-      activeCount += 1
-    }
-  }
-  return { totalWorktrees, activeCount, agents: [] }
-}
-
 /**
  * Best-effort headless E2EE sync triggered by a background push alert (#86942).
- * Refreshes the notified host's persisted catalog and target workspace tabs in DeviceStore
- * so opening the app paints up-to-date data on frame 1 without waiting for a cold connect.
+ * Refreshes the notified host's Home counts, catalog, and target workspace tabs into the
+ * mounted native QueryClient (when warm) and encrypted DeviceStore so opening the app paints
+ * up-to-date data on frame 1 without waiting for a cold connect.
  */
 export async function syncPushNotificationInBackground(payload: OrcaPushPayload): Promise<void> {
   if (Platform.OS === 'web' || AppState.currentState === 'active') {
@@ -99,12 +80,21 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
 
   const abortController = new AbortController()
   const abortListeners = new Set<() => void>()
+  let session: ReturnType<typeof connectMobileRelayRpcSession> | null = null
+  let resolveAborted: (() => void) | null = null
+  const abortedPromise = new Promise<void>((resolve) => {
+    resolveAborted = resolve
+  })
+
   const triggerAbort = (): void => {
     if (!abortController.signal.aborted) {
       abortController.abort()
+      // Close the socket immediately so in-flight RPCs abort on foreground return or deadline.
+      session?.close()
       for (const listener of abortListeners) {
         listener()
       }
+      resolveAborted?.()
     }
   }
   const subscribeAbort = (check: () => void): (() => void) => {
@@ -119,9 +109,8 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
     }
   })
 
-  let session: ReturnType<typeof connectMobileRelayRpcSession> | null = null
-  let persistence: ReturnType<typeof createHostQueryPersistence> | null = null
-  let queryClient: ReturnType<typeof createOrcaQueryClient> | null = null
+  let ephemeralPersistence: HostQueryPersistence | null = null
+  let ephemeralQueryClient: ReturnType<typeof createOrcaQueryClient> | null = null
 
   try {
     const store = processDeviceStore()
@@ -134,7 +123,8 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
     }
     const hostId = resolveHostIdForFingerprint(payload.hostFingerprint, hosts)
     const host = hostId ? hosts.find((entry) => entry.id === hostId) : undefined
-    if (!host?.relay) {
+    // Never silently reconnect a host the user explicitly disconnected.
+    if (!host?.relay || isHostUserDisconnected(host.id)) {
       return
     }
     const bundle = await readMobileRelayCredentialBundle(host.id, abortController.signal)
@@ -170,50 +160,67 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
       return
     }
 
-    queryClient = createOrcaQueryClient()
-    persistence = createHostQueryPersistence(queryClient, {
-      hostId: host.id,
-      read: (keys) => store.read(host.id, 'cache', keys),
-      write: async (ops) => ({ written: (await store.write(host.id, 'cache', ops)).written })
-    })
+    // Write directly into the mounted native QueryClient when warm so Home updates immediately,
+    // falling back to an ephemeral client that flushes to DeviceStore on headless launches.
+    const mountedClient = getActiveNativeQueryClient()
+    let targetQueryClient: ReturnType<typeof createOrcaQueryClient>
+    let targetPersistence: HostQueryPersistence | null
+    if (mountedClient) {
+      targetQueryClient = mountedClient
+      targetPersistence = keepNativeHostQueries(mountedClient, host.id)
+    } else {
+      ephemeralQueryClient = createOrcaQueryClient()
+      ephemeralPersistence = createHostQueryPersistence(ephemeralQueryClient, {
+        hostId: host.id,
+        read: (keys) => store.read(host.id, 'cache', keys),
+        write: async (ops) => ({ written: (await store.write(host.id, 'cache', ops)).written })
+      })
+      targetQueryClient = ephemeralQueryClient
+      targetPersistence = ephemeralPersistence
+    }
 
     const activeClient = session
-    const activeQueryClient = queryClient
     const reads: Promise<unknown>[] = [
-      readWorktreeCatalogSnapshot(activeClient, undefined).then((catalog) => {
-        if (abortController.signal.aborted) {
-          return
-        }
-        activeQueryClient
-          .getQueryCache()
-          .build(
-            activeQueryClient,
-            hostObserverOptions(
-              hostWorktreeCatalogQuery,
-              null,
-              host.id,
-              HOST_LIST_TARGET,
-              NO_HOST_LIST_INPUT
+      // Reuse Home's exact fetcher so bot-home exclusion and active-worktree rules stay identical.
+      homeWorktreeCountsQuery
+        .fetch(activeClient, HOST_LIST_TARGET, NO_HOST_LIST_INPUT, undefined, {
+          live: true,
+          previousFromStore: false,
+          hostId: host.id
+        })
+        .then((counts) => {
+          if (abortController.signal.aborted) {
+            return
+          }
+          targetQueryClient
+            .getQueryCache()
+            .build(
+              targetQueryClient,
+              hostObserverOptions(
+                homeWorktreeCountsQuery,
+                null,
+                host.id,
+                HOST_LIST_TARGET,
+                NO_HOST_LIST_INPUT
+              )
             )
-          )
-        activeQueryClient.setQueryData(hostWorktreeCatalogKey(host.id), catalog)
-        activeQueryClient
-          .getQueryCache()
-          .build(
-            activeQueryClient,
-            hostObserverOptions(
-              homeWorktreeCountsQuery,
-              null,
-              host.id,
-              HOST_LIST_TARGET,
-              NO_HOST_LIST_INPUT
-            )
-          )
-        activeQueryClient.setQueryData(
-          homeWorktreeCountsKey(host.id),
-          summarizeWorktreeCounts(catalog.worktrees)
-        )
-      })
+          targetQueryClient.setQueryData(homeWorktreeCountsKey(host.id), counts)
+          if (counts.catalog) {
+            targetQueryClient
+              .getQueryCache()
+              .build(
+                targetQueryClient,
+                hostObserverOptions(
+                  hostWorktreeCatalogQuery,
+                  null,
+                  host.id,
+                  HOST_LIST_TARGET,
+                  NO_HOST_LIST_INPUT
+                )
+              )
+            targetQueryClient.setQueryData(hostWorktreeCatalogKey(host.id), counts.catalog)
+          }
+        })
     ]
 
     if (
@@ -239,18 +246,18 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
               return
             }
             const key = sessionTabsKey(host.id, 'local', targetWorktreeId)
-            activeQueryClient.getQueryCache().build(activeQueryClient, {
+            targetQueryClient.getQueryCache().build(targetQueryClient, {
               queryKey: key,
               meta: { streamBacked: true, persist: tabsPersist }
             })
-            activeQueryClient.setQueryData(key, parsed.data.tabs)
+            targetQueryClient.setQueryData(key, parsed.data.tabs)
           })
       )
     }
 
-    await Promise.allSettled(reads)
+    await Promise.race([Promise.allSettled(reads), abortedPromise])
     if (!abortController.signal.aborted) {
-      await persistence.flush()
+      await targetPersistence?.flush()
     }
   } catch {
     // Background prefetch is strictly best-effort; never crash the headless notification task.
@@ -259,8 +266,8 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
     appStateSub.remove()
     abortListeners.clear()
     session?.close()
-    persistence?.stop()
-    queryClient?.clear()
+    ephemeralPersistence?.stop()
+    ephemeralQueryClient?.clear()
     inFlightByFingerprint.delete(payload.hostFingerprint)
   }
 }
