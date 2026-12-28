@@ -21,6 +21,7 @@ import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type { ConversationChat } from '../../external-conversations/external-conversation-chat'
+import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-links'
 import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-replies'
@@ -466,6 +467,57 @@ it('tells somebody once that they may not ask', async () => {
   await dm({ id: 'q3', sender: BEN })
   await world.passed(0)
   expect(world.plugin.posts).toMatchObject([{ chat: 'dm' }, { chat: 'dm' }])
+})
+
+it.each([
+  ['a reply to the question', { replyTo: { id: 'post-1' } }, true],
+  ['other words in the group', {}, false],
+  ['words in a direct chat', { chat: { id: 'dm', kind: 'direct' as const } }, true],
+  [
+    'words written before the question',
+    { chat: { id: 'dm', kind: 'direct' as const }, sentAt: Date.now() - 60_000 },
+    false
+  ]
+])('takes %s as the answer: %s', async (_what, message, answers) => {
+  const { ChatAppQuestions } = await import('./chat-app-questions')
+  const place = 'chat' in message ? 'dm:direct' : 'room%3A1:reply/q1'
+  const key = { source: 'plugin' as const, externalId: `${ACCOUNT}:${place}` }
+  let tell: ConversationWatchListener = () => undefined
+  const answer = vi.fn(async () => ({ outcome: 'accepted' }))
+  const seam = {
+    watch: (_target: unknown, listener: ConversationWatchListener) => {
+      tell = listener
+      return () => undefined
+    },
+    receipts: { known: () => false, run: (...[, , , , run]: (() => Promise<unknown>)[]) => run!() },
+    answer
+  }
+  const say = vi.fn(async () => ({ kind: 'done', id: 'post-1' }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
+  const deps = { seam: () => seam, host: () => ({}), outbox: { say } } as never
+  const questions = new ChatAppQuestions(deps)
+  questions.watch()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a question reads of the event.
+  tell({
+    kind: 'prompt',
+    conversation: key,
+    prompt: { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
+  } as never)
+  await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(1))
+  await Promise.resolve()
+  const written = { id: 'q2', sender: MAYA, text: 'the blue one', addressed: 'me' as const }
+  const room = { id: 'room:1', kind: 'group' as const }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real seam and asker are not reached.
+  const taken = await questions.answered(
+    seam as never,
+    key,
+    'room/q2',
+    {} as never,
+    { chat: room, ...written, ...message },
+    true
+  )
+  expect(taken).toBe(answers)
+  expect(answer).toHaveBeenCalledTimes(answers ? 1 : 0)
 })
 
 it('goes on treating a group as one when it is called a direct chat later', async () => {
