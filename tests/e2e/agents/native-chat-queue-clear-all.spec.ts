@@ -29,10 +29,13 @@ const fixtureCommand = (...args: string[]) =>
     timeout: 170_000
   })
 
+// One worker: the tests share a fixture server, which the last one stops.
+test.describe.configure({ mode: 'default' })
 // The headless Chrome already on the machine; the app under test is not involved.
 test.use({ channel: 'chrome', viewport: { width: 1000, height: 760 } })
 
 test.beforeAll(() => {
+  // A cold fixture server compiles the renderer before its first page.
   test.setTimeout(180_000)
   fixtureCommand(`${FIXTURE}:harness`)
 })

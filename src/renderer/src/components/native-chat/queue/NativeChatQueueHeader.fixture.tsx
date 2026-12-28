@@ -9,7 +9,7 @@ import {
   type NativeChatOrcaStopView
 } from '../messages/notices/native-chat-orca-stop-context'
 import { NativeChatDock } from '../pane/dock/NativeChatDock'
-import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
 import { NativeChatQueuedMessageList } from './NativeChatQueuedMessageList'
 
