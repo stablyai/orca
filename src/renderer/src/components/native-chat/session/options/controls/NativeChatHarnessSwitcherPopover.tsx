@@ -91,6 +91,7 @@ type NativeChatHarnessSwitcherPopoverProps = {
   harnessSwitch: NativeChatHarnessSwitchControl
   model: SessionOptionDescriptor
   options: readonly SessionOptionDescriptor[]
+  providerPicker?: React.ReactNode
   pendingIds: ReadonlySet<string>
   cliUpdate?: SessionOptionsCliUpdate
   onActiveCliUpdated?: () => void
@@ -104,6 +105,7 @@ function HarnessSwitcherBody({
   harnessSwitch,
   model,
   options,
+  providerPicker,
   pendingIds,
   cliUpdate,
   onActiveCliUpdated,
@@ -244,6 +246,7 @@ function HarnessSwitcherBody({
   // A pick resolves as a chat, never as the agent's preferred Terminal setup.
   // A live write in flight holds further picks, rail ones too, which it would drop.
   const writing = live.some((row) => pendingIds.has(row.id))
+  const providerRefreshing = Boolean(providerPicker) && !model.settable
   const pick: AgentLaunchPickerDropdownPick = (
     agent,
     draft,
@@ -252,7 +255,7 @@ function HarnessSwitcherBody({
     _permissionPicked,
     modelPicked
   ) => {
-    if (writing) {
+    if (writing || (agent === activeAgent && providerRefreshing)) {
       return
     }
     onNotePick()
@@ -316,6 +319,9 @@ function HarnessSwitcherBody({
       draftScope={draftScope}
       disabled={harnessSwitch.switching}
       optionWriteInFlight={writing}
+      liveProviderOptions={
+        providerPicker ? { agent: activeAgent, refreshing: providerRefreshing } : undefined
+      }
       selectAgentOnTab
       browseOnTab
       flatModelList
@@ -328,13 +334,16 @@ function HarnessSwitcherBody({
       onSearchQueryChange={setSearchQuery}
       suppressEmptySearch={promptMatch !== null}
       modelListHeader={
-        displayedCliUpdate && promptMatch ? (
-          <NativeChatModelCliUpdatePrompt
-            match={promptMatch}
-            cliUpdate={displayedCliUpdate}
-            density="switcher"
-          />
-        ) : null
+        <>
+          {displayedAgent === activeAgent ? providerPicker : null}
+          {displayedCliUpdate && promptMatch ? (
+            <NativeChatModelCliUpdatePrompt
+              match={promptMatch}
+              cliUpdate={displayedCliUpdate}
+              density="switcher"
+            />
+          ) : null}
+        </>
       }
       onPick={pick}
       onClose={close}

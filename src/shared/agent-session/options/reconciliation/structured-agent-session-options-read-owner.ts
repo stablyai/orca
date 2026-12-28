@@ -61,6 +61,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
   let version = 0
   let dirty = true
   let retries = 0
+  let providerRetries = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   const cancelRetry = () => {
     clearTimeout(retryTimer)
@@ -124,16 +125,30 @@ export function createStructuredAgentSessionOptionsReadOwner(
           }
           notify()
         }
-        if (isCurrentRead() && !dirty && retries < 2) {
-          retries++
-          retryTimer = setTimeout(() => {
-            retryTimer = undefined
-            if (!isCurrentRead()) {
-              return
-            }
-            dirty = true
-            schedule()
-          }, 250)
+        const fastRetry = retries < 2
+        const provider = attached.controller.current('modelProvider')
+        const recoveringProvider =
+          provider && completed.includes(provider.identity) && providerRetries < 3
+        if (isCurrentRead() && !dirty && (fastRetry || recoveringProvider)) {
+          if (fastRetry) {
+            retries++
+          } else {
+            providerRetries++
+          }
+          retryTimer = setTimeout(
+            () => {
+              retryTimer = undefined
+              if (
+                !isCurrentRead() ||
+                (!fastRetry && attached.controller.current('modelProvider') !== provider)
+              ) {
+                return
+              }
+              dirty = true
+              schedule()
+            },
+            fastRetry ? 250 : 5_000
+          )
         }
         return
       }
@@ -141,6 +156,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
         return
       }
       retries = 0
+      providerRetries = 0
       cancelRetry()
       const before = snapshot
       const { optionCatalog } = attached
@@ -169,6 +185,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
   const invalidate = () => {
     cancelRetry()
     retries = 0
+    providerRetries = 0
     version++
     dirty = true
     schedule()
@@ -198,6 +215,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
     /** Its view moved to another chat: the answer stays to show on return, but the process may restart
      * and the options move meanwhile, so its reports and accepted inputs wait for the next answer. */
     markAway() {
+      cancelRetry()
       const current = snapshot.optionState
       snapshot = {
         ...snapshot,
@@ -206,6 +224,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
           record: cloneStructuredAgentSessionOptionRecord(current.record),
           reportedPermissionMode: undefined,
           reportedEffort: undefined,
+          modelProvider: undefined,
           fallbackModel: undefined,
           sessionNeverStarted: undefined,
           catalogNamesConfiguredModel: undefined,
@@ -228,6 +247,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
                 record: cloneStructuredAgentSessionOptionRecord(current.record),
                 reportedPermissionMode: undefined,
                 reportedEffort: undefined,
+                modelProvider: undefined,
                 fallbackModel: undefined,
                 sessionNeverStarted: undefined
               }

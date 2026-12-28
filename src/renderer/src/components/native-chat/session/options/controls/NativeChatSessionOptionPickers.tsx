@@ -1,4 +1,5 @@
 import { memo, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { NativeChatModelProviderPicker } from './NativeChatModelProviderPicker'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,6 +24,11 @@ import {
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
+import {
+  NO_PENDING_PICKS,
+  withPendingValue,
+  type PendingPick
+} from './native-chat-option-picker-pending-value'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { effortSliderLevels } from './native-chat-effort-levels'
 import { useEffortLabel } from './NativeChatEffortLabel'
@@ -57,36 +63,6 @@ export type NativeChatSessionOptionPickersProps = {
   agent?: string
   /** Fixtures only: open the popover on initial mount. */
   defaultOpen?: boolean
-}
-
-/** A descriptor write in flight; its value shows until it settles. */
-type PendingPick = { id: string; value?: SessionOptionValue }
-const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
-
-// Show pending picks in place while open; refusal restores the host snapshot.
-function withPendingValue(
-  descriptor: SessionOptionDescriptor,
-  pending: PendingPick | null
-): SessionOptionDescriptor {
-  if (pending?.id !== descriptor.id) {
-    return descriptor
-  }
-  const { kind } = descriptor
-  if (kind.type === 'select' && typeof pending.value === 'string') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  if (kind.type === 'boolean' && typeof pending.value === 'boolean') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  return descriptor
 }
 
 type SessionOptionPopoverProps = {
@@ -149,8 +125,10 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
   const { model, options, pendingIds, demandModelCatalog, checkCliUpdate } = props
   // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
   const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
+  const provider = options.find((option) => option.id === 'modelProvider')
   const canOpen =
     Boolean(harnessSwitch) ||
+    Boolean(provider && demandModelCatalog) ||
     [model, ...options].some(
       (descriptor) =>
         descriptor.settable &&
@@ -244,7 +222,11 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
       : null
 
   const set = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
-    if (pendingIds.has(descriptor.id)) {
+    if (
+      pendingIds.has(descriptor.id) ||
+      (provider && !descriptor.settable) ||
+      (descriptor === provider && (props.isWorking || pendingIds.size > 0))
+    ) {
       return
     }
     focusReturn.notePick()
@@ -267,6 +249,14 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
     setOpen(false)
     props.onAction(descriptor)
   }
+  const providerPicker = provider && (
+    <NativeChatModelProviderPicker
+      provider={provider}
+      busy={pendingIds.has(provider.id)}
+      disabled={!provider.settable || props.isWorking || pendingIds.size > 0}
+      onSet={(value) => set(provider, value)}
+    />
+  )
 
   return (
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
@@ -356,6 +346,7 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
             harnessSwitch={harnessSwitch}
             model={model}
             options={options}
+            providerPicker={providerPicker}
             pendingIds={pendingIds}
             cliUpdate={props.cliUpdate}
             onActiveCliUpdated={demandModelCatalog}
@@ -365,6 +356,7 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
           />
         ) : (
           <>
+            {providerPicker}
             {model.kind.type === 'select' && !model.action ? (
               <NativeChatModelCombobox
                 choices={model.kind.choices}
@@ -396,7 +388,7 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
               </NativeChatSessionOptionWriteGroup>
             )}
             <NativeChatSessionOptionRows
-              options={options}
+              options={options.filter((option) => option !== provider)}
               shownReason={model.settable ? null : modelReason}
               pendingIds={pendingIds}
               onSet={set}

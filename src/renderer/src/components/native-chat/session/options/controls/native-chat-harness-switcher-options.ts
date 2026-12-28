@@ -119,10 +119,11 @@ function mergeLiveActiveCatalog(
   if (liveModel?.kind.type !== 'select' || liveModel.kind.choices.length === 0) {
     return entry
   }
+  const providerScoped = liveOptions?.some((row) => row.id === 'modelProvider')
   const hasCatalog = entry.catalog.origin !== 'unknown'
   const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
   // Its own listing may lack the running model; hidden aliases lack what would fold them.
-  const own = hasCatalog && independentAgentModelCatalog(entry.agent)
+  const own = !providerScoped && hasCatalog && independentAgentModelCatalog(entry.agent)
   const live = liveModel.kind.choices.filter((c) => c.value === currentValue || (!own && !c.hidden))
   const toChoice = ({ value, label, description }: (typeof liveModel.kind.choices)[number]) => ({
     value,
@@ -157,8 +158,8 @@ function mergeLiveActiveCatalog(
       id: choice.value,
       label: choice.label,
       ...(choice.description ? { description: choice.description } : {}),
-      isDefault: !hasCatalog && isCurrent,
-      ...(hasCatalog && isCurrent ? { runningOnly: true as const } : {}),
+      isDefault: (providerScoped || !hasCatalog) && isCurrent,
+      ...(!providerScoped && hasCatalog && isCurrent ? { runningOnly: true as const } : {}),
       ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
       efforts: isCurrent ? liveEfforts : [],
       ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)
@@ -169,7 +170,7 @@ function mergeLiveActiveCatalog(
       ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
     }
   }
-  if (entry.catalog.origin !== 'unknown') {
+  if (!providerScoped && entry.catalog.origin !== 'unknown') {
     const existingIds = new Set(entry.catalog.models.map((row) => row.id))
     const extras = live
       .filter((choice) => choice.value.length > 0 && !existingIds.has(choice.value))
@@ -180,11 +181,7 @@ function mergeLiveActiveCatalog(
   }
   return {
     ...entry,
-    catalog: {
-      origin: 'live-session',
-      fetchedAt: 0,
-      models: live.map(buildLiveOption)
-    },
+    catalog: { origin: 'live-session', fetchedAt: 0, models: live.map(buildLiveOption) },
     catalogRead: 'settled'
   }
 }

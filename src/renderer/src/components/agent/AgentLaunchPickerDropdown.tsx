@@ -59,6 +59,8 @@ export type AgentLaunchPickerDropdownProps = {
   disabled?: boolean
   /** Holds picks while a live option write runs; option rows stay focusable but ignore edits. */
   optionWriteInFlight?: boolean
+  /** A live provider owns this pane's draft while its model and effort are being refreshed. */
+  liveProviderOptions?: { agent: string; refreshing: boolean }
   selectAgentOnTab?: boolean
   /** Rail tabs and search agent rows only browse; picking a model commits. */
   browseOnTab?: boolean

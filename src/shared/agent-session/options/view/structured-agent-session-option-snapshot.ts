@@ -30,6 +30,7 @@ import { listedModelDescribing } from '../model-catalog/structured-agent-session
 import { structuredAgentSessionPermissionDescriptor } from '../permissions/structured-agent-session-permission-option'
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
+import { modelProviderDescriptor } from './structured-agent-session-model-provider-descriptor'
 import { modelPlaceholder } from './structured-agent-session-model-placeholder'
 
 /** A session that lists no models picks one itself; display-only, so Send never captures it. */
@@ -271,6 +272,10 @@ export function structuredAgentSessionOptionSnapshot(
         : option
   )
   const interaction = structuredAgentSessionInteractionDescriptor(state)
+  const provider = modelProviderDescriptor(state)
+  if (provider) {
+    options.push(provider)
+  }
   return [...options, ...(permission ? [permission] : []), ...(interaction ? [interaction] : [])]
 }
 
@@ -297,12 +302,12 @@ export function canSetStructuredAgentSessionOption(
   if (!interactionReady || pending || (id === 'fastMode' && state.fastModeRestricted)) {
     return false
   }
-  if (id === 'permissionMode' || id === 'interactionMode') {
+  if (id === 'permissionMode' || id === 'interactionMode' || id === 'modelProvider') {
     const descriptor = snapshot.find((entry) => entry.id === id)
     return (
       descriptor?.settable === true &&
       descriptor.kind.type === 'select' &&
-      (value === 'own'
+      (id !== 'modelProvider' && value === 'own'
         ? state.permissionOwnSupported === true
         : descriptor.kind.choices.some((choice) => choice.value === value))
     )

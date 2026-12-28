@@ -1,5 +1,11 @@
-import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
+import {
+  acpEffortOption,
+  acpSelectByCategory,
+  acpSelectById,
+  acpWithCurrentMode
+} from './acp-select-choices'
 import * as menu from './acp-model-menu'
+import { acpModelProviderChanged, acpModelProviderSelect } from './acp-model-provider'
 import { AcpSessionModelListing } from './acp-session-model-listing'
 export type { AcpOptionWrite } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
@@ -164,7 +170,7 @@ export class AcpStructuredOptions {
     ) {
       return false
     }
-    const opt = this.idSelect(write.configId)
+    const opt = acpSelectById(this.configOptions, write.configId)
     if (
       !opt ||
       opt.currentValue !== write.value ||
@@ -206,6 +212,11 @@ export class AcpStructuredOptions {
       return
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
+    if (acpModelProviderChanged(this.dialect, this.configOptions, configOptions)) {
+      this.models = null
+      this.selectorProof = null
+      this.invalidateInput('model')
+    }
     this.configOptions = configOptions
     if (
       applied &&
@@ -221,8 +232,9 @@ export class AcpStructuredOptions {
         this.unobservedCurrent.delete(k)
       }
     }
-    const effortOpt = this.effortOption()
-    obs('model', this.select('model'))
+    const effortOpt = acpEffortOption(this.configOptions)
+    obs('model', acpSelectByCategory(this.configOptions, 'model'))
+    obs('modelProvider', acpModelProviderSelect(this.dialect, configOptions))
     obs('effort', effortOpt)
     if (
       settled &&
@@ -231,8 +243,8 @@ export class AcpStructuredOptions {
     ) {
       this.unobservedCurrent.delete('effort')
     }
-    obs('fastMode', this.idSelect(this.dialect.fastConfigId))
-    obs('thinking', this.idSelect(this.dialect.thinkingConfigId))
+    obs('fastMode', acpSelectById(this.configOptions, this.dialect.fastConfigId))
+    obs('thinking', acpSelectById(this.configOptions, this.dialect.thinkingConfigId))
     const proof = this.selectorProof
     if (!proof || this.writing > 0) {
       return
@@ -249,7 +261,8 @@ export class AcpStructuredOptions {
     const reselect =
       split &&
       ((proof.effort !== undefined && now.effort === undefined) ||
-        menu.acpChatModel(this.dialect, split, this.select('model')) === split)
+        menu.acpChatModel(this.dialect, split, acpSelectByCategory(this.configOptions, 'model')) ===
+          split)
     if (reselect || drifted('model') || drifted('effort')) {
       this.appliedInput.delete('effort')
       // The same base can restore effort independently until its menu or the selector changes.
@@ -318,13 +331,8 @@ export class AcpStructuredOptions {
 
   readonly modelListing = new AcpSessionModelListing(this)
 
-  reported(): Readonly<Record<string, string>> {
-    const { current } = this.read()
-    return {
-      ...(current.model ? { model: current.model } : {}),
-      ...(current.effort ? { effort: current.effort } : {})
-    }
-  }
+  reported = (): Readonly<Record<string, string>> =>
+    menu.acpReportedModelAndEffort(this.read().current)
 
   observedCurrent(values?: Readonly<Partial<Record<string, string>>>) {
     return { ...this.read().current, reportedPermissionMode: this.reportedPermissionMode(values) }
@@ -336,23 +344,25 @@ export class AcpStructuredOptions {
     if (!values) {
       return this.applied.get('permissionMode') ?? null
     }
-    const current = this.select(this.permissionCategory())?.currentValue
+    const current = acpSelectByCategory(this.configOptions, this.permissionCategory())?.currentValue
     return current
       ? (Object.entries(values).find(([, value]) => value === current)?.[0] ?? null)
       : null
   }
 
   // Match the mode category rather than assuming an agent's config ID.
-  modeConfigId = (): string => this.select('mode')?.id ?? 'mode'
+  modeConfigId = (): string => acpSelectByCategory(this.configOptions, 'mode')?.id ?? 'mode'
 
   private permissionCategory = (): string => this.dialect.permissionConfig?.category ?? 'mode'
 
   permissionConfigId = (): string =>
-    this.select(this.permissionCategory())?.id ?? this.dialect.permissionConfig?.defaultId ?? 'mode'
+    acpSelectByCategory(this.configOptions, this.permissionCategory())?.id ??
+    this.dialect.permissionConfig?.defaultId ??
+    'mode'
 
   hasPermissionConfigOption = (): boolean =>
-    this.select(this.permissionCategory()) !== null ||
-    this.idSelect(this.dialect.permissionConfig?.defaultId) !== null
+    acpSelectByCategory(this.configOptions, this.permissionCategory()) !== null ||
+    acpSelectById(this.configOptions, this.dialect.permissionConfig?.defaultId) !== null
 
   concreteModelId = (): string | undefined => {
     const { model, effort } = this.currentValues()
@@ -364,15 +374,4 @@ export class AcpStructuredOptions {
   // Only the running values, so config notifications don't project the whole catalog again.
   private currentValues = (): Readonly<Record<string, string | undefined>> =>
     menu.acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
-
-  private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)
-
-  private idSelect(id: string | undefined): SelectOption | null {
-    const option = id ? this.configOptions.find((entry) => entry.id === id) : undefined
-    return option?.type === 'select' ? option : null
-  }
-
-  private select(category: string): SelectOption | null {
-    return acpSelectByCategory(this.configOptions, category)
-  }
 }
