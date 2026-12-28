@@ -37,7 +37,7 @@ export type StartPageState = {
   draft: StartPageDraft
   /** Counts openings, so pressing New on an open page can focus it again. */
   opened: number
-  /** Kept from an earlier run: not mounted until it is opened. */
+  /** Unmounted until reopened from history or saved drafts. */
   resting?: true
 }
 
@@ -85,10 +85,17 @@ export function findStartPage(pages: StartPages, scope: string): StartPageState 
   return pages.find((page) => startPageDraftScope(page) === scope)
 }
 
-/** Going elsewhere keeps a page with something typed as a draft and drops an empty one. */
+/** Empty pages only need their opening data for Back/Forward. */
 export function leaveStartPage(pages: StartPages): StartPages {
   const shown = shownStartPage(pages)
-  return shown ? parkStartPage(pages, shown.id) : pages
+  if (!shown) {
+    return pages
+  }
+  return updateStartPage(pages, shown.id, (page) => ({
+    ...page,
+    shown: false,
+    ...(page.draft.text === '' ? { resting: true } : {})
+  }))
 }
 
 /** `data` starts the page over from there once it is opened again. */
@@ -132,6 +139,27 @@ function targetHostId({ initialWorkspaceTarget }: Record<string, unknown>): unkn
   return isPlainRecord(initialWorkspaceTarget) ? initialWorkspaceTarget.hostId : undefined
 }
 
+/** Whether a saved draft is currently aimed at creating a new workspace rather than a thread or bot chat. */
+function isDraftForNewWorkspace(page: StartPageState): boolean {
+  const { resume } = page.draft
+  const resumed = isPlainRecord(resume.resumed) ? resume.resumed : null
+  if (resumed?.contact || resumed?.projectless === true) {
+    return false
+  }
+  if (page.draft.projectGroupId !== null) {
+    return true
+  }
+  const places = resumed && isPlainRecord(resumed.places) ? resumed.places : null
+  if (places && page.draft.repoId) {
+    const hostId = targetHostId(resume) ?? 'local'
+    const projectKey = `${String(hostId)} ${page.draft.repoId}`
+    if (projectKey in places) {
+      return places[projectKey] === null
+    }
+  }
+  return resume.startsWorkspace === true || page.data.startsWorkspace === true
+}
+
 /** The latest draft New brings back; a project's own New brings back only that project's. */
 function findDraftToReopen(
   pages: StartPages,
@@ -144,6 +172,7 @@ function findDraftToReopen(
     return undefined
   }
   const { initialRepoId: repoId, initialProjectGroupId: groupId } = data
+  const wantsNewWorkspace = data.startsWorkspace === true
   const hostId = targetHostId(data)
   // Its workspace is being made; should that fail, it is a draft again.
   const inCreation = new Set(
@@ -156,6 +185,7 @@ function findDraftToReopen(
       (page) =>
         page.draft.text !== '' &&
         !inCreation.has(startPageDraftScope(page)) &&
+        (!wantsNewWorkspace || isDraftForNewWorkspace(page)) &&
         (!groupId || page.draft.projectGroupId === groupId) &&
         (!repoId || (page.draft.projectGroupId === null && page.draft.repoId === repoId)) &&
         (!hostId || targetHostId(page.draft.resume) === hostId)

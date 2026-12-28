@@ -8,10 +8,12 @@ import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/proje
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
+import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
 import type { AppState } from '@/store/types'
 
 type NewWorkspaceShortcutModalData = {
   telemetrySource: 'shortcut'
+  startsWorkspace?: boolean
   initialRepoId?: string
   initialProjectGroupId?: string
   initialWorkspaceTarget?: WorkspaceCreationTargetHint
@@ -31,6 +33,7 @@ export function buildNewWorkspaceShortcutModalData(
         | 'activeWorkspaceKey'
         | 'activeWorktreeId'
         | 'activeWorkspaceExecutionHostId'
+        | 'settings'
       >
     >
 ): NewWorkspaceShortcutModalData {
@@ -53,12 +56,16 @@ export function buildNewWorkspaceShortcutModalData(
       },
       'shortcut'
     )
+  const startsWorkspace = !scopedWindowSeed && startsNewWorkspaceByDefault(state.settings ?? null)
   const linearIssue =
     state.activeView === 'tasks' ? (state.taskPageData.openLinearIssue ?? null) : null
   if (!linearIssue) {
     return scopedWindowSeed
       ? { ...scopedWindowSeed, telemetrySource: 'shortcut' }
-      : { telemetrySource: 'shortcut' }
+      : {
+          telemetrySource: 'shortcut',
+          ...(startsWorkspace ? { startsWorkspace: true } : {})
+        }
   }
 
   return {
@@ -84,6 +91,7 @@ export function openNewWorkspaceFromShortcut(
         | 'activeWorkspaceKey'
         | 'activeWorktreeId'
         | 'activeWorkspaceExecutionHostId'
+        | 'settings'
       >
     >
 ): void {

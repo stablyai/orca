@@ -1,3 +1,4 @@
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { groupedBy } from '#shared/collections/grouped-by'
 import {
@@ -58,6 +59,7 @@ export type ThreadListHeading = {
   pinHost?: boolean
   projectGroup?: ProjectGroup
   /** A status or pull request lane's icon. */
+  agentStatus?: AgentListStatus
   visual?: SidebarHeaderVisual
 }
 
@@ -108,7 +110,14 @@ export function arrangeThreadListProjects(
   const threadsUnder = new Map<string, SidebarThread[]>()
   const addUnder = (groupId: string | null | undefined, own: readonly SidebarThread[]): void => {
     for (let path = paths.get(groupId ?? ''); path; path = path.parent) {
-      threadsUnder.set(path.key, [...(threadsUnder.get(path.key) ?? []), ...own])
+      let under = threadsUnder.get(path.key)
+      if (!under) {
+        under = []
+        threadsUnder.set(path.key, under)
+      }
+      for (const thread of own) {
+        under.push(thread)
+      }
     }
   }
   for (const { id } of projectGroups) {

@@ -43,6 +43,7 @@ export type SavedThread = {
   pane: string
 }
 export type SidebarThread = AgentPaneThread & {
+  waitingWorkers?: readonly AgentPaneThread[]
   saved?: SavedThread
   untitledChat?: boolean
   /** The pane has no name for its resumed session yet; a saved one is better. */

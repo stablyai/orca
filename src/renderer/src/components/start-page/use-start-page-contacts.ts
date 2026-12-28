@@ -5,7 +5,9 @@ import {
   imageSendAttachments,
   promptWithImagePaths
 } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
+import { useBots } from '@/lib/bot-catalog'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import type {
@@ -70,7 +72,12 @@ export function useStartPageContacts({
   onClose: (outcome: ComposerSubmitOutcome) => void
   isCancelled: () => boolean
 }) {
-  const offered = useBotsEnabled() && enabled
+  const offered = useAppStoreFieldsWhen(
+    enabled,
+    ['settings', 'orcaProfileAuthStatus'],
+    selectBotsListed,
+    false
+  )
   const bots = useBots(offered)
   const groups = useBotGroups(offered)
   const liveHostIds = useLiveBotHostIds(offered)

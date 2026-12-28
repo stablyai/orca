@@ -38,13 +38,28 @@ export type PlacementActions = {
 }
 
 /** `row` is null for a new workspace. */
-export function placeName(row: Worktree | null, t: Translate): string {
+export function placeName(row: Worktree | null, isGit: boolean, t: Translate): string {
   if (row === null) {
     return t('startPage.newWorkspace', 'New workspace')
   }
-  return row.isMainWorktree
-    ? t('startPage.projectFolder', 'Project folder')
-    : row.displayName.trim() || branchDisplayName(row.branch)
+  if (row.isMainWorktree) {
+    return isGit
+      ? t('startPage.mainCheckout', 'Main checkout')
+      : t('startPage.projectFolder', 'Project folder')
+  }
+  return row.displayName.trim() || branchDisplayName(row.branch)
+}
+
+/** The branch that tells the place apart: a new workspace's base, or what the main checkout is on. */
+export function placeBranch(
+  row: Worktree | null,
+  isGit: boolean,
+  base: string | undefined
+): string | undefined {
+  if (row === null) {
+    return base
+  }
+  return isGit && row.isMainWorktree ? branchDisplayName(row.branch) || undefined : undefined
 }
 
 /** `row` is null for a new workspace. */
@@ -109,7 +124,7 @@ export function StartPagePlacementMenu({
   const main = workspaces.find((row) => row.isMainWorktree) ?? null
 
   const place = (row: Worktree | null): React.JSX.Element => {
-    const name = placeName(row, t)
+    const name = placeName(row, isGit, t)
     const branch = row && isGit && row.branch ? branchDisplayName(row.branch) : undefined
     // Says why a search found it.
     const isFoundByBranch =
@@ -121,7 +136,7 @@ export function StartPagePlacementMenu({
         id={row?.id ?? NEW_WORKSPACE}
         icon={<PlaceIcon row={row} isGit={isGit} />}
         title={name}
-        detail={row === null ? base : isFoundByBranch ? branch : undefined}
+        detail={placeBranch(row, isGit, base) ?? (isFoundByBranch ? branch : undefined)}
         // Something to make rather than a place to be in; the chip says when it is the choice.
         selected={row !== null && value === row}
         reserveSettings={row === null}
@@ -137,7 +152,7 @@ export function StartPagePlacementMenu({
     const found = [...(main ? [main] : []), ...recent]
       .map((row) => ({
         row,
-        score: matchDestination(row.id, query, [placeName(row, t), row.branch, row.path])
+        score: matchDestination(row.id, query, [placeName(row, isGit, t), row.branch, row.path])
       }))
       .filter(({ score }) => score > 0)
       .toSorted((a, b) => b.score - a.score)
@@ -148,7 +163,7 @@ export function StartPagePlacementMenu({
         id="name"
         icon={<FolderPlus className="size-3.5" />}
         title={t('startPage.namedPlace', '{{place}} “{{name}}”', {
-          place: placeName(null, t),
+          place: placeName(null, isGit, t),
           name: query
         })}
         onSelect={() => {

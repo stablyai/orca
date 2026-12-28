@@ -103,6 +103,7 @@ export function ensureJournalLookupIndexes(
   db.exec(
     includeNewItemsIndexes
       ? `${JOURNAL_BASELINE_LOOKUP_INDEXES}${JOURNAL_NEW_DB_ITEMS_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`
-      : `${JOURNAL_BASELINE_LOOKUP_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`
+      : `DROP INDEX IF EXISTS journal_queue_person_cards;
+         ${JOURNAL_BASELINE_LOOKUP_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`
   )
 }

@@ -170,7 +170,8 @@ function resolveMemoizedStatus(
     hostId || archivedPanes.size > 0
       ? getSharedWorktreeAgentRowsSelector(worktreeId, hostId)(statusInputs)
       : undefined
-  const hasArchived = agents?.some((row) => archivedPanes.has(row.paneKey)) === true
+  const hasArchived =
+    archivedPanes.size > 0 && agents?.some((row) => archivedPanes.has(row.paneKey)) === true
   const stoppedOwner = selectStoppedWorktreeEnvironmentId(statusInputs, worktreeId)
   const stoppedEnvironment =
     hostId &&

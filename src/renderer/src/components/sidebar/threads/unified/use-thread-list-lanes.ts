@@ -1,16 +1,20 @@
+import { AppWindow, History } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
-  getWorkspaceStatus,
-  getWorkspaceStatusGroupKey
-} from '#shared/workspace/status/workspace-statuses'
+  AGENT_LIST_STATUS_RANK,
+  agentListStatusNeedsYou,
+  type AgentListStatus
+} from '#shared/agent-status/presentation/agent-list-status'
+import { activityStatusLabel } from '../../../activity/threads/activity-thread-presentation'
+import type { SidebarThread } from '../thread-record'
+import { threadAgentStatus } from './thread-mark'
 import { getPRLaneKey, PR_GROUP_ORDER } from '#shared/workspace-view/workspace-pr-groups'
 import type { AppState } from '@/store/types'
 import type { Worktree } from '#shared/worktree/types'
-import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 import { useWorkspaceBoardStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { getPRGroupKey } from '../../worktree-list/grouping/pr-group-key'
 import { getSidebarHeaderVisual } from '../../worktree-list/rows/header-visuals'
@@ -18,12 +22,12 @@ import type { ThreadListHeading } from './thread-list-projects'
 
 export type ThreadListLanes = {
   headings: readonly ThreadListHeading[]
-  keyOf: (worktree: Worktree) => string
+  keyOf: (worktree: Worktree, thread?: SidebarThread) => string
 }
 
 const samePrCache = (cache: AppState['prCache']) => cache
 
-/** The workspace cards' status or pull request lanes, or null while threads sit under neither. */
+/** Agent status or pull request lanes, or null while threads sit under neither. */
 export function useThreadListLanes(
   groupBy: UnifiedSidebarView['threadGroupBy']
 ): ThreadListLanes | null {
@@ -31,17 +35,39 @@ export function useThreadListLanes(
   const statuses = useWorkspaceBoardStatuses()
   const repoMap = useRepoMap()
   const prCache = useAppStoreKeyWhen(groupBy === 'pr-status', 'prCache', samePrCache, null)
-  return useMemo(() => {
-    if (groupBy === 'workspace-status') {
+  return useMemo<ThreadListLanes | null>(() => {
+    if (groupBy === 'agent-status') {
+      const agentStatuses = (Object.keys(AGENT_LIST_STATUS_RANK) as AgentListStatus[])
+        .filter((status) => !agentListStatusNeedsYou(status) || status === 'waiting')
+        .sort((a, b) => AGENT_LIST_STATUS_RANK[a] - AGENT_LIST_STATUS_RANK[b])
       return {
-        headings: statuses.map((status) => ({
-          key: `threads:${getWorkspaceStatusGroupKey(status.id)}`,
-          label: translateWorkspaceBoardStatusLabel(status, t),
-          depth: 0,
-          visual: getSidebarHeaderVisual({ kind: groupBy, status: status.id }, statuses, t)
-        })),
-        keyOf: (worktree) =>
-          `threads:${getWorkspaceStatusGroupKey(getWorkspaceStatus(worktree, statuses))}`
+        headings: [
+          ...agentStatuses.map((status) => ({
+            key: `threads:agent:${status}`,
+            label:
+              status === 'waiting'
+                ? t('sidebar.cardSlot.needsYou', 'Needs you')
+                : activityStatusLabel(status, t),
+            depth: 0,
+            agentStatus: status
+          })),
+          {
+            key: 'threads:agent:open',
+            label: t('threads.open', 'Open'),
+            depth: 0,
+            visual: { icon: AppWindow, tone: 'text-muted-foreground' }
+          },
+          {
+            key: 'threads:agent:closed',
+            label: t('threads.closed', 'Closed'),
+            depth: 0,
+            visual: { icon: History, tone: 'text-muted-foreground' }
+          }
+        ],
+        keyOf: (_, thread) => {
+          const status = thread ? threadAgentStatus(thread) : 'open'
+          return `threads:agent:${status !== 'open' && status !== 'closed' && agentListStatusNeedsYou(status) ? 'waiting' : status}`
+        }
       }
     }
     if (groupBy === 'pr-status') {

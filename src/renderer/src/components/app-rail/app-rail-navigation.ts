@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { isLiveEntry, isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 import { selectRailPageHidesWorkspaceList } from './app-rail-layout'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 
 type PageCloseActions = Pick<
   UISlice,
@@ -84,13 +85,19 @@ function listRailItemBody(item: ListRailItemId): UISlice['sidebarBody'] {
 }
 
 export function isListRailItemActive(
-  state: Pick<UISlice, 'activeView' | 'sidebarBody'>,
+  state: Pick<UISlice, 'activeView' | 'sidebarBody'> &
+    Partial<Pick<AppState, 'settings' | 'appRailIntroStage'>>,
   item: ListRailItemId
 ): boolean {
-  return (
-    state.activeView === 'terminal' &&
-    (state.sidebarBody ?? 'workspaces') === listRailItemBody(item)
-  )
+  if (state.activeView !== 'terminal') {
+    return false
+  }
+  const showingAgents = selectSidebarShowingAgents({
+    sidebarBody: state.sidebarBody,
+    settings: state.settings ?? null,
+    appRailIntroStage: state.appRailIntroStage
+  })
+  return item === 'activity' ? showingAgents : !showingAgents
 }
 
 /**

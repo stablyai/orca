@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
+import { Eye, Layers, LayoutList } from 'lucide-react'
 import {
   DropdownMenuCheckboxItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
+  DropdownMenuLabel,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
@@ -16,10 +15,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { WorkspaceViewSection } from '#shared/workspace-view/workspace-view-options'
 import { OptionChoiceSubmenu } from '../../worktree-list/controls/OptionChoiceSubmenu'
-import {
-  CARD_LAYOUT_OPTIONS,
-  GROUP_BY_OPTIONS
-} from '../../worktree-list/controls/sidebar-workspace-option-items'
+import { SidebarGroupByToggle } from '../../worktree-list/controls/SidebarGroupByToggle'
+import { GROUP_BY_OPTIONS } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { RowDisplayItems } from '../ThreadDisplayMenu'
 
 function saveView(patch: Partial<UnifiedSidebarView>): void {
@@ -32,7 +29,7 @@ function ViewCheckbox({
   view,
   children
 }: {
-  option: 'reviews' | 'plainTerminals'
+  option: 'reviews' | 'plainTerminals' | 'closedThreads'
   view: UnifiedSidebarView
   children: ReactNode
 }): React.JSX.Element {
@@ -59,50 +56,35 @@ export function PlainTerminalsProperty(): React.JSX.Element | null {
   ) : null
 }
 
-/** How a thread's row looks and what it shows. */
-function ThreadRowDisplaySubmenu({ view }: { view: UnifiedSidebarView }): React.JSX.Element {
+/** Opt-in closed-thread rows under the active workspace card; nothing while the Unified sidebar is off. */
+export function ClosedThreadsProperty(): React.JSX.Element | null {
+  const t = useTranslate()
+  const settings = useAppStoreKey('settings')
+  const view = isSecondaryAppWindow() ? null : unifiedSidebarView(settings)
+  return view ? (
+    <ViewCheckbox option="closedThreads" view={view}>
+      {t('sidebar.unified.closedThreads', 'Closed threads')}
+    </ViewCheckbox>
+  ) : null
+}
+
+/** What a thread's row shows; every thread is drawn the same way. */
+function ThreadDisplaySubmenu({ view }: { view: UnifiedSidebarView }): React.JSX.Element {
   const t = useTranslate()
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
-        {t('sidebar.unified.rowDisplay', 'Row display')}
+        <Eye />
+        {t('threads.display', 'Thread display')}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>
-        <DropdownMenuRadioGroup
-          value={view.threadRows}
-          onValueChange={(id) => {
-            const layout = CARD_LAYOUT_OPTIONS.find((option) => option.id === id)
-            if (layout) {
-              saveView({ threadRows: layout.id })
-            }
-          }}
-        >
-          {CARD_LAYOUT_OPTIONS.map((option) => (
-            <DropdownMenuRadioItem
-              key={option.id}
-              value={option.id}
-              onSelect={(event) => event.preventDefault()}
-            >
-              {option.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
+        <RowDisplayItems display={view} onChange={saveView} />
         <ViewCheckbox option="reviews" view={view}>
           {t('sidebar.cardDisplay.pr', 'PR/MR')}
         </ViewCheckbox>
         <ViewCheckbox option="plainTerminals" view={view}>
           {t('sidebar.unified.plainTerminals', 'Plain terminals')}
         </ViewCheckbox>
-        <RowDisplayItems
-          display={{
-            ...view,
-            // Offer only what the rows as arranged can show.
-            workspaceName: view.threadRows === 'detailed' ? view.workspaceName : undefined,
-            projectName: view.threadRows === 'detailed' ? view.projectName : undefined
-          }}
-          onChange={saveView}
-        />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   )
@@ -114,6 +96,7 @@ function ShowSubmenu({ view, preserveWorkspaceBoardOpen }: ArrangementProps): Re
   const t = useTranslate()
   return (
     <OptionChoiceSubmenu
+      icon={<LayoutList />}
       label={t('sidebar.unified.show', 'Show')}
       choices={[
         { id: 'threads', label: t('sidebar.unified.showThreads', 'Threads'), description: null },
@@ -130,18 +113,38 @@ function ShowSubmenu({ view, preserveWorkspaceBoardOpen }: ArrangementProps): Re
   )
 }
 
-function GroupBySubmenu({ view, preserveWorkspaceBoardOpen }: ArrangementProps): React.JSX.Element {
+function GroupByControl({ view, preserveWorkspaceBoardOpen }: ArrangementProps): React.JSX.Element {
   const t = useTranslate()
   const groupBy = useAppStoreKey('groupBy')
+  if (view.workspaces) {
+    return (
+      <div className="pt-0.5 pb-1">
+        <DropdownMenuLabel>
+          {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.dc0bb670bc', 'Group by')}
+        </DropdownMenuLabel>
+        <div className="px-2 pt-0.5">
+          <SidebarGroupByToggle groupBy={groupBy} setGroupBy={appStoreActions.setGroupBy} />
+        </div>
+      </div>
+    )
+  }
+  const choices = GROUP_BY_OPTIONS.map(({ id, label, description }) =>
+    id === 'workspace-status'
+      ? {
+          id: 'agent-status' as const,
+          label: t('sidebar.unified.agentStatus', 'Agent status'),
+          description: null
+        }
+      : { id, label, description }
+  )
   return (
     <OptionChoiceSubmenu
+      icon={<Layers />}
       label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.dc0bb670bc', 'Group by')}
-      choices={GROUP_BY_OPTIONS}
-      value={view.workspaces ? groupBy : view.threadGroupBy}
-      onChange={(id) =>
-        view.workspaces ? appStoreActions.setGroupBy(id) : saveView({ threadGroupBy: id })
-      }
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+      choices={choices}
+      value={view.threadGroupBy}
+      onChange={(threadGroupBy) => saveView({ threadGroupBy })}
     />
   )
 }
@@ -161,11 +164,11 @@ export function UnifiedSidebarOptionItems({
       {section === 'arrange' ? (
         <>
           <ShowSubmenu view={view} preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen} />
-          <GroupBySubmenu view={view} preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen} />
+          <GroupByControl view={view} preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen} />
         </>
       ) : null}
       {children}
-      {section === 'arrange' && !view.workspaces ? <ThreadRowDisplaySubmenu view={view} /> : null}
+      {section === 'arrange' && !view.workspaces ? <ThreadDisplaySubmenu view={view} /> : null}
     </>
   )
 }

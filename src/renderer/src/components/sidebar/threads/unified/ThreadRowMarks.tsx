@@ -6,9 +6,9 @@ import { ThreadReviewMark } from './ThreadReviewMark'
 
 export function ThreadAgentIcon({ thread }: { thread: SidebarThread }): React.JSX.Element {
   return thread.plainTerminal ? (
-    <Terminal className="size-3.5" />
+    <Terminal className="size-[11px]" />
   ) : (
-    <AgentTypeIcon agentType={thread.agentType} size={14} />
+    <AgentTypeIcon agentType={thread.agentType} size={11} />
   )
 }
 
@@ -29,7 +29,7 @@ export function ThreadRowMarks({
       {view.agentIcon ? (
         <span
           aria-hidden
-          className="flex h-5 shrink-0 items-center justify-center text-muted-foreground"
+          className="flex h-5 w-3.5 shrink-0 items-center justify-center text-muted-foreground"
         >
           <ThreadAgentIcon thread={thread} />
         </span>

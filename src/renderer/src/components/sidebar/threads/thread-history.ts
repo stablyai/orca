@@ -294,6 +294,7 @@ export function useThreadHistory(
     }
   }
   return {
+    openRecords: opened.records,
     threads: opened.threads,
     doneThreads: opened.doneThreads,
     closed,

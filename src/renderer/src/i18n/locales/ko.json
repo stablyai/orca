@@ -2401,6 +2401,17 @@
           "noRoute": "no route to host",
           "terminal": "터미널"
         }
+      },
+      "unifiedSidebar": {
+        "title": "통합 사이드바",
+        "description": "스레드와 워크스페이스가 하나의 사이드바 목록을 공유하며, 새로 만들기를 누르면 생성 대화상자 대신 시작 페이지가 열립니다. 닫힌 스레드는 해당 워크스페이스 아래에 유지되며, 보관이 닫기를 대체합니다. 스레드 섹션을 대체합니다. 스레드 기록은 이 컴퓨터에 유지됩니다.",
+        "kw": {
+          "sidebar": "사이드바",
+          "threads": "스레드",
+          "workspaces": "워크스페이스",
+          "projects": "프로젝트",
+          "archive": "보관"
+        }
       }
     },
     "recoverServer": {
@@ -2455,6 +2466,11 @@
       },
       "description": "최소 한 개의 섹션은 표시하세요.",
       "botsUnavailable": "Bots가 꺼져 있습니다."
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "새 채팅 시작 위치",
+      "newChatsStartInDescription": "마지막 워크스페이스는 이전 위치에서 엽니다. 새 워크스페이스는 항상 자체 사본으로 시작합니다.",
+      "lastWorkspace": "마지막 워크스페이스"
     }
   },
   "menu": {
@@ -27321,6 +27337,17 @@
     "workspaceDelete": {
       "startFailed": "삭제를 시작하지 못했습니다",
       "startFailedDetail": "아무것도 삭제되지 않았습니다. 다시 시도하세요."
+    },
+    "unified": {
+      "show": "표시",
+      "agentStatus": "에이전트 상태",
+      "openWorker": "워커 열기 · {{name}}",
+      "showThreads": "스레드",
+      "showWorkspaces": "워크스페이스",
+      "view": "보기",
+      "filter": "필터",
+      "doneThreads": "완료로 표시된 스레드",
+      "plainTerminals": "일반 터미널"
     }
   },
   "editor": {
@@ -28164,7 +28191,8 @@
     "close": "닫기",
     "save": "저장",
     "undo": "실행 취소",
-    "deleteNamed": "“{{name}}”을(를) 삭제할까요?"
+    "deleteNamed": "“{{name}}”을(를) 삭제할까요?",
+    "back": "뒤로"
   },
   "fileExplorer": {
     "root": {
@@ -29347,7 +29375,8 @@
       "suspendFailed": "VM 워크스페이스를 일시 중지하지 못했습니다"
     },
     "sourceSearch": {
-      "failed": "{{value0}}을(를) 검색하지 못했습니다."
+      "failed": "{{value0}}을(를) 검색하지 못했습니다.",
+      "branches": "브랜치"
     }
   },
   "tabHoverCard": {
@@ -30523,7 +30552,17 @@
     "fewerModels": "모델 접기",
     "openIn": "열기 방식",
     "surfaceChat": "채팅",
-    "surfaceTerminal": "터미널"
+    "surfaceTerminal": "터미널",
+    "inTerminal": "터미널에서",
+    "nothingMatches": "“{{query}}”와 일치하는 항목 없음",
+    "contactGroup": "봇 그룹",
+    "contactBot": "봇",
+    "reasoning": "추론",
+    "openInTerminal": "터미널에서 열기",
+    "bots": "봇",
+    "models": "모델",
+    "searchBotsAndModels": "봇 및 모델 검색",
+    "countMore": "{{count}}개 더 보기"
   },
   "wslMove": {
     "entry": {
@@ -36826,7 +36865,24 @@
     "timestamp": "마지막 활동 시간",
     "status": "상태 표시기",
     "limited": "제한됨",
-    "unconfirmed": "미확인"
+    "unconfirmed": "미확인",
+    "newChat": "새 채팅",
+    "options": "스레드 옵션",
+    "optionsActiveFilters_one": "스레드 옵션(필터 {{count}}개 활성)",
+    "optionsActiveFilters_other": "스레드 옵션(필터 {{count}}개 활성)",
+    "markDone": "완료로 표시",
+    "terminal": "터미널",
+    "earlier": "이전 {{count}}개",
+    "none": "아직 스레드가 없습니다. 워크스페이스에서 에이전트를 시작하면 여기에 표시됩니다.",
+    "markNotDone": "미완료로 표시",
+    "markRead": "읽음으로 표시",
+    "markUnread": "읽지 않음으로 표시",
+    "reopenInNewTab": "새 탭에서 열기",
+    "archiveRunning": "이 스레드는 실행 중입니다. 먼저 중지하거나 응답하세요.",
+    "running": "실행 중",
+    "fewer": "간략히 표시",
+    "showMore": "더 보기",
+    "moreInHistory": "세션 기록에 {{count}}개 더 있음"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 배포판 '{{distro}}'이(가) 실행 중이 아닙니다.",
@@ -36994,5 +37050,83 @@
       "recordsUnreadable": "Orca가 {{path}}에서 이 저장소의 워크트리 기록을 읽을 수 없습니다. 폴더에 접근할 수 있는지 확인한 후 다시 확인하세요.",
       "failed": "Orca가 이 프로젝트에 WSL 안의 워크스페이스가 있는지 확인하지 못했습니다."
     }
+  },
+  "startPage": {
+    "searchingFor": "“{{query}}” 검색 중…",
+    "chatWith": "{{name}}와 채팅",
+    "messageContact": "{{name}}에게 메시지 보내기",
+    "contactAway": "{{name}}은 지금 채팅할 수 없습니다.",
+    "notSaid": "{{name}}에 연결할 수 없습니다. 다시 시도하세요.",
+    "openTerminal": "터미널 열기",
+    "openAgent": "{{agent}} 열기",
+    "createWorkspace": "워크스페이스 만들기",
+    "title": "무엇을 작업할까요?",
+    "send": "보내기",
+    "newWorkspace": "새 워크스페이스",
+    "where": "위치: {{place}}",
+    "whereWithOptions": "위치: {{place}}, 옵션 설정됨",
+    "fromSource": "이슈, PR 또는 브랜치에서",
+    "nameHintLink": "이름 또는 링크(선택)",
+    "nameHintBranch": "이름, #1234, 브랜치 또는 링크(선택)",
+    "nameHint": "이름, #1234 또는 링크(선택)",
+    "searchIssues": "이슈 검색 또는 링크 붙여넣기",
+    "searchSources": "이슈, PR, 브랜치 검색 또는 링크 붙여넣기",
+    "useItsBranchHint": "새 커밋이 {{branch}}에 추가됩니다",
+    "useItsBranch": "해당 브랜치 사용",
+    "branchName": "브랜치 이름",
+    "unsavedPreset": "저장되지 않은 체크아웃 프리셋입니다. 생성하려면 새 워크스페이스 옵션에서 저장하거나 취소하세요.",
+    "nameLabel": "워크스페이스 이름 또는 소스",
+    "noProject": "프로젝트 없음",
+    "command": "실행할 명령",
+    "commandPlaceholder": "실행할 명령(선택)",
+    "disconnected": "{{name}} 연결이 끊어졌습니다.",
+    "branchInUse": "다른 워크스페이스가 이미 {{branch}}를 사용 중입니다.",
+    "taskPlaceholder": "작업 설명, 스킬은 /, 파일은 @",
+    "taskPlaceholderFiles": "작업 설명, 파일은 @",
+    "baseBranchLookupFailedHelp": "다시 시도하거나 옵션에서 시작할 다른 브랜치를 선택하세요.",
+    "missingBaseBranchHelp": "초기 커밋을 생성하거나(예: main) 옵션에서 시작할 다른 브랜치를 선택한 뒤 다시 시도하세요.",
+    "projectOrFolder": "프로젝트 또는 폴더",
+    "clearProject": "프로젝트 없이 작업",
+    "startFrom": "시작 기준",
+    "whereSearch": "워크스페이스 검색",
+    "namedPlace": "{{place}} “{{name}}”",
+    "findSource": "이슈, PR 및 브랜치 검색",
+    "taskPlaceholderSources": "작업 설명, 스킬은 /, 파일은 @, 이슈는 #",
+    "findIssue": "이슈 검색",
+    "branchChoice": "이 워크스페이스의 브랜치",
+    "mainCheckout": "기본 체크아웃",
+    "projectFolder": "프로젝트 폴더",
+    "newWorkspaceOptions": "새 워크스페이스 옵션",
+    "githubIssues": "GitHub 이슈",
+    "pullRequests": "PR",
+    "gitlab": "GitLab 이슈 및 MR",
+    "linearIssues": "Linear 이슈",
+    "jiraIssues": "Jira 이슈",
+    "branches": "브랜치",
+    "add": "파일, 이슈 등 추가",
+    "addHeading": "추가",
+    "attachFiles": "파일 첨부",
+    "linkHeading": "연결",
+    "searchGithubIssues": "GitHub 이슈 검색",
+    "searchPullRequests": "PR 검색",
+    "sourceHint": "검색어를 입력하거나 링크를 붙여넣으세요.",
+    "emptyPasteLink": "다른 프로젝트의 항목을 사용하려면 링크를 붙여넣으세요.",
+    "noOpenIssues": "열린 이슈 없음",
+    "noIssues": "아직 이슈 없음",
+    "noOpenPullRequests": "열린 PR 없음",
+    "noPullRequests": "아직 PR 없음",
+    "noGitlab": "이슈 또는 MR 없음",
+    "noGitlabHelp": "다른 필터를 시도하거나 링크를 붙여넣으세요.",
+    "noLinearIssues": "Linear 이슈 없음",
+    "noLinearIssuesHelp": "다른 워크스페이스를 시도하거나 링크를 붙여넣으세요.",
+    "findJiraIssue": "Jira 이슈 찾기",
+    "noBranches": "다른 브랜치 없음",
+    "noBranchesHelp": "이미 워크스페이스가 있는 브랜치는 표시되지 않습니다.",
+    "noSourcesYet": "아직 표시할 항목 없음",
+    "noMatchesFor": "“{{query}}”와 일치하는 항목 없음",
+    "noMatchesHelp": "더 적은 단어로 시도하거나 링크를 붙여넣으세요.",
+    "showClosedIssues": "닫힌 이슈 표시",
+    "showClosedPullRequests": "병합됨 및 닫힘 표시",
+    "noTypedSources": "아직 이슈나 PR 없음"
   }
 }

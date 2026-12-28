@@ -65,7 +65,7 @@ async function confirmAndDeleteThread(
     }
     const confirmed = await confirm({
       title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', {
-        title: shownThreadTitle(thread.paneTitle, t)
+        title: shownThreadTitle(thread, t)
       }),
       description: historyOnly
         ? t(

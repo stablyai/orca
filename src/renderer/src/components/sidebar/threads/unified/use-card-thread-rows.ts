@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useIsWorktreePickingSendTarget } from '../../workspace-card/activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../../workspace-card/activity/worktree-card-agents-expansion-state'
 import type { WorktreeCardController } from '../../workspace-card/controller/use-worktree-card-controller'
@@ -13,6 +15,10 @@ const NONE: readonly SidebarThread[] = []
 export function useCardThreadRows(card: WorktreeCardController): CardThreads | null {
   const { worktree } = card
   const identity = getWorktreeHostIdentity(worktree)
+  const showClosedThreads = useAppStoreKey(
+    'settings',
+    (settings) => unifiedSidebarView(settings)?.closedThreads === true
+  )
   const listed =
     !card.affiliateListMode &&
     !card.compactLine &&
@@ -20,6 +26,9 @@ export function useCardThreadRows(card: WorktreeCardController): CardThreads | n
     !card.windowMarkerLabel
   const current =
     listed &&
+    showClosedThreads &&
+    !card.compactCards &&
+    card.showInlineAgentList &&
     card.isActive &&
     card.activeSurfaceVariant === 'primary' &&
     // Its open threads look closed while the host is away.

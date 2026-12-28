@@ -85,6 +85,14 @@ const CODEX = models(
   LEVELS.slice(0, 4),
   { serviceTiers: [{ value: 'fast', label: 'Fast' }] }
 )
+const SPEED_TIERS = [
+  { value: 'fast', label: 'Fast', description: '2x speed, increased usage' },
+  {
+    value: 'ultrafast',
+    label: 'Ultrafast',
+    description: 'The fastest available responses for latency-sensitive work.'
+  }
+]
 const OPENCODE = models([
   ['moonshot/kimi-k3', 'Kimi K3'],
   ['zai/glm-5.2', 'GLM 5.2'],
@@ -101,7 +109,12 @@ const ANTIGRAVITY = models([
 const everyday = (claude: Parameters<typeof entry>[3] = {}): AgentPickerEntry[] => [
   entry('claude', 'Claude', CLAUDE, claude),
   entry('claude-agent-teams', 'Claude agent teams', CLAUDE, { surfaces: ['terminal'] }),
-  entry('codex', 'Codex', CODEX, { surfaces: ['chat'] }),
+  entry(
+    'codex',
+    'Codex',
+    CODEX.map((model) => (model.isDefault ? { ...model, serviceTiers: SPEED_TIERS } : model)),
+    { surfaces: ['chat'] }
+  ),
   entry('antigravity', 'Antigravity', ANTIGRAVITY, { surfaces: ['terminal'] }),
   entry('grok', 'Grok', []),
   entry('opencode', 'OpenCode', OPENCODE),
@@ -236,5 +249,28 @@ export const hovered = defineFixture({
   interact: async () => {
     await open()
     await hover('GPT-6.1-Terra')
+  }
+})
+
+export const speedTiers = defineFixture({
+  width: 960,
+  render: () => <Picker agent="codex" />,
+  interact: async () => {
+    await open()
+    document
+      .querySelector('[data-agent-model-setup] button[aria-haspopup="menu"]')
+      ?.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+      )
+    await settle()
+  }
+})
+export const ultracode = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await open()
+    document.querySelector<HTMLElement>('[data-agent-model-setup] [role=switch]')?.click()
+    await settle()
   }
 })

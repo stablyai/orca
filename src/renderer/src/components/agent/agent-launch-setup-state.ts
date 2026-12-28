@@ -219,15 +219,13 @@ export function agentLaunchSetupSummary(
       : entry,
     draft
   )
-  const { model, level, fast } = agentLaunchSetupSummaryParts(
+  const { model, level, speedLabel } = agentLaunchSetupSummaryParts(
     entry,
     state,
     defaultModelLabel,
     chosenOnly
   )
-  return [model, level, fast ? say('fast') : undefined].filter((part): part is string =>
-    Boolean(part)
-  )
+  return [model, level, speedLabel].filter((part): part is string => Boolean(part))
 }
 
 export function agentLaunchSetupSummaryParts(
@@ -235,7 +233,7 @@ export function agentLaunchSetupSummaryParts(
   state: ReturnType<typeof agentLaunchSetupState>,
   defaultModelLabel?: string,
   chosenOnly?: boolean
-): { model?: string; level?: string; fast: boolean } {
+): { model?: string; level?: string; fast: boolean; speedLabel?: string } {
   const { choices } = state.argumentsView
   const chose = (id: string): boolean => !chosenOnly || choices.options?.[id] !== undefined
   const model = state.modelInArguments
@@ -253,13 +251,17 @@ export function agentLaunchSetupSummaryParts(
   const levelChoice = levelKind?.choices.find((choice) => choice.value === levelKind.currentValue)
   const speedRow = state.optionRows.find((row) => row.id === 'fastMode' || row.id === 'serviceTier')
   const speed = speedRow && chose(speedRow.id) ? speedRow.kind : undefined
+  const tier =
+    speed?.type === 'select'
+      ? speed.choices.find((choice) => choice.value === speed.currentValue)
+      : undefined
   const fast =
-    speed?.type === 'boolean'
-      ? speed.currentValue
-      : speed?.type === 'select' &&
-        speed.choices.some(
-          (choice) => choice.value === speed.currentValue && isFastServiceTier(choice)
-        )
+    speed?.type === 'boolean' ? speed.currentValue : Boolean(tier && isFastServiceTier(tier))
+  const speedLabel = fast
+    ? say('fast')
+    : tier && tier.value !== 'default' && tier.value !== 'arguments'
+      ? nativeChatSessionChoiceShortLabel(tier, say, 'serviceTier')
+      : undefined
   return {
     model,
     level:
@@ -270,7 +272,8 @@ export function agentLaunchSetupSummaryParts(
       levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
         ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
         : undefined,
-    fast: Boolean(fast)
+    fast: Boolean(fast),
+    speedLabel
   }
 }
 

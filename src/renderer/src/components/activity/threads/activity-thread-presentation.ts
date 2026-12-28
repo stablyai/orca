@@ -204,8 +204,12 @@ function threadCurrentState(
 }
 
 export function threadAgentStateLabel(thread: AgentPaneThread, t: Translate = translate): string {
+  return activityStatusLabel(activityThreadStatusId(thread), t)
+}
+
+export function activityStatusLabel(status: ActivityThreadStatusId, t: Translate): string {
   // Literal translation keys/fallbacks register catalog references and avoid bundling every state string at boot.
-  switch (activityThreadStatusId(thread)) {
+  switch (status) {
     case 'working':
       return t('auto.components.activity.ActivityPrototypePage.state.working', 'Working')
     case 'monitoring':

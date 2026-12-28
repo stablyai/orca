@@ -3,11 +3,11 @@ import { contrastRatio, mix, type Rgba } from '../../../../shared/color/rgba-con
 
 export const CHAT_HINT_MIX_TOKEN = '--chat-hint-mix'
 // Keep in sync with --chat-hint-mix in main.css, which these searches reproduce for Orca's own colors.
-const CHAT_HINT_MIX = { light: 72, dark: 74 } as const
+const CHAT_HINT_MIX = { light: 72, dark: 73 } as const
 // Keep in sync with --chat-composer-mix in main.css.
-const COMPOSER_MIX = { light: 0, dark: 11 } as const
+const COMPOSER_MIX = { light: 0, dark: 8 } as const
 // Keep in sync with --chat-faint-mix in main.css; a chat's own appearance paints these too.
-export const CHAT_FAINT_MIX = { light: 100, dark: 87 } as const
+export const CHAT_FAINT_MIX = { light: 100, dark: 83 } as const
 /** How much of the terminal's foreground a terminal-colored chat's muted text mixes into its canvas. */
 export const TERMINAL_CHAT_MUTED_MIX = 62
 // Why 3:1: paler than faint text, so the idle hint recedes, yet still legible on the composer.

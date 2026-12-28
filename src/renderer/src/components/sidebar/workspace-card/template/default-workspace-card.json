@@ -41,7 +41,7 @@
     "inlineAgents": "!vars.hasWindowMarker && options.show.inlineAgents && !vars.compact && !place.compactLine",
     "hoverBranch": "vars.compact && vars.branch ? ws.branch : null",
     "hoverDetails": "!vars.hasWindowMarker && (ws.hasRenameError || place.compactLine || (!vars.v2 && !vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverBranch != null)))",
-    "singleLine": "vars.hasWindowMarker ? true : !(vars.hasMetaRow || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
+    "singleLine": "vars.hasWindowMarker ? true : !(vars.hasMetaRow || place.listsThreads == true || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
   },
   "frame": {
     "singleLine": "=vars.singleLine",
@@ -298,7 +298,7 @@
     "props": {
       "fill": true,
       "gap": "xs",
-      "align": "=vars.singleLine && place.listsThreads != true ? 'center' : 'start'",
+      "align": "=vars.singleLine ? 'center' : 'start'",
       "marker": "parent-content"
     },
     "children": [

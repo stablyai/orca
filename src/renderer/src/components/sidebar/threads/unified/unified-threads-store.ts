@@ -4,7 +4,7 @@ import type { ThreadRecords } from './thread-sort'
 
 export type UnifiedThreadActions = {
   open: (thread: SidebarThread) => void
-  archive: (paneKey: string) => void
+  archive: (paneKey: string, options?: { undoToast?: boolean }) => void
   restore: (paneKey: string) => void
   remove: (thread: SidebarThread) => void
 }

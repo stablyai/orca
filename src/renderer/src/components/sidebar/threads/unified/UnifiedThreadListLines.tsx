@@ -13,11 +13,9 @@ import { useThreadHostName } from './use-thread-host-name'
 
 export function ThreadListMoreLine({
   row,
-  detailed,
   onToggle
 }: {
   row: Extract<ThreadListRow, { kind: 'more' }>
-  detailed: boolean
   onToggle: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -30,9 +28,9 @@ export function ThreadListMoreLine({
       aria-expanded={row.open}
       onClick={onToggle}
       className={cn(
-        'flex h-7 min-w-0 items-center gap-1 rounded-lg border border-transparent pr-2.25 text-left leading-none text-muted-foreground worktree-sidebar-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
+        'flex h-7 min-w-0 items-center gap-1 rounded-lg border border-transparent px-2.25 text-left text-xs leading-none text-muted-foreground worktree-sidebar-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
         // Its fill and its words start where the rows' above it do.
-        detailed ? 'ml-2.5 w-[calc(100%-0.625rem)] pl-2.25 text-xs' : 'w-full pl-7.75 text-2xs'
+        'ml-2.5 w-[calc(100%-0.625rem)]'
       )}
     >
       <span className="truncate">{label}</span>

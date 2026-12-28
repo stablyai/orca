@@ -305,6 +305,7 @@ export function StartPageSourceMenu({
                 />
               )}
               <SmartWorkspaceSourceResults
+                startPage
                 controller={controller}
                 t={t}
                 fillsPanel={fillsPanel}

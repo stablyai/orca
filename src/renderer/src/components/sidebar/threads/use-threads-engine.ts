@@ -43,5 +43,5 @@ export function useThreadsEngine({
     unacknowledgeAgents: storeData.unacknowledgeAgents
   })
   const { deleteThread } = useDeleteThread(history, cancelReopen)
-  return { storeData, isBotWorkspace, history, deleteThread, open, cancelReopen }
+  return { allThreads, storeData, isBotWorkspace, history, deleteThread, open, cancelReopen }
 }

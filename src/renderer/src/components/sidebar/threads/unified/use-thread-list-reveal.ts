@@ -98,12 +98,14 @@ export function useThreadListReveal({
   folded,
   frontKey,
   scroller,
+  doneScroller,
   list
 }: {
   build: (folded: ReadonlySet<string>) => ThreadListRow[]
   folded: ReadonlySet<string>
   frontKey: string | undefined
   scroller: HTMLElement | null
+  doneScroller: HTMLElement | null
   list: ReturnType<typeof useListedThreads>
 }): { revealedKey: string | null; mountedKey: string | undefined } {
   const { active, workspaces, repoOf } = list
@@ -178,13 +180,26 @@ export function useThreadListReveal({
         return
       }
     }
-    const { key } = rows[index]
+    const row = rows[index]
+    const { key } = row
+    const rowScroller = row.kind === 'thread' && row.archived ? doneScroller : scroller
     setMounted({ key, frontKey })
-    showRow(scroller, key, request.behavior)
+    if (rowScroller) {
+      showRow(rowScroller, key, request.behavior)
+    }
     if (request.highlight) {
       flashRevealedRow(key)
     }
     finish()
-  }, [worktreeRequest, rowRequest, scroller, build, folded, frontKey, flashRevealedRow])
+  }, [
+    worktreeRequest,
+    rowRequest,
+    scroller,
+    doneScroller,
+    build,
+    folded,
+    frontKey,
+    flashRevealedRow
+  ])
   return { revealedKey: highlightedRevealRowKey, mountedKey }
 }

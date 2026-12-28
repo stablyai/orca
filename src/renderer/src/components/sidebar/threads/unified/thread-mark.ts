@@ -26,9 +26,22 @@ function hitUsageLimit(thread: SidebarThread): boolean {
   )
 }
 
+export function threadAgentStatus(thread: SidebarThread): AgentListStatus | 'closed' | 'open' {
+  if (thread.waitingWorkers) {
+    return 'waiting'
+  }
+  if (thread.saved) {
+    return 'closed'
+  }
+  return threadStarted(thread) ? activityThreadStatusId(thread) : 'open'
+}
+
 /** What a thread says about itself; a read finish and a closed thread say nothing. */
 export function threadMark(thread: SidebarThread): ThreadMark | undefined {
-  const state = threadStarted(thread) && !thread.saved ? activityThreadStatusId(thread) : 'idle'
+  const state = threadAgentStatus(thread)
+  if (state === 'closed' || state === 'open') {
+    return thread.unread ? 'unread' : undefined
+  }
   if (state === 'failed' && hitUsageLimit(thread)) {
     return 'limited'
   }

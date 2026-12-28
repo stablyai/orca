@@ -1,10 +1,8 @@
 import type { StartPageContactsProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { useMemo } from 'react'
-import { Plus } from 'lucide-react'
 import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { BotGroupFaces } from '@/components/bots/groups/BotGroupFaces'
-import { openBotTemplates } from '@/components/bots/templates/bot-templates-open'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -46,16 +44,6 @@ export function useStartPageContactChoices({
   return useMemo(() => {
     if (!offered) {
       return []
-    }
-    if (list.length === 0) {
-      return [
-        {
-          id: 'new-bot',
-          label: t('startPage.newBot', 'New bot…'),
-          icon: <Plus className="size-4" />,
-          onSelect: () => openBotTemplates()
-        }
-      ]
     }
     return list
       .filter(({ ready }) => ready)

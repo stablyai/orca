@@ -161,6 +161,25 @@ export const pickerOpen = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
 })
+export const pickerOpenNoBots = defineFixture({
+  ...FRAME,
+  render: () => (
+    <div className="min-h-[640px]">
+      <StartPage
+        initialTask={TASK}
+        page={{ contacts: { offered: true, list: [], pickedKey: null, onPick: noop } }}
+      />
+    </div>
+  ),
+  interact: async () => {
+    document
+      .querySelector('[data-agent-launch-picker-trigger]')
+      ?.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+      )
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+})
 export const onMain = defineFixture({
   ...FRAME,
   render: () => <StartPage on={MAIN} initialTask={TASK} />

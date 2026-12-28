@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 
@@ -147,8 +148,45 @@ const SEND_SENT_AT_SQL = `COALESCE((SELECT ${CARD_SENT_AT_SQL} FROM journal_queu
   AND card.message_id=(CASE WHEN json_valid(send.payload_json) THEN json_extract(send.payload_json,'$.queuedMessageId') END)),
   send.submitted_at)`
 
+type PersonSend = {
+  epoch: string
+  queueRevision: number
+  submissionsRevision: number
+  sentAt: number | undefined
+}
+
+const recentSends = new WeakMap<JournalSqlScope['db'], BoundedMap<string, PersonSend>>()
+
+/** Only committed point reads share a result. Streamed output changes neither revision. */
+export function readJournalDomainPersonSentAt(
+  scope: JournalSqlScope,
+  queueRevision?: number,
+  submissionsRevision?: number
+): number | undefined {
+  if (queueRevision === undefined || submissionsRevision === undefined) {
+    return queryPersonSentAt(scope)
+  }
+  const { db, sessionId, epoch } = scope
+  let cache = recentSends.get(db)
+  const previous = cache?.get(sessionId)
+  if (
+    previous?.epoch === epoch &&
+    previous.queueRevision === queueRevision &&
+    previous.submissionsRevision === submissionsRevision
+  ) {
+    return previous.sentAt
+  }
+  const sentAt = queryPersonSentAt(scope)
+  if (!cache) {
+    cache = new BoundedMap({ maxEntries: 256 })
+    recentSends.set(db, cache)
+  }
+  cache.set(sessionId, { epoch, queueRevision, submissionsRevision, sentAt })
+  return sentAt
+}
+
 /** When a person last sent a message, delivered or still waiting; undefined when none did. */
-export function readJournalDomainPersonSentAt(scope: JournalSqlScope): number | undefined {
+function queryPersonSentAt(scope: JournalSqlScope): number | undefined {
   const row = prepareStatusRead(
     scope,
     `SELECT MAX(sent_at) AS sent_at FROM (

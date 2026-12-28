@@ -6,7 +6,10 @@ import { useUnifiedThreads } from './unified-threads-store'
 export function useUnarchivedAgentKeys(keys: readonly string[]): readonly string[] {
   const archived = useUnifiedThreads((state) => state.archivedPanes)
   return useMemo(
-    () => (keys.some((key) => archived.has(key)) ? keys.filter((key) => !archived.has(key)) : keys),
+    () =>
+      archived.size > 0 && keys.some((key) => archived.has(key))
+        ? keys.filter((key) => !archived.has(key))
+        : keys,
     [archived, keys]
   )
 }

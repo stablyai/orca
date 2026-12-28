@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
@@ -10,6 +11,7 @@ import type { StartPageWorkspaceOptions } from '@/lib/workspace/creation/start-p
 import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-focus'
 import type { Worktree } from '#shared/worktree/types'
 import {
+  placeBranch,
   PlaceIcon,
   placeName,
   StartPagePlacementMenu,
@@ -92,10 +94,13 @@ export function StartPagePlacementChip({
     }
   }
 
-  const name = placeName(value, t)
-  const base = value === null ? options.base : undefined
+  const name = placeName(value, isGit, t)
+  const branch = placeBranch(value, isGit, options.base)
   const changed = value === null && options.changed
-  const place = base ? `${name}, ${base}` : name
+  const place = branch ? `${name}, ${branch}` : name
+  // The menu names the main checkout; its branch is enough once chosen.
+  const title = value && branch ? branch : name
+  const base = value === null ? branch : undefined
   return (
     <Popover
       open={open}
@@ -109,31 +114,40 @@ export function StartPagePlacementChip({
         }
       }}
     >
-      <PopoverTrigger asChild>
-        <Button
-          ref={trigger}
-          type="button"
-          variant="choice-chip"
-          size="xs"
-          aria-label={
-            changed
-              ? t('startPage.whereWithOptions', 'Where: {{place}}, options set', { place })
-              : t('startPage.where', 'Where: {{place}}', { place })
-          }
-          className={cn('min-w-0', base ? 'max-w-80' : 'max-w-56')}
-        >
-          <PlaceIcon row={value} isGit={isGit} />
-          <span className={cn('truncate', base && 'shrink-0')}>{name}</span>
-          {base ? <span className="truncate opacity-70">{base}</span> : null}
-          {changed ? <span className="size-1 shrink-0 rounded-full bg-current" /> : null}
-          <ChevronDown
-            className={cn(
-              'size-3 opacity-60 transition-transform duration-150 motion-reduce:transition-none',
-              open && 'rotate-180'
-            )}
-          />
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              ref={trigger}
+              type="button"
+              variant="choice-chip"
+              size="xs"
+              aria-label={
+                changed
+                  ? t('startPage.whereWithOptions', 'Where: {{place}}, options set', { place })
+                  : t('startPage.where', 'Where: {{place}}', { place })
+              }
+              className={cn('min-w-0', base ? 'max-w-80' : 'max-w-56')}
+            >
+              {value?.isMainWorktree ? null : <PlaceIcon row={value} isGit={isGit} />}
+              <span className={cn('truncate', base && 'shrink-0')}>{title}</span>
+              {base ? <span className="truncate opacity-70">{base}</span> : null}
+              {changed ? <span className="size-1 shrink-0 rounded-full bg-current" /> : null}
+              <ChevronDown
+                className={cn(
+                  'size-3 opacity-60 transition-transform duration-150 motion-reduce:transition-none',
+                  open && 'rotate-180'
+                )}
+              />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        {title !== name && !open ? (
+          <TooltipContent side="top" sideOffset={4}>
+            {name}
+          </TooltipContent>
+        ) : null}
+      </Tooltip>
       <PopoverContent
         ref={content}
         align="start"

@@ -8,7 +8,11 @@ import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-la
 import { NativeChatSessionOptionRows } from '../native-chat/session/options/controls/NativeChatSessionOptionRows'
 import { NativeChatSessionSpeedButton } from '../native-chat/session/options/controls/NativeChatSessionSpeedButton'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
-import { effortSliderLevels } from '../native-chat/session/options/controls/native-chat-effort-levels'
+import {
+  effortLevelUnderUltracode,
+  effortSliderLevels,
+  ULTRACODE_EFFORT
+} from '../native-chat/session/options/controls/native-chat-effort-levels'
 import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor,
@@ -40,13 +44,17 @@ function Reasoning({
   onSet: (value: string) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const [remembered, setRemembered] = useState<string>()
   if (descriptor.kind.type !== 'select') {
     return null
   }
   const { choices, currentValue } = descriptor.kind
-  const { stops, ultracode } = effortSliderLevels(choices)
-  const levels = ultracode ? [...stops, ultracode] : stops
-  const value = currentValue ?? modelDefault
+  const { stops: levels, ultracode } = effortSliderLevels(choices)
+  const active = currentValue ?? modelDefault
+  const ultracodeOn = active === ULTRACODE_EFFORT
+  const underlying = effortLevelUnderUltracode(levels, remembered)
+  const value = ultracodeOn ? underlying : active
+  const disabled = !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
   // Arguments can own the level, which is then named rather than offered.
   const current =
     choices.find((choice) => choice.value === value) ?? (levels.length ? null : choices[0])
@@ -55,18 +63,17 @@ function Reasoning({
   const levelName = (level: SessionOptionSelectChoice): string =>
     nativeChatSessionChoiceLabel(level, say, descriptor.id)
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-baseline justify-between gap-3 text-xs">
-        <span>{label}</span>
+    <>
+      <div className="flex items-baseline justify-between gap-3 pt-0.5 text-xs">
+        <span className="font-medium">{label}</span>
         <span className="truncate text-muted-foreground">
           {current ? levelName(current) : t('agentPicker.effortDefault', 'Default')}
         </span>
       </div>
       {levels.length > 1 ? (
         <Slider
-          // As tall as its thumb, so a press beside the thin track counts. With no level chosen, a
-          // thumb on the first stop would read as that level.
-          className="h-4"
+          className="mt-2 mb-2.5 h-5 last:mb-0 [&_[data-slot=slider-track]]:h-3"
+          // An unset level shouldn't look like the first stop.
           hideThumb={index === -1}
           thumbLabels={[label]}
           thumbValueLabels={current ? [levelName(current)] : undefined}
@@ -75,16 +82,31 @@ function Reasoning({
           stops={levels.length}
           // -1 while unset, so picking the first level is still a change.
           value={[index]}
-          disabled={!descriptor.settable || isReadOnlySessionOptionValue(descriptor)}
+          disabled={disabled}
           onValueChange={([next]) => {
             const level = levels[next ?? 0]
-            if (level && level.value !== value) {
+            if (level && level.value !== active) {
               onSet(level.value)
             }
           }}
         />
       ) : null}
-    </div>
+      {ultracode ? (
+        <SwitchRow
+          label={levelName(ultracode)}
+          checked={ultracodeOn}
+          disabled={disabled || !underlying}
+          onChange={(on) => {
+            if (on) {
+              setRemembered(value)
+              onSet(ultracode.value)
+            } else if (underlying) {
+              onSet(underlying)
+            }
+          }}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -100,9 +122,16 @@ function SwitchRow({
   onChange: (checked: boolean) => void
 }): React.JSX.Element {
   return (
-    <label className="flex h-6 items-center justify-between gap-2 text-xs">
+    <label className="flex min-h-6 cursor-pointer items-center justify-between gap-2 text-xs">
       {label}
-      <Switch size="compact" checked={checked} disabled={disabled} onCheckedChange={onChange} />
+      <Switch
+        size="compact"
+        className="h-3 w-5"
+        thumbClassName="size-2 data-[state=checked]:translate-x-2"
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
     </label>
   )
 }
@@ -144,7 +173,10 @@ function Speed({
         label={say('speed')}
         standard={speeds.standard}
         tiers={speeds.tiers}
-        current={kind.currentValue}
+        current={
+          kind.currentValue ??
+          (descriptor.valueSource === 'default' && settable ? speeds.standard.value : undefined)
+        }
         disabled={!settable}
         onSet={onSet}
       />
@@ -202,7 +234,10 @@ export function AgentModelPickerSetup({
   const effort = optionRows.find(
     (row) => row.category === 'thought_level' && row.kind.type === 'select' && !row.action
   )
-  const speed = optionRows.find((row) => row.id === 'fastMode' || row.id === 'serviceTier')
+  const speed = optionRows.find(
+    (row) =>
+      (row.id === 'fastMode' && row.kind.type === 'boolean') || speedButtonTiers(row) !== null
+  )
   const others = optionRows.filter((row) => row !== effort && row !== speed)
   const set = (option: SessionOptionDescriptor, value: SessionOptionValue): void => {
     const edit = optionEdit(entry, option, value, currentModel)
@@ -214,7 +249,7 @@ export function AgentModelPickerSetup({
   return (
     <div
       data-agent-model-setup=""
-      className="flex shrink-0 flex-col gap-1.5 p-3 empty:hidden"
+      className="flex shrink-0 flex-col px-2.5 py-2 empty:hidden"
       onKeyDown={(event) => {
         if (
           event.key === 'Enter' &&
@@ -228,6 +263,7 @@ export function AgentModelPickerSetup({
     >
       {effort ? (
         <Reasoning
+          key={JSON.stringify([entry.agent, currentModel, draft.surface])}
           descriptor={effort}
           modelDefault={model?.defaultEffort}
           onSet={(value) => set(effort, value)}

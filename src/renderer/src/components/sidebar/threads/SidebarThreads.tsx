@@ -19,7 +19,6 @@ import { ThreadRow } from './ThreadRow'
 import { useBotWorkspaceCheck } from './use-bot-workspace-check'
 import { useDeleteThread } from './use-delete-thread'
 import { useFrontThreadKeys } from './use-front-thread-keys'
-import { useKeptWorkspace } from './use-kept-workspace'
 import { useThreadMoveFocus } from './use-thread-move-focus'
 import { useThreadOpening } from './use-thread-opening'
 
@@ -60,20 +59,7 @@ export default function SidebarThreads({
     [allThreads, storeData, names, t, isBotWorkspace]
   )
   const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads)
-  const isKept = useKeptWorkspace()
-  const { closed } = history
-  const threads = useMemo(() => history.threads.filter(isKept), [history.threads, isKept])
-  const doneThreads = useMemo(
-    () => history.doneThreads.filter(isKept),
-    [history.doneThreads, isKept]
-  )
-  const keptClosed = useMemo(
-    () => ({
-      threads: closed.threads.filter(isKept),
-      doneThreads: closed.doneThreads.filter(isKept)
-    }),
-    [closed.threads, closed.doneThreads, isKept]
-  )
+  const { threads, doneThreads } = history
   const { listRef, restoreFocusAfterMove } = useThreadMoveFocus(threads, doneThreads)
   const toggleFold = useCallback(() => appStoreActions.toggleCollapsedGroup(FOLD_KEY), [])
   const { busy, launch, open, cancelReopen } = useThreadOpening({
@@ -140,7 +126,7 @@ export default function SidebarThreads({
       {!folded && history.ready && (
         <ThreadList
           listRef={listRef}
-          closed={keptClosed}
+          closed={history.closed}
           threads={threads}
           doneThreads={doneThreads}
           selectedKey={selectedKey}

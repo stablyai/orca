@@ -444,8 +444,8 @@ export function NativeChatComposerField({
                       ? 'min-h-7 pointer-coarse:min-h-11'
                       : imageAttachments.length > 0
                         ? 'min-h-12 pointer-coarse:min-h-14'
-                        : // Taller at rest, yet a short pane still takes it back down to 3rem.
-                          'min-h-[min(4rem,max(3rem,calc(60cqh-var(--spacing)*25)))]'),
+                        : // Unified sidebar only: taller at rest, yet a short pane still takes it back down to 3rem.
+                          'min-h-12 pointer-coarse:min-h-14 [[data-unified-sidebar]_&]:min-h-[min(4rem,max(3rem,calc(60cqh-var(--spacing)*25)))]'),
                   'overflow-y-auto scrollbar-sleek',
                   // Why: the editor is a contenteditable, which `:disabled` never matches.
                   '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'

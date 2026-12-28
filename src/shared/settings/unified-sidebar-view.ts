@@ -13,10 +13,11 @@ export type UnifiedSidebarView = ThreadRowParts & {
   workspaces: boolean
   /** Unset follows today's `showProjectsSection`, which this never changes. */
   showProjectsSection?: boolean
-  threadGroupBy: WorktreeGroupBy
-  threadRows: 'compact' | 'detailed'
+  threadGroupBy: Exclude<WorktreeGroupBy, 'workspace-status'> | 'agent-status'
   /** Lists terminals that run no agent. */
   plainTerminals: boolean
+  /** Lists closed threads under the active workspace card. */
+  closedThreads: boolean
   /** Shows the pull request of a thread's workspace. */
   reviews: boolean
   /** Where the start page puts a chat until the user says otherwise. */
@@ -26,10 +27,10 @@ export type UnifiedSidebarView = ThreadRowParts & {
 const DEFAULT_UNIFIED_SIDEBAR_VIEW: UnifiedSidebarView = {
   workspaces: true,
   threadGroupBy: 'repo',
-  threadRows: 'detailed',
   plainTerminals: false,
+  closedThreads: false,
   reviews: true,
-  newChatsStartIn: 'last',
+  newChatsStartIn: 'new',
   workspaceName: true,
   projectName: true,
   agentIcon: true,
@@ -41,11 +42,27 @@ type ViewSettings = Pick<GlobalSettings, 'experimentalUnifiedSidebar' | 'unified
 
 /** Null while the Unified sidebar is off, so a saved choice never reaches today's sidebar. */
 export function unifiedSidebarView(settings: ViewSettings): UnifiedSidebarView | null {
-  return settings?.experimentalUnifiedSidebar === true
-    ? { ...DEFAULT_UNIFIED_SIDEBAR_VIEW, ...settings.unifiedSidebarView }
-    : null
+  if (settings?.experimentalUnifiedSidebar !== true) {
+    return null
+  }
+  const saved = settings.unifiedSidebarView
+  const workspaces = saved?.workspaces ?? DEFAULT_UNIFIED_SIDEBAR_VIEW.workspaces
+  const view: UnifiedSidebarView = {
+    ...DEFAULT_UNIFIED_SIDEBAR_VIEW,
+    ...saved,
+    workspaces,
+    // Unset follows the list the user chose: new workspace in Workspaces mode, last workspace in Threads mode.
+    newChatsStartIn: saved?.newChatsStartIn ?? (workspaces ? 'new' : 'last')
+  }
+  // Earlier builds saved the workspace lane for the Threads status option.
+  const savedGroup: string = view.threadGroupBy
+  return savedGroup === 'workspace-status' ? { ...view, threadGroupBy: 'agent-status' } : view
 }
 
 export function showsThreadListOnly(settings: ViewSettings): boolean {
   return unifiedSidebarView(settings)?.workspaces === false
+}
+
+export function startsNewWorkspaceByDefault(settings: ViewSettings): boolean {
+  return unifiedSidebarView(settings)?.newChatsStartIn === 'new'
 }

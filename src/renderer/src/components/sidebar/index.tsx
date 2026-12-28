@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
@@ -76,16 +76,19 @@ function Sidebar({
   const secondarySidebar = isSecondarySidebarWindow()
   const tabWindow = isTabWindow()
   const setScoped = projectScoped || secondarySidebar || tabWindow
-  const sidebarBody = useAppStoreKey('sidebarBody', (s) =>
-    setScoped ? 'workspaces' : (s ?? 'workspaces')
-  )
+  const unified = !setScoped && settings?.experimentalUnifiedSidebar === true
+  const body = useAppStoreKey('sidebarBody')
   const showAgentDashboard = !setScoped && settings?.experimentalAgentDashboardPopout === true
   // Frozen per profile at first load: new profiles get no Workspace board entry point at all.
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   // With the experimental Activity Center and app rail on, Activity is an inbox opened from the rail; it mounts only while open.
-  const activityInbox = useAppStore((s) => !setScoped && selectActivityInboxEnabled(s))
+  const activityInbox = useAppStoreFields(
+    ['settings', 'appRailIntroStage'],
+    (s) => !setScoped && selectActivityInboxEnabled(s)
+  )
   const agentDashboardDrawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
   const agentReadFilter = useAppStoreKey('agentsReadFilter')
+  const showingAgents = !setScoped && (!unified || activityInbox) && body === 'agents'
   const agentGroupBy = useAppStoreKey('agentsGroupBy')
   const [agentQuery, setAgentQuery] = React.useState('')
   const [agentOptionsTarget, setAgentOptionsTarget] = React.useState<HTMLDivElement | null>(null)
@@ -126,12 +129,12 @@ function Sidebar({
   const drawerCoversSeam =
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
-  useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
+  useWorkspaceRevealBodyRedirect(sidebarOpen && showingAgents)
   const threadListOnly = !setScoped && showsThreadListOnly(settings)
   const sections = useSidebarSectionLayout({
     settings,
     popoutWindow: setScoped,
-    showingAgents: sidebarBody === 'agents'
+    showingAgents
   })
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -163,7 +166,7 @@ function Sidebar({
         </SidebarLoadingBoundary>
       </SidebarBotsSplit>
     ) : null
-  const bellBySearch = sections.projects.turnedOff && !activityInbox
+  const bellBySearch = !unified && sections.projects.turnedOff && !activityInbox
   const header = (
     <SidebarHeader
       hideActivityBell={bellBySearch}
@@ -189,10 +192,10 @@ function Sidebar({
           <UnkeptTerminalsBanner />
         </>
       )}
-      {projectScoped ? null : (
+      {projectScoped || (unified && !activityInbox) ? null : (
         <SidebarActivityBody
           inbox={activityInbox}
-          active={sidebarBody === 'agents'}
+          active={showingAgents}
           readFilter={agentReadFilter}
           setReadFilter={appStoreActions.setAgentsReadFilter}
           groupBy={agentGroupBy}
@@ -206,7 +209,7 @@ function Sidebar({
           scrollTopRef={agentsScrollTopRef}
         />
       )}
-      {sidebarBody !== 'agents' && (
+      {!showingAgents && (
         <>
           {sections.projects.collapsed ? null : (
             <>
@@ -320,7 +323,7 @@ function Sidebar({
                     />
                   ) : (
                     <>
-                      {!rowsMounted || (activityInbox && sidebarBody === 'agents') ? null : (
+                      {!rowsMounted || (activityInbox && showingAgents) ? null : (
                         <SidebarNav
                           searchAccessory={
                             bellBySearch ? (

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ComponentProps } from 'react'
 import { createPortal } from 'react-dom'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -21,7 +22,12 @@ import { ThreadListMotion } from './ThreadListMotion'
 import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
 import { ThreadListMoreLine, ThreadListWorkspaceRow } from './UnifiedThreadListLines'
-import { workspaceRowKey, type ThreadListHeader, type ThreadListRow } from './unified-thread-rows'
+import {
+  splitDoneRows,
+  workspaceRowKey,
+  type ThreadListHeader,
+  type ThreadListRow
+} from './unified-thread-rows'
 import { useUnifiedThreads, type UnifiedThreadActions } from './unified-threads-store'
 import { useListedThreads } from './use-listed-threads'
 import { useThreadListCollapse } from './use-thread-list-collapse'
@@ -31,6 +37,8 @@ import { useThreadListShortcuts } from './use-thread-list-shortcuts'
 import { useVisibleThreadReviews } from './use-visible-thread-reviews'
 
 const HEADING_HEIGHT_PX = 30
+const SCROLLER_CLASS_NAME =
+  'worktree-sidebar-scrollbar min-h-0 overflow-x-hidden overflow-y-auto pl-1 data-moving:pointer-events-none data-moving:[&_[data-activity-thread-control]]:pointer-events-none!'
 const rowKey = (row: ThreadListRow) => row.key
 const noInboxActions = new Map<string, never>()
 const nothing = () => {}
@@ -62,14 +70,9 @@ export default function UnifiedThreadList({
 const ONE_LINE_TITLE_LENGTH = 31
 const ONE_LINE_TITLE_BESIDE_STATE_LENGTH = 27
 
-const compactRowHeightPx = ({ kind }: ThreadListRow): number =>
-  kind === 'gap' ? 8 : kind === 'more' ? 28 : HEADING_HEIGHT_PX
-const detailedRowHeightPx = (
-  row: ThreadListRow,
-  projectLine: 'all' | 'archived' | 'none'
-): number => {
+const rowHeightPx = (row: ThreadListRow, projectLine: 'all' | 'archived' | 'none'): number => {
   if (row.kind !== 'thread') {
-    return compactRowHeightPx(row)
+    return row.kind === 'gap' ? 8 : row.kind === 'more' ? 28 : HEADING_HEIGHT_PX
   }
   const [oneLine, titleLength] =
     projectLine === 'all' || (projectLine === 'archived' && row.archived)
@@ -77,9 +80,9 @@ const detailedRowHeightPx = (
       : [60, ONE_LINE_TITLE_BESIDE_STATE_LENGTH]
   return row.thread.paneTitle.length > titleLength ? oneLine + 20 : oneLine
 }
-const flatRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, 'all')
-const groupedRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, 'archived')
-const unnamedRowHeightPx = (row: ThreadListRow): number => detailedRowHeightPx(row, 'none')
+const flatRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'all')
+const groupedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'archived')
+const unnamedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'none')
 
 function Threads({
   actions,
@@ -91,12 +94,15 @@ function Threads({
   view: UnifiedSidebarView
 }): React.JSX.Element {
   const t = useTranslate()
-  const detailed = view.threadRows === 'detailed'
   const byProject = view.threadGroupBy === 'repo'
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
   const list = useListedThreads()
   const { repoMap, repoOf, namesHomeHosts, currentWorkspace } = list
   const { rows, build, folded, frontKey, toggleMore } = useThreadListRows(list, view)
+  const { listed, done } = useMemo(() => splitDoneRows(rows), [rows])
+  const doneHeading = done[0]
+  const doneThreads = useMemo(() => done.slice(1), [done])
   const settings = useAppStoreKey('settings')
   const repos = useAppStoreKey('repos')
   const projectGroups = useAppStoreKey('projectGroups')
@@ -115,8 +121,8 @@ function Threads({
   )
   const headings = useMemo(
     () =>
-      new Set(rows.flatMap((row) => (row.kind === 'header' && row.depth === 0 ? [row.key] : []))),
-    [rows]
+      new Set(listed.flatMap((row) => (row.kind === 'header' && row.depth === 0 ? [row.key] : []))),
+    [listed]
   )
   const collapse = useThreadListCollapse(rows, build)
   const { revealedKey, mountedKey } = useThreadListReveal({
@@ -124,6 +130,7 @@ function Threads({
     folded,
     frontKey,
     scroller,
+    doneScroller,
     list
   })
   // Only a list that is listening may take a reveal asked for before it loaded.
@@ -147,15 +154,13 @@ function Threads({
   })
   // Lanes need each review's state even when the rows do not show it.
   const byReview = view.threadGroupBy === 'pr-status'
-  useVisibleThreadReviews(scroller, view.reviews || byReview ? rows : null)
+  useVisibleThreadReviews(scroller, doneScroller, view.reviews || byReview ? rows : null)
   const renderLine = (row: Exclude<ThreadListRow, ThreadListHeader>): React.ReactNode => {
     switch (row.kind) {
       case 'gap':
         return <div className="h-2" />
       case 'more':
-        return (
-          <ThreadListMoreLine row={row} detailed={detailed} onToggle={() => toggleMore(row.key)} />
-        )
+        return <ThreadListMoreLine row={row} onToggle={() => toggleMore(row.key)} />
       case 'workspace':
         return (
           <ThreadListWorkspaceRow
@@ -205,6 +210,26 @@ function Threads({
         {renderLine(row)}
       </div>
     )
+  const renderRows = (
+    shown: readonly ThreadListRow[],
+    scrollElement: HTMLDivElement | null
+  ): React.ReactNode => (
+    <VirtualizedList
+      rows={shown}
+      getRowKey={rowKey}
+      activeRowKey={
+        mountedKey ?? frontKey ?? (currentWorkspace && workspaceRowKey(currentWorkspace))
+      }
+      revealActiveRowOnKeyChangeOnly
+      scrollElement={scrollElement}
+      estimateRowHeightPx={
+        !view.projectName ? unnamedRowHeightPx : byProject ? groupedRowHeightPx : flatRowHeightPx
+      }
+      stickyRowKeys={headings}
+      stickyRowHeightPx={HEADING_HEIGHT_PX}
+      renderRow={renderRow}
+    />
+  )
   return (
     <>
       {collapseTarget && collapse.toggle
@@ -229,11 +254,11 @@ function Threads({
         ref={setScroller}
         data-unified-thread-list=""
         // A row focused by key stops under the pinned heading.
-        className="worktree-sidebar-scrollbar min-h-0 flex-1 scroll-pt-7.5 overflow-x-hidden overflow-y-auto pb-2 pl-1 data-moving:pointer-events-none data-moving:[&_[data-activity-thread-control]]:pointer-events-none!"
+        className={cn(SCROLLER_CLASS_NAME, 'flex-1 scroll-pt-7.5 pb-2')}
       >
         <ThreadListMotion
           scroller={scroller}
-          rows={rows}
+          rows={listed}
           active={list.active}
           archived={list.archived}
         >
@@ -242,29 +267,30 @@ function Threads({
               {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
             </p>
           ) : null}
-          <VirtualizedList
-            rows={rows}
-            getRowKey={rowKey}
-            activeRowKey={
-              mountedKey ?? frontKey ?? (currentWorkspace && workspaceRowKey(currentWorkspace))
-            }
-            revealActiveRowOnKeyChangeOnly
-            scrollElement={scroller}
-            estimateRowHeightPx={
-              !detailed
-                ? compactRowHeightPx
-                : !view.projectName
-                  ? unnamedRowHeightPx
-                  : byProject
-                    ? groupedRowHeightPx
-                    : flatRowHeightPx
-            }
-            stickyRowKeys={headings}
-            stickyRowHeightPx={HEADING_HEIGHT_PX}
-            renderRow={renderRow}
-          />
+          {renderRows(listed, scroller)}
         </ThreadListMotion>
       </div>
+      {doneHeading ? (
+        <div
+          data-thread-list-done=""
+          className="flex max-h-1/2 shrink-0 flex-col border-t border-worktree-sidebar-section-divider pt-1"
+        >
+          <div className="shrink-0 pl-1">{renderRow(doneHeading)}</div>
+          <div
+            ref={setDoneScroller}
+            className={cn(SCROLLER_CLASS_NAME, doneThreads.length > 0 && 'pb-2')}
+          >
+            <ThreadListMotion
+              scroller={doneScroller}
+              rows={done}
+              active={list.active}
+              archived={list.archived}
+            >
+              {renderRows(doneThreads, doneScroller)}
+            </ThreadListMotion>
+          </div>
+        </div>
+      ) : null}
     </>
   )
 }

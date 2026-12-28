@@ -85,6 +85,7 @@ export function SmartWorkspaceSourceResultList({
   emptyHint,
   emptyState,
   loadingRows,
+  startPage = false,
   fillsPanel = false,
   isRowDisabled,
   focusBehavior,
@@ -120,6 +121,7 @@ export function SmartWorkspaceSourceResultList({
   loadingRows?: SourceLoadingRows
   /** The list has a set height, which a message without rows centers in. */
   fillsPanel?: boolean
+  startPage?: boolean
   isRowDisabled?: (row: RowEntry) => boolean
   focusBehavior?: 'page'
   retryButtonRef?: React.Ref<HTMLButtonElement>
@@ -156,13 +158,21 @@ export function SmartWorkspaceSourceResultList({
     : ''
   const linearDisconnected = mode === 'linear' && linearStatusChecked && !linearStatus.connected
   const centersMessage = fillsPanel && searchResultRows.length === 0
-  const groups = groupBySource(searchResultRows)
+  const groups = startPage
+    ? groupBySource(searchResultRows)
+    : [{ kind: undefined, rows: searchResultRows }]
+  const variant = startPage ? 'search' : undefined
+  const selection = startPage ? 'subtle' : 'palette'
+  const density = startPage ? 'search' : 'workspace'
   const focusInput = () => returnFocusRef?.current?.focus({ preventScroll: true })
   return (
     <>
       {mode === 'gitlab' ? (
         <div
-          className="flex shrink-0 items-center gap-1 border-b border-border/40 p-1.5"
+          className={cn(
+            'flex shrink-0 items-center gap-1 border-b border-border/40 py-1.5',
+            startPage ? 'px-1.5' : 'px-2'
+          )}
           onMouseDown={(e) => e.preventDefault()}
         >
           {mrStateFilters.map(({ id, label }) => (
@@ -180,9 +190,10 @@ export function SmartWorkspaceSourceResultList({
       ) : null}
       <CommandList
         ref={listRef}
-        variant="search"
+        variant={variant}
         className={cn(
-          '@container/sources !max-h-none min-h-0 flex-1',
+          '!max-h-none min-h-0 flex-1',
+          startPage && '@container/sources',
           centersMessage &&
             '[&>[cmdk-list-sizer]]:flex [&>[cmdk-list-sizer]]:min-h-full [&>[cmdk-list-sizer]]:flex-col'
         )}
@@ -195,11 +206,11 @@ export function SmartWorkspaceSourceResultList({
             onMouseDown={(event) => event.preventDefault()}
           >
             <CommandItem
-              selection="subtle"
+              selection={selection}
               key={typedTextActionRow.value}
               value={typedTextActionRow.value}
               onSelect={() => onSelect(typedTextActionRow)}
-              density="search"
+              density={density}
 
               emphasis={
                 typedTextActionRow.kind === 'use-name' ||
@@ -327,21 +338,22 @@ export function SmartWorkspaceSourceResultList({
         ) : searchResultRows.length > 0 ? (
           groups.map(({ kind, rows }) => (
             <CommandGroup
-              key={kind}
-              heading={groups.length > 1 ? sourceGroupHeading(kind, t) : undefined}
-              variant="search"
+              key={kind ?? 'results'}
+              heading={kind && groups.length > 1 ? sourceGroupHeading(kind, t) : undefined}
+              variant={variant}
             >
               {rows.map((row) => (
                 <CommandItem
-                  selection="subtle"
+                  selection={selection}
                   key={row.value}
                   value={row.value}
                   disabled={isLinked?.(row) || isRowDisabled?.(row)}
                   onSelect={() => onSelect(row)}
-                  density="search"
+                  density={density}
                 >
-                  <RowIcon row={row} />
+                  <RowIcon row={row} startPage={startPage} />
                   <RowLabel
+                    startPage={startPage}
                     row={row}
                     jiraSite={
                       showJiraSiteContext && row.kind === 'jira'
@@ -352,7 +364,7 @@ export function SmartWorkspaceSourceResultList({
                     }
                     showJiraSiteContext={showJiraSiteContext}
                   />
-                  <RowMeta row={row} />
+                  {startPage ? <RowMeta row={row} /> : null}
                   {isLinked?.(row) ? (
                     <span className="ml-auto shrink-0 text-xs text-muted-foreground">
                       {t('workspace.links.linkedResult', 'Linked')}

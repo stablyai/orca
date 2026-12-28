@@ -8,6 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { botRefKey } from '@/lib/bot-hosts'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { holdSidebarBotsHeightForSearch } from '@/components/sidebar/SidebarBotsSplit'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
@@ -40,6 +41,10 @@ export function BotSidebarSearchButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const label = t('bots.search.open', 'Search bots')
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => !isSecondaryAppWindow() && settings?.experimentalUnifiedSidebar === true
+  )
   return (
     // No tooltip while open, so it never covers the field.
     <Tooltip>
@@ -56,7 +61,11 @@ export function BotSidebarSearchButton({
           data-bot-sidebar-search-toggle=""
           onClick={onToggle}
         >
-          <Search className="size-3.5" strokeWidth={2.25} />
+          {unified ? (
+            <Search className="size-3" />
+          ) : (
+            <Search className="size-3.5" strokeWidth={2.25} />
+          )}
         </Button>
       </TooltipTrigger>
       {!open ? (

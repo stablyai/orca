@@ -1,4 +1,5 @@
-import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { isThreadRunning } from './thread-archive-rule'
 import { useUnifiedThreads } from './unified-threads-store'
 
@@ -9,7 +10,9 @@ export function useRowArchive(paneKey: string): {
   dismissAs: RowDismissKind
   onArchive?: (paneKey: string) => void
 } {
-  const isThread = useUnifiedThreads((state) => state.threadPanes.has(paneKey))
+  // Workspaces mode has no Archived view, so card hover keeps non-destructive Dismiss.
+  const threadListOnly = useAppStoreKey('settings', showsThreadListOnly)
+  const isThread = useUnifiedThreads((state) => threadListOnly && state.threadPanes.has(paneKey))
   const archive = useUnifiedThreads((state) => state.actions?.archive)
   const running = useAppStoreKeyWhen(
     isThread,

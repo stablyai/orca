@@ -109,8 +109,8 @@ export function renderWorktreeSectionHeaderRow(
   const collapseAffordance = showHeaderCollapseAffordance ? (
     <SectionHeaderCollapseAffordance
       collapsed={isHeaderCollapsed}
-      highlightOnRowHover={isPinnedHeader && !ctx.foldBesideTitle}
-      besideTitle={ctx.foldBesideTitle}
+      highlightOnRowHover={isPinnedHeader}
+      besideTitle={ctx.foldBesideTitle && !isPinnedHeader}
       onToggle={toggleHeader}
     />
   ) : null

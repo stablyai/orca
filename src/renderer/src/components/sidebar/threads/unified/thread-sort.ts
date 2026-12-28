@@ -1,7 +1,7 @@
 import { compareCodePoints } from '#shared/sidebar-list/sorting/text-order'
 import type { SavedThread, SidebarThread } from '../thread-record'
 
-export type ThreadRecords = ReadonlyMap<string, SavedThread>
+export type ThreadRecords = Pick<ReadonlyMap<string, SavedThread>, 'get'>
 type ThreadTime = (thread: SidebarThread) => number
 
 /** Your last message, or the last turn's start where no one reports it, so finishing or asking keeps a thread's place. */

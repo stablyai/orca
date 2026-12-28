@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { RepoMark } from '@/components/repo/RepoMark'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -13,6 +12,7 @@ import { ThreadRowFrame } from './ThreadRowFrame'
 import { ThreadRowLines } from './ThreadRowLines'
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { ThreadRowMarks } from './ThreadRowMarks'
+import { ThreadMarkGlyph } from './ThreadMarkGlyph'
 import { ThreadMarkState } from './ThreadRowState'
 import { ThreadRowTime } from './ThreadRowTime'
 import { UnifiedThreadMenu } from './UnifiedThreadMenu'
@@ -38,6 +38,9 @@ export function UnifiedThreadRow({
 }): React.JSX.Element {
   const [menuOpen, setMenuOpen] = useState(false)
   const recorded = useUnifiedThreads((state) => state.threadPanes.has(thread.paneKey))
+  const pendingClose = useUnifiedThreads((state) =>
+    Boolean(state.records.get(thread.paneKey)?.pendingClose)
+  )
   const running = useAppStoreKeyWhen(
     recorded,
     'agentStatusByPaneKey',
@@ -46,39 +49,34 @@ export function UnifiedThreadRow({
   )
   const facts = useThreadRowFacts(thread, archived, namesHomeHosts)
   const isThread = archived || recorded || thread.saved !== undefined
-  const archivable = isThread && !running
-  const detailed = view.threadRows === 'detailed'
+  const canChangeDone =
+    isThread && !pendingClose && (archived || (!running && !thread.waitingWorkers))
   // Busy, or read with nothing new: only what is news or wants an answer stands out.
   const settled = !facts.mark || facts.mark === 'working' || facts.mark === 'monitoring'
   const namesProject = archived || view.threadGroupBy !== 'repo'
+  const status = view.status ? facts.mark : undefined
   const state =
-    view.status && facts.mark ? (
-      <ThreadMarkState mark={facts.mark} worded={detailed} />
+    status === 'done' || status === 'unread' ? null : status ? (
+      <ThreadMarkState mark={status} />
     ) : view.timestamp ? (
-      <ThreadRowTime at={thread.latestTimestamp} layout={detailed ? 'corner' : 'compact'} />
+      <ThreadRowTime at={thread.latestTimestamp} layout="corner" />
     ) : null
   const row = (
     <div
       className={cn(
-        detailed ? 'pb-1' : 'pb-0.5',
-        // Under a heading, the card starts at its icon's left edge.
-        detailed && view.threadGroupBy !== 'none' && 'pl-2.5'
+        'pb-1',
+        // Under a heading, the card starts at its icon's left edge; Done has no icon, so the words align.
+        archived ? 'pl-0.5' : view.threadGroupBy !== 'none' && 'pl-2.5'
       )}
     >
       <ThreadRowFrame
-        layout={detailed ? 'detailed' : 'compact'}
+        layout="detailed"
         label={facts.label}
         selected={selected}
         revealed={revealed}
         onOpen={() => actions.open(thread)}
-        lead={
-          detailed ? undefined : namesProject && thread.repo ? (
-            <RepoMark repo={thread.repo} />
-          ) : null
-        }
       >
         <ThreadRowLines
-          detailed={detailed}
           title={facts.title}
           titleClassName={cn(
             // Colour alone: a change of weight would wrap the title anew. The mix never reads fainter than muted text.
@@ -88,19 +86,22 @@ export function UnifiedThreadRow({
             (thread.saved || archived) && 'text-muted-foreground',
             thread.unread && 'text-foreground'
           )}
-          {...(detailed ? threadRowPlaces({ ...facts, thread, namesProject, view }) : null)}
+          {...threadRowPlaces({ ...facts, thread, namesProject, view })}
           marks={<ThreadRowMarks thread={thread} view={view} />}
           corner={
             <span
               className={cn(
                 'flex h-5 min-w-0 items-center',
-                // Keeps the agents of one-line rows in a column.
-                !detailed && 'min-w-6 justify-end',
                 // As wide as the checkmark that always shows on the other rows where nothing hovers.
-                !(archivable || archived) && '[@media(hover:none)]:pr-5.75'
+                !canChangeDone && '[@media(hover:none)]:pr-5.75'
               )}
             >
-              {archivable || archived ? (
+              {!archived && thread.unread ? (
+                <span aria-hidden className="me-1 shrink-0">
+                  <ThreadMarkGlyph mark="unread" />
+                </span>
+              ) : null}
+              {canChangeDone ? (
                 <RowDoneButton
                   archived={archived}
                   onArchive={() =>
@@ -122,12 +123,13 @@ export function UnifiedThreadRow({
     <ThreadHoverCard thread={thread} facts={facts} suppressed={menuOpen}>
       {/* Around the menu, so a right-click in the card does not open the row's. */}
       <div>
-        {isThread ? (
+        {isThread || thread.waitingWorkers ? (
           <UnifiedThreadMenu
             thread={thread}
             actions={actions}
             archived={archived}
-            archivable={archivable}
+            canChangeDone={canChangeDone}
+            removable={isThread}
             onOpenChange={setMenuOpen}
             openThreadItems={
               thread.saved

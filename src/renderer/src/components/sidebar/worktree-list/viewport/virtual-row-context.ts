@@ -1,4 +1,5 @@
 import type React from 'react'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AppState } from '@/store/types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
@@ -89,7 +90,8 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     header: {
       groupBy: props.groupBy,
       collapsedGroups: props.collapsedGroups,
-      foldBesideTitle: args.settings?.experimentalUnifiedSidebar === true,
+      foldBesideTitle:
+        !isSecondaryAppWindow() && args.settings?.experimentalUnifiedSidebar === true,
       workspaceStatuses: props.workspaceStatuses,
       projectGroups: args.projectGroups,
       highlightedRevealRowKey: reveal.highlightedRevealRowKey,

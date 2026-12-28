@@ -249,13 +249,56 @@
   opacity: 0.4 !important;
 }
 
+.pane-focus-rim-flash::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: 30;
+  pointer-events: none;
+  border: 1.5px solid color-mix(in srgb, var(--terminal-pane-locate) 68%, transparent);
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--terminal-pane-locate) 34%, transparent),
+    0 0 18px color-mix(in srgb, var(--terminal-pane-locate) 36%, transparent);
+  animation: pane-focus-rim-flash 1.5s ease-out forwards;
+}
+
+.pane-card.pane-focus-rim-flash::before,
+.terminal-pane-root:not([data-pane-zoomed]) .pane-focus-rim-flash::before {
+  inset: 0;
+  border-radius: 0;
+}
+
+@keyframes pane-focus-rim-flash {
+  0% {
+    opacity: 1;
+  }
+  24% {
+    opacity: 0.42;
+  }
+  46% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pane-focus-rim-flash::before {
+    animation: none;
+  }
+}
+
 /* Only when several panes are on screen: a lone pane needs no locating. */
-.pane-focus-rim-flash:where([data-retained-pane-host]:not([data-single-group-frame]))::before,
+.unified-pane-focus-rim-flash:where(
+    [data-retained-pane-host]:not([data-single-group-frame])
+  )::before,
 :where(
     [data-retained-pane-host]:not([data-single-group-frame]),
     .terminal-pane-root.has-multiple-panes:not([data-pane-zoomed])
   )
-  .pane-focus-rim-flash::before {
+  .unified-pane-focus-rim-flash::before {
   content: '';
   position: absolute;
   inset: 1px;
@@ -263,22 +306,23 @@
   pointer-events: none;
   border: 1px solid color-mix(in srgb, var(--ring) 50%, transparent);
   border-radius: 2px;
-  animation: pane-focus-rim-flash 0.7s ease-out forwards;
+  animation: unified-pane-focus-rim-flash 0.7s ease-out forwards;
 }
 
-.pane-card.pane-focus-rim-flash::before,
-.terminal-pane-root:not([data-pane-zoomed]) .pane-focus-rim-flash::before {
+.pane-card.unified-pane-focus-rim-flash::before,
+.terminal-pane-root:not([data-pane-zoomed]) .unified-pane-focus-rim-flash::before {
   inset: 0;
   border-radius: var(--pane-rim-top-left, 0) var(--pane-rim-top-right, 0)
     var(--pane-rim-bottom-right, 0) var(--pane-rim-bottom-left, 0);
 }
 
 /* A split pane touches only some of the card's corners, so its rim stays square. */
-.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane-focus-rim-flash::before {
+.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed])
+  .unified-pane-focus-rim-flash::before {
   border-radius: 0;
 }
 
-@keyframes pane-focus-rim-flash {
+@keyframes unified-pane-focus-rim-flash {
   0% {
     opacity: 0;
   }
@@ -292,7 +336,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pane-focus-rim-flash::before {
+  .unified-pane-focus-rim-flash::before {
     animation-timing-function: step-end;
   }
 }

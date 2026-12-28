@@ -17,7 +17,7 @@ export function UnifiedThreadMenu({
   thread,
   actions,
   archived = false,
-  archivable = true,
+  canChangeDone = true,
   removable = true,
   onOpenChange,
   openThreadItems,
@@ -26,7 +26,7 @@ export function UnifiedThreadMenu({
   thread: SidebarThread
   actions: UnifiedThreadActions
   archived?: boolean
-  archivable?: boolean
+  canChangeDone?: boolean
   removable?: boolean
   onOpenChange?: (open: boolean) => void
   /** Items for a thread that is open in a tab; passed in to keep them out of the cards' startup code. */
@@ -39,11 +39,40 @@ export function UnifiedThreadMenu({
     setOpen(next)
     onOpenChange?.(next)
   }
-  // Only a turn that ended or asks something can be unread.
+  // Only activity events carry read state, including a running turn.
   const markable = !archived && !thread.saved && (thread.unread || thread.latestEvent !== null)
   return (
     <ContextMenu open={open} onOpenChange={changeOpen}>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuTrigger
+        asChild
+        onKeyDown={(event) => {
+          if (
+            event.key !== 'F10' ||
+            !event.shiftKey ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey
+          ) {
+            return
+          }
+          event.preventDefault()
+          if (event.repeat || open) {
+            return
+          }
+          const { left, bottom } = event.currentTarget.getBoundingClientRect()
+          event.currentTarget.dispatchEvent(
+            new MouseEvent('contextmenu', {
+              bubbles: true,
+              cancelable: true,
+              button: 2,
+              clientX: left,
+              clientY: bottom
+            })
+          )
+        }}
+      >
+        {children}
+      </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onSelect={() => actions.open(thread)}>
           <SquareArrowOutUpRight />
@@ -51,6 +80,14 @@ export function UnifiedThreadMenu({
             ? t('threads.reopenInNewTab', 'Open in a new tab')
             : t('components.sidebar.agentRowMenu.open', 'Open')}
         </ContextMenuItem>
+        {thread.waitingWorkers?.map((worker) => (
+          <ContextMenuItem key={worker.paneKey} onSelect={() => actions.open(worker)}>
+            <SquareArrowOutUpRight />
+            {t('sidebar.unified.openWorker', 'Open worker · {{name}}', {
+              name: worker.paneTitle || worker.tab.title
+            })}
+          </ContextMenuItem>
+        ))}
         {markable ? (
           <ContextMenuItem
             onSelect={() =>
@@ -66,12 +103,18 @@ export function UnifiedThreadMenu({
           </ContextMenuItem>
         ) : null}
         {archived ? (
-          <ContextMenuItem onSelect={() => actions.restore(thread.paneKey)}>
+          <ContextMenuItem
+            disabled={!canChangeDone}
+            onSelect={() => actions.restore(thread.paneKey)}
+          >
             <Undo2 />
             {t('threads.markNotDone', 'Mark as not done')}
           </ContextMenuItem>
         ) : (
-          <ContextMenuItem disabled={!archivable} onSelect={() => actions.archive(thread.paneKey)}>
+          <ContextMenuItem
+            disabled={!canChangeDone}
+            onSelect={() => actions.archive(thread.paneKey)}
+          >
             <Check />
             {t('threads.markDone', 'Mark as done')}
           </ContextMenuItem>

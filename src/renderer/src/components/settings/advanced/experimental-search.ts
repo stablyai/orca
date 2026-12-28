@@ -171,7 +171,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
         title: translate('settings.experimental.unifiedSidebar.title', 'Unified sidebar'),
         description: translate(
           'settings.experimental.unifiedSidebar.description',
-          'Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Closed threads stay under their workspace, and Archive replaces Dismiss. Replaces the Threads section. Thread history stays on this computer.'
+          'Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Replaces the Threads section. Thread history stays on this computer.'
         ),
         keywords: searchKeywords([
           ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],

@@ -18,7 +18,11 @@ import {
   type StartPages,
   updateStartPage
 } from './start-page-state'
-import type { AppStoreGet, AppStoreSet } from '../../types'
+import {
+  appendHistoryEntry,
+  historyIndexAfterLeavingStartPage
+} from './workspace-navigation-history'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 
 /** A page takes its task with it, even one that only holds line breaks and so was never a draft. */
 function deleteDroppedTasks(before: StartPages, after: StartPages): void {
@@ -29,8 +33,40 @@ function deleteDroppedTasks(before: StartPages, after: StartPages): void {
   }
 }
 
+function startPageVisit(state: AppState, pages: StartPages) {
+  const page = shownStartPage(pages)
+  if (!page || state.isNavigatingHistory) {
+    return { startPages: pages }
+  }
+  const { worktreeNavHistory, worktreeNavHistoryIndex } = appendHistoryEntry(state, {
+    kind: 'start-page',
+    id: page.id
+  })
+  // Drop unmounted blank pages when their history branch has gone away.
+  const startPages = pages.filter(
+    (candidate) =>
+      candidate.shown ||
+      candidate.draft.text !== '' ||
+      worktreeNavHistory.some(
+        (entry) =>
+          typeof entry === 'object' && entry.kind === 'start-page' && entry.id === candidate.id
+      )
+  )
+  return { startPages, worktreeNavHistory, worktreeNavHistoryIndex }
+}
+
 export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
-  // Off, there is never a page, so nothing may be written either.
+  const visit = (state: AppState, pages: StartPages, closeModal = false): void => {
+    rememberStartPageOpener(selectStartPageShown(state))
+    const patch = startPageVisit(state, pages)
+    set({
+      ...patch,
+      activeView: 'terminal',
+      ...(closeModal ? { activeModal: 'none' as const, modalData: {} } : {})
+    })
+    deleteDroppedTasks(state.startPages, patch.startPages)
+  }
+
   const change = (update: (pages: StartPages) => StartPages): void => {
     const before = get().startPages
     const startPages = update(before)
@@ -44,12 +80,17 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
     modalData: {},
     startPages: NO_START_PAGES,
     leaveStartPage: (options) => {
-      const { startPages, activeView, setActiveView } = get()
-      const returnTo = shownStartPage(startPages)?.returnTo
-      change(leaveStartPage)
-      if (options?.returns && returnTo && activeView !== returnTo) {
-        setActiveView(returnTo)
+      const state = get()
+      const page = shownStartPage(state.startPages)
+      if (!page) {
+        return
       }
+      const activeView = options?.returns ? page.returnTo : state.activeView
+      set({
+        startPages: leaveStartPage(state.startPages),
+        activeView,
+        worktreeNavHistoryIndex: historyIndexAfterLeavingStartPage(state, activeView)
+      })
     },
     parkStartPage: (id, data) => change((pages) => parkStartPage(pages, id, data)),
     finishStartPageDraft: ({ scope, text }) => {
@@ -60,12 +101,7 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
     },
     showStartPage: (id) => {
       const state = get()
-      const { activeView, setActiveView } = state
-      rememberStartPageOpener(selectStartPageShown(state))
-      change((pages) => showStartPage(pages, id, state))
-      if (activeView !== 'terminal') {
-        setActiveView('terminal')
-      }
+      visit(state, showStartPage(state.startPages, id, state))
     },
     restoreStartPages: (saved) => change((pages) => restoreStartPages(pages, saved)),
     reportStartPageDraft: (id, draft) =>
@@ -89,19 +125,8 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
         !data.directSetup
       ) {
         const state = get()
-        const { startPages, activeView, setActiveView } = state
-        const opened = openStartPage(startPages, data, state)
-        rememberStartPageOpener(selectStartPageShown(state))
-        set({
-          activeModal: 'none',
-          modalData: {},
-          startPages: opened
-        })
-        deleteDroppedTasks(startPages, opened)
+        visit(state, openStartPage(state.startPages, data, state), true)
         settleEvictedModalData(evicted)
-        if (activeView !== 'terminal') {
-          setActiveView('terminal')
-        }
         return
       }
       set({

@@ -58,7 +58,8 @@ type Options = {
   cards?: boolean
   /** No workspace was ever made. */
   fresh?: boolean
-  activity?: boolean
+  /** Tasks and Automations sit under Search instead of on the app rail. */
+  railOff?: boolean
   width?: number
 }
 
@@ -105,11 +106,11 @@ function sidebar(options: Options = {}) {
           ...(folded ? [PROJECTS_SECTION_GROUP_KEY] : [])
         ]),
         activeView: 'terminal',
-        sidebarBody: options.activity ? 'agents' : 'workspaces',
         settings: {
           ...getDefaultSettings('/home/test'),
           experimentalUnifiedSidebar: true,
-          unifiedSidebarView: { workspaces: options.cards === true, threadRows: 'compact' }
+          experimentalAppRail: options.railOff !== true,
+          unifiedSidebarView: { workspaces: options.cards === true }
         }
       })
       useUnifiedThreads.setState({
@@ -143,4 +144,4 @@ export const threadsFolded = sidebar({ threadsFolded: true })
 export const cards = sidebar({ cards: true })
 export const fresh = sidebar({ cards: true, fresh: true })
 export const narrow = sidebar({ width: 220 })
-export const activity = sidebar({ activity: true })
+export const railOff = sidebar({ railOff: true })

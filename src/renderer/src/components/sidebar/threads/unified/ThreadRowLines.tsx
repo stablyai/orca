@@ -13,7 +13,6 @@ export function ThreadPlace({ icon, name }: { icon?: ReactNode; name: string }):
 
 /** A row's words, with its state at the top right and its agent under it. */
 export function ThreadRowLines({
-  detailed,
   title,
   titleClassName,
   above,
@@ -21,33 +20,15 @@ export function ThreadRowLines({
   marks,
   corner
 }: {
-  detailed: boolean
   title: string
   titleClassName?: string
-  /** Detailed rows only: a place on its own line over the title; the state moves up beside it. */
+  /** A place on its own line over the title; the state moves up beside it. */
   above?: ReactNode
-  /** Detailed rows only: a place on the line under the title. */
+  /** A place on the line under the title. */
   below?: ReactNode
   marks: ReactNode
   corner: ReactNode
 }): React.JSX.Element {
-  if (!detailed) {
-    return (
-      <div className="flex h-6.5 items-center gap-1.5">
-        <span
-          aria-hidden
-          className={cn(
-            'min-w-0 flex-1 truncate text-[13px] leading-tight text-foreground',
-            titleClassName
-          )}
-        >
-          {title}
-        </span>
-        {marks}
-        {corner}
-      </div>
-    )
-  }
   return (
     <>
       {above ? (

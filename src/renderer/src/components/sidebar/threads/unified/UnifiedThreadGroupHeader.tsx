@@ -1,10 +1,14 @@
-import { Check, FolderTree } from 'lucide-react'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { FolderTree } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { shouldIgnoreRepoHeaderToggle } from '../../worktree-list/rows/header-event-guards'
-import { getProjectGroupHeaderPaddingLeft } from '../../worktree-list/rows/indentation'
+import {
+  getProjectGroupHeaderPaddingLeft,
+  PINNED_SECTION_HEADER_PADDING_LEFT
+} from '../../worktree-list/rows/indentation'
 import {
   ProjectGroupCreateWorkspaceButton,
   ProjectGroupHeaderMenu
@@ -42,9 +46,11 @@ export function UnifiedThreadGroupHeader({
   onToggleAll: (() => void) | null
 }): React.JSX.Element {
   const { repo, projectGroup } = row
+  // Done stands beside the sidebar's sections, so it is titled like them.
+  const isSection = row.key === ARCHIVED_GROUP_KEY
   // Alt-click folds every project, as on the cards' headings.
   const toggle = ({ altKey }: { altKey: boolean }): void =>
-    altKey && onToggleAll && row.key !== ARCHIVED_GROUP_KEY
+    altKey && onToggleAll && !isSection
       ? onToggleAll()
       : appStoreActions.toggleCollapsedGroup(row.key)
   return (
@@ -80,18 +86,21 @@ export function UnifiedThreadGroupHeader({
             }
           }}
           className="group relative flex h-7 w-full cursor-pointer items-center gap-1.5 pr-2 text-left outline-none focus-visible:rounded-md focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
-          style={{ paddingLeft: getProjectGroupHeaderPaddingLeft(row.depth) }}
+          style={{
+            paddingLeft: isSection
+              ? PINNED_SECTION_HEADER_PADDING_LEFT
+              : getProjectGroupHeaderPaddingLeft(row.depth)
+          }}
         >
-          <SectionHeaderIcon
-            repo={repo}
-            showsRepoColor={repo !== undefined}
-            visual={
-              row.visual ??
-              (row.key === ARCHIVED_GROUP_KEY
-                ? { icon: Check, tone: 'text-muted-foreground' }
-                : { icon: FolderTree, tone: 'text-foreground' })
-            }
-          />
+          {row.agentStatus ? (
+            <AgentStateDot state={row.agentStatus} size="lg" title={null} />
+          ) : isSection ? null : (
+            <SectionHeaderIcon
+              repo={repo}
+              showsRepoColor={repo !== undefined}
+              visual={row.visual ?? { icon: FolderTree, tone: 'text-foreground' }}
+            />
+          )}
           <div
             className={cn(
               'flex min-w-0 flex-1 items-center gap-1.5',
@@ -100,7 +109,12 @@ export function UnifiedThreadGroupHeader({
                 'can-hover:group-hover:pr-12 can-hover:group-has-[:focus-visible]:pr-12 can-hover:group-has-[button[aria-expanded=true]]:pr-12'
             )}
           >
-            <span className="min-w-0 truncate text-[13px] leading-4 font-semibold">
+            <span
+              className={cn(
+                'min-w-0 truncate leading-4 font-semibold',
+                isSection ? 'text-xs text-muted-foreground/80' : 'text-[13px]'
+              )}
+            >
               {row.label}
             </span>
             <SectionHeaderCollapseAffordance collapsed={row.folded} besideTitle onToggle={toggle} />

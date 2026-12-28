@@ -47,13 +47,22 @@ function trackGridTransition(event: React.TransitionEvent<HTMLDivElement>): void
   }
 }
 
-export function WorktreeCardSurface({
-  card: baseCard
-}: {
-  card: WorktreeCardController
-}): React.JSX.Element {
-  const threadRows = useCardThreadRows(baseCard)
-  const card = threadRows ? { ...baseCard, threadRows } : baseCard
+type CardSurfaceProps = { card: WorktreeCardController }
+
+export function WorktreeCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
+  return card.settings?.experimentalUnifiedSidebar === true ? (
+    <UnifiedCardSurface card={card} />
+  ) : (
+    <CardSurface card={card} />
+  )
+}
+
+function UnifiedCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
+  const threadRows = useCardThreadRows(card)
+  return <CardSurface card={threadRows ? { ...card, threadRows } : card} />
+}
+
+function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
   const {
     worktree,
     selectedWorktrees,

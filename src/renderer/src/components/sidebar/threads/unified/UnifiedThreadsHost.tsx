@@ -8,9 +8,11 @@ import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import { useThreadsEngine } from '../use-threads-engine'
-import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import { showsThreadListOnly, unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { canReopenThread, closeArchivedPane } from './close-archived-pane'
 import { plainTerminalThreads } from './plain-terminal-threads'
+import { shownThreadTitle } from './thread-list-title'
+import { workerAttention } from './worker-attention'
 import { isThreadRunning } from './thread-archive-rule'
 import { useUnarchiveReopened } from './use-unarchive-reopened'
 import {
@@ -22,6 +24,7 @@ import {
 const newest = (a: SidebarThread, b: SidebarThread) => b.latestTimestamp - a.latestTimestamp
 const sameMap = (rows: ReadonlyMap<string, SavedThread>) => rows
 const sameSet = (keys: Set<string>) => keys
+const EMPTY_PANES = new Set<string>()
 
 function canReopen({ saved }: SidebarThread): boolean {
   return saved !== undefined && canReopenThread(saved)
@@ -31,31 +34,59 @@ function canReopen({ saved }: SidebarThread): boolean {
 export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): null {
   const t = useTranslate()
   const profile = useAppStoreKey('activeOrcaProfileId')
-  const { storeData, isBotWorkspace, history, open, deleteThread, cancelReopen } = useThreadsEngine(
-    {
+  const { allThreads, storeData, isBotWorkspace, history, open, deleteThread, cancelReopen } =
+    useThreadsEngine({
       onOpen,
       keepOpenThreads: true
-    }
-  )
+    })
   const projection = useAppStoreKey('agentStatusByPaneKey', (status) => status.projection)
   // Until then every open thread looks closed.
   const tabsRestored = useAppStoreKey('workspaceSessionReady')
   const { threads: openThreads, doneThreads, closed, records, ready } = history
 
+  const { waiting, unowned } = useMemo(
+    () =>
+      workerAttention(
+        allThreads,
+        [...openThreads, ...doneThreads],
+        storeData.runtimeAgentOrchestrationByPaneKey
+      ),
+    [allThreads, openThreads, doneThreads, storeData.runtimeAgentOrchestrationByPaneKey]
+  )
   const isRunning = useCallback(
-    (thread: SidebarThread) => isThreadRunning(projection, thread.paneKey),
-    [projection]
+    (paneKey: string) => waiting.has(paneKey) || isThreadRunning(projection, paneKey),
+    [projection, waiting]
   )
-  const running = doneThreads.filter(isRunning)
+  const running: SidebarThread[] = []
+  const archivedOpen: SidebarThread[] = []
+  for (const thread of doneThreads) {
+    const target = isRunning(thread.paneKey) ? running : archivedOpen
+    target.push(thread)
+  }
   const threads = useShallow((rows: readonly SidebarThread[]) => rows)(
-    running.length ? [...openThreads, ...running] : openThreads
+    [
+      ...openThreads,
+      ...running,
+      ...unowned.filter((thread) => !isBotWorkspace(thread.worktree))
+    ].map((thread) => {
+      const waitingWorkers = waiting.get(thread.paneKey)
+      return waitingWorkers ? { ...thread, waitingWorkers } : thread
+    })
   )
-  const archivedOpen = doneThreads.filter((thread) => !running.includes(thread))
-  const archived = useShallow((rows: readonly SidebarThread[]) => rows)([
-    ...archivedOpen,
-    ...(tabsRestored ? closed.doneThreads.filter(canReopen) : [])
-  ])
-  const archivedPanes = useShallow(sameSet)(new Set(archivedOpen.map((thread) => thread.paneKey)))
+  const archivedClosed = useMemo(
+    () => (tabsRestored ? closed.doneThreads.filter(canReopen) : []),
+    [closed.doneThreads, tabsRestored]
+  )
+  const stableArchivedOpen = useShallow((rows: readonly SidebarThread[]) => rows)(archivedOpen)
+  const archived = useMemo(
+    () => [...stableArchivedOpen, ...archivedClosed],
+    [stableArchivedOpen, archivedClosed]
+  )
+  const threadListOnly = useAppStoreKey('settings', showsThreadListOnly)
+  // Workspaces mode never hides still-open panes from cards or status rollups.
+  const archivedPanes = useShallow(sameSet)(
+    threadListOnly ? new Set(archivedOpen.map((thread) => thread.paneKey)) : EMPTY_PANES
+  )
   const threadPanes = useShallow(sameSet)(
     new Set(
       [...openThreads, ...doneThreads]
@@ -67,15 +98,13 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
         .map((thread) => thread.paneKey)
     )
   )
-  const listedRecords = useShallow(sameMap)(
-    new Map(
-      [...openThreads, ...doneThreads, ...closed.threads, ...closed.doneThreads].flatMap(
-        ({ paneKey }) => {
-          const record = records.get(paneKey)
-          return record ? [[paneKey, record] as const] : []
-        }
-      )
-    )
+  const openRecords = useShallow(sameMap)(history.openRecords)
+  const closedRecords = closed.records
+  const listedRecords = useMemo(
+    () => ({
+      get: (key: string) => openRecords.get(key) ?? closedRecords.get(key)
+    }),
+    [openRecords, closedRecords]
   )
   const closedThreads = useMemo(
     () => (tabsRestored ? closed.threads.filter(canReopen).toSorted(newest) : []),
@@ -106,10 +135,10 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
     [terminals]
   )
 
-  const latest = useRef({ profile, history, projection, open, deleteThread })
+  const latest = useRef({ profile, history, isRunning, open, deleteThread })
   useLayoutEffect(() => {
-    latest.current = { profile, history, projection, open, deleteThread }
-  }, [profile, history, projection, open, deleteThread])
+    latest.current = { profile, history, isRunning, open, deleteThread }
+  }, [profile, history, isRunning, open, deleteThread])
 
   const actions = useMemo<UnifiedThreadActions>(() => {
     const failed = (): boolean => {
@@ -128,27 +157,26 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
     }
     const closePane = async (thread: SidebarThread, record: SavedThread): Promise<void> => {
       const closed = await closeArchivedPane(thread, record, () => {
-        const { history, projection } = latest.current
-        return isThreadRunning(projection, thread.paneKey)
-          ? undefined
-          : history.records.get(thread.paneKey)
+        const { history, isRunning } = latest.current
+        return isRunning(thread.paneKey) ? undefined : history.records.get(thread.paneKey)
       })
       if (!closed) {
         toast.error(t('threads.closeError', 'Could not close the thread.'))
       }
     }
+    const openThread = (thread: SidebarThread): void => {
+      const record = latest.current.history.records.get(thread.paneKey)
+      if (record?.done && !record.pendingClose) {
+        void setArchived(thread.paneKey, false)
+      }
+      latest.current.open(thread)
+    }
     return {
-      open: (thread) => {
-        const record = latest.current.history.records.get(thread.paneKey)
-        if (record?.done && !record.pendingClose) {
-          void setArchived(thread.paneKey, false)
-        }
-        latest.current.open(thread)
-      },
+      open: openThread,
       remove: (thread) => void latest.current.deleteThread(thread),
       restore: (paneKey) => void setArchived(paneKey, false),
-      archive: (paneKey) => {
-        if (isThreadRunning(latest.current.projection, paneKey)) {
+      archive: (paneKey, options) => {
+        if (latest.current.isRunning(paneKey)) {
           toast.error(
             t('threads.archiveRunning', 'This thread is running. Stop it or answer it first.')
           )
@@ -158,13 +186,57 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
         const thread = [...threads, ...doneThreads].find((row) => row.paneKey === paneKey)
         const record = records.get(paneKey)
         void setArchived(paneKey, true).then((saved) => {
-          if (!saved || latest.current.profile !== profile) {
+          // A new turn can arrive while the archive write is in flight.
+          const current = latest.current.history.records.get(paneKey)
+          if (
+            !saved ||
+            latest.current.profile !== profile ||
+            !record ||
+            current?.key !== record.key ||
+            current.turn !== record.turn ||
+            current.at !== record.at ||
+            latest.current.isRunning(paneKey)
+          ) {
             return
           }
           appStoreActions.acknowledgeAgents([paneKey], undefined, 'explicit')
           // Closing a conversation that cannot be reopened would lose it.
-          if (thread && record && canReopenThread(record)) {
+          if (thread && canReopenThread(record)) {
             void closePane(thread, record)
+          }
+          if (options?.undoToast) {
+            toast(t('threads.markedDoneToast', 'Marked as done'), {
+              description: thread ? shownThreadTitle(thread, t) : record.title.trim() || undefined,
+              action: {
+                label: t('common.undo', 'Undo'),
+                onClick: () => {
+                  if (latest.current.profile !== profile) {
+                    return
+                  }
+                  const { history } = latest.current
+                  const closedMatch = history.closed.doneThreads.find(
+                    (candidate) => candidate.saved?.key === record.key
+                  )
+                  if (closedMatch) {
+                    openThread(closedMatch)
+                    return
+                  }
+                  const openRecord = history.records.get(paneKey)
+                  if (openRecord?.key !== record.key) {
+                    void setArchived(`history:${record.key}`, false)
+                    if (thread) {
+                      latest.current.open({
+                        ...thread,
+                        paneKey: `history:${record.key}`,
+                        saved: record
+                      })
+                    }
+                    return
+                  }
+                  void setArchived(paneKey, false)
+                }
+              }
+            })
           }
         })
       }

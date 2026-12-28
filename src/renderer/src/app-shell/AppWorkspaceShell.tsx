@@ -1,10 +1,10 @@
 import { useSavedStartPages } from '@/components/start-page/saved-start-pages'
-import { shownStartPage } from '@/store/slices/ui/start-page-state'
+import { NO_START_PAGES, shownStartPage } from '@/store/slices/ui/start-page-state'
 import { appStoreActions } from '@/store/actions'
-import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
 import { showsFloatingRightSidebarToggle } from '@/store/slices/right-sidebar/right-sidebar-visibility'
@@ -124,16 +124,23 @@ function SkillsPageRoute(): React.JSX.Element | null {
   return available ? <SkillsPage /> : null
 }
 
-function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
+function ActivePage({
+  layout,
+  unifiedSidebar
+}: {
+  layout: AppChromeLayout
+  unifiedSidebar: boolean
+}): React.JSX.Element {
   const { activeView, activePendingCreationId, creationLayoutActive } = layout
-  const startPages = useAppStoreKey('startPages')
-  const startPageShown = activeView === 'terminal' && shownStartPage(startPages) !== undefined
-  const unifiedSidebar = useAppStoreKey(
-    'settings',
-    (settings) => settings?.experimentalUnifiedSidebar === true
+  const startPages = useAppStoreKeyWhen(
+    unifiedSidebar,
+    'startPages',
+    (pages) => pages,
+    NO_START_PAGES
   )
+  const startPageShown = activeView === 'terminal' && shownStartPage(startPages) !== undefined
   // Settings and other windows turn it off with the sidebar away, so nothing there could clear what it left.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!unifiedSidebar) {
       useUnifiedThreads.setState(NO_UNIFIED_THREADS, true)
     }
@@ -181,6 +188,10 @@ export function AppWorkspaceShell(props: {
 }): React.JSX.Element {
   const t = useTranslate()
   const { layout, floatingWorkspace } = props
+  const unifiedSidebar = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalUnifiedSidebar === true
+  )
   const titlebarLeftControls = <TitlebarLeftControls layout={layout} />
   const pageColumnRef = useRef<HTMLDivElement | null>(null)
   useRailPageFocusRecovery(pageColumnRef)
@@ -235,6 +246,7 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
+        data-unified-sidebar={unifiedSidebar ? '' : undefined}
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}
@@ -339,7 +351,7 @@ export function AppWorkspaceShell(props: {
                           'Retry the page or navigate to another Orca surface.'
                         )}
                       >
-                        <ActivePage layout={layout} />
+                        <ActivePage layout={layout} unifiedSidebar={unifiedSidebar} />
                       </RecoverableRenderErrorBoundary>
                     </Suspense>
                     <SharedBotPendingPageHost />

@@ -11,6 +11,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { canReopenThread } from '@/components/sidebar/threads/unified/close-archived-pane'
 import { isThreadRunning } from '@/components/sidebar/threads/unified/thread-archive-rule'
 import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-threads-store'
 import { useTranslate } from '@/i18n/use-translate'
@@ -105,10 +106,13 @@ function AgentRowMenuItems({
   )
   // Only rows that can show unread emphasis get the toggle; sub-agent and turnless rows never do.
   const markable = isAgentRowUnvisited(agent, 0)
+  const savedRecord = useUnifiedThreads((state) => state.records.get(agent.paneKey))
   const isThread = useUnifiedThreads((state) => state.threadPanes.has(agent.paneKey))
   const archive = useUnifiedThreads((state) => state.actions?.archive)
+  // Workspaces mode cannot recover a still-open archived pane, so only offer Mark as done when it can reopen.
+  const canMarkDone = Boolean(isThread && archive && savedRecord && canReopenThread(savedRecord))
   const running = useAppStoreKeyWhen(
-    isThread,
+    canMarkDone,
     'agentStatusByPaneKey',
     (status) => isThreadRunning(status.projection, agent.paneKey),
     false
@@ -153,8 +157,11 @@ function AgentRowMenuItems({
           }}
         />
       ) : null}
-      {isThread && archive ? (
-        <DropdownMenuItem disabled={running} onSelect={() => archive(agent.paneKey)}>
+      {canMarkDone && archive ? (
+        <DropdownMenuItem
+          disabled={running}
+          onSelect={() => archive(agent.paneKey, { undoToast: true })}
+        >
           <Check className="size-3.5" />
           {t('threads.markDone', 'Mark as done')}
           {running ? (

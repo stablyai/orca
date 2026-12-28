@@ -65,6 +65,17 @@ function capThreads(
   return threads.length - kept.size < 2 ? threads : threads.filter((thread) => kept.has(thread))
 }
 
+/** Done comes last, and is drawn apart from the list. */
+export function splitDoneRows(rows: ThreadListRow[]): {
+  listed: ThreadListRow[]
+  done: ThreadListRow[]
+} {
+  const at = rows.findIndex((row) => row.key === ARCHIVED_GROUP_KEY)
+  return at === -1
+    ? { listed: rows, done: [] }
+    : { listed: rows.slice(0, at), done: rows.slice(at) }
+}
+
 /** The workspace cards' projects and project groups, then threads without a project, or the cards'
  *  lanes; then Archived. */
 export function buildThreadListRows(
@@ -114,7 +125,12 @@ export function buildThreadListRows(
     under = threads
   ): boolean => {
     const folded = args.folded.has(heading.key)
-    addHeader({ ...heading, folded, mark: folded ? worstThreadMark(under) : undefined })
+    addHeader({
+      ...heading,
+      folded,
+      count: args.groupBy === 'agent-status' ? threads.length + workspaces.length : undefined,
+      mark: folded && !heading.agentStatus ? worstThreadMark(under) : undefined
+    })
     if (folded) {
       return false
     }
@@ -133,7 +149,7 @@ export function buildThreadListRows(
   const timeOf = lanes || byProject ? sentAt : threadReturnedAt(records)
   const threads = sortThreads(args.threads, timeOf)
   if (lanes) {
-    const threadsByLane = groupedBy(threads, ({ worktree }) => lanes.keyOf(worktree))
+    const threadsByLane = groupedBy(threads, (thread) => lanes.keyOf(thread.worktree, thread))
     const { currentWorkspace } = args
     const currentLane = currentWorkspace && lanes.keyOf(currentWorkspace)
     for (const heading of lanes.headings) {
@@ -161,7 +177,15 @@ export function buildThreadListRows(
   if (args.archived.length > 0) {
     const folded = !args.folded.has(ARCHIVED_GROUP_KEY)
     const count = args.archived.length
-    addHeader({ key: ARCHIVED_GROUP_KEY, label: args.archivedLabel, depth: 0, folded, count })
+    depth = 0
+    rows.push({
+      kind: 'header',
+      key: ARCHIVED_GROUP_KEY,
+      label: args.archivedLabel,
+      depth,
+      folded,
+      count
+    })
     if (!folded) {
       addThreads(sortThreads(args.archived, threadDoneAt(records)), true)
     }

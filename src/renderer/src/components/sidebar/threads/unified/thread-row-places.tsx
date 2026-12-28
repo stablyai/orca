@@ -8,12 +8,14 @@ import { ThreadPlace } from './ThreadRowLines'
 /** Where a detailed row says its thread is: its project over the title, its workspace and computer under it. */
 export function threadRowPlaces({
   thread: { repo },
+  title,
   workspace,
   host,
   namesProject,
   view
 }: {
   thread: SidebarThread
+  title: string
   workspace: string | undefined
   host: string | null
   /** False under a project's heading, which already names it. */
@@ -24,7 +26,8 @@ export function threadRowPlaces({
   const project = namesProject && view.projectName ? (repo?.displayName ?? workspace) : undefined
   // A folder's own workspace goes by the project's name.
   const alreadyNamed = namesProject ? project : repo?.displayName
-  const named = view.workspaceName && workspace !== alreadyNamed ? workspace : undefined
+  const named =
+    view.workspaceName && workspace !== alreadyNamed && workspace !== title ? workspace : undefined
   const place = [named, host].filter(Boolean).join(' · ')
   return {
     above: project ? (

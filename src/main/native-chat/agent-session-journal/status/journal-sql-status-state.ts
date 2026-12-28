@@ -118,7 +118,11 @@ export function readJournalSqlStatusState(
     currentFence,
     request
   )
-  const personSentAt = readJournalDomainPersonSentAt(state.scope)
+  const personSentAt = readJournalDomainPersonSentAt(
+    state.scope,
+    state.queueRevision,
+    state.submissionsRevision
+  )
   const turnFailure =
     turnOutcome === 'failure' ? readJournalSqlTurnFailure(state, floor, request) : undefined
   const openAsyncQuestion = readJournalSqlOpenAsyncQuestion(state, floor)

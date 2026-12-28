@@ -156,7 +156,6 @@ export const flat = rows({ threadGroupBy: 'none' }, 280)
 export const withoutProjectName = rows({ projectName: false }, 212)
 export const withoutWorkspaceName = rows({ workspaceName: false }, 212)
 export const titleAndState = rows({ workspaceName: false, agentIcon: false }, 280)
-export const compact = rows({ threadRows: 'compact' }, 280)
 
 export const hoverCard = rows({}, 280, (frame) => hoverRow(frame, '[data-thread-target]'))
 

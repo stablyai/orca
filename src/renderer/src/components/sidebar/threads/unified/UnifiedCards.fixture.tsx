@@ -101,6 +101,7 @@ function card(
   const settings: GlobalSettings = {
     ...getDefaultSettings('/home/test'),
     experimentalUnifiedSidebar: on,
+    unifiedSidebarView: on ? { closedThreads: true } : undefined,
     experimentalNewWorktreeCardStyle: style === 'minimal' || style === 'pr',
     experimentalWorktreeCardV2: style === 'minimal',
     compactWorktreeCards: style === 'compact'

@@ -32,7 +32,7 @@ export function ThreadRowTime({
         'pointer-events-none shrink-0 text-right leading-none',
         layout === 'compact' && 'min-w-6 text-3xs tabular-nums',
         layout === 'full' && 'text-[10px] text-muted-foreground/60',
-        layout === 'corner' && 'text-xs tabular-nums text-muted-foreground',
+        layout === 'corner' && 'text-2xs tabular-nums text-muted-foreground',
         layout === 'compact' && (highlighted ? 'text-foreground/80' : 'text-muted-foreground/85')
       )}
     >

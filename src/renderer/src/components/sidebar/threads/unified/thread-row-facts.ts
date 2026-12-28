@@ -3,7 +3,7 @@ import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-ty
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { threadAgentStateLabel } from '../../../activity/threads/activity-thread-presentation'
 import type { SidebarThread } from '../thread-record'
-import { threadListTitle } from './thread-list-title'
+import { threadRowTitle } from './thread-list-title'
 import { threadMark, threadStarted, type ThreadMark } from './thread-mark'
 import { threadMarkWords } from './thread-mark-words'
 import { useChatHitUsageLimit } from './use-chat-usage-limit'
@@ -43,12 +43,15 @@ export function useThreadRowFacts(
   const ownMark = archived ? undefined : threadMark(thread)
   const chatHitLimit = useChatHitUsageLimit(thread, ownMark === 'failed')
   const mark: ThreadMark | undefined = chatHitLimit ? 'limited' : ownMark
-  const title =
-    threadListTitle(thread.paneTitle, t) || workspace || t('threads.newChat', 'New chat')
+  const title = threadRowTitle(thread, workspace, t)
   const agent = thread.plainTerminal
     ? t('threads.terminal', 'Terminal')
     : formatAgentTypeLabel(thread.agentType)
   const status = threadStatus(thread, archived, mark, t)
+  const statusLabel =
+    !archived && thread.unread
+      ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status })
+      : status
   // A folder's own workspace goes by the project's name.
   const fullPlace = [...new Set([repo?.displayName, workspace, host])].filter(Boolean).join(' · ')
   return {
@@ -58,6 +61,6 @@ export function useThreadRowFacts(
     mark,
     agent,
     status,
-    label: [title, agent, fullPlace, status].filter(Boolean).join(', ')
+    label: [title, agent, fullPlace, statusLabel].filter(Boolean).join(', ')
   }
 }

@@ -453,11 +453,15 @@
     "workspaceChangeNotSaved": "Couldn't save the change. Try again.",
     "unified": {
       "show": "Show",
+      "agentStatus": "Agent status",
+      "openWorker": "Open worker · {{name}}",
       "showThreads": "Threads",
       "showWorkspaces": "Workspaces",
-      "rowDisplay": "Row display",
+      "view": "View",
+      "filter": "Filter",
       "doneThreads": "Threads marked done",
-      "plainTerminals": "Plain terminals"
+      "plainTerminals": "Plain terminals",
+      "closedThreads": "Closed threads"
     }
   },
   "app": {
@@ -3563,7 +3567,7 @@
       },
       "unifiedSidebar": {
         "title": "Unified sidebar",
-        "description": "Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Closed threads stay under their workspace, and Archive replaces Dismiss. Replaces the Threads section. Thread history stays on this computer.",
+        "description": "Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Replaces the Threads section. Thread history stays on this computer.",
         "kw": {
           "sidebar": "sidebar",
           "threads": "threads",
@@ -36875,6 +36879,7 @@
     "timestamp": "Last activity time",
     "status": "Status indicator",
     "markDone": "Mark as done",
+    "markedDoneToast": "Marked as done",
     "terminal": "Terminal",
     "earlier": "{{count}} earlier",
     "none": "No threads yet. Start an agent in a workspace to see it here.",
@@ -37068,7 +37073,6 @@
     "messageContact": "Message {{name}}",
     "contactAway": "{{name}} can't chat right now.",
     "notSaid": "Couldn't reach {{name}}. Try again.",
-    "newBot": "New bot…",
     "openTerminal": "Open terminal",
     "openAgent": "Open {{agent}}",
     "createWorkspace": "Create workspace",
@@ -37106,6 +37110,7 @@
     "taskPlaceholderSources": "Describe a task, / for skills, @ for files, # for issues",
     "findIssue": "Search issues",
     "branchChoice": "Branch for this workspace",
+    "mainCheckout": "Main checkout",
     "projectFolder": "Project folder",
     "newWorkspaceOptions": "New workspace options",
     "githubIssues": "GitHub issues",

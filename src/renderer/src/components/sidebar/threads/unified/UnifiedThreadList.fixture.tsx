@@ -31,6 +31,10 @@ type Options = {
   /** The thread in front; without one the workspace in front has none. */
   front?: string
   openArchived?: boolean
+  /** More finished threads than Done has room for. */
+  manyDone?: boolean
+  /** A thread titled only by its agent. */
+  unnamed?: boolean
   folded?: string[]
   /** Projects inside project groups, and a thread without a project. */
   grouped?: boolean
@@ -136,7 +140,11 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
     threads: empty
       ? []
       : [
-          ...OPEN_THREADS,
+          ...OPEN_THREADS.map((thread) =>
+            options.unnamed && thread.tab.id === 'totals'
+              ? { ...thread, paneTitle: '✳ Claude Code' }
+              : thread
+          ),
           ...(grouped ? [NO_PROJECT_THREAD] : []),
           ...(options.twoComputers
             ? [
@@ -150,7 +158,15 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
         ],
     closed: empty ? [] : CLOSED,
     terminals: view?.plainTerminals && !empty ? [TERMINAL] : [],
-    archived: empty ? [] : ARCHIVED
+    archived: empty
+      ? []
+      : options.manyDone
+        ? Array.from({ length: 30 }, (_, index) => ({
+            ...ARCHIVED[index % ARCHIVED.length],
+            paneKey: `done-${index}`,
+            paneTitle: `Finished thread ${index + 1}`
+          }))
+        : ARCHIVED
   })
 }
 
@@ -173,17 +189,18 @@ function list(view: Partial<UnifiedSidebarView>, options: Options = {}) {
 }
 
 export const byProject = list({}, { front: 'totals', openArchived: true, height: 1080 })
-export const compact = list({ threadRows: 'compact' }, { front: 'totals', openArchived: true })
 export const flat = list({ threadGroupBy: 'none', plainTerminals: true }, { front: 'totals' })
 export const byStatus = list(
-  { threadGroupBy: 'workspace-status' },
+  { threadGroupBy: 'agent-status', plainTerminals: true },
   { front: 'totals', height: 1080 }
 )
-export const byReview = list({ threadGroupBy: 'pr-status', threadRows: 'compact' })
-export const flatCompact = list(
-  { threadGroupBy: 'none', threadRows: 'compact' },
-  { front: 'cards' }
+export const byReview = list({ threadGroupBy: 'pr-status' })
+export const doneFolded = list({}, { front: 'totals', height: 560 })
+export const doneScrolls = list(
+  {},
+  { front: 'totals', openArchived: true, manyDone: true, height: 640 }
 )
+export const unnamedThread = list({}, { front: 'totals', unnamed: true, height: 480 })
 export const narrow = list({ plainTerminals: true }, { front: 'totals', width: 220 })
 export const grouped = list({}, { front: 'totals', grouped: true, height: 1080 })
 export const twoComputers = list(
@@ -192,12 +209,10 @@ export const twoComputers = list(
 )
 /** The oldest thread is in front, so it stays out of "more". */
 export const frontPastCap = list({}, { front: 'oldest' })
-export const currentWorkspace = list({ threadRows: 'compact' })
-export const workspaceHoverCard = list(
-  { threadRows: 'compact' },
-  { hover: '[data-thread-target][aria-current]' }
-)
+export const currentWorkspace = list({})
+export const workspaceHoverCard = list({}, { hover: '[data-thread-target][aria-current]' })
 export const folded = list({}, { folded: ['orca', 'shop'], height: 480 })
+export const doneOpen = list({}, { openArchived: true, folded: ['orca', 'shop'], height: 640 })
 export const fewerParts = list(
   { status: false, reviews: false, timestamp: false, projectName: false },
   { front: 'totals' }
