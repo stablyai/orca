@@ -26,7 +26,7 @@ import {
   type BotItemEvent,
   type BotItemStatus
 } from '../../../../../shared/bots/items/bot-items'
-import { formatBotItemCopyText } from '../../../../../shared/bots/items/bot-item-copy-text'
+import { formatBotItemCopyText } from '#shared/bots/items/bot-item-copy-text'
 import { BotItemLinkChips } from './links/BotItemLinkChips'
 import { BotItemStatusIcon } from './status/BotItemStatusIcon'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './status/BotItemSnooze'
