@@ -1,4 +1,5 @@
 import { terminalHookLaunch } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
+import { captureAgentHookLaunch } from '../../../agent-hooks/installation/agent-hook-launch-state'
 import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '#shared/agent-accounts/claude/claude-profile-routing'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
@@ -78,6 +79,8 @@ export function configureLocalPtyProvider(args: {
       getSettings
     )
     const hookAgent = hookLaunch?.agent
+    const isWsl = ctx?.isWsl === true
+    const isCurrent = isWsl && hookAgent ? captureAgentHookLaunch(hookAgent, true) : undefined
     let installedCodexHome: string | undefined
     const selectedCodexHomePath = getCompatibleSelectedCodexHomePath(
       codexSelectionTarget,
@@ -91,7 +94,6 @@ export function configureLocalPtyProvider(args: {
           })) ?? null)
     )
     const skipCodexHomeEnv = ctx?.isWsl === true && !selectedCodexHomePath
-    const isWsl = ctx?.isWsl === true
     const hooks = ptyHookSettings(getSettings, isWsl, hookAgent)
     const ptySettings = hooks.settings
     await inheritOmpLaunchEnvironment(baseEnv, {
@@ -105,6 +107,7 @@ export function configureLocalPtyProvider(args: {
     if (isWsl && hookAgent && !ctx?.codexHomePathOverride) {
       await awaitWslAgentPluginGuestReadiness({
         settings: ptySettings,
+        isCurrent,
         isWsl,
         distro: ctx?.wslDistro,
         claudeProfileHome: baseEnv[CLAUDE_INJECTED_CONFIG_DIR_ENV],

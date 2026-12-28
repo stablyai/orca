@@ -1,9 +1,11 @@
-import type { BoundedMap } from '#shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { wslHookLaunchRevision } from '../installation/agent-hook-launch-state'
 import type { AgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
 
 export type WslHookLaunch = {
   agent: AgentHookWriteTarget
+  revision: number
   claudeProfileHome?: string
   hermesProfile?: string | null
   codexHomePath?: string | null
@@ -25,12 +27,39 @@ export type WslRelayDistroState = {
   ompStatusExtension?: string
   startup?: Promise<void>
   installation?: Promise<void>
+  waitingLaunches?: BoundedMap<string, WslHookLaunch>
   pendingInstalls?: Map<string, Promise<void>>
   recentInstalls?: Map<AgentHookWriteTarget, BoundedMap<string, number>>
   failures: number
   cooldownUntil: number
   connectedAt?: number
   restartTimer?: ReturnType<typeof setTimeout>
+}
+
+export function isCurrentWslHookLaunch(launch: WslHookLaunch): boolean {
+  return launch.revision === wslHookLaunchRevision(launch.agent)
+}
+
+function launchKey(launch: WslHookLaunch): string {
+  return JSON.stringify([
+    launch.agent,
+    launch.claudeProfileHome,
+    launch.hermesProfile,
+    launch.codexHomePath
+  ])
+}
+
+// Keep requests through transport retries only. Stopping the distro or switching hooks off drops them.
+export function deferWslHookLaunch(state: WslRelayDistroState, launch: WslHookLaunch): void {
+  if (!isCurrentWslHookLaunch(launch)) {
+    return
+  }
+  const waiting = (state.waitingLaunches ??= new BoundedMap({ maxEntries: 64 }))
+  waiting.set(launchKey(launch), launch)
+}
+
+export function forgetWslHookLaunch(state: WslRelayDistroState, launch: WslHookLaunch): void {
+  state.waitingLaunches?.delete(launchKey(launch))
 }
 
 /** The config a relay served, kept across a stopped-distro drop so its restart brings it all back. */

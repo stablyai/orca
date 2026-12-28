@@ -52,8 +52,8 @@ let managedRepair: Promise<HookResult> = Promise.resolve(undefined)
 // Leave room in the launch's 3s budget to write stopgap approvals.
 const ANSWER_WAIT_MS = 500
 
-export function captureCodexHookLaunch(): () => boolean {
-  return captureAgentHookLaunch('codex')
+export function captureCodexHookLaunch(isWsl = false): () => boolean {
+  return captureAgentHookLaunch('codex', isWsl)
 }
 
 /** Only a launch after a rapid Off/On needs to wait for earlier cleanup. */

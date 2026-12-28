@@ -4,7 +4,11 @@ import {
   WSL_HOOK_FS_METHODS,
   wslHookRelayEndpointFilePath
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import type { WslHookLaunch, WslRelayDistroState } from './wsl-hook-relay-state'
+import {
+  isCurrentWslHookLaunch,
+  type WslHookLaunch,
+  type WslRelayDistroState
+} from './wsl-hook-relay-state'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import { requestGuestOpenCodeOverlayDir } from './wsl-guest-plugin-install'
@@ -37,13 +41,14 @@ export function installWslHooksForLaunch(
     return Promise.resolve()
   }
   const settings = deps.managedHookSettings()
-  if (!isAgentStatusHooksEnabledForAgent(settings, agent)) {
+  if (!isCurrentWslHookLaunch(launch) || !isAgentStatusHooksEnabledForAgent(settings, agent)) {
     state.recentInstalls?.delete(agent)
     return Promise.resolve()
   }
   const keyFor = (current: ManagedHookDetectionSettings) =>
     JSON.stringify([
       agent,
+      launch.revision,
       agent === 'codex' ? launch.codexHomePath : null,
       agent === 'claude' ? launch.claudeProfileHome : null,
       agent === 'hermes' ? launch.hermesProfile : null,
@@ -99,16 +104,18 @@ export function installWslHooksForLaunch(
 async function installGuestAgent(
   deps: GuestInstallDeps,
   state: WslRelayDistroState,
-  { agent, codexHomePath, claudeProfileHome, hermesProfile }: WslHookLaunch,
+  launch: WslHookLaunch,
   onOutcome?: (outcome: WslHookInstallProps) => void
 ): Promise<boolean> {
   const { mux, guestHome } = state
+  const { agent, codexHomePath, claudeProfileHome, hermesProfile } = launch
   if (!mux || !guestHome || mux.isDisposed()) {
     return false
   }
   const shouldContinue = () =>
     state.mux === mux &&
     !mux.isDisposed() &&
+    isCurrentWslHookLaunch(launch) &&
     isAgentStatusHooksEnabledForAgent(deps.managedHookSettings(), agent)
   if (!shouldContinue()) {
     return false

@@ -82,7 +82,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
   function prepareCodexPinnedLaunchHome(
     home: string,
     systemHomePath: string = getSystemCodexHomePath(),
-    prepareStatusHooks = true
+    prepareStatusHooks = false
   ): Promise<void> {
     return prepareCodexPinnedLaunchHomeWithDeps(
       { ...deps, ensureSocketGuard: ensureCodexDaemonSocketGuard },

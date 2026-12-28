@@ -14,6 +14,7 @@ import {
 import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { getLocalPtyProvider } from '../../providers/pty/registry'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
+import { captureAgentHookLaunch } from '../installation/agent-hook-launch-state'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import {
   getOpenCode2PluginSource,
@@ -165,7 +166,11 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
       ({ installRemoteManagedAgentHooks }) => installRemoteManagedAgentHooks(...args)
     ),
   installCodex: async (runtimeHomePath, distro) => {
+    const isCurrent = captureAgentHookLaunch('codex', true)
     const { codexHookService } = await import('../../codex/hooks/installation/hook-service')
+    if (!isCurrent()) {
+      return null
+    }
     return codexHookService.installForRuntimeHomeSerialized(runtimeHomePath, {
       runtime: 'wsl',
       wslDistro: distro

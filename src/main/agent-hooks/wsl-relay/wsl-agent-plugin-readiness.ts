@@ -16,6 +16,7 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
   codexHomePath?: string | null
   installedCodexHome?: string
   launchAgent?: TuiAgent
+  isCurrent?: () => boolean
   settings?: AgentStatusHooksSettings & ClaudeAgentViewSettings
   timeoutMs?: number
   manager?: Pick<
@@ -39,7 +40,11 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
   const needsPluginPath = claude || ['pi', 'omp', 'opencode', 'opencode2'].includes(agent)
   const distro = args.distro ?? null
   // Ensuring the relay launches wsl.exe; a passive restore must not start a stopped distro.
-  if (await blockedWslDistroForExec(distro)) {
+  if (
+    args.isCurrent?.() === false ||
+    (await blockedWslDistroForExec(distro)) ||
+    args.isCurrent?.() === false
+  ) {
     return false
   }
   const manager = args.manager ?? wslHookRelayManager

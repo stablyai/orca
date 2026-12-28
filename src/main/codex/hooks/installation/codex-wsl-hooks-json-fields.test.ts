@@ -2,6 +2,9 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { recordHookRemoval } from '../../../agent-hooks/installation/agent-hook-launch-state'
+import { runAsWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import {
   installManagedHooksIntoWslRuntime,
   refreshWslRuntimeUserHooks
@@ -35,6 +38,24 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs()
   rmSync(rootDir, { recursive: true, force: true })
+})
+
+it('cancels a queued WSL install on master Off but preserves a new launch across native Off', async () => {
+  const user = '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]}}'
+  writeFileSync(plan.configPath, user)
+  const launch = () => runAsWslUserAct('Ubuntu', () => installManagedHooksIntoWslRuntime(plan))
+  const gate = Promise.withResolvers<void>()
+  const writer = runExclusivelyForCodexTrustConfig(plan.tomlPath, () => gate.promise)
+  const queued = launch()
+  recordHookRemoval(undefined, Promise.resolve())
+  gate.resolve()
+  await Promise.all([writer, queued])
+  expect(readFileSync(plan.configPath, 'utf8')).toBe(user)
+
+  const fresh = launch()
+  recordHookRemoval(['codex'], Promise.resolve())
+  await fresh
+  expect(readFileSync(plan.configPath, 'utf8')).toContain('codex-hook.sh')
 })
 
 it.each([

@@ -1,4 +1,5 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import { wslHookLaunchRevision } from '../installation/agent-hook-launch-state'
 import {
   installWslRelayGuestFromHome,
   installWslHooksForLaunch,
@@ -32,7 +33,13 @@ import {
   resolveWslDefaultDistro,
   resumeWslStoppedRelays
 } from './wsl-hook-relay-state-machine'
-import type { WslRelayDistroState, WslHookLaunch } from './wsl-hook-relay-state'
+import {
+  deferWslHookLaunch,
+  forgetWslHookLaunch,
+  isCurrentWslHookLaunch,
+  type WslRelayDistroState,
+  type WslHookLaunch
+} from './wsl-hook-relay-state'
 import { createWslRelayIdleStopForManager, type WslRelayIdleStop } from './wsl-hook-relay-idle-stop'
 import type { WslHookInstallProps } from '../../../shared/telemetry/schemas/telemetry-wsl-hook-install-schema'
 export class WslHookRelayManager {
@@ -58,11 +65,15 @@ export class WslHookRelayManager {
   setManagedHookSettingsResolver(resolve: WslHookRelayManagerDeps['managedHookSettings']): void {
     this.deps.managedHookSettings = resolve
   }
-  async ensureForDistro(distro: string | null, launch?: WslHookLaunch): Promise<void> {
+  async ensureForDistro(
+    distro: string | null,
+    launch?: Omit<WslHookLaunch, 'revision'>
+  ): Promise<void> {
     if (this.disposed || !isWslHookRelayAllowed(this.deps)) {
       return
     }
-    await this.ensureInternal(distro, launch).catch((err) => {
+    const request = launch && { ...launch, revision: wslHookLaunchRevision(launch.agent) }
+    await this.ensureInternal(distro, request).catch((err) => {
       const detail = errorMessage(err)
       this.deps.warn(`[agent-hooks] WSL hook relay ensure failed: ${detail}`)
     })
@@ -127,7 +138,11 @@ export class WslHookRelayManager {
     }
     // Before the state check, so concurrent ensures still join one start. A passive restore's env
     // prep ensures the relay before its hold (#35813): its wsl.exe must not start the distro.
-    if ((await this.deps.blockedForExec(distro)) || this.generation !== generation) {
+    if (
+      (await this.deps.blockedForExec(distro)) ||
+      this.generation !== generation ||
+      (launch && !isCurrentWslHookLaunch(launch))
+    ) {
       return
     }
     const key = wslHookRelayStateKey(distro)
@@ -138,14 +153,13 @@ export class WslHookRelayManager {
     }
     if (existing && (existing.phase !== 'failed' || Date.now() < existing.cooldownUntil)) {
       await existing.startup
-      if (launch && existing.phase === 'running' && this.states.get(key) === existing) {
-        await installWslHooksForLaunch(this.deps, existing, launch, (o) =>
-          this.reportHook(distro, o)
-        ).catch((error: unknown) => {
-          this.deps.warn(
-            `[agent-hooks] WSL hook install for '${distro}' failed: ${errorMessage(error)}`
-          )
-        })
+      if (launch && this.states.get(key) === existing) {
+        if (existing.phase === 'running') {
+          await this.installForLaunch(existing, launch)
+        }
+        if (existing.phase === 'failed' && this.states.get(key) === existing) {
+          deferWslHookLaunch(existing, launch)
+        }
       }
       return
     }
@@ -172,6 +186,7 @@ export class WslHookRelayManager {
       distro,
       phase: 'starting',
       failures: existing?.failures ?? 0,
+      waitingLaunches: existing?.waitingLaunches,
       claudeAgentViewDir: existing?.claudeAgentViewDir,
       claudeConfigDir: existing?.claudeConfigDir,
       opencodeOverlayDir: existing?.opencodeOverlayDir,
@@ -216,6 +231,18 @@ export class WslHookRelayManager {
       }
     })
     await state.startup
+    if (launch && state.phase === 'failed' && this.states.get(key) === state) {
+      deferWslHookLaunch(state, launch)
+    }
+  }
+  private installForLaunch(state: WslRelayDistroState, launch: WslHookLaunch): Promise<void> {
+    return installWslHooksForLaunch(this.deps, state, launch, (o) =>
+      this.reportHook(state.distro, o)
+    ).catch((error: unknown) => {
+      this.deps.warn(
+        `[agent-hooks] WSL hook install for '${state.distro}' failed: ${errorMessage(error)}`
+      )
+    })
   }
   private async connect(
     state: WslRelayDistroState,
@@ -262,6 +289,16 @@ export class WslHookRelayManager {
       await installWslHooksForLaunch(this.deps, state, launch, (o) =>
         this.reportHook(state.distro, o)
       )
+      forgetWslHookLaunch(state, launch)
+    }
+    for (const waiting of state.waitingLaunches?.values() ?? []) {
+      if (state.mux !== mux || mux.isDisposed()) {
+        return
+      }
+      await this.installForLaunch(state, waiting)
+      if (state.mux === mux) {
+        forgetWslHookLaunch(state, waiting)
+      }
     }
     if (state.phase === 'failed' || state.mux !== mux) {
       return

@@ -1,4 +1,5 @@
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { captureAgentHookLaunch } from '../../../agent-hooks/installation/agent-hook-launch-state'
 import { win32 as pathWin32 } from 'node:path'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
@@ -57,23 +58,23 @@ export function skippedWslHookInstallStatus(runtimeHomePath: string): AgentHookI
 
 /**
  * Serialize clear/grant/fallback per file so concurrent pane launches cannot interleave trust writes.
- * Null: skipped, because the distro is stopped and its UNC files would start it.
+ * A stopped distro or a revoked launch skips the write.
  */
 export function installManagedHooksIntoWslRuntime(
-  plan: CodexWslRuntimeHookInstallPlan
+  plan: CodexWslRuntimeHookInstallPlan,
+  isCurrent = captureAgentHookLaunch('codex', true)
 ): Promise<AgentHookInstallStatus | null> {
-  return runExclusivelyForCodexTrustConfig(plan.tomlPath, () =>
-    installManagedHooksIntoWslRuntimeExclusively(plan)
-  )
+  return runExclusivelyForCodexTrustConfig(plan.tomlPath, async () => {
+    if (!isCurrent() || (await isWslHookDistroBlocked(plan.wslDistro)) || !isCurrent()) {
+      return null
+    }
+    return installManagedHooksIntoWslRuntimeExclusively(plan)
+  })
 }
 
 async function installManagedHooksIntoWslRuntimeExclusively(
   plan: CodexWslRuntimeHookInstallPlan
 ): Promise<AgentHookInstallStatus | null> {
-  // Checked inside the queue, right before the first UNC read: a stop while queued must skip.
-  if (await isWslHookDistroBlocked(plan.wslDistro)) {
-    return null
-  }
   const { config, unparsable } = readHooksJsonWithRaw(plan.configPath)
   if (!config) {
     return hooksJsonErrorStatus(

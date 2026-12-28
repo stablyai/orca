@@ -2,6 +2,7 @@ import { win32 as pathWin32 } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
+import { wslHookLaunchRevision } from '../../../agent-hooks/installation/agent-hook-launch-state'
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { refreshManagedScriptIfPresent } from '../../../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
@@ -17,6 +18,7 @@ import { getManagedScript } from '../definitions/codex-hook-script'
 import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
 import {
+  captureCodexHookLaunch,
   waitForCodexHookRemoval,
   reconcileCodexHooks,
   resolveCodexHookAccountHomes
@@ -67,6 +69,7 @@ export class CodexHookService {
     runtimeHomePath: string | null | undefined,
     target?: CodexWslRuntimeHookTarget
   ): Promise<AgentHookInstallStatus | null> {
+    const isCurrent = captureCodexHookLaunch(true)
     const generation = this.supersedeWslReconciliation(runtimeHomePath)
     let installedTrustConfigPath: string | null = null
     let installSucceeded = false
@@ -78,7 +81,7 @@ export class CodexHookService {
     const reconcileSettledWslCanonicalPath = async (
       settlement: WslCanonicalPathSettlement
     ): Promise<void> => {
-      if (!runtimeHomePath) {
+      if (!runtimeHomePath || !isCurrent()) {
         return
       }
       const key = getWslReconciliationKey(runtimeHomePath)
@@ -102,7 +105,7 @@ export class CodexHookService {
       }
       // The probe settled after the install; the distro may have stopped since.
       const distro = resolvedPlan?.wslDistro ?? wslPlan?.wslDistro
-      if (!distro || (await isWslHookDistroBlocked(distro))) {
+      if (!distro || (await isWslHookDistroBlocked(distro)) || !isCurrent()) {
         return
       }
       if (action === 'remove') {
@@ -119,7 +122,7 @@ export class CodexHookService {
       if (!resolvedPlan) {
         return
       }
-      const status = await installManagedHooksIntoWslRuntime(resolvedPlan)
+      const status = await installManagedHooksIntoWslRuntime(resolvedPlan, isCurrent)
       if (!status) {
         return
       }
@@ -145,7 +148,7 @@ export class CodexHookService {
     )
     installedTrustConfigPath = wslPlan?.trustConfigPath ?? null
     try {
-      const status = wslPlan ? await installManagedHooksIntoWslRuntime(wslPlan) : null
+      const status = wslPlan ? await installManagedHooksIntoWslRuntime(wslPlan, isCurrent) : null
       installSucceeded = status?.state === 'installed'
       return status
     } finally {
@@ -163,7 +166,7 @@ export class CodexHookService {
     const targetKey = target?.runtime === 'wsl' ? target.wslDistro?.trim().toLowerCase() : ''
     return dedupeInFlightRun(
       this.wslInstallsInFlight,
-      `${getWslReconciliationKey(runtimeHomePath)}\0${targetKey ?? ''}`,
+      `${getWslReconciliationKey(runtimeHomePath)}\0${targetKey ?? ''}\0${wslHookLaunchRevision('codex')}`,
       () => this.installForRuntimeHome(runtimeHomePath, target)
     )
   }

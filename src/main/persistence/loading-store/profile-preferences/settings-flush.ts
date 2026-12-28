@@ -74,8 +74,8 @@ export class SettingsFlush {
       // Launches and startup can read settings while a durable save is still tentative.
       if (
         'agentStatusHooksEnabled' in updates ||
-        updates.agentHookAdmission?.version === 3 ||
-        (previous.agentHookAdmission?.version === 3 && 'disabledTuiAgents' in updates)
+        'disabledTuiAgents' in updates ||
+        updates.agentHookAdmission?.version === 3
       ) {
         this.committedHooks = {
           agentHookAdmission: previous.agentHookAdmission,

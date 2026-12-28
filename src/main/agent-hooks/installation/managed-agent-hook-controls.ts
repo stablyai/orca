@@ -1,5 +1,6 @@
 import { clearPendingHookInstalls, reuseTerminalHookInstall } from './managed-hook-launch-cache'
 import {
+  AGENT_HOOK_WRITE_TARGETS,
   isNoticeOnlyAdmission,
   readAgentHookAdmission,
   type AgentHookWriteTarget
@@ -8,10 +9,7 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import {
-  getManagedAgentHookTarget,
-  isManagedAgentHookTarget
-} from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
+import { getManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
@@ -252,11 +250,12 @@ async function installHooks(
 
 function enqueueRemoval(
   agents: readonly AgentHookWriteTarget[] | undefined,
-  run: () => Promise<AgentHookInstallStatus[]>
+  run: () => Promise<AgentHookInstallStatus[]>,
+  scope?: 'native' | 'all'
 ): Promise<AgentHookInstallStatus[]> {
   const result = serializeManagedAgentHookWork(run)
   if (agents?.length !== 0) {
-    recordHookRemoval(agents, managedWork)
+    recordHookRemoval(agents, managedWork, scope)
   }
   return result
 }
@@ -340,15 +339,20 @@ export function applyAgentStatusHooksEnabled(
         : removeHooks({ agents: options.agents, launchSettings })
     )
   }
-  const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
-    .filter(isManagedAgentHookTarget)
-    .filter((agent) => !options.agents || options.agents.includes(agent))
+  const unavailable = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
+  const disabled = AGENT_HOOK_WRITE_TARGETS.filter(
+    (agent) => unavailable.includes(agent) && (!options.agents || options.agents.includes(agent))
+  )
   // Settings only grant permission for the next terminal. Removals take effect immediately.
-  return enqueueRemoval(disabled, async () => {
-    const agents = disabled.filter((agent) => !options.shouldContinue?.(agent))
-    if (agents.length === 0 || (await keepSharedEntries())) {
-      return []
-    }
-    return removeHooks({ agents, launchSettings })
-  })
+  return enqueueRemoval(
+    disabled,
+    async () => {
+      const agents = disabled.filter((agent) => !options.shouldContinue?.(agent))
+      if (agents.length === 0 || (await keepSharedEntries())) {
+        return []
+      }
+      return removeHooks({ agents, launchSettings })
+    },
+    'all'
+  )
 }

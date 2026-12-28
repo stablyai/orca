@@ -179,8 +179,40 @@ export class RuntimeClientSettingsController {
     if (!store?.getSettings || !store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
-    const applySettings = store.updateSettings.bind(store)
     const heldProof = hookReconcile.pendingBirthProof()
+    const reconcileHooks = () => {
+      void this.reconcileManagedAgentHooks(heldProof ?? hookReconcile.pendingBirthProof()).catch(
+        (error) => {
+          console.error(
+            '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
+            error
+          )
+        }
+      )
+    }
+    // A terminal must not see an agent re-enabled until the host saves that choice.
+    if (mutation.type === 'availability' && store.updateSettingsAndFlush) {
+      let changed = false
+      const settings = await store.updateSettingsAndFlush(
+        {},
+        {
+          notifyListeners: true,
+          deriveUpdates: (before) => {
+            const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
+            changed = !haveSameDisabledTuiAgents(
+              before.disabledTuiAgents,
+              updates.disabledTuiAgents
+            )
+            return updates
+          }
+        }
+      )
+      if (changed) {
+        reconcileHooks()
+      }
+      return projectAgentLaunchSettings(settings, process.platform)
+    }
+    const applySettings = store.updateSettings.bind(store)
     const committed = await store.runDurableMutation(() => {
       const before = store.getSettings()
       const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
@@ -208,14 +240,7 @@ export class RuntimeClientSettingsController {
       }
     })
     if (committed.reconcileHooks) {
-      void this.reconcileManagedAgentHooks(heldProof ?? hookReconcile.pendingBirthProof()).catch(
-        (error) => {
-          console.error(
-            '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
-            error
-          )
-        }
-      )
+      reconcileHooks()
     }
     return committed.settings
   }

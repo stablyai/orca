@@ -1,7 +1,9 @@
 import { win32 as pathWin32 } from 'node:path'
 import { foldWslUncPathCaseInsensitiveParts, parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { wslHookLaunchRevision } from '../../../agent-hooks/installation/agent-hook-launch-state'
 
-const managedHomesByDistro = new Map<string, Map<string, string>>()
+type ManagedHome = { runtimeHomePath: string; revision: number }
+const managedHomesByDistro = new Map<string, Map<string, ManagedHome>>()
 
 function distroKey(distro: string): string {
   return distro.trim().toLowerCase()
@@ -54,8 +56,9 @@ export function recordManagedWslCodexHome(distro: string, runtimeHomePath: strin
   ) {
     return
   }
-  const homes = managedHomesByDistro.get(distroKey(normalizedDistro)) ?? new Map()
-  homes.set(linuxHomePath, runtimeHomePath)
+  const homes =
+    managedHomesByDistro.get(distroKey(normalizedDistro)) ?? new Map<string, ManagedHome>()
+  homes.set(linuxHomePath, { runtimeHomePath, revision: wslHookLaunchRevision('codex') })
   managedHomesByDistro.set(distroKey(normalizedDistro), homes)
 }
 
@@ -65,7 +68,8 @@ export function clearManagedWslCodexHomes(): void {
 
 // Older plain shells also ran preflight. Only a Codex terminal can register a home for it.
 export function resolveManagedWslCodexHome(distro: string, linuxHomePath: string): string | null {
-  return managedHomesByDistro.get(distroKey(distro))?.get(linuxHomePath) ?? null
+  const home = managedHomesByDistro.get(distroKey(distro))?.get(linuxHomePath)
+  return home?.revision === wslHookLaunchRevision('codex') ? home.runtimeHomePath : null
 }
 
 export function wslRuntimeHomePathsEqual(left: string | undefined, right: string): boolean {

@@ -27,7 +27,7 @@ import {
   tokenizeCommandLine
 } from '#shared/agent-status/process/agent-command-line-entrypoint'
 import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
-import { envProgramIndex } from '#shared/shell/launch/command-environment'
+import { ENV_VALUE_FLAGS, envProgramIndex } from '#shared/shell/launch/command-environment'
 import { getCommandTokenPathBasename } from '#shared/shell/command-resolution/command-token-scanner'
 import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { resolveLocalWindowsAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
@@ -92,9 +92,7 @@ function afterRunnerOptions(tokens: readonly string[], index: number): number {
   return index
 }
 
-function agentInvocationTokens(command: string): string[] {
-  const tokens = tokenizeCommandLine(command)
-  let index = envProgramIndex(tokens)
+function agentInvocationTokens(tokens: string[], index = envProgramIndex(tokens)): string[] {
   if (tokens[index] === 'command' || tokens[index] === 'exec') {
     index++
   }
@@ -143,12 +141,34 @@ function overrideInvocation(words: string[], override: string | undefined): stri
   if (!override?.trim()) {
     return undefined
   }
-  const expected = agentInvocationTokens(extractAgentLaunchCommand(override.trim()))
+  const expected = agentInvocationTokens(
+    tokenizeCommandLine(extractAgentLaunchCommand(override.trim()))
+  )
   if (!expected.length || !expected.every((token, i) => token === words[i])) {
     return undefined
   }
   const separator = expected.indexOf('--')
   return separator !== -1 && expected[separator + 1] ? words.slice(separator + 1) : words
+}
+
+// An env wrapper can override the shell prefix or explicitly select the system account.
+function codexHomeOverride(tokens: string[], end: number, home?: string | null) {
+  for (let i = 0; i < end; i++) {
+    const token = tokens[i]
+    if (token.startsWith('CODEX_HOME=')) {
+      home = token.slice('CODEX_HOME='.length)
+    } else if (ENV_VALUE_FLAGS.has(token)) {
+      const value = tokens[++i]
+      if ((token === '-u' || token === '--unset') && value === 'CODEX_HOME') {
+        home = null
+      }
+    } else if (
+      ['-i', '--ignore-environment', '-', '-uCODEX_HOME', '--unset=CODEX_HOME'].includes(token)
+    ) {
+      home = null
+    }
+  }
+  return home
 }
 
 /** Only an agent pane requests hooks. A plain shell can run arbitrary commands, including CLI probes. */
@@ -158,7 +178,7 @@ export function terminalHookLaunch(
   env: NodeJS.ProcessEnv | undefined,
   shellPath?: string,
   getSettings?: () => LaunchHookSettings
-): { agent: TuiAgent; hermesProfile?: string | null } | undefined {
+): { agent: TuiAgent; hermesProfile?: string | null; codexHome?: string | null } | undefined {
   const target = planned && normalizeAgentHookWriteTarget(planned)
   if (!target || !planned) {
     return undefined
@@ -178,7 +198,7 @@ export function terminalHookLaunch(
       isRemote: false,
       terminalWindowsShell: shellPath
     }) ?? 'posix'
-  const { start, end } = unwrapAgentCommandSlice(startup, shell)
+  const { start, end, codexHome } = unwrapAgentCommandSlice(startup, shell)
   const launch = extractAgentLaunchCommand(startup.slice(start, end))
   const query =
     planned === 'hermes' && env?.[ORCA_HERMES_STARTUP_QUERY_ENV]
@@ -191,7 +211,9 @@ export function terminalHookLaunch(
           extractAgentLaunchCommand(query ?? unwrapCodexStartupImageCommand(launch)),
           shell
         )
-  let words = agentInvocationTokens(invocation)
+  const tokens = tokenizeCommandLine(invocation)
+  const programIndex = envProgramIndex(tokens)
+  let words = agentInvocationTokens(tokens, programIndex)
   if (!words.length) {
     return undefined
   }
@@ -224,6 +246,10 @@ export function terminalHookLaunch(
   }
   if (!isInteractiveHookCommand(target, words)) {
     return undefined
+  }
+  if (planned === 'codex') {
+    const home = codexHomeOverride(tokens, programIndex, codexHome)
+    return { agent: planned, ...(home !== undefined && { codexHome: home }) }
   }
   if (planned === 'hermes') {
     try {

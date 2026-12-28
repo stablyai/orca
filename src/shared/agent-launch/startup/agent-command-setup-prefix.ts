@@ -180,12 +180,15 @@ function nextSetupPrefix(
   command: string,
   pos: number,
   shell: AgentStartupShell
-): { end: number; setupDir?: string } | null {
+): { end: number; setupDir?: string; codexHome?: string | null } | null {
   const rest = command.slice(pos)
   if (isPosixStartupShell(shell)) {
     const envUnset = /^env(?:[ \t]+-u[ \t]+[A-Za-z_][A-Za-z0-9_]*)+[ \t]+/.exec(rest)
     if (envUnset) {
-      return { end: pos + envUnset[0].length }
+      return {
+        end: pos + envUnset[0].length,
+        ...(/\bCODEX_HOME\b/.test(envUnset[0]) && { codexHome: null })
+      }
     }
     const cd = consumeTokenPrefix(command, pos, shell, /^cd[ \t]+/, /^[ \t]+&&[ \t]+/, false)
     if (cd) {
@@ -195,7 +198,7 @@ function nextSetupPrefix(
       return null
     }
     const assigned = consumeTokenPrefix(command, pos, shell, /^/, /^[ \t]+/, false, () => true)
-    return assigned && assigned.end < command.length ? { end: assigned.end } : null
+    return assigned && assigned.end < command.length ? envPrefix(assigned) : null
   }
   if (shell === 'powershell') {
     const clear =
@@ -203,7 +206,10 @@ function nextSetupPrefix(
         rest
       )
     if (clear) {
-      return { end: pos + clear[0].length }
+      return {
+        end: pos + clear[0].length,
+        ...(/Env:CODEX_HOME\b/i.test(clear[0]) && { codexHome: null })
+      }
     }
     const setLoc = consumeTokenPrefix(
       command,
@@ -225,11 +231,19 @@ function nextSetupPrefix(
       true,
       () => true
     )
-    return envSet ? { end: envSet.end } : null
+    return (
+      envSet && {
+        end: envSet.end,
+        ...(/^\$env:CODEX_HOME=/i.test(rest) && { codexHome: envSet.token })
+      }
+    )
   }
   const clear = /^set[ \t]+"[A-Za-z_][A-Za-z0-9_]*="[ \t]+&&?[ \t]+/i.exec(rest)
   if (clear) {
-    return { end: pos + clear[0].length }
+    return {
+      end: pos + clear[0].length,
+      ...(/"CODEX_HOME=/i.test(clear[0]) && { codexHome: null })
+    }
   }
   const cd = consumeTokenPrefix(
     command,
@@ -251,7 +265,15 @@ function nextSetupPrefix(
     false,
     (token) => POSIX_ENV_ASSIGNMENT.test(token)
   )
-  return envSet ? { end: envSet.end } : null
+  return envSet && envPrefix(envSet, true)
+}
+
+function envPrefix({ end, token }: { end: number; token: string }, cmd = false) {
+  const prefix = 'CODEX_HOME='
+  const name = token.slice(0, prefix.length)
+  return (cmd ? name.toUpperCase() : name) === prefix
+    ? { end, codexHome: token.slice(prefix.length) }
+    : { end }
 }
 
 export type UnwrappedAgentCommandSlice = {
@@ -259,6 +281,7 @@ export type UnwrappedAgentCommandSlice = {
   end: number
   setupDirs: readonly string[]
   unsafeSetupDir: boolean
+  codexHome?: string | null
 }
 
 /**
@@ -274,6 +297,7 @@ export function unwrapAgentCommandSlice(
   const head = command.slice(0, end)
   const setupDirs: string[] = []
   let unsafeSetupDir = false
+  let codexHome: string | null | undefined
   let start = 0
   while (start < end) {
     const next = nextSetupPrefix(head, start, shell)
@@ -287,9 +311,12 @@ export function unwrapAgentCommandSlice(
         unsafeSetupDir = true
       }
     }
+    if (next.codexHome !== undefined) {
+      codexHome = next.codexHome
+    }
     start = next.end
   }
   return start < end
-    ? { start, end, setupDirs, unsafeSetupDir }
+    ? { start, end, setupDirs, unsafeSetupDir, ...(codexHome !== undefined && { codexHome }) }
     : { start: 0, end: command.length, setupDirs: [], unsafeSetupDir: false }
 }

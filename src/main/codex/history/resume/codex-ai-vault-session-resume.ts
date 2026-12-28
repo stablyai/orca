@@ -57,12 +57,11 @@ export async function prepareCodexAiVaultSessionResume(
       (await options.runtimeHome?.resolveSelectedHostAccountCodexHomePathForResumeAsync()) ?? null,
     systemCodexHomePath: options.systemCodexHomePath
   })
-  // Forks have no provider session to trigger spawn-time setup; ready retained row homes here.
+  // A fork can still be canceled. Prepare history and user settings here, status at PTY launch.
   if (args.fork && !result.useRealCodexHome && !result.substituteCodexHome) {
     try {
       await readyForkLaunchHome(args, options)
     } catch (error) {
-      // Why: hook setup is best-effort; the fork still launches without it.
       console.warn('[codex-ai-vault-resume] could not ready the fork launch home:', error)
     }
   }

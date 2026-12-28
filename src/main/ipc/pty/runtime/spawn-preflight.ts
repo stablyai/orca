@@ -159,6 +159,7 @@ export async function prepareRuntimePtySpawn(
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,
     env: ctx.env,
+    envToDelete: args.envToDelete,
     cwd: ctx.cwd,
     shellOverride: ctx.daemonShellOverride,
     expectedWslDistro: ctx.expectedWslDistro,

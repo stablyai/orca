@@ -14,6 +14,7 @@ import {
 import { setAgentHookRow } from './agent-hook-enable-result'
 import { saveAgentHookEdit } from './agent-hook-settings-transition'
 import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
+import { RuntimeClientSettingsController } from '../../runtime/client/settings/runtime-client-settings'
 import { reconcileManagedAgentHooksForLaunch } from './managed-agent-hook-launch-reconcile'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../../claude/agent-view/agent-view-service'
@@ -73,24 +74,31 @@ function installedKimiStore() {
 
 it('keeps a racing launch off while an older profile fails to save a re-enable', async () => {
   const store = createStore()
-  store.updateSettings({ agentStatusHooksEnabled: false })
-  await store.flushPendingOrThrowAsync()
-  let duringWrite: boolean | undefined
-  const write = vi
-    .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
-    .mockImplementationOnce(() => {
-      duringWrite = isAgentStatusHooksEnabledForAgent(store.getSettings(), 'codex')
-      throw new Error('settings write failed')
-    })
-  try {
-    await expect(saveAgentHookEdit(store, { agentStatusHooksEnabled: true })).rejects.toThrow(
-      'settings write failed'
-    )
-  } finally {
-    write.mockRestore()
+  const client = new RuntimeClientSettingsController(store)
+  const enabled = () => isAgentStatusHooksEnabledForAgent(store.getSettings(), 'codex')
+  async function refuseSave(save: () => Promise<unknown>) {
+    await store.flushPendingOrThrowAsync()
+    let duringWrite: boolean | undefined
+    const write = vi
+      .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
+      .mockImplementationOnce(() => {
+        duringWrite = enabled()
+        throw new Error('settings write failed')
+      })
+    try {
+      await expect(save()).rejects.toThrow('settings write failed')
+    } finally {
+      write.mockRestore()
+    }
+    expect(duringWrite).toBe(false)
+    expect(enabled()).toBe(false)
   }
-  expect(duringWrite).toBe(false)
-  expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
+  store.updateSettings({ agentStatusHooksEnabled: false })
+  await refuseSave(() => saveAgentHookEdit(store, { agentStatusHooksEnabled: true }))
+  store.updateSettings({ agentStatusHooksEnabled: true, disabledTuiAgents: ['codex'] })
+  await refuseSave(() =>
+    client.mutateAgentLaunch({ type: 'availability', agent: 'codex', enabled: true })
+  )
 })
 
 it('honors rapid opt-outs and defers a re-enable until that agent launches', async () => {

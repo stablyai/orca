@@ -1,4 +1,5 @@
 import { realpath } from 'node:fs/promises'
+import { captureAgentHookLaunch } from '../../../agent-hooks/installation/agent-hook-launch-state'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { CodexWslRuntimeHookTarget } from './codex-wsl-hook-install-plan'
@@ -57,12 +58,14 @@ export async function prepareManagedWslCodexHomeBeforeShellLaunch(args: {
   if (!target) {
     return null
   }
+  const isCurrent = captureAgentHookLaunch('codex', true)
   const realHome = await withTimeout(
     realpath(target.runtimeHomePath),
     WSL_MANAGED_HOME_REALPATH_TIMEOUT_MS,
     null
   )
   if (
+    !isCurrent() ||
     !realHome ||
     !wslRuntimeHomePathsEqual(realHome, target.runtimeHomePath) ||
     resolveManagedWslCodexShellPreflightTarget(args.env)?.runtimeHomePath !== target.runtimeHomePath

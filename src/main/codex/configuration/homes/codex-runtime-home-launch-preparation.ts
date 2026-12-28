@@ -42,7 +42,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     const requested = launchContext?.launchesCodex === true
     const isCurrent =
       requested && (isHooksEnabled() || pendingAgentHookBirthProof())
-        ? captureCodexHookLaunch()
+        ? captureCodexHookLaunch(target?.runtime === 'wsl')
         : undefined
     const verification: { check?: () => Promise<void> } = {}
     let mirrorHomes: CodexSettingsPromotionHomes | undefined

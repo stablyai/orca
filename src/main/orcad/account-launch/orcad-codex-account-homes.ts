@@ -32,7 +32,7 @@ export function orcadCodexAccountHomes(
     async (target, launchEnv, context) => {
       const isCurrent =
         context?.launchesCodex && !context.reusePreparedLaunch
-          ? captureCodexHookLaunch()
+          ? captureCodexHookLaunch(target?.runtime === 'wsl')
           : undefined
       const enabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
       const allowedAtLaunch = isCurrent && enabled()

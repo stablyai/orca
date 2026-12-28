@@ -34,6 +34,7 @@ import { buildPtyHostEnv } from '../../../pty/host-env/assembly'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
 import {
+  CODEX_HOME_ENV_KEYS,
   codexHomePathsEqual,
   getCompatibleSelectedCodexHomePath,
   resolveCodexHomeAfterManagedAuthReadiness,
@@ -119,7 +120,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
           deps.getSettings
         )
   const agent = hookLaunch?.agent
-  const isCurrent = agent && captureAgentHookLaunch(agent)
+  const isCurrent = agent && captureAgentHookLaunch(agent, isWsl)
   const reattach = (agent || args.launchAgent === 'codex') && isPtyReattach(args)
   const attaching = reattach instanceof Promise ? await reattach : reattach
   let hookAgent = attaching ? undefined : agent
@@ -161,12 +162,20 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  // A fork can pin its own CODEX_HOME or clear both home variables to use the system account.
+  let pin: string | null | undefined
+  if (!isWsl && hookAgent === 'codex' && !args.resumeProviderSession) {
+    pin = hookLaunch?.codexHome
+    if (pin === undefined && CODEX_HOME_ENV_KEYS.every((key) => args.envToDelete?.includes(key))) {
+      pin = null
+    }
+  }
   let installedCodexHome: string | undefined
   const selectLaunchCodexHome = async (
     unavailableManagedHomePath?: string
   ): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, {
-      launchesCodex: prepareCodexHooks(),
+      launchesCodex: pin === undefined && prepareCodexHooks(),
       unavailableManagedHomePath,
       onWslHooksInstalled: (home) => {
         installedCodexHome = home
@@ -213,6 +222,11 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     hookAgent = undefined
   }
   if (hookAgent && !isWsl) {
+    if (pin !== undefined) {
+      const { preparePinnedCodexTerminalHooks } =
+        await import('../../../codex/history/resume/codex-pinned-launch-home-preparation')
+      await preparePinnedCodexTerminalHooks(pin, () => !!isCurrent?.() && hookEnabled())
+    }
     await Promise.all([
       deps.getSettings &&
         reconcileManagedAgentHooksForLaunch(deps.getSettings, hookAgent, hookLaunch?.hermesProfile),
@@ -254,6 +268,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   if (isWsl && hookAgent) {
     await awaitWslAgentPluginGuestReadiness({
       settings: ptySettings,
+      isCurrent,
       isWsl,
       distro: wslDistro,
       claudeProfileHome: baseEnv?.[CLAUDE_INJECTED_CONFIG_DIR_ENV],
