@@ -25461,7 +25461,8 @@
       },
       "needsYou": {
         "tag": "Vous attend",
-        "answered": "Répondue"
+        "answered": "Répondue",
+        "count": "Vous attend · {{count}}"
       },
       "botFold": {
         "count": "{{count}} mises à jour",
