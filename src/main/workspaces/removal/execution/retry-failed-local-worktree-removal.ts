@@ -53,7 +53,7 @@ export function retryFailedLocalWorktreeRemoval(
           worktreeId,
           worktreeHostIdentity(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
         )
-        runtime.clearOptimisticReconcileToken(worktreeId)
+        runtime.parts.workspaces.clearOptimisticReconcileToken(worktreeId)
         const trustDrop = removeDeletedCheckoutMetadataAndTransientState(
           { store, runtime },
           worktreeId,

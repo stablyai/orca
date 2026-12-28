@@ -93,6 +93,8 @@ export type AgentStatusEntry = {
   stateObservedAt?: number
   /** Host-stamped lead turn opening; older hosts/writers without turn clocks fall back to stateStartedAt. */
   turnStartedAt?: number
+  /** Structured chats only: when a person last sent a message, which may join a running turn. */
+  personSentAt?: number
   /** The host's turn-end stamp; see `AgentStatusIpcPayload.turnEndedAt`. */
   turnEndedAt?: number
   /** How the host identified that end; see `TurnEndDisposition`. */
@@ -124,6 +126,7 @@ export type AgentStatusEntry = {
   toolInput?: string
   /** Keep full AskUserQuestion JSON for cards, not toolInput previews; clear when the agent moves on. */
   interactivePrompt?: string
+  interactivePromptObservation?: AgentStatusRowFacets['observation']
   /** Most recent assistant message preview, when the hook carried one. */
   lastAssistantMessage?: string
   /** Dashboard may show tool output, but native-chat streaming must not present tool stdout as assistant prose. */

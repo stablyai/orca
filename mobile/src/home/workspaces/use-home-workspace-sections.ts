@@ -163,13 +163,10 @@ export function useHomeWorkspaceSections(args: {
 
   const lineageScopeOf = useMemo(() => {
     const scopes = new Map<string | undefined, MobileLineageScope>()
-    for (const { id, lastKnownInstallationId } of shown) {
+    for (const { id } of shown) {
       scopes.set(id, {
         key: id,
-        stores: {
-          ownInstallationId: lastKnownInstallationId,
-          servers: worktreeInfo[id]?.wslWorkspaces ?? []
-        }
+        stores: worktreeInfo[id]?.lineageStores ?? { ownInstallationId: undefined, servers: [] }
       })
     }
     return (row: Worktree) => scopes.get(computerOf.get(row))

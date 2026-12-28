@@ -404,6 +404,12 @@ describe('blocks inside ordered list items', () => {
     expect(saved).toContain('    Qa\n    b\n')
   })
 
+  it('keeps links and formatting in the later paragraphs of a step nested under a bullet', () => {
+    // As plain text, a document link is saved as an internal marker that nothing can read back.
+    const saved = roundTrip('- a\n  1. b\n\n     See [[Setup guide]], **c** and [d](x.md)\n  2. e')
+    expect(saved).toContain('     See [[Setup guide]], **c** and [d](x.md)\n  2. e')
+  })
+
   it('saves a step added with Enter under a bullet-nested ordered list at the same level', () => {
     const markdown = [
       '1. Build the app',

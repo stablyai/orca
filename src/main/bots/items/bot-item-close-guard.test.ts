@@ -96,7 +96,8 @@ describe('bot item close guard', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise real BotItemLinkJoin with in-memory DB.
     const workRuntime = {
       getOrchestrationDb: () => db,
-      getOrchestrationFleetAgentStatusSnapshot: () => []
+      getOrchestrationFleetAgentStatusSnapshot: () => [],
+      parts: { agents: { checkTerminalAgentPresence: async () => null } }
     } as unknown as BotWorkRuntime
     const listAutomations = vi.fn(() => automations)
     const join = new BotItemLinkJoin(workRuntime, () => cache, listAutomations)

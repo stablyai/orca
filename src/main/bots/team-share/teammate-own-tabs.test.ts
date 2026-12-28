@@ -407,7 +407,7 @@ describe('teammate own surfaces', () => {
       await chatTabCommandsSettled()
       const fresh = await rig({ opened: await physicalReload(r) })
       if (rehydrated) {
-        fresh.runtime.rehydrateClientHostedBrowserPages()
+        fresh.runtime.parts.browser.rehydrateClientHostedBrowserPages()
       }
       const K = personWorkspaceKey({
         folderWorkspaceId: fresh.workspace.slice('folder:'.length),
@@ -539,7 +539,7 @@ describe('teammate terminal restart adoption', () => {
     const started: string[] = []
     startTerminalsOnTheHost(r)
     const controller = r.runtime.parts.ptyHost.ptyController!
-    r.runtime.setPtyController({
+    r.runtime.parts.ptyHost.setPtyController({
       ...controller,
       spawn: async (args) => {
         const spawned = await controller.spawn!(args)

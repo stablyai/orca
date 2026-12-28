@@ -6,7 +6,7 @@ import {
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import { mergeHeldOrder } from './held-order'
+import { mergeHeldOrder } from '#shared/collections/held-order'
 import { reuseArrayIfEqual } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 
 /** The lists that hold their order; each holds only while engaged with itself. */
