@@ -51,6 +51,9 @@ const fake = vi.hoisted(() => {
   }
 })
 
+vi.mock('../../startup/main-process-state', () => ({
+  mainProcessState: { backend: { getConnectionState: () => ({ connected: true }) } }
+}))
 vi.mock('electron', () => ({
   app: { getPath: () => '/unused' },
   BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false }] }
