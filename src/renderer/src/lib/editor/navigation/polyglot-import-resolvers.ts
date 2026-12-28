@@ -126,18 +126,16 @@ export function findJavaTypeImport(
     return null
   }
   const parts = imported.split('.')
-  const globs = [`**/${parts.join('/')}.java`]
+  const typePaths = [parts]
   // `import b.Outer.B;` is declared in `b/Outer.java`.
   for (let end = parts.length - 1; end >= 1 && /^[A-Z]/.test(parts[end - 1]); end -= 1) {
-    globs.push(`**/${parts.slice(0, end).join('/')}.java`)
+    typePaths.push(parts.slice(0, end))
   }
+  const packageNames = typePaths.map((path) => path.slice(0, -1).join('.'))
   return {
-    includePattern: globs.join(','),
+    includePattern: typePaths.map((path) => `**/${path.join('/')}.java`).join(','),
     // The path alone also matches `x/b/B.java`, which declares `x.b.B`.
-    isDeclaredIn: (fileText) => {
-      const packageName = extractJavaPackageName(fileText)
-      return packageName !== null && imported.startsWith(`${packageName}.`)
-    }
+    isDeclaredIn: (fileText) => packageNames.includes(extractJavaPackageName(fileText) ?? '')
   }
 }
 

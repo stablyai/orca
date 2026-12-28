@@ -356,29 +356,18 @@ export async function resolveSymbolDefinitions(
     return perCandidateResults.flat()
   }
 
-  // `import b.B;` names one type, so its own file wins over same-named types in other packages.
-  const javaImport =
+  const importedTypes =
     grammar.family === 'java'
-      ? findJavaTypeImport(request.sourceText, request.lineText, request.column, request.symbolName)
-      : null
-  if (javaImport) {
-    const importedFiles = await host
-      .searchFiles({ ...textSearch, includePattern: javaImport.includePattern }, request.signal)
-      .catch(() => null)
-    const importedTypes = await findInFiles(importedFiles?.files ?? [], javaImport.isDeclaredIn)
-    if (request.signal?.aborted) {
-      return []
-    }
-    if (importedTypes.length > 0) {
-      resolutionCache.set(cacheKey, importedTypes)
-      return importedTypes
-    }
-    readCandidates.clear()
-  }
+      ? await findImportedJavaTypes(request, host, textSearch, findInFiles)
+      : []
+  readCandidates.clear()
 
   const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
-  if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
+  if (request.signal?.aborted) {
     return []
+  }
+  if (!mentions || mentions.files.length === 0) {
+    return importedTypes
   }
   let results = await findInFiles(mentions.files)
   const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
@@ -393,10 +382,11 @@ export async function resolveSymbolDefinitions(
     }
     const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
     if (!declarations) {
-      return []
+      return request.signal?.aborted ? [] : importedTypes
     }
     results = await findInFiles(declarations.files)
   }
+  results = [...importedTypes, ...results.filter((site) => !includesSite(importedTypes, site))]
 
   if (request.signal?.aborted) {
     return []
@@ -405,6 +395,34 @@ export async function resolveSymbolDefinitions(
     resolutionCache.set(cacheKey, results)
   }
   return results
+}
+
+/** Listed first, not alone: an inherited type or a qualified name can still mean another `B` than `import b.B;`. */
+async function findImportedJavaTypes(
+  request: ResolveDefinitionRequest,
+  host: DefinitionSearchHost,
+  textSearch: SearchOptions,
+  findInFiles: (
+    files: SearchFileResult[],
+    canDeclare: (fileText: string) => boolean
+  ) => Promise<SymbolDefinitionTarget[]>
+): Promise<SymbolDefinitionTarget[]> {
+  const { sourceText, lineText, column, symbolName, signal } = request
+  const javaImport = findJavaTypeImport(sourceText, lineText, column, symbolName)
+  if (!javaImport) {
+    return []
+  }
+  const imported = await host
+    .searchFiles({ ...textSearch, includePattern: javaImport.includePattern }, signal)
+    .catch(() => null)
+  return findInFiles(imported?.files ?? [], javaImport.isDeclaredIn)
+}
+
+function includesSite(sites: SymbolDefinitionTarget[], site: SymbolDefinitionTarget): boolean {
+  return sites.some(
+    ({ filePath, line, column }) =>
+      filePath === site.filePath && line === site.line && column === site.column
+  )
 }
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
