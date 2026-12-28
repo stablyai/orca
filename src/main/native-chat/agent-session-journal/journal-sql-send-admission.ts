@@ -15,7 +15,11 @@ import {
 } from './queued-messages/journal-domain-queue-pauses'
 import { readJournalSqlSweepCut } from './continuation/journal-sql-signed-out-continue'
 import { isJournalSqlLatestFailedTurn } from './continuation/journal-sql-failed-turn-continuation'
-import { journalQueueStopHolds } from './queued-messages/queued-message-pause-marks'
+import {
+  HUNG_TURN_STOP_CALLER,
+  journalManualStop,
+  journalQueueStopHolds
+} from './queued-messages/queued-message-pause-marks'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
 import {
@@ -162,6 +166,10 @@ export function applyJournalSqlSendAdmission(
     (operation.continuationMode === 'failed-turn' || operation.continuationMode === 'stopped-turn')
   if (failedTurn) {
     const stop = readJournalDomainQueueStopState(db, scope)
+    // A stopped turn's continuation answers the watchdog's own Stop; a person's Stop still holds it.
+    const ownStop =
+      operation.continuationMode === 'stopped-turn' &&
+      journalManualStop(stop.marks)?.event.caller === HUNG_TURN_STOP_CALLER
     if (
       !isJournalSqlLatestFailedTurn(
         eligibility.context,
@@ -169,7 +177,7 @@ export function applyJournalSqlSendAdmission(
         0,
         operation.continuationMode === 'stopped-turn'
       ) ||
-      journalQueueStopHolds(stop.marks, stop.latestAcceptedTurnSequence)
+      (!ownStop && journalQueueStopHolds(stop.marks, stop.latestAcceptedTurnSequence))
     ) {
       return superseded()
     }
