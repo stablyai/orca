@@ -144,6 +144,10 @@ export function markTerminalFollowOutput(terminal: TerminalScrollIntentTarget): 
 }
 
 export function markTerminalPinnedViewport(terminal: TerminalScrollIntentTarget): void {
+  // The alternate screen has no scrollback; pinning its 0/0 viewport would erase a normal-buffer pin.
+  if (readTerminalScrollBufferSnapshot(terminal)?.bufferType === 'alternate') {
+    return
+  }
   writeIntent(terminal, 'pinnedViewport')
 }
 
@@ -159,6 +163,14 @@ export function syncTerminalScrollIntentFromViewport(
     return
   }
   const existing = readStoredIntent(terminal)
+  // Gestures inside an alternate-screen app say nothing about the reader's normal-buffer pin.
+  if (
+    existing?.kind === 'pinnedViewport' &&
+    existing.bufferType === 'normal' &&
+    snapshot.bufferType === 'alternate'
+  ) {
+    return
+  }
   // Transient empty/short scrollback after replay/remount must not erase a durable pin.
   if (
     !options.allowBufferShrink &&
