@@ -19,6 +19,7 @@ import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging
 import { a2uiExtensionSurfaceIds } from '#shared/native-chat/a2ui/native-chat-a2ui-atoms'
 import { useNativeChatVisualTheme } from '../visuals/use-native-chat-visual-theme'
 import { NativeChatMessageOrderContext } from '../../messages/rows/native-chat-message-order'
+import type { A2uiTranscriptRank } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
 import { createA2uiActionSender } from './native-chat-a2ui-action'
 import { A2uiAtomSurfaceFrame } from './A2uiAtomSurfaceFrame'
 import {
@@ -70,7 +71,14 @@ export function A2uiSurfaceHost({
   // getSurfaces(), so it would cache the element on keys the map's mutations never change.
   'use no memo'
   const owner = useNativeChatVisualOwner()
-  const order = useContext(NativeChatMessageOrderContext)
+  // The row's stable transcript order; fences in one message share the message rank, and the
+  // fence's own position breaks the tie so a late-mounted earlier fence cannot win. Memoized so
+  // the feed effect does not see a fresh object every render.
+  const messageOrder = useContext(NativeChatMessageOrderContext)
+  const order = useMemo<A2uiTranscriptRank | undefined>(
+    () => (messageOrder === undefined ? undefined : { ...messageOrder, index: occurrence }),
+    [messageOrder, occurrence]
+  )
   const sessionId = owner?.sessionId ?? null
   // A later updateComponents can select atoms for a surface created with basics only; the
   // selection is session state, swapped immutably so its identity is what re-renders this host.

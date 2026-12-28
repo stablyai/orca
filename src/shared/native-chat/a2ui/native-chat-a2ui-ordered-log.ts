@@ -136,8 +136,14 @@ export function a2uiReplaySlice<T extends Ranked>(
       keep = paths.some((path) => [...affected].some((other) => overlapsModelPaths(other, path)))
     }
     if (keep) {
-      for (const path of paths) {
-        affected.add(path)
+      // The paths this write will actually replay at: narrowed to the batch's strict
+      // descendants when the batch only reaches them, so a retained root replacement does not
+      // keep newer writes under its whole historical path alive.
+      const narrowedTo = paths.flatMap((path) =>
+        [...batchPaths].filter((batchPath) => isStrictAncestor(path, batchPath))
+      )
+      for (const batchPath of narrowedTo.length > 0 ? narrowedTo : paths) {
+        affected.add(batchPath)
       }
     }
     return keep
@@ -229,16 +235,21 @@ function subtreeAt(value: unknown, path: string): unknown {
     const decoded = segment.replace(/~1/g, '/').replace(/~0/g, '~')
     if (Array.isArray(current)) {
       if (decoded === '' || String(Number(decoded)) !== decoded) {
-        return undefined
+        return current
       }
       const index = Number(decoded)
       if (index < 0 || index >= current.length) {
-        return undefined
+        return current
       }
       current = current[index]
       continue
     }
-    if (typeof current !== 'object' || current === null || !Object.hasOwn(current, decoded)) {
+    // A scalar or null mid-path is the nearest conflicting ancestor: the narrowed write restores
+    // it whole instead of deleting a leaf the setter would have created around it.
+    if (typeof current !== 'object' || current === null) {
+      return current
+    }
+    if (!Object.hasOwn(current, decoded)) {
       return undefined
     }
     current = (current as Record<string, unknown>)[decoded]
@@ -261,10 +272,14 @@ export function narrowAncestorReplayWrites<T>(
 ): T[] {
   const batchPaths = batch.flatMap((entry) => a2uiModelPaths(accessors.valueOf(entry)))
   const out: T[] = []
-  for (const entry of replay) {
+  // A replay crossing a replacement create rebuilds that generation: the writes at and after it
+  // are its initialization, and narrowing them to the batch's paths would strip fields the
+  // replacement never carries again.
+  const replacementAt = replay.findIndex((entry) => hasCreate(entry))
+  for (const [index, entry] of replay.entries()) {
     // The batch's own writes stay intact: narrowing exists for retained historical writes, and
     // the batch's root write initializes fields a later batch message never carries.
-    if (batch.includes(entry)) {
+    if (batch.includes(entry) || (replacementAt !== -1 && index >= replacementAt)) {
       out.push(entry)
       continue
     }

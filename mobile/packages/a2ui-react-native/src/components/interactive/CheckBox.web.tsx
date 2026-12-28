@@ -29,9 +29,10 @@ export const CheckBox = createReactComponent(CheckBoxApi, ({ props }) => {
     colorScheme === "dark" ? darkControlAccent : lightControlAccent,
   );
 
-  // RN-web handles Space activation only for button roles, so the control owns it.
+  // RN-web handles Space activation only for button roles, so the control owns it. Enter stays
+  // with RN-web's PressResponder: handling it here too would toggle twice.
   const onToggleKeyDown = (event: { key?: string; preventDefault: () => void }): void => {
-    if (event.key === " " || event.key === "Enter") {
+    if (event.key === " ") {
       event.preventDefault();
       props.setValue(!isChecked);
     }

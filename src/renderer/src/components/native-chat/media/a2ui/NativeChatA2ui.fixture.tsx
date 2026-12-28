@@ -274,6 +274,11 @@ async function waitForAtomFrame(frame: HTMLElement): Promise<void> {
   while (Date.now() < deadline && frame.querySelector('iframe') === null) {
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
+  // A bundle that never loads leaves the host on its fallback: without the throw the runner
+  // would capture the fallback and report the fixture ready.
+  if (frame.querySelector('iframe') === null) {
+    throw new Error('a2ui atoms frame never mounted')
+  }
   await new Promise((resolve) => setTimeout(resolve, 2_000))
 }
 

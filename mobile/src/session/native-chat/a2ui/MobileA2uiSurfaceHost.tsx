@@ -19,6 +19,7 @@ import {
 } from './mobile-a2ui-engine-registry'
 import { MobileNativeChatA2uiContext } from './mobile-native-chat-a2ui-context'
 import { MobileNativeChatMessageOrderContext } from '../transcript/mobile-native-chat-message-order'
+import type { A2uiTranscriptRank } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-order'
 import { MobileNativeChatMarkdownRowKeyContext } from '../transcript/viewport/mobile-native-chat-disclosure-store'
 
 /** The fence body's surfaces behind the session's live engine; no provider or a malformed body falls back to code. */
@@ -79,8 +80,17 @@ function MobileA2uiSurfaceEngine({
   // The transcript row the fence draws in: identical fences in different turns claim different
   // keys, while a remount of the same row still deduplicates (the desktop's messageId mirror).
   const rowKey = useContext(MobileNativeChatMarkdownRowKeyContext)
-  // The row's stable transcript order, so updates that mount out of sequence replay in sequence.
-  const order = useContext(MobileNativeChatMessageOrderContext)
+  // The row's stable transcript order, so updates that mount out of sequence replay in
+  // sequence. Fences in one message share the message rank: the fence's own position breaks the
+  // tie, so a details-collapse that mounts an earlier fence late cannot overwrite a later value.
+  const messageOrder = useContext(MobileNativeChatMessageOrderContext)
+  const order = useMemo<A2uiTranscriptRank>(
+    () =>
+      messageOrder === undefined
+        ? { space: 0, sequence: 0, index: occurrence }
+        : { ...messageOrder, index: occurrence },
+    [messageOrder, occurrence]
+  )
   const engine = getMobileA2uiEngine(sessionId, onAction)
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot)
   const envelopes = useMemo(() => messages.flatMap(mobileA2uiEnvelopeShim), [messages])

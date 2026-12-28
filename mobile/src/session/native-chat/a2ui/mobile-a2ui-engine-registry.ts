@@ -119,6 +119,9 @@ export function feedMobileA2uiEnvelopes(
   const addedFor = new Map<string, PendingEnvelope[]>()
   // Creates landing earlier in this batch make later operations on the surface live.
   const createdInBatch = new Set<string>()
+  // Deletes landing earlier in the same batch: the create behind one installs once the delete
+  // runs, so its installation cannot be judged on the pre-batch surface presence.
+  const deletedInBatch = new Set<string>()
   let pending: PendingEnvelope[] = []
   for (const envelope of envelopes) {
     const surfaceId = getEnvelopeSurfaceId(envelope)
@@ -145,10 +148,12 @@ export function feedMobileA2uiEnvelopes(
       }
       createdInBatch.add(surfaceId)
       // A create over a live surface fails as a duplicate: the log records the request, but only
-      // an installed create counts as the replacement a later delete would supersede.
-      entry.installed = engine.getSurface(surfaceId) === undefined
+      // an installed create counts as the replacement a later delete would supersede. A delete
+      // earlier in the same batch removes the surface before the create runs.
+      entry.installed = engine.getSurface(surfaceId) === undefined || deletedInBatch.has(surfaceId)
       ready.push(envelope)
     } else if (isDelete(envelope)) {
+      deletedInBatch.add(surfaceId)
       // A delete of an absent surface is a generation boundary: the held updates ranked before
       // it die with the generation, the ones ranked after it belong to a replacement create,
       // and the queue's other surfaces are never this delete's concern. A replacement create
@@ -242,13 +247,20 @@ export function feedMobileA2uiEnvelopes(
           isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value
         }
       )
-      const replay = narrowAncestorReplayWrites(
+      const replayed = narrowAncestorReplayWrites(
         sliced,
         addedFor.get(surfaceId) ?? [],
         narrowAccessors
-      ).map((held) => held.value)
+      )
+      const replay = replayed.map((held) => held.value)
       if (replay.length > 0) {
         engine.applyEnvelopes(replay)
+        // A create in the replay installs its generation: the flag the later delete reads.
+        for (const held of replayed) {
+          if ('createSurface' in held.value) {
+            held.installed = true
+          }
+        }
       }
       for (const held of log.entries) {
         if (held.order !== undefined) {
@@ -346,6 +358,12 @@ export function replayPendingMobileA2uiEnvelopes(sessionId: string): void {
   }
   // Errors drop: the surface exists now, so a second failure is a real validation error.
   engine.applyEnvelopes(replay)
+  // A create in the replay installs its generation: the flag the later delete reads.
+  for (const entry of replayed) {
+    if ('createSurface' in entry.value) {
+      entry.installed = true
+    }
+  }
 }
 
 export function releaseMobileA2uiSession(sessionId: string | null): void {

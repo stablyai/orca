@@ -19,6 +19,7 @@ import {
   setA2uiActionSender
 } from './native-chat-a2ui-processor-registry'
 import {
+  a2uiClientModel,
   recordA2uiAtomFence,
   registerA2uiAtomFrame,
   saveA2uiClientModel,
@@ -348,14 +349,23 @@ describe('a2ui replay slice', () => {
   })
 
   it('keeps newer writes a retained replacement touches', () => {
+    // The retained root write replays narrowed to the batch's /a, so the coverage it extends
+    // is /a: a write under /a survives, the disjoint /b does not.
     const rootWrite = { updateDataModel: { surfaceId: 's', path: '/', value: { a: 'rootA' } } }
     const newB = { updateDataModel: { surfaceId: 's', path: '/b', value: 'newB' } }
+    const underA = { updateDataModel: { surfaceId: 's', path: '/a/child', value: 'underA' } }
     const lateA = { updateDataModel: { surfaceId: 's', path: '/a', value: 'late' } }
     const batch = [entry(lateA, 1, 3)]
-    const entries = [entry(create, 0, 0), entry(rootWrite, 2, 1), entry(newB, 3, 2), ...batch]
+    const entries = [
+      entry(create, 0, 0),
+      entry(rootWrite, 2, 1),
+      entry(newB, 3, 2),
+      entry(underA, 3, 4),
+      ...batch
+    ]
     expect(
-      a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors).map((held) => held.value)
-    ).toEqual([lateA, rootWrite, newB])
+      a2uiReplaySlice(entries, rank(1), rank(3), batch, accessors).map((held) => held.value)
+    ).toEqual([lateA, rootWrite, underA])
   })
 
   it('treats the empty model path as the root', () => {
@@ -497,6 +507,58 @@ describe('a2ui replay narrowing', () => {
     ).toEqual([late])
   })
 
+  it('does not let a narrowed ancestor keep newer writes under its whole path', () => {
+    // The root write replays narrowed to /x, so the coverage it extends is /x: the rank-3 /draft
+    // write leaves the slice instead of resetting the user's typed value.
+    const rootWrite = {
+      updateDataModel: { surfaceId: 's', path: '/', value: { x: 'new', draft: 'seed' } }
+    }
+    const draftAgent = { updateDataModel: { surfaceId: 's', path: '/draft', value: 'agent' } }
+    const lateX = { updateDataModel: { surfaceId: 's', path: '/x', value: 'old' } }
+    const batch = [entry(lateX, 1, 2)]
+    const entries = [entry(create, 0, 0), entry(rootWrite, 2, 1), entry(draftAgent, 3, 2), ...batch]
+    const sliced = a2uiReplaySlice(entries, rank(1), rank(3), batch, accessors)
+    expect(
+      narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
+    ).toEqual([lateX, { updateDataModel: { surfaceId: 's', path: '/x', value: 'new' } }])
+  })
+
+  it('keeps a replacement generation initialization through narrowing', () => {
+    // The slice preserves the initialization after the replacement create; narrowing must not
+    // strip it again — the writes at and after the replayed create stay whole.
+    const del = { deleteSurface: { surfaceId: 's' } }
+    const replacement = { createSurface: { surfaceId: 's', dataModel: {} } }
+    const init = {
+      updateDataModel: { surfaceId: 's', path: '/', value: { x: 'new', draft: 'required' } }
+    }
+    const lateX = { updateDataModel: { surfaceId: 's', path: '/x', value: 'old' } }
+    const batch = [entry(lateX, 1, 2)]
+    const entries = [
+      entry(create, 0, 0),
+      entry(del, 2, 1),
+      entry(replacement, 3, 2),
+      entry(init, 4, 3),
+      ...batch
+    ]
+    const sliced = a2uiReplaySlice(entries, rank(1), rank(4), batch, accessors)
+    expect(
+      narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
+    ).toEqual([lateX, del, replacement, init])
+  })
+
+  it('restores the conflicting ancestor when the historical subtree is scalar', () => {
+    // The historical x is a string: the narrowed write restores it whole instead of emitting a
+    // leaf deletion the setter would turn into an empty object.
+    const rootWrite = { updateDataModel: { surfaceId: 's', path: '/', value: { x: 'new' } } }
+    const late = { updateDataModel: { surfaceId: 's', path: '/x/child', value: 'old' } }
+    const batch = [entry(late, 1, 2)]
+    const entries = [entry(create, 0, 0), entry(rootWrite, 2, 1), ...batch]
+    const sliced = a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors)
+    expect(
+      narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
+    ).toEqual([late, { updateDataModel: { surfaceId: 's', path: '/x/child', value: 'new' } }])
+  })
+
   it('decodes pointer segments when reading the subtree', () => {
     // The renderer decodes ~1 and ~0; the walk must, or the narrowed write reads the encoded
     // segment as a property name and the subtree comes back undefined.
@@ -583,6 +645,31 @@ describe('a2ui client model splice', () => {
 })
 
 describe('a2ui generation installation', () => {
+  it('installs a replacement whose delete ran in the same batch', () => {
+    // The fence carries delete then create at one rank: the queued delete runs before the
+    // create, so the create installs — a later older delete must not reinstall the old
+    // generation over it.
+    const processor = getA2uiProcessor('batched-replacement-session')
+    feedA2uiMessages('batched-replacement-session', [CREATE], rank(0))
+    const replacement: A2uiWireMessage = {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'order_summary',
+        catalogId: BASIC_CATALOG,
+        components: [
+          { id: 'root', component: 'Card', child: 'col' },
+          { id: 'col', component: 'Column', children: ['headline'] },
+          { id: 'headline', component: 'Text', text: { '@path': '/orderId' } }
+        ],
+        dataModel: { orderId: 'ORD-77' }
+      }
+    }
+    feedA2uiMessages('batched-replacement-session', [DELETE_SURFACE, replacement], rank(2))
+    expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/orderId')).toBe('ORD-77')
+    feedA2uiMessages('batched-replacement-session', [DELETE_SURFACE], rank(1))
+    expect(processor.getSurfaces().get('order_summary')?.dataModel.get('/orderId')).toBe('ORD-77')
+  })
+
   it('installs a rejected replacement when its delete arrives', () => {
     // Mount ranks 0, 2, 3, 1: the rank-2 create lands over the live old generation and fails
     // as a duplicate; the rank-1 delete must end the old generation and install the rejected
@@ -644,6 +731,8 @@ describe('a2ui snapshot pruning', () => {
     expect(restore.updateDataModel?.value).toEqual({ obj: {}, keep: 'kept' })
     // The intermediate walk never reached Object.prototype, and the saved model stayed whole.
     expect(typeof ({} as Record<string, unknown>).toString).toBe('function')
+    const stored = a2uiClientModel('prune-proto-session', 'order_summary')
+    expect(stored?.model).toEqual({ obj: { x: 'new' }, keep: 'kept' })
   })
 })
 

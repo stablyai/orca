@@ -127,7 +127,8 @@ export const ChoicePicker = createReactComponent(
                 key={option.value}
                 onPress={() => handleSelectionChange(option.value)}
                 accessibilityRole={multiple ? "checkbox" : "radio"}
-                accessibilityState={{ selected }}
+                accessibilityState={{ checked: selected, selected }}
+                aria-checked={selected}
                 aria-selected={selected}
                 tabIndex={index === focusIndex ? 0 : -1}
                 ref={(node) => {
