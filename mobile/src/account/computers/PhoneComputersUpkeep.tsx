@@ -18,7 +18,10 @@ export function PhoneComputersUpkeep() {
   const forgetHostClient = useForgetHostClient()
   const router = useRouter()
   const shown = useRef<string | undefined>(undefined)
-  shown.current = useShownPage().hostId
+  const { hostId: shownHostId } = useShownPage()
+  useEffect(() => {
+    shown.current = shownHostId
+  }, [shownHostId])
   useEffect(
     () =>
       phoneComputers.start((hostId) => {
