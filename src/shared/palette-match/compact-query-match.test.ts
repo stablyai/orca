@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { prepareCompactPaletteQuery } from './compact-query-match'
+import { matchPaletteDocumentCompactQuery, prepareCompactPaletteQuery } from './compact-query-match'
 import { matchPaletteDocument } from './match-document'
 import {
   buildPaletteDocument,
@@ -118,5 +118,27 @@ describe('palette whole-query compact and typo fallback', () => {
     expect(search('relay3')).toEqual([])
     expect(search('xardenrelay')).toEqual([])
     expect(search('apixserver')).toEqual([])
+  })
+
+  it('never matches half of a surrogate pair', () => {
+    const document = buildPaletteDocument({
+      id: 'astral',
+      visibleFields: [
+        {
+          id: 'name',
+          profile: 'structured-label',
+          text: '\u{10000}abcd',
+          role: 'primary',
+          destinationEligible: true
+        }
+      ],
+      evidence: []
+    })
+    const halfPair = prepareCompactPaletteQuery('\uDC00abcd')
+    expect(halfPair && matchPaletteDocumentCompactQuery(document, halfPair)).toBeNull()
+    const whole = prepareCompactPaletteQuery('\u{10000}abcd')
+    expect(
+      whole && matchPaletteDocumentCompactQuery(document, whole)?.rangesByField.get('name')
+    ).toEqual([{ start: 0, end: 6 }])
   })
 })
