@@ -1,5 +1,5 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { FileText, Trash2 } from 'lucide-react'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
 import { Button } from '@/components/ui/button'
@@ -21,20 +21,24 @@ import {
 import { FooterKey } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { requestBrowserFocus } from '../host-guest/input/browser-focus'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import type { BrowserPageDocLocation } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
 import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
 import type { RemovedBrowserHistory } from '@/store/slices/browser/browser-slice-contract'
-import type { BrowserAddressBarSuggestion } from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
+import {
+  listBrowserHistoryRecents,
+  type BrowserAddressBarSuggestion
+} from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
 import BrowserHistoryRowRemoveButton from './BrowserHistoryRowRemoveButton'
 import { isRemoveRowShortcut, useRemoveHistoryRow } from './browser-history-row-removal'
 import {
   browserHistoryClearSince,
   browserHistoryRowKey,
+  filterBrowserHistoryRows,
   groupBrowserHistoryRowsByDay,
-  listBrowserHistoryRows,
   type BrowserHistoryClearRange
 } from './browser-history-view-rows'
 import { appStoreActions } from '@/store/actions'
@@ -122,26 +126,35 @@ function BrowserHistoryDialogContent({
   const [cleared, setCleared] = useState<RemovedBrowserHistory | null>(null)
   const deferredQuery = useDeferredValue(query)
   const [now] = useState(() => Date.now())
-  const rows = useMemo(
-    () => listBrowserHistoryRows(browserUrlHistory, workspaceDocHistory, deferredQuery),
-    [browserUrlHistory, workspaceDocHistory, deferredQuery]
+  const recents = useMemo(
+    () => listBrowserHistoryRecents(browserUrlHistory, workspaceDocHistory),
+    [browserUrlHistory, workspaceDocHistory]
   )
-  const visibleRows = useMemo(() => rows.slice(0, visibleLimit), [rows, visibleLimit])
+  const rows = useMemo(
+    () => filterBrowserHistoryRows(recents, deferredQuery),
+    [recents, deferredQuery]
+  )
+  const visibleRows = useReusedArrayIdentity(
+    useMemo(() => rows.slice(0, visibleLimit), [rows, visibleLimit])
+  )
   const remainingCount = rows.length - visibleRows.length
   const days = useMemo(() => groupBrowserHistoryRowsByDay(visibleRows), [visibleRows])
-  const { dateFormat, timeFormat } = getHistoryFormats(intlLocale)
+  const { dateFormat, timeFormat } = useMemo(() => getHistoryFormats(intlLocale), [intlLocale])
   const openedRowRef = useRef(false)
-  const close = (): void => setBrowserHistoryPageId(null)
+  const close = useCallback(() => setBrowserHistoryPageId(null), [setBrowserHistoryPageId])
 
-  const openRow = (row: BrowserAddressBarSuggestion): void => {
-    openedRowRef.current = true
-    close()
-    if (row.docLocation && onOpenWorkspaceDoc) {
-      onOpenWorkspaceDoc(row.docLocation)
-    } else {
-      onNavigate(row.url)
-    }
-  }
+  const openRow = useCallback(
+    (row: BrowserAddressBarSuggestion): void => {
+      openedRowRef.current = true
+      close()
+      if (row.docLocation && onOpenWorkspaceDoc) {
+        onOpenWorkspaceDoc(row.docLocation)
+      } else {
+        onNavigate(row.url)
+      }
+    },
+    [close, onNavigate, onOpenWorkspaceDoc]
+  )
 
   const clear = (range: BrowserHistoryClearRange): void => {
     const removed = clearBrowserHistory(browserHistoryClearSince(range))

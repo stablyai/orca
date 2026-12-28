@@ -1,4 +1,5 @@
 import { normalizePosixUnderRoot } from './import-candidate-paths'
+import { normalizePythonImportText } from './import-path-resolver'
 import { extractJavaPackageName } from './package-sibling-resolver'
 
 export type PolyglotImportMatch = {
@@ -60,9 +61,11 @@ export function findPythonAbsoluteSymbolImport(
     pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
   }
 
-  for (const match of importText.matchAll(PY_ABS_FROM_IMPORT)) {
+  const code = normalizePythonImportText(importText)
+
+  for (const match of code.matchAll(PY_ABS_FROM_IMPORT)) {
     const modPath = match[1]
-    const rawList = (match[2] ?? match[3] ?? '').replace(/#[^\n]*/g, '')
+    const rawList = match[2] ?? match[3] ?? ''
     for (const part of rawList.split(',')) {
       const item = part.trim()
       if (!item || item === '*') {
@@ -82,7 +85,7 @@ export function findPythonAbsoluteSymbolImport(
     }
   }
 
-  for (const match of importText.matchAll(PY_ABS_IMPORT)) {
+  for (const match of code.matchAll(PY_ABS_IMPORT)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim()
       const alias = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
@@ -148,6 +151,15 @@ export function findJavaLocalSymbolImport(
   const roots = inferJavaSourceRoots(currentRelativePath, packageName)
   const wildcardCandidates: string[] = []
   const wildcardSeen = new Set<string>()
+  const enclosingTypeTiers: string[][] = []
+  const pushEnclosingTypePath = (tier: number, fqnSlash: string): void => {
+    let bucket = enclosingTypeTiers[tier]
+    if (!bucket) {
+      bucket = []
+      enclosingTypeTiers[tier] = bucket
+    }
+    bucket.push(fqnSlash)
+  }
   const addClassPath = (out: string[], seen: Set<string>, fqnSlash: string): void => {
     for (const root of roots) {
       pushUniqueCandidate(out, seen, root ? `${root}/${fqnSlash}.java` : `${fqnSlash}.java`)
@@ -158,11 +170,18 @@ export function findJavaLocalSymbolImport(
     const isStatic = Boolean(match[1])
     const imported = match[2]
     if (imported.endsWith('.*')) {
-      const pkgSlash = imported.slice(0, -2).replace(/\./g, '/')
+      const prefixParts = imported.slice(0, -2).split('.')
+      const pkgSlash = prefixParts.join('/')
       if (isStatic) {
         addClassPath(wildcardCandidates, wildcardSeen, pkgSlash)
+        for (let end = prefixParts.length - 1, tier = 0; end >= 1; end -= 1, tier += 1) {
+          pushEnclosingTypePath(tier, prefixParts.slice(0, end).join('/'))
+        }
       } else {
         addClassPath(wildcardCandidates, wildcardSeen, `${pkgSlash}/${symbolName}`)
+        for (let end = prefixParts.length, tier = 0; end >= 1; end -= 1, tier += 1) {
+          pushEnclosingTypePath(tier, prefixParts.slice(0, end).join('/'))
+        }
       }
       continue
     }
@@ -173,20 +192,23 @@ export function findJavaLocalSymbolImport(
     }
     const explicitCandidates: string[] = []
     const explicitSeen = new Set<string>()
-    if (isStatic && parts.length >= 2) {
-      addClassPath(explicitCandidates, explicitSeen, parts.slice(0, -1).join('/'))
-      return explicitCandidates.length > 0
-        ? { candidates: explicitCandidates, importedName: symbolName }
-        : null
+    if (!isStatic || parts.length < 2) {
+      addClassPath(explicitCandidates, explicitSeen, parts.join('/'))
     }
-    addClassPath(explicitCandidates, explicitSeen, parts.join('/'))
-    // Member types (`import q.Outer.Inner;`) are declared inside `q/Outer.java`.
+    // Member types (`import q.Outer.Inner;`) and nested static members (`import static q.Outer.Inner.member;`) live in enclosing type files.
     for (let end = parts.length - 1; end >= 1; end -= 1) {
       addClassPath(explicitCandidates, explicitSeen, parts.slice(0, end).join('/'))
     }
     return explicitCandidates.length > 0
       ? { candidates: explicitCandidates, importedName: symbolName, searchAllExisting: true }
       : null
+  }
+
+  // Enclosing type files for nested wildcard imports are added last by peel depth so primary candidates keep the shared budget.
+  for (const tier of enclosingTypeTiers) {
+    for (const enclosingTypePath of tier) {
+      addClassPath(wildcardCandidates, wildcardSeen, enclosingTypePath)
+    }
   }
 
   return wildcardCandidates.length > 0

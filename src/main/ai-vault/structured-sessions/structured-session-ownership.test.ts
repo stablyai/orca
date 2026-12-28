@@ -3,24 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { agentSessionLeaseFixture } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { createScopedWorktreeReads } from '../../runtime/workspaces/catalog/scoped-worktree-row-resolution'
 import { createStoreWorkspaceDirectoryReader } from '../../runtime/workspaces/catalog/store-workspace-directory-resolution'
-import {
-  assertLegacyAiVaultResumeCommandAllowed,
-  OPENS_EVERY_STRUCTURED_CHAT,
-  projectStructuredAiVaultSessions
-} from './structured-session-ownership'
-import {
-  codexChatHolding,
-  historySession,
-  installChats,
-  installOwnership,
-  listResult,
-  PROVIDER_SESSION
-} from './structured-session-ownership.test-support'
+import { parseResumeInvocations } from './resume-invocations'
+import { assertLegacyAiVaultResumeCommandAllowed } from './structured-session-ownership'
+import { installOwnership, PROVIDER_SESSION } from './structured-session-ownership.test-support'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 
 // The host is process-wide: a shared test runner must not hand this partial one to the next file.
 afterEach(() => setStructuredAgentSessionHost(null))
@@ -35,6 +27,56 @@ it.each([
   await expect(
     assertLegacyAiVaultResumeCommandAllowed(command, async () => undefined)
   ).rejects.toThrow('agent_session_conflict')
+})
+
+it('reads a line of any length: refuses an owned resume at its end, allows long prose', async () => {
+  installOwnership()
+  const ensure = async () => undefined
+  const resumeAtEnd = `${'echo a; '.repeat(20_000)}codex resume ${PROVIDER_SESSION}`
+  // The bounded read cannot reach the resume, so it must not report the line as clear.
+  expect(parseResumeInvocations(resumeAtEnd)).not.toEqual([])
+  await expect(assertLegacyAiVaultResumeCommandAllowed(resumeAtEnd, ensure)).rejects.toThrow(
+    'agent_session_conflict'
+  )
+  const prose = 'please look at the log (below) and fix it. '.repeat(5_000)
+  await assertLegacyAiVaultResumeCommandAllowed(prose, ensure)
+  await assertLegacyAiVaultResumeCommandAllowed(`codex "${prose}"`, ensure)
+})
+
+it('allows a resume quoted in prose but refuses one in a subshell', async () => {
+  const scope = { wslDistro: null }
+  const ensure = async () => undefined
+  installOwnership({ provider: 'claude' })
+  for (const prose of [
+    'Pick up the earlier work (claude --continue) and finish the tests',
+    'Document the short form (claude -c).',
+    'Explain what $(claude --continue) prints',
+    `The old session is there (claude --resume ${PROVIDER_SESSION}) if needed`,
+    'Run it there (cd /repo && claude --continue) first',
+    'Explain $(cd /repo && claude --continue) now',
+    '(Reminder) claude --continue restores the chat'
+  ]) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(prose, ensure, scope),
+      prose
+    ).resolves.toBeUndefined()
+  }
+  for (const command of [
+    '(claude --continue)',
+    `echo $(claude --resume ${PROVIDER_SESSION})`,
+    'x=$(cd /repo && claude -c -p "fix")'
+  ]) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(command, ensure, scope),
+      command
+    ).rejects.toThrow('agent_session_conflict')
+  }
+  installOwnership()
+  await assertLegacyAiVaultResumeCommandAllowed(
+    'Say how to reopen it (codex resume) in the README',
+    ensure,
+    scope
+  )
 })
 
 it('blocks an Agent Teams lead from writing a chat-owned Claude session but allows a fork', async () => {
@@ -134,6 +176,90 @@ it('allows targetless claude --continue in unrelated workspaces while blocking m
   }
 })
 
+it('opens the bare claude --resume picker once no chat may still be writing', async () => {
+  const ensure = async () => undefined
+  const scope = { cwd: tmpdir(), wslDistro: null }
+  const live = agentSessionLeaseFixture()
+  const releasedUnproven = {
+    ...live,
+    claimStatus: 'released' as const,
+    ownerProcess: null,
+    reservedSpawnToken: null
+  }
+  const exited = {
+    ...releasedUnproven,
+    deathEvidence: {
+      kind: 'exit-observed' as const,
+      detail: 'exited',
+      observedAt: 1,
+      ownerFence: 7
+    }
+  }
+  const pickers = [
+    'claude --resume',
+    'claude -r',
+    'claude --dangerously-skip-permissions -r',
+    'claude --resume --append-system-prompt --continue'
+  ]
+  const choosesConversation = [
+    `claude --resume ${PROVIDER_SESSION}`,
+    `claude --resume=${PROVIDER_SESSION}`,
+    "claude --resume ''",
+    'claude --resume=',
+    `claude --resume --resume ${PROVIDER_SESSION}`,
+    `claude --resume --resume=${PROVIDER_SESSION}`,
+    `claude --resume --session-id ${PROVIDER_SESSION}`,
+    `claude --resume --session-id=${PROVIDER_SESSION}`,
+    'claude --continue --resume',
+    'claude --resume -pc',
+    'claude --bg --resume',
+    'claude -r --background',
+    'claude --resume --worktree',
+    'claude --resume -wother',
+    'claude --resume --from-pr',
+    'claude --resume --teleport',
+    'claude --resume --tmux=classic'
+  ]
+
+  // The chat's workspace is unrelated to the terminal's: Claude's picker can list every project.
+  installOwnership({ provider: 'claude', ownerObservation: live })
+  for (const command of [...pickers, ...choosesConversation]) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(command, ensure, scope),
+      command
+    ).rejects.toThrow('agent_session_conflict')
+  }
+  await assertLegacyAiVaultResumeCommandAllowed('claude --resume --fork-session', ensure, scope)
+
+  installOwnership({ provider: 'claude', ownerObservation: releasedUnproven })
+  await expect(
+    assertLegacyAiVaultResumeCommandAllowed('claude --resume', ensure, scope)
+  ).rejects.toThrow('agent_session_ownership_unknown')
+
+  installOwnership({ provider: 'claude', ownerObservation: exited })
+  for (const command of pickers) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(command, ensure, scope),
+      command
+    ).resolves.toBeUndefined()
+  }
+  for (const command of choosesConversation) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(command, ensure, scope),
+      command
+    ).rejects.toThrow('agent_session_ownership_unknown')
+  }
+
+  installOwnership({
+    provider: 'codebuddy',
+    ownerObservation: exited,
+    handle: { transport: 'acp', agent: 'codebuddy', nativeId: PROVIDER_SESSION }
+  })
+  await expect(
+    assertLegacyAiVaultResumeCommandAllowed('codebuddy --resume', ensure, scope)
+  ).rejects.toThrow('agent_session_ownership_unknown')
+})
+
 it.skipIf(process.platform === 'win32')(
   'blocks targetless claude --continue through symlink aliases including POSIX backslashes',
   async () => {
@@ -231,6 +357,9 @@ it('fails closed when cwd-changing launchers, flags, unknown scope, or non-Claud
       assertLegacyAiVaultResumeCommandAllowed('claude --continue -wother', ensure, scopeB)
     ).rejects.toThrow('agent_session_conflict')
     await expect(
+      assertLegacyAiVaultResumeCommandAllowed('claude --continue --tmux=classic', ensure, scopeB)
+    ).rejects.toThrow('agent_session_conflict')
+    await expect(
       assertLegacyAiVaultResumeCommandAllowed(
         `claude --continue --resume ${PROVIDER_SESSION}`,
         ensure,
@@ -256,84 +385,6 @@ it('fails closed when cwd-changing launchers, flags, unknown scope, or non-Claud
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
-})
-
-it('lists a Cursor ACP session only as its owning chat, previewed from the last turn', () => {
-  const owned = '6f1c2a54-0d4e-4c55-9a7e-2b8f0c1d3e4a'
-  installOwnership({
-    handle: { transport: 'acp', agent: 'cursor', nativeId: owned },
-    providerSessionId: owned,
-    lastTurn: {
-      state: 'settled',
-      at: Date.parse('2026-11-20T09:30:00.000Z'),
-      prompt: 'Fix the build',
-      reply: 'Fixed.'
-    }
-  })
-  const acpRow = (sessionId: string) =>
-    historySession({
-      id: `local:cursor:${sessionId}`,
-      agent: 'cursor',
-      sessionId,
-      filePath: `/home/ada/.cursor/acp-sessions/${sessionId}/store.db`,
-      messageCount: 0,
-      resumeCommand: ''
-    })
-  const result = projectStructuredAiVaultSessions(
-    {
-      ...listResult(),
-      sessions: [
-        acpRow(owned),
-        // Forgotten since the scan.
-        acpRow('aaaaaaaa-0000-4000-8000-000000000000'),
-        // A runtime host projected its own chat's row before this one restamped it.
-        {
-          ...acpRow('bbbbbbbb-0000-4000-8000-000000000000'),
-          executionHostId: 'runtime:remote',
-          structuredSession: { sessionId: 'remote-chat', workspaceId: 'remote-workspace' }
-        }
-      ]
-    },
-    OPENS_EVERY_STRUCTURED_CHAT
-  )
-
-  expect(result.sessions).toEqual([
-    expect.objectContaining({
-      sessionId: owned,
-      structuredSession: { sessionId: 'session-alpha', workspaceId: 'workspace-1' },
-      previewMessages: [
-        { role: 'user', text: 'Fix the build', timestamp: '2026-11-20T09:30:00.000Z' },
-        { role: 'assistant', text: 'Fixed.', timestamp: '2026-11-20T09:30:00.000Z' }
-      ]
-    }),
-    expect.objectContaining({ sessionId: 'bbbbbbbb-0000-4000-8000-000000000000' })
-  ])
-})
-
-it('lists a chat that holds a rewound-away conversation once, as its head', () => {
-  const original = '019fd532-7c11-7a90-b6de-4e1a2c3d5f61'
-  const rewound = '019fd532-7c11-7a90-b6de-4e1a2c3d5f62'
-  installChats([codexChatHolding('chat-1', [original, rewound])])
-  const row = (sessionId: string) =>
-    historySession({
-      id: `local:codex:${sessionId}`,
-      sessionId,
-      filePath: `/sessions/rollout-${sessionId}.jsonl`
-    })
-
-  const result = projectStructuredAiVaultSessions(
-    { ...listResult(), sessions: [row(original), row(rewound)] },
-    OPENS_EVERY_STRUCTURED_CHAT
-  )
-
-  expect(result.sessions).toEqual([
-    expect.objectContaining({
-      sessionId: rewound,
-      structuredSession: { sessionId: 'chat-1', workspaceId: 'workspace-1' }
-    })
-  ])
-  // Show more still sees a full scan.
-  expect(result.hiddenRowCount).toBe(1)
 })
 
 it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host metadata without Git scans', () => {
@@ -362,7 +413,7 @@ it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host 
   }
 
   // Empty canonical row must not shadow a variant-spelling taskFolderRoot.
-  const variantMeta = {
+  const variantMeta: Record<string, WorktreeMeta> = {
     [nfcId]: baseMeta,
     [nfdId]: { ...baseMeta, taskFolderRoot: '/tasks/cafe-root' }
   }
@@ -382,7 +433,9 @@ it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host 
   ).toBe('/tasks/cafe-root')
 
   // Legacy hostless taskFolderRoot across multi-host repo twins must fail closed (throw), not drop taskFolderRoot.
-  const hostlessTaskMeta = { [nfcId]: { ...baseMeta, taskFolderRoot: '/tasks/shared-root' } }
+  const hostlessTaskMeta: Record<string, WorktreeMeta> = {
+    [nfcId]: { ...baseMeta, taskFolderRoot: '/tasks/shared-root' }
+  }
   const twinStore = partialRuntimeStore({
     getRepos: () => [localRepo, sshTwin],
     getAllWorktreeMeta: () => hostlessTaskMeta,

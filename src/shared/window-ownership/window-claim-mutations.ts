@@ -7,18 +7,19 @@ import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   claimedWorkspaceClaimsOf,
-  isBotWindowClaims,
   isFloatingTerminalWindowClaim,
   isNonFloatingWindowClaim,
+  isSidebarWindowClaims,
   isTabWindowClaims,
-  isWorkspaceWindowClaims,
   parseWindowClaim,
   projectIdentityOf,
   workspaceIdentityOf,
+  type ClaimItemIdentity,
   type WindowClaim,
   type WindowClaims,
   type WorkspaceIdentity
 } from './window-claims'
+import { botHomesOf, claimConflictsWith, hasBotClaimOnWorkspace } from './window-claim-conflicts'
 
 export type WindowClaimMutationResult = {
   readonly windows: readonly WindowClaims[]
@@ -43,7 +44,7 @@ export type ClaimReconciliationRow = {
   readonly isArchived?: boolean
 }
 
-/** Whether a window left with `kept` closes: tab windows once empty (S4), multi-claim workspace/bot
+/** Whether a window left with `kept` closes: tab windows once empty, multi-claim workspace/bot
  * windows once no non-floating claim remains, project windows once their primary claim drops. */
 export function closesAfterDrop(
   claims: readonly WindowClaim[],
@@ -56,7 +57,7 @@ export function closesAfterDrop(
   if (isTabWindowClaims(claims)) {
     return false
   }
-  if (isWorkspaceWindowClaims(claims) || isBotWindowClaims(claims)) {
+  if (isSidebarWindowClaims(claims)) {
     return !kept.some(isNonFloatingWindowClaim)
   }
   return primaryDropped
@@ -115,8 +116,9 @@ export function filterWindowClaims(
   return { windows: nextWindows, windowsToClose, affectedWindowKeys }
 }
 
-/** Group claims go only to tab windows of their workspace (S3); workspace and bot windows hold
- * homogeneous multi-claim sets plus at most the floating terminal (W11); project windows hold one project. */
+/** Group claims go only to tab windows of their workspace; sidebar windows hold
+ * any combination of bot and non-floating workspace claims plus at most the floating terminal;
+ * project windows hold one project. */
 export function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim): boolean {
   if (claims.length === 0) {
     return true
@@ -130,45 +132,32 @@ export function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim):
   if (isFloatingTerminalWindowClaim(claim)) {
     return true
   }
-  if (claim.kind === 'bot') {
-    return claims[0]?.kind === 'bot'
-  }
-  if (claims[0]?.kind === 'bot') {
-    return false
-  }
-  if (claim.kind === 'workspace') {
-    return claims[0]?.kind === 'workspace' && !isFloatingTerminalWindowClaim(claims[0])
+  if (claim.kind === 'bot' || claim.kind === 'workspace') {
+    return isSidebarWindowClaims(claims)
   }
   return claims[0]?.kind === 'project' && claimItemIdentity(claims[0]) === claimItemIdentity(claim)
 }
 
-/** True when `existing` in another window conflicts with assigning `incoming` (same item, or a bot claim
- * evicting a workspace claim on the bot's home so a bot can never split across two windows — K1). */
-export function claimConflictsWith(existing: WindowClaim, incoming: WindowClaim): boolean {
-  if (claimItemIdentity(existing) === claimItemIdentity(incoming)) {
-    return true
+/** Insert or replace `incoming` claims on one window, evicting conflicting claims and keeping a non-floating primary. */
+export function upsertWindowClaims(
+  existing: readonly WindowClaim[],
+  incoming: readonly WindowClaim[]
+): readonly WindowClaim[] {
+  const botHomes = botHomesOf(incoming)
+  // A map keeps a replaced claim in its place and adds new ones at the end.
+  const next = new Map<ClaimItemIdentity, WindowClaim>()
+  for (const claim of existing) {
+    if (
+      claim.kind !== 'workspace' ||
+      !botHomes.has(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
+    ) {
+      next.set(claimItemIdentity(claim), claim)
+    }
   }
-  return (
-    incoming.kind === 'bot' &&
-    existing.kind === 'workspace' &&
-    workspaceIdentityOf(existing.hostId, existing.workspaceKey) ===
-      workspaceIdentityOf(incoming.hostId, incoming.homeWorkspaceKey)
-  )
-}
-
-export function hasBotClaimOnWorkspace(
-  windows: readonly WindowClaims[],
-  hostId: ExecutionHostId,
-  workspaceKey: string
-): boolean {
-  const targetHome = workspaceIdentityOf(hostId, workspaceKey)
-  return windows.some((entry) =>
-    entry.claims.some(
-      (claim) =>
-        claim.kind === 'bot' &&
-        workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey) === targetHome
-    )
-  )
+  for (const claim of incoming) {
+    next.set(claimItemIdentity(claim), claim)
+  }
+  return promoteNonFloatingPrimary([...next.values()])
 }
 
 /** Exclusively assign a claim to a non-main window, moving it out of any previous holder. */
@@ -185,14 +174,13 @@ export function assignWindowClaim(
   if (!normalizedClaim || !admitsClaim(targetEntry?.claims ?? [], normalizedClaim)) {
     return { windows, windowsToClose: [], affectedWindowKeys: [] }
   }
-  // K1 / B7: a workspace claim on a bot's home cannot coexist with the bot claim.
+  // A workspace claim on a bot's home cannot coexist with the bot claim.
   if (
     normalizedClaim.kind === 'workspace' &&
     hasBotClaimOnWorkspace(windows, normalizedClaim.hostId, normalizedClaim.workspaceKey)
   ) {
     return { windows, windowsToClose: [], affectedWindowKeys: [] }
   }
-  const targetItemId = claimItemIdentity(normalizedClaim)
   const nextWindows: WindowClaims[] = []
   const windowsToClose: string[] = []
   const affected = new Set<string>()
@@ -201,12 +189,10 @@ export function assignWindowClaim(
   for (const entry of windows) {
     if (entry.windowKey === targetWindowKey) {
       targetExists = true
-      const existingIndex = entry.claims.findIndex((c) => claimItemIdentity(c) === targetItemId)
-      const nextClaims =
-        existingIndex === -1
-          ? [...entry.claims, normalizedClaim]
-          : entry.claims.map((c, idx) => (idx === existingIndex ? normalizedClaim : c))
-      nextWindows.push({ windowKey: entry.windowKey, claims: nextClaims })
+      nextWindows.push({
+        windowKey: entry.windowKey,
+        claims: upsertWindowClaims(entry.claims, [normalizedClaim])
+      })
       affected.add(entry.windowKey)
       continue
     }

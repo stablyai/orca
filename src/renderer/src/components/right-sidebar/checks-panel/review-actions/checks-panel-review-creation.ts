@@ -3,24 +3,10 @@ import type {
   HostedReviewLookupOutcome
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PRRefreshErrorType } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { normalizeHostedReviewBaseRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { isHostedReviewCreateEligibilityConfirmable } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-confirmation'
 import type { HostedReviewLookupAuthority as ChecksPanelReviewLookup } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-confirmation'
 // Share hard-error definitions so composer gating and empty-state copy cannot drift.
 import { HARD_REFRESH_ERROR_TYPES } from '../review-state/checks-panel-review-state-model'
-
-export function resolveChecksPanelHostedReviewBaseRef(input: {
-  worktreeBaseRef?: string | null
-  repoBaseRef?: string | null
-}): string | null {
-  const worktreeBaseRef = normalizeChecksPanelHostedReviewBaseRef(input.worktreeBaseRef)
-  return worktreeBaseRef || normalizeChecksPanelHostedReviewBaseRef(input.repoBaseRef)
-}
-
-function normalizeChecksPanelHostedReviewBaseRef(ref: string | null | undefined): string | null {
-  const normalizedRef = ref ? normalizeHostedReviewBaseRef(ref) : ''
-  return normalizedRef || null
-}
 
 const CONFIRMED_ELIGIBILITY_MAX_AGE_MS = 5 * 60_000
 

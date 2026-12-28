@@ -1,10 +1,10 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   DraftPasteMarkerSignal,
   TuiAgentConfig
-} from '../../../../shared/agent-launch/catalog/tui-agent-config-types'
-import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { draftPasteReadySignalHasMarker } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+} from '#shared/agent-launch/catalog/tui-agent-config-types'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import { draftPasteReadySignalHasMarker } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 
 /**
  * The composer marker that says this agent's command painted, for agents whose bare-name title

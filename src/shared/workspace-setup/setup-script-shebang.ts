@@ -6,12 +6,17 @@ const SET_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCHP]+$/
 // Require a name after -o/-euo or set would print its option table into the terminal.
 const SET_LONG_OPTION_FLAG_PATTERN = /^[-+][abefhkmnptuvxBCHP]*o$/
 const SHELL_OPTION_NAME_PATTERN = /^[a-z_]+$/
+// NAME=VALUE words after `env`, limited to values that `env -S` and a shell `export` read the same way.
+const ENV_ASSIGNMENT_PATTERN =
+  /^[A-Za-z_]\w*=(?:'[^'\\]*'|("?)(?:[^'"\\$`]|\$\{[A-Za-z_]\w*\})*\1)$/
 const EXECUTION_SUPPRESSING_SHORT_FLAGS = /[nt]/g
 const EXECUTION_SUPPRESSING_LONG_OPTIONS = new Set(['noexec', 'onecmd'])
 
 export type SetupScriptShebang = {
   /** Lowercased interpreter basename, e.g. `bash` for `#!/usr/bin/env -S bash -e`. */
   interpreter: string
+  /** Variables `env` sets for a POSIX shell, quoted for `export`, e.g. `['LC_ALL="C"']`. */
+  envAssignments: string[]
   /** Interpreter flags the generated runner replays through `set`, e.g. `['-euo', 'pipefail']`. */
   shellOptions: string[]
 }
@@ -35,11 +40,16 @@ export function parseSetupScriptShebang(script: string): SetupScriptShebang | nu
   }
 
   const interpreter = executableBasename(tokens[interpreterIndex])
+  if (!POSIX_SHELL_BASENAMES.has(interpreter)) {
+    return { interpreter, envAssignments: [], shellOptions: [] }
+  }
   return {
     interpreter,
-    shellOptions: POSIX_SHELL_BASENAMES.has(interpreter)
-      ? parseShellOptions(tokens.slice(interpreterIndex + 1))
-      : []
+    envAssignments: tokens
+      .slice(0, interpreterIndex)
+      .filter((token) => ENV_ASSIGNMENT_PATTERN.test(token))
+      .map((token) => token.replace(/^(\w+=)([^'"]*)$/, '$1"$2"')),
+    shellOptions: parseShellOptions(tokens.slice(interpreterIndex + 1))
   }
 }
 
@@ -59,10 +69,15 @@ export function stripLeadingShebangLine(script: string): string {
 }
 
 function findInterpreterIndex(tokens: string[]): number {
+  let sawEnv = false
   for (let index = 0; index < tokens.length; index++) {
     const basename = executableBasename(tokens[index])
     // Why: `env` (and its `-S` split-string form) only forwards to the real interpreter.
     if (basename === '' || basename === 'env' || basename.startsWith('-')) {
+      sawEnv ||= basename === 'env'
+      continue
+    }
+    if (sawEnv && ENV_ASSIGNMENT_PATTERN.test(tokens[index])) {
       continue
     }
     return index

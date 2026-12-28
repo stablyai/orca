@@ -11,6 +11,7 @@ import type {
   PluginHostParams,
   PluginHostResult
 } from '../../../shared/plugins/workers/plugin-host-api'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { DiscoveredPlugin, ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { getPluginsDataDir, isInvalidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginService } from '../plugin-service'
@@ -200,7 +201,7 @@ export class PluginAppearanceService {
           this.prepare(plugin, snapshot.parse(JSON.parse(readFileSync(file, 'utf8'))))
         )
       } catch (error) {
-        this.options.warn(plugin.pluginKey, error instanceof Error ? error.message : String(error))
+        this.options.warn(plugin.pluginKey, errorMessage(error))
       }
     }
     for (const key of this.owners.keys()) {

@@ -1,6 +1,6 @@
 // One level under a bot in the `@` list: its chats this chat can mail now, and how a picked one reads.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { botMentionsAt } from '../../../../shared/bots/bot-mention-context'
+import { botMentionsAt } from '../../../../shared/bots/turns/bot-mention-context'
 
 /** One of a bot's chats, as its row in the bot's Activity panel shows it. */
 export type NativeChatMentionChat = {

@@ -18,7 +18,7 @@ import {
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import type { AgentListRow } from '../../agents/agent-list-rows'
-import { botHomeWorktreeId } from '../../bots/host-bots-read'
+import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import { routeExecutionHostOf } from '../../worktree/row-presentation/host-list-highlight'
 import type { HomeBotRow } from '../bots/home-bot-rows'

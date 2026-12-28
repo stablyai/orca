@@ -125,7 +125,7 @@ export class SelectedAccountChats {
     return chats
   }
 
-  take(id: string, cut: chain.HostUsageLimitCut | null) {
+  take(id: string, cut: chain.HostUsageLimitCut | null, onResetGate?: Send['onResetGate']) {
     const selection = this.pending.get(id)
     if (!selection) {
       return
@@ -163,7 +163,8 @@ export class SelectedAccountChats {
           selected: () => this.pending.get(id) === selection && eligible(id, cut),
           switched: true,
           onAccepted: finish,
-          onTerminalFailure: finish
+          onTerminalFailure: finish,
+          onResetGate
         })
     }
   }

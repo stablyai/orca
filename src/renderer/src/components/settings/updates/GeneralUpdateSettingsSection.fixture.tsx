@@ -1,6 +1,12 @@
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
 import { updaterCodedMessage } from '../../../../../shared/updater/updater-failure-copy'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  ORCAD_UPDATE_CHATS_RUNNING_CODE,
+  ORCAD_UPDATE_LEGACY_CHATS_CODE,
+  orcadUpdateConsent
+} from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { managedServerOutcomeLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import { useAppStore } from '@/store'
 import {
   CARD_340_FRAME,
@@ -264,6 +270,31 @@ export const serversFailed = serversIn(
   false
 )
 export const serversFailedNarrow = narrow(serversFailed)
+function chatHold(legacy: boolean): ComponentFixture {
+  const version = '1.4.270-reboot.abcdef123456'
+  return serversIn(
+    new Map([
+      [
+        'env-1',
+        server('env-1', 'build-box', 'available', version, {
+          managedOverSsh: true,
+          targetVersion: NEXT,
+          updateAnyway: legacy ? orcadUpdateConsent(version, 'legacy-chats') : undefined,
+          error: managedServerOutcomeLabel({
+            outcome: 'deferred',
+            code: legacy ? ORCAD_UPDATE_LEGACY_CHATS_CODE : ORCAD_UPDATE_CHATS_RUNNING_CODE,
+            firstBlockingChatTitle: legacy ? undefined : 'Review the release checklist'
+          })
+        })
+      ]
+    ]),
+    false
+  )
+}
+export const chatDeferred = chatHold(false)
+export const chatDeferredNarrow = narrow(chatDeferred)
+export const legacyChatHandoff = chatHold(true)
+export const legacyChatHandoffNarrow = narrow(legacyChatHandoff)
 export const serversDone = serversIn(
   new Map(
     [...UPDATING_SERVERS.values()].map((entry) => [

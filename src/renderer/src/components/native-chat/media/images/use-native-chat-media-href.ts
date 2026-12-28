@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import type { RuntimeTerminalPathResolution } from '../../../../../../shared/terminal/runtime-terminal-file-path'
 import {
   createNativeChatFileHref,
   routeNativeChatHref
@@ -29,7 +28,7 @@ export function useNativeChatMediaHref({
   sessionId?: string | null
   active: boolean
   retryKey: number
-}): { href?: string; expectedEnvironmentPairingRevision?: number } {
+}): { href?: string; expectedEnvironmentPairingRevision?: number; settled: boolean } {
   const route = routeNativeChatHref(href)
   const pathText = route.kind === 'file' ? route.pathText : ''
   const resolve = Boolean(
@@ -64,14 +63,15 @@ export function useNativeChatMediaHref({
             runtimeContext.expectedEnvironmentPairingRevision
           )
         : undefined
-    void callRuntimeRpc<RuntimeTerminalPathResolution>(
+    void callRuntimeRpc(
       runtimeContext.target,
       'files.resolveTerminalPath',
       {
         worktree: toRuntimeWorktreeSelector(runtimeContext.worktreeId),
         pathText,
         cwd: cwd ?? runtimeContext.worktreePath,
-        nativeChatContext: { tabId, sessionId }
+        nativeChatContext: { tabId, sessionId },
+        forSave: false
       },
       {
         signal: controller.signal,
@@ -99,5 +99,10 @@ export function useNativeChatMediaHref({
       })
     return () => controller.abort()
   }, [identity, active, runtimeContext, tabId, sessionId, pathText, retryKey, cwd])
-  return !resolve ? { href } : resolved?.identity === identity ? resolved : {}
+  // Settled once resolution finished, with or without a file; pending reads stay unsettled.
+  return !resolve
+    ? { href, settled: true }
+    : resolved?.identity === identity
+      ? { ...resolved, settled: true }
+      : { settled: false }
 }

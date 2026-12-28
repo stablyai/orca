@@ -16,7 +16,7 @@ export type RunCoordinatorBindRedriveDeps = {
   notifyWorkerReport: (handle: string, type: string, committedEscalationId?: string) => void
 }
 
-/** Re-drives retained gone reports and pending Run escalations in bounded chunks when a Run binds a coordinator. */
+/** Re-drives retained gone reports and pending worker mail when a Run binds a coordinator. */
 export class RunCoordinatorBindRedrive {
   private readonly queuedSet = new Set<string>()
   private readonly queue: string[] = []
@@ -80,7 +80,7 @@ export class RunCoordinatorBindRedrive {
     const notified = new Map<string, { type: string; id?: string }>()
     try {
       const cursor = this.cursors.get(runId) ?? ''
-      const pendingEscalationId = cursor ? null : firstPendingRunEscalationId(db, mailbox)
+      const pendingReport = cursor ? null : firstPendingRunReport(db, mailbox)
       const coalescedDeps: WorkerTurnStopReportDeps = {
         ...this.deps.getReportDeps(),
         notify: (handle, type, id) => {
@@ -97,14 +97,14 @@ export class RunCoordinatorBindRedrive {
             !presence ||
             presence.presence !== 'gone' ||
             presence.report === null ||
-            !db.getDispatchContextById(dispatchId)
+            !db.dispatches.getDispatchContextById(dispatchId)
           ) {
             clearUndecidedGoneWorker(db, dispatchId)
           }
         }
       }
-      if (pendingEscalationId && !notified.has(mailbox)) {
-        notified.set(mailbox, { type: 'escalation', id: pendingEscalationId })
+      if (pendingReport && !notified.has(mailbox)) {
+        notified.set(mailbox, pendingReport)
       }
       if (dispatches.length === GONE_REDRIVE_CHUNK_LIMIT) {
         this.cursors.set(runId, dispatches.at(-1)!)
@@ -115,7 +115,7 @@ export class RunCoordinatorBindRedrive {
     } catch (error) {
       this.cursors.delete(runId)
       console.warn(
-        '[orchestration] failed to redrive Run escalations after coordinator bind',
+        '[orchestration] failed to redrive Run reports after coordinator bind',
         runId,
         error
       )
@@ -136,18 +136,22 @@ export class RunCoordinatorBindRedrive {
   }
 }
 
-function firstPendingRunEscalationId(db: OrchestrationDb, mailbox: string): string | null {
-  // Match idx_messages_native_direct_work exactly so LIMIT 1 stops at the first entry.
+function firstPendingRunReport(db: OrchestrationDb, mailbox: string) {
+  // One wake covers the batch. Prefer an escalation so it keeps its retry id.
   const row = db.db
     .prepare(
-      `SELECT id FROM messages INDEXED BY idx_messages_native_direct_work
+      `SELECT id, type FROM messages INDEXED BY idx_messages_native_direct_work
         WHERE to_handle = ?
-          AND type = 'escalation'
+          AND type IN ('escalation', 'worker_done')
           AND read = 0
           AND delivered_at IS NULL
           AND delivery_contract <> 'audit_only'
+        ORDER BY type
         LIMIT 1`
     )
     .get(mailbox)
-  return typeof row?.id === 'string' ? row.id : null
+  if (row?.type === 'escalation' && typeof row.id === 'string') {
+    return { type: row.type, id: row.id }
+  }
+  return row?.type === 'worker_done' ? { type: row.type } : null
 }

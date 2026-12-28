@@ -5,9 +5,9 @@ import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
 } from '../../agent/agent-picker-inventory-source'
-import { buildBotNewChatSearchOptions } from '../../bots/bot-new-chat-search-options'
-import { useBotNewChatLaunch } from '../../bots/use-bot-new-chat-launch'
-import type { BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
+import { buildBotNewChatSearchOptions } from '../../bots/chats/bot-new-chat-search-options'
+import { useBotNewChatLaunch } from '../../bots/chats/use-bot-new-chat-launch'
+import type { BotNewChatAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   buildAgentPickerLaunchOptions,

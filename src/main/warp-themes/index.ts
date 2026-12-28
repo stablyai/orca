@@ -7,7 +7,7 @@ import {
   type WarpThemeImportPreview,
   type WarpThemeImportSource,
   makeCustomTerminalThemeSelection
-} from '../../shared/terminal-themes/terminal-custom-themes'
+} from '#shared/terminal-themes/terminal-custom-themes'
 import { parseWarpThemeYamlWithTimeout } from './parser-runner'
 import { sanitizeReadError } from './theme-file-scanner'
 import {

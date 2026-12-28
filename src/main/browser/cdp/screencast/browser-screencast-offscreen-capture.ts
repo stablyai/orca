@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
-import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
-import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { holdPaintUntilSettled, type CapturePaintHold } from '../debugger/guest-paint-hold'
 import {

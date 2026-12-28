@@ -1,0 +1,90 @@
+import type { FolderAction } from './BotFolderMenu'
+import {
+  deleteBotFolder,
+  folderNameKey,
+  moveToFolder,
+  type BotFolder,
+  type FolderLayout
+} from './bot-sidebar-folders'
+
+export type BotFolderAppearance = Pick<BotFolder, 'icon' | 'color'>
+
+export function isFolderNameTaken(
+  layout: FolderLayout,
+  name: string,
+  ownId: string | undefined
+): boolean {
+  const nameKey = folderNameKey(name)
+  return layout.folders.some((f) => f.id !== ownId && folderNameKey(f.name) === nameKey)
+}
+
+function patchFolder(layout: FolderLayout, id: string, patch: Partial<BotFolder>): FolderLayout {
+  return {
+    ...layout,
+    folders: layout.folders.map((f) => (f.id === id ? { ...f, ...patch } : f))
+  }
+}
+
+/** Applies a dialog's action to the stored layout, or returns that same layout when it no longer fits. */
+export function applyBotFolderAction(
+  layout: FolderLayout,
+  {
+    action,
+    id,
+    name,
+    appearance,
+    chosen,
+    order,
+    unfoldsHere
+  }: {
+    action: FolderAction
+    /** The action's folder, or the one to create. */
+    id: string
+    name: string
+    appearance: BotFolderAppearance
+    chosen: readonly string[]
+    order: readonly string[]
+    unfoldsHere: boolean
+  }
+): FolderLayout {
+  if (action.kind === 'new') {
+    if (isFolderNameTaken(layout, name, undefined)) {
+      return layout
+    }
+    const next: BotFolder = { id, name: name.trim(), ...appearance, folded: false, keys: [] }
+    return moveToFolder(
+      { ...layout, folders: [next, ...layout.folders] },
+      chosen,
+      { folder: id },
+      order
+    )
+  }
+
+  const { folder } = action
+  const current = layout.folders.find((f) => f.id === id)
+  if (!current || current.name !== folder.name) {
+    return layout
+  }
+  switch (action.kind) {
+    case 'rename':
+      return isFolderNameTaken(layout, name, id)
+        ? layout
+        : patchFolder(layout, id, { name: name.trim() })
+    case 'icon':
+      return current.color !== folder.color ||
+        JSON.stringify(current.icon) !== JSON.stringify(folder.icon)
+        ? layout
+        : patchFolder(layout, id, appearance)
+    case 'delete': {
+      const original = new Set(folder.keys)
+      return current.keys.some((key) => !original.has(key)) ? layout : deleteBotFolder(layout, id)
+    }
+    case 'add':
+      return moveToFolder(
+        patchFolder(layout, id, unfoldsHere ? {} : { folded: false }),
+        chosen,
+        { folder: id },
+        order
+      )
+  }
+}

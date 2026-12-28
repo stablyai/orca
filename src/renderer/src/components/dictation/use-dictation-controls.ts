@@ -52,7 +52,12 @@ export function useDictationControls(
   // Esc cancels a dictation and goes no further, so it can't also interrupt the agent.
   useEffect(() => {
     let consumedEnter = false
+    let enterFromPill = false
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Enter' && !event.repeat) {
+        enterFromPill =
+          event.target instanceof Element && event.target.closest('[data-dictation-pill]') !== null
+      }
       if (isImeOwnedKeyboardEvent(event)) {
         return
       }
@@ -60,6 +65,10 @@ export function useDictationControls(
         event.preventDefault()
         event.stopImmediatePropagation()
         run('cancel')
+      } else if (event.key === 'Enter' && event.repeat && enterFromPill) {
+        // Pressing a pill button can move focus to a field, which must not take the rest of the hold.
+        event.preventDefault()
+        event.stopImmediatePropagation()
       } else if (isPlainEnterKeyEvent(event)) {
         // Holding the finish key through transcription must not submit the resulting draft.
         if (!event.repeat) {

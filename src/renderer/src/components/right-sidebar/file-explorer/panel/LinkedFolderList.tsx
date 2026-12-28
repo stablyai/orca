@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Link, RefreshCw } from 'lucide-react'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
@@ -32,7 +33,7 @@ async function readLinkedFolder(folder: LinkedExplorerFolder): Promise<DirEntry[
     folder.worktreePath,
     folder.runtimeEnvironmentId
   )
-  return callRuntimeRpc<DirEntry[]>(
+  return callRuntimeRpc<Extract<RpcResultByMethod['files.readDir'], DirEntry[]>>(
     target,
     'files.readDir',
     { worktree: address.worktreeSelector, relativePath: address.relativePath },

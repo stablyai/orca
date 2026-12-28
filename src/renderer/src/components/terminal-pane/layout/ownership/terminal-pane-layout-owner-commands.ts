@@ -2,7 +2,7 @@ import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/la
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-frame-position'
 
-/** Equalizes a tab's panes, then `then` runs (focus); in a layout-owner build main equalizes. */
+/** Main equalizes a tab's panes, then `then` runs (focus). */
 export function equalizeTerminalPanes(
   pane: { worktreeId: string; tabId: string; getManager: () => PaneManager | null },
   then: (manager: PaneManager) => void

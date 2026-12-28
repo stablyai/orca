@@ -14,7 +14,7 @@ import type {
 
 export type SpeechApi = {
   getCatalog: () => Promise<SpeechModelManifest[]>
-  getModelStates: () => Promise<SpeechModelState[]>
+  getModelStates: (waitForModel?: string) => Promise<SpeechModelState[]>
   getOpenAiApiKeyStatus: () => Promise<{
     configured: boolean
     protection: SecretAtRestProtection | null

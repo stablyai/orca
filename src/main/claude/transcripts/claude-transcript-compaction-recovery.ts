@@ -1,5 +1,5 @@
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isAgentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isAgentSessionCompactionRow } from '#shared/agent-session/conversation-context/agent-session-compaction'
 
 /**
  * Only automatic boundaries are recovered from a transcript. Orca's own /compact writes its row

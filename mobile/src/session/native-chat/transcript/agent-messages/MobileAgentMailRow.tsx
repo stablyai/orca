@@ -10,10 +10,7 @@ import { View } from 'react-native'
 import type { AgentMessageSender } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { foldedMailSenderLabel } from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
 import { agentSenderIdentities } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
-import {
-  workerActivityBadgeLabel,
-  type WorkerActivityBadge
-} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+import { workerActivityBadgeLabel } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -27,6 +24,7 @@ import {
   MobileAgentMessageContext,
   resolveMobileAgentMessageName
 } from './mobile-agent-message-context'
+import type { MobileAgentMailBadge } from './mobile-agent-message-dock'
 
 /** A logo, glyph or bot's face at the notification row's mark size, in the glyph slot. */
 export const MAIL_TILE_LOGO = NOTIFICATION_MARK
@@ -36,7 +34,7 @@ export const MAIL_TILE_AVATAR = NOTIFICATION_MARK
 export function MobileAgentMailRow({
   leading,
   badge,
-  count,
+  countLabel,
   title,
   preview,
   timestamp,
@@ -51,8 +49,9 @@ export function MobileAgentMailRow({
 }: {
   leading: ReactNode
   /** The sender's live state on its logo. */
-  badge?: WorkerActivityBadge | null
-  count?: number
+  badge?: MobileAgentMailBadge | null
+  /** "12 messages", when the row stands for several. */
+  countLabel?: string
   title: string
   preview?: string | null
   timestamp: number | null
@@ -76,22 +75,20 @@ export function MobileAgentMailRow({
     setOpen(false)
   }
   const time = useMobileNativeChatMessageTimeLabel(waiting ? null : timestamp, true)
-  const state = badge ? workerActivityBadgeLabel(badge, t) : null
-  const several = (count ?? 0) > 1
+  const state =
+    badge === 'waiting'
+      ? t('chat.agentMessage.row.workerWaiting', 'Waiting')
+      : badge
+        ? workerActivityBadgeLabel(badge, t)
+        : null
   return (
     <View testID={testID}>
       <MobileNativeChatNotificationRow
-        leading={
-          <MobileNativeChatEventIcon badge={badge} top={several}>
-            {leading}
-          </MobileNativeChatEventIcon>
-        }
-        count={count}
+        leading={<MobileNativeChatEventIcon badge={badge}>{leading}</MobileNativeChatEventIcon>}
+        countLabel={countLabel}
         title={title}
         preview={preview}
-        trailing={
-          waiting ? t('chat.agentMessage.row.notTakenYet', 'Not taken yet') : (time?.short ?? null)
-        }
+        trailing={waiting ? t('chat.agentMessage.row.notTakenYet', 'Not taken yet') : null}
         dimmed={waiting}
         onPress={details ? () => setOpen(true) : undefined}
         onLongPress={details ? onLongPress : undefined}
@@ -108,7 +105,7 @@ export function MobileAgentMailRow({
             after?.()
           }}
           title={sheetTitle}
-          subtitle={sheetSubtitle}
+          subtitle={[sheetSubtitle, time?.short].filter(Boolean).join(' · ')}
         >
           {details(close)}
         </MobileNativeChatEventSheet>

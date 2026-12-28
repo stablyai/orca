@@ -129,7 +129,7 @@ export function useMobilePagePairedDevices({
       revokingDeviceIdsRef.current.add(deviceId)
       setRevokingDeviceIds((prev) => [...prev, deviceId])
       try {
-        const { revoked, stillSignedIn } = await window.api.mobile.revokeDevice({ deviceId })
+        const { revoked, ...signOut } = await window.api.mobile.revokeDevice({ deviceId })
         // revoked=false is failure; do not refresh, announce success or route away.
         if (!revoked) {
           throw new Error('mobile.revokeDevice returned revoked=false')
@@ -144,7 +144,7 @@ export function useMobilePagePairedDevices({
           replacePairedMobileDevices(remaining)
         }
         if (mountedRef.current) {
-          toastPhoneRemoved(stillSignedIn)
+          toastPhoneRemoved(signOut)
         }
         if (remaining.length === 0 && mountedRef.current) {
           showStage('intro')

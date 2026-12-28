@@ -1,4 +1,4 @@
-// Quiesce and held-input settlement for tab/group transfers (§6.1 step 2).
+// Quiesce and held-input settlement for tab/group transfers.
 
 import { randomUUID } from 'node:crypto'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
@@ -29,7 +29,7 @@ export type QuiesceTabsFailure = {
   readonly reason: 'release_timeout' | 'draft_flush_incomplete'
 }
 
-/** Quiesce each live window that holds some of `tabIds` now (§6.1 step 2): only their panes hold input. */
+/** Quiesce each live window that holds some of `tabIds` now: only their panes hold input. */
 export async function quiesceTabs(
   ctx: GroupTransferContext,
   ws: WorkspaceIdentity,
@@ -70,7 +70,7 @@ export async function quiesceTabs(
         }
         for (const [ptyId, segments] of Object.entries(response.heldInput)) {
           const tabId = tabOf(ptyId)
-          // A window that holds its whole workspace may answer for unmoved panes too (R5).
+          // A window that holds its whole workspace may answer for unmoved panes too.
           if (
             segments.length > 0 &&
             state.workspaceByPty.get(ptyId) === ws &&
@@ -104,11 +104,17 @@ export function reportQuiesceTabsFailure(
   failedSources: readonly QuiesceTabsFailure[]
 ): void {
   const reason = failedSources[0]?.reason ?? 'release_timeout'
-  const sources = new Set([
-    ...failedSources.map((failure) => failure.windowKey),
-    ...transfers.map((transfer) => transfer.windowKey)
-  ])
-  for (const source of sources) {
+  reportTabsMoveFailure(ctx, ws, targetWindowKey, [...failedSources, ...transfers], reason)
+}
+
+export function reportTabsMoveFailure(
+  ctx: GroupTransferContext,
+  ws: WorkspaceIdentity,
+  targetWindowKey: string,
+  from: readonly { windowKey: string }[],
+  reason: string
+): void {
+  for (const source of new Set(from.map(({ windowKey }) => windowKey))) {
     if (ctx.ports.windows.isLive(source)) {
       ctx.ports.windows.sendMoveFailed(source, {
         workspaces: [ws],

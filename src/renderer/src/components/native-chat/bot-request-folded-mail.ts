@@ -2,15 +2,17 @@
 // the "Message from" notice for it into the card rather than drawing the mailbox pointer.
 import { useMemo, useSyncExternalStore } from 'react'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import { mailNoticeMessageIds } from '../../../../shared/bots/bot-request-card-view'
+import { mailNoticeMessageIds } from '../../../../shared/bots/requests/bot-request-card-view'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const folded = new Set<string>()
 // The same IDs in fold order, so a transcript reads only the folds since its last read. Like
 // `folded`, it holds each distinct folded mail ID once for the window's life.
 const foldOrder: string[] = []
 let publishPending = false
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 export function foldBotRequestMail(ids: readonly string[]): void {
   const previousSize = folded.size
@@ -26,9 +28,7 @@ export function foldBotRequestMail(ids: readonly string[]): void {
   publishPending = true
   queueMicrotask(() => {
     publishPending = false
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   })
 }
 
@@ -62,14 +62,7 @@ export function useBotRequestFoldedMail(
   rows: readonly NativeChatMessage[] | undefined
 ): ReadonlySet<string> {
   const snapshot = useMemo(() => foldedMailSnapshot(rows), [rows])
-  return useSyncExternalStore(rows ? subscribe : subscribeNothing, snapshot)
-}
-
-const subscribeNothing = (): (() => void) => () => {}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+  return useSyncExternalStore(rows ? listeners.subscribe : subscribeToNothing, snapshot)
 }
 
 /** Whether every message a mail notice points at is shown on a request card. */
@@ -77,7 +70,7 @@ export function useFoldedIntoBotRequest(from: AgentMessageSource | undefined): b
   const mail = mailNoticeMessageIds(from)
   // The row's own answer is the snapshot, so a fold elsewhere re-renders no other row.
   return useSyncExternalStore(
-    subscribe,
+    listeners.subscribe,
     () => mail.length > 0 && mail.every((messageId) => folded.has(messageId))
   )
 }

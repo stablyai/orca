@@ -3,11 +3,11 @@ import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/agent-launch/catalog/tui-agent-display-names'
-import type { AgentLaunchSettings } from '../../shared/agent-launch/choices/agent-launch-settings'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { AgentLaunchSettings } from '#shared/agent-launch/choices/agent-launch-settings'
+import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
 type InstalledAgent = { id: TuiAgent; name: string; default: boolean }
 type InstalledAgentsResult = { agents: InstalledAgent[] }
@@ -17,7 +17,7 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
     const selector = await getOptionalWorktreeSelector(flags, 'worktree', cwd, client)
     const worktree = selector
       ? (
-          await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+          await client.call('worktree.show', {
             worktree: selector,
             matchFolderWorkspaces: true
           })
@@ -38,17 +38,14 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
   }
 }
 
-export function readInstalledAgents(client: RuntimeClient, worktree?: RuntimeWorktreeRecord) {
+export function readInstalledAgents(client: RuntimeClient, worktree?: ShownWorktree) {
   return client.call<{ agents: TuiAgent[]; settings: AgentLaunchSettings | null }>(
     'preflight.installedAgents',
     worktree ? { worktreeId: worktree.id, worktreeHostId: worktree.hostId } : {}
   )
 }
 
-async function readInstalledAgentsWithFallback(
-  client: RuntimeClient,
-  worktree?: RuntimeWorktreeRecord
-) {
+async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?: ShownWorktree) {
   try {
     return await readInstalledAgents(client, worktree)
   } catch (error) {

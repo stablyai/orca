@@ -1,18 +1,21 @@
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
   type ClipboardEvent,
   type FocusEvent,
-  type KeyboardEvent
+  type KeyboardEvent,
+  type RefObject
 } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { syncSimulatorKeyboardLayout, typeEmulatorText } from './emulator-keyboard-runtime'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import type { ServeSimKeyboardFrame } from '../../../../../shared/emulator/emulator-keyboard-frame'
+import type { EmulatorKeyboardCapture } from './emulator-keyboard-submenu'
 import { sendAndroidKey } from './android-keyboard-input'
 import {
   KEYBOARD_FRAME_DELAY_MS,
@@ -30,6 +33,10 @@ import { useEmulatorKeyboardProxy } from './use-emulator-keyboard-proxy'
 type UseEmulatorScreenKeyboardArgs = {
   cancelKeyboardFrames: () => void
   canInteract: boolean
+  /** Lets the toolbar's menu read the capture and give it back. */
+  captureRef: RefObject<EmulatorKeyboardCapture | null>
+  /** The device the pane shows. */
+  deviceId: string | undefined
   /** Set for Android panes, which have no serve-sim socket for HID frames. */
   scrcpyKeyboard: ScrcpyKeyboard | null
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
@@ -39,6 +46,8 @@ type UseEmulatorScreenKeyboardArgs = {
 export function useEmulatorScreenKeyboard({
   cancelKeyboardFrames,
   canInteract,
+  captureRef,
+  deviceId,
   scrcpyKeyboard,
   sendKeyboardFrames,
   worktreeId
@@ -61,9 +70,9 @@ export function useEmulatorScreenKeyboard({
         captureActiveRef.current && sendKeyboardFrames(frames)
           ? (frames.length - 1) * KEYBOARD_FRAME_DELAY_MS
           : null,
-      typeText: (text) => typeEmulatorText(worktreeId, text)
+      typeText: (text) => typeEmulatorText(worktreeId, deviceId, text)
     }),
-    [sendKeyboardFrames, worktreeId]
+    [deviceId, sendKeyboardFrames, worktreeId]
   )
   const { physicalDeadKeyRef, keyboardProxyRef, ...keyboardProxyHandlers } =
     useEmulatorKeyboardProxy({
@@ -133,8 +142,16 @@ export function useEmulatorScreenKeyboard({
     }
   }, [canInteract, setCaptureActive])
 
-  // Input still held when the pane closes must not reach the device afterwards.
-  useEffect(() => () => heldInput.clear(), [heldInput])
+  // `syncKeyboardLayout` changes with the device: input held for the old one is dropped, and capture syncs the new one.
+  useEffect(() => {
+    if (captureActiveRef.current) {
+      syncKeyboardLayout()
+    }
+    return () => {
+      layoutSyncIdRef.current += 1
+      heldInput.clear()
+    }
+  }, [heldInput, syncKeyboardLayout])
 
   const enableKeyboardCapture = useCallback(() => {
     if (canInteract) {
@@ -144,6 +161,12 @@ export function useEmulatorScreenKeyboard({
       setCaptureActive(true)
     }
   }, [canInteract, keyboardProxyRef, setCaptureActive])
+
+  useImperativeHandle(
+    captureRef,
+    () => ({ active: keyboardCaptureActive, start: enableKeyboardCapture }),
+    [enableKeyboardCapture, keyboardCaptureActive]
+  )
 
   const handleBlur = useCallback(
     (event: FocusEvent<HTMLElement>) => {
@@ -274,7 +297,7 @@ export function useEmulatorScreenKeyboard({
         send: scrcpyKeyboard
           ? scrcpyKeyboard.pasteText
           : (value) =>
-              typeEmulatorText(worktreeId, value, true)
+              typeEmulatorText(worktreeId, deviceId, value, true)
                 .then(() => true)
                 .catch(() => false),
         text
@@ -285,7 +308,7 @@ export function useEmulatorScreenKeyboard({
         }
       })
     },
-    [canInteract, cancelActivePaste, scrcpyKeyboard, worktreeId]
+    [canInteract, cancelActivePaste, deviceId, scrcpyKeyboard, worktreeId]
   )
 
   return {

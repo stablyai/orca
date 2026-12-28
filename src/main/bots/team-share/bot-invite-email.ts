@@ -4,8 +4,8 @@ import { mainSessionFetch } from '../../network/main-session-fetch'
 import { randomUUID } from 'node:crypto'
 import * as z from 'zod'
 import { OrcaCloudRequestError } from '../../orca-profiles/cloud-auth/profile-cloud-client'
-import type { BotMascotId } from '../../../shared/bot-avatar'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type { BotMascotId } from '#shared/bot-avatar'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const INVITE_TIMEOUT_MS = 15_000
 const InviteAnswer = lazyZodSchema(() => z.object({ sent: z.boolean() }))

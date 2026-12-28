@@ -1,4 +1,5 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
+import { keepKnownReviewThreads } from '../../../../../../src/shared/github/comments/keep-known-review-threads'
 import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
 import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -44,7 +45,7 @@ export function acceptPrComments(
     return
   }
   const existingComments = 'details' in current ? current.details.comments : current.comments
-  // The host also returns [] when all comment sources fail; verify before clearing the conversation.
+  // An older host also returns [] when all comment sources fail; verify before clearing the conversation.
   if (comments === null || (comments.length === 0 && existingComments.length > 0)) {
     void queryClient.invalidateQueries({ queryKey: detailsKey, exact: true })
     return
@@ -61,7 +62,11 @@ export function acceptPrComments(
   }
   queryClient.setQueryData<GitHubWorkItemDetails>(
     detailsKey,
-    { ...current, comments },
+    {
+      ...current,
+      comments: keepKnownReviewThreads(comments, existingComments),
+      commentsLoaded: true
+    },
     { updatedAt }
   )
 }

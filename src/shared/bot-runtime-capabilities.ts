@@ -112,9 +112,17 @@ export const BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY = 'bots.item-cancel-no-reason
 // on its own (one generated while the picker was closed) only where this is advertised.
 export const BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY = 'bots.avatar-revision.v3' as const
 
+/** Takes who does code work and where questions go, per bot (bots.update) and as the host's default
+ *  (settings.update); an older host refuses both. */
+export const BOTS_WORK_CHOICES_RUNTIME_CAPABILITY = 'bots.work-choices.v1' as const
+
 // Host lets a phone change who Slack replies post as (bots.slack.setPostAs); an older host refuses it, so the
 // phone keeps the read-only row.
 export const BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY = 'bots.slack-post-as.v1' as const
+
+// Host lets a phone find people for Telegram, Discord and Feishu/Lark's Who can ask and read its iMessage link;
+// an older host refuses those calls, so the phone only lists and removes who is already there.
+export const BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY = 'bots.chat-app-people.v1' as const
 
 // Host lets a phone run Google's sign-in (google.signIn.start/wait/cancel), its page in Orca's browser there;
 // an older host refuses those calls, so the phone hands that step to the computer.
@@ -135,6 +143,10 @@ export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as co
 // Host lets a teammate add, sign in to and remove the shared agent's connectors as its owner does; an
 // older host refuses those calls, so a teammate's Orca shows its connectors read-only there.
 export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-actions.v1' as const
+
+// Host has `bots.connection.set`: a teammate takes the shared agent off one Linear workspace, GitHub org or
+// Discord server, or puts it back in an org; on an older host a teammate sees no Remove or Add back.
+export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v1' as const
 
 // Host lets the owner's own paired device act in a teammate's workspace of a shared agent, as the
 // owner's window there does (`teammateView` with `botId` on its auth); an older host refuses that auth.
@@ -201,18 +213,21 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY,
   BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY,
+  BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,
   BOTS_ITEM_REASSIGN_CAPABILITY,
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
   BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY,
+  BOTS_WORK_CHOICES_RUNTIME_CAPABILITY,
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
   BOTS_SHARE_WORKSPACES_CAPABILITY,
   BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY,
   BOTS_SHARE_OWNER_VIEW_CAPABILITY,
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
+  BOTS_SHARE_CONNECTION_SET_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,

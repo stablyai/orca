@@ -88,9 +88,33 @@ export function pendingTabGroupId(tabId: string): string | undefined {
   return ask?.kind === 'open' ? ask.groupId : undefined
 }
 
+/** Runs `run` once no open into this group is pending; at once when none is. */
+export function afterPendingGroupOpens(groupId: string, run: () => void): void {
+  const asked = [...pending.keys()].filter((tabId) => pendingTabGroupId(tabId) === groupId)
+  if (asked.length === 0) {
+    run()
+  } else {
+    // An open asked meanwhile may still fill the group.
+    afterPendingTabs(asked, () => afterPendingGroupOpens(groupId, run))
+  }
+}
+
 /** Whether main has yet to answer this tab's close: a repeat close joins it, sending nothing. */
 export function isTabClosePending(tabId: string): boolean {
   return pending.get(tabId)?.ask.kind === 'close'
+}
+
+/** Runs `run` once main answered every open or close this workspace waits on; at once when there is none.
+ *  A frame can draw or drop the tab first, so the open tabs do not tell. */
+export function afterPendingWorkspaceAsks(
+  worktreeId: string,
+  kind: PendingAsk['kind'],
+  run: () => void
+): void {
+  const asked = [...pending].flatMap(([tabId, { worktreeId: workspace, ask }]) =>
+    workspace === worktreeId && ask.kind === kind ? [tabId] : []
+  )
+  afterPendingTabs(asked, () => run())
 }
 
 /** Notes that a closeFile's cleanup waits on this tab's pending close. */

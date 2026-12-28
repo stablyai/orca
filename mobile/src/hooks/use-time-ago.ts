@@ -5,11 +5,16 @@ import {
 } from '../worktree/agent-lineage/agent-row-display'
 import { useSharedNowSnapshot } from './use-now'
 
-export function useTimeAgo(at: number | null, t: Translate, intervalMs = 30_000): string | null {
+export function useTimeAgo(
+  at: number | null,
+  t: Translate,
+  intervalMs = 30_000,
+  enabled = true
+): string | null {
   const minutes = useSharedNowSnapshot(
     intervalMs,
     (now) => (at === null ? null : displayedAgeMinutes(at, now)),
-    at !== null
+    enabled && at !== null
   )
   return minutes === null ? null : formatElapsedMinutes(minutes, t)
 }

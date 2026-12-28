@@ -1,4 +1,4 @@
-import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { MobileNativeChatWaitingOnYouContext } from '../turn-state/mobile-native-chat-waiting-on-you'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'
@@ -23,12 +23,11 @@ import type { AgentTurnOutcome } from '../../../../../../src/shared/agent-status
 import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useNow } from '../../../../hooks/use-now'
+import { useSharedNowSnapshot } from '../../../../hooks/use-now'
 import {
   chatMetaType,
   chatRowType,
   scaledTranscriptGlyphSize,
-  scaledType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
   turnLineHit,
@@ -37,12 +36,18 @@ import {
 
 const UNFINISHED: ReadonlySet<string> = new Set(['failure', 'cancellation', 'superseded'])
 
-// Stop ticking settled turns so old transcripts retain no timers.
-function useElapsedSeconds(startedAt: number | null, counting: boolean): number {
-  // Preserves the pre-stamp epoch for the frame before the turn's startedAt lands.
-  const [mountedAt] = useState(() => Date.now())
-  const now = useNow(1_000, counting)
-  return counting ? nativeChatElapsedSeconds(startedAt, mountedAt, now) : 0
+function WorkingTime({
+  startedAt,
+  mountedAt
+}: {
+  startedAt: number | null
+  mountedAt: number
+}): string {
+  const t = useMobileTranslation()
+  const elapsedSeconds = useSharedNowSnapshot(1_000, (now) =>
+    nativeChatElapsedSeconds(startedAt, mountedAt, now)
+  )
+  return formatMobileNativeChatTurnStatusLabel({ elapsedSeconds }, t)
 }
 
 export function MobileNativeChatTurnStatus({
@@ -78,7 +83,8 @@ export function MobileNativeChatTurnStatus({
   const waitingOnYou = useContext(MobileNativeChatWaitingOnYouContext) && workedSeconds == null
   const waitingLabel = waitingOnYou ? t('chat.turnStatus.waitingForYou', 'Waiting for you') : null
   const settled = workedSeconds != null || Boolean(pendingLabel ?? waitingLabel)
-  const elapsedSeconds = useElapsedSeconds(startedAt, !settled)
+  // The fallback starts at mount, even if the turn first appears as a pending request.
+  const [mountedAt] = useState(() => Date.now())
   // A failed or stopped turn keeps saying so; one that went through says what it did.
   const said =
     summary &&
@@ -90,12 +96,13 @@ export function MobileNativeChatTurnStatus({
   // A chat's settled line says how long the turn took, as ChatGPT's "Thought for 12s"; its steps are a
   // tap away and its files sit in the card under the reply. A room, which names who spoke, keeps its steps.
   const inline = !bot?.showName
-  const label =
+  const words =
     pendingLabel ??
     waitingLabel ??
     (inline ? null : said?.words) ??
-    formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
-  const words = label
+    (workedSeconds == null
+      ? null
+      : formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds: 0, verdict }, t))
   const durationWords =
     !inline && said && workedSeconds != null ? formatNativeChatDuration(workedSeconds, t) : null
   const duration = durationWords ? (
@@ -103,14 +110,6 @@ export function MobileNativeChatTurnStatus({
       {durationWords}
     </Text>
   ) : null
-  const nameScale =
-    fontScale !== 1
-      ? scaledType(
-          type.chatAuthor.fontSize,
-          fontScale,
-          type.chatAuthor.lineHeight - type.chatAuthor.fontSize
-        )
-      : null
   const labelScale = bot?.showName ? chatMetaType(fontScale) : chatRowType(fontScale)
   // A live turn's words shimmer like its live line's; a settled one's rest.
   const shimmer = useWorkingShimmer(live && !settled, colors.textMuted, colors.textPrimary)
@@ -162,7 +161,7 @@ export function MobileNativeChatTurnStatus({
       >
         {identity}
         {bot?.showName ? (
-          <Text style={[styles.name, nameScale]} numberOfLines={1}>
+          <Text style={[styles.name, chatRowType(fontScale)]} numberOfLines={1}>
             {bot.name}
           </Text>
         ) : null}
@@ -187,22 +186,23 @@ export function MobileNativeChatTurnStatus({
     )
   }
 
+  const label = words ?? <WorkingTime startedAt={startedAt} mountedAt={mountedAt} />
   return (
     <View style={styles.row}>
       {identity}
       {bot?.showName ? spinner : null}
       {bot?.showName ? (
-        <Text style={[styles.name, nameScale]} numberOfLines={1}>
+        <Text style={[styles.name, chatRowType(fontScale)]} numberOfLines={1}>
           {bot.name}
         </Text>
       ) : null}
-      {words ? (
+      {label ? (
         <Text
           ref={shimmer.ref}
           style={[styles.label, bot?.showName && styles.labelBesideName, labelScale, shimmer.style]}
           numberOfLines={1}
         >
-          {words}
+          {label}
         </Text>
       ) : null}
       {failure}
@@ -235,7 +235,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // A room names who spoke, as a chat's header names its agent.
   name: {
-    ...type.chatAuthor,
+    fontWeight: '600',
     color: colors.textPrimary,
     flexShrink: 1
   },

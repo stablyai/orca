@@ -4,6 +4,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 import {
+  formatHeadlineWindowLabel,
   getTopScopedSection,
   getUrgentScopedSection,
   getUsageHeadlineSection,
@@ -19,6 +20,7 @@ import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-l
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
+import { formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatSummaryPoolGroupLabel } from './usage-pool-label'
 
 function ScopedUsageFlag({
@@ -99,6 +101,7 @@ export function UsageRosterRowSummary({
     )
   }
   const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
+  const windowLabel = formatHeadlineWindowLabel(p, headline.window, t)
   const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
   // Show Antigravity's secondary pool whenever either pool is urgent; other providers keep reset when primary is urgent.
   const scoped = headlineUrgent
@@ -109,22 +112,35 @@ export function UsageRosterRowSummary({
   // Why: a window blocked by a spent one frees nothing at its own reset; name the blocker's.
   const blocker = getBlockedUsageWindows(p).get(headline.window)
   const resetsAt = validResetAt((blocker ?? headline.window).resetsAt)
+  // Why the period: "now" beside an assumed 0% would read as a reset still to come.
+  const period = headline.window.windowMinutes
   const resetLabel =
     resetsAt === null
       ? null
       : (formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
-        t('auto.components.status.bar.InlineUsageBars.now', 'now'))
+        (period > 0 && !windowLabel ? formatWindowLabel(period) : null))
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-2">
-      {scoped ? (
-        <>
-          <ScopedUsageFlag
-            p={p}
-            section={scoped}
-            display={display}
-            className={poolLabel ? '@max-[380px]:hidden' : undefined}
-          />
-          {poolLabel ? (
+    <span className="ml-auto flex items-center justify-end gap-2">
+      {/* Why wrap and clip: without room, the window name drops to a hidden second line. */}
+      <span className="-mr-2 flex h-[1lh] min-w-min flex-wrap content-start justify-end overflow-hidden text-2xs">
+        <span className="flex shrink-0 items-center *:mr-2">
+          {scoped ? (
+            <ScopedUsageFlag
+              p={p}
+              section={scoped}
+              display={display}
+              className={poolLabel ? '@max-[380px]:hidden' : undefined}
+            />
+          ) : resetLabel ? (
+            <span
+              data-usage-reset
+              aria-label={formatResetsInCaption(resetsAt, now, intlLocale, t) ?? undefined}
+              className="text-2xs text-muted-foreground @max-[340px]:hidden"
+            >
+              {resetLabel}
+            </span>
+          ) : null}
+          {scoped && poolLabel ? (
             <span
               aria-hidden="true"
               className="text-2xs text-muted-foreground/50 @max-[380px]:hidden"
@@ -132,30 +148,38 @@ export function UsageRosterRowSummary({
               ·
             </span>
           ) : null}
-        </>
-      ) : resetLabel ? (
-        <span
-          data-usage-reset
-          aria-label={formatResetsInCaption(resetsAt, now, intlLocale, t) ?? undefined}
-          className="text-2xs text-muted-foreground @max-[340px]:hidden"
-        >
-          {resetLabel}
+          {poolLabel ? (
+            <span className="max-w-24 truncate text-2xs text-muted-foreground" title={poolLabel}>
+              {poolLabel}
+            </span>
+          ) : null}
         </span>
-      ) : null}
-      {poolLabel ? (
-        <span className="max-w-24 truncate text-2xs text-muted-foreground" title={poolLabel}>
-          {poolLabel}
-        </span>
-      ) : null}
+        {windowLabel ? (
+          // Why minmax(0): the name must not add to the row's minimum width.
+          <span
+            data-usage-window
+            className="grid grid-cols-[minmax(0,max-content)] text-muted-foreground @max-[340px]:hidden"
+          >
+            <span className="mr-2">
+              {(scoped || resetLabel) && !poolLabel ? (
+                <span aria-hidden="true" className="mr-2 text-muted-foreground/50">
+                  ·
+                </span>
+              ) : null}
+              {windowLabel}
+            </span>
+          </span>
+        ) : null}
+      </span>
       <UsageBar
         usedPercent={headline.window.usedPercent}
         display={display}
-        className="h-[5px] w-[30px]"
+        className="h-[5px] w-[30px] shrink-0"
       />
       <UsageValue
         usedPercent={headline.window.usedPercent}
         display={display}
-        className="w-9 text-right text-[12px] font-medium"
+        className="w-9 shrink-0 text-right text-[12px] font-medium"
       />
     </span>
   )

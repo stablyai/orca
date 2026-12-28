@@ -1,12 +1,13 @@
 import { useContext, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatMessageCopyText } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { MobileNativeChatResponseActions } from '../message-actions/MobileNativeChatResponseActions'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { mobileNativeChatDisplayCopyText } from './mobile-native-chat-display-copy'
 import { stylesSheet } from './mobile-native-chat-message-styles'
+import { MobileNativeChatTurnEffects } from './MobileNativeChatTurnEffects'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { Presence } from '../../../../components/motion/AutoHeight'
 
@@ -15,11 +16,16 @@ import { Presence } from '../../../../components/motion/AutoHeight'
 export function MobileNativeChatMessageMeta({
   message,
   rewindable,
-  screenReaderOnly = false
+  screenReaderOnly = false,
+  effects,
+  fontScale = 1
 }: {
   message: NativeChatMessage
   rewindable?: true
   screenReaderOnly?: boolean
+  /** What the turn changed on the side, at the row's end. */
+  effects?: readonly NativeChatMessage[]
+  fontScale?: number
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -50,8 +56,12 @@ export function MobileNativeChatMessageMeta({
     <View style={styles.metaActions}>
       <MobileNativeChatResponseActions
         message={message}
-        copyText={nativeChatMessageCopyText(message)}
+        copyText={mobileNativeChatDisplayCopyText(
+          message,
+          t('bots.chat.nothingToReport', 'Nothing to report')
+        )}
       />
+      {effects ? <MobileNativeChatTurnEffects effects={effects} fontScale={fontScale} /> : null}
     </View>
   )
   if (!drawnLive) {

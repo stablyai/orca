@@ -12,6 +12,7 @@ import type {
 import {
   agentSessionRewindReasonNotice,
   createAgentSessionRewindHook,
+  queuedMessagesBlockRewind,
   type AgentSessionRewindInput,
   type AgentSessionRewindSendOutcome
 } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
@@ -41,6 +42,8 @@ const rewindCheckpointSchema = z.discriminatedUnion('canRestoreFiles', [
       'no-checkpoint',
       'capture-failed',
       'workspace-busy',
+      'folder-changed',
+      'folder-unverified',
       'checkpoint-unavailable'
     ])
   })
@@ -58,7 +61,7 @@ const rewindCheckpointRead = bindDeferredRpcOperation(
 
 const useAgentSessionRewind = createAgentSessionRewindHook(
   { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState },
-  sayMobileNativeChatRewind
+  (notice, left) => sayMobileNativeChatRewind(notice, undefined, left)
 )
 const presentation = () => () => true
 
@@ -86,7 +89,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
     backgroundTasks: MobileStructuredBackgroundTasks
     sendsOut: MobileStructuredSendsOut
     commandPendingRef: { readonly current: boolean }
-    queuedMessages: readonly unknown[] | null
+    queuedMessages: Parameters<typeof queuedMessagesBlockRewind>[0]
     send: (...input: A) => Promise<MobileNativeChatSendOutcome>
   }
 ) {
@@ -100,14 +103,14 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
   const filesForwarded = useRouteRelaysCapability(AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY)
   const offered = args.hostSupport?.phoneRewind === true && forwarded
   const supportsFileRewind = offered && args.hostSupport?.rewindFiles === true && filesForwarded
-  // Desktop's busy facts: the host refuses a rewind behind any of them, queued cards included.
+  // Desktop's busy facts.
   const blocked =
     args.turnId !== null ||
     args.backgroundTasks.view.isMonitoring ||
     actionableStructuredPrompts(state).length > 0 ||
     args.sendsOut.sending() ||
     args.commandPendingRef.current ||
-    (args.queuedMessages?.length ?? 0) > 0
+    queuedMessagesBlockRewind(args.queuedMessages)
   const checkCheckpoint = useCallback(
     async (
       itemId: string,

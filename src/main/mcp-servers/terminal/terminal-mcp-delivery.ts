@@ -2,29 +2,29 @@
 // relay token, the per-launch config file, and the checks a CLI must pass before its route is used.
 import { homedir } from 'node:os'
 import { isAbsolute, resolve } from 'node:path'
-import type { BotToolServer } from '../../../shared/bot-tools'
-import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { BotToolServer } from '#shared/bot-tools'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   findAgentExecutableIndex,
   isAgentExecutableToken,
   withArgsAfterAgentExecutable,
   withArgsBeforeAgentTerminator,
   type UnwrappedAgentCommandSlice
-} from '../../../shared/agent-launch/startup/agent-executable-args'
+} from '#shared/agent-launch/startup/agent-executable-args'
 import {
   quoteStartupArg,
   type AgentStartupShell
-} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { withClaudeResumeFolderEnv } from '../../../shared/agent-launch/startup/claude-resume-folder'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
-import { cmdShimmedCommand } from '../../bots/bot-tools-claude'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { withClaudeResumeFolderEnv } from '#shared/agent-launch/startup/claude-resume-folder'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
+import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
 import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
   CLAUDE_MCP_CONFIG_FLAG,
   claudeCliFlagSupport
 } from '../../claude/cli-capabilities/claude-cli-flag-support'
 import { isClaudeSideloadingRefused } from '../../claude/configuration/claude-sideload-policy'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { RELAY_AUTHORIZATION } from './codex-terminal-mcp-args'
 import {
   terminalMcpCliSupports,
@@ -132,9 +132,15 @@ export function withTokenReference(server: BotToolServer, reference: string): Bo
   }
 }
 
-export function shimmed(server: BotToolServer, platform: NodeJS.Platform): BotToolServer {
-  return 'url' in server ? server : { ...server, ...cmdShimmedCommand(server, platform) }
-}
+export const shimmed = (
+  servers: readonly BotToolServer[],
+  platform: NodeJS.Platform
+): Promise<BotToolServer[]> =>
+  Promise.all(
+    servers.map(async (server) =>
+      'url' in server ? server : { ...server, ...(await cmdShimmedCommand(server, platform)) }
+    )
+  )
 
 /** A launch file's path as the agent opens it: its guest path in WSL. */
 export async function launchFilePath(

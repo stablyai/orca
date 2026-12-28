@@ -3,7 +3,7 @@ import type {
   LiveTextRead,
   LiveTextReaders
 } from '../../journal-ingress/structured-agent-session-event-sink'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { isAppendOnlyLiveRow } from '../../journal-ingress/structured-agent-session-live-text-rows'
 import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
 import { endsAgentSessionTurn } from '../../../../../shared/agent-session/view/live-read/agent-session-text-append'

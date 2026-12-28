@@ -1,5 +1,7 @@
 import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useCallback, useEffect } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
@@ -23,9 +25,16 @@ const commands = createLazyEventBridge(
   () => import('./worktree-status-mutation-commands').then((module) => (loadedCommands = module)),
   'worktree-status-mutation-commands'
 )
-// Writes made before the commands load run in arrival order once they do.
-const runCommand = commands.bind((module: Commands, run: (module: Commands) => void) => run(module))
-const preloadCommands = (): void => runCommand(() => {})
+// Writes made before the commands load run in arrival order once they do; a reload would lose them.
+const runCommand = (run: (module: Commands) => unknown): void =>
+  commands.runConsumed(run, () =>
+    toast.error(
+      translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again."),
+      {
+        id: 'workspace-change-not-saved'
+      }
+    )
+  )
 
 export function useWorktreeStatusMutations(args: {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
@@ -41,7 +50,7 @@ export function useWorktreeStatusMutations(args: {
 
   useEffect(() => {
     if (hasWorkspaces) {
-      preloadCommands()
+      void commands.preload()
     }
   }, [hasWorkspaces])
 

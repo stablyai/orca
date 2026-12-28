@@ -1,4 +1,3 @@
-import { ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { lstat, writeFile } from 'node:fs/promises'
 import { rm } from '../../../filesystem/asar-transparent-fs'
@@ -10,7 +9,7 @@ import type { LocalFileAccess } from '../../../../shared/file-access/local-file-
 import {
   resolveDesktopAuthorizedPath,
   resolveLocalWriteRequestPath
-} from '../access/local-file-access-resolution'
+} from '../../../filesystem/access/local-file-access-resolution'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { registerFilesystemMutationHandlers } from './filesystem-mutations'
 import { registerAgentSessionAttachmentUploadHandlers } from '../../agent-attachments/agent-session-attachment-upload-ipc'
@@ -24,10 +23,11 @@ import { replaceLocalFileBytesIfUnchanged } from '../../../filesystem/local-file
 import type { FileBytesWritePrecondition } from '../../../../shared/file-write/file-bytes-write'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { TRASH_DELETE_FAILED_MESSAGE } from '../../../../shared/file-access/trash-delete-failure'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function registerFilesystemWriteHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
 
@@ -144,15 +144,18 @@ export function registerFilesystemWriteHandlers(
         await rm(windowsFsPath(targetPath), { recursive: args.recursive === true, force: true })
         return
       }
+      if (!context.trashItem) {
+        throw new Error('Trash handler is not configured')
+      }
       // Concurrent external deletion must leave UI deletion idempotent.
       try {
-        await shell.trashItem(targetPath)
+        await context.trashItem(targetPath)
       } catch (error) {
         if (isENOENT(error)) {
           return
         }
         // Tagged so the renderer can offer permanent deletion (e.g. drive with Recycle Bin disabled).
-        const reason = error instanceof Error ? error.message : String(error)
+        const reason = errorMessage(error)
         throw new Error(`${TRASH_DELETE_FAILED_MESSAGE}: ${reason}`)
       }
     }

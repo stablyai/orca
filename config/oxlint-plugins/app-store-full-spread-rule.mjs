@@ -170,10 +170,12 @@ function matchesFullState(rawExpr, matchers, boundaryNode, sourceCode, seen = ne
   if (!expr) {
     return false
   }
-  if (matchers.stateParamVar && expr.type === 'Identifier') {
-    if (variableFor(expr, sourceCode) === matchers.stateParamVar) {
-      return true
-    }
+  if (
+    matchers.stateParamVar &&
+    expr.type === 'Identifier' &&
+    variableFor(expr, sourceCode) === matchers.stateParamVar
+  ) {
+    return true
   }
   if (matchers.getParamVar && isCallToVar(expr, matchers.getParamVar, sourceCode)) {
     return true

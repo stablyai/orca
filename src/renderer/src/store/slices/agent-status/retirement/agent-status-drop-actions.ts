@@ -1,3 +1,4 @@
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { removeChatReadMark } from '../structured-sessions/chat-read-mark-aliases'
 import type {
   DropAgentStatusByTabPrefixOptions,
@@ -25,6 +26,10 @@ export function createAgentStatusDropActions(
 > {
   const { get, set, freshness } = runtime
   const retireAgentStatusProcess = (paneKey: string, ptyId?: string): void => {
+    set((s) => {
+      const next = removePaneKeys(s.dismissedThreadByPaneKey, new Set([paneKey]))
+      return next === s.dismissedThreadByPaneKey ? s : { dismissedThreadByPaneKey: next }
+    })
     if (!isSleepingAgentStatus(get().agentStatusByPaneKey.get(paneKey), ptyId)) {
       get().removeAgentStatus(paneKey)
       return
@@ -62,6 +67,7 @@ export function createAgentStatusDropActions(
     dropAgentStatus: (paneKey, opts?: DropAgentStatusOptions) => {
       let liveExisted = false
       set((s, changedPaneKeys) => {
+        s.agentStatusByPaneKey.projection.clearForgotten(paneKey)
         const hasLive = s.agentStatusByPaneKey.has(paneKey)
         liveExisted = hasLive
         const migrationUnsupported = pruneMigrationUnsupportedEntries(
@@ -123,6 +129,13 @@ export function createAgentStatusDropActions(
           agentConversationsByPaneKey: nextConversations,
           agentLaunchConfigByPaneKey: nextLaunchConfigs,
           migrationUnsupportedByPtyId: migrationUnsupported.next,
+          ...(hasLive && opts?.dismissedThread
+            ? {
+                dismissedThreadByPaneKey: replaceRecordEntries(s.dismissedThreadByPaneKey, [
+                  [paneKey, opts.dismissedThread]
+                ])
+              }
+            : {}),
           ...(nextAck !== s.acknowledgedAgentsByPaneKey
             ? { acknowledgedAgentsByPaneKey: nextAck }
             : {}),

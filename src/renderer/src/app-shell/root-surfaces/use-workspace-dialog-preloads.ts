@@ -1,5 +1,5 @@
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
-import { NewWorkspaceComposerModal } from '@/components/new-workspace/composer/new-workspace-composer-modal-preload'
+import { NewWorkspaceComposerModal } from '@/app-shell/workspace-creation/new-workspace-composer-modal-preload'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePreloadAfterInputQuiet } from '../startup/use-preload-after-input-quiet'
 

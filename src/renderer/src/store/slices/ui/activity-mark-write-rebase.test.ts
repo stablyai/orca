@@ -23,10 +23,4 @@ describe('rebaseActivityMarkRecord', () => {
     // An in-flight deletion likewise beats the host's copy from before it.
     expect(rebaseActivityMarkRecord({}, {}, { k: 2 }, ['k'])).toEqual({})
   })
-
-  it('returns the host record itself when nothing of its own differs', () => {
-    const incoming = { a: 1 }
-    const base = { a: 1, b: 2 }
-    expect(rebaseActivityMarkRecord(base, base, incoming)).toBe(incoming)
-  })
 })

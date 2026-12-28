@@ -48,51 +48,6 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
   }
   const row = () => server.getStatusSnapshotForPane(PANE)[0]
 
-  it('accepts Claude S2 after /clear and a nested Codex turn without a recorded process', async () => {
-    await postClaude({ hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'first' })
-    expect(row()).toMatchObject({
-      agentType: 'claude',
-      state: 'working',
-      providerSession: { id: 'S1' }
-    })
-
-    await postClaude({ hook_event_name: 'SessionStart', source: 'clear', session_id: 'S2' })
-    expect(row()).toMatchObject({
-      agentType: 'claude',
-      state: 'done',
-      sessionBoundary: true,
-      providerSession: { id: 'S2' }
-    })
-
-    await postCodex({
-      hook_event_name: 'UserPromptSubmit',
-      session_id: 'codex-1',
-      prompt: 'nested codex'
-    })
-    await postCodex({
-      hook_event_name: 'PreToolUse',
-      session_id: 'codex-1',
-      tool_name: 'Bash'
-    })
-    expect(row()).toMatchObject({
-      agentType: 'codex',
-      state: 'working',
-      providerSession: { id: 'codex-1' }
-    })
-
-    await postClaude({
-      hook_event_name: 'UserPromptSubmit',
-      session_id: 'S2',
-      prompt: 'back to claude'
-    })
-    expect(row()).toMatchObject({
-      agentType: 'claude',
-      state: 'working',
-      prompt: 'back to claude',
-      providerSession: { id: 'S2' }
-    })
-  })
-
   it('does not let a non-continuation Claude session claim ownership over S1', async () => {
     await postClaude({ hook_event_name: 'UserPromptSubmit', session_id: 'S1', prompt: 'first' })
 
@@ -133,58 +88,64 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
     })
   })
 
-  it('adopts a relayed process-less Claude /clear continuation on the desktop', async () => {
+  it('fails closed when a remote envelope carries an invalid continuesFromSession', async () => {
     const connectionId = 'wsl:Ubuntu'
     server.beginRemoteRelaySession(connectionId)
-    const relay = new RelayAgentHookServer({
-      endpointDir: join(userDataPath, 'relay'),
-      forward: (envelope) => server.ingestRemote(JSON.parse(JSON.stringify(envelope)), connectionId)
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        source: 'claude',
+        hookEventName: 'UserPromptSubmit',
+        providerSession: { key: 'session_id', id: 'S1' },
+        payload: { agentType: 'claude', state: 'working', prompt: 'first' }
+      },
+      connectionId
+    )
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        source: 'claude',
+        hookEventName: 'SessionStart',
+        continuesOwnerSession: true,
+        continuesFromSession: '   ',
+        providerSession: { key: 'session_id', id: 'SB2' },
+        payload: { agentType: 'claude', state: 'done', prompt: '', sessionBoundary: true }
+      },
+      connectionId
+    )
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        source: 'codex',
+        hookEventName: 'UserPromptSubmit',
+        providerSession: { key: 'session_id', id: 'codex-1' },
+        payload: { agentType: 'codex', state: 'working', prompt: 'nested codex' }
+      },
+      connectionId
+    )
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        source: 'claude',
+        hookEventName: 'PreToolUse',
+        providerSession: { key: 'session_id', id: 'S1' },
+        payload: { agentType: 'claude', state: 'working', prompt: '', toolName: 'Bash' }
+      },
+      connectionId
+    )
+    expect(row()).toMatchObject({
+      agentType: 'claude',
+      state: 'working',
+      providerSession: { id: 'S1' }
     })
-    await relay.start()
-    try {
-      await postToRelay(relay, '/hook/claude', {
-        hook_event_name: 'UserPromptSubmit',
-        session_id: 'S1',
-        prompt: 'first'
-      })
-      await postToRelay(relay, '/hook/claude', {
-        hook_event_name: 'SessionStart',
-        source: 'clear',
-        session_id: 'S2'
-      })
-      await postToRelay(relay, '/hook/codex', {
-        hook_event_name: 'UserPromptSubmit',
-        session_id: 'codex-1',
-        prompt: 'nested codex'
-      })
-      expect(row()).toMatchObject({
-        agentType: 'codex',
-        state: 'working',
-        providerSession: { id: 'codex-1' }
-      })
-
-      await postToRelay(relay, '/hook/claude', {
-        hook_event_name: 'UserPromptSubmit',
-        session_id: 'S2',
-        prompt: 'back to claude'
-      })
-      expect(row()).toMatchObject({
-        agentType: 'claude',
-        state: 'working',
-        prompt: 'back to claude',
-        providerSession: { id: 'S2' }
-      })
-    } finally {
-      relay.stop()
-    }
   })
 
-  it('keeps the desktop owner across a relay restart when a nested Claude posts startup', async () => {
+  it('keeps the desktop owner across a relay restart when a second Claude clears its chat', async () => {
     const connectionId = 'wsl:Ubuntu'
     server.beginRemoteRelaySession(connectionId)
     const startRelay = async () => {
       const instance = new RelayAgentHookServer({
-        endpointDir: join(userDataPath, 'relay-restart'),
+        endpointDir: join(userDataPath, 'relay-clear-restart'),
         forward: (envelope) =>
           server.ingestRemote(JSON.parse(JSON.stringify(envelope)), connectionId)
       })
@@ -203,28 +164,21 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
       server.beginRemoteRelaySession(connectionId)
       relay = await startRelay()
 
-      // Restarted relay has no prior owner row, so a nested Claude startup must not replace desktop S1.
       await postToRelay(relay, '/hook/claude', {
         hook_event_name: 'SessionStart',
         source: 'startup',
-        session_id: 'S-nested'
+        session_id: 'SB1'
+      })
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'SessionStart',
+        source: 'clear',
+        session_id: 'SB2'
       })
       await postToRelay(relay, '/hook/codex', {
         hook_event_name: 'UserPromptSubmit',
         session_id: 'codex-1',
         prompt: 'nested codex'
       })
-      await postToRelay(relay, '/hook/claude', {
-        hook_event_name: 'UserPromptSubmit',
-        session_id: 'S-nested',
-        prompt: 'nested claude'
-      })
-      expect(row()).toMatchObject({
-        agentType: 'codex',
-        state: 'working',
-        providerSession: { id: 'codex-1' }
-      })
-
       await postToRelay(relay, '/hook/claude', {
         hook_event_name: 'PreToolUse',
         session_id: 'S1',
@@ -234,6 +188,34 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
         agentType: 'claude',
         state: 'working',
         providerSession: { id: 'S1' }
+      })
+
+      // Even though the restarted relay holds SB2 as its local owner, S1 clearing with SessionEnd still advances desktop S1 -> S2.
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'SessionEnd',
+        reason: 'clear',
+        session_id: 'S1'
+      })
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'SessionStart',
+        source: 'clear',
+        session_id: 'S2'
+      })
+      await postToRelay(relay, '/hook/codex', {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'codex-2',
+        prompt: 'second codex'
+      })
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'S2',
+        prompt: 'owner resumed after clear'
+      })
+      expect(row()).toMatchObject({
+        agentType: 'claude',
+        state: 'working',
+        prompt: 'owner resumed after clear',
+        providerSession: { id: 'S2' }
       })
     } finally {
       relay.stop()

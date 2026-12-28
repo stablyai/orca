@@ -1,3 +1,4 @@
+import type { UiLanguage } from '../../i18n/ui-language'
 import type { DictationTerm } from './dictation-dictionary'
 import { createDictationDictionary } from './dictation-term-spelling'
 import { engineDictationLanguage } from '../models/dictation-language'
@@ -10,6 +11,7 @@ export type DictationTextSettings = Pick<
 > & {
   /** AI cleanup's correction cue, which filler removal leaves for cleanup to act on. */
   correctionWord?: string
+  uiLanguage?: UiLanguage
 }
 
 type DictationTextModel = Pick<SpeechModelManifest, 'language' | 'dictationLanguages'>
@@ -35,17 +37,29 @@ function dictatedTextLanguages(
 export function createDictationTextPipeline(
   model: DictationTextModel | undefined,
   settings: Partial<DictationTextSettings> | undefined,
-  terms?: readonly DictationTerm[]
+  terms?: readonly DictationTerm[],
+  convert?: (text: string) => string
 ): ((text: string) => string) | null {
   const languages = dictatedTextLanguages(model, settings?.dictationLanguage)
   const dropFillers =
     settings?.removeFillerWords === false
       ? null
       : (text: string) => removeFillerWords(text, languages, settings?.correctionWord)
-  const spellTerms = createDictationDictionary(terms, languages)
-  if (!dropFillers || !spellTerms) {
-    return dropFillers ?? spellTerms
+  // Match aliases in the same script as the transcript, keeping the user's spelling last.
+  const dictionary = convert
+    ? terms?.map((entry) => ({
+        ...entry,
+        term: convert(entry.term),
+        heardAs: entry.heardAs && convert(entry.heardAs)
+      }))
+    : terms
+  const spellTerms = createDictationDictionary(dictionary, languages)
+  if (!dropFillers && !convert && !spellTerms) {
+    return null
   }
-  // Terms last, so a filler removed at a sentence start can't recapitalize a lowercase term like "pnpm".
-  return (text) => spellTerms(dropFillers(text))
+  return (text) => {
+    const words = dropFillers ? dropFillers(text) : text
+    const converted = convert ? convert(words) : words
+    return spellTerms ? spellTerms(converted) : converted
+  }
 }

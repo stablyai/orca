@@ -3,7 +3,7 @@ import { Platform, RefreshControl, SectionList, View } from 'react-native'
 import { useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
 import type { MobileBotGroupEditor } from '../../bots/use-mobile-bot-group-editor'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
-import { isConnectionOutage } from '../../transport/connection/connection-health'
+import { isComputerOff, isConnectionOutage } from '../../transport/connection/connection-health'
 import { WorktreeListRow } from '../../worktree/row-presentation/WorktreeListRow'
 import { worktreeListRowStylesSheet as rowStylesSheet } from '../../worktree/row-presentation/worktree-list-row-styles'
 import { spacing } from '../../theme/mobile-theme'
@@ -92,7 +92,8 @@ export function HostWorkspaceList({
   const refused = controller.connectionVerdict.kind === 'auth-failed'
   const hasRows = sections.length > 0 && !refused
   // Offline, the rows stay readable from the last read, quieter than live ones.
-  const offline = isConnectionOutage(controller.connectionVerdict)
+  const { connectionVerdict } = controller
+  const offline = isConnectionOutage(connectionVerdict)
   const renameDrafts = useHostMutationDrafts()
   const repoLookById = useRepoLookById(repoById)
   const { worktreeCardProperties, compactWorktreeCards, newCardStyle } = state.view
@@ -131,6 +132,12 @@ export function HostWorkspaceList({
     collapsedGroups,
     !controller.hidden
   )
+  const { cancelScrollRetry } = activeWorktreeScroll
+  // React Native Web never fires onScrollBeginDrag; its types omit onWheel.
+  const userScrollHandlers =
+    Platform.OS === 'web'
+      ? { onTouchMove: cancelScrollRetry, onWheel: cancelScrollRetry }
+      : { onScrollBeginDrag: cancelScrollRetry }
   const simplePhase = useCombinedFoldPhase(lineagePhaseOf, inactive.phaseOf)
   const { setActionTarget } = state
   const { openWorktreeSession, setWorktreeUnread, togglePin } = actions
@@ -298,16 +305,19 @@ export function HostWorkspaceList({
     ]
   )
 
+  const offlineHelp =
+    offline && isComputerOff(connectionVerdict) ? connectionVerdict.detail : undefined
+  const displayCount = controller.feed ? sections.length : displayWorktrees.length
   // Group headers can exist before any row loads; the state then sits under them, not above the title.
   const listState =
     controller.feed?.kind === 'reopen' ? null : (
       <HostWorkspaceListStates
         connState={connState}
-        connectionVerdict={controller.connectionVerdict}
+        connectionVerdict={connectionVerdict}
         // A feed-built list is loaded once the feed installs; rows draw before worktree.ps answers.
         worktreesLoaded={controller.feed ? controller.feed.kind === 'ready' : state.worktreesLoaded}
         // A feed-built list counts its sections, so collapsed ones and a failing worktree.ps never blank it.
-        displayCount={controller.feed ? sections.length : displayWorktrees.length}
+        displayCount={displayCount}
         sectionCount={sections.length}
         catalogError={state.catalogError}
         search={state.search}
@@ -329,6 +339,7 @@ export function HostWorkspaceList({
   const listHeader = (
     <HostListHeader
       connState={connState}
+      offlineHelp={displayCount > 0 || controller.feed?.kind === 'reopen' ? offlineHelp : undefined}
       linkBanner={chatsHidden}
       onRepair={() => router.push('/pair-scan')}
       serverHosts={state.serverWorkspaces.hosts}
@@ -366,6 +377,7 @@ export function HostWorkspaceList({
           // React Native Web dismisses on-drag for any scroll, including one caused by narrowing search.
           keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
           onScrollToIndexFailed={activeWorktreeScroll.onScrollToIndexFailed}
+          {...userScrollHandlers}
           contentContainerStyle={[
             styles.list,
             // Before the bar measures, the safe area still keeps the last row off the home indicator.

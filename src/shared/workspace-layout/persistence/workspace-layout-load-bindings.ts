@@ -14,7 +14,6 @@ import type {
 } from './workspace-layout-beside'
 import { isRepeatingRelayPtyId } from '../terminal-topology/terminal-owner-invariants'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
-import { updateLegacyPersistence } from './workspace-layout-legacy-persistence'
 import { readStoredPaneScrollback } from './workspace-layout-stored-views'
 import type { WorkspaceLayoutLoadContext } from './workspace-layout-load-types'
 import {
@@ -26,7 +25,6 @@ import {
   type WorkspaceLayoutModel,
   type WorkspaceLayout
 } from '../workspace-layout-model'
-import { retireExitedSurface } from '../commands/workspace-layout-removal'
 
 function terminalTabsInOrder(model: WorkspaceLayoutModel) {
   const ordered: { workspace: WorkspaceLayout; tab: LayoutTerminalTab }[] = []
@@ -200,31 +198,4 @@ export function unbindDuplicateTerminals(model: WorkspaceLayoutModel): void {
       }
     }
   }
-}
-
-/** Apply legacy surface tombstones as retirements, then stop writing them. */
-export function applyLegacySurfaceTombstones(
-  model: WorkspaceLayoutModel,
-  session: WorkspaceSessionState,
-  carried: CarriedSessionFields
-): WorkspaceLayoutModel {
-  let next = model
-  const tombstones = Object.values(session.terminalSurfaceTombstonesByPaneKey ?? {})
-  for (const tombstone of tombstones) {
-    const retired = retireExitedSurface(next, {
-      ...tombstone,
-      terminalTabId: tombstone.parentTabId
-    })
-    if (retired === next) {
-      // Its pane is already gone: only a record naming it remains.
-      delete carried.unplacedIncarnations[paneKeyOf(tombstone.parentTabId, tombstone.leafId)]
-    }
-    next = retired ?? next
-  }
-  // Clearing a tombstone must not drop the authority it gave older builds' save merge.
-  return updateLegacyPersistence(
-    model,
-    next,
-    tombstones.map((tombstone) => tombstone.worktreeId)
-  )
 }

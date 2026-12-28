@@ -20,15 +20,6 @@ import {
   type SlotTarget
 } from '../slots/worktree-card-slot-targets'
 
-/**
- * Exactly what `workspaceUnreadTargetsOutsideAgentRows` reads for this workspace, so an agent
- * update, marker or layout change in another workspace does not re-resolve this card. O(tabs
- * in this workspace); completion markers come from the shared per-snapshot tab index.
- */
-export function workspaceUnreadInputs(state: AppState, worktree: Worktree): unknown[] {
-  return collectWorkspaceUnreadInputs(state, worktree)
-}
-
 /** The tab ids, and the status rows by pane, this workspace's inputs read from shared maps. */
 type WorkspaceUnreadKeys = {
   tabIds: Set<string>

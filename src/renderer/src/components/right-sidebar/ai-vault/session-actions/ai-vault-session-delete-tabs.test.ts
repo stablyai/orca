@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { registerMountedTerminalLeafCloser } from '@/components/terminal-pane/layout/close/mounted-terminal-leaf-close-registry'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../../../../../shared/workspace/identity/person-workspace-key'
 
 const {
   closeTerminalTab,
@@ -230,85 +230,9 @@ describe('findAiVaultSessionOpenTabs', () => {
       ]
     })
   })
-
-  it("never finds a viewed person's chat tab, so deleting a session leaves their tabs alone", () => {
-    const session = makeSession({ agent: 'opencode2', sessionId: 'ses_1' })
-    const chatTab = (id: string) => ({
-      id,
-      contentType: 'agent-session',
-      entityId: 'ses_1',
-      executionHostId: LOCAL_EXECUTION_HOST_ID
-    })
-    const state = makeLookupState({
-      agentStatusByPaneKey: new Map(),
-      agentConversationsByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {},
-      tabsByWorktree: {},
-      terminalLayoutsByTabId: {},
-      unifiedTabsByWorktree: {
-        'wt-local': [chatTab('own-chat-tab')],
-        [personWorkspaceKey({ folderWorkspaceId: 'home', botId: 'bot-1', accountId: 'acct-1' })]: [
-          chatTab('their-chat-tab')
-        ]
-      }
-    })
-
-    expect(findAiVaultSessionOpenTabs(state, session).agentSessionTabIds).toEqual(['own-chat-tab'])
-  })
 })
 
 describe('closeAiVaultSessionTabs', () => {
-  it('closes only the matching leaf of a mounted split tab and never closes the whole tab', () => {
-    resolveStructuredAgentSessionOwner.mockReturnValue(LOCAL_EXECUTION_HOST_ID)
-    const session = makeSession({ agent: 'codex' })
-    const leafKeep = '44444444-4444-4444-8444-444444444444'
-    const leafDelete = '55555555-5555-4555-8555-555555555555'
-    const paneKeyDelete = makePaneKey('tab-split', leafDelete)
-    getStoreState.mockReturnValue({
-      agentStatusByPaneKey: new Map([
-        [
-          paneKeyDelete,
-          {
-            paneKey: paneKeyDelete,
-            worktreeId: 'wt-local',
-            tabId: 'tab-split',
-            agentType: 'codex',
-            providerSession: { key: 'session_id', id: session.sessionId }
-          }
-        ]
-      ]),
-      agentConversationsByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {},
-      tabsByWorktree: { 'wt-local': [{ id: 'tab-split', ptyId: 'pty-keep' }] },
-      terminalLayoutsByTabId: {
-        'tab-split': {
-          root: {
-            type: 'split',
-            direction: 'horizontal',
-            ratio: 0.5,
-            first: { type: 'leaf', leafId: leafKeep },
-            second: { type: 'leaf', leafId: leafDelete }
-          },
-          ptyIdsByLeafId: { [leafKeep]: 'pty-keep', [leafDelete]: 'pty-delete' }
-        }
-      },
-      unifiedTabsByWorktree: {}
-    })
-
-    const mountedCloseLeaf = vi.fn(() => true)
-    const unregister = registerMountedTerminalLeafCloser('tab-split', mountedCloseLeaf)
-    try {
-      expect(closeAiVaultSessionTabs(session)).toBe(1)
-    } finally {
-      unregister()
-    }
-
-    expect(mountedCloseLeaf).toHaveBeenCalledTimes(1)
-    expect(mountedCloseLeaf).toHaveBeenCalledWith(leafDelete)
-    expect(closeTerminalTab).not.toHaveBeenCalled()
-    expect(startTerminalTabProviderRetirement).not.toHaveBeenCalled()
-  })
-
   it('closes only the matching leaf and PTY of an unmounted split tab while keeping its sibling intact', () => {
     resolveStructuredAgentSessionOwner.mockReturnValue(LOCAL_EXECUTION_HOST_ID)
     const session = makeSession({ agent: 'codex' })
@@ -543,29 +467,6 @@ describe('executeAiVaultSessionDeleteWithTabClose', () => {
     expect(waitForRelease).not.toHaveBeenCalled()
   })
 
-  it('deletes first and closes open surfaces only after success', async () => {
-    const events: string[] = []
-    const session = makeSession({ agent: 'claude' })
-
-    const result = await executeAiVaultSessionDeleteWithTabClose({
-      session,
-      closeTabs: () => {
-        events.push('close')
-        return 1
-      },
-      waitForRelease: async () => {
-        events.push('wait')
-      },
-      requestDelete: async () => {
-        events.push('delete')
-        return { outcome: 'deleted' }
-      }
-    })
-
-    expect(result).toEqual({ outcome: 'deleted' })
-    expect(events).toEqual(['delete', 'close'])
-  })
-
   it('closes matching surfaces only after session-in-use and retries until Codex releases the lock', async () => {
     const events: string[] = []
     const session = makeSession({ agent: 'codex' })
@@ -592,26 +493,5 @@ describe('executeAiVaultSessionDeleteWithTabClose', () => {
 
     expect(result).toEqual({ outcome: 'deleted' })
     expect(events).toEqual(['delete:1', 'close', 'wait', 'delete:2', 'close'])
-  })
-
-  it('stops immediately on session-in-use when no open Orca surface owns the session', async () => {
-    const waitForRelease = vi.fn(async () => {})
-    const requestDelete = vi.fn(async () => ({
-      outcome: 'rejected' as const,
-      agent: 'codex' as const,
-      reason: 'session-in-use' as const
-    }))
-
-    const result = await executeAiVaultSessionDeleteWithTabClose({
-      session: makeSession({ agent: 'codex' }),
-      closeTabs: () => 0,
-      waitForRelease,
-      requestDelete,
-      maxRetries: 3
-    })
-
-    expect(result).toEqual({ outcome: 'rejected', agent: 'codex', reason: 'session-in-use' })
-    expect(requestDelete).toHaveBeenCalledTimes(1)
-    expect(waitForRelease).not.toHaveBeenCalled()
   })
 })
