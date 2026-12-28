@@ -67,14 +67,14 @@ it('keeps the 128 ordinary archive cap when a graph drops a sleeper without a PT
     }
     function knownExited(id: string): boolean {
       let exited = false
-      runtime.subscribeToPtyExit(id, () => {
+      runtime.parts.ptyHost.subscribeToPtyExit(id, () => {
         exited = true
       })()
       return exited
     }
     expect([PTY_ID, ...ended].filter(knownExited)).toHaveLength(129)
 
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null,
