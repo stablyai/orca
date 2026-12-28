@@ -7,7 +7,7 @@ import {
   CHAT_FORK_TRANSFER_CHUNK_BYTES,
   CHAT_FORK_TRANSFER_IDLE_MS,
   CHAT_FORK_TRANSFER_MAX_BYTES
-} from '#shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
+} from '#shared/native-chat/fork-transfer/chat-fork-transfer-limits'
 import { writeChatForkChunk } from './chat-fork-chunk-write'
 import { ChatForkImportLaunches } from './chat-fork-import-launches'
 import {

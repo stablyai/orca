@@ -4,7 +4,7 @@ import {
   CHAT_FORK_TRANSFER_CHUNK_BASE64_MAX_CHARS,
   CHAT_FORK_TRANSFER_CHUNK_BYTES,
   CHAT_FORK_TRANSFER_MAX_BYTES
-} from '../../ai-vault/fork-transfer/chat-fork-transfer-limits'
+} from '../../native-chat/fork-transfer/chat-fork-transfer-limits'
 import { WorktreeSelector } from '../terminal/agent-session-params'
 
 const TransferId = lazyZodSchema(() => z.uuid())
