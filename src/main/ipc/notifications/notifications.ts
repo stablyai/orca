@@ -309,7 +309,7 @@ export function registerNotificationHandlers(
       ) {
         return { delivered: false, reason: 'host-muted' }
       }
-      if (pending) {
+      if (pending && args.source !== 'test') {
         return pending.dispatch(event.sender, args, getDeliveryService())
       }
       const deliveryService = await getDeliveryService()
