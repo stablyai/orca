@@ -70,12 +70,16 @@ async function runningTurnMailSenders(
   sessionId: string
 ): Promise<string[] | null> {
   const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
-  const { snapshot } = await reads.operationWindow({
-    latestTurns: 1,
-    turnShape: true,
-    anchorsOnly: true,
-    indexedOnly: true
-  })
+  const newestTurn = { latestTurns: 1, turnShape: true, anchorsOnly: true }
+  const { snapshot } = await reads
+    .operationWindow({ ...newestTurn, indexedOnly: true })
+    .catch((error) => {
+      // A finished worker's earlier turns can put its newest one past what the indexes answer.
+      if (error instanceof Error && error.name === 'JournalWindowNotIndexed') {
+        return reads.operationWindow(newestTurn)
+      }
+      throw error
+    })
   const turn = snapshot.items.findLast(isRootTurnRecord)
   if (!turn || !isRunningAgentJournalTurn(turn.body)) {
     return null
