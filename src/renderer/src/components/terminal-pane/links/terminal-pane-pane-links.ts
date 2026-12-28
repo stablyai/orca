@@ -30,7 +30,7 @@ import {
 import { createTerminalHandleLinkProvider } from './handles/terminal-handle-links'
 import { installTerminalLinkifierClickPriming } from './gestures/terminal-linkifier-click-priming'
 import { installTerminalLinkPointerGesture } from './gestures/terminal-link-pointer-gesture'
-import { terminalUrlHovers } from './http/terminal-url-hover'
+import { terminalUrlHovers } from '@/lib/pane-manager/terminal-links/terminal-url-hover'
 import { installHttpLinkClickFallback } from './http/terminal-url-link-hit-testing'
 import { handleOscLink } from './terminal-osc-link-routing'
 import { resolveTerminalOscLinkText } from '../../../../../shared/terminal/links/recover-truncated-osc-link'
@@ -99,10 +99,9 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
   const linkPointerGesture = installTerminalLinkPointerGesture(pane.terminal)
   refs.linkPointerGesturesRef.current.set(pane.id, linkPointerGesture)
   const paneKey = linkDeps.sourceTabId && makePaneKey(linkDeps.sourceTabId, pane.leafId)
-  const readReplyLinks = createReplyFileLinkReader(
-    () => (paneKey ? useAppStore.getState().agentStatusByPaneKey.get(paneKey) : undefined),
-    () => pane.terminal.buffer.active
-  )
+  const readStatus = () =>
+    paneKey ? useAppStore.getState().agentStatusByPaneKey.get(paneKey) : undefined
+  const readReplyLinks = createReplyFileLinkReader(readStatus, () => pane.terminal.buffer.active)
   const replyLinks = pane.terminal.registerLinkProvider(
     createReplyFileLinkProvider(pane, linkDeps, readReplyLinks, fileOpenLinkHint)
   )
@@ -216,7 +215,10 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
         sourceOwner: getHttpLinkSourceOwnerForPane(pane.id),
         requestOpenLinksInAppPreference,
         linkActionContext: getLinkActionContext(pane.id),
-        actionDestinations: getHttpLinkActionDestinations(pane.id, resolvedText)
+        actionDestinations: getHttpLinkActionDestinations(pane.id, resolvedText),
+        // Why alternate only: after Codex exits, shell output such as a nested ssh can name any host.
+        fileLinksNamePaneHost:
+          pane.terminal.buffer?.active.type === 'alternate' && readStatus()?.agentType === 'codex'
       })
       if (handled) {
         pane.terminal.clearSelection()

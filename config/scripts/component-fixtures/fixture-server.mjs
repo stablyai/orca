@@ -6,6 +6,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
 import { createServer as createViteServer } from 'vite'
+import { assertMacGuiLaunchAllowed } from '../gui-launch/macos-gui-launch-preflight.mjs'
 import { createFixturePageRunner } from './fixture-page-runner.mjs'
 import {
   fixtureCacheDir,
@@ -16,20 +17,23 @@ import {
   serverStatePath
 } from './fixture-paths.mjs'
 import { SERVER_BUSY_EXIT_CODE, tryHoldLock } from './fixture-locks.mjs'
+import { listSourceFixtures } from './fixture-source-list.mjs'
 
 const fixtureRegistryPath = path
   .join(repoRoot, 'src/renderer/src/component-fixtures/component-fixture-registry.ts')
   .replaceAll('\\', '/')
 const codeStamp = fixtureServerCodeStamp()
-const IDLE_SHUTDOWN_MS = Number(process.env.ORCA_FIXTURES_IDLE_MS) || 20 * 60 * 1000
+const IDLE_SHUTDOWN_MS = Number(process.env.ORCA_FIXTURES_IDLE_MS) || 5 * 60 * 1000
+// Loading a page leaves more garbage than live heap; the server then sits idle until its next shot.
+const COMPACT_AFTER_MS = 2000
 const STOP_GRACE_MS = 10_000
 // Covers a predecessor's teardown, which its own watchdog bounds by STOP_GRACE_MS.
 const GUARD_WAIT_MS = 20_000
 // Module scope keeps the guard connection open; a collected connection would drop the lock.
 let serverGuard = null
-let browserPromise = Promise.resolve(null)
-// Set as soon as the browser process exists, so retirement never waits on connect().
-let launchedServer = null
+// Track the pending launch separately so teardown never waits for connect().
+let browserLaunch = Promise.resolve(null)
+let stopping = false
 const CONNECT_TIMEOUT_MS = 30_000
 
 process.chdir(repoRoot)
@@ -57,17 +61,20 @@ async function launchHeadlessBrowser() {
   ]
   const failures = []
   for (const attempt of attempts) {
+    if (stopping) {
+      break
+    }
     try {
       // Why a browser server: process() is a handle whose exit can be confirmed on every platform.
       // Why handleSIG* off: stop() owns signals, so no signal closes the browser under this server.
-      const server = await chromium.launchServer({
+      browserLaunch = chromium.launchServer({
         headless: true,
         handleSIGINT: false,
         handleSIGTERM: false,
         handleSIGHUP: false,
         ...attempt.options
       })
-      launchedServer = server
+      const server = await browserLaunch
       const browser = await chromium
         .connect(server.wsEndpoint(), { timeout: CONNECT_TIMEOUT_MS })
         .catch(async (error) => {
@@ -109,18 +116,30 @@ function sendJson(res, status, value) {
   res.end(JSON.stringify(value))
 }
 
+let compactTimer
+function compactWhenQuiet() {
+  clearTimeout(compactTimer)
+  compactTimer = setTimeout(
+    () => globalThis.gc?.({ type: 'major', execution: 'sync', flavor: 'last-resort' }),
+    COMPACT_AFTER_MS
+  )
+  compactTimer.unref()
+}
+
 async function handleShot(runner, body) {
   const patterns = Array.isArray(body.ids) ? body.ids : [body.ids].filter(Boolean)
   const themes =
     body.theme === 'both' ? ['dark', 'light'] : [body.theme === 'light' ? 'light' : 'dark']
   const scale = Number(body.scale) > 0 ? Number(body.scale) : 1
   const outDir = body.outDir || fixtureCacheDir
-  // Why: exact ids skip listing, which would import every fixture module after an edit.
   const exact = patterns.every((pattern) => pattern.includes(':') && !pattern.includes('*'))
-  const knownIds = exact ? patterns : (await runner.listFixtures()).map((entry) => entry.id)
+  const knownIds = exact ? patterns : listSourceFixtures().map((entry) => entry.id)
   const ids = [...new Set(patterns.flatMap((pattern) => matchFixtureIds(knownIds, pattern)))]
   if (ids.length === 0) {
-    return { results: [], error: `No fixture matches ${patterns.join(', ')}.`, knownIds }
+    return {
+      results: [],
+      error: `No fixture matches ${patterns.join(', ')}. Use --list (or list_fixtures with a filter) to find ids.`
+    }
   }
   await mkdir(outDir, { recursive: true })
   const results = []
@@ -136,16 +155,16 @@ async function routeFixtureRequest(req, res, session) {
   const { runner } = session
   if (req.url === '/__fixtures/health') {
     // Why stopping: the retiring server keeps its endpoint so clients can wait for it to exit.
-    sendJson(res, 200, { ok: true, pid: process.pid, codeStamp, stopping: session.stopping })
+    sendJson(res, 200, { ok: true, pid: process.pid, codeStamp, stopping })
   } else if (req.url === '/__fixtures/stop' && req.method === 'POST') {
     session.stop()
     sendJson(res, 200, { ok: true })
-  } else if (session.stopping) {
+  } else if (stopping) {
     sendJson(res, 503, { error: 'Fixture server is stopping.' })
-  } else if (req.url === '/__fixtures/list') {
-    sendJson(res, 200, { fixtures: await runner.listFixtures() })
   } else if (req.url === '/__fixtures/shot' && req.method === 'POST') {
+    clearTimeout(compactTimer)
     sendJson(res, 200, await handleShot(runner, await readJsonBody(req)))
+    compactWhenQuiet()
   } else {
     sendJson(res, 404, { error: `Unknown fixture endpoint ${req.url}` })
   }
@@ -180,9 +199,15 @@ function createFixtureApiPlugin(session) {
           sendJson(res, 503, { error: 'Fixture browser is still starting.' })
           return
         }
-        routeFixtureRequest(req, res, session).catch((error) => {
-          sendJson(res, 500, { error: String(error?.message ?? error) })
-        })
+        session.active += 1
+        routeFixtureRequest(req, res, session)
+          .catch((error) => {
+            sendJson(res, 500, { error: String(error?.message ?? error) })
+          })
+          .finally(() => {
+            session.active -= 1
+            session.lastActivity = Date.now()
+          })
       })
     }
   }
@@ -190,8 +215,9 @@ function createFixtureApiPlugin(session) {
 
 // Exits only once the browser process is confirmed gone. Until then this process keeps the
 // server guard, so a successor waits for it (or gives up) instead of starting beside it.
-async function exitAfterBrowser(browserPromise, code) {
-  const child = (launchedServer ?? (await browserPromise.catch(() => null))?.server)?.process()
+async function exitAfterBrowser(code) {
+  stopping = true
+  const child = (await browserLaunch.catch(() => null))?.process()
   if (child) {
     while (child.exitCode === null && child.signalCode === null) {
       try {
@@ -211,6 +237,7 @@ async function exitAfterBrowser(browserPromise, code) {
 }
 
 async function main() {
+  assertMacGuiLaunchAllowed()
   await mkdir(fixtureCacheDir, { recursive: true })
   // One server per checkout: held until this process exits, so a successor cannot start
   // until this one, crashed or not, is gone.
@@ -223,20 +250,20 @@ async function main() {
   const port = await findFreePort()
   const baseUrl = `http://127.0.0.1:${port}`
   // Why parallel: browser launch and Vite startup are independent cold costs.
-  browserPromise = launchHeadlessBrowser()
+  const browserPromise = launchHeadlessBrowser()
   browserPromise.catch(() => {})
-  const session = { runner: null, lastActivity: Date.now(), stopping: false, stop: () => {} }
+  const session = { runner: null, lastActivity: Date.now(), active: 0, stop: () => {} }
   let idleTimer
   let vitePromise = Promise.resolve(null)
   const stop = async () => {
-    if (session.stopping) {
+    if (stopping) {
       return
     }
     // Why first: health must stop admitting this server before its browser starts closing.
-    session.stopping = true
+    stopping = true
     clearInterval(idleTimer)
     // Why: a successor waits for this process to exit, so teardown cannot hang.
-    setTimeout(() => void exitAfterBrowser(browserPromise, 0), STOP_GRACE_MS).unref()
+    setTimeout(() => void exitAfterBrowser(0), STOP_GRACE_MS).unref()
     // Leave the last endpoint for the client to probe. A successor may already own it.
     try {
       await (await browserPromise.catch(() => null))?.server.close()
@@ -244,7 +271,7 @@ async function main() {
     } catch (error) {
       console.error(`[fixtures] stop failed: ${error?.stack ?? error}`)
     }
-    await exitAfterBrowser(browserPromise, 0)
+    await exitAfterBrowser(0)
   }
   session.stop = () => void stop()
   // Signals are ours from launch on, so cancelling a startup runs the same teardown as stop.
@@ -286,14 +313,14 @@ async function main() {
   await vite.listen()
   const { browser } = await browserPromise
   // Never publish a server that is stopping or whose browser is already gone.
-  if (session.stopping) {
+  if (stopping) {
     return
   }
   if (!browser.isConnected()) {
     throw new Error('Fixture browser disconnected during startup.')
   }
   idleTimer = setInterval(() => {
-    if (Date.now() - session.lastActivity > IDLE_SHUTDOWN_MS) {
+    if (session.active === 0 && Date.now() - session.lastActivity > IDLE_SHUTDOWN_MS) {
       void stop()
     }
   }, 30_000)
@@ -312,6 +339,10 @@ async function main() {
 }
 
 main().catch(async (error) => {
+  // Not a failed start: stop() closes Vite and exits 0.
+  if (stopping) {
+    return
+  }
   console.error(`[fixtures] server failed: ${error?.stack ?? error}`)
-  await exitAfterBrowser(browserPromise, 1)
+  await exitAfterBrowser(1)
 })

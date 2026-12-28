@@ -21,6 +21,7 @@ export type AgentLaunchPickerPopupBodyProps = {
   draftScope: DropdownProps['draftScope']
   disabled: DropdownProps['disabled']
   selectAgentOnTab: DropdownProps['selectAgentOnTab']
+  browseOnTab: DropdownProps['browseOnTab']
   variant: DropdownProps['variant']
   initialQuery: string
   searchInputRef: DropdownProps['searchInputRef']
@@ -73,6 +74,7 @@ export default function AgentLaunchPickerPopupBody(
         draftScope={draftScope}
         disabled={disabled}
         selectAgentOnTab={props.selectAgentOnTab}
+        browseOnTab={props.browseOnTab}
         variant={props.variant}
         initialQuery={initialQuery}
         searchInputRef={searchInputRef}

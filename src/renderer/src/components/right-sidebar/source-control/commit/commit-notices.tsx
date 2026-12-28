@@ -1,4 +1,8 @@
-import React from 'react'
+import React, { useMemo } from 'react'
+import {
+  hasExpandedCommitFailureDetails,
+  summarizeCommitFailure
+} from '#shared/source-control/recovery/source-control-commit-failure'
 import {
   PullPolicyRemoteActionNotice,
   isPullPolicyRemoteActionError
@@ -9,38 +13,34 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 
 export function CommitNotices({
-  worktreeId,
-  groupId,
-  connectionId,
-  repoId,
-  launchPlatform,
   commitError,
-  commitFailureSummary,
-  commitFailureKindLabel,
-  hasCommitFailureDetails,
-  commitFailureRecoveryPrompt,
+  commitFailureFix,
   pushRecovery,
+  pushFailureFix,
+  recoveryAgent,
+  openAiSettings,
   remoteActionError,
   createPrIntentNotice,
-  generateError,
-  sourceControlAiActionsVisible,
-  isFixingCommitFailureWithAI,
-  isFixingPushFailureWithAI,
-  fixCommitFailureRecipe,
-  fixPushFailureRecipe,
-  onSaveLaunchActionDefault,
-  onOpenSourceControlAiSettings,
-  onFixCommitFailureWithAI,
-  onFixPushFailureWithAI
+  generateError
 }: CommitNoticesProps): React.JSX.Element {
   const t = useTranslate()
+  const commitFailureSummary = useMemo(
+    () => (commitError ? summarizeCommitFailure(commitError) : null),
+    [commitError]
+  )
+  const hasCommitFailureDetails = useMemo(
+    () =>
+      commitError && commitFailureSummary
+        ? hasExpandedCommitFailureDetails(commitError, commitFailureSummary)
+        : false,
+    [commitError, commitFailureSummary]
+  )
   return (
     <>
       {commitError && commitFailureSummary ? (
         <SourceControlRecoveryNotice
           id="commit-area-error"
           recoveryKind="commit"
-          title={t('auto.components.right.sidebar.SourceControl.011f9713fc', 'Commit blocked')}
           detailsTitle={t(
             'auto.components.right.sidebar.SourceControl.a9bf7c171a',
             'Commit Failed'
@@ -48,29 +48,15 @@ export function CommitNotices({
           summary={commitFailureSummary}
           detailText={commitError}
           hasDetails={hasCommitFailureDetails}
-          kindLabel={commitFailureKindLabel}
-          prompt={commitFailureRecoveryPrompt}
-          worktreeId={worktreeId}
-          groupId={groupId}
-          connectionId={connectionId}
-          repoId={repoId}
-          launchPlatform={launchPlatform}
-          sourceControlAiActionsVisible={sourceControlAiActionsVisible}
-          isLaunching={isFixingCommitFailureWithAI}
-          recipe={fixCommitFailureRecipe}
-          onSaveLaunchActionDefault={onSaveLaunchActionDefault}
-          onOpenSourceControlAiSettings={onOpenSourceControlAiSettings}
-          onFixWithAI={onFixCommitFailureWithAI}
+          fix={commitFailureFix}
+          agent={recoveryAgent}
+          openAiSettings={openAiSettings}
         />
       ) : null}
       {pushRecovery ? (
         <SourceControlRecoveryNotice
           id="commit-area-push-error"
           recoveryKind="push"
-          title={t(
-            'auto.components.right.sidebar.SourceControl.pushRecovery.011f9713fc',
-            'Push blocked'
-          )}
           detailsTitle={t(
             'auto.components.right.sidebar.SourceControl.pushRecovery.a9bf7c171a',
             'Push Failed'
@@ -78,19 +64,9 @@ export function CommitNotices({
           summary={pushRecovery.summary}
           detailText={pushRecovery.detailText}
           hasDetails={pushRecovery.hasDetails}
-          kindLabel={pushRecovery.kindLabel}
-          prompt={pushRecovery.prompt}
-          worktreeId={worktreeId}
-          groupId={groupId}
-          connectionId={connectionId}
-          repoId={repoId}
-          launchPlatform={launchPlatform}
-          sourceControlAiActionsVisible={sourceControlAiActionsVisible}
-          isLaunching={isFixingPushFailureWithAI}
-          recipe={fixPushFailureRecipe}
-          onSaveLaunchActionDefault={onSaveLaunchActionDefault}
-          onOpenSourceControlAiSettings={onOpenSourceControlAiSettings}
-          onFixWithAI={onFixPushFailureWithAI}
+          fix={pushFailureFix}
+          agent={recoveryAgent}
+          openAiSettings={openAiSettings}
         />
       ) : null}
       {remoteActionError && isPullPolicyRemoteActionError(remoteActionError) ? (
@@ -121,11 +97,11 @@ export function CommitNotices({
           <span className="min-w-0 self-stretch break-words leading-4 [overflow-wrap:anywhere]">
             {createPrIntentNotice.message}
           </span>
-          {createPrIntentNotice.action === 'settings' && onOpenSourceControlAiSettings ? (
+          {createPrIntentNotice.action === 'settings' ? (
             <button
               type="button"
               className="text-left font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
-              onClick={() => onOpenSourceControlAiSettings()}
+              onClick={() => openAiSettings()}
             >
               {t(
                 'auto.components.right.sidebar.SourceControl.473f18758e',

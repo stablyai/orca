@@ -2,6 +2,7 @@ import type {
   AntigravityAccountUsage,
   ProviderRateLimits
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { antigravityAccountUnconfirmedUsage } from '../../../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import { patchAntigravityAccountDisplayNames } from '../../../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
 
 /** One WSL distro's Antigravity reading, or why this desktop has none for it. */
@@ -197,7 +198,10 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
           const attempts = entries.get(key)?.attempts ?? 0
           const wait = Math.min(SWITCH_RETRY_MS * 2 ** attempts, TTL_MS)
           storeEntry(key, {
-            usage: { kind: 'pending' },
+            usage:
+              attempts < MAX_WSL_ANTIGRAVITY_SWITCH_RETRIES
+                ? { kind: 'pending' }
+                : { kind: 'read', reading: antigravityAccountUnconfirmedUsage(`wsl:${key}`) },
             accounts,
             expiresAt: finishedAt + wait,
             attempts: attempts + 1,

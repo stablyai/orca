@@ -1,8 +1,8 @@
 import type { DaemonPidOwner } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type { DaemonClient } from '../transport/client/daemon-client'
-import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
-import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
+import type { PtyProcessCeilingState } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 import type { SameProtocolHandoverAttemptFn } from './daemon-live-handover'
 import type { DaemonRespawnThrottle } from './daemon-respawn-throttle'
 
@@ -57,22 +57,6 @@ export type OnIncumbentReplacedCallback = (
   details?: OnIncumbentReplacedDetails
 ) => void
 
-export type DaemonLauncher = (
-  socketPath: string,
-  tokenPath: string,
-  pidPath?: string,
-  launchNonce?: string,
-  signal?: AbortSignal,
-  /** null permits discovery only. Ordinary startup has no restart approval. */
-  restartOwner?: DaemonEndpointIdentity | null,
-  isRestartCanceled?: () => boolean,
-  replaceReason?: DaemonReplaceReason,
-  onIncumbentReplaced?: OnIncumbentReplacedCallback,
-  knownOwner?: DaemonPidOwner | null,
-  restartOwnerStopped?: boolean,
-  getKnownOwner?: () => DaemonPidOwner | null
-) => Promise<DaemonProcessHandle>
-
 export type DaemonEnsureRunningOptions = {
   /** Intentional replacement cause forwarded directly to the launcher without global state. */
   replaceReason?: DaemonReplaceReason
@@ -87,6 +71,19 @@ export type DaemonEnsureRunningOptions = {
   /** True when manual restart cleanup already verified exact exit of restartOwner. */
   restartOwnerStopped?: boolean
 }
+
+type DaemonLaunchOptions = Omit<DaemonEnsureRunningOptions, 'clearHandleOnAdmit'> & {
+  socketPath: string
+  tokenPath: string
+  pidPath?: string
+  launchNonce?: string
+  signal?: AbortSignal
+  /** null permits discovery only. Ordinary startup has no restart approval. */
+  restartOwner?: DaemonEndpointIdentity | null
+  isRestartCanceled?: () => boolean
+}
+
+export type DaemonLauncher = (options: DaemonLaunchOptions) => Promise<DaemonProcessHandle>
 
 export type DaemonSpawnerOptions = {
   runtimeDir: string

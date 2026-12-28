@@ -337,11 +337,6 @@ export const GRAB_SAFE_ATTRIBUTE_NAMES = new Set([
   'method'
 ])
 
-/** Attribute names matching aria-* are always included. */
-export function isAriaAttribute(name: string): boolean {
-  return name.startsWith('aria-')
-}
-
 /** Redact OAuth/credential-shaped values, not broad words like code/state that match ordinary CSS classes and degrade extraction. */
 export const GRAB_SECRET_PATTERNS = [
   'access_token',

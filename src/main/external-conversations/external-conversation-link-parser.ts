@@ -24,6 +24,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     slackPlaceChecked: z.literal(true).optional().catch(undefined),
+    teamsChannel: z.literal(true).optional().catch(undefined),
     sessionId: z.string().min(1),
     agent: z.enum(NATIVE_CHAT_AGENTS),
     agentSwitchFence: z.number().int().nonnegative().optional().catch(undefined),
@@ -36,6 +37,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
       .catch(undefined),
     paneKey: z.string(),
     bot: z.object({ kind: z.enum(['bot', 'bot-chat']), botId: z.string().min(1) }).optional(),
+    account: z.string().optional().catch(undefined),
     title: z.string().optional(),
     place: z.string().optional(),
     lastTurn: z.enum(['conversation', 'orca']).optional(),

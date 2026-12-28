@@ -26,7 +26,7 @@ import { useBrowserAddressBarKeyDown } from './use-browser-address-bar-keydown'
 import type { BrowserAddressBarEditSessionBinding } from './use-browser-address-bar-edit-session'
 import BrowserAddressBarSuggestionList from './BrowserAddressBarSuggestionList'
 import { BrowserLoadProgress } from './browser-load-progress'
-import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
+import { getBrowserPageAddress, toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import BrowserHistoryDialog from '../../history/BrowserHistoryDialog'
 import { clearTimerRef, useClearTimersOnFormUnmount } from './use-browser-address-bar-close-timers'
 import { splitUnfocusedBrowserAddress } from './browser-address-display'
@@ -44,6 +44,8 @@ type BrowserAddressBarProps = {
   onNavigate: (url: string) => void
   /** Selecting a previewed-document suggestion; without it those rows fall back to onNavigate. */
   onOpenWorkspaceDoc?: (docLocation: BrowserPageDocLocation) => void
+  /** Suppress dropdown rows and inline completion for queries handled outside web navigation. */
+  suppressSuggestionsForQuery?: (query: string) => boolean
   inputRef: React.RefObject<HTMLInputElement | null>
   dismissSuggestionsRef?: React.MutableRefObject<(() => void) | null>
   /** Carry a live edit across pane replacement for the same page; omit on panes that never remount. */
@@ -65,6 +67,7 @@ export default function BrowserAddressBar({
   onSubmit,
   onNavigate,
   onOpenWorkspaceDoc,
+  suppressSuggestionsForQuery,
   inputRef,
   dismissSuggestionsRef,
   editSession,
@@ -84,9 +87,13 @@ export default function BrowserAddressBar({
   const workspaceDocHistory = useAppStoreKey('workspaceDocHistory')
   const browserDefaultSearchEngine = useAppStoreKey('browserDefaultSearchEngine')
   const browserKagiSessionLink = useAppStoreKey('browserKagiSessionLink')
-  const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) =>
-    toDisplayUrl(findPage(browserPagesByWorkspace, pageId)?.url ?? '')
-  )
+  const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) => {
+    const page = findPage(browserPagesByWorkspace, pageId)
+    return page ? toDisplayUrl(getBrowserPageAddress(page)) : ''
+  })
+  const committedAddress = committedValue ?? pageAddress
+  /** The page's address as the bar took focus with it; null once the user typed. */
+  const addressAtFocusRef = useRef<string | null>(null)
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()
   const openedAtRef = useRef(0)
@@ -100,16 +107,26 @@ export default function BrowserAddressBar({
     (browserDefaultSearchEngine as SearchEngine | null) ?? DEFAULT_SEARCH_ENGINE
 
   const buildSuggestions = useCallback(
-    (query: string, inline: true | string | null) =>
-      buildBrowserAddressBarSuggestions({
+    (query: string, inline: true | string | null) => {
+      if (suppressSuggestionsForQuery?.(query)) {
+        return []
+      }
+      return buildBrowserAddressBarSuggestions({
         browserUrlHistory,
         workspaceDocHistory,
         kagiSessionLink: browserKagiSessionLink,
         searchEngine,
         value: query,
         inline
-      }),
-    [browserUrlHistory, workspaceDocHistory, searchEngine, browserKagiSessionLink]
+      })
+    },
+    [
+      browserUrlHistory,
+      workspaceDocHistory,
+      searchEngine,
+      browserKagiSessionLink,
+      suppressSuggestionsForQuery
+    ]
   )
   const { inlineText, completeTyping, clearInline, showInline, acceptOnCaretMove } =
     useBrowserAddressBarInlineCompletion({ inputRef, value, buildSuggestions, prePreviewValueRef })
@@ -158,8 +175,8 @@ export default function BrowserAddressBar({
     pageId,
     inputRef,
     value,
-    committedValue: committedValue ?? pageAddress,
-    open,
+    committedValue: committedAddress,
+    open: open && !suppressSuggestionsForQuery?.(autocompleteQuery),
     previewing:
       prePreviewValueRef.current !== null && !(inlineText !== null && value === inlineText),
     restoreTypedQuery: () => {
@@ -182,8 +199,24 @@ export default function BrowserAddressBar({
   const selectedRow = suggestions.find((suggestion) => suggestion.url === selectedValue)
   const switchFocused = switchToTab.focusedUrl === selectedValue
 
+  // The panes skip the page's address updates while the bar has focus. An untouched bar catches up afterwards.
+  useEffect(() => {
+    // Leaving the window blurs the bar too, but the panes still count it as focused.
+    if (focused || open || document.activeElement === inputRef.current) {
+      return
+    }
+    const addressAtFocus = addressAtFocusRef.current
+    addressAtFocusRef.current = null
+    if (value === addressAtFocus && value !== committedAddress) {
+      onChange(committedAddress)
+    }
+  }, [committedAddress, focused, inputRef, onChange, open, value])
+
   const handleFocus = useCallback(() => {
     setFocused(true)
+    if (value !== addressAtFocusRef.current) {
+      addressAtFocusRef.current = value === committedAddress ? value : null
+    }
     if (closingRef.current) {
       return
     }
@@ -194,7 +227,7 @@ export default function BrowserAddressBar({
     if (value !== '') {
       setOpen(true)
     }
-  }, [inputRef, value])
+  }, [committedAddress, inputRef, value])
 
   const handleBlur = useCallback(() => {
     setFocused(false)
@@ -215,9 +248,12 @@ export default function BrowserAddressBar({
   const handleSelect = useCallback(
     (url: string) => {
       closingRef.current = true
+      addressAtFocusRef.current = null
       setOpen(false)
       clearSuggestionPreview()
       noteTyped(null)
+      // A focused bar ignores the page's address updates.
+      inputRef.current?.blur()
       // Document suggestions need a fresh grant; their path identity still uses detection on the fallback route.
       const docLocation = suggestions.find(
         (suggestion) => suggestion.url === url && suggestion.docLocation
@@ -233,7 +269,7 @@ export default function BrowserAddressBar({
         closingRef.current = false
       }, 100)
     },
-    [clearSuggestionPreview, noteTyped, onNavigate, onOpenWorkspaceDoc, suggestions]
+    [clearSuggestionPreview, inputRef, noteTyped, onNavigate, onOpenWorkspaceDoc, suggestions]
   )
 
   const submitTypedValue = useCallback((): void => {
@@ -280,6 +316,7 @@ export default function BrowserAddressBar({
     'Search or enter URL'
   )
   const unfocusedAddress = !focused && !open ? splitUnfocusedBrowserAddress(value) : null
+  const suggestionsVisible = open && suggestions.length > 0
 
   return (
     // Keep the globe clickable when squeezed and stretch to the toolbar’s fixed slot height.
@@ -348,6 +385,7 @@ export default function BrowserAddressBar({
                   autoCorrect="off"
                   onChange={(event) => {
                     const nextValue = event.target.value
+                    addressAtFocusRef.current = null
                     // Typing resets previews and stale row focus so changed queries or Cmd+A/Delete cannot restore an old suggestion.
                     prePreviewValueRef.current = null
                     setSelectedValueOverride(null)
@@ -362,7 +400,7 @@ export default function BrowserAddressBar({
                     onChange(completed ?? nextValue)
                   }}
                   role="combobox"
-                  aria-expanded={open}
+                  aria-expanded={suggestionsVisible}
                   aria-controls="browser-history-listbox"
                   aria-autocomplete="list"
                 />
@@ -395,7 +433,7 @@ export default function BrowserAddressBar({
             <BrowserLoadProgress loading={loading} failed={loadFailed} />
           </form>
         </PopoverAnchor>
-        {suggestions.length > 0 && (
+        {suggestionsVisible && (
           <PopoverContent
             align="start"
             sideOffset={4}

@@ -6,8 +6,8 @@ import type { CodexAppServerLaunch } from '../../app-server/codex-app-server-con
 import type { CodexSharedServerFreshStartCheck } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
-import { processEnvWithoutAgentSession } from '../../../../shared/agent-launch/startup/parent-agent-session-env'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 type Candidate = {

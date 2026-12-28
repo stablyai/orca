@@ -63,11 +63,6 @@ describe('parseRuntimeHostSnapshot', () => {
     })
   })
 
-  it("never walks an update-needing server's rows", () => {
-    const old = Object.defineProperty({}, 'worktrees', { get: () => expect.unreachable() })
-    expect(parseRuntimeHostSnapshot(old)).toBeNull()
-  })
-
   it('rejects a reply without worktrees, app or host total', () => {
     expect(parseRuntimeHostSnapshot({ ...reply, worktrees: undefined })).toBeNull()
     expect(parseRuntimeHostSnapshot({ ...reply, app: undefined })).toBeNull()

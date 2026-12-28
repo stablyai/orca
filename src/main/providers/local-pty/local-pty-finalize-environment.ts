@@ -20,12 +20,12 @@ import {
 } from '../../pty/history/terminal-history'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { dropInheritedOrcaHistFile } from '../../pty/history/worktree-history-file-path'
-import { promoteAgentTeamsShimPath } from './local-pty-launch-context'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import { getShellLaunchConfig } from './local-pty-shell-ready'
 import { finalizeWindowsLocalPtySpawnEnvironment } from './local-pty-windows-spawn-environment'
 import type { PtySpawnOptions } from '../pty/provider-contract'
+import { promoteAgentTeamsShimPath } from '../../pty/environment/agent-teams-shim-path'
 
 export function finalizeLocalPtySpawnEnvironment(args: {
   spawn: PtySpawnOptions
@@ -56,7 +56,10 @@ export function finalizeLocalPtySpawnEnvironment(args: {
 
   // Scope history per workspace to avoid sharing a global shell history.
   const worktreeId = spawn.worktreeId
-  const historyEnabled = worktreeId && (getOptions().isHistoryEnabled?.() ?? true)
+  const historyEnabled =
+    worktreeId &&
+    spawn.historyIsolationEnabled !== false &&
+    (getOptions().isHistoryEnabled?.() ?? true)
   // WSL launches wsl.exe outside, but history targets the inner bash shell.
   const isWslTerminal =
     Boolean(plan.wslInfo || plan.worktreeWslContext || plan.preferredWslContext) ||

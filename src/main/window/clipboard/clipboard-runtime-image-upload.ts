@@ -1,6 +1,6 @@
 import { assertClipboardImageByteLengthWithinLimit } from '../../../shared/clipboard/clipboard-image'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import { relayedWslHostCall } from '../../ipc/runtime-environments/relayed-wsl/relayed-wsl-host-calls'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import { relayedWslHostCall } from '../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
 
 const CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS = 512 * 1024
 const CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS = 256 * 1024
@@ -16,6 +16,8 @@ function sendClipboardUploadCall(
   /** Cleanup nobody asked for: it must never wake a host Orca stopped idle. */
   background = false
 ): ReturnType<typeof callRuntimeEnvironment> {
+  // The paste itself; its later chunks only follow it.
+  const personAsked = !background && method === 'clipboard.startImageUpload'
   return (
     relayedWslHostCall(userDataPath, {
       selector: runtimeEnvironmentId,
@@ -24,6 +26,7 @@ function sendClipboardUploadCall(
       timeoutMs: CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS,
       background,
       wake: !background,
+      personAsked,
       wakeBudget: method === 'clipboard.startImageUpload' ? undefined : false
     }) ??
     callRuntimeEnvironment(
@@ -35,7 +38,7 @@ function sendClipboardUploadCall(
       undefined,
       undefined,
       // A paste is the user's own act: it may wake an idle-stopped WSL host (#46567).
-      background ? { background: true } : { wake: true }
+      background ? { background: true } : { wake: true, ...(personAsked ? { personAsked } : {}) }
     )
   )
 }

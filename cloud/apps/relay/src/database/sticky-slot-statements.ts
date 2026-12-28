@@ -20,16 +20,23 @@ export class StickySlotStatements {
   private readonly statementMsByConnection = new Map<number, number[]>()
 
   notePoolWait(durationMs: number): void {
-    if (!this.closed) this.poolWaitMs += durationMs
+    if (!this.closed) {
+      this.poolWaitMs += durationMs
+    }
   }
 
   noteStatement(durationMs: number, connectionId: number): void {
-    if (this.closed) return
+    if (this.closed) {
+      return
+    }
     this.statements++
     this.sqlMs += durationMs
     const samples = this.statementMsByConnection.get(connectionId)
-    if (samples) samples.push(durationMs)
-    else this.statementMsByConnection.set(connectionId, [durationMs])
+    if (samples) {
+      samples.push(durationMs)
+    } else {
+      this.statementMsByConnection.set(connectionId, [durationMs])
+    }
   }
 
   close(): StickySlotStatementTotals {

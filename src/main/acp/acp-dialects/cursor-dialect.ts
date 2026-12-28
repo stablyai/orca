@@ -8,6 +8,7 @@ import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { AcpRpcError } from '../transport/acp-errors'
 import { MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import {
   pendingAcpResolution,
   type AcpDialect,
@@ -49,6 +50,7 @@ const questionRequestSchema = lazyZodSchema(() =>
       .min(1)
   })
 )
+const backgroundTaskOutputSchema = lazyZodSchema(() => z.object({ isBackground: z.literal(true) }))
 const planRequestSchema = lazyZodSchema(() =>
   z.object({ plan: z.string().nullish(), overview: z.string().nullish() })
 )
@@ -204,6 +206,52 @@ function unlistedChatModel(
   )
 }
 
+// The CLI's `--model auto` is the chat server's `default`.
+const CURSOR_CHAT_MODEL_IDS: ReadonlyMap<string, string> = new Map([['auto', 'default']])
+
+function offeredListedEffort(
+  effort: string | undefined,
+  model: { readonly efforts: readonly { readonly value: string }[] }
+): string | undefined {
+  const alias = effort ? CURSOR_CHAT_EFFORT_IDS.get(effort) : undefined
+  return alias &&
+    !model.efforts.some(({ value }) => value === effort) &&
+    model.efforts.some(({ value }) => value === alias)
+    ? alias
+    : effort
+}
+
+const listedSelection: StructuredAgentListedSelection = (saved, listed) => {
+  if (!saved.model || listed.length === 0) {
+    return null
+  }
+  const exact = listed.find(({ id }) => id === saved.model)
+  if (exact) {
+    const effort = offeredListedEffort(saved.effort, exact)
+    return effort !== saved.effort && effort !== undefined ? { ...saved, effort } : null
+  }
+  const aliasedId = CURSOR_CHAT_MODEL_IDS.get(saved.model)
+  const aliased = aliasedId ? listed.find(({ id }) => id === aliasedId) : undefined
+  if (aliased) {
+    const effort = offeredListedEffort(saved.effort, aliased)
+    return { ...saved, model: aliased.id, ...(effort !== undefined ? { effort } : {}) }
+  }
+  const named = unlistedChatModel(saved.model, listed)
+  const row = named ? listed.find(({ id }) => id === named.model) : undefined
+  // A row cannot say thinking, and Cursor reopens a model with the parameters it last ran.
+  if (!named || !row || named.thinking === 'true' || row.id.startsWith('claude-')) {
+    return null
+  }
+  const effort = offeredListedEffort(saved.effort ?? named.effort, row)
+  const fastMode = saved.fastMode ?? (row.supportsFastMode === false ? undefined : named.fastMode)
+  return {
+    ...saved,
+    model: row.id,
+    ...(effort !== undefined ? { effort } : {}),
+    ...(fastMode !== undefined ? { fastMode } : {})
+  }
+}
+
 const NEW_FILE_OLD_TEXT = '-- /dev/null'
 const NEW_FILE_HEADER = /^\+\+ b\/[^\n]*\n?/u
 
@@ -230,9 +278,9 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   clientCapabilities: { _meta: { parameterizedModelPicker: true } },
   fastConfigId: 'fast',
   thinkingConfigId: 'thinking',
-  // The CLI's `--model auto` is the chat server's `default`.
-  chatModelIds: new Map([['auto', 'default']]),
+  chatModelIds: CURSOR_CHAT_MODEL_IDS,
   unlistedChatModel,
+  listedSelection,
   chatEffortIds: CURSOR_CHAT_EFFORT_IDS,
   sessionlessRequests: [ASK_QUESTION, CREATE_PLAN, ...REPORTS],
   request: (method, params) =>
@@ -245,6 +293,11 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   detachedReplies: Object.fromEntries(REPORTS.map((method) => [method, {}])),
   normalizeToolUpdate,
   diffNullOldTextIsNewFile: true,
+  // Without a `subagents` capability, Cursor ends the prompt while background Tasks run and never reports their end.
+  toolIdleWork: (update) =>
+    update.status === 'completed' && backgroundTaskOutputSchema.safeParse(update.rawOutput).success
+      ? { endsUnreported: true }
+      : undefined,
   notification: (method, params) =>
     acpReplyNoticeFailure(method, params, BILLING_NOTICE) ??
     acpReplyNoticeFailure(

@@ -11,6 +11,7 @@ import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sent
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
@@ -22,6 +23,8 @@ type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorRep
 
 export const LOCAL_REPORT_DELIVERY_PREFIX = 'report:'
 export const LOCAL_POST_DELIVERY_PREFIX = 'post:'
+/** A post that says the bot left its thread; kept within the post prefix, which older builds know. */
+const LOCAL_LEAVE_LINE_DELIVERY_PREFIX = `${LOCAL_POST_DELIVERY_PREFIX}left-`
 
 /** True for outbox rows not tied to an inbound platform message (reports, mid-turn replies, post-first). */
 export function isLocalDirectDeliveryId(deliveryId: string): boolean {
@@ -40,6 +43,21 @@ export function localPostDeliveryId(postId: string, account: string, externalId:
   return `${LOCAL_POST_DELIVERY_PREFIX}${hash}`
 }
 
+/** `localPostDeliveryId` for a leave line, so a drain can tell it from a bot's own post (42 chars). */
+export function localLeaveLineDeliveryId(
+  postId: string,
+  account: string,
+  externalId: string
+): string {
+  return localPostDeliveryId(postId, account, externalId).replace(
+    LOCAL_POST_DELIVERY_PREFIX,
+    LOCAL_LEAVE_LINE_DELIVERY_PREFIX
+  )
+}
+
+export const isLocalLeaveLineDeliveryId = (deliveryId: string): boolean =>
+  deliveryId.startsWith(LOCAL_LEAVE_LINE_DELIVERY_PREFIX)
+
 /** Writes one pre-filled proactive post row to the shared durable reply outbox; idempotent per postId. */
 export async function enqueueLocalPostRow(
   journal: ConnectorReplyJournal | null | undefined,
@@ -49,11 +67,13 @@ export async function enqueueLocalPostRow(
     conversation: ConversationKey
     sessionId: string
     text: string
+    leaveLine?: true
   }
 ): Promise<boolean> {
+  const deliveryIdOf = input.leaveLine ? localLeaveLineDeliveryId : localPostDeliveryId
   return enqueueLocalFilledReply(journal, {
     account: input.account,
-    deliveryId: localPostDeliveryId(input.postId, input.account, input.conversation.externalId),
+    deliveryId: deliveryIdOf(input.postId, input.account, input.conversation.externalId),
     conversation: input.conversation,
     sessionId: input.sessionId,
     prose: capAnswer(input.text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
@@ -163,7 +183,7 @@ export function localOwnedTurnReplyProse(
   event: Extract<ConversationEvent, { kind: 'turn-ended' }>
 ): string | undefined {
   const prose = rawOwnedTurnReplyProse(event)
-  return prose ? unwrapLocalLinks(prose) : undefined
+  return prose ? redactPostText(unwrapLocalLinks(prose)) : undefined
 }
 
 /** Builds the filled outbox row for a desktop owned turn-ended event, or null if not applicable. */
@@ -213,9 +233,10 @@ export function localReplyText(
   }
   const trimmed = prose?.trim()
   if (outcome === 'answered' && trimmed) {
-    return unwrapLocalLinks(trimmed)
+    return redactPostText(unwrapLocalLinks(trimmed))
   }
-  return localFailureText(fill, botName) ?? outcomeSentence(outcome, hostName, toolsRan)
+  const sentence = localFailureText(fill, botName) ?? outcomeSentence(outcome, hostName, toolsRan)
+  return redactPostText(sentence)
 }
 
 export async function drainLocalReplies(
@@ -224,7 +245,7 @@ export async function drainLocalReplies(
   source: string,
   page: JournalConnectorReplyRow[],
   deliver: (first: Filled, ids: string[]) => Promise<boolean>,
-  onFailure?: (error: unknown) => void,
+  onFailure?: (error: unknown, first: Filled) => void,
   afterSent?: (first: Filled, ids: string[]) => void
 ): Promise<void> {
   const groups = new Map<string, Filled[]>()
@@ -246,7 +267,7 @@ export async function drainLocalReplies(
       if (!onFailure) {
         throw error
       }
-      onFailure(error)
+      onFailure(error, group[0])
     }
   }
 }
@@ -275,7 +296,8 @@ export function localLeaveLineJournalDeps(
         postId: replyIdOf(link, turnId),
         conversation: { source: link.source, externalId: link.externalId },
         sessionId: link.sessionId,
-        text
+        text,
+        leaveLine: true
       })
       if (saved) {
         wake()

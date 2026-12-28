@@ -1,12 +1,12 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceShareLookup } from './window-view-split-fence'
 
 export type SplitWorkspaceShareContext = {
@@ -101,7 +101,7 @@ export function buildGroupIdByBrowserWorkspaceId(
  * Resolve ownership of `browserPagesByWorkspace` keys (`BrowserWorkspace.id`, not `worktreeId`).
  * Stored ownership wins so a sender cannot hijack an existing foreign browser workspace; new entries
  * absent from `stored` must attribute every page to a workspace/group owned by the sender.
- * When `splitShare` is provided, split workspaces resolve ownership per group share (§3.3).
+ * When `splitShare` is provided, split workspaces resolve ownership per group share.
  */
 export function createBrowserWorkspaceOwnershipPredicate(
   stored: WorkspaceSessionState,

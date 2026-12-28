@@ -215,12 +215,10 @@ export function attachSurfaceEventHandlers(
             // Moving a row counts as scroll even inside tap slop.
             scope.tapCandidate = null
           }
+        } else if (enqueueNormalBufferScrollDelta(scope, deltaY)) {
+          updateTouchVelocity(scope, deltaY, dt)
         } else {
-          if (enqueueNormalBufferScrollDelta(scope, deltaY)) {
-            updateTouchVelocity(scope, deltaY, dt)
-          } else {
-            scope.touchGesture.velY = 0
-          }
+          scope.touchGesture.velY = 0
         }
         scope.touchGesture.lastX = x
         scope.touchGesture.lastY = y
@@ -295,11 +293,9 @@ export function attachSurfaceEventHandlers(
               scope.touchGesture.accumDelta -= lines * effectiveCellH
               routeScrollLines(scope, lines, scope.touchGesture.lastX, scope.touchGesture.lastY)
             }
-          } else {
-            if (!applyNormalBufferScrollDelta(scope, delta)) {
-              scope.touchGesture.momentumId = null
-              return
-            }
+          } else if (!applyNormalBufferScrollDelta(scope, delta)) {
+            scope.touchGesture.momentumId = null
+            return
           }
           scope.touchGesture.momentumId = scheduleDocumentFrame(scope, momentumStep)
         }

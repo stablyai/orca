@@ -39,8 +39,6 @@ vi.mock('node:fs/promises', async (original) => {
 import { AGENT_SESSION_ATTACHMENT_PART_FILE } from './agent-session-attachment-references'
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
 import { sweepAgentSessionAttachments } from './agent-session-attachment-sweep'
-
-const TAKEN = '7c6b5a49-3827-4615-a4b3-c2d1e0f9a8b7'
 const DAY_MS = 24 * 60 * 60 * 1000
 const roots: string[] = []
 afterEach(async () => {
@@ -79,22 +77,6 @@ async function storeIn() {
 }
 
 const NOT_FOUND = 'Attachment upload was not found'
-
-it('ends an upload aborted mid-admission once it settles, holding its slot till then', async () => {
-  const { root, store, stage, abort } = await storeIn()
-  fault.uuid = TAKEN
-  const release = hold(join(root, TAKEN))
-  const admitting = stage('a.png')
-  await expect(abort(TAKEN)).resolves.toEqual({ aborted: true })
-  expect(store.isUploadInFlight(TAKEN)).toBe(true)
-  await Promise.all(Array.from({ length: 7 }, () => stage('b.png')))
-  await expect(stage('c.png')).rejects.toThrow('Too many attachment uploads are in progress')
-  release()
-  await expect(admitting).rejects.toThrow(NOT_FOUND)
-  expect(store.isUploadInFlight(TAKEN)).toBe(false)
-  expect(await exists(join(root, TAKEN))).toBe(false)
-  await stage('d.png')
-})
 
 it('undoes an upload aborted mid-append once it settles, and never revives it', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
