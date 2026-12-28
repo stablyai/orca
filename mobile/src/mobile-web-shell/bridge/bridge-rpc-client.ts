@@ -43,6 +43,7 @@ import {
 import { createBridgeInboundFrameReader } from './client-state/bridge-client-inbound-frames'
 import { createBridgeClientNotifications } from './client-state/bridge-client-notifications'
 import { createBridgeClientTerminalKeys } from './client-state/bridge-client-terminal-keys'
+import { createBridgeClientBackSwipe } from './client-state/bridge-client-back-swipe'
 import { createPageBackConsumers } from './page-lifecycle/page-back-consumers'
 import { BridgeClientRequests } from './client-state/bridge-client-requests'
 import { createBridgeReplyInParts } from './client-state/bridge-client-reply-in-parts'
@@ -140,6 +141,9 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     }
   })
 
+  // A swipe the page follows ends here instead of in a `back` frame; a committed one goes Back the same way.
+  const backSwipe = createBridgeClientBackSwipe(back.press)
+
   const appPresence = createBridgeAppPresence({
     requestIds: () => requests.ids(),
     hasRequest: (id) => requests.has(id),
@@ -167,12 +171,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     acceptAppResumed: appPresence.acceptAppResumed,
     acceptConnectorReturn: emitPageConnectorReturn,
     acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner),
-    // A swipe the page follows ends here instead of in a `back` frame; a committed one goes Back the same way.
-    acceptBackSwipe: (swipe) => {
-      if (swipe.phase === 'end' && swipe.commit) {
-        back.press()
-      }
-    }
+    acceptBackSwipe: backSwipe.accept
   })
 
   function receive(json: string): void {
@@ -343,6 +342,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     close,
     ...shellSessionListeners(shellSession),
     claimTerminalKeyRail: terminalKeys.claim,
+    followBackSwipe: backSwipe.follow,
+    backSwipePopsStack: back.popsStack,
     getShellSession: shellSession.current,
     nativeRequestRoom: () => bridgePendingRequestCap(true) - requests.size,
     clearRouteParam: (param, value) => posted(routeParamClearFrame(param, value))
