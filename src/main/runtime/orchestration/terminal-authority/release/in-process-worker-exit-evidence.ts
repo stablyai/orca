@@ -1,4 +1,4 @@
-import { parseWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { parseWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 
 // Each operation also rechecks this many held proofs, so ended obligations drain without a full scan.

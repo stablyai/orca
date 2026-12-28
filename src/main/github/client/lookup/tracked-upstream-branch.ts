@@ -1,4 +1,4 @@
-import type { GitReviewBranchSource } from '../../../../shared/git/remotes/git-review-branch-source'
+import type { GitReviewBranchSource } from '#shared/git/remotes/git-review-branch-source'
 import {
   trackedUpstreamSnapshotCache,
   trackedUpstreamSnapshotInFlight,

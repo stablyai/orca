@@ -10,14 +10,14 @@
  * Sleep runs before the export because the journal binds the manifest at `prepared` and never
  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
  */
-import { wslMoveErrorCode } from '../../../shared/wsl-move/wsl-move-error-code'
-import type { WslMoveRequest, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
+import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
+import type { WslMoveRequest, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import {
   wslMoveRewriteDrives,
   type WslMoveCutover,
   type WslMoveFocusBeforePause
-} from '../../../shared/wsl-move/wsl-move-cutover'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/wsl-move/wsl-move-cutover'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   removeWslMoveCutover,
   writeWslMoveCutover

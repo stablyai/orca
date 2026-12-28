@@ -10,7 +10,9 @@ import type {
   AgentStatusIpcPayload,
   RefusedPaneResume
 } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentResumePart } from '../../runtime/agent-session/lifecycle/agent-resume-part'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
+import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import {
   agentSessionLeasePossiblyWriting,
   listStructuredProviderSessionOwnership
@@ -41,12 +43,8 @@ type AdmissionStore = Pick<
 
 type AdmissionRuntime = {
   getAgentProviderSessionRows?(): AgentStatusIpcPayload[]
-  readSavedResumeSource?(
-    worktreeId: string,
-    paneKey: string
-  ): Promise<SleepingAgentSessionRecord | undefined>
-  mayRunInAnotherTerminal?(session: RefusedPaneResume, ownPaneKey: string): Promise<boolean>
   openAgentSessionRecordStore(): Promise<AdmissionStore>
+  parts: { chats: Pick<ChatTabsPart, 'mayRunInAnotherTerminal'> }
 }
 
 /** `chat-home`: an automatic restore of a conversation an open chat continues; `chat-writing`:
@@ -128,7 +126,7 @@ async function judgeResumes(
   resumes: readonly [RefusedPaneResume, ...RefusedPaneResume[]],
   paneKey: string | null
 ): Promise<ResumeSpawnAdmission> {
-  if (paneKey && (await runtime.mayRunInAnotherTerminal?.(resumes[0], paneKey))) {
+  if (paneKey && (await runtime.parts.chats.mayRunInAnotherTerminal(resumes[0], paneKey))) {
     return { verdict: 'unverifiable', refused: resumes[0] }
   }
   const keysOf = ({ agent, providerSession }: RefusedPaneResume) =>
@@ -263,7 +261,8 @@ export function savedResumeResult(admission: ResumeSpawnAdmission | null) {
 
 /** Capture before spawn; later same-conversation status and saved versions belong to later work. */
 export async function captureSavedResumeCleanup(
-  runtime: AdmissionRuntime | undefined,
+  runtime: Pick<AdmissionRuntime, 'getAgentProviderSessionRows'> | undefined,
+  resume: Pick<AgentResumePart, 'readSavedResumeSource'> | undefined,
   store: Parameters<typeof savedResumeRecord>[0],
   paneKey: string | null,
   admission: ResumeSpawnAdmission | null,
@@ -273,9 +272,9 @@ export async function captureSavedResumeCleanup(
     return
   }
   let candidate = savedResumeRecord(store, paneKey)
-  if (runtime?.readSavedResumeSource && worktreeId) {
+  if (resume && worktreeId) {
     try {
-      candidate = await runtime.readSavedResumeSource(worktreeId, paneKey)
+      candidate = await resume.readSavedResumeSource(worktreeId, paneKey)
     } catch (error) {
       console.warn('[pty] could not capture saved resume cleanup source', error)
     }

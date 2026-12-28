@@ -79,18 +79,3 @@ export type TerminalOutputDeps = {
   input: Late<TerminalInput, 'agentPromptLifecycles'>
   mail: Late<AgentMail, 'orchestrationMailboxPointerDelivery'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const TERMINAL_OUTPUT_API = [
-  'consumeLastPtyEscapeBoundary',
-  'getPtyOutputSequence',
-  'getTerminalSideEffectSnapshot',
-  'getTrackedPtyTitle',
-  'observeClaudeTerminalEvidence',
-  'readExitedLaunchOutput',
-  'readRecentTerminalOutput',
-  'retainPublishedTerminalOutput',
-  'saveReattachedPaintLedger',
-  'setDesktopTerminalConsumerAvailable',
-  'subscribeToTerminalData'
-] as const
