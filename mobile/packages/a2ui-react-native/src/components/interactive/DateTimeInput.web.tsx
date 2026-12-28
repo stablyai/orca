@@ -99,10 +99,13 @@ export const DateTimeInput = createReactComponent(DateTimeInputApi, ({ props }) 
               parsed.getSeconds(),
             );
     }
-    // A time-only bound parses against today; the merged value sits on the bound date, so the
-    // bound's clock compares against that same date.
-    const anchorToBounds = (bound: Date | undefined): Date | undefined => {
+    // A time-only bound parses against today, but the merged value sits on the bound date; a
+    // full timestamp bound already carries its own date and keeps its interval.
+    const anchorToBounds = (bound: Date | undefined, raw: unknown): Date | undefined => {
       if (bound === undefined || !enableTime || enableDate) {
+        return bound;
+      }
+      if (typeof raw !== "string" || /^\d{4}-/.test(raw)) {
         return bound;
       }
       return new Date(
@@ -114,8 +117,8 @@ export const DateTimeInput = createReactComponent(DateTimeInputApi, ({ props }) 
         bound.getSeconds(),
       );
     };
-    const lower = anchorToBounds(parseCalendarValue(props.min));
-    const upper = anchorToBounds(parseCalendarValue(props.max));
+    const lower = anchorToBounds(parseCalendarValue(props.min), props.min);
+    const upper = anchorToBounds(parseCalendarValue(props.max), props.max);
     const inBounds =
       (lower === undefined || merged >= lower) && (upper === undefined || merged <= upper);
     if (!inBounds) {

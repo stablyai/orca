@@ -1,0 +1,68 @@
+// The frame's destination control. The catalog's word_cloud submits each typed word to the
+// `write_url` its block names — a no-CORS GET the frame's CSP (connect-src https:) would let
+// reach any host the agent picked. The guard script injected into the document holds every
+// fetch and XHR whose origin the host has not approved for this session and asks over the
+// document link; an approved origin passes through untouched, an allowed one resumes, a denied
+// one rejects. The bundle's own resources are links and images, never fetches, so the guard
+// gates the surface's typed submissions and nothing it loads.
+
+const APPROVED_CONNECTS = new Map<string, Set<string>>()
+
+/** The origins a session approved; a remounted frame starts approved again. */
+export function a2uiConnectApproved(sessionId: string, origin: string): boolean {
+  return APPROVED_CONNECTS.get(sessionId)?.has(origin) === true
+}
+
+export function approveA2uiConnect(sessionId: string, origin: string): void {
+  const approved = APPROVED_CONNECTS.get(sessionId)
+  if (approved?.has(origin) === true) {
+    return
+  }
+  const next = new Set(approved ?? [])
+  next.add(origin)
+  APPROVED_CONNECTS.set(sessionId, next)
+}
+
+export function releaseA2uiConnectSession(sessionId: string): void {
+  APPROVED_CONNECTS.delete(sessionId)
+}
+
+/** The document's half: hold unapproved origins, resume or reject on the host's reply. */
+export function connectGuardScript(): string {
+  return `<script>(function(){
+var held=new Map(),approved=new Set(),next=0;
+function originOf(url){try{return new URL(url,location.href).origin;}catch(e){return null;}}
+function ask(url,allow,deny){
+  var id=++next;
+  held.set(id,{url:url,allow:allow,deny:deny});
+  window.parent.postMessage({orcaConnect:{id:id,url:url}},"*");
+}
+var nativeFetch=window.fetch.bind(window);
+window.fetch=function(input,init){
+  var url=typeof input==="string"?input:(input&&input.url)||"";
+  if(approved.has(originOf(url)))return nativeFetch(input,init);
+  return new Promise(function(resolve,reject){
+    ask(url,function(){resolve(nativeFetch(input,init))},reject);
+  });
+};
+var nativeOpen=XMLHttpRequest.prototype.open,nativeSend=XMLHttpRequest.prototype.send;
+XMLHttpRequest.prototype.open=function(method,url){this.__orcaConnectUrl=url;return nativeOpen.apply(this,arguments);};
+XMLHttpRequest.prototype.send=function(){
+  var url=this.__orcaConnectUrl||"";
+  if(approved.has(originOf(url)))return nativeSend.apply(this,arguments);
+  var self=this,args=arguments;
+  return new Promise(function(resolve,reject){
+    ask(url,function(){resolve(nativeSend.apply(self,args))},reject);
+  });
+};
+window.addEventListener("message",function(event){
+  var data=event.data;
+  if(!data||typeof data!=="object"||!data.orcaConnectReply)return;
+  var entry=held.get(data.orcaConnectReply.id);
+  if(!entry)return;
+  held.delete(data.orcaConnectReply.id);
+  if(data.orcaConnectReply.allow)approved.add(originOf(entry.url));
+  if(entry.allow)entry.allow();else entry.reject(new Error("orca-connect denied"));
+},true);
+})();</script>`
+}

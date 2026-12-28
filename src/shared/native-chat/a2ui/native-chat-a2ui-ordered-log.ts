@@ -73,18 +73,49 @@ export function heldA2uiAfterDelete<T extends Ranked>(
 }
 
 /**
- * The ordered slice a late append still has to land: from the append's rank up, because the
- * entries below it already sit in the surface. The leading create stays out of the slice —
- * re-applying it replaces the live model and drops unsent user input — while a generation
- * boundary inside the slice recreates the surface it belongs to.
+ * The ordered slice a late append replays: from the append's rank up, minus the already-
+ * delivered entries the late operation cannot order against. A delivered update writes model
+ * paths the batch never touches, so re-applying it would reset paths the user edited since;
+ * boundaries (creates and deletes) and opaque batches keep their entries, and so does any
+ * overlap between the slice and the batch's own write paths.
  */
-export function fromA2uiRank<T extends Ranked>(
+export function a2uiReplaySlice<T extends Ranked>(
   entries: readonly T[],
-  rank: A2uiTranscriptRank
+  rank: A2uiTranscriptRank,
+  delivered: A2uiTranscriptRank | undefined,
+  batch: readonly T[],
+  accessors: {
+    modelPaths: (entry: T) => readonly string[]
+    isBoundary: (entry: T) => boolean
+  }
 ): T[] {
   const sorted = orderedA2uiEntries(entries)
   const at = sorted.findIndex(
     (entry) => entry.order !== undefined && compareA2uiTranscriptRanks(entry.order, rank) >= 0
   )
-  return at === -1 ? [] : sorted.slice(at)
+  if (at === -1) {
+    return []
+  }
+  const batchPaths = new Set(batch.flatMap(accessors.modelPaths))
+  return sorted.slice(at).filter((entry) => {
+    if (entry.order === undefined || delivered === undefined) {
+      return true
+    }
+    if (compareA2uiTranscriptRanks(entry.order, delivered) > 0) {
+      return true
+    }
+    if (accessors.isBoundary(entry)) {
+      return true
+    }
+    if (batchPaths.size === 0) {
+      return true
+    }
+    return accessors.modelPaths(entry).some((path) => batchPaths.has(path))
+  })
+}
+
+/** The model paths a wire message writes: empty for messages that touch no model path. */
+export function a2uiModelPaths(value: unknown): readonly string[] {
+  const writer = (value as { updateDataModel?: { path?: unknown } } | undefined)?.updateDataModel
+  return writer !== undefined && typeof writer.path === 'string' ? [writer.path] : []
 }

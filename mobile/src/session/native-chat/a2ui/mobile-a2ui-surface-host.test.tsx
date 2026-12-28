@@ -5,7 +5,11 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileMarkdown } from '../../../components/markdown/MobileMarkdown'
 import type { A2uiWireMessage } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-schemas'
-import { getMobileA2uiEngine, releaseMobileA2uiSession } from './mobile-a2ui-engine-registry'
+import {
+  feedMobileA2uiEnvelopes,
+  getMobileA2uiEngine,
+  releaseMobileA2uiSession
+} from './mobile-a2ui-engine-registry'
 import { isMobileA2uiLanguage } from './mobile-a2ui-language'
 import { mobileA2uiEnvelopeShim } from './mobile-a2ui-envelope-shim'
 import { MobileNativeChatA2uiContext } from './mobile-native-chat-a2ui-context'
@@ -402,5 +406,27 @@ describe('mobile a2ui surface host', () => {
     expect(isMobileA2uiLanguage(' A2UI ')).toBe(true)
     expect(isMobileA2uiLanguage('json')).toBe(false)
     expect(isMobileA2uiLanguage(undefined)).toBe(false)
+  })
+
+  it('keeps a user-edited path when an unrelated update replays late', () => {
+    const updateWith = (path: string, value: unknown): A2uiWireMessage => ({
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path, value }
+    })
+    const shim = (message: A2uiWireMessage) => mobileA2uiEnvelopeShim(message)
+    const rank = (sequence: number) => ({ space: 0, sequence, index: 0 })
+    getMobileA2uiEngine('draft-mobile-session', () => {})
+    feedMobileA2uiEnvelopes('draft-mobile-session', shim(ORDER_SURFACE), rank(0))
+    feedMobileA2uiEnvelopes('draft-mobile-session', shim(updateWith('/draft', 'seed')), rank(2))
+    // The user's edit writes the same model path a binder writes; it is not a log entry.
+    getMobileA2uiEngine('draft-mobile-session', () => {}).applyEnvelopes(
+      shim(updateWith('/draft', 'edited'))
+    )
+    feedMobileA2uiEnvelopes('draft-mobile-session', shim(updateWith('/unrelated', 'x')), rank(1))
+    const model = getMobileA2uiEngine('draft-mobile-session', () => {}).getSurface(
+      'order_summary'
+    )?.dataModel
+    expect(model?.get('/draft')).toBe('edited')
+    expect(model?.get('/unrelated')).toBe('x')
   })
 })

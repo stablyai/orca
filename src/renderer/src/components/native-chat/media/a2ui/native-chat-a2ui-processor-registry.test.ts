@@ -141,6 +141,23 @@ describe('a2ui processor registry release', () => {
       summaryText: '2 items ready'
     })
   })
+
+  it('keeps a user-edited path when an unrelated update replays late', async () => {
+    const processor = getA2uiProcessor('draft-session')
+    const updateWith = (path: string, value: unknown): A2uiWireMessage => ({
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path, value }
+    })
+    feedA2uiMessages('draft-session', [CREATE], rank(0))
+    feedA2uiMessages('draft-session', [updateWith('/draft', 'seed')], rank(2))
+    // The user's edit writes the same model path a binder writes; it is not a log entry.
+    processor.processMessagesWithErrors([updateWith('/draft', 'edited')])
+    feedA2uiMessages('draft-session', [updateWith('/unrelated', 'x')], rank(1))
+    await Promise.resolve()
+    const model = processor.getSurfaces().get('order_summary')?.dataModel
+    expect(model?.get('/draft')).toBe('edited')
+    expect(model?.get('/unrelated')).toBe('x')
+  })
 })
 
 describe('a2ui atom surface log', () => {

@@ -16,11 +16,13 @@ import {
   type A2uiTranscriptRank
 } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
 import {
-  fromA2uiRank,
+  a2uiModelPaths,
+  a2uiReplaySlice,
   heldA2uiAfterDelete,
   orderedA2uiEntries
 } from '#shared/native-chat/a2ui/native-chat-a2ui-ordered-log'
 import { targetSurfaceId } from './native-chat-a2ui-processor-registry'
+import { releaseA2uiConnectSession } from './a2ui-connect-guard'
 
 export type A2uiAtomFrameHandle = {
   /** The frame's own feed: its host's setToolCall, which paints once the document initialized. */
@@ -263,7 +265,10 @@ export function recordA2uiAtomFence(
       }
     }
     if (aheadRank !== undefined) {
-      const replay = fromA2uiRank(log.entries, aheadRank).map((entry) => entry.message)
+      const replay = a2uiReplaySlice(log.entries, aheadRank, log.deliveredOrder, added, {
+        modelPaths: (entry) => a2uiModelPaths(entry.message),
+        isBoundary: (entry) => 'createSurface' in entry.message || 'deleteSurface' in entry.message
+      }).map((entry) => entry.message)
       for (const frame of log.frames) {
         frame.feed(replay)
       }
@@ -293,4 +298,5 @@ export function releaseA2uiAtomSession(sessionId: string): void {
   sessions.delete(sessionId)
   heldData.delete(sessionId)
   selections.delete(sessionId)
+  releaseA2uiConnectSession(sessionId)
 }

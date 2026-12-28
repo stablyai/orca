@@ -28,10 +28,19 @@ import {
   type A2uiAtomFrameHandle
 } from './native-chat-a2ui-atom-surfaces'
 import { loadA2uiRendererBundle } from './native-chat-a2ui-renderer-bundle'
+import { a2uiConnectApproved, approveA2uiConnect, connectGuardScript } from './a2ui-connect-guard'
 
 const MIN_HEIGHT = 80
 const MAX_HEIGHT = 2000
 const RESERVED_HEIGHT = 320
+
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin
+  } catch {
+    return null
+  }
+}
 
 const clampHeight = (height: number): number =>
   Number.isFinite(height)
@@ -71,6 +80,9 @@ export function A2uiAtomSurfaceFrame({
   const theme = useNativeChatVisualTheme(boxRef)
   const [html, setHtml] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  // The guard's unanswered destination questions, and the link post that answers them.
+  const [pendingConnects, setPendingConnects] = useState<{ id: number; origin: string }[]>([])
+  const replyRef = useRef<((message: unknown) => void) | null>(null)
   const [height, setHeight] = useState(RESERVED_HEIGHT)
   const [size, setSize] = useState({ width: 0, maxHeight: MAX_HEIGHT })
   const hostRef = useRef<McpAppHost | null>(null)
@@ -159,6 +171,31 @@ export function A2uiAtomSurfaceFrame({
         frame,
         built.proof,
         (data) => {
+          // The guard's destination question: an approved origin answers itself over the link,
+          // an unknown one waits on the strip above the frame.
+          const connect = isRecord(data) ? data.orcaConnect : undefined
+          if (
+            isRecord(connect) &&
+            typeof connect.id === 'number' &&
+            typeof connect.url === 'string'
+          ) {
+            const origin = originOf(connect.url)
+            const questionId = connect.id
+            if (origin === null) {
+              post({ orcaConnectReply: { id: questionId, allow: false } })
+              return
+            }
+            if (a2uiConnectApproved(sessionId, origin)) {
+              post({ orcaConnectReply: { id: questionId, allow: true } })
+              return
+            }
+            setPendingConnects((current) =>
+              current.some((entry) => entry.origin === origin)
+                ? current
+                : [...current, { id: questionId, origin }]
+            )
+            return
+          }
           // The runtime posts every action twice: the full wire envelope here, and chat text over
           // ui/message. The envelope wins — it is the same payload the native path serializes.
           const envelope = isRecord(data) ? data.a2uiClientMessage : undefined
@@ -198,6 +235,7 @@ export function A2uiAtomSurfaceFrame({
         extras: { sendMessage: async () => {} }
       })
       hostRef.current = host
+      replyRef.current = post
       // setToolCall is one-shot per completed call: the first feed is the snapshot the
       // initialize handshake carries, and every later feed rides the notification path —
       // held until the document is ready, like the deltas.
@@ -220,6 +258,7 @@ export function A2uiAtomSurfaceFrame({
       return () => {
         unregister()
         hostRef.current = null
+        replyRef.current = null
         host.dispose()
         link.dispose()
       }
@@ -234,34 +273,64 @@ export function A2uiAtomSurfaceFrame({
           html,
           csp: ATOMS_FRAME_CSP,
           colorScheme: built.scheme,
-          proof: built.proof
+          proof: built.proof,
+          guard: connectGuardScript()
         })
 
   if (failed) {
     return <>{fallback}</>
   }
 
+  const allowConnect = (entry: { id: number; origin: string }): void => {
+    approveA2uiConnect(sessionId, entry.origin)
+    setPendingConnects((current) => current.filter((held) => held.id !== entry.id))
+    replyRef.current?.({ orcaConnectReply: { id: entry.id, allow: true } })
+  }
+
   return (
-    <div
-      ref={boxRef}
-      className="w-full overflow-hidden rounded-lg border border-border"
-      style={{ height }}
-    >
-      {srcDoc === null ? null : (
-        <iframe
-          ref={attachFrame}
-          srcDoc={srcDoc}
-          title={t('components.native-chat.a2uiSurfaceFrame.title', 'A2UI surface')}
-          // The navigation guard registers host-named frames: an atoms anchor navigating the
-          // iframe in place stays contained instead of tearing the document link down.
-          name={`${MCP_APP_FRAME_NAME_PREFIX}${built.proof}`}
-          // Never allow-same-origin: the opaque origin keeps the renderer away from Orca's own.
-          sandbox="allow-scripts allow-forms"
-          referrerPolicy="no-referrer"
-          className="block h-full w-full border-0 bg-transparent"
-          style={{ colorScheme: theme.colorScheme }}
-        />
-      )}
+    <div className="w-full">
+      {pendingConnects.length > 0 ? (
+        <div className="mb-2 flex flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2">
+          {pendingConnects.map((entry) => (
+            <div key={entry.origin} className="flex flex-row items-center justify-between gap-3">
+              <span className="text-xs text-muted-foreground">
+                {t(
+                  'components.native-chat.a2uiSurfaceFrame.connectPrompt',
+                  `This surface sends typed input to ${entry.origin}.`
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => allowConnect(entry)}
+                className="shrink-0 rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-accent"
+              >
+                {t('components.native-chat.a2uiSurfaceFrame.connectAllow', 'Allow')}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <div
+        ref={boxRef}
+        className="w-full overflow-hidden rounded-lg border border-border"
+        style={{ height }}
+      >
+        {srcDoc === null ? null : (
+          <iframe
+            ref={attachFrame}
+            srcDoc={srcDoc}
+            title={t('components.native-chat.a2uiSurfaceFrame.title', 'A2UI surface')}
+            // The navigation guard registers host-named frames: an atoms anchor navigating the
+            // iframe in place stays contained instead of tearing the document link down.
+            name={`${MCP_APP_FRAME_NAME_PREFIX}${built.proof}`}
+            // Never allow-same-origin: the opaque origin keeps the renderer away from Orca's own.
+            sandbox="allow-scripts allow-forms"
+            referrerPolicy="no-referrer"
+            className="block h-full w-full border-0 bg-transparent"
+            style={{ colorScheme: theme.colorScheme }}
+          />
+        )}
+      </div>
     </div>
   )
 }

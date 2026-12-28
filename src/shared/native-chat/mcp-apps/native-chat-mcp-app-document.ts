@@ -77,12 +77,15 @@ export function buildMcpAppDocument(input: {
   colorScheme: 'light' | 'dark'
   /** Random per document; a stranger document can't name it in its handshake. */
   proof: string
+  /** Runs before the app's own code, after the bootstrap; the atoms frame's destination guard. */
+  guard?: string
 }): string {
   const head = [
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(mcpAppContentSecurityPolicy(input.csp))}">`,
     // A meta tag, unlike an inline style, survives the app's own <html style>.
     `<meta name="color-scheme" content="${input.colorScheme}">`,
-    bootstrapScript(input.proof)
+    bootstrapScript(input.proof),
+    input.guard ?? ''
   ].join('')
   // Ours leads: any character the app puts first, even a no-break space, would start the body and
   // move the policy out of the head, where the browser ignores it. Only the parser's whitespace

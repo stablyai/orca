@@ -11,7 +11,8 @@ import {
   type A2uiTranscriptRank
 } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-order'
 import {
-  fromA2uiRank,
+  a2uiModelPaths,
+  a2uiReplaySlice,
   heldA2uiAfterDelete,
   maxA2uiRank,
   orderedA2uiEntries,
@@ -97,6 +98,9 @@ export function feedMobileA2uiEnvelopes(
   const ready: Envelope[] = []
   const ahead = new Set<string>()
   let aheadRank: A2uiTranscriptRank | undefined
+  // The batch's entries per surface: the slice keeps a delivered update only when it writes a
+  // path the batch writes too, and the batch is this fence's feed.
+  const addedFor = new Map<string, PendingEnvelope[]>()
   // Creates landing earlier in this batch make later operations on the surface live.
   const createdInBatch = new Set<string>()
   let pending: PendingEnvelope[] = []
@@ -109,6 +113,12 @@ export function feedMobileA2uiEnvelopes(
     const log = ensureLog(sessionId, surfaceId)
     const entry: PendingEnvelope = { value: envelope, order, seq: seq++ }
     log.entries.push(entry)
+    const added = addedFor.get(surfaceId)
+    if (added === undefined) {
+      addedFor.set(surfaceId, [entry])
+    } else {
+      added.push(entry)
+    }
     if ('createSurface' in envelope) {
       const live = createdInBatch.has(surfaceId) || engine.getSurface(surfaceId) !== undefined
       if (live && order !== undefined && precedesA2uiDelete(log.entries, isDelete, order)) {
@@ -182,9 +192,18 @@ export function feedMobileA2uiEnvelopes(
       if (log === undefined) {
         continue
       }
-      // The slice from the append's rank up: the entries below it already sit in the surface,
-      // and re-applying the leading create would replace the live model.
-      const replay = fromA2uiRank(log.entries, aheadRank).map((held) => held.value)
+      // The slice from the append's rank up, minus the delivered entries the batch cannot
+      // order against: the leading create and the user's edited paths stay put.
+      const replay = a2uiReplaySlice(
+        log.entries,
+        aheadRank,
+        log.delivered,
+        addedFor.get(surfaceId) ?? [],
+        {
+          modelPaths: (held) => a2uiModelPaths(held.value),
+          isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value
+        }
+      ).map((held) => held.value)
       if (replay.length > 0) {
         engine.applyEnvelopes(replay)
       }

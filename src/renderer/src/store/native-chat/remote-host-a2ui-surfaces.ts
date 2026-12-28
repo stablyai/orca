@@ -4,6 +4,7 @@
 // settingsChanged event; a client that never opens a remote session never reads.
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { onRuntimeEnvironmentsRetired } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
 const READ_TIMEOUT_MS = 15_000
 
@@ -94,3 +95,17 @@ export async function refreshHostA2uiSurfaces(environmentId: string): Promise<vo
     await readHostA2uiSurfaces(environmentId)
   }
 }
+
+// A retired environment id can name another machine: the replacement host's own gate starts
+// unknown, so the cache drops with the retirement and the next mount reads it fresh.
+onRuntimeEnvironmentsRetired((environmentIds) => {
+  let dropped = false
+  for (const environmentId of environmentIds) {
+    if (values.delete(environmentId)) {
+      dropped = true
+    }
+  }
+  if (dropped) {
+    notify()
+  }
+})
