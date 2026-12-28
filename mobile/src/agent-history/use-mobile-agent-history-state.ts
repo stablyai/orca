@@ -27,6 +27,7 @@ import {
 } from './mobile-agent-history-operations'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
 import { MOBILE_AI_VAULT_CAPABILITY } from './agent-history-capability'
+import { recomputeOn } from '../hooks/recompute-on'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { subscribeToNothing } from '../../../src/shared/collections/subscribe-to-nothing'
@@ -37,7 +38,6 @@ export { MOBILE_AI_VAULT_CAPABILITY }
 const MOBILE_AI_VAULT_SESSION_LIMIT = 500
 const HISTORY_FAMILY = 'aiVault.listSessions'
 const EMPTY_NAMES: AgentSessionConversationNames = new Map()
-const noNames = () => EMPTY_NAMES
 const noRevision = () => 0
 
 /** A history row; `forked` when its host says the chat is a fork, so its title follows the mark. */
@@ -162,10 +162,10 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   )
   // Subscribed before the query so the feed's stream opens ahead of the first read, on the page bridge as natively.
   const feed = useMemo(() => (client ? mobileStructuredSessionStatusFeed(client) : null), [client])
-  const names = useSyncExternalStore(
+  const namingRevision = useSyncExternalStore(
     feed?.subscribe ?? subscribeToNothing,
-    feed?.getNamingSnapshot ?? noNames,
-    noNames
+    feed?.getNamingRevision ?? noRevision,
+    noRevision
   )
   const associationRevision = useSyncExternalStore(
     feed?.subscribe ?? subscribeToNothing,
@@ -255,17 +255,21 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
       return read
     }
     if (read) {
-      const sessions = read.sessions.map((session): MobileAgentHistorySession => {
-        const id = session.structuredSession?.sessionId
-        const note = id ? names.get(id) : undefined
-        const title = note ? mobileChatShownName(names, note, session.agent) : null
-        return title || note?.forkedFrom
-          ? {
-              ...session,
-              ...(title ? { title } : {}),
-              ...(note?.forkedFrom ? { forked: true } : {})
-            }
-          : session
+      // The names map is updated in place, so rows built from it are rebuilt by its revision.
+      const sessions = recomputeOn([namingRevision], () => {
+        const names = feed?.getNamingSnapshot() ?? EMPTY_NAMES
+        return read.sessions.map((session): MobileAgentHistorySession => {
+          const id = session.structuredSession?.sessionId
+          const note = id ? names.get(id) : undefined
+          const title = note ? mobileChatShownName(names, note, session.agent) : null
+          return title || note?.forkedFrom
+            ? {
+                ...session,
+                ...(title ? { title } : {}),
+                ...(note?.forkedFrom ? { forked: true } : {})
+              }
+            : session
+        })
       })
       return { kind: 'ready', issues: read.issues, sessions }
     }
@@ -290,7 +294,7 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
       case 'empty-loading':
         return { kind: 'loading' }
     }
-  }, [read, names, error, isFetching, connState, t])
+  }, [read, feed, namingRevision, error, isFetching, connState, t])
 
   // Until worktree.ps lands, the cached rows' own scope stands in for the live one.
   const shownScan = !worktreesLoaded && read?.kind === 'ready' ? read : liveScan

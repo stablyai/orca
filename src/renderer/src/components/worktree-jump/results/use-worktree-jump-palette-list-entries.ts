@@ -82,6 +82,10 @@ export function useWorktreeJumpPaletteListEntries({
     // Where the next past chat would go, whether or not one is listed yet.
     let chatSlotEnd = 0
     let chatSlotRows = 0
+    const bestMiddleItem = visibleMiddleItems[0]
+    // Settings pages found only by their settings' keywords must not take Enter from a task.
+    const tasksLeadMiddle =
+      bestMiddleItem?.type === 'settings' && bestMiddleItem.result.qualityClass === 'fuzzy-evidence'
     const pushCreate = (): void => {
       if (showCreateAction) {
         entries.push({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
@@ -89,7 +93,7 @@ export function useWorktreeJumpPaletteListEntries({
     }
     const pushTasksAndCreate = (): void => {
       // Keep the lone Create row in place when asynchronous task results or chats arrive.
-      const createFirst = entries.length === chatSlotRows
+      const createFirst = entries.length === chatSlotRows && !tasksLeadMiddle
       if (createFirst && showCreateAction) {
         entries.unshift({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
         chatSlotEnd += 1
@@ -101,6 +105,9 @@ export function useWorktreeJumpPaletteListEntries({
           label: t('worktreeJumpPalette.tasksHeader', 'Tasks')
         })
         appendPaletteListEntries(entries, taskItems)
+      }
+      if (tasksLeadMiddle) {
+        pushMiddleSection()
       }
       if (!createFirst) {
         pushCreate()
@@ -178,6 +185,21 @@ export function useWorktreeJumpPaletteListEntries({
         handleExpandSection('open-tabs')
       )
     }
+    const pushMiddleSection = (): void => {
+      if (visibleMiddleItems.length > 0) {
+        if (showMiddleHeader) {
+          entries.push({
+            id: '__header_actions_settings__',
+            type: 'section-header',
+            label: t('auto.components.WorktreeJumpPalette.088d66d980', 'Actions & Settings')
+          })
+        }
+        appendPaletteListEntries(entries, visibleMiddleItems)
+        pushOverflowHint('__hint_middle_overflow__', middleOverflowCount, () =>
+          handleExpandSection('middle')
+        )
+      }
+    }
     const pushProjectAndMiddleSections = (): void => {
       if (visibleProjectTargetItems.length > 0) {
         if (showProjectTargetHeader) {
@@ -195,18 +217,8 @@ export function useWorktreeJumpPaletteListEntries({
           handleExpandSection('projects')
         )
       }
-      if (visibleMiddleItems.length > 0) {
-        if (showMiddleHeader) {
-          entries.push({
-            id: '__header_actions_settings__',
-            type: 'section-header',
-            label: t('auto.components.WorktreeJumpPalette.088d66d980', 'Actions & Settings')
-          })
-        }
-        appendPaletteListEntries(entries, visibleMiddleItems)
-        pushOverflowHint('__hint_middle_overflow__', middleOverflowCount, () =>
-          handleExpandSection('middle')
-        )
+      if (!tasksLeadMiddle) {
+        pushMiddleSection()
       }
     }
     // Issue/PR URLs put linked worktrees first for Enter-to-jump while keeping create underneath.

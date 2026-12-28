@@ -60,7 +60,7 @@ function reopenedChatSnapshot(snapshotVersion: number): RuntimeMobileSessionTabs
 /** A naming frame giving each chat a `[workspace, updatedAt]` place, or none. */
 function namingFrame(
   places: Record<string, [string, number] | null>,
-  replace?: true
+  part?: 'only' | 'first' | 'middle' | 'last'
 ): Extract<AgentSessionStatusEvent, { type: 'snapshot' }> {
   const ids = Object.keys(places)
   const workspaces = [...new Set(ids.flatMap((id) => places[id]?.[0] ?? []))]
@@ -79,7 +79,7 @@ function namingFrame(
         const place = places[id]
         return place ? [workspaces.indexOf(place[0]), place[1]] : [-1, 0]
       }),
-      ...(replace ? { replace } : {})
+      ...(part ? { part } : {})
     }
   }
 }
@@ -150,10 +150,12 @@ describe('beginStructuredAgentSessionTabClose', () => {
 
   it('keeps saved chat places true to the host across replays, deletes and late statuses', async () => {
     let emit = (_result: unknown, _runtimeId?: string): void => {}
+    let opened = 0
     vi.stubGlobal('window', {
       api: {
         runtime: {
           subscribe: (_request: unknown, onResponse: (response: unknown) => void) => {
+            opened += 1
             emit = (result, runtimeId = 'runtime-1') =>
               onResponse({ ok: true, result, _meta: { runtimeId } })
             return { unsubscribe: () => {} }
@@ -176,7 +178,7 @@ describe('beginStructuredAgentSessionTabClose', () => {
     feed.activate()
     await Promise.resolve()
 
-    emit(namingFrame({ a: ['ws-1', 1], b: ['ws-2', 2], draft: null }, true))
+    emit(namingFrame({ a: ['ws-1', 1], b: ['ws-2', 2], draft: null }, 'only'))
     emit(statusFrame('a', 'ws-1', 5))
     emit(statusFrame('draft', 'ws-1', 5))
     emit({ type: 'removed', sessionIds: ['a'] })
@@ -193,22 +195,47 @@ describe('beginStructuredAgentSessionTabClose', () => {
 
     expect([...feed.getChatPlaces()!.workspaces.keys()]).toEqual(['ws-3', 'ws-1'])
 
-    // Only an id the same notice removes is deleted, and only a literal marker replaces.
+    // Only an id the same notice removes is deleted, and only a known part mark replaces.
     emit({ type: 'removed', sessionIds: ['draft'], deletedSessionIds: ['b'] })
-    emit({ ...namingFrame({}), chatPlaces: { workspaces: [], positions: [], replace: 'false' } })
+    emit({ ...namingFrame({}), chatPlaces: { workspaces: [], positions: [], part: 'x' } })
     const quoted = namingFrame({ b: ['ws-9', 9] })
     emit({ ...quoted, chatPlaces: { ...quoted.chatPlaces, positions: ['0', 9] } })
     emit(statusFrame('b', '', 9))
 
     // A bad patch changes nothing; a bad replacement on the same subscription leaves nothing stale.
-    const bad = namingFrame({ b: ['ws-9', 9] }, true)
+    const bad = namingFrame({ b: ['ws-9', 9] }, 'only')
     bad.chatPlaces!.positions = [4, 9]
-    emit({ ...bad, chatPlaces: { ...bad.chatPlaces, replace: undefined } })
+    emit({ ...bad, chatPlaces: { ...bad.chatPlaces, part: undefined } })
     expect(read()).toEqual({ b: ['ws-1', 8], draft: ['ws-3', 6] })
     emit(bad)
     expect(read()).toBeNull()
-    emit(namingFrame({ b: ['ws-1', 9] }, true))
+    emit(namingFrame({ a: ['ws-1', 1] }, 'first'))
+    const unknown = namingFrame({ b: ['ws-1', 1] })
+    emit({ ...unknown, chatPlaces: { ...unknown.chatPlaces, part: 'x' } })
+    emit(namingFrame({ c: ['ws-1', 1] }, 'last'))
+    expect(read()).toBeNull()
+    emit(namingFrame({ b: ['ws-1', 9] }, 'only'))
     expect(read()).toEqual({ b: ['ws-1', 9] })
+
+    // A list sent in parts takes over with its last one, and nothing sent in between is undone.
+    emit(namingFrame({ a: ['ws-1', 1], b: ['ws-1', 9], c: ['ws-3', 3] }, 'only'))
+    emit(namingFrame({ a: ['ws-1', 1] }, 'first'))
+    emit(statusFrame('b', 'ws-1', 20))
+    emit(namingFrame({ c: ['ws-4', 3] }))
+    emit({ type: 'removed', sessionIds: ['a'], deletedSessionIds: ['a'] })
+    expect(read()).toEqual({ b: ['ws-1', 20], c: ['ws-4', 3] })
+    emit({ type: 'end' })
+    expect(read()).toEqual({ b: ['ws-1', 20], c: ['ws-4', 3] })
+    feed.activate()
+    await vi.waitFor(() => expect(opened).toBe(2))
+    emit(namingFrame({ c: ['ws-4', 3] }, 'first'))
+    emit(statusFrame('d', 'ws-0', 30))
+    emit(statusFrame('gone', 'ws-0', 30))
+    emit(namingFrame({ d: ['ws-5', 4] }, 'middle'))
+    expect(read()).toEqual({ b: ['ws-1', 20], c: ['ws-4', 3] })
+    emit(namingFrame({ e: ['ws-6', 5] }, 'last'))
+    expect(read()).toEqual({ c: ['ws-4', 3], d: ['ws-5', 4], e: ['ws-6', 5] })
+
     emit({ type: 'snapshot', sessions: [] }, 'runtime-2')
     expect(read()).toBeNull()
   })

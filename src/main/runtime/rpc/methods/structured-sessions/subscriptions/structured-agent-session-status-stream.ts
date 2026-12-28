@@ -13,6 +13,7 @@ import type {
   AgentSessionChatPlaces,
   AgentSessionStatusSummary
 } from '../../../../../../shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionNamedChats } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-status-feed-deps'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
@@ -86,11 +87,11 @@ function scopedRemovals(
 }
 
 /** Adds each chat's place in note order: -1 when it is not on this computer or never started. */
-function chatPlacesPacker(replace: boolean) {
+function chatPlacesPacker({ part }: StructuredAgentSessionNamedChats) {
   const chatPlaces: AgentSessionChatPlaces = {
     workspaces: [],
     positions: [],
-    ...(replace ? { replace: true } : {})
+    ...(part ? { part } : {})
   }
   const indexes = new Map<string, number>()
   return {
@@ -141,15 +142,6 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       const mobile = ctx.clientKind === 'mobile'
       // Only clients that may list this computer's saved chats are told where those are.
       const sendsPlaces = !mobile && !scoped && ctx.callerScope?.kind !== 'bot-share'
-      let placesSent = false
-      const readable = (sessionId: string): AgentSessionConversationView | null => {
-        const record = host.deps.store.getConversation(sessionId)
-        return record &&
-          clientReadsStructuredSessionAgent(ctx, record.provider) &&
-          listed(sessionId)
-          ? record
-          : null
-      }
       const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
         const base = mobile ? projectMobileStatusSummary(session) : session
         return ctx.runtime.bots !== undefined &&
@@ -159,34 +151,44 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       }
       const stopStatus = host.subscribeStatus({
         id: subscriptionId,
+        waitForRoom: ctx.waitForOutboundRoom,
         readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),
         readsPlaces: sendsPlaces,
-        emit: (event) => {
+        emit: (event, naming) => {
           if (event.type === 'snapshot') {
             const visible = event.sessions.filter(
               (session) =>
                 clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
             )
             removals?.sent(visible)
-            const places =
-              sendsPlaces && event.namingActiveSessionIds ? chatPlacesPacker(!placesSent) : null
-            placesSent ||= places !== null
+            const places = sendsPlaces && naming ? chatPlacesPacker(naming) : null
             emit({
               ...event,
               ...(event.conversationNames
                 ? {
-                    conversationNames: event.conversationNames.filter((note) => {
-                      const record = readable(note.sessionId)
-                      if (record) {
-                        places?.add(record)
+                    // A note's agent is its record's, read in this same turn.
+                    conversationNames: event.conversationNames.filter(({ sessionId, agent }, i) => {
+                      const shown =
+                        agent !== undefined &&
+                        clientReadsStructuredSessionAgent(ctx, agent) &&
+                        listed(sessionId)
+                      if (shown && naming) {
+                        places?.add(naming.records[i]!)
                       }
-                      return record
+                      return shown
                     })
                   }
                 : {}),
               ...(event.namingActiveSessionIds
                 ? {
-                    namingActiveSessionIds: event.namingActiveSessionIds.filter(readable)
+                    namingActiveSessionIds: event.namingActiveSessionIds.filter((sessionId) => {
+                      const record = host.deps.store.getConversation(sessionId)
+                      return (
+                        record &&
+                        clientReadsStructuredSessionAgent(ctx, record.provider) &&
+                        listed(sessionId)
+                      )
+                    })
                   }
                 : {}),
               ...(places ? { chatPlaces: places.chatPlaces } : {}),

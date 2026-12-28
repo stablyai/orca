@@ -318,7 +318,10 @@ export function buildNativeChatTranscript(
   pushHeadsBefore(undefined)
   // A strip can lead a run when a command followed its last image.
   const strips = nativeChatImageViewSlots(slots, input)
-  const drawn = nativeChatGroupedSlots(nativeChatTranscriptWorkRuns(strips, typography), input)
+  const drawn = nativeChatGroupedSlots(
+    nativeChatTranscriptWorkRuns(strips, typography, input.shownPauses),
+    input
+  )
   placeNativeChatLeavingLines(drawn, leaving)
   // One action holder per turn: its last drawn response with words, else (when folding hid them)
   // its last drawn image response. Tools and thoughts never hold them.
