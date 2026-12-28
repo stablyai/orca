@@ -15,6 +15,7 @@ import { ZstdTranscriptSizeLimitError } from '../transcript-streaming/transcript
 import { readNativeChatTranscriptTail } from '../transcript-tail-reader'
 import { subscribeNativeChatTranscript } from '../transcript-watch'
 import { toHostReadableTranscriptPath } from './host-readable-transcript-path'
+import * as hostLookup from './session-file-host-lookup'
 
 const ID = '019b1234-5678-7abc-def0-123456789abc'
 const decode = nativeChatLineDecoderForAgent('codex')!
@@ -245,6 +246,79 @@ it('opens a watch with the history its continuation follows and still tails the 
     expect(await appended.promise).toBe('q-5,b-5')
   } finally {
     subscription.unsubscribe()
+    index.mockRestore()
+  }
+})
+
+it('opens a full watch window without resolving history and holds appends behind a slow top-up', async () => {
+  const root = join(fs.realpathSync(mkDir()), 'sessions')
+  const stem = `2026/12/06/rollout-2026-12-06T12-00-00-${ID}`
+  const suffix = `${stem}_019b1234-5678-7abc-def0-123456789abd.jsonl`
+  fs.mkdirSync(join(root, '2026/12/06'), { recursive: true })
+  const meta = (base?: { thread_id: string; end_byte_offset: number }) =>
+    `${JSON.stringify({ type: 'session_meta', payload: { id: ID, history_base: base } })}\n`
+  const prefix = meta() + rollout(2, 'a')
+  write(join(root, `${stem}.jsonl`), prefix)
+  const base = { thread_id: ID, end_byte_offset: Buffer.byteLength(prefix) }
+  write(join(root, suffix), meta(base) + rollout(2, 'b'))
+  const index = vi
+    .spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker')
+    .mockResolvedValue({ status: 'found', suffix })
+  let historyRequested = false
+  const historyReleased = Promise.withResolvers<void>()
+  const findFile = hostLookup.findHostSessionFile
+  const lookup = vi
+    .spyOn(hostLookup, 'findHostSessionFile')
+    .mockImplementation(async (agent, dir, sessionId, options) => {
+      if (options.codexFileMatch) {
+        historyRequested = true
+        await historyReleased.promise
+      }
+      return findFile(agent, dir, sessionId, options)
+    })
+  const open = (initialLimit: number, frames: string[]) =>
+    subscribeNativeChatTranscript({
+      agent: 'codex',
+      sessionId: ID,
+      codexSessionsDirs: [root],
+      followCodexContinuation: true,
+      sourceOrder: true,
+      initialLimit,
+      debounceMs: 0,
+      onInitialSnapshot: (messages, hasMore) => frames.push(`${csv(messages)}|${hasMore}`),
+      onAppend: (messages) => messages.length > 0 && frames.push(csv(messages))
+    })
+  const opening: ReturnType<typeof open>[] = []
+  // Five waits fit inside the 30s test timeout, so a failure still reaches the cleanup.
+  const until = (check: () => void) => vi.waitFor(check, 5_000)
+  try {
+    const full: string[] = []
+    opening.push(open(2, full))
+    await until(() => expect(full).toEqual(['q-1,b-1|true']))
+    expect(historyRequested).toBe(false)
+
+    const underfilled: string[] = []
+    opening.push(open(6, underfilled))
+    await until(() => expect(historyRequested).toBe(true))
+    fs.appendFileSync(join(root, suffix), turn(5, 'b'))
+    // The already-open watch delivers this append, so the held one had its chance to.
+    await until(() => expect(full).toEqual(['q-1,b-1|true', 'q-5,b-5']))
+    expect(underfilled).toEqual([])
+    historyReleased.resolve()
+    await until(() => expect(underfilled).toEqual(['q-1,a-1,q-0,b-0,q-1,b-1|true', 'q-5,b-5']))
+
+    // The continuation now holds exactly six messages: no history rows fit, but older ones exist.
+    const exactFit: string[] = []
+    opening.push(open(6, exactFit))
+    await until(() => expect(exactFit).toEqual(['q-0,b-0,q-1,b-1,q-5,b-5|true']))
+  } finally {
+    historyReleased.resolve()
+    for (const result of await Promise.allSettled(opening)) {
+      if (result.status === 'fulfilled') {
+        result.value.unsubscribe()
+      }
+    }
+    lookup.mockRestore()
     index.mockRestore()
   }
 })

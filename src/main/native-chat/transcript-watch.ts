@@ -41,12 +41,11 @@ async function attemptInstall(
     return null
   }
   const { filePath } = source
-  const watched = await withCodexHistoryBefore(
+  const watched = withCodexHistoryBefore(
     readNativeChatTranscriptTailFile,
-    source,
+    source.store,
     decode,
-    args,
-    signal
+    args
   )
   if (isZstdTranscriptPath(filePath)) {
     return installCompressedTranscriptWatcher(filePath, decode, watched, signal)

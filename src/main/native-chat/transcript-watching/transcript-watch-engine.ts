@@ -156,7 +156,11 @@ export async function installTranscriptWatcher(
       limit: number,
       emit: (s: Awaited<ReturnType<typeof readSnapshot>>) => void
     ) => {
-      const s = await readSnapshot(limit)
+      const page = await readSnapshot(limit)
+      const s =
+        limit === initialLimit && args.topUpWindow
+          ? await args.topUpWindow(filePath, page, gateAbort.signal)
+          : page
       if (!closed) {
         state.offset = state.pendingStart = s.consumedTo
         state.latestTimestamp = s.latestTimestamp ?? Number.NEGATIVE_INFINITY

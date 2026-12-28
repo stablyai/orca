@@ -46,55 +46,41 @@ export async function readCodexHistoryBefore(
   return { messages, hasMore: false }
 }
 
-/** The watcher tails one file, so its windows are topped up with the history that file continues. */
-export async function withCodexHistoryBefore(
+/** The watcher tails one file, so its underfilled windows are topped up with the history that file continues. */
+export function withCodexHistoryBefore(
   readTail: typeof readNativeChatTranscriptTailFile,
-  location: Pick<TranscriptPageSource, 'filePath' | 'store'>,
+  store: string | undefined,
   decode: NativeChatLineDecoder,
-  args: SubscribeNativeChatTranscriptArgs,
-  signal?: AbortSignal
-): Promise<SubscribeNativeChatTranscriptArgs> {
-  const { initialLimit, onInitialSnapshot, onReplace } = args
+  args: SubscribeNativeChatTranscriptArgs
+): SubscribeNativeChatTranscriptArgs {
+  const { initialLimit } = args
   if (!args.followCodexContinuation || !args.sourceOrder || initialLimit === undefined) {
     return args
   }
-  const source = { ...location, shift: 0, tip: transcriptSourceToken(location.filePath, decode) }
-  const older = await readCodexHistoryBefore(readTail, source, initialLimit, decode, signal).catch(
-    () => {
-      signal?.throwIfAborted()
-      return null
-    }
-  )
-  if (!older?.messages.length) {
-    return args
-  }
-  const topUp = (
-    messages: NativeChatMessage[],
-    hasMore: boolean,
-    beforeOffset: number
-  ): [NativeChatMessage[], boolean, number] => {
-    if (hasMore) {
-      return [messages, hasMore, beforeOffset]
-    }
-    const start = Math.max(0, older.messages.length - Math.max(0, initialLimit - messages.length))
-    const added = older.messages.slice(start)
-    return [
-      [...added, ...messages],
-      older.hasMore || start > 0,
-      added[0]?.transcriptOrder ?? beforeOffset
-    ]
-  }
   return {
     ...args,
-    onInitialSnapshot:
-      onInitialSnapshot &&
-      ((messages, hasMore, beforeOffset, error, lifecycle) =>
-        error
-          ? onInitialSnapshot(messages, hasMore, beforeOffset, error, lifecycle)
-          : onInitialSnapshot(...topUp(messages, hasMore, beforeOffset), error, lifecycle)),
-    onReplace:
-      onReplace &&
-      ((messages, hasMore, beforeOffset, lifecycle) =>
-        onReplace(...topUp(messages, hasMore, beforeOffset), lifecycle))
+    topUpWindow: async (filePath, page, signal) => {
+      if (page.hasMore) {
+        return page
+      }
+      const older = await readCodexHistoryBefore(
+        readTail,
+        { filePath, store, shift: 0, tip: transcriptSourceToken(filePath, decode) },
+        initialLimit - page.messages.length,
+        decode,
+        signal
+      ).catch(() => {
+        signal.throwIfAborted()
+        return null
+      })
+      return older
+        ? {
+            ...page,
+            messages: [...older.messages, ...page.messages],
+            hasMore: older.hasMore,
+            beforeOffset: older.messages[0]?.transcriptOrder ?? page.beforeOffset
+          }
+        : page
+    }
   }
 }

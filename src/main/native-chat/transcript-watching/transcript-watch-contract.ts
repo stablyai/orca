@@ -29,6 +29,14 @@ export type SubscribeNativeChatTranscriptArgs = ResolveSessionFileOptions & {
   ) => void
   /** Already-published rows rewritten in place: same ids, offsets and order. Absent falls back to onReplace. */
   onUpdate?: (messages: NativeChatMessage[]) => void
+  /** Set by the subscribe path: adds rows from earlier files before an `initialLimit` window is published. */
+  topUpWindow?: <
+    P extends { messages: NativeChatMessage[]; hasMore: boolean; beforeOffset: number }
+  >(
+    filePath: string,
+    page: P,
+    signal: AbortSignal
+  ) => Promise<P>
   initialLimit?: number
   sourceOrder?: boolean
   filePath?: string
