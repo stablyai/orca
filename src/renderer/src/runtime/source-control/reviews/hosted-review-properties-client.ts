@@ -13,9 +13,11 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
 import { forgeCredentialTarget } from '../forge/forge-credential-target'
 
+type HostedReviewPropertiesMethod = 'hostedReview.properties' | 'github.markPRDraft'
+
 async function callHostedReview<TResult>(
   repo: Repo,
-  method: string,
+  method: HostedReviewPropertiesMethod,
   params: unknown,
   requiredCapability: RuntimeCapability,
   updateRequired: string,

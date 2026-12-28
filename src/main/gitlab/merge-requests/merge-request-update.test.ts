@@ -22,7 +22,7 @@ it('decodes the draft update and requires confirmation before reporting success'
     stderr: ''
   })
   const glab = vi.mocked(glabExecFileAsync)
-  glab.mockResolvedValueOnce({ stdout: 'gitlab.example:8443:\n', stderr: '' })
+  glab.mockResolvedValueOnce({ stdout: 'gitlab.example:8443:\ngitlab.example:\n', stderr: '' })
   glab.mockResolvedValueOnce(reply('7', true))
   await expect(apply()).resolves.toEqual({ ok: true })
   expect(glab).toHaveBeenLastCalledWith(
@@ -35,7 +35,11 @@ it('decodes the draft update and requires confirmation before reporting success'
       '-f',
       'query=mutation { mergeRequestSetDraft(input: { projectPath: "base/app", iid: "7", draft: true }) { mergeRequest { iid draft } errors } }'
     ],
-    { cwd: '/repo', idempotent: false }
+    expect.objectContaining({
+      cwd: '/repo',
+      idempotent: false,
+      env: expect.objectContaining({ GITLAB_HOST: 'gitlab.example:8443' })
+    })
   )
 
   glab.mockResolvedValueOnce(reply('8', true))
@@ -78,7 +82,19 @@ it('decodes the draft update and requires confirmation before reporting success'
     })
   ).resolves.toEqual({ ok: true })
   expect(glab).toHaveBeenLastCalledWith(
-    ['api', '-X', 'PUT', 'projects/base%2Fapp/merge_requests/7', '-f', 'title=Existing title'],
-    { cwd: '/repo' }
+    [
+      'api',
+      '--hostname',
+      'gitlab.example',
+      '-X',
+      'PUT',
+      'projects/base%2Fapp/merge_requests/7',
+      '-f',
+      'title=Existing title'
+    ],
+    expect.objectContaining({
+      cwd: '/repo',
+      env: expect.objectContaining({ GITLAB_HOST: 'gitlab.example' })
+    })
   )
 })

@@ -29,7 +29,9 @@ it('reads the exact fork base and SSH project through the hosted review RPC', as
     executionHostId: 'ssh:lab',
     connectionId: 'lab'
   }
-  const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => [local, ssh] }))
+  const runtime = new OrcaRuntimeService(
+    partialRuntimeStore({ getRepos: () => [local, ssh], getProjects: () => [] })
+  )
   const dispatcher = new RpcDispatcher({
     runtime,
     methods: [],
