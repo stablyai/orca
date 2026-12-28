@@ -35,20 +35,6 @@ type AgentSettingsDialogProps = {
   onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>['onCloseAutoFocus']
 }
 
-function AgentSettingsSkeleton(): React.JSX.Element {
-  return (
-    <div role="status" aria-busy="true" className="min-h-[min(32rem,70vh)] space-y-3 py-1">
-      <div className="h-9 w-full animate-pulse rounded-lg bg-muted/60 motion-reduce:animate-none" />
-      <div className="space-y-2">
-        <div className="h-14 w-full animate-pulse rounded-lg bg-muted/50 motion-reduce:animate-none" />
-        <div className="h-14 w-full animate-pulse rounded-lg bg-muted/50 motion-reduce:animate-none" />
-        <div className="h-14 w-full animate-pulse rounded-lg bg-muted/50 motion-reduce:animate-none" />
-        <div className="h-14 w-full animate-pulse rounded-lg bg-muted/50 motion-reduce:animate-none" />
-      </div>
-    </div>
-  )
-}
-
 export default function AgentSettingsDialog({
   open,
   onOpenChange,
@@ -114,7 +100,7 @@ export default function AgentSettingsDialog({
         </DialogHeader>
         <div className="scrollbar-sleek -mr-2 max-h-[70vh] overflow-y-auto pr-2">
           {open ? (
-            <Suspense fallback={<AgentSettingsSkeleton />}>
+            <Suspense fallback={null}>
               <AgentsPane
                 settings={settings}
                 updateSettings={updateSettings}
