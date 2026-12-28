@@ -163,17 +163,29 @@ export const JAVA_DEFINITIONS = `
   (enum_constant name: (identifier) @outline_name)
 `
 
+// Queries cannot recurse, so names are found under up to four scopes (`app::ui::Panel::Impl::draw`).
+function cppQualified(name: string): string {
+  const patterns: string[] = []
+  for (let depth = 0, pattern = name; depth < 4; depth += 1) {
+    pattern = `(qualified_identifier name: ${pattern})`
+    patterns.push(pattern)
+  }
+  return `[${patterns.join(' ')}]`
+}
+
 export const CPP_DEFINITIONS = `
   (function_declarator declarator: (identifier) @name)
   (function_declarator declarator: (field_identifier) @name)
   (function_declarator declarator: (operator_name) @name)
-  (function_declarator declarator: (qualified_identifier name: (identifier) @name))
-  (function_declarator declarator: (qualified_identifier name: (operator_name) @name))
+  (function_declarator declarator: ${cppQualified('(identifier) @name')})
+  (function_declarator declarator: ${cppQualified('(operator_name) @name')})
   (function_declarator declarator: (destructor_name) @outline_name)
-  (function_declarator declarator: (qualified_identifier name: (destructor_name) @outline_name))
+  (function_declarator declarator: ${cppQualified('(destructor_name) @outline_name')})
   (class_specifier name: (type_identifier) @name)
   (struct_specifier name: (type_identifier) @name)
   (enum_specifier name: (type_identifier) @name)
+  (class_specifier name: ${cppQualified('(type_identifier) @name')} body: (_))
+  (struct_specifier name: ${cppQualified('(type_identifier) @name')} body: (_))
   (enumerator name: (identifier) @outline_name)
   (union_specifier name: (type_identifier) @name body: (_))
   (type_definition declarator: (type_identifier) @name)
