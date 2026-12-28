@@ -5952,6 +5952,7 @@
         "d3d0998b7d": "Neu: GitHub-Issue",
         "6244a02f46": "In Linear öffnen",
         "606a85c774": "Offen",
+        "openAction": "Öffnen",
         "592a55611b": "Weitere Teams auswählen oder aktualisieren; Teamfilter gelten für die aktuell abgerufenen Issues.",
         "618107fab3": "Keine abgerufenen Issues entsprechen den ausgewählten Teams",
         "903c7af49f": "Keine Linear-Issues gefunden",
@@ -26122,6 +26123,9 @@
         "balance": "ausgleichen",
         "equalizeSplitsFailed": "Die gleichmäßige Verteilung der Terminal-Teilungen konnte nicht deaktiviert werden.",
         "equalizeSplitsNotice": "Der Platz wird jetzt gleichmäßig auf geteilte Terminals verteilt.",
+        "equalizeSplitsNoticeBody": "Orca verteilt den Platz in der gesamten Zeile oder Spalte neu, wenn du einen Bereich teilst oder schließt.",
+        "equalizeSplitsDiagram": "Ein Bereich nahm früher die Hälfte des Platzes ein und zwei Bereiche jeweils ein Viertel. Jetzt erhält jeder Bereich ein Drittel.",
+        "settingsLink": "Einstellungen › Terminal",
         "turnOff": "Deaktivieren",
         "copyTrimsGutterDescription": "Nur führende Leerzeichen entfernen, die alle ausgewählten Zeilen gemeinsam haben.",
         "copyOnSelectDescription": "Ausgewählten Text in Terminals und Chats automatisch kopieren.",
@@ -30943,6 +30947,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} ist pausiert",
     "runFailures": {
       "botProviderErrorNotSaved": "Der Durchgang des Bots ist fehlgeschlagen, aber diese Ausführung hat den Fehler des Anbieters nicht gespeichert. Der ursprüngliche Chat enthält möglicherweise weitere Details.",
       "providerDetail": "Fehler: {{detail}}",
@@ -36118,6 +36123,7 @@
     "retry": "Erneut versuchen",
     "request": "Sprache anfragen",
     "byPublisher": "von {{publisher}}",
+    "orcaOfficial": "Offiziell von Orca",
     "deviceTag": "dein Gerät",
     "get": "Laden",
     "didNotLoad": "Nicht geladen",

@@ -40,7 +40,8 @@ export class ManagedWorktreeRemoval {
     options: RemoveManagedWorktreeOptions = {}
   ): Promise<RemoveWorktreeResult & { warning?: string }> {
     const { force = false, runHooks = false, allowUnverifiedPtyStop = false } = options
-    const removalPolicy = { force, allowUnverifiedPtyStop }
+    const { keepCompanionChanges } = options
+    const removalPolicy = { force, allowUnverifiedPtyStop, keepCompanionChanges }
     const allowFailedArchiveHook = options.allowFailedArchiveHook ?? false
     const store = this.host.requireStore()
     const requestedHostId = parseExecutionHostId(options.hostId)?.id

@@ -4870,6 +4870,7 @@
         "d3d0998b7d": "Nuevo issue de GitHub",
         "6244a02f46": "Abrir en Linear",
         "606a85c774": "Abierto",
+        "openAction": "Abrir",
         "592a55611b": "Prueba a seleccionar más equipos o actualizar; los filtros de equipo se aplican al conjunto de issues obtenido actualmente.",
         "618107fab3": "No hay issues obtenidos que coincidan con los equipos seleccionados",
         "903c7af49f": "No se encontraron issues de Linear",
@@ -31582,6 +31583,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} está en pausa",
     "runFailures": {
       "botProviderErrorNotSaved": "El turno del bot falló, pero esta ejecución no guardó el error del proveedor. El chat original puede contener más detalles.",
       "providerDetail": "Error: {{detail}}",
