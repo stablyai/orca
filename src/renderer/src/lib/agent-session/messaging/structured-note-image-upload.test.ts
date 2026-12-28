@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../shared/agent-session/agent-session-attachments'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '#shared/agent-session/agent-session-attachments'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { prepareStructuredNoteImages } from './structured-note-image-upload'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const

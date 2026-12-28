@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type {
   ParentBotNotesSendTarget,
   SiblingNotesSendAgentTarget

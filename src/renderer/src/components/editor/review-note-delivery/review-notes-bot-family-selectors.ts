@@ -1,22 +1,22 @@
 import { shallow } from '@/store/shallow'
-import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat, BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   canonicalExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import {
   selectLiveAgentStatusEntriesForWorktree,
   selectTerminalLayoutsForWorktree
-} from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
+} from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import {
   selectLivePtyIdsForWorktree,
   selectRuntimePaneTitlesForWorktree

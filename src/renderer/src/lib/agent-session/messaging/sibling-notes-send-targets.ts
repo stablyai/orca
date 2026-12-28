@@ -3,10 +3,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import { worktreeOwnerMatchesHost } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'

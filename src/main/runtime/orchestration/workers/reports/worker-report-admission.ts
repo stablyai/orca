@@ -80,13 +80,13 @@ function laterAttemptRecordedResult(
   dispatch: Pick<DispatchContextRow, 'id' | 'task_id'>,
   taskResult: string | null
 ): boolean {
-  let later = taskResult === null ? undefined : db.getDispatchContext(dispatch.task_id)
+  let later = taskResult === null ? undefined : db.dispatches.getDispatchContext(dispatch.task_id)
   while (later && later.id !== dispatch.id) {
     if (later.last_failure === taskResult) {
       return true
     }
     later = later.retry_of_dispatch_id
-      ? db.getDispatchContextById(later.retry_of_dispatch_id)
+      ? db.dispatches.getDispatchContextById(later.retry_of_dispatch_id)
       : undefined
   }
   return false

@@ -1,15 +1,15 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   type AgentSessionAttachmentPathUploadResult,
   type AgentSessionAttachmentUploadProgressEvent
-} from '../../../../../shared/agent-session/agent-session-attachments'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import type { StructuredAgentSessionAttachment } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-session/agent-session-attachments'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { StructuredAgentSessionAttachment } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   formatSameHostOverflowNotePrompt,
   formatUnsupportedHostImageUploadPrompt,
@@ -21,12 +21,12 @@ import {
 } from './partial-note-image-retry'
 import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { resolveNativeChatRuntimeSessionAttachmentOwner } from '@/components/native-chat/attachments/uploads/native-chat-attachment-owner'
+import { resolveNativeChatRuntimeSessionAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import {
   abortNativeChatSessionAttachmentUpload,
   prepareNativeChatSessionAttachmentUpload,
   uploadNativeChatSessionAttachmentPaths
-} from '@/components/native-chat/attachments/uploads/native-chat-session-attachment-upload'
+} from '@/store/native-chat/attachments/native-chat-session-attachment-upload'
 
 export type StructuredNoteImageUploadDeps = {
   resolveOwner?: typeof resolveNativeChatRuntimeSessionAttachmentOwner

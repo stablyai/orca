@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChatTreeChat, BotChatTreeRead } from '../../../../../shared/bots/bot-chat-tree'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotChatTreeChat, BotChatTreeRead } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Worktree } from '#shared/worktree/types'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'

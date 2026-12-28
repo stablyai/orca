@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BotItemShowRead } from '../../../../../../src/shared/bots/bot-item-schema'
+import type { BotItemShowRead } from '../../../../../../src/shared/bots/items/bot-item-schema'
 import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/items/bot-items'
 import { hostBotsKey } from '../../../../bots/core/host-bots-read'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'

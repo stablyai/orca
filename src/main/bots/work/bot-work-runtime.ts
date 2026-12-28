@@ -1,7 +1,7 @@
 // The work record as this runtime reads it: links from the conversation store, workers from
 // orchestration, workspaces from the runtime's worktrees.
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   findLink,
   findLinkForSession
@@ -48,6 +48,7 @@ export type BotWorkRuntime = Pick<
   | 'getOrchestrationFleetAgentStatusSnapshot'
   | 'ensureStructuredAgentSessionHost'
   | 'getAgentStatusSnapshotFn'
+  | 'checkTerminalAgentPresence'
 > & {
   showManagedTerminalWorkspace: BotWorkWorkspaceShow
   linkStore: () => BotWorkLinkStore | null
@@ -56,7 +57,7 @@ export type BotWorkRuntime = Pick<
 /** 'local', or the paired server a Dispatch runs on: federated, or the server's own. */
 export function botWorkHostOf(db: OrchestrationDb, dispatchId: string): BotWorkHost {
   return (
-    db.getFederatedDispatch(dispatchId)?.environment_id ??
+    db.federatedDispatches.getFederatedDispatch(dispatchId)?.environment_id ??
     getRemoteDispatch(db, dispatchId)?.environment_id ??
     'local'
   )

@@ -1,20 +1,31 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 // @vitest-environment happy-dom
 import { vi, type Mock } from 'vitest'
-import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionHistoryPage } from '../../../../../shared/agent-session/agent-session-wire'
-import { CreateIntentParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
+import { CreateIntentParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { HostCreateSupport } from './structured-agent-session-host-admission'
 import { useAppStore } from '../../../store/index'
-import { registerStructuredSelectionCatalogStore } from '../options/structured-agent-session-selection-controller'
-import { resetStructuredAgentLaunchRegistryForTests } from './structured-agent-session-launch-registry'
-import { resetStructuredAgentLaunchPersistenceForTests } from './structured-agent-session-launch-persistence'
-import { resetStructuredAgentSessionSendsForTests } from '../../../components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import { resetStructuredAgentSessionReadOwnersForTests } from '../../../components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
-import { resetHostModelCatalogSnapshotsForTests } from '../../../runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
+import {
+  forgetStructuredSessionSelection,
+  registerStructuredSelectionCatalogStore
+} from '../options/structured-agent-session-selection-controller'
+import {
+  deleteStructuredLaunchStateIfCurrent,
+  structuredLaunchStates
+} from './structured-agent-session-launch-state-store'
+import {
+  deleteStructuredAgentLaunchRecord,
+  readStructuredAgentLaunchCancellationTombstoneSessionIds,
+  readStructuredAgentLaunchRecords,
+  retireStructuredAgentLaunchCancellationTombstonePersisted
+} from './structured-agent-session-launch-persistence'
+import { resetStructuredAgentSessionSendsForTests } from '../messaging/structured-delivery/structured-agent-session-message-sender'
+import { resetStructuredAgentSessionReadOwnersForTests } from '../../../runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
+import { forgetHostModelCatalogSnapshots } from '../../../runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 
-import { clearNativeChatComposerDraftsForTests as clearNativeChatDraftCacheForTests } from '../../../components/native-chat/drafts/native-chat-draft-reset'
+import { clearNativeChatComposerDraftsForTests as clearNativeChatDraftCacheForTests } from '../../../store/native-chat/drafts/native-chat-draft-reset'
 
 type CreateMessageFixtureMocks = {
   rpc: Mock
@@ -105,6 +116,19 @@ vi.mock('../../../runtime/native-chat/host-capabilities/structured-chat-host-per
   readStructuredChatHostPermissionVerdict: async () => ({ kind: 'allowed' })
 }))
 
+function resetLaunches(): void {
+  for (const state of Array.from(structuredLaunchStates())) {
+    forgetStructuredSessionSelection(state.intent.sessionId)
+    deleteStructuredLaunchStateIfCurrent(state)
+  }
+  for (const { sessionId } of readStructuredAgentLaunchRecords()) {
+    deleteStructuredAgentLaunchRecord(sessionId)
+  }
+  for (const sessionId of readStructuredAgentLaunchCancellationTombstoneSessionIds()) {
+    retireStructuredAgentLaunchCancellationTombstonePersisted(sessionId)
+  }
+}
+
 export function resetCreateMessageFixture() {
   const restore = registerStructuredSelectionCatalogStore({
     read: useAppStore.getState,
@@ -116,22 +140,21 @@ export function resetCreateMessageFixture() {
   mocks.hostBusy = false
   mocks.tabs = []
   localStorage.clear()
-  resetStructuredAgentLaunchRegistryForTests()
-  resetStructuredAgentLaunchPersistenceForTests()
+  resetLaunches()
   resetStructuredAgentSessionSendsForTests()
   resetStructuredAgentSessionReadOwnersForTests()
   clearNativeChatDraftCacheForTests()
   mocks.supports.mockResolvedValue(true)
   mocks.supportsMode.mockResolvedValue(true)
   mocks.exactSupport.mockResolvedValue(false)
-  resetHostModelCatalogSnapshotsForTests()
+  forgetHostModelCatalogSnapshots(target, undefined, { evictHost: true })
   mocks.admit.mockResolvedValue({ kind: 'admitted' })
   mocks.inventory.mockRejectedValue(new Error('an extra inventory read must not gate create'))
   return restore
 }
 
 export function cleanupCreateMessageFixture(restore?: () => void) {
-  resetStructuredAgentLaunchRegistryForTests()
+  resetLaunches()
   restore?.()
   resetStructuredAgentSessionSendsForTests()
   resetStructuredAgentSessionReadOwnersForTests()

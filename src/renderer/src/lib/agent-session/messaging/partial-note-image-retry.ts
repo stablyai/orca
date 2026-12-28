@@ -1,5 +1,5 @@
-import type { AgentSessionAttachmentPathUploadResult } from '../../../../../shared/agent-session/agent-session-attachments'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { AgentSessionAttachmentPathUploadResult } from '#shared/agent-session/agent-session-attachments'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   formatSameHostOverflowNotePrompt,
   resolveCrossHostNoteImageUpload

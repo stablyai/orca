@@ -1,19 +1,20 @@
 /** Journal only additions made after conversion to the same server; retain the full journal chain and source rows. Stage conflicts leave the changed mark and source intact; uncertain outcomes keep the journal for resume. */
+import { whileOrcadDeltaMoveRuns } from './orcad-delta-moves-running'
 import {
   ORCAD_MIGRATION_SOURCE_CUTOVER_VERSION,
   type OrcadMigrationSourceCutover
-} from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import type { OrcadDeltaMoveResult } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { recordManagedOrcadMigration } from '../../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/orcad-migration/orcad-migration-source-cutover'
+import type { OrcadDeltaMoveResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { recordManagedOrcadMigration } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   abortOrcadMigrationCutover,
   commitOrcadMigrationDestination,
-  type OrcadMigrationCutoverContext,
-  type OrcadMigrationDestinationCatalog
+  type OrcadMigrationCutoverContext
 } from './orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../catalog/orcad-migration-destination-catalog'
 import {
   findOrcadMigrationSourceCutoverForTarget,
   listOrcadMigrationCutoverChainForTarget,
@@ -43,8 +44,9 @@ import {
 } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source'
 import { collectOrcadMigrationSourceCatalog } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-catalog'
 import type { SshTargetOrcadClaims } from '../../../ssh/targets/ssh-target-orcad-claims'
+import { orcadMigrationConflictPath } from './orcad-migration-conflict-guidance'
 import { orcadMigrationRefusalReason } from './orcad-migration-refusal-reason'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type OrcadDeltaMoveArgs = {
   userDataPath: string
@@ -101,7 +103,9 @@ export async function runOrcadDeltaMove(args: OrcadDeltaMoveArgs): Promise<Orcad
       )
     }
     const cutover = plan.resumes ?? journalDelta(args, plan, planned, settled, now)
-    return commitDelta(args, plan, cutover, changedAt, now)
+    return whileOrcadDeltaMoveRuns(target.id, () =>
+      commitDelta(args, plan, cutover, changedAt, now)
+    )
   })
 }
 
@@ -177,7 +181,11 @@ async function commitDelta(
   } catch (error) {
     const released = await releaseUncommittedDelta(args, context, cutover, changedAt)
     if (released === 'released') {
-      return refuse('orcad_delta_refused_by_server', errorMessage(error))
+      const conflictPath = orcadMigrationConflictPath(error)
+      return {
+        ...refuse('orcad_delta_refused_by_server', errorMessage(error)),
+        ...(conflictPath ? { conflictPath } : {})
+      }
     }
     if (released === 'kept') {
       throw error

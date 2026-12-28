@@ -2,7 +2,7 @@ import { projectSnapshot } from '@/store/chunked-snapshot'
 import { cancelActiveWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { projectWorktreeTabModelReconciliation } from '../../tabs/tabs-reconciliation'
-import { moveFocusToRendererBeforeFocusedWebviewHidden } from '../../../../components/browser-pane/host-guest/webview-registry'
+import { moveFocusToRendererBeforeFocusedWebviewHidden } from '@/lib/browser/guest/webview-registry'
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import {
   markInputQuietSchedulerInput,

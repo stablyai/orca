@@ -45,3 +45,14 @@ describe('gmailLinksAccount', () => {
     )
   })
 })
+
+it('never uses a search term or label name as the id of an open thread', () => {
+  for (const route of ['search', 'label']) {
+    const list = `https://mail.google.com/mail/u/0/#${route}/1234567890abcdef`
+    expect(() => parseGmailRef(list)).toThrow(/orca gmail search/)
+    expect(parseGmailRef(`${list}/16426a350b26c62c`)).toEqual({
+      kind: 'thread',
+      id: '16426a350b26c62c'
+    })
+  }
+})

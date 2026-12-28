@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CreateIntentParams,
   SendParams
-} from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { AgentSessionAttachmentPathUploadResult } from '../../../../../shared/agent-session/agent-session-attachments'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/execution-host/execution-host'
+import type { AgentSessionAttachmentPathUploadResult } from '#shared/agent-session/agent-session-attachments'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   cleanupCreateMessageFixture,
   created,
@@ -30,8 +30,8 @@ import {
 import {
   dropStructuredAgentSessionSends,
   stopStructuredAgentSessionSends
-} from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import { UPLOAD_STALL_TIMEOUT_MS } from '@/components/native-chat/session/structured/delivery/structured-agent-session-upload-queue'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
+import { UPLOAD_STALL_TIMEOUT_MS } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-upload-queue'
 import {
   compatibilityEntry,
   runtimeCompatibilityChecks

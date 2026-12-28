@@ -5,7 +5,7 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import { allowBotChatRestartWake } from '../../runtime/orchestration/mailbox/structured-pointer/restored-mail-admission'
 import type { StructuredAgentSessionLaunchContinuationOnce } from '../../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { BotController } from '../bot-controller'
+import type { BotController } from '../core/bot-controller'
 import { closeFinishedBotChatsOnStart } from './bot-finished-chat-sweeps'
 import { isBotOwnChat } from './bot-own-chat'
 import { botOfSession } from './bot-session-tabs'
@@ -13,10 +13,14 @@ import { botOfSession } from './bot-session-tabs'
 type BotChatRestartWakeRuntime = {
   bots: Pick<BotController, 'list' | 'enabled'>
   getOrchestrationDb: () => OrchestrationDb
-  structuredAgentSessionLaunchContinuation: Pick<
-    StructuredAgentSessionLaunchContinuationOnce,
-    'continued'
-  >
+  parts: {
+    chats: {
+      structuredAgentSessionLaunchContinuation: Pick<
+        StructuredAgentSessionLaunchContinuationOnce,
+        'continued'
+      >
+    }
+  }
   redriveRestoredStructuredMail: (onlyChat?: (sessionId: string | undefined) => boolean) => void
 }
 
@@ -35,7 +39,7 @@ function wakeableBotChat(runtime: BotChatRestartWakeRuntime, sessionId: string):
  *  can start. Waits for the continuation that ran (a retried restoration's included); one that failed
  *  or never ran leaves what the last run cut unknown, so no bot chat is woken. */
 export function wakeRestartHeldBotChats(runtime: BotChatRestartWakeRuntime): void {
-  void runtime.structuredAgentSessionLaunchContinuation.continued
+  void runtime.parts.chats.structuredAgentSessionLaunchContinuation.continued
     .then(async (settled) => {
       if (settled.cutUnknown) {
         return

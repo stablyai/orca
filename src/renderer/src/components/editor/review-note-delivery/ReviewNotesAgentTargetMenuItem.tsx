@@ -1,5 +1,6 @@
 import React from 'react'
-import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
@@ -9,9 +10,9 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
 import type { NotesSendAgentTarget } from '@/lib/agent-session/messaging/notes-send-agent-targets'
-import { agentRowDisplayDotState } from '../../../../../shared/agent-row-dot-state'
-import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 
 export type AgentTargetMenuItemProps = {
   target: NotesSendAgentTarget

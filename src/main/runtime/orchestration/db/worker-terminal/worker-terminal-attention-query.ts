@@ -6,7 +6,7 @@ import {
 } from '../attempt-observation-store'
 import type { AttemptProjectedOutcome } from '../attempt-observation-types'
 import type { DispatchStatus, WorkerDispatchState } from '../orchestration-records'
-import type { TerminalExitCause } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 import { ATTEMPT_OBSERVATION_FACT_COLUMN_LIST } from '../row-column-lists'
 
@@ -168,21 +168,21 @@ export function projectWorkerAttentionInputs(
 }
 
 export function getWorkerAttentionFactsForDispatches(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   dispatchIds: readonly string[],
   authorityNow: number
 ): Map<string, WorkerAttentionFacts> {
-  return projectWorkerAttentionInputs(readWorkerAttentionInputs(this, dispatchIds), authorityNow)
+  return projectWorkerAttentionInputs(readWorkerAttentionInputs(db, dispatchIds), authorityNow)
 }
 
 export function getWorkerAttentionFacts(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   dispatchId: string,
   authorityNow: number
 ): WorkerAttentionFacts {
-  const facts = this.getWorkerAttentionFactsForDispatches([dispatchId], authorityNow).get(
-    dispatchId
-  )
+  const facts = db.terminalListing
+    .getWorkerAttentionFactsForDispatches([dispatchId], authorityNow)
+    .get(dispatchId)
   if (!facts) {
     throw new Error(`Dispatch ${dispatchId} was not found.`)
   }

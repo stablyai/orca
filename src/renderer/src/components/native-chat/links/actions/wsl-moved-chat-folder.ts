@@ -13,8 +13,18 @@ export type WslMovedChatFolder = {
   projectName: string
   distro: string
   oldRoot: string
-  /** The same folder on the host; null when its place is unknown or the host lists no workspace of the project. */
+  /** The host lists a workspace of the project. */
+  isProjectListed: boolean
+  /** The same folder on the host; null when its place is unknown. */
   hostRoot: string | null
+}
+
+/** While the folder's place is unknown, only a full Linux path names a file on the host. */
+export function isWslMovedChatPathKnown(
+  absolutePath: string,
+  folder: WslMovedChatFolder | undefined
+): boolean {
+  return folder?.hostRoot !== null || /^\/(?!\/)/.test(absolutePath)
 }
 
 /** Path text from the chat as the host reads it; a `:line` suffix and other texts stay as they are. */

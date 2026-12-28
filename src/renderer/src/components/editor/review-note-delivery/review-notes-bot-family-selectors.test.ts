@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
 import {
   collectChatTreeRunningWorktreeIdentitiesKey,
   createExtraWorktreesSelector,

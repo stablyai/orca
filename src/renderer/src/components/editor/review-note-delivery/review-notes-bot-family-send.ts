@@ -2,10 +2,10 @@ import { toast } from 'sonner'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+} from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { agentSendDisabledReasonLabel } from '@/lib/agent-session/messaging/agent-send-disabled-reason-label'
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'

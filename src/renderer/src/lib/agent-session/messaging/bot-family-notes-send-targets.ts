@@ -1,15 +1,15 @@
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChatTreeChat, BotChatTreeRead } from '../../../../../shared/bots/bot-chat-tree'
-import { isBotHome } from '../../../../../shared/bots/workspaces/bot-homes'
+import type { Bot } from '#shared/bot-types'
+import type { BotChatTreeChat, BotChatTreeRead } from '#shared/bots/chat-tree/bot-chat-tree'
+import { isBotHome } from '#shared/bots/workspaces/bot-homes'
 import {
   isLiveBotItemWorker,
   isOpenBotItemStatus,
   type BotItem,
   type BotItemStatus
-} from '../../../../../shared/bots/items/bot-items'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { HOME_CHAT_TITLE } from '../../../../../shared/bots/chat-tree/bot-chat-tree-model'
+} from '#shared/bots/items/bot-items'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { HOME_CHAT_TITLE } from '#shared/bots/chat-tree/bot-chat-tree-model'
 
 export {
   collectSiblingWorkspaces,

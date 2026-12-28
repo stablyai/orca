@@ -58,18 +58,28 @@ __orca_omp_cwd_is_usable() {
     [[ -d "$__orca_physical_cwd" && "$__orca_physical_cwd" -ef . ]]
   fi
 }
+__orca_omp_exec() {
+  if [[ "\${OSTYPE:-}" == darwin* ]]; then
+    # Why only omp: macOS gives it Orca's Dock icon, but Claude Code needs the ID to recognize its terminal (#21768).
+    # Why exec: macOS bash would stay the foreground process instead of omp. The last command keeps
+    # the shell's own not-found message, which automations read; an alias would hide that omp is missing.
+    ( unset -f omp; unalias omp 2>/dev/null || :; unset __CFBundleIdentifier; command -v omp >/dev/null && exec omp "$@"; command omp "$@" )
+  else
+    command omp "$@"
+  fi
+}
 __orca_omp_invoke() {
   local __orca_use_extension="$1"
   shift
   if [[ $__orca_use_extension -eq 1 && -n "\${ORCA_OMP_STATUS_EXTENSION:-}" && -f "\${ORCA_OMP_STATUS_EXTENSION}" ]]; then
     if [[ "\${1:-}" == "launch" ]]; then
       shift
-      command omp launch --extension "\${ORCA_OMP_STATUS_EXTENSION}" "$@"
+      __orca_omp_exec launch --extension "\${ORCA_OMP_STATUS_EXTENSION}" "$@"
     else
-      command omp --extension "\${ORCA_OMP_STATUS_EXTENSION}" "$@"
+      __orca_omp_exec --extension "\${ORCA_OMP_STATUS_EXTENSION}" "$@"
     fi
   else
-    command omp "$@"
+    __orca_omp_exec "$@"
   fi
 }
 __orca_omp() {
@@ -114,24 +124,22 @@ export function getPowerShellOmpShellWrapper(): string {
 if ($env:ORCA_OMP_STATUS_EXTENSION -or -not (Test-Path Function:omp)) {
     function Global:omp {
         Set-StrictMode -Off
-        $ext = $env:ORCA_OMP_STATUS_EXTENSION
-        $exe = @(Get-Command omp -Type Application,ExternalScript -ea 0)[0].Source
-        $argv = $args
-        if ('${skip}'.Split(' ') -notcontains $args[0] -and [IO.File]::Exists($ext)) {
-            $argv = '--extension', $ext + $args
-            if ($args[0] -eq 'launch') { $argv[0], $argv[1], $argv[2] = 'launch', '--extension', $ext }
+        $x = $env:ORCA_OMP_STATUS_EXTENSION
+        $e = @(Get-Command omp -Type Application,ExternalScript -ea 0)[0].Source
+        $a = $args
+        if ('${skip}'.Split(' ') -notcontains $args[0] -and [IO.File]::Exists($x)) {
+            $a = '--extension', $x + $args
+            if ($args[0] -eq 'launch') { $a[0], $a[1], $a[2] = 'launch', '--extension', $x }
         }
-        if ($args -match '[\\r\\n]') {
-            if ($exe -match '\\.(bat|cmd)$') {
-                $dir = Split-Path $exe
-                $exe = if ([IO.File]::ReadAllText($exe) -match 'dp0%?\\\\([^"]*@oh-my-pi\\\\[^"]+)"' -and
-                    [IO.File]::Exists(($js = "$dir/$($Matches[1])"))) {
-                    @(Get-Command "$dir/bun.exe", bun.exe, "$dir/node_modules/bun/bin/bun.exe" -Type Application -ea 0)[0].Source
-                }
-                $argv = @($js) + $argv
+        if ($args -match '[\\r\\n]' -and $e -match '\\.(bat|cmd)$') {
+            $d = Split-Path $e
+            $e = if ([IO.File]::ReadAllText($e) -match 'dp0%?\\\\([^"]*@oh-my-pi\\\\[^"]+)"' -and
+                [IO.File]::Exists(($j = "$d/$($Matches[1])"))) {
+                @(Get-Command "$d/bun.exe", bun.exe, "$d/node_modules/bun/bin/bun.exe" -Type Application -ea 0)[0].Source
             }
+            $a = @($j) + $a
         }
-        if ($exe) { $argv = @(__OrcaEscapeNativeArgs $exe $argv); & $exe @argv } else {
+        if ($e) { $a = @(__OrcaEscapeNativeArgs $e $a); if ($MyInvocation.ExpectingInput) { $input | & $e @a } else { & $e @a } } else {
             $global:LASTEXITCODE = 127
             Write-Error "omp not found, or its batch file cuts multi-line prompts"
         }

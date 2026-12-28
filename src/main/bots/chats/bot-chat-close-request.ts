@@ -1,11 +1,11 @@
 // `orca bot chats close`: closes one of a bot's side chats on request, the way a finished one closes on
 // its own: its agent stops, its history stays and `orca bot chats open` brings it back.
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
-import type { Bot } from '../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botHomeOfSession } from '../../../shared/bots/bot-home-of'
-import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
-import type { BotChatCloseOutcome } from '../../../shared/bots/bot-chat-row'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { Bot } from '#shared/bot-types'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botHomeOfSession } from '#shared/bots/chats/bot-home-of'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
+import type { BotChatCloseOutcome } from '#shared/bots/chats/bot-chat-row'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -87,7 +87,7 @@ export async function closeBotChatOnRequest(
     if (starter !== 'owner' || tab !== 'owner') {
       return "It is a teammate's chat."
     }
-    if (runtime.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
+    if (runtime.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
       return 'A teammate has it open.'
     }
     if (isThreadLinkedChat(runtime, chatIds)) {

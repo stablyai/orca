@@ -1,14 +1,20 @@
+import { useAppStore } from '@/store/index'
+import {
+  appendPendingSendCache,
+  nextNativeChatPendingSendId
+} from '@/store/native-chat/pending-sends/native-chat-pending-send-cache'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   reserveStructuredAgentSessionSend,
   sendStructuredAgentSessionMessage
-} from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { structuredAgentSessionSendsHeld } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
-import type { StructuredAgentSessionSent } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
+import type { StructuredAgentSessionSent } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
 import { openBotChat } from '@/lib/bot-catalog'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
@@ -53,12 +59,36 @@ export async function sendMessageToAgent(
     return { status: 'empty', code: 'empty' }
   }
   if (target.kind === 'terminal') {
-    return sendNotesToActiveAgentSession({
+    const paneKey = makePaneKey(target.tabId, target.leafId)
+    // Read before the send, which can end this turn.
+    const running = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
+    const sentAt = Date.now()
+    const result = await sendNotesToActiveAgentSession({
       worktreeId: target.worktreeId ?? worktreeId,
       prompt,
       noteTarget: { tabId: target.tabId, leafId: target.leafId },
       ...(submit ? {} : { submit: false })
     })
+    // The transcript has no row until the agent takes it, so its chat would show nothing.
+    if (
+      submit &&
+      result.status === 'sent' &&
+      running?.state === 'working' &&
+      running.agentType &&
+      running.turnStartedAt !== undefined
+    ) {
+      appendPendingSendCache(
+        { paneKey, agent: running.agentType },
+        {
+          id: nextNativeChatPendingSendId(sentAt),
+          text: prompt,
+          sentAt,
+          queuedDuringWorkingEpoch: running.turnStartedAt,
+          outsideChat: true
+        }
+      )
+    }
+    return result
   }
   // A chat's unsent text belongs in its composer; this path only sends to it.
   if (!submit) {

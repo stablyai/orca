@@ -1,12 +1,9 @@
 import {
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   type AgentSessionAttachmentPathUploadResult
-} from '../../../../../shared/agent-session/agent-session-attachments'
-import type { BotItemStatus } from '../../../../../shared/bots/items/bot-items'
-import type {
-  DiffComment,
-  DiffReviewScope
-} from '../../../../../shared/file-review/diff-comment-types'
+} from '#shared/agent-session/agent-session-attachments'
+import type { BotItemStatus } from '#shared/bots/items/bot-items'
+import type { DiffComment, DiffReviewScope } from '#shared/file-review/diff-comment-types'
 
 export type CrossWorkspaceNotesDiffMetadata = {
   scopes?: readonly DiffReviewScope[]

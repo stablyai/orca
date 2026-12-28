@@ -1,7 +1,7 @@
 // What a Tidy-up runner needs from its host: the bots, their chats and memory, the run's session,
 // and, for a pilot bot's status move, salvage's record and the owner's names.
-import type { Bot } from '../../../shared/bot-types'
-import type { BotTidyUpNote } from '../../../shared/bots/soul-memory/bot-tidy-up'
+import type { Bot } from '#shared/bot-types'
+import type { BotTidyUpNote } from '#shared/bots/soul-memory/bot-tidy-up'
 import type { BotAutomationSessions } from '../../automations/bot-automation-launch'
 import type { BackgroundRunPower, BackgroundRunStop } from '../automations/bot-background-run'
 import type { BotLookAroundStore } from '../look-around/bot-look-around-store'
@@ -9,7 +9,7 @@ import type { BotMemoryRecord } from './bot-memory-record'
 import type { BotSalvageStore } from './bot-memory-salvage-store'
 import type { TidyUpChat, TidyUpMemoryFile } from './bot-memory-tidy-up'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
-import type { BotTurnWatch } from '../bot-run-turn-watch'
+import type { BotTurnWatch } from '../runs/bot-run-turn-watch'
 import type { UnsettledBotSessions } from '../chats/bot-unsettled-sessions'
 
 export type BotTidyUpRunnerDeps = {
@@ -30,6 +30,8 @@ export type BotTidyUpRunnerDeps = {
   salvage?: Pick<BotSalvageStore, 'recordMoved'>
   /** The files in the bot's memory/ folder, the archive among them, as far as the prompt reads. */
   memoryFiles: (folder: string) => Promise<TidyUpMemoryFile[]>
+  /** The text of the bot's own skills, never one a link reaches. */
+  ownSkills: (folder: string) => Promise<string>
   homeFolder: (bot: Bot) => string
   sessions: Pick<BotAutomationSessions, 'startConversation' | 'release'>
   watchTurns: () => Promise<BotTurnWatch>

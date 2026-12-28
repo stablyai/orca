@@ -32,11 +32,12 @@ import { RetiredWorktreeNamePersistence } from './project-catalog/retired-worktr
 import { SshLeaseRecoveryOperations } from './ssh-state/ssh-lease-recovery-operations'
 import { OrcadSourceExportPersistence } from '../migrating-orcad-catalog/source/catalog/orcad-source-export'
 import { OrcadCatalogImportPersistence } from '../migrating-orcad-catalog/orcad-catalog-import'
+import { OrcadStayedTabImportPersistence } from '../migrating-orcad-catalog/stayed-tabs/orcad-stayed-tab-import'
 import { OrcadCommitDurability } from '../migrating-orcad-catalog/catalog-commit/orcad-commit-durability'
 import { OrcadMigrationBlobInstallPersistence } from '../migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence'
 import { areHostBotsEnabled } from '../../bots/access/bot-team-policy'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
-import { botHome } from '../../../shared/bots/bot-home-of'
+import { botHome } from '../../../shared/bots/chats/bot-home-of'
 
 export type StoreParts = ReturnType<typeof createStoreParts>
 
@@ -95,6 +96,7 @@ export function createStoreParts(runtime: StoreRuntimeState) {
   const layoutCommands = new LayoutCommandPersistence(
     runtime,
     sessions,
+    sessionSnapshots,
     writes,
     // Retry persistence for terminal closes retained after failed writes; a close edits sessions only.
     () => scheduling.scheduleSave(WORKSPACE_SESSION_DOMAINS),
@@ -144,6 +146,7 @@ export function createStoreParts(runtime: StoreRuntimeState) {
       scheduling,
       orcadCommits
     ),
-    orcadBlobInstalls: new OrcadMigrationBlobInstallPersistence(runtime, orcadCommits)
+    orcadBlobInstalls: new OrcadMigrationBlobInstallPersistence(runtime, orcadCommits),
+    orcadStayedTabs: new OrcadStayedTabImportPersistence(runtime, metadata, scheduling)
   }
 }

@@ -1,10 +1,10 @@
 // A bot's work record: which worker each conversation's code work went to, checked against
 // orchestration on every use. A row closes only on proof; anything unknown keeps it.
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotWorkerSummary } from '../../../shared/bots/work/bot-work-list'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BotWorkerSummary } from '#shared/bots/work/bot-work-list'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { ownPullRequest } from './bot-work-pr-match'
-import type { BotWorkPullRequest } from '../../../shared/bots/work/bot-work-pull-request'
+import type { BotWorkPullRequest } from '#shared/bots/work/bot-work-pull-request'
 import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
 import { botWorkTurnNote, cleanBotWorkText } from './bot-work-turn-note'
 import {
@@ -16,13 +16,7 @@ import {
 } from './bot-work-row-read'
 import type { BotTurnAddress, BotWorkCheck, BotWorkRecordDeps } from './bot-work-types'
 
-export type {
-  BotTurnAddress,
-  BotWorkCheck,
-  BotWorkRecordDeps,
-  BotWorkWorker,
-  BotWorkWorkspace
-} from './bot-work-types'
+export type { BotTurnAddress, BotWorkWorker, BotWorkWorkspace } from './bot-work-types'
 
 // A stalled host never holds a message back: past this, the turn goes without a note.
 export const BOT_WORK_NOTE_TIMEOUT_MS = 1_500
@@ -190,6 +184,7 @@ export class BotWorkRecord {
         agent: worker?.agent ?? null,
         state: worker?.state ?? null,
         ...(worker?.idle ? { idle: true } : {}),
+        ...(worker?.waitsOnBackground ? { waitsOnBackground: true } : {}),
         ...(worker?.state === 'working' && worker.progressNote
           ? {
               progressNote: cleanBotWorkText(worker.progressNote),

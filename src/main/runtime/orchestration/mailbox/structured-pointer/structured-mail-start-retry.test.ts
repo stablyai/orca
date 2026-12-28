@@ -2,14 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { codexProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   dispatchRejectedByTransientStartFailure,
   wireRefusalIsTransientStartFailure
-} from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+} from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { ensureAgentSessionAttachmentClaimTables } from '../../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { runJournalTransaction } from '../../../../native-chat/agent-session-journal/database/journal-database'
 import { applyJournalDomainDispatch } from '../../../../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
@@ -79,14 +79,14 @@ const retryableRejection = () =>
   obs({ kind: 'rejected', cancelled: false, recovered: false, retryable: true })
 
 function enqueue(db: OrchestrationDb, sessionId: typeof SESSION_A, body: string) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'retry-test',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: sessionId
   })
   const mailbox = `run:${run.id}`
-  const message = db.insertMessage({
+  const message = db.messages.insertMessage({
     runId: run.id,
     from: 'worker-1',
     to: mailbox,
@@ -108,7 +108,7 @@ function createHarness(db: OrchestrationDb, startRetryDelaysMs: readonly number[
     getDb: () => db,
     getMessageWaiters: () => undefined,
     resolveStructuredTarget: (handle) => {
-      const run = handle.startsWith('run:') ? db.getRun(handle.slice(4)) : null
+      const run = handle.startsWith('run:') ? db.runs.getRun(handle.slice(4)) : null
       const owner = run ? currentRunCoordinatorOrcaSessionId(run) : null
       return owner ? { sessionId: owner, dispatchId: null } : null
     },
@@ -322,7 +322,7 @@ describe('structured mail bounded start-failure retries', () => {
       getDb: () => db,
       getMessageWaiters: () => undefined,
       resolveStructuredTarget: (handle) => {
-        const run = handle.startsWith('run:') ? db.getRun(handle.slice(4)) : null
+        const run = handle.startsWith('run:') ? db.runs.getRun(handle.slice(4)) : null
         const owner = run ? currentRunCoordinatorOrcaSessionId(run) : null
         return owner ? { sessionId: owner, dispatchId: null } : null
       },
@@ -410,7 +410,7 @@ describe('structured mail bounded start-failure retries', () => {
     }
     const runId = mailbox.slice('run:'.length)
     const post = (body: string) =>
-      db.insertMessage({ runId, from: 'worker-2', to: mailbox, subject: 'Update', body })
+      db.messages.insertMessage({ runId, from: 'worker-2', to: mailbox, subject: 'Update', body })
     const unread = () =>
       Number(
         db.db
@@ -481,7 +481,7 @@ describe('structured mail bounded start-failure retries', () => {
 
     expect(h.startAttempts()).toBe(1)
     expect(h.dispatches).toEqual([])
-    expect(h.db.getMessageById(h.message.id)!.read).toBe(0)
+    expect(h.db.inbox.getMessageById(h.message.id)!.read).toBe(0)
     const firstRow = h.db.structuredMailSends.getStructuredMailSend(h.mailbox, h.message.id)
     expect(firstRow).toBeDefined()
     const afterFirst = h.readHistory()
@@ -500,7 +500,7 @@ describe('structured mail bounded start-failure retries', () => {
     expect(h.startAttempts()).toBe(2)
     expect(h.dispatches).toHaveLength(1)
     expect(h.dispatches[0]).not.toBe(firstRow!.operation_id)
-    expect(h.db.getMessageById(h.message.id)!.read).toBe(1)
+    expect(h.db.inbox.getMessageById(h.message.id)!.read).toBe(1)
     expect(h.db.structuredMailSends.getStructuredMailSend(h.mailbox, h.message.id)).toBeUndefined()
     const afterSecond = h.readHistory()
     expect(afterSecond.submissions.map((submission) => submission.dispatchState)).toEqual([

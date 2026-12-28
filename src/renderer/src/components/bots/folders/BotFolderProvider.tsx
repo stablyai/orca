@@ -12,10 +12,11 @@ import { revealElementInScrollContainer } from '@/components/sidebar/worktree-li
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { FolderMenuContext, type FolderAction } from './BotFolderMenu'
 import { toast } from 'sonner'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
-import { moveBotPin, toggleBotPin } from '../bot-pins'
+import { isBotPin, moveBotPin, toggleBotPin } from '../sidebar/ordering/bot-pins'
 import { moveToFolder } from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from '../sidebar/rows/bot-sidebar-virtual-scroll'
 import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
@@ -25,7 +26,7 @@ import type {
 } from '../sidebar/ordering/use-bot-sidebar-selection'
 import { focusFellToNothing } from '../needs-you/use-needs-you-focus'
 const FolderDialog = lazyWithPreload(
-  () => import('../BotFolderDialog').then((m) => ({ default: m.BotFolderDialog })),
+  () => import('./BotFolderDialog').then((m) => ({ default: m.BotFolderDialog })),
   { reloadKey: 'bot-folder-dialog' }
 )
 
@@ -72,7 +73,7 @@ export function BotFolderProvider({
   const t = useTranslate()
   const shownFolders = shown.folders
   const manualRootIds = manual ? grouped?.rootIds : undefined
-  const [position, setPosition] = useState('')
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const [folderAction, setFolderAction] = useState<FolderAction | null>(
     startWithFolder ? { kind: 'new', keys: [] } : null
   )
@@ -136,19 +137,22 @@ export function BotFolderProvider({
       filedIn: (id: string) => grouped?.byKey.get(id)?.id,
       toggle: (id: string) => {
         const at = rows.findIndex((row) => row.id === id)
-        toggleBotPin(id, nameOf(id), !listed.length)
+        const unpins = isBotPin(id)
+        if (toggleBotPin(id, !listed.length) && unpins) {
+          announce(t('bots.pins.removed', '{{name}} unpinned', { name: nameOf(id) }))
+        }
         keepRowFocus(listRef.current, [id, (rows[at + 1] ?? rows[at - 1])?.id])
       },
       shift: (id: string, step: number) => {
         const to = listed.indexOf(id) + step
         if (listed[to] && moveBotPin(listed, id, to)) {
           const at = { name: nameOf(id), at: to + 1, count: listed.length }
-          setPosition(t('bots.pins.position', '{{name}}, {{at}} of {{count}}', at))
+          announce(t('bots.pins.position', '{{name}}, {{at}} of {{count}}', at))
           keepRowFocus(listRef.current, [id])
         }
       }
     }
-  }, [canPin, pinned, grouped, rows, savedEntries, layout, listRef, t])
+  }, [announce, canPin, pinned, grouped, rows, savedEntries, layout, listRef, t])
   const menu = useMemo(
     () =>
       enabled
@@ -193,9 +197,7 @@ export function BotFolderProvider({
   return (
     <FolderMenuContext.Provider value={menu}>
       {children}
-      <div role="status" className="sr-only">
-        {position}
-      </div>
+      {statusRegion}
       {folderAction && (
         <Suspense fallback={null}>
           <FolderDialog

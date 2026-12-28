@@ -1,6 +1,6 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { StructuredAgentSessionAttachment } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { StructuredAgentSessionAttachment } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
 import {
   getPartialNoteImageRetry,
@@ -14,10 +14,10 @@ import {
   prepareStructuredNoteImages,
   type StructuredNoteImageUploadDeps
 } from './structured-note-image-upload'
-import type { StructuredAgentSessionAttachmentPreparation } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-slot'
-import { UPLOAD_STALL_TIMEOUT_MS } from '@/components/native-chat/session/structured/delivery/structured-agent-session-upload-queue'
+import type { StructuredAgentSessionAttachmentPreparation } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
+import { UPLOAD_STALL_TIMEOUT_MS } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-upload-queue'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { resolveNativeChatRuntimeSessionAttachmentOwner } from '@/components/native-chat/attachments/uploads/native-chat-attachment-owner'
+import { resolveNativeChatRuntimeSessionAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 
 export type StructuredSendPreparation =
   | {

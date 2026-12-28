@@ -103,18 +103,30 @@ export type RemoteEnvelopeFields = {
   spooledAgeMs?: number
 }
 
+type RemoteEnvelopeFacts = Omit<RemoteAgentStatusEnvelope, 'paneKey' | 'payload'>
+
+const MAX_CONTINUED_SESSION_ID_LENGTH = 256
+
+function isSpooledAgeMs(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= AGENT_HOOK_SPOOL_MAX_AGE_MS
+  )
+}
+
+function trimmedText(value: unknown): string | undefined {
+  return typeof value === 'string' ? value.trim() || undefined : undefined
+}
+
 export function resolveRemoteEvidenceObservedAt(
   envelope: Pick<RemoteAgentStatusEnvelope, 'evidenceAgeMs' | 'spooledAgeMs' | 'isReplay'>
 ): number | undefined | null {
   const { evidenceAgeMs: age, spooledAgeMs, isReplay } = envelope
   if (
     (age !== undefined && (typeof age !== 'number' || !Number.isSafeInteger(age) || age < 0)) ||
-    (spooledAgeMs !== undefined &&
-      (isReplay !== true ||
-        typeof spooledAgeMs !== 'number' ||
-        !Number.isSafeInteger(spooledAgeMs) ||
-        spooledAgeMs < 0 ||
-        spooledAgeMs > AGENT_HOOK_SPOOL_MAX_AGE_MS))
+    (spooledAgeMs !== undefined && (isReplay !== true || !isSpooledAgeMs(spooledAgeMs)))
   ) {
     return null
   }
@@ -149,125 +161,102 @@ export function resolveStatedPayload(
     : null
 }
 
-export function normalizeRemoteEnvelopeFields(envelope: {
-  hookEventName?: string
-  source?: unknown
-  providerPromptId?: unknown
-  grokPromptBoundary?: unknown
-  opensTurn?: unknown
-  continuesOwnerSession?: unknown
-  continuesFromSession?: unknown
-  turnEndedAt?: unknown
-  turnEndDisposition?: unknown
-  compactTrigger?: unknown
-  worktreeId?: string
-  promptInteractionKey?: string
-  toolUseId?: string
-  claudeSettledRequests?: unknown
-  isReplay?: boolean
-  toolAgentId?: string
-  teammateName?: string
-  toolAgentType?: string
-  providerSession?: unknown
-  agentPresence?: unknown
-  endedByUser?: unknown
-  spooledAgeMs?: unknown
-}): RemoteEnvelopeFields {
+/** A live Claude SessionStart that carries on its pane's session, and the session it came from when named. */
+function readOwnerSessionContinuation(
+  envelope: RemoteEnvelopeFacts,
+  source: AgentHookSource | undefined,
+  hookEventName: string | undefined
+): Pick<RemoteEnvelopeFields, 'continuesOwnerSession' | 'continuesFromSession'> {
+  if (
+    source !== 'claude' ||
+    hookEventName !== 'SessionStart' ||
+    envelope.continuesOwnerSession !== true ||
+    envelope.isReplay === true
+  ) {
+    return {}
+  }
+  if (envelope.continuesFromSession === undefined) {
+    return { continuesOwnerSession: true }
+  }
+  const continuesFromSession = trimmedText(envelope.continuesFromSession)
+  // Fail closed when a peer names an invalid session instead of falling back.
+  return continuesFromSession && continuesFromSession.length <= MAX_CONTINUED_SESSION_ID_LENGTH
+    ? { continuesOwnerSession: true, continuesFromSession }
+    : {}
+}
+
+function readProviderPromptId(
+  value: unknown,
+  source: AgentHookSource | undefined
+): string | undefined {
+  if (source === 'claude') {
+    return normalizeClaudePromptId(value)
+  }
+  return source === 'grok' ? normalizeGrokPromptId(value) : undefined
+}
+
+function readHostTurnEnd({
+  turnEndedAt,
+  turnEndDisposition
+}: RemoteEnvelopeFacts): HostTurnEndFacts {
+  return {
+    ...(isTurnEndedAt(turnEndedAt) ? { turnEndedAt } : {}),
+    ...(isTurnEndDisposition(turnEndDisposition) ? { turnEndDisposition } : {})
+  }
+}
+
+/** Live hooks settle their own requests, except a batch end, which lists the requests it resolved; retained settlements repair replay gaps. */
+function readEnvelopeSettledRequests({
+  claudeSettledRequests,
+  hookEventName,
+  isReplay
+}: RemoteEnvelopeFacts): RemoteEnvelopeFields['claudeSettledRequests'] {
+  if (isReplay === true) {
+    return readClaudeSettledRequests(claudeSettledRequests)
+  }
+  return hookEventName === 'PostToolBatch'
+    ? readClaudeSettledRequests(claudeSettledRequests, Number.POSITIVE_INFINITY)
+    : undefined
+}
+
+export function normalizeRemoteEnvelopeFields(envelope: RemoteEnvelopeFacts): RemoteEnvelopeFields {
   const source = isAgentHookSource(envelope.source) ? envelope.source : undefined
-  const hookEventName =
-    typeof envelope.hookEventName === 'string' && envelope.hookEventName.trim().length > 0
-      ? envelope.hookEventName.trim()
-      : undefined
-  const rawContinuesOwnerSession =
-    source === 'claude' &&
-    hookEventName === 'SessionStart' &&
-    envelope.continuesOwnerSession === true &&
-    envelope.isReplay !== true
-  const rawContinuesFromSession =
-    rawContinuesOwnerSession && typeof envelope.continuesFromSession === 'string'
-      ? envelope.continuesFromSession.trim()
-      : undefined
-  // Fail closed when a peer sends continuesFromSession with an invalid value instead of falling back.
-  const hasInvalidContinuesFromSession =
-    rawContinuesOwnerSession &&
-    envelope.continuesFromSession !== undefined &&
-    (!rawContinuesFromSession || rawContinuesFromSession.length > 256)
-  const continuesOwnerSession =
-    rawContinuesOwnerSession && !hasInvalidContinuesFromSession ? (true as const) : undefined
-  const continuesFromSession = continuesOwnerSession ? rawContinuesFromSession : undefined
+  const hookEventName = trimmedText(envelope.hookEventName)
+  const fromClaude = source === 'claude'
+  const isLive = envelope.isReplay !== true
+  const { compactTrigger, spooledAgeMs } = envelope
+  const { continuesOwnerSession, continuesFromSession } = readOwnerSessionContinuation(
+    envelope,
+    source,
+    hookEventName
+  )
   return {
     hookEventName,
     source,
-    providerPromptId:
-      source === 'claude'
-        ? normalizeClaudePromptId(envelope.providerPromptId)
-        : source === 'grok'
-          ? normalizeGrokPromptId(envelope.providerPromptId)
-          : undefined,
+    providerPromptId: readProviderPromptId(envelope.providerPromptId, source),
     grokPromptBoundary:
       source === 'grok' && envelope.grokPromptBoundary === true ? true : undefined,
-    opensTurn:
-      source === 'claude' && envelope.opensTurn === true && envelope.isReplay !== true
-        ? true
-        : undefined,
+    opensTurn: fromClaude && envelope.opensTurn === true && isLive ? true : undefined,
     continuesOwnerSession,
     continuesFromSession,
-    hostTurnEnd: {
-      ...(isTurnEndedAt(envelope.turnEndedAt) ? { turnEndedAt: envelope.turnEndedAt } : {}),
-      ...(isTurnEndDisposition(envelope.turnEndDisposition)
-        ? { turnEndDisposition: envelope.turnEndDisposition }
-        : {})
-    },
+    hostTurnEnd: readHostTurnEnd(envelope),
     compactTrigger:
-      source === 'claude' &&
-      (envelope.compactTrigger === 'manual' || envelope.compactTrigger === 'auto')
-        ? envelope.compactTrigger
+      fromClaude && (compactTrigger === 'manual' || compactTrigger === 'auto')
+        ? compactTrigger
         : undefined,
     worktreeId:
-      envelope.worktreeId !== undefined && envelope.worktreeId.trim().length > 0
-        ? envelope.worktreeId.trim()
-        : undefined,
-    promptInteractionKey:
-      typeof envelope.promptInteractionKey === 'string' &&
-      envelope.promptInteractionKey.trim().length > 0
-        ? envelope.promptInteractionKey.trim()
-        : undefined,
-    toolUseId:
-      typeof envelope.toolUseId === 'string' && envelope.toolUseId.trim().length > 0
-        ? envelope.toolUseId.trim()
-        : undefined,
-    // Live hooks settle their own requests, except a batch end, which lists the requests it resolved; retained settlements repair replay gaps.
-    claudeSettledRequests:
-      source !== 'claude'
-        ? undefined
-        : envelope.isReplay === true
-          ? readClaudeSettledRequests(envelope.claudeSettledRequests)
-          : envelope.hookEventName === 'PostToolBatch'
-            ? readClaudeSettledRequests(envelope.claudeSettledRequests, Number.POSITIVE_INFINITY)
-            : undefined,
-    toolAgentId:
-      typeof envelope.toolAgentId === 'string' && envelope.toolAgentId.trim().length > 0
-        ? envelope.toolAgentId.trim()
-        : undefined,
-    teammateName:
-      typeof envelope.teammateName === 'string' && envelope.teammateName.trim().length > 0
-        ? envelope.teammateName.trim()
-        : undefined,
-    toolAgentType:
-      typeof envelope.toolAgentType === 'string' && envelope.toolAgentType.trim().length > 0
-        ? envelope.toolAgentType.trim()
-        : undefined,
+      envelope.worktreeId === undefined ? undefined : envelope.worktreeId.trim() || undefined,
+    promptInteractionKey: trimmedText(envelope.promptInteractionKey),
+    toolUseId: trimmedText(envelope.toolUseId),
+    claudeSettledRequests: fromClaude ? readEnvelopeSettledRequests(envelope) : undefined,
+    toolAgentId: trimmedText(envelope.toolAgentId),
+    teammateName: trimmedText(envelope.teammateName),
+    toolAgentType: trimmedText(envelope.toolAgentType),
     providerSession: normalizeAgentProviderSession(envelope.providerSession) ?? undefined,
     agentPresence: readAgentProcessPresence(envelope.agentPresence),
     // A relayed quit hook retires the pane's resume as a local one does; older relays omit it.
-    endedByUser: envelope.endedByUser === true && envelope.isReplay !== true ? true : undefined,
-    ...(envelope.isReplay === true &&
-    typeof envelope.spooledAgeMs === 'number' &&
-    Number.isSafeInteger(envelope.spooledAgeMs) &&
-    envelope.spooledAgeMs >= 0 &&
-    envelope.spooledAgeMs <= AGENT_HOOK_SPOOL_MAX_AGE_MS
-      ? { spooledAgeMs: envelope.spooledAgeMs }
-      : {})
+    endedByUser: envelope.endedByUser === true && isLive ? true : undefined,
+    ...(!isLive && isSpooledAgeMs(spooledAgeMs) ? { spooledAgeMs } : {})
   }
 }
 

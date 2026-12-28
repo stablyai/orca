@@ -5,7 +5,7 @@ import {
   addStructuredLaunchCaller,
   type StructuredPromptDeliveryResult
 } from './structured-agent-session-launch-callers'
-import type { StructuredAgentSessionAttachment } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionAttachment } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   stageStructuredLaunchPrompt,
   type StructuredLaunchPromptOptions
