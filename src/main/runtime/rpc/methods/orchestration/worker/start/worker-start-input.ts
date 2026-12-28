@@ -20,6 +20,8 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   inheritedLaunchPreferences?: boolean
   /** Set internally when `worktree` was defaulted from `--retry-of`, never supplied by callers. */
   inheritedWorktree?: boolean
+  /** Set internally when `forQuestion` is the caller's only open question, never supplied by callers. */
+  questionInferred?: boolean
 }
 
 export type LocalWorkerStartRequest = {

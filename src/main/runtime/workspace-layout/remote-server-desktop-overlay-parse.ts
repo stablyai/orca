@@ -1,15 +1,15 @@
 // Parsing and structural equality helpers for RemoteServerDesktopOverlayStore.
 
-import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
-import type { BrowserPage } from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { PureClientDesktopBrowserTabMeta } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import type { PureClientDesktopBrowserTabMeta } from '#shared/workspace-session/pure-client-desktop-overlay'
 import { readableDraft, type StoredDraft } from './remote-server-draft-origins'
-import { foldRepeatedEditorFile } from '../../../shared/workspace-session/repeated-editor-files'
+import { foldRepeatedEditorFile } from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedBrowserPage,
   PersistedOpenFile
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const OVERLAY_VERSION = 1
 export const MIGRATED_WINDOW_KEY = '__migrated__'

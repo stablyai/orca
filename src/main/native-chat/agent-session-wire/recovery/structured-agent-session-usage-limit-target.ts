@@ -1,7 +1,7 @@
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { RestartSelection } from '../host/structured-agent-session-account-move-transition'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 
 /** Remember a failed check at the actual launch or delivery barrier. Rechecking after
  * an unrelated failure could misclassify that failure as safe to retry. */

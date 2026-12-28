@@ -17,6 +17,7 @@ import {
   removeMissingWorktreeRegistration,
   removeWorktree
 } from '../../../git/worktrees/removal/worktree-removal'
+import { leftoverCheckoutRefusal } from '../leftover-checkout-refusal'
 import { cleanupLocalOrphanedWorktreeDirectory } from '../local-orphaned-worktree-cleanup'
 import { recoverPartialLocalWorktreeRemoval } from '../local-worktree-removal-recovery'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
@@ -188,6 +189,9 @@ export async function removeRegisteredLocalWorktree(
           ) {
             throw error
           }
+          const leftoverRefusal = force
+            ? null
+            : leftoverCheckoutRefusal(canonicalWorktreePath, localWorktreeGitOptions, removedMeta)
           let trashed = false
           const onTrashed = (trashPath: string) => {
             trashed = true
@@ -204,6 +208,7 @@ export async function removeRegisteredLocalWorktree(
           const recoveredRemovalResult = await recoverPartialLocalWorktreeRemoval({
             error,
             force,
+            leftoverRefusal,
             canonicalWorktreePath,
             repoPath: repo.path,
             localWorktreeGitOptions,
@@ -227,6 +232,7 @@ export async function removeRegisteredLocalWorktree(
               repo.path,
               canonicalWorktreePath,
               localWorktreeGitOptions,
+              leftoverRefusal,
               (path) => context.runtime.parts.commands.closeFileWatchersForRemoval(path),
               checkoutDeleteSignal,
               guard.markerOptions,

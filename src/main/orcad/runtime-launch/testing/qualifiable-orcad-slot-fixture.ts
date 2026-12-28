@@ -4,11 +4,11 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach } from 'vitest'
-import { nodeRuntimeAsset } from '../../../../shared/node-runtime/node-runtime-pin'
+import { nodeRuntimeAsset } from '#shared/node-runtime/node-runtime-pin'
 import {
   ORCAD_MOBILE_WEB_MANIFEST,
   orcadNodeRuntimeRelativePath
-} from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   listOrcadArtifactFilenames,
   readOrcadArtifactIdentity

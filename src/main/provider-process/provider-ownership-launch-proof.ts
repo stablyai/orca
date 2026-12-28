@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { providerOwnerPidAbsent, type ProviderProcessRow } from './provider-process-row-read'
 import {
   readProviderProcessIdentity,

@@ -60,7 +60,7 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
     /** Paints a screen and waits until the runtime has read it. */
     paint,
     send: (prompt: string, sendOptions: RuntimeAgentPromptWriteOptions) =>
-      runtime.sendTerminalAgentPrompt(handle, prompt, {
+      runtime.parts.input.sendTerminalAgentPrompt(handle, prompt, {
         acceptQueued: true,
         observationTimeoutMs: 0,
         requestId: `req-${options.agent}-retry`,

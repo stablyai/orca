@@ -45,7 +45,7 @@ async function resolveTargetRepo(
 ): Promise<{ repo: Repo; worktreeId?: string }> {
   if (target.repo) {
     return {
-      repo: (await client.call<{ repo: Repo }>('repo.show', { repo: target.repo })).result.repo
+      repo: (await client.call('repo.show', { repo: target.repo })).result.repo
     }
   }
   const worktree = (
@@ -53,9 +53,7 @@ async function resolveTargetRepo(
       worktree: target.workspace
     })
   ).result.worktree
-  const { repo } = (
-    await client.call<{ repo: Repo }>('repo.show', { repo: `id:${worktree.repoId}` })
-  ).result
+  const { repo } = (await client.call('repo.show', { repo: `id:${worktree.repoId}` })).result
   return { repo, worktreeId: worktree.id }
 }
 
@@ -129,7 +127,9 @@ async function routeAutomationCreate(
     return here
   }
   const writer = new RuntimeClient(client.userDataPath, undefined, null, server.id)
-  const { repos } = (await writer.call<{ repos: Pick<Repo, 'id'>[] }>('repo.list')).result
+  const { repos } = (
+    await writer.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
+  ).result
   // A project only on the desktop's copy goes to the desktop, which refuses it.
   if (!repos.some((entry) => entry.id === repo.id)) {
     return here
