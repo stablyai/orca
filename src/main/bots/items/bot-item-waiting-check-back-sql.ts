@@ -19,14 +19,16 @@ type Candidate = {
 function eligibleCheckBacks(
   activeBotIds: readonly string[],
   skipUids: readonly string[],
-  questionDays: Record<string, number | null>
+  questionDays: Record<string, number | null>,
+  probe = false
 ): { sql: string; args: string[] } {
   const skipClause =
     skipUids.length > 0 ? ' AND items.uid NOT IN (SELECT value FROM json_each(?))' : ''
-  const unchecked = `AND NOT EXISTS (
+  // The probe schedules undelivered questions again. The writer never queues a second comment.
+  const unchecked = (sentOnly = false) => `AND NOT EXISTS (
         SELECT 1 FROM item_events cb
         WHERE cb.item_uid = items.uid
-          AND cb.id > ev.id
+          AND cb.id > ev.id ${sentOnly ? "AND cb.mail = 'sent'" : ''}
           AND cb.kind = 'commented'
           AND json_extract(cb.actor, '$.kind') = 'orca'
           AND json_extract(cb.actor, '$.why') = '${BOT_ITEM_WAITING_CHECK_BACK_WHY}'
@@ -49,7 +51,7 @@ function eligibleCheckBacks(
         WHERE w.item_uid = items.uid
           AND w.paused_reason IS NULL
       )
-      ${unchecked}
+      ${unchecked()}
     UNION ALL
     SELECT items.uid, items.owner_bot_id, NULL, ev.id, ev.created_at,
            MAX(ev.created_at + days.value * ${BOT_ITEM_DAY_MS}, COALESCE(items.snoozed_until, 0))
@@ -59,7 +61,7 @@ function eligibleCheckBacks(
     WHERE days.value IS NOT NULL AND items.status = 'needs_you'
       AND items.assignee_kind IS NULL
       AND json_extract(ev.actor, '$.kind') = 'bot'
-      ${unchecked}`
+      ${unchecked(probe)}`
   const args: string[] = [JSON.stringify(activeBotIds)]
   if (skipUids.length > 0) {
     args.push(JSON.stringify(skipUids))
@@ -78,7 +80,7 @@ export function readNextWaitingCheckBackAt(
   if (readOnly || activeBotIds.length === 0) {
     return null
   }
-  const { sql, args } = eligibleCheckBacks(activeBotIds, skipUids, questionDays)
+  const { sql, args } = eligibleCheckBacks(activeBotIds, skipUids, questionDays, true)
   const row = db.prepare(`SELECT MIN(due) AS next_at FROM (${sql})`).get(...args)
   return typeof row?.next_at === 'number' ? row.next_at : null
 }

@@ -3,13 +3,31 @@ import { botItemStaleDays } from '#shared/bots/bot-item-groups'
 import type { Bot } from '#shared/bot-types'
 import type { BotItemAutomations } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
-import type { BotItemRecord } from './bot-items-schema'
+import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
 /** Orca's one-time check-back on a note-only Waiting item after 3 days. */
 export const BOT_ITEM_WAITING_CHECK_BACK_WHY = 'check_back'
 export const BOT_ITEM_WAITING_CHECK_BACK_MS = 3 * 24 * 60 * 60 * 1000
 
 const WAITING_CHECK_BACK_TICK_MS = 15 * 60 * 1000
+
+export function isQuestionCheckBack(
+  event: BotItemEventRecord
+): event is BotItemEventRecord & { data: { question: number; days: number } } {
+  return (
+    isItemCheckBack(event) &&
+    typeof event.data.question === 'number' &&
+    typeof event.data.days === 'number'
+  )
+}
+
+export function isItemCheckBack(event: BotItemEventRecord): boolean {
+  return (
+    event.kind === 'commented' &&
+    event.actor.kind === 'orca' &&
+    event.actor.why === BOT_ITEM_WAITING_CHECK_BACK_WHY
+  )
+}
 
 export type BotItemWaitingCheckBackDeps = {
   bots: () => readonly Pick<Bot, 'id' | 'paused' | 'itemsStale'>[]
@@ -98,8 +116,9 @@ export class BotItemWaitingCheckBacks {
       const changed = await store.waitingCheckBacks(now, activeBotIds, skipUids, questionDays)
       if (changed.length > 0) {
         this.deps.changed(changed)
-        await this.deps.sendOwedMail()
       }
+      // A snooze may have ended on a review already queued.
+      await this.deps.sendOwedMail()
       const afterGen = this.generation
       const nextAfter = await store.nextWaitingCheckBackAt(activeBotIds, skipUids, questionDays)
       if (this.generation === afterGen) {

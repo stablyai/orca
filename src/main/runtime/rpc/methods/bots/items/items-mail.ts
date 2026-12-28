@@ -33,10 +33,10 @@ import { normalizeBotItemOwner } from '../../../../../../shared/bots/items/bot-i
 import { appendBotItemNote, botItemNote } from '../../../../../bots/items/bot-item-chat-notes'
 import {
   botItemChangeMail,
-  isQuestionCheckBack,
   botItemMailImages,
   botItemMailWithoutExpiredImages
 } from '../../../../../bots/items/bot-items-mail-text'
+import { isQuestionCheckBack } from '../../../../../bots/items/bot-item-waiting-check-back'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import type { BotItemMail } from '../../../../../bots/items/bot-items-schema'
 import {
@@ -184,20 +184,26 @@ export async function sendBotItemMail(
   const views = reviews.length ? await runtime.botItems.views(reviews, true) : []
   const questions = new Map(views.map((item) => [item.uid, item]))
   if (reviews.length) {
-    // Owed mail can outlive a question or be retried after the owner snoozes it.
-    const changes = owed.changes.filter(({ event, item }) => {
-      if (!isQuestionCheckBack(event)) {
-        return true
+    const changes: BotItemMail['changes'] = []
+    for (const change of owed.changes) {
+      const { event, item } = change
+      if (isQuestionCheckBack(event)) {
+        const current = questions.get(item.uid)
+        if (
+          current?.question?.eventId !== botItemEventId(event.data.question) ||
+          current.status !== 'needs_you' ||
+          current.owner.botId !== owed.ownerBotId ||
+          current.assignee?.kind === 'owner'
+        ) {
+          continue
+        }
+        // A snooze raced the outbox read. Let the next drain regroup under the right mail id.
+        if (isBotItemSnoozed(current, Date.now())) {
+          return false
+        }
       }
-      const current = questions.get(item.uid)
-      return (
-        current?.question?.eventId === botItemEventId(event.data.question) &&
-        current.status === 'needs_you' &&
-        current.owner.botId === owed.ownerBotId &&
-        current.assignee?.kind !== 'owner' &&
-        !isBotItemSnoozed(current, Date.now())
-      )
-    })
+      changes.push(change)
+    }
     owed = { ...owed, changes }
   }
   const mail = botItemChangeMail(owed.changes, questions)
