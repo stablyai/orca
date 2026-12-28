@@ -3,7 +3,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { openNewWorkspaceFromShortcut } from './new-workspace-command'
+import { openNewWorkspaceFromShortcut } from '@/app-shell/app-commands/new-workspace-command'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 
@@ -49,6 +49,9 @@ function shortcutDataFor(
       activeModal: 'none',
       activeView: 'terminal',
       taskPageData: {},
+      startPages: [],
+      closeModal: vi.fn(),
+      showStartPage: vi.fn(),
       openModal
     },
     focused
