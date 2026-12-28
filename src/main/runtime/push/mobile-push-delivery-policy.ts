@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { allowsMobilePushAlertKind } from '#shared/notifications/mobile-push-alert'
 import {
+  isNotificationCooldownActive,
   phoneAlertPane,
   reservePhoneAlertCooldown
 } from '#shared/notifications/notification-burst-cooldown'
@@ -72,7 +73,7 @@ export const MAX_PUSH_DELIVERIES = 256
 
 // Local dispatch copies the symbol, while outbound messages only carry the turn ID.
 export const phoneQuestion = Symbol('phoneQuestion')
-export type PhoneQuestion = { live: Set<string>; key: string }
+export type PhoneQuestion = { live: Map<string, number>; key: string }
 
 export class PhoneAlertFanout {
   private readonly byKind = new Map<string, number>()
@@ -80,7 +81,7 @@ export class PhoneAlertFanout {
   private readonly inputOnly = new Map<string, number>()
   private readonly announced = new BoundedMap<string, true>({ maxEntries: MAX_PUSH_DELIVERIES })
   // A delivered question can outlive the recent attempts when other phones are filtered.
-  private readonly live = new Set<string>()
+  private readonly live = new Map<string, number>()
   private latestQuestionAt = -Infinity
 
   prepare(
@@ -115,13 +116,14 @@ export class PhoneAlertFanout {
     const agentTurnId = agentPushTurnId(request)
     if (at && agentTurnId) {
       const key = JSON.stringify([scope, request.paneKey, agentState, agentTurnId])
-      // A throttled repeat must retire the earlier receipt once, even if its own send is refused.
+      // A repeat can reach newly eligible phones. Later bursts must retire stale receipts.
       if (admitted) {
         this.announced.set(key, true)
         this.latestQuestionAt = Math.max(at, this.latestQuestionAt)
       } else {
-        const active = this.live.delete(key)
-        if (!this.announced.delete(key) && !active) {
+        const retire =
+          !isNotificationCooldownActive(this.live.get(key), now) && this.live.delete(key)
+        if (!this.announced.delete(key) && !retire) {
           return
         }
       }

@@ -120,7 +120,13 @@ export function mirrorCoverage(
 const displacedSlot = (workspace: string, alertId: string) =>
   JSON.stringify([workspace, 'alert', alertId])
 
-type LocalAlert = { id: string; question?: string; slots: number; producer?: PhoneQuestion }
+type LocalAlert = {
+  id: string
+  at: number
+  question?: string
+  slots: number
+  producer?: PhoneQuestion
+}
 type QueuedPush = { digest: string; registrationId: string; receiptId?: string }
 
 export class PushBurstSlots {
@@ -148,11 +154,16 @@ export class PushBurstSlots {
     const question = phoneAlertPane(event)?.needsInput
       ? notificationSlotKey(pushBurstSubject(event), id)
       : undefined
-    // Even a filtered or throttled repeat supersedes the previous question's receipt.
+    const at = event.emittedAt ?? this.now()
     if (question) {
+      const previous = this.questions.get(question)
+      // The same ID is a duplicate inside its own burst. A later prompt may reuse the wait clock.
+      if (previous && isNotificationCooldownActive(previous.at, at)) {
+        return previous
+      }
       this.retire(question)
     }
-    return { id, question, slots: 0, producer: event[phoneQuestion] }
+    return { id, at, question, slots: 0, producer: event[phoneQuestion] }
   }
 
   private retire(question: string): void {
@@ -205,7 +216,7 @@ export class PushBurstSlots {
         alert.slots++
         this.questions.set(alert.question, alert)
         if (alert.slots === 1) {
-          alert.producer?.live.add(alert.producer.key)
+          alert.producer?.live.set(alert.producer.key, alert.at)
         }
       }
       this.deliveries.set(slot, delivery)
@@ -251,8 +262,8 @@ export class PushBurstSlots {
         : undefined
     // A stalled retry must not cost the other phones their coverage.
     let answerNow = (): void => {}
-    const late = new Promise<undefined>((resolve) => {
-      answerNow = () => resolve(undefined)
+    const late = new Promise<null>((resolve) => {
+      answerNow = () => resolve(null)
     })
     const timer = setTimeout(answerNow, PUSH_COVERAGE_ANSWER_BUDGET_MS)
     timer.unref?.()
@@ -272,6 +283,10 @@ export class PushBurstSlots {
           return
         }
         const queued = await Promise.race([delivery.queued, deadline])
+        // Only a settled failure proves a miss. A timeout or a receipt-less queue does not.
+        if (queued === undefined) {
+          return false as const
+        }
         if (queued?.digest !== digest || (!held && !queued.receiptId)) {
           return
         }
@@ -299,12 +314,22 @@ export class PushBurstSlots {
           ) {
             return [await current]
           }
-          const deadline = current.then((answer) => (answer ? undefined : late))
+          const workspaceAt = this.reservedAt.get(workspace)
+          const deadline = current.then((answer) => (answer ? null : late))
           const other = await read(digest, fallback, deadline)
+          // A pane-only hold can't cover a different, missed question past the workspace burst.
+          const missed = other === false && pane?.needsInput && !own
+          if (missed && !isNotificationCooldownActive(workspaceAt, askedAt)) {
+            return []
+          }
           // A sibling phone's retry may outlive the workspace hold. Keep the pane's answer then.
           const until =
             request.tokenDigests.length > 1 ? askedAt + PUSH_COVERAGE_ANSWER_BUDGET_MS : this.now()
-          if (!other?.covers(until) || other.queued.registrationId !== delivery?.registrationId) {
+          if (
+            !other ||
+            !other.covers(until) ||
+            other.queued.registrationId !== delivery?.registrationId
+          ) {
             return [await current, other]
           }
           // Keep a pane reply that arrives before the final registration and cooldown check.
