@@ -16715,7 +16715,10 @@
             "operationRunUnknown": "No se puede saber qué ejecución está en pausa, así que Abortar no está disponible aquí. Actualiza el control de código fuente o abórtala en una terminal.",
             "generateCommitFailed": "Error al generar el mensaje de commit",
             "loadCommitsFailed": "Error al cargar los commits",
-            "pullAutostashConflict": "Pull completado. Tus cambios sin commit no se pudieron volver a aplicar limpiamente; están guardados en el stash."
+            "pullAutostashConflict": "Pull completado. Tus cambios sin commit no se pudieron volver a aplicar limpiamente; están guardados en el stash.",
+            "compareUnavailableWith": "No se puede comparar con {{ref}}",
+            "compareBaseNotFound": "No se encontró {{ref}}",
+            "compareUnbornHead": "Esta rama aún no tiene commits"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "No se pudo iniciar el agente seleccionado.",
@@ -35505,7 +35508,11 @@
       "composioKeyCantCreateSessions": "Esta clave de Composio no puede crear sesiones. Necesita {{permission}}.",
       "composioKeyNeedsPermission": "A esta clave de Composio le falta un permiso. Necesita {{permission}}.",
       "composioKeyMissingPermission": "A esta clave de Composio le falta un permiso que Orca necesita.",
-      "itemsReadOnly": "Este Orca es más antiguo que el que modificó tus elementos por última vez. Actualiza Orca para editarlos."
+      "itemsReadOnly": "Este Orca es más antiguo que el que modificó tus elementos por última vez. Actualiza Orca para editarlos.",
+      "toolsChanged": "Las herramientas han cambiado desde que abriste este editor. Ciérralo y vuelve a abrirlo antes de guardar.",
+      "mcpServerGone": "Este servidor ya no está en este host.",
+      "mcpServerNameTaken": "Este host ya tiene un servidor llamado {{name}}.",
+      "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar."
     },
     "lookAroundEvery": {
       "every4h": "Cada 4 horas, de 8:00 a 20:00",
@@ -35792,7 +35799,8 @@
         "noKeyring": "Este equipo no tiene llavero del sistema, así que Orca no puede guardar un inicio de sesión aquí.",
         "denied": "No se permitió el acceso.",
         "expired": "El inicio de sesión caducó. Inténtalo de nuevo.",
-        "couldNotSignIn": "No se pudo iniciar sesión. Inténtalo de nuevo."
+        "couldNotSignIn": "No se pudo iniciar sesión. Inténtalo de nuevo.",
+        "forServer": "{{server}}: {{message}}"
       },
       "lostLogin": "Falta el inicio de sesión o la clave guardada"
     },
@@ -37467,7 +37475,7 @@
     "location": "Nuevo hilo en…",
     "search": "Buscar espacios de trabajo…",
     "noMatch": "No hay espacios de trabajo que coincidan",
-    "home": "Inicio",
+    "home": "Sin proyecto",
     "currentLabel": "Actual",
     "noResume": "Este agente de terminal no proporcionó una conversación que se pueda reanudar.",
     "findOlder": "¿Buscar en todo el historial de sesiones?",
@@ -37476,8 +37484,8 @@
     "missing": "Esta conversación no está disponible en el historial de sesiones.",
     "unavailable": "Este espacio de trabajo no está disponible. Elige otro.",
     "loading": "Espera a que se cargue la configuración y vuelve a intentarlo.",
-    "host": "Inicio no está disponible en este host. Inicia el hilo en un espacio de trabajo abierto.",
-    "homeError": "No se pudo abrir Inicio.",
+    "host": "Los hilos sin proyecto no están disponibles en este host. Empieza en un espacio de trabajo abierto.",
+    "homeError": "No se pudo iniciar un hilo sin proyecto.",
     "noAgent": "Para iniciar un hilo, elige un agente predeterminado disponible en Ajustes.",
     "moved": "El host del espacio de trabajo ha cambiado. Vuelve a intentarlo.",
     "display": "Visualización de hilos",

@@ -11,7 +11,7 @@ This page covers the errors you’ll see most often and how to fix them.
 
 | What you see                                                                     | Likely cause                                                | First thing to try                                                                                                        |
 | -------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| “GitHub is rate-limiting requests” / “rate limit exceeded (core)” or “(graphql)” | GitHub REST (core) or GraphQL quota exhausted for your user | Wait for reset; stop extra `gh` / agent / Orca usage; check [Settings → Git & review → GitHub API Budget](/docs/settings) |
+| “GitHub is rate-limiting requests” / “rate limit exceeded (core)” or “(graphql)” | GitHub REST (core) or GraphQL quota exhausted for your user | Wait for reset; stop extra `gh` / agent / Orca usage; check [Settings → Git & review → GitHub API budget](/docs/settings) |
 | “GitHub authentication is unavailable” / `gh auth` prompts                       | `gh` not logged in, expired token, or bad `GITHUB_TOKEN`    | `gh auth status`, then `gh auth login`                                                                                    |
 | “GitHub did not allow access” / HTTP 403 (not rate limit)                        | Missing scopes or no access to the repo                     | Re-auth with `repo` (and needed org SSO); confirm you can open the PR in the browser                                      |
 | “repository is unavailable” / HTTP 404                                           | Wrong remote, private repo without access, or renamed repo  | Check `git remote -v` and browser access                                                                                  |
@@ -34,7 +34,7 @@ When a primary bucket is exhausted, REST calls fail with HTTP **403** and `API r
 
 ### Why Settings can look “OK” while the PR panel is blocked
 
-**Settings → Git & review → GitHub API Budget** reads GitHub’s special `rate_limit` endpoint. That probe is **exempt** from rate-limit accounting and sometimes still reports remaining quota while real REST calls for the same user already return `remaining: 0`.
+**Settings → Git & review → GitHub API budget** reads GitHub’s special `rate_limit` endpoint. That probe is **exempt** from rate-limit accounting and sometimes still reports remaining quota while real REST calls for the same user already return `remaining: 0`.
 
 Trust this order when they disagree:
 
@@ -42,7 +42,7 @@ Trust this order when they disagree:
 2. A real CLI check (below)
 3. The Settings budget numbers (useful, but probe-only)
 
-Also don’t confuse **GitHub API Budget** with **Claude / Codex / Grok usage** under Accounts — those are AI provider limits, not GitHub’s REST quota.
+Also don’t confuse **GitHub API budget** with **Claude / Codex / Grok usage** under Accounts — those are AI provider limits, not GitHub’s REST quota.
 
 ### Confirm a rate limit from a terminal
 
@@ -144,9 +144,9 @@ If Orca reports the GitHub CLI is unavailable:
 - **Hard auth / permission failures**: You’ll get clear empty-state or banner copy telling you to fix login or access.
 - **Circuit breaker**: After a primary rate-limit 403, Orca briefly refuses new `gh` spawns for that bucket (`core`, `search`, or `graphql`) so the app stays responsive and doesn’t dig a deeper hole.
 
-## Check GitHub API Budget in Orca
+## Check GitHub API budget in Orca
 
-Open **[Settings → Git & review](/docs/settings)** and find **GitHub API Budget**:
+Open **[Settings → Git & review](/docs/settings)** and find **GitHub API budget**:
 
 - **REST / Search / GraphQL** remaining counts from GitHub’s probe
 - Refresh after waiting out a limit
