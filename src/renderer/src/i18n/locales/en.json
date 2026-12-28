@@ -37842,5 +37842,11 @@
     "menuItem": "Move to Workspace…",
     "title": "Move Tab to Workspace",
     "description": "Choose a workspace on the same host."
+  },
+  "pullRequestSidebar": {
+    "changes": "Changes",
+    "couldNotLoadChanges": "Couldn't load changed files",
+    "loadingChangedFiles": "Loading changed files",
+    "noChangedFiles": "No changed files"
   }
 }
