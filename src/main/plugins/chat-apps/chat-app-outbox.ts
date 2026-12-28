@@ -26,6 +26,7 @@ import type { LocalFileWay, OutboundFileSendResult } from '../../local-connector
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import {
   sendChatAppFiles,
+  threadAround,
   type ChatAppAnswerEnd,
   type ChatAppFilePlace
 } from './chat-app-file-posts'
@@ -78,7 +79,7 @@ export class ChatAppOutbox {
   private readonly answering = new Map<string, Promise<void>>()
   /** What became of the last answers, for the files that follow one. */
   private readonly ends = new Map<string, ChatAppAnswerEnd>()
-  /** By the id of the reply, so that one sent twice brings its files once. */
+  /** So that a reply sent twice brings its files once; forgotten when Orca quits. */
   private readonly fileReplies = new Map<string, Promise<OutboundFileSendResult>>()
   private readonly pauses = new Map<string, ReturnType<typeof setTimeout>>()
   /** One post at a time in each chat, also of two conversations. */
@@ -167,26 +168,22 @@ export class ChatAppOutbox {
     if (!open) {
       return null
     }
+    const { now = Date.now } = this.deps
     const { account, connection } = open
     const place: ChatAppFilePlace = {
       isOpen: () => this.open.get(account.id) === open,
       isPaused: () => this.pauses.has(externalId) || this.pauses.has(`${account.id}:`),
       answered: (ms) => this.answered(account.id, externalId, ms),
-      send: async (post, options) => {
-        const result = await this.send(open, externalId, post, { ...options, joins: true })
-        const around = result?.kind === 'done' ? threadAround(result) : undefined
-        return result && { ...result, around }
-      }
+      send: (post, options) => this.send(open, externalId, post, { ...options, joins: true })
     }
     return {
       name: account.appName,
       maxBytes: connection.limits.files?.maxBytes ?? null,
-      send: (files, { id, words }) => {
-        const endOf = words && (() => this.ends.get(answerKey(externalId, words)))
-        const sent =
-          this.fileReplies.get(id) ??
-          sendChatAppFiles(place, files, this.deps.now ?? Date.now, endOf || undefined)
-        keep(this.fileReplies, id, sent, MOST_REMEMBERED)
+      send: (files, { id, hasWords }) => {
+        const key = answerKey(externalId, id)
+        const endOf = hasWords ? () => this.ends.get(key) : undefined
+        const sent = this.fileReplies.get(key) ?? sendChatAppFiles(place, files, now, endOf)
+        keep(this.fileReplies, key, sent, MOST_REMEMBERED)
         return sent
       }
     }
@@ -311,7 +308,8 @@ export class ChatAppOutbox {
         waits = outcome === 'wait'
         const key = answerKey(first.conversation.externalId, first.fill.answerDeliveryId)
         if (!waits && !this.ends.has(key)) {
-          keep(this.ends, key, { kind: 'sent' }, MOST_REMEMBERED)
+          const { thread, alone } = this.deps.state.plan(open.account.id, key) ?? {}
+          keep(this.ends, key, { kind: 'sent', thread, alone }, MOST_REMEMBERED)
         }
         return outcome === 'over'
       },
@@ -505,6 +503,10 @@ export class ChatAppOutbox {
       })
       const isGone = result.kind === 'never' && result.why === 'gone' && (thread || question)
       if (isGone && !working && !isOver()) {
+        // A second upload takes as long as the first one.
+        if (files && before && !(await before())) {
+          return null
+        }
         // Somebody may still wait for it, so it goes into the chat by itself.
         result = await connection.send(plain)
         alone = true
@@ -544,10 +546,6 @@ export class ChatAppOutbox {
     }
   }
 }
-
-/** Not one that would only open under the post: there the rest would be out of sight. */
-const threadAround = ({ id, thread }: { id?: string; thread?: string }): string | undefined =>
-  thread === id ? undefined : thread
 
 const answerKey = (externalId: string, answerDeliveryId: string): string =>
   `${externalId}\0${answerDeliveryId}`

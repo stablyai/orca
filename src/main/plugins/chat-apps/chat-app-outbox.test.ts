@@ -413,11 +413,12 @@ async function reply(
   outbox: ChatAppOutbox,
   names: string[],
   text?: string,
-  id: string = randomUUID()
+  id: string = randomUUID(),
+  place = 'room:thread/t1'
 ) {
   const files = names.map((name) => ({ name, path: join(folder, name) }))
   files.forEach(({ name, path }) => writeFileSync(path, name === 'big' ? 'x'.repeat(101) : 'x'))
-  const key = { source: 'plugin' as const, externalId: `${ID}:room:thread/t1` }
+  const key = { source: 'plugin' as const, externalId: `${ID}:${place}` }
   vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
   vi.resetModules()
   const { sendLocalFiles } = await import('../../local-connectors/outbound-files')
@@ -457,6 +458,10 @@ it('sends no file after words that did not arrive, and none again for the same r
   app = ({ text }) => (text ? { kind: 'unknown' } : { kind: 'done' })
   await expect(reply(outbox, ['a'], 'only for me')).rejects.toThrow('text may have been sent')
   expect(asked.filter(({ files }) => files)).toEqual([])
+  app = ({ text }) => ({ kind: 'done', ...(text ? { thread: 'opened' } : {}) })
+  await reply(outbox, ['a'], 'for us', 'same', 'dm:direct')
+  expect(asked.at(-1)).toMatchObject({ files: [{ name: 'a' }], thread: 'opened' })
+  asked = []
   await Promise.all([
     reply(outbox, ['a'], undefined, 'same'),
     reply(outbox, ['a'], undefined, 'same')
@@ -485,6 +490,22 @@ it('answers other chats during an upload, and starts no file that would outlast 
   const slow = 'took too long, so b was not sent. Already posted: a; send only the rest: b, c.'
   await expect(sent).rejects.toThrow(slow)
   await expect.poll(texts).toEqual(['', 'there', 'here', 'here too'])
+})
+
+it('gives up a file that waits too long, and tries none again when its time is over', async () => {
+  const { outbox } = startOrca()
+  const first = Promise.withResolvers<ChatSendResult>()
+  app = () => first.promise
+  const goes = reply(outbox, ['a'])
+  await expect.poll(() => asked).toHaveLength(1)
+  const waits = expect(reply(outbox, ['b'])).rejects.toThrow('took too long, so b was not sent')
+  await expect.poll(() => vi.getTimerCount()).toBe(2)
+  await vi.advanceTimersByTimeAsync(7 * 60_000)
+  await waits
+  clock += 8 * 60_000
+  first.resolve({ kind: 'never', why: 'gone' })
+  await expect(goes).rejects.toThrow('took too long, so a was not sent')
+  expect(asked).toHaveLength(1)
 })
 
 // Else the assistant sends what is there already again, or never the rest.
