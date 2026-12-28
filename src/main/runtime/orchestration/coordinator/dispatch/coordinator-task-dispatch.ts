@@ -151,7 +151,7 @@ export async function dispatchTaskToWorker(params: {
               dispatch.id,
               cliTarget,
               devMode,
-              runtime
+              runtime.parts.host
             ),
             operationId: dispatch.id
           }

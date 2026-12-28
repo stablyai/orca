@@ -142,6 +142,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
     pairedDeviceId: 'owner-phone',
     runtime: {
       parts: {
+        host: { pairedDeviceAccount: () => undefined },
         orchestration: {
           getOrchestrationDb: () => mail,
           getExistingOrchestrationDb: () => mail
