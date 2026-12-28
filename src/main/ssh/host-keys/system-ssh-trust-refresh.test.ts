@@ -2,11 +2,14 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as ssh2 from 'ssh2'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as durable from '../../filesystem/durable-file-write'
 import * as sidecars from '../../filesystem/sidecar-snapshot-file'
 import { parseSshGOutput } from '../config/ssh-g-config-resolution'
-import { refreshSystemSshTrust } from '../system-transport/system-ssh-args'
+import { splitOpenSshArguments } from '../config/ssh-config-arguments'
+import { buildSshArgsForSocket, refreshSystemSshTrust } from '../system-transport/system-ssh-args'
 import { initSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
 import { hostKeyFingerprintOf } from './ssh-host-key-verifier'
 import * as knownHosts from './ssh-known-hosts-source'
@@ -173,6 +176,138 @@ function fixture() {
 
 const fresh = () => ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).public
 
+it('preserves command revocations without letting a provider extend original strict trust', async () => {
+  const { prior, selected, original, sessionFile, prepare } = fixture()
+  original.resolved.strictHostKeyChecking = 'true'
+  const grant = `[fixture]:2222 ${fresh()}`
+  const revoked = `@revoked [fixture]:2222 ${fresh()}`
+  // Only the local fixture script and synthetic records participate in this test.
+  const provider = `${sessionFile} provider.cjs`
+  const output = [grant, revoked, ''].join('\n')
+  writeFileSync(provider, `process.stdout.write(${JSON.stringify(output)})`)
+  const command = `"${process.execPath.replaceAll('\\', '/')}" "${provider.replaceAll('\\', '/')}"`
+  Object.assign(
+    selected,
+    parseSshGOutput(
+      `userknownhostsfile none\nglobalknownhostsfile none\nknownhostscommand ${command}`
+    )
+  )
+  for (const initial of ['', `${grant}\n`]) {
+    writeFileSync(prior, initial)
+    const policy = await prepare()
+    const current = await policy.refreshTrust(undefined, sessionFile)
+    const args = buildSshArgsForSocket(
+      { id: 'fixture', label: 'fixture', host: 'fixture', port: 2222, username: 'test' },
+      { hostKeyPolicy: policy, currentKnownHosts: current },
+      null
+    )
+    const setting = args.find((arg) => arg.startsWith('KnownHostsCommand='))
+    expect(setting).toBeDefined()
+    const [program, ...argv] = splitOpenSshArguments(setting!.slice('KnownHostsCommand='.length))
+    expect(program).toBe(process.execPath.replaceAll('\\', '/'))
+    expect(argv.at(-1)).toBe(provider.replaceAll('\\', '/'))
+    const { stdout } = await promisify(execFile)(process.execPath, argv, { timeout: 5000 })
+    expect(stdout.trim()).toBe(revoked.trim())
+    const projected = (current?.files ?? policy.globalFiles ?? [])
+      .map((path) => readFileSync(path, 'utf8'))
+      .join('')
+    expect(projected.includes(grant.trim())).toBe(Boolean(initial))
+    if (initial) {
+      writeFileSync(provider, 'process.exitCode = 17')
+      await expect(
+        promisify(execFile)(process.execPath, argv, { timeout: 5000 })
+      ).rejects.toMatchObject({ code: 1 })
+    }
+  }
+})
+
+it('applies a new strict file decision to the provider on the next independent handshake', async () => {
+  const { original, selected, prior, sessionFile, prepare } = fixture()
+  const target = { id: 'fixture', label: 'fixture', host: 'fixture', port: 2222, username: 'test' }
+  selected.knownHostsCommand = 'fixture-provider %H'
+  selected.strictHostKeyChecking = 'no'
+  original.resolved.strictHostKeyChecking = 'no'
+  const policy = await prepare()
+  const args = async () =>
+    buildSshArgsForSocket(
+      target,
+      {
+        hostKeyPolicy: policy,
+        currentKnownHosts: await policy.refreshTrust(undefined, sessionFile)
+      },
+      null
+    )
+  // Keep the provider's authorized first-contact behavior until trust changes.
+  expect((await args()).some((value) => value.startsWith('KnownHostsCommand='))).toBe(false)
+  writeFileSync(prior, `[fixture]:2222 ${fresh()}\n`)
+  const updated = await args()
+  expect(updated).toContain('StrictHostKeyChecking=yes')
+  expect(updated).toContainEqual(expect.stringMatching(/^KnownHostsCommand=.*fixture-provider %H$/))
+})
+
+it('preserves an independent provider match when no private entry was needed', async () => {
+  const { original, selected, sessionFile, prepare } = fixture()
+  for (const config of [original.resolved, selected]) {
+    config.userKnownHostsFiles = ['none']
+    config.strictHostKeyChecking = 'no'
+    config.knownHostsCommand = 'fixture-provider %H'
+  }
+  const policy = await prepare()
+  const signal = new AbortController().signal
+  await expect(policy.enrollment!.verifySession(sessionFile, signal)).rejects.toThrow(
+    'Host key verification failed'
+  )
+  const key = hostKeyFingerprintOf(Buffer.from(fresh().split(' ')[1]!, 'base64'))
+  await policy.enrollment!.verifySession(sessionFile, signal, key)
+  const args = buildSshArgsForSocket(
+    { id: 'fixture', label: 'fixture', host: 'fixture', port: 2222, username: 'test' },
+    { hostKeyPolicy: policy, currentKnownHosts: await policy.refreshTrust(signal, sessionFile) },
+    null
+  )
+  expect(args).toContain('StrictHostKeyChecking=yes')
+  expect(args.some((value) => value.startsWith('KnownHostsCommand='))).toBe(false)
+  expect((await loadTrustedHostKeys()).records).toHaveLength(0)
+})
+
+it('treats an explicit KnownHostsCommand opt-out as no provider', () => {
+  expect(parseSshGOutput('knownhostscommand none').knownHostsCommand).toBeUndefined()
+})
+
+it('checks the private target entry before announcing that an automatic login is reusable', async () => {
+  const { original, selected, sessionFile, prepare } = fixture()
+  for (const config of [original.resolved, selected]) {
+    config.userKnownHostsFiles = ['none']
+    config.strictHostKeyChecking = 'no'
+  }
+  const policy = await prepare()
+  const verify = (observed?: string) =>
+    policy.enrollment!.verifySession(sessionFile, new AbortController().signal, observed)
+  const key = fresh()
+  await expect(verify()).rejects.toThrow('Host key verification failed')
+  writeFileSync(sessionFile, `other ${key}\n`)
+  await expect(verify()).rejects.toThrow('Host key verification failed')
+  writeFileSync(sessionFile, `[fixture]:2222 ${key}\n`)
+  await verify()
+  expect((await policy.refreshTrust(undefined, sessionFile))?.files).toContain(sessionFile)
+  expect((await loadTrustedHostKeys()).records).toHaveLength(0)
+})
+
+it('accepts independent bare-host evidence only for the key the login verified', async () => {
+  const { original, selected, prior, sessionFile, prepare } = fixture()
+  selected.strictHostKeyChecking = 'no'
+  original.resolved.strictHostKeyChecking = 'no'
+  const key = fresh()
+  writeFileSync(prior, `fixture ${key}\n`)
+  const policy = await prepare()
+  const fingerprint = (line: string) =>
+    hostKeyFingerprintOf(Buffer.from(line.split(' ')[1]!, 'base64'))
+  const verify = (observed: string) =>
+    policy.enrollment!.verifySession(sessionFile, new AbortController().signal, observed)
+  await expect(verify(fingerprint(fresh()))).rejects.toThrow('Host key verification failed')
+  await verify(fingerprint(key))
+  expect((await loadTrustedHostKeys()).records).toHaveLength(0)
+})
+
 it('keeps supplemental revocation binding even when the original client requires a match', async () => {
   const { prior, extra, original, sessionFile, prepare } = fixture()
   original.resolved.strictHostKeyChecking = 'true'
@@ -184,6 +319,19 @@ it('keeps supplemental revocation binding even when the original client requires
   const live = await policy.refreshTrust(undefined, sessionFile)
   expect(live?.files.map((p) => readFileSync(p, 'utf8')).join('')).toContain(revoked)
   await expect(policy.refreshTrust()).rejects.toThrow('Host key verification failed')
+})
+
+it('can use an original file alone only when supplemental revocations clearly name another host', async () => {
+  const { prior, extra, prepare } = fixture()
+  const key = fresh()
+  writeFileSync(prior, `[fixture]:2222 ${key}\n`)
+  writeFileSync(extra, `@revoked unrelated.invalid ${key}\n`)
+  const policy = await prepare()
+  expect((await policy.refreshTrust())?.files).toEqual([prior])
+  for (const name of ['*', '192.0.2.1', 'fixture', '[fixture]:2222']) {
+    writeFileSync(extra, `@revoked ${name} ${key}\n`)
+    await expect(policy.refreshTrust()).rejects.toThrow('Host key verification failed')
+  }
 })
 
 it('binds both clients to the same revision until the next handshake', async () => {

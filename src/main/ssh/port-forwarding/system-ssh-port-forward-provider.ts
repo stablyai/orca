@@ -44,7 +44,13 @@ export function silentSystemSshForwardBuildArgsOptions(
     // `sshPath` marks a host with an `-sk` identity; any other host's ssh may predate the option.
     skipSecurityKeys: options.sshPath !== undefined,
     // A jump host's ssh inherits this but not BatchMode. An empty askpass asks nowhere; `never` would ask on a terminal.
-    env: { SSH_ASKPASS: '', SSH_ASKPASS_REQUIRE: 'force' }
+    env: {
+      ...(options.env?.ELECTRON_RUN_AS_NODE && {
+        ELECTRON_RUN_AS_NODE: options.env.ELECTRON_RUN_AS_NODE
+      }),
+      SSH_ASKPASS: '',
+      SSH_ASKPASS_REQUIRE: 'force'
+    }
   }
 }
 
@@ -80,7 +86,18 @@ async function startReroutedForward(
       if (!isCurrent(conn)) {
         throw new Error('SSH connection is no longer current')
       }
-      const channel = await openSystemSshForwardChannel(target, destination, login, signal)
+      const loginFailed = (): void => {
+        if (isCurrent(conn) && !signal.aborted) {
+          failure = 'login-failed'
+          retire('The SSH forward could not establish a login. Reconnect to the host.')
+        }
+      }
+      const channel = await openSystemSshForwardChannel(target, destination, login, signal).catch(
+        (error: unknown) => {
+          loginFailed()
+          throw error
+        }
+      )
       if (!isCurrent(conn) || signal.aborted) {
         channel.close()
         throw new Error('SSH connection is no longer current')
@@ -93,14 +110,19 @@ async function startReroutedForward(
           lastChannelOpenFailure(stderr) ?? (isAuthError(new Error(stderr)) ? 'login-failed' : null)
       })
       channel.once('close', (code: number | null) => {
+        // Only a failed handoff retires the listener. A response from the
+        // destination (including a mux refusal) proves the login was usable.
         if (
-          code === 255 &&
-          !lastChannelOpenFailure(stderr) &&
-          isAuthError(new Error(stderr)) &&
-          isCurrent(conn)
+          code === 0 ||
+          channel._closeRequested ||
+          channel.readableDidRead ||
+          /channel \d+: open failed:|stdio forwarding request failed: session open refused by peer/i.test(
+            stderr
+          )
         ) {
-          retire('The SSH forward could not authenticate. Reconnect to the host.')
+          return
         }
+        loginFailed()
       })
       return channel
     },

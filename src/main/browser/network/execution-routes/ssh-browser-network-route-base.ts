@@ -32,12 +32,16 @@ export function isSshBrowserNetworkRouteBaseCurrent(base: SshBrowserNetworkRoute
   )
 }
 
+type SshRouteDialer = BrowserNetworkTunnelDialer & {
+  onSocket?: (socket: BrowserNetworkTunnelSocket) => void
+}
+
 /** Wraps one egress transport as a route that dials through the host's proxy and closes its sockets. */
 export function finishSshBrowserNetworkRoute(
   base: SshBrowserNetworkRouteBase,
   transport: {
     isValid: () => boolean
-    dialer: BrowserNetworkTunnelDialer
+    dialer: SshRouteDialer | (() => SshRouteDialer)
     close?: () => void | Promise<void>
     forwardingBlocked?: boolean
   }
@@ -59,11 +63,10 @@ export function finishSshBrowserNetworkRoute(
         return socket
       }
       // The host's proxy applies, so a host that only reaches the internet that way still browses.
-      const socket = connectThroughBrowserNetworkTunnelProxy(
-        target,
-        base.selectProxy(target),
-        transport.dialer
-      )
+      const proxy = base.selectProxy(target)
+      const dialer = typeof transport.dialer === 'function' ? transport.dialer() : transport.dialer
+      const socket = connectThroughBrowserNetworkTunnelProxy(target, proxy, dialer)
+      dialer.onSocket?.(socket)
       sockets.add(socket)
       socket.on('close', () => sockets.delete(socket))
       return socket

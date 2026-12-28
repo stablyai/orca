@@ -22,6 +22,7 @@ case " $* " in
     if [ -f "$0.denied" ]; then echo 'Permission denied (publickey).' >&2; exit 255; fi
     echo 'ORCA-SYSTEM-SSH-OK' ;;
   *" -W localhost:8000 "*)
+    if [ -f "$0.early" ]; then exit 1; fi
     if [ -f "$0.failure" ]; then cat "$0.failure" >&2; exit 255; fi
     echo 'requested destination' ;;
   *" -O check "*)
@@ -191,6 +192,8 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
 
   it.each([
     ['dev@jump: Permission denied (publickey).', 'login-failed'],
+    ['Connection closed before login completed.', 'login-failed'],
+    ['', 'login-failed'],
     ['channel 0: open failed: administratively prohibited: open failed', 'refused'],
     ['channel 0: open failed: connect failed: Connection refused', 'allowed']
   ])(
@@ -203,6 +206,9 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
         hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust: async () => undefined }
       })
       writeFileSync(`${sshPath}.failure`, diagnostic)
+      if (!diagnostic) {
+        writeFileSync(`${sshPath}.early`, '')
+      }
       const onUnexpectedClose = vi.fn()
       const forward = await new SharedLoginPortForwardProvider().start(conn, {
         ...request,

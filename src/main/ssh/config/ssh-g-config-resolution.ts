@@ -31,7 +31,7 @@ export type SshResolvedConfig = {
   /** May hold the literal `none`, which OpenSSH prints for an explicit opt-out. */
   userKnownHostsFiles: string[]
   globalKnownHostsFiles: string[]
-  hasKnownHostsCommand?: boolean
+  knownHostsCommand?: string
   strictHostKeyChecking: string
   hostKeyAlias?: string
   hashKnownHosts: boolean
@@ -345,6 +345,7 @@ function buildSshResolvedConfig(
   const rawIdentityAgent = map.get('identityagent')
   const identityAgent = rawIdentityAgent ? resolveSshConfigHomePath(rawIdentityAgent) : undefined
   const rawControlPath = map.get('controlpath')
+  const provider = map.get('knownhostscommand')
   const controlPath =
     rawControlPath && rawControlPath !== 'none'
       ? resolveSshConfigHomePath(rawControlPath)
@@ -376,7 +377,7 @@ function buildSshResolvedConfig(
     controlPersist: map.get('controlpersist') ?? 'no',
     userKnownHostsFiles: parseKnownHostsFileList(map.get('userknownhostsfile')),
     globalKnownHostsFiles: parseKnownHostsFileList(map.get('globalknownhostsfile')),
-    hasKnownHostsCommand: map.has('knownhostscommand'),
+    knownHostsCommand: provider?.toLowerCase() === 'none' ? undefined : provider,
     // OpenSSH's own default, so an unreadable line never resolves laxer than ssh would.
     strictHostKeyChecking: map.get('stricthostkeychecking') ?? 'ask',
     hostKeyAlias: map.get('hostkeyalias') || undefined,

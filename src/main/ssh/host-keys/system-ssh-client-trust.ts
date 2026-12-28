@@ -131,6 +131,18 @@ export function projectClientTrust(
     .update(JSON.stringify([candidates, entries]))
     .update(vetoes)
     .digest('hex')
+  // An unrelated literal DNS name cannot match this lookup. Keep unknown
+  // records, wildcards, hashes and address checks for OpenSSH to evaluate.
+  const revoked = sources.added.filter((entry) => entry.marker === 'revoked')
+  const requiresRevocations =
+    revoked.length !== sources.revocations.split('\n').length - 1 ||
+    revoked.some(
+      (entry) =>
+        entry.negations.length ||
+        !entry.patterns.length ||
+        entry.patterns.some((name) => !/^[a-z][a-z0-9.-]*$/.test(name)) ||
+        candidates.some((name) => entryMatchesCandidate(entry, name))
+    )
   return {
     host,
     pinned,
@@ -143,6 +155,7 @@ export function projectClientTrust(
       restored +
       lines,
     snapshot,
+    requiresRevocations,
     key,
     hasVeto: denied.size > 0
   }

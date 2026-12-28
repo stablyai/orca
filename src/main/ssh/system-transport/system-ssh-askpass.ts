@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -28,10 +28,16 @@ export type SystemSshAskpassProbeHooks = {
   onInteractionComplete?: () => void
 }
 
+export type SystemSshCredentialWait = {
+  env: NodeJS.ProcessEnv
+  elapsedMs: () => number
+  dispose: () => void
+}
+
 export type SystemSshAskpassBridge = {
   env: NodeJS.ProcessEnv
-  /** Elapsed time in the serialized credential UI, including the active question. */
-  credentialWaitMs: () => number
+  /** Each interactive channel accounts for its own requests, including time queued for the UI. */
+  createCredentialWait: () => SystemSshCredentialWait
   /** Removed with this login's private bridge directory. */
   sessionKnownHostsFile: string
   /** The explicit answer, never a fingerprint inferred from successful authentication. */
@@ -120,8 +126,7 @@ export async function createSystemSshAskpassBridge(
   let disposed = false
   let disposePromise: Promise<void> | null = null
   let promptQueue: Promise<void> = Promise.resolve()
-  let promptStarted: number | undefined
-  let promptTime = 0
+  const waits = new Map<string, (pending: boolean) => void>()
 
   const admitPromptBudget = (): boolean => {
     if (cancelled) {
@@ -145,22 +150,11 @@ export async function createSystemSshAskpassBridge(
 
   const handleRequest = async (
     socket: Socket,
-    rawLine: string,
+    parsed: Record<string, unknown>,
     abandoned: AbortSignal
   ): Promise<void> => {
     // Its command may have ended while this request waited behind another prompt.
     if (abandoned.aborted) {
-      return
-    }
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(rawLine)
-    } catch {
-      socket.destroy()
-      return
-    }
-    if (!isPlainRecord(parsed) || !tokensEqual(expectedToken, parsed.token)) {
-      socket.destroy()
       return
     }
     const prompt = typeof parsed.prompt === 'string' ? parsed.prompt : ''
@@ -190,7 +184,6 @@ export async function createSystemSshAskpassBridge(
     }
     probeHooks.onInteractionStart?.()
     let answer: string | null | undefined
-    promptStarted = performance.now()
     try {
       answer = await options.requestCredential(
         classification.kind,
@@ -201,9 +194,6 @@ export async function createSystemSshAskpassBridge(
     } catch {
       writeJsonReply(socket, { ok: false })
       return
-    } finally {
-      promptTime += performance.now() - promptStarted
-      promptStarted = undefined
     }
     if (disposed || abandoned.aborted) {
       writeJsonReply(socket, { ok: false })
@@ -265,10 +255,35 @@ export async function createSystemSshAskpassBridge(
       received = true
       socket.setTimeout(0)
       socket.off('data', onData)
-      const line = buffer.slice(0, newlineIndex)
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(buffer.slice(0, newlineIndex))
+      } catch {
+        socket.destroy()
+        return
+      }
+      if (!isPlainRecord(parsed) || !tokensEqual(expectedToken, parsed.token)) {
+        socket.destroy()
+        return
+      }
+      const request = parsed
+      const id = typeof request.operation === 'string' ? request.operation : undefined
+      const wait = id ? waits.get(id) : undefined
+      if (id && !wait) {
+        socket.destroy()
+        return
+      }
+      wait?.(true)
       promptQueue = promptQueue
-        .then(() => handleRequest(socket, line, abandonment.signal))
+        .then(() => {
+          if (id && !waits.has(id)) {
+            socket.destroy()
+            return
+          }
+          return handleRequest(socket, request, abandonment.signal)
+        })
         .catch(() => writeJsonReply(socket, { ok: false }))
+        .finally(() => wait?.(false))
     }
     socket.on('data', onData)
   })
@@ -304,6 +319,7 @@ export async function createSystemSshAskpassBridge(
       return disposePromise
     }
     disposed = true
+    waits.clear()
     probeHooks = {}
     for (const socket of activeSockets) {
       socket.destroy()
@@ -330,8 +346,28 @@ export async function createSystemSshAskpassBridge(
 
   return {
     env,
-    credentialWaitMs: () =>
-      promptTime + (promptStarted === undefined ? 0 : performance.now() - promptStarted),
+    createCredentialWait: () => {
+      const id = randomUUID()
+      let total = 0
+      let start = 0
+      let pending = 0
+      waits.set(id, (waiting) => {
+        // A jump and its destination can ask from the same child environment.
+        // Count overlapping requests once, from admission through the last answer.
+        if (waiting) {
+          if (pending++ === 0) {
+            start = performance.now()
+          }
+        } else if (--pending === 0) {
+          total += performance.now() - start
+        }
+      })
+      return {
+        env: { ...env, ORCA_SSH_ASKPASS_OPERATION: id },
+        elapsedMs: () => total + (pending ? performance.now() - start : 0),
+        dispose: () => waits.delete(id)
+      }
+    },
     sessionKnownHostsFile: join(tempDir, 'known_hosts'),
     approvedFingerprintForHost: (name) => approvals.get(name),
     beginProbe: (hooks = {}) => {

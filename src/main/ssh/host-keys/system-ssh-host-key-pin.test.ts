@@ -8,6 +8,7 @@ import * as ssh2 from 'ssh2'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import * as durable from '../../filesystem/durable-file-write'
+import * as pinFiles from './system-ssh-host-key-pin'
 import { SshConnection } from '../connection/ssh-connection'
 import { SharedLoginPortForwardProvider } from '../port-forwarding/system-ssh-port-forward-provider'
 import { findSystemSsh } from '../system-transport/system-ssh-binary'
@@ -46,6 +47,12 @@ async function connectPinnedTo(
   vi.stubEnv('ORCA_SSH_FORCE_SYSTEM_TRANSPORT', undefined)
   const server = await startPinTestServer(dir, options, cleanups)
   const { port, publicKey, postQuantumKey, observed, rotate } = server
+  if (options.sessionWriteFailure) {
+    vi.spyOn(pinFiles, 'createSessionHostKeyFile').mockResolvedValue({
+      sessionKnownHostsFile: join(postQuantumKey, 'unwritable'),
+      dispose: async () => {}
+    })
+  }
   initSshHostKeyStoreFile(join(dir, 'orca-data.json'))
   if (options.readOnlyStore) {
     const profile = join(dir, 'read-only')
@@ -230,7 +237,10 @@ async function connectPinnedTo(
       expect((await once(active, 'data'))[0].toString()).toBe('ready')
       expect(observed.logins).toBe(1)
     }
-    writeFileSync(knownHosts, keyLine('other-key'))
+    writeFileSync(
+      knownHosts,
+      options.command === 'trusted' ? `@revoked ${keyLine('server-key')}` : keyLine('other-key')
+    )
     await expect(run()).rejects.toThrow('Host key verification failed')
     if (active) {
       expect(active.destroyed).toBe(false)
@@ -281,9 +291,9 @@ async function connectPinnedTo(
     }
   } else if (options.rejectLogin || options.cancelPassword) {
     expect(cancelledPassword).toBe(Boolean(options.cancelPassword))
-    expect((await loadTrustedHostKeys()).records.map((record) => record.key)).toEqual([
-      publicKey('server-key')
-    ])
+    expect((await loadTrustedHostKeys()).records.map((record) => record.key)).toEqual(
+      options.confirm ? [publicKey('server-key')] : []
+    )
   } else if (options.disabledUserFile) {
     expect((await loadTrustedHostKeys()).records).toEqual([])
   }
@@ -364,7 +374,41 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
         await connectPinnedTo(null, {
           updateTrust: 'master',
           strict: 'accept-new',
-          revokedByCommand: true
+          command: 'revoked'
+        })
+      ).toContain('Host key verification failed')
+    })
+
+    it.each(['empty-user', 'conflict'] as const)(
+      'refuses a selected-only KnownHostsCommand grant under original strict checking (%s)',
+      async (initial) => {
+        expect(
+          await connectPinnedTo(null, {
+            initial,
+            selectedOnlyCommand: true,
+            strict: 'yes',
+            command: 'trusted'
+          })
+        ).toContain('Host key verification failed')
+      }
+    )
+
+    it('retains an independent strict match and a KnownHostsCommand revocation', async () => {
+      const trusted = { initial: 'same-key', selectedOnlyCommand: true, strict: 'yes' } as const
+      expect(await connectPinnedTo(null, { ...trusted, command: 'trusted' })).toBe(
+        'system ssh connected'
+      )
+      expect(await connectPinnedTo(null, { ...trusted, command: 'revoked' })).toContain(
+        'Host key verification failed'
+      )
+    })
+
+    it('fails the login when OpenSSH could not retain the session key under no', async () => {
+      expect(
+        await connectPinnedTo(null, {
+          sessionWriteFailure: true,
+          disabledUserFile: 'none',
+          strict: 'no'
         })
       ).toContain('Host key verification failed')
     })
@@ -399,10 +443,34 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       expect(confirm).toHaveBeenCalledOnce()
     })
 
-    it('can use a later ordinary identity on a client without KnownHostsCommand', async () => {
-      expect(await connectPinnedTo(null, { unsupportedCapture: true, strict: 'accept-new' })).toBe(
-        'system ssh connected'
-      )
+    it.each([{ unsupportedCapture: true }, { command: 'empty' }, { command: 'trusted' }] as const)(
+      'reuses the verified master with no available KnownHostsCommand observer %o',
+      async (options) => {
+        expect(
+          await connectPinnedTo(null, { ...options, strict: 'accept-new', updateTrust: 'master' })
+        ).toBe('system ssh connected')
+      }
+    )
+
+    it('rejects a replacement before the first command even without KnownHostsCommand', async () => {
+      expect(
+        await connectPinnedTo(null, {
+          unsupportedCapture: true,
+          strict: 'no',
+          updateTrust: 'command'
+        })
+      ).toBe('system ssh connected')
+    })
+
+    it('keeps a refused KnownHostsCommand login diagnostic private', async () => {
+      const error = await connectPinnedTo(null, {
+        command: 'empty',
+        rejectLogin: true,
+        strict: 'accept-new',
+        updateTrust: 'master'
+      })
+      expect(error).toContain('Permission denied')
+      expect(error).not.toContain('debug1:')
     })
 
     it('stops when the selected client would override an original known_hosts mismatch', async () => {

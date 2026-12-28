@@ -207,7 +207,8 @@ esac
     for (const message of [
       'channel 0: open failed: administratively prohibited: refused',
       'Permission denied (publickey).',
-      'Stdio forwarding request failed: Session open refused by peer'
+      'Stdio forwarding request failed: Session open refused by peer',
+      'The silent login ended without a forwarding response'
     ]) {
       writeFileSync(`${sshPath}.refused`, message)
       const route = await resolveRoute()
@@ -231,11 +232,20 @@ esac
     writeFileSync(`${sshPath}.refused`, 'Permission denied (publickey).')
     launchHostRelay.mockRejectedValue(new Error('No relay runtime'))
     await expect(resolveRoute()).rejects.toThrow('browser_tunnel_execution_host_unavailable')
+    writeFileSync(`${sshPath}.refused`, 'The silent login ended without a forwarding response')
     const login = connection.getSystemSshBuildArgsOptions()
-    let waiting = 0
+    const waits: { elapsed: number }[] = []
     vi.spyOn(connection, 'getSystemSshBuildArgsOptions').mockReturnValue({
       ...login,
-      credentialWaitMs: () => waiting,
+      createCredentialWait: () => {
+        const timer = { elapsed: 0 }
+        waits.push(timer)
+        return {
+          env: { SSH_ASKPASS: join(dir, 'fixture-askpass') },
+          elapsedMs: () => timer.elapsed,
+          dispose: () => {}
+        }
+      },
       env: { SSH_ASKPASS: join(dir, 'fixture-askpass') }
     })
     const asking = await resolveRoute()
@@ -244,18 +254,16 @@ esac
       const args = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
       expect(args.at(-2)).toContain('BatchMode=yes')
       expect(args.at(-1)).toContain('BatchMode=no')
-      // A pending credential must not close a client-first stream. Once
-      // answered, an unrelated stalled destination still has to close.
+      // An unrelated stalled stream must still close while its peer is prompting.
       vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
       const dial = (port: number) =>
         openExecutionRouteSocketAsDuplex(asking.connect({ host: '127.0.0.1', port }))
+      const stalled = expect(dial(3)).rejects.toThrow('browser_local_route_connect_closed')
       const opening = dial(4)
-      waiting = 11_000
-      vi.advanceTimersByTime(waiting)
+      waits.at(-1)!.elapsed = 11_000
+      vi.advanceTimersByTime(11_000)
       const accepted = await opening
       accepted.destroy()
-      const stalled = expect(dial(3)).rejects.toThrow('browser_local_route_connect_closed')
-      vi.advanceTimersByTime(waiting)
       await stalled
     } finally {
       vi.useRealTimers()

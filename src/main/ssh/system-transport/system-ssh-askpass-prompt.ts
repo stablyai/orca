@@ -113,7 +113,8 @@ const fail = () => {
 socket.setTimeout(${ASKPASS_CLIENT_TIMEOUT_MS}, fail)
 socket.on('error', fail)
 socket.on('connect', () => {
-  socket.write(JSON.stringify({ token, prompt, promptType }) + '\\n')
+  const operation = process.env.ORCA_SSH_ASKPASS_OPERATION
+  socket.write(JSON.stringify({ token, prompt, promptType, operation }) + '\\n')
 })
 socket.on('data', (chunk) => {
   buffer += chunk.toString('utf8')

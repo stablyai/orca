@@ -36,12 +36,16 @@ export type CurrentSshTrust = {
   files: readonly string[]
   changed: boolean
   includeSessionFile?: boolean
+  /** An independently verified provider was the only source for this login. */
+  useNativeProvider?: boolean
 }
 
 export type SystemSshHostKeyPolicy = {
   strict: boolean
   ask?: boolean
   forwardAgent?: boolean
+  /** Only the original sources and pins may grant access under strict checking. */
+  knownHostsCommand?: string
   globalFiles?: readonly string[]
   refreshTrust: (signal?: AbortSignal, sessionFile?: string) => Promise<CurrentSshTrust | undefined>
   configFile?: string | null
@@ -52,6 +56,7 @@ export type SystemSshHostKeyPolicy = {
   nativeFirstContact?: {
     candidate: string
     automatic: boolean
+    hasProvider: boolean
     remember: (fingerprint: string) => void
   }
   enrollment?: TrustEndpoint & {
@@ -59,7 +64,12 @@ export type SystemSshHostKeyPolicy = {
     storeFile: string
     secondaryFiles: string[]
     didStore: (fingerprint: string) => void
-    didVerify: () => void
+    verifySession: (
+      file: string | undefined,
+      signal: AbortSignal,
+      nativeMatch?: string
+    ) => Promise<void>
+    canMatchNatively: boolean
   }
   /** Scope shared logins to the trust seen on this attempt, including revocations. */
   knownHostsKey: string
@@ -99,14 +109,13 @@ export async function observeNativeHostKey(
   sessionFile?: string
 ) {
   const contact = policy?.nativeFirstContact
-  // Avoid OpenSSH token/environment expansion in the output filename.
-  if (
-    !contact?.automatic ||
-    process.platform === 'win32' ||
-    !sessionFile ||
-    /[%$\r\n]/.test(sessionFile)
-  ) {
+  if (!contact?.automatic || process.platform === 'win32') {
     return undefined
+  }
+  // Never override a configured trust provider. The probe can instead compare
+  // the key reported by the client with the one it wrote in known_hosts.
+  if (contact.hasProvider || !sessionFile || /[%$\r\n]/.test(sessionFile)) {
+    return { compareLogin: contact.remember }
   }
   // A client without ML-DSA support can still sign in with a later identity.
   // Keep the optional observer out of its login if the installed ssh predates it.
@@ -117,7 +126,7 @@ export async function observeNativeHostKey(
   )
   signal.throwIfAborted()
   if (!supported?.hostname) {
-    return undefined
+    return { compareLogin: contact.remember }
   }
   const file = `${sessionFile}.${randomUUID()}`
   return {
@@ -299,7 +308,7 @@ async function readTrust(
   // they independently identify this host and no supplemental revocation
   // would be lost. Never hand the live supplemental paths to this fallback.
   const fallback = view.snapshot
-    ? !sources.revocations &&
+    ? !view.requiresRevocations &&
       view.entries.some((entry) => !entry.marker && sources.before.includes(entry))
       ? sources.originalFiles
       : undefined
@@ -405,13 +414,16 @@ export async function pinSystemSshHostKey(
   let expectedPins = initial.pins
   let nativeApproval: string | undefined
   let verifiedSession = false
+  let verifiedByProvider = false
   // A snapshot replaces OpenSSH's writable user file. Repeating accept-new
   // against a fresh private file on each reconnect could accept a changed key.
   // Only the user's explicit fingerprint confirmation can create an Orca pin.
   const privateEnrollment =
     initial.snapshot && !original?.ephemeral && checks.includes('accept-new')
+  const knownHostsCommand = original && selected?.knownHostsCommand
   const policy: SystemSshHostKeyPolicy = {
     strict,
+    knownHostsCommand,
     ephemeral: original?.ephemeral,
     acceptNew: Boolean(original?.ephemeral && !strict),
     ask: !strict && (checks.includes('ask') || privateEnrollment),
@@ -419,7 +431,7 @@ export async function pinSystemSshHostKey(
     // Pool only under the same logical trust, independent of the temporary directory.
     knownHostsKey: strict
       ? createHash('sha256')
-          .update(JSON.stringify([initial.files, initial.key, initial.pins]))
+          .update(JSON.stringify([initial.files, initial.key, initial.pins, knownHostsCommand]))
           .digest('hex')
       : randomUUID(),
     refreshTrust: async (operation, sessionFile) => {
@@ -443,13 +455,16 @@ export async function pinSystemSshHostKey(
         deadline,
         published
       )
-      if (sessionFile && !strict && !changed && !expectedPins) {
+      if (!strict && !changed && !expectedPins) {
+        if (verifiedByProvider) {
+          return { files, changed, useNativeProvider: true }
+        }
         // End first contact without changing the policy that names the socket.
         // Future handshakes can read the private file, but not replace the key.
-        if (verifiedSession) {
+        if (sessionFile && verifiedSession) {
           return { files: [...files, sessionFile], changed }
         }
-        if (current.snapshot && !fallback) {
+        if (sessionFile && current.snapshot && !fallback) {
           return { files, changed, includeSessionFile: true }
         }
       }
@@ -468,7 +483,30 @@ export async function pinSystemSshHostKey(
       candidate: initial.primary,
       storeFile,
       secondaryFiles: policy.ephemeral || initial.snapshot ? [] : userFiles.slice(1),
-      didVerify: () => {
+      canMatchNatively: initial.entries.length > 0 || !!selected?.knownHostsCommand,
+      verifySession: async (file, operation, nativeMatch) => {
+        const signal = AbortSignal.any([session, operation])
+        signal.throwIfAborted()
+        // OpenSSH may report successful authentication even when its attempt to
+        // write known_hosts failed. A private entry and a durable pin are distinct.
+        const evidence = file
+          ? await withTrustDeadline(signal, () => loadKnownHostsEvidence([file]))
+          : undefined
+        const retained = evidence?.entries.filter((entry) =>
+          entryMatchesCandidate(entry, initial.primary)
+        )
+        const fileMatch =
+          nativeMatch &&
+          initial.entries.some((entry) =>
+            entry.marker === 'cert-authority'
+              ? nativeMatch === 'certificate'
+              : !entry.marker && hostKeyFingerprintOf(entry.key) === nativeMatch
+          )
+        const sessionMatch = retained?.length && retained.every((entry) => !entry.marker)
+        verifiedByProvider = !!(nativeMatch && knownHostsCommand && !fileMatch && !sessionMatch)
+        if (!expectedPins && !fileMatch && !verifiedByProvider && !sessionMatch) {
+          throw new Error('Host key verification failed: SSH did not retain the session host key.')
+        }
         verifiedSession = true
       },
       didStore: (fingerprint) => {
@@ -476,14 +514,10 @@ export async function pinSystemSshHostKey(
       }
     }
   } else if (!strict && !policy.ephemeral && userFiles[0] && userFiles[0] !== '/dev/null') {
-    const automatic = !policy.ask
-    if (automatic && (selected?.hasKnownHostsCommand || original?.resolved?.hasKnownHostsCommand)) {
-      // Never override an existing trust provider in order to observe first contact.
-      return policy
-    }
     policy.nativeFirstContact = {
       candidate: initial.primary,
-      automatic,
+      automatic: !policy.ask,
+      hasProvider: !!(selected?.knownHostsCommand || original?.resolved?.knownHostsCommand),
       remember: (fingerprint) => {
         // A matching bare-host fallback verifies the probe without writing a new key.
         if (

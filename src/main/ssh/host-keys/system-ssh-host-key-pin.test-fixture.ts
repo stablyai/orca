@@ -141,7 +141,9 @@ export type PinTestOptions = {
     | 'rotate'
   forwardAgent?: 'socket' | 'yes'
   strict?: 'ask' | 'yes' | 'no' | 'accept-new'
-  revokedByCommand?: boolean
+  command?: 'empty' | 'trusted' | 'revoked'
+  selectedOnlyCommand?: boolean
+  sessionWriteFailure?: boolean
   cancelPassword?: boolean
 }
 
@@ -165,8 +167,9 @@ function writePinTestTrustFiles(
   }
   const globalFile = join(dir, 'global keys')
   const commandFile = join(dir, 'command-keys')
-  if (options.revokedByCommand) {
-    writeFileSync(commandFile, `@revoked ${keyLine('server-key')}`)
+  if (options.command) {
+    const marker = options.command === 'revoked' ? '@revoked ' : ''
+    writeFileSync(commandFile, options.command === 'empty' ? '' : marker + keyLine('server-key'))
   }
   writeFileSync(globalFile, options.revoked ? `@revoked ${keyLine('server-key')}` : '')
   if (options.jumpApproval) {
@@ -242,7 +245,7 @@ export function writePinTestClient(
   IdentityAgent ${options.forwardAgent ? agentSocket : 'none'}
   ForwardAgent ${options.forwardAgent === 'socket' ? agentSocket : (options.forwardAgent ?? 'no')}
   StrictHostKeyChecking ${options.strict ?? (options.confirm ? 'ask' : 'no')}
-  ${options.revokedByCommand ? `KnownHostsCommand /bin/cat "${commandFile}"` : ''}
+  ${options.command ? `KnownHostsCommand /bin/cat "${commandFile}"` : ''}
   FingerprintHash ${options.fingerprintMd5 ? 'md5' : 'sha256'}
   UserKnownHostsFile ${userFiles}
   HashKnownHosts yes
@@ -331,7 +334,7 @@ fi\n`
   const original = options.initial
     ? `if [ ! -e "${dir}/resolved" ]; then
   : > "${dir}/resolved"
-  exec "${realSsh}" -F "${config}" ${initialOptions} "$@"
+  exec "${realSsh}" -F "${config}" ${options.selectedOnlyCommand ? '-o KnownHostsCommand=none' : ''} ${initialOptions} "$@"
 fi\n`
     : ''
   const jump = options.jumpApproval

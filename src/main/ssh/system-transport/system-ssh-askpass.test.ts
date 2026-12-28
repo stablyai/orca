@@ -62,6 +62,46 @@ describe('classifySystemSshAskpassPrompt', () => {
 })
 
 describe('createSystemSshAskpassBridge', () => {
+  it.skipIf(process.platform === 'win32')(
+    'only accounts for the channel that requested a prompt',
+    async () => {
+      const requested = Promise.withResolvers<void>()
+      const response = Promise.withResolvers<string>()
+      const bridge = await createSystemSshAskpassBridge({
+        fallbackHostDetail: 'test.invalid',
+        requestCredential: async () => {
+          requested.resolve()
+          return response.promise
+        }
+      })
+      if (!bridge) {
+        throw new Error('Expected the local test bridge')
+      }
+      bridge.markConnected()
+      const waiting = bridge.createCredentialWait()
+      const stalled = bridge.createCredentialWait()
+      vi.useFakeTimers({ toFake: ['performance'] })
+      try {
+        const done = runAskpass(waiting.env.SSH_ASKPASS!, 'Fixture question', waiting.env)
+        await requested.promise
+        vi.advanceTimersByTime(11_000)
+        expect(stalled.elapsedMs()).toBe(0)
+        expect(waiting.elapsedMs()).toBe(11_000)
+        response.resolve('fixture')
+        expect((await done).code).toBe(0)
+        vi.advanceTimersByTime(10_000)
+        expect(waiting.elapsedMs()).toBe(11_000)
+        expect(stalled.elapsedMs()).toBe(0)
+      } finally {
+        response.resolve('fixture')
+        vi.useRealTimers()
+        waiting.dispose()
+        stalled.dispose()
+        await bridge.dispose()
+      }
+    }
+  )
+
   it('refuses win32 so server-controlled prompts never pass through cmd.exe', async () => {
     expect(supportsSystemSshAskpass('win32')).toBe(false)
     const bridge = await createSystemSshAskpassBridge({

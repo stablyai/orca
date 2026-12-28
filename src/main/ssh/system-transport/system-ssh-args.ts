@@ -1,5 +1,7 @@
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { CurrentSshTrust, SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
+import type { SystemSshCredentialWait } from './system-ssh-askpass'
+import { splitOpenSshArguments } from '../config/ssh-config-arguments'
 import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
 import { throwIfAborted } from './system-ssh-operation-lifecycle'
 
@@ -28,10 +30,9 @@ export type SystemSshBuildArgsOptions = {
   loginSocket?: string
   /** Cancel direct forwarding children along with their command session. */
   sessionSignal?: AbortSignal
-  /** Total time waiting for the user on this login's askpass bridge. */
-  credentialWaitMs?: () => number
+  createCredentialWait?: () => SystemSshCredentialWait
   /** Probe-only output, never a source of host-key grants. */
-  probeFingerprintFile?: string
+  probeObservation?: 'diagnostics' | { file: string }
   /** A fresh login must not use the session's earlier projection after trust has changed. */
   currentKnownHosts?: CurrentSshTrust
   /** Environment overrides merged onto process.env for interactive system SSH spawns (e.g. SSH_ASKPASS). */
@@ -91,14 +92,16 @@ export function buildSshArgsForSocket(
     // The actual process enforces this even if ssh_config changed after -G.
     args.push('-o', 'ForwardX11=no', '-o', 'Tunnel=no', '-o', 'ClearAllForwardings=yes')
     appendHostKeyPolicyArgs(args, options.hostKeyPolicy, options.currentKnownHosts)
-    if (options.probeFingerprintFile && !options.currentKnownHosts) {
+    if (options.probeObservation === 'diagnostics') {
+      args.push('-o', 'LogLevel=DEBUG1')
+    } else if (options.probeObservation && !options.currentKnownHosts) {
       // Observe the target handshake, not a proxy's stderr or an arbitrary file
       // change. OpenSSH supplies the reason and fingerprint as separate arguments.
       // The command returns no keys and never changes the client's trust decision.
       const capture = 'if test "$1" = HOSTNAME; then echo "$2" > "$3" || :; fi'
       args.push(
         '-o',
-        `KnownHostsCommand=/bin/sh -c '${capture}' orca %I %f ${quoteSshConfigPath(options.probeFingerprintFile)}`
+        `KnownHostsCommand=/bin/sh -c '${capture}' orca %I %f ${quoteSshConfigPath(options.probeObservation.file)}`
       )
     }
   }
@@ -137,6 +140,9 @@ function appendHostKeyPolicyArgs(
   args.push('-o', `ForwardAgent=${policy.forwardAgent ? 'yes' : 'no'}`)
   const readOnly = current && !current.includeSessionFile
   if (readOnly || policy.strict) {
+    if (policy.knownHostsCommand && (policy.strict || !current?.useNativeProvider)) {
+      args.push('-o', restrictKnownHostsCommand(policy.knownHostsCommand))
+    }
     // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
     args.push('-o', 'StrictHostKeyChecking=yes')
   } else {
@@ -169,6 +175,30 @@ function appendHostKeyPolicyArgs(
       `GlobalKnownHostsFile=${globalFiles.map(quoteSshConfigPath).join(' ') || 'none'}`
     )
   }
+}
+
+// OpenSSH still splits the provider arguments and expands its lookup tokens.
+// Keep the program separate from the fixed filter. Neither the hostname nor
+// any other argument is interpolated into script text or evaluated by a shell.
+const REVOCATIONS_ONLY = [
+  'const [program, ...args] = process.argv.slice(1)',
+  'const child = require("node:child_process").spawn(program, args, { stdio: ["ignore", "pipe", "inherit"], windowsHide: true })',
+  'const lines = require("node:readline").createInterface({ input: child.stdout })',
+  'lines.on("line", line => { if (/^[ \\t]*@revoked[ \\t]/.test(line)) console.log(line) })',
+  'child.on("error", () => { process.exitCode = 1 })',
+  'child.on("close", code => { if (code !== 0) process.exitCode = 1 })'
+].join('; ')
+
+function restrictKnownHostsCommand(command: string): string {
+  const [program] = splitOpenSshArguments(command)
+  // OpenSSH never expands the original executable. Moving a token-bearing
+  // executable into an argument could change which program would run.
+  if (!program || /[%$]/.test(program) || /[\r\n\0]/.test(command)) {
+    throw new Error(
+      'Host key verification failed: cannot preserve the configured host key command.'
+    )
+  }
+  return `KnownHostsCommand=${quoteSshConfigPath(process.execPath)} -e '${REVOCATIONS_ONLY}' -- ${command}`
 }
 
 function quoteSshConfigPath(path: string): string {

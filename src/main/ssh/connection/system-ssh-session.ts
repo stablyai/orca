@@ -163,7 +163,10 @@ export class SystemSshSession {
     }
     if (this.askpassBridge && !this.gssapiOnly) {
       options.env = this.askpassBridge.env
-      options.credentialWaitMs = this.askpassBridge.credentialWaitMs
+      options.createCredentialWait = this.askpassBridge.createCredentialWait
+    }
+    if (options.hostKeyPolicy?.knownHostsCommand && process.versions.electron) {
+      options.env = { ...options.env, ELECTRON_RUN_AS_NODE: '1' }
     }
     return options
   }
@@ -346,6 +349,8 @@ export class SystemSshSession {
 
     try {
       // Probe before platform detection: raw echo works in POSIX, cmd and PowerShell; /bin/sh wrapping does not.
+      const observeExisting = this.hostKeyPolicy?.enrollment?.canMatchNatively
+      let nativeMatch: string | undefined
       const observation =
         this.hostKeyPolicy?.nativeFirstContact?.automatic &&
         this.sshPath &&
@@ -363,7 +368,8 @@ export class SystemSshSession {
           ...this.commandHost,
           systemSshBuildArgsOptions: () => ({
             ...this.buildArgsOptions(),
-            probeFingerprintFile: observation?.file
+            probeObservation:
+              observeExisting || observation?.compareLogin ? 'diagnostics' : observation
           })
         },
         'echo ORCA-SYSTEM-SSH-OK',
@@ -377,6 +383,18 @@ export class SystemSshSession {
         resolvedConfig: () => this.resolvedConfig,
         isCurrentAttempt: () => attempts.isCurrent(connectGeneration),
         onConnected: () => askpassBridge?.markConnected(),
+        compareLogin: observeExisting
+          ? (key, saved) => {
+              if (!saved) {
+                nativeMatch = key
+              }
+            }
+          : observation?.compareLogin &&
+            ((key, saved) => {
+              if (saved) {
+                observation.compareLogin(key)
+              }
+            }),
         untrackChannel: (probeChannel) => this.commandChannels.delete(probeChannel),
         bindExtendTimeout: (extend) => {
           extendProbeTimeout = extend
@@ -399,12 +417,17 @@ export class SystemSshSession {
         }
       })
       attempts.assertCurrent(connectGeneration)
-      if (observation) {
+      if (observation?.finish) {
         await observation.finish(this.operationSignal)
         attempts.assertCurrent(connectGeneration)
       }
-      if (this.hostKeyPolicy?.sessionFile) {
-        this.hostKeyPolicy.enrollment?.didVerify()
+      if (this.hostKeyPolicy?.enrollment) {
+        await this.hostKeyPolicy.enrollment.verifySession(
+          this.hostKeyPolicy.sessionFile,
+          this.operationSignal,
+          nativeMatch
+        )
+        attempts.assertCurrent(connectGeneration)
       }
       this.host.onConnected()
       this.loopback.start(connectGeneration, this.resolvedConfig, this.buildArgsOptions())

@@ -17,6 +17,7 @@ import {
   systemSshForwardBuildArgsOptions
 } from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
 import { SSH_CREDENTIAL_TIMEOUT_MS } from '../../../ssh/connection/ssh-connection-timing'
+import type { SystemSshCredentialWait } from '../../../ssh/system-transport/system-ssh-askpass'
 import {
   BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS,
   type BrowserNetworkTunnelSocket
@@ -191,12 +192,19 @@ async function createPrivateSshExecutionRoute(
   const open = async (
     destination: BrowserNetworkTunnelOpen,
     signal: AbortSignal,
-    timeoutMs?: number
+    timeoutMs?: number,
+    wait?: SystemSshCredentialWait
   ) => {
     if (!isCurrent()) {
       throw new Error('browser_tunnel_execution_host_stale')
     }
-    const channel = await openSystemSshForwardChannel(target, destination, login, signal, timeoutMs)
+    const channel = await openSystemSshForwardChannel(
+      target,
+      destination,
+      wait ? { ...login, env: { ...login.env, ...wait.env } } : login,
+      signal,
+      timeoutMs
+    )
     if (!isCurrent() || signal.aborted) {
       channel.close()
       throw new Error('browser_tunnel_execution_host_stale')
@@ -215,58 +223,56 @@ async function createPrivateSshExecutionRoute(
     base.releaseInvalidation()
     throw new Error('browser_tunnel_execution_host_stale')
   }
-  if (verdict === 'refused' || verdict === 'login-required' || verdict === 'mux-refusal') {
+  if (verdict !== 'allowed') {
     const relay = await createSshHostRelayRoute(base, launchHostRelay)
     if (relay) {
       return relay
     }
-    if (verdict === 'login-required') {
+    if (verdict === 'login-required' || verdict === 'unverifiable') {
       // A host without a relay or a reusable master can still ask through
       // the connection's existing credential UI for an authorized stream.
       const interactive = systemSshForwardBuildArgsOptions(base.connection)
-      if (!interactive.env?.SSH_ASKPASS || interactive.hostKeyPolicy !== login.hostKeyPolicy) {
+      if (
+        interactive.hostKeyPolicy !== login.hostKeyPolicy ||
+        (!interactive.env?.SSH_ASKPASS && verdict === 'login-required')
+      ) {
         base.releaseInvalidation()
         base.invalidation.abort()
         throw new Error('browser_tunnel_execution_host_unavailable')
       }
-      login = interactive
+      if (interactive.env?.SSH_ASKPASS) {
+        login = interactive
+      }
     }
   }
-  const credentialWaitMs = login.nonInteractive ? undefined : login.credentialWaitMs
-  const connectTimeoutMs =
-    BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS + (credentialWaitMs ? SSH_CREDENTIAL_TIMEOUT_MS : 0)
-  const route = createChannelRoute(
+  const createWait = login.nonInteractive ? undefined : login.createCredentialWait
+  return createChannelRoute(
     base,
-    (destination, operation) =>
-      open(destination, AbortSignal.any([signal, operation]), connectTimeoutMs),
+    (destination, operation, wait) =>
+      open(
+        destination,
+        AbortSignal.any([signal, operation]),
+        wait ? interactiveTimeout : BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS,
+        wait
+      ),
     isCurrent,
-    verdict === 'refused'
+    verdict === 'refused',
+    createWait
   )
-  if (!credentialWaitMs) {
-    return route
-  }
-  return {
-    ...route,
-    interactiveLogin: true,
-    connect(destination) {
-      const socket = route.connect(destination)
-      socket.connectTimeoutMs = connectTimeoutMs
-      limitInteractiveConnect(socket, credentialWaitMs)
-      return socket
-    }
-  }
 }
+
+const interactiveTimeout = BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS + SSH_CREDENTIAL_TIMEOUT_MS
 
 /** Count only time actually spent in the credential UI against the extra
  * allowance. A stalled destination or proxy still has the normal deadline. */
 function limitInteractiveConnect(
   socket: BrowserNetworkTunnelSocket,
-  credentialWaitMs: () => number
+  wait: SystemSshCredentialWait
 ): void {
+  socket.connectTimeoutMs = interactiveTimeout
   const expires = performance.now() + BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS
-  const before = credentialWaitMs()
   const check = (): void => {
-    const allowance = Math.min(SSH_CREDENTIAL_TIMEOUT_MS, credentialWaitMs() - before)
+    const allowance = Math.min(SSH_CREDENTIAL_TIMEOUT_MS, wait.elapsedMs())
     const remaining = expires + allowance - performance.now()
     if (remaining > 1) {
       timer = setTimeout(check, remaining)
@@ -275,34 +281,53 @@ function limitInteractiveConnect(
     }
   }
   let timer = setTimeout(check, BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS)
-  const stop = (): void => clearTimeout(timer)
+  const stop = (): void => {
+    clearTimeout(timer)
+    wait.dispose()
+  }
   socket.on('connect', stop)
   socket.on('close', stop)
 }
 
 function createChannelRoute(
   base: SshBrowserNetworkRouteBase,
-  forwardOut: (target: BrowserNetworkTunnelOpen, signal: AbortSignal) => Promise<ClientChannel>,
+  forwardOut: (
+    target: BrowserNetworkTunnelOpen,
+    signal: AbortSignal,
+    wait?: SystemSshCredentialWait
+  ) => Promise<ClientChannel>,
   isValid: () => boolean,
-  forwardingBlocked: boolean
+  forwardingBlocked: boolean,
+  createWait?: () => SystemSshCredentialWait
 ): BrowserNetworkExecutionRoute {
-  return finishSshBrowserNetworkRoute(base, {
+  const route = finishSshBrowserNetworkRoute(base, {
     isValid,
     forwardingBlocked,
-    dialer: {
-      connect: (target) => {
-        const socket = new BrowserNetworkDeferredSocket()
-        const operation = new AbortController()
-        socket.once('close', () => operation.abort())
-        forwardOut(target, operation.signal).then(
-          (channel) => socket.attach(channel),
-          (error: unknown) => socket.fail(toError(error))
-        )
-        return socket
-      },
-      openTransport: forwardOut
+    dialer: () => {
+      // A rejected proxy never opens a transport or returns a socket. Defer
+      // registration until one of those events so it leaves no bridge state.
+      let wait: SystemSshCredentialWait | undefined
+      const open = (target: BrowserNetworkTunnelOpen, signal: AbortSignal) =>
+        forwardOut(target, signal, (wait ??= createWait?.()))
+      return {
+        onSocket: createWait
+          ? (socket) => limitInteractiveConnect(socket, (wait ??= createWait()))
+          : undefined,
+        connect: (target) => {
+          const socket = new BrowserNetworkDeferredSocket()
+          const operation = new AbortController()
+          socket.once('close', () => operation.abort())
+          open(target, operation.signal).then(
+            (channel) => socket.attach(channel),
+            (error: unknown) => socket.fail(toError(error))
+          )
+          return socket
+        },
+        openTransport: open
+      }
     }
   })
+  return createWait ? { ...route, interactiveLogin: true } : route
 }
 
 async function createSystemSshExecutionRoute(
