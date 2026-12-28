@@ -353,6 +353,8 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
       answer(frame)
     } else if (frame.type === 'notify' && frame.name === 'fault') {
       fault.reject(new Error(`${frame.error.category}: ${frame.error.message}`))
+    } else if (frame.type === 'notify') {
+      calls.emit(`notify.${frame.name}`, frame)
     }
   })
   await page.addInitScript(() => {
