@@ -140,7 +140,9 @@ beforeEach(async () => {
   second = fakeWindow()
   open = [main, second]
   // As in the app: every call wraps the windows anew.
-  setWslMoveReloadableWindows(() => open.map(({ contents }) => wslMoveReloadableWindow(contents)))
+  setWslMoveReloadableWindows(() =>
+    open.map(({ contents }) => wslMoveReloadableWindow(contents, ipcMain))
+  )
   onFlush = async () => {
     onFlush = async () => {}
     throw new Error('disk full')

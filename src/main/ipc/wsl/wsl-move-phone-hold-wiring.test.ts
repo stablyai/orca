@@ -34,7 +34,12 @@ vi.mock('../../persistence/moving-wsl-projects/wsl-move-orchestrator', () => ({
   }
 }))
 vi.mock('./wsl-move-handlers', () => ({
-  registerWslMoveHandlers: (_path: unknown, _main: unknown, deps: () => WslMoveDriverDeps) => {
+  registerWslMoveHandlers: (
+    _registrar: unknown,
+    _path: unknown,
+    _main: unknown,
+    deps: () => WslMoveDriverDeps
+  ) => {
     seen.dialogDeps = deps
   }
 }))
@@ -45,6 +50,7 @@ import {
   wslBridgeOffline
 } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { registerWslMoveWiring } from './wsl-move-driver-wiring'
+import { wslMoveMainPorts } from './wsl-move-main-ports'
 import type { PairedDevicesSource } from './wsl-move-phone-hold-online'
 import type { RelayedPhoneRegistry } from './wsl-move-relayed-phones'
 
@@ -74,7 +80,8 @@ const register = (pairedDevices: PairedDevicesSource): void =>
     { parts: {} } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registering reads only these parts.
     { parts: { hostMoves: {}, restoredPanes: { startPanesRefusedOffline: () => {} } } } as never,
-    pairedDevices
+    pairedDevices,
+    wslMoveMainPorts()
   )
 
 it("holds Orca's own moves for a relayed phone, and warns in the dialog's preview", () => {

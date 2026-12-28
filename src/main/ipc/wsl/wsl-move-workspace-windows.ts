@@ -6,8 +6,7 @@ import type {
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { RuntimeWindowPart } from '../../runtime/window-ownership/runtime-window-part'
 import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
-import { appWindowByKey, mainWindow } from '../../window/app-window-registry'
-import { sendToAllFullWindows } from '../../window/app-window-routing'
+import type { WslMoveWindows } from './wsl-move-windows'
 import type { ProjectMovePauseWindow } from '../../window/renderer-relays/project-move-pause-window'
 
 type WindowRuntime = {
@@ -19,14 +18,15 @@ type WindowRuntime = {
 
 /** The windows a workspace is drawn in, its owner first; none without the main window, which finishes a move. */
 export function windowsDrawingWorkspace(
+  windows: WslMoveWindows,
   runtime: WindowRuntime,
   worktreeId: string
 ): ProjectMovePauseWindow[] {
   const workspace = runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId)
   const [owner, ...tabWindows] = runtime.parts.window.windowOwnership.groups
     .windowsDrawing(workspace)
-    .map((windowKey) => ({ windowKey, window: appWindowByKey(windowKey)?.window }))
-  if (!owner?.window || !mainWindow()) {
+    .map((windowKey) => ({ windowKey, window: windows.windowByKey(windowKey) }))
+  if (!owner?.window || !windows.mainWindow()) {
     return []
   }
   return [owner, ...tabWindows].flatMap(({ windowKey, window }) =>
@@ -58,11 +58,12 @@ function secondWindowTitle(runtime: WindowRuntime, windowKey: string): string | 
 
 /** The pause ended without a commit or a restart: what it slept may be shown, and so wake, again. */
 export function resumeProjectMovePausedWorkspaces(
+  windows: WslMoveWindows,
   worktreeIds: ReadonlySet<string>,
   when: ProjectMoveResumeWhen
 ): void {
   if (worktreeIds.size > 0) {
-    sendToAllFullWindows('ui:projectMovePause', {
+    windows.sendToAllFullWindows('ui:projectMovePause', {
       phase: 'resume',
       worktreeIds: [...worktreeIds],
       when
