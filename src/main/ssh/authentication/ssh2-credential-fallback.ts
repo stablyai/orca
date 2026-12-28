@@ -26,7 +26,9 @@ import {
   didHostRefusePassword,
   didOfferKeyboardInteractive,
   doesHostStillListKeyboardInteractive,
+  doesHostStillListPublicKey,
   getPassphrasePrivateKeyPath,
+  getTriedPrivateKeyPaths,
   mayHostAcceptPasswordOrChallenge
 } from './ssh-private-key-authentication'
 
@@ -165,8 +167,18 @@ async function tryNoAgentFallback(
   }
   const passwordRefused =
     didAgentAbortKeyboardInteractive(config, authError) && didHostRefusePassword(config)
-  if (config.privateKey) {
-    // An explicit unencrypted key already ran on `config`; if a missing agent then aborted before
+  // Try any remaining (encrypted or default-path) IdentityFiles that were deferred on the agent dial,
+  // excluding already-rejected keys so we never waste MaxAuthTries or skip passphrase/default keys.
+  const keyConfig = doesHostStillListPublicKey(config)
+    ? buildConnectConfig(host.target, resolved, {
+        includeAgent: false,
+        includePrivateKey: true,
+        excludePrivateKeyPaths: getTriedPrivateKeyPaths(config),
+        skippedIdentityFiles
+      })
+    : buildKeylessConfig(host, resolved)
+  if (config.privateKey && !keyConfig.privateKey) {
+    // Every configured key already ran on `config`; if a missing agent then aborted before
     // keyboard-interactive could run, offer the host's challenge without the agent or rejected key.
     if (!didAgentAbortKeyboardInteractive(config, authError)) {
       return {
@@ -191,17 +203,12 @@ async function tryNoAgentFallback(
       : { connected: true }
   }
 
-  const keyConfig = buildConnectConfig(host.target, resolved, {
-    includeAgent: false,
-    includePrivateKey: true,
-    skippedIdentityFiles
-  })
   const cachedPassphrase = host.cachedPassphrase()
   if (cachedPassphrase) {
     keyConfig.passphrase = cachedPassphrase
   }
   const cachedPassword = host.cachedPassword()
-  if (cachedPassword && !passwordRefused) {
+  if (cachedPassword && !didHostRefusePassword(config)) {
     keyConfig.password = cachedPassword
   }
   let nextError = authError
@@ -211,6 +218,9 @@ async function tryNoAgentFallback(
     (keyConfig.password && mayHostAcceptPasswordOrChallenge(config)) ||
     didAgentAbortKeyboardInteractive(config, nextError)
   ) {
+    if (passwordRefused && config.privateKey) {
+      host.markCachedPasswordRefused()
+    }
     const keyError = await connectOrContinue(host, keyConfig, effectiveProxy)
     if (!keyError) {
       return { connected: true }

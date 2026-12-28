@@ -16,6 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
 import { buildConnectConfig } from '../connection/ssh-connect-config'
+import { parseSshGOutput, type SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { HostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
 import type { SkippedIdentityFiles } from './ssh-auth-resolution'
 import {
@@ -44,17 +45,33 @@ const encryptedKey = utils.generateKeyPairSync('ecdsa', {
   rounds: 1
 }).private
 const unencryptedKey = utils.generateKeyPairSync('ecdsa', { bits: 256 }).private
+const defaultUnencryptedKey = utils.generateKeyPairSync('ecdsa', { bits: 256 }).private
+
+function parsedPublicKeyBlob(privateKey: string, passphrase?: string): Buffer {
+  const parsed = utils.parseKey(privateKey, passphrase)
+  if (parsed instanceof Error) {
+    throw parsed
+  }
+  return (Array.isArray(parsed) ? parsed[0] : parsed).getPublicSSH()
+}
+
+const encryptedKeyPubBlob = parsedPublicKeyBlob(encryptedKey, 'key-passphrase')
+const defaultUnencryptedKeyPubBlob = parsedPublicKeyBlob(defaultUnencryptedKey)
 
 let server: Server
 let port: number
 let listedMethods: AuthenticationType[]
 let receivedMethods: AuthenticationType[]
+let receivedPublicKeys: Buffer[]
+let acceptedPublicKey: Buffer | null
 let onKeyboardAuth: ((ctx: KeyboardAuthContext) => void) | null
 let agentKeyNeedsChallenge: boolean
 
 beforeEach(() => {
   listedMethods = ['publickey', 'password']
   receivedMethods = []
+  receivedPublicKeys = []
+  acceptedPublicKey = null
   onKeyboardAuth = null
   agentKeyNeedsChallenge = false
 })
@@ -70,13 +87,22 @@ beforeAll(async () => {
     (client) => {
       client.on('authentication', (ctx) => {
         receivedMethods.push(ctx.method)
-        if (ctx.method === 'publickey' && agentKeyNeedsChallenge) {
-          if (ctx.signature) {
-            ctx.reject(['keyboard-interactive'], true)
-          } else {
-            ctx.accept()
+        if (ctx.method === 'publickey') {
+          if (!ctx.signature) {
+            receivedPublicKeys.push(ctx.key.data)
           }
-          return
+          if (acceptedPublicKey && ctx.key.data.equals(acceptedPublicKey)) {
+            ctx.accept()
+            return
+          }
+          if (agentKeyNeedsChallenge) {
+            if (ctx.signature) {
+              ctx.reject(['keyboard-interactive'], true)
+            } else {
+              ctx.accept()
+            }
+            return
+          }
         }
         if (ctx.method === 'keyboard-interactive' && onKeyboardAuth) {
           onKeyboardAuth(ctx)
@@ -130,6 +156,7 @@ function ssh2Connect(
 }
 
 type FallbackScenario = {
+  resolved?: SshResolvedConfig | null
   answers?: Partial<Record<SshCredentialKind, string | null>>
   cachedPassword?: string
   skippedIdentityFiles?: SkippedIdentityFiles
@@ -146,11 +173,12 @@ async function connectWithPrompts(
   const accepted: ConnectConfig[] = []
   let passphrase: string | null = null
   let password = scenario.cachedPassword ?? null
+  const resolved = scenario.resolved ?? null
   const connect = async (config: ConnectConfig): Promise<void> => {
     await ssh2Connect(config, scenario.onKeyboardInteractive)
     accepted.push(config)
   }
-  const config = buildConnectConfig(target, null)
+  const config = buildConnectConfig(target, resolved)
   if (password) {
     config.password = password
   }
@@ -159,7 +187,7 @@ async function connectWithPrompts(
       err,
       {
         config,
-        resolved: null,
+        resolved,
         effectiveProxy: undefined,
         skippedIdentityFiles: scenario.skippedIdentityFiles,
         gssapiProbeError: scenario.gssapiProbeError
@@ -431,5 +459,106 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     } finally {
       agentServer.close()
     }
+  })
+
+  async function withEmptyAgent<T>(run: (agentPath: string) => Promise<T>): Promise<T> {
+    const agentPath =
+      process.platform === 'win32'
+        ? `\\\\.\\pipe\\orca-fallback-empty-${process.pid}-${Math.random().toString(36).slice(2)}`
+        : join(fakeHome, `agent-empty-${Math.random().toString(36).slice(2)}.sock`)
+    const agentServer: AgentServer = createServer((socket) => {
+      const protocol = new AgentProtocol(false)
+      protocol.on('identities', (request) => protocol.getIdentitiesReply(request, []))
+      socket.on('error', () => {})
+      socket.pipe(protocol).pipe(socket)
+    })
+    await new Promise<void>((resolve) => agentServer.listen(agentPath, resolve))
+    try {
+      return await run(agentPath)
+    } finally {
+      agentServer.close()
+    }
+  }
+
+  it('falls back to a deferred encrypted IdentityFile after an explicit unencrypted key and empty SSH agent fail', async () => {
+    listedMethods = ['publickey']
+    acceptedPublicKey = encryptedKeyPubBlob
+    await withEmptyAgent(async (agentPath) => {
+      const resolved = parseSshGOutput(
+        [
+          'hostname 127.0.0.1',
+          `port ${port}`,
+          'user dev',
+          `identityagent ${agentPath}`,
+          `identityfile ${join(fakeHome, 'plain_key')}`,
+          `identityfile ${join(fakeHome, 'work_key')}`
+        ].join('\n')
+      )
+      const prompts: SshCredentialKind[] = []
+      const { accepted } = await connectWithPrompts(
+        { ...baseTarget, configHost: 'prod', source: 'ssh-config', port },
+        { resolved, answers: { passphrase: 'key-passphrase' } },
+        prompts
+      )
+      expect(accepted).toHaveLength(1)
+      expect(prompts).toEqual(['passphrase'])
+      // Do not re-offer the already-rejected unencrypted key on the deferred-key retry.
+      expect(receivedPublicKeys).toHaveLength(2)
+    })
+  })
+
+  it('falls back to a deferred default-path IdentityFile when another unencrypted IdentityFile is tried first with an empty SSH agent', async () => {
+    listedMethods = ['publickey']
+    acceptedPublicKey = defaultUnencryptedKeyPubBlob
+    const defaultKeyPath = join(fakeHome, '.ssh', 'id_ed25519')
+    writeFileSync(defaultKeyPath, defaultUnencryptedKey, { mode: 0o600 })
+    try {
+      await withEmptyAgent(async (agentPath) => {
+        const resolved = parseSshGOutput(
+          [
+            'hostname 127.0.0.1',
+            `port ${port}`,
+            'user dev',
+            `identityagent ${agentPath}`,
+            `identityfile ${defaultKeyPath}`,
+            `identityfile ${join(fakeHome, 'plain_key')}`
+          ].join('\n')
+        )
+        const prompts: SshCredentialKind[] = []
+        const { accepted } = await connectWithPrompts(
+          { ...baseTarget, configHost: 'prod', source: 'ssh-config', port },
+          { resolved },
+          prompts
+        )
+        expect(accepted).toHaveLength(1)
+        expect(prompts).toEqual([])
+        expect(receivedPublicKeys).toHaveLength(2)
+      })
+    } finally {
+      rmSync(defaultKeyPath, { force: true })
+    }
+  })
+
+  it('skips deferred encrypted keys and prompts directly for a password when a host lists only password auth', async () => {
+    listedMethods = ['password']
+    await withEmptyAgent(async (agentPath) => {
+      const resolved = parseSshGOutput(
+        [
+          'hostname 127.0.0.1',
+          `port ${port}`,
+          'user dev',
+          `identityagent ${agentPath}`,
+          `identityfile ${join(fakeHome, 'work_key')}`
+        ].join('\n')
+      )
+      const prompts: SshCredentialKind[] = []
+      const { accepted } = await connectWithPrompts(
+        { ...baseTarget, configHost: 'pwd-only', source: 'ssh-config', port },
+        { resolved, answers: { passphrase: 'key-passphrase', password: REMOTE_PASSWORD } },
+        prompts
+      )
+      expect(accepted).toHaveLength(1)
+      expect(prompts).toEqual(['password'])
+    })
   })
 })

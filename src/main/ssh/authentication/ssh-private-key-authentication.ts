@@ -1,8 +1,10 @@
 import type { AnyAuthMethod, AuthenticationType, ConnectConfig, NextAuthHandler } from 'ssh2'
+import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
 import type { PrivateKeyFile } from './ssh-auth-resolution'
 import { observeAgentSigning, type AgentSignObserver } from './ssh-agent-sign-observer'
 
 const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
+const triedKeyPathsByConfig = new WeakMap<ConnectConfig, ReadonlySet<string>>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const passwordListedByHost = new WeakSet<ConnectConfig>()
@@ -61,6 +63,10 @@ export function configurePrivateKeyAuthentication(
   const firstKey = keys[0]
   if (firstKey) {
     config.privateKey = firstKey.contents
+    triedKeyPathsByConfig.set(
+      config,
+      new Set(keys.map((key) => resolveSshConfigHomePath(key.path)))
+    )
     if (passphraseKeyPath) {
       passphraseKeyPaths.set(config, passphraseKeyPath)
     }
@@ -191,6 +197,17 @@ export function mayHostAcceptPasswordOrChallenge(config: ConnectConfig): boolean
 export function didHostListOnlyGssapi(config: ConnectConfig): boolean {
   const methods = firstMethodsListedByHost.get(config) ?? []
   return methods.length > 0 && methods.every((method) => method.startsWith('gssapi-'))
+}
+
+/** True when the host's last method list still accepts publickey, or it never sent one. */
+export function doesHostStillListPublicKey(config: ConnectConfig): boolean {
+  const methods = lastMethodsListedByHost.get(config)
+  return !methods || methods.includes('publickey')
+}
+
+/** Expanded paths of private keys already attached to `config`, so fallbacks only try remaining keys. */
+export function getTriedPrivateKeyPaths(config: ConnectConfig): ReadonlySet<string> | undefined {
+  return triedKeyPathsByConfig.get(config)
 }
 
 export function getPassphrasePrivateKeyPath(config: ConnectConfig): string | undefined {

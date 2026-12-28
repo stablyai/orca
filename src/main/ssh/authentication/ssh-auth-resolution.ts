@@ -37,11 +37,16 @@ export function listDefaultIdentityFilePaths(): string[] {
 
 export type SkippedIdentityFiles = Map<string, string>
 
-export function findDefaultKeyFile(skipped?: SkippedIdentityFiles): PrivateKeyFile | undefined {
+export function findDefaultKeyFile(
+  skipped?: SkippedIdentityFiles,
+  excludePaths?: ReadonlySet<string>
+): PrivateKeyFile | undefined {
   for (const keyPath of DEFAULT_KEY_PATHS) {
-    const key = existsSync(resolveSshConfigHomePath(keyPath))
-      ? readPrivateKey(keyPath, skipped)
-      : undefined
+    const expanded = resolveSshConfigHomePath(keyPath)
+    if (excludePaths?.has(expanded)) {
+      continue
+    }
+    const key = existsSync(expanded) ? readPrivateKey(keyPath, skipped) : undefined
     if (key) {
       return key
     }
@@ -184,13 +189,17 @@ function resolveExplicitPrivateKeys(
 export function resolvePrivateKeys(
   target: SshTarget,
   resolved: SshResolvedConfig | null,
-  skipped?: SkippedIdentityFiles
+  skipped?: SkippedIdentityFiles,
+  excludePaths?: ReadonlySet<string>
 ): PrivateKeyFile[] {
   const keyPaths = resolveIdentityFilePaths(target, resolved)
   if (keyPaths.length > 0 || resolved || target.identityFile || target.identityFileNone) {
-    return readPrivateKeys(keyPaths, skipped)
+    const remainingPaths = excludePaths?.size
+      ? keyPaths.filter((keyPath) => !excludePaths.has(resolveSshConfigHomePath(keyPath)))
+      : keyPaths
+    return readPrivateKeys(remainingPaths, skipped)
   }
-  const defaultKey = findDefaultKeyFile(skipped)
+  const defaultKey = findDefaultKeyFile(skipped, excludePaths)
   return defaultKey ? [defaultKey] : []
 }
 

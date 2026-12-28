@@ -17,6 +17,8 @@ import { CONNECT_TIMEOUT_MS } from './ssh-connection-timing'
 export type BuildConnectConfigOptions = {
   includeAgent?: boolean
   includePrivateKey?: boolean
+  /** Expanded key paths already attempted on an earlier dial; omitted on fallback to avoid wasting MaxAuthTries. */
+  excludePrivateKeyPaths?: ReadonlySet<string>
   /** No agent and no key: only the host's keyboard-interactive challenge (and a cached password). */
   keyboardInteractiveOnly?: boolean
   /** Collects identity files this config could not use, for the attempt's final error. */
@@ -56,7 +58,12 @@ export function buildConnectConfig(
   const keys = options.keyboardInteractiveOnly
     ? []
     : (options.includePrivateKey ?? !agent)
-      ? resolvePrivateKeys(target, resolved, options.skippedIdentityFiles)
+      ? resolvePrivateKeys(
+          target,
+          resolved,
+          options.skippedIdentityFiles,
+          options.excludePrivateKeyPaths
+        )
       : resolveUnencryptedExplicitPrivateKeys(target, resolved, options.skippedIdentityFiles)
   let deferralDecision: boolean | undefined
   configurePrivateKeyAuthentication(
