@@ -41,7 +41,7 @@ export async function automationItemFlag(
       'This Orca host cannot link automations to items. Update Orca on that host.'
     )
   }
-  const shown = await client.call<{ item: BotItem }>('bots.items.show', {
+  const shown = await client.call('bots.items.show', {
     ...caller,
     botId,
     item,
