@@ -57,6 +57,7 @@ export class KeybindingService {
   private readonly getHiddenActionIds: KeybindingServiceOptions['getHiddenActionIds']
   private fallbackOverrides: KeybindingOverrides = {}
   private snapshot: KeybindingFileSnapshot | null = null
+  private windowUnavailableActionIds: readonly KeybindingActionId[] | null = null
   private publishedInactiveActionIds: readonly KeybindingActionId[] = NO_ACTIONS
   private dispatchView: {
     overrides: KeybindingOverrides
@@ -110,6 +111,24 @@ export class KeybindingService {
     }
     const next = this.readFile()
     return next.diagnostics.some(({ code }) => code === 'readFailed') ? null : this.publish(next)
+  }
+
+  /** The window's active-workspace list: main cannot see a paired server's disabled agents itself. */
+  getWindowUnavailableActionIds(): readonly KeybindingActionId[] | null {
+    return this.windowUnavailableActionIds
+  }
+
+  /** Stores the window's unavailable actions (null restores the local fallback); republishes only on change. */
+  setWindowUnavailableActionIds(
+    actionIds: readonly KeybindingActionId[] | null
+  ): KeybindingFileSnapshot | null {
+    const next = actionIds === null ? null : [...new Set(actionIds)]
+    const current = this.windowUnavailableActionIds
+    if (next === null ? current === null : current !== null && sameActionIds(current, next)) {
+      return null
+    }
+    this.windowUnavailableActionIds = next
+    return this.reloadForInactiveActions()
   }
 
   /** Dispatch view: unavailable actions are unbound; the snapshot keeps them for Settings. */
@@ -197,7 +216,7 @@ export class KeybindingService {
   }
 
   private unavailableActionIds(): readonly KeybindingActionId[] {
-    return this.getUnavailableActionIds?.() ?? NO_ACTIONS
+    return this.windowUnavailableActionIds ?? this.getUnavailableActionIds?.() ?? NO_ACTIONS
   }
 
   private inactiveActionIds(): readonly KeybindingActionId[] {

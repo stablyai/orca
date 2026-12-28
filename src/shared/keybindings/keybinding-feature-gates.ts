@@ -13,14 +13,27 @@ const BOTH_OFF: readonly KeybindingActionId[] = ['dashboard.toggle', 'workspace.
 // Why: store selectors compare by reference, so unchanged gates must reuse one array.
 const unavailableActionIdsCache = new Map<string, readonly KeybindingActionId[]>()
 
+type FeatureGateSettings = Pick<
+  GlobalSettings,
+  'experimentalAgentDashboardPopout' | 'workspaceBoardAvailable'
+>
+
 /** Actions whose feature is switched off: their saved chords stay stored but must not claim keys. */
 export function getUnavailableKeybindingActionIds(
   settings:
-    | (Pick<GlobalSettings, 'experimentalAgentDashboardPopout' | 'workspaceBoardAvailable'> & {
+    | (FeatureGateSettings & {
         disabledTuiAgents?: readonly TuiAgent[]
       })
     | null
     | undefined
+): readonly KeybindingActionId[] {
+  return getUnavailableKeybindingActionIdsForAgents(settings, settings?.disabledTuiAgents)
+}
+
+/** Desktop feature gates plus the disabled agents of the computer the active workspace runs on. */
+export function getUnavailableKeybindingActionIdsForAgents(
+  settings: FeatureGateSettings | null | undefined,
+  disabledTuiAgents: readonly TuiAgent[] | null | undefined
 ): readonly KeybindingActionId[] {
   const dashboardOff = settings?.experimentalAgentDashboardPopout !== true
   // A new profile has no Workspace board, so a chord synced or restored from elsewhere falls through.
@@ -33,7 +46,7 @@ export function getUnavailableKeybindingActionIds(
       ? WORKSPACE_BOARD_OFF
       : NO_UNAVAILABLE_ACTIONS
   // Disabled agents hide their Settings row and never launch, so their saved chords must not claim keys either.
-  const disabledAgents = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
+  const disabledAgents = normalizeDisabledTuiAgents(disabledTuiAgents)
   if (disabledAgents.length === 0) {
     return base
   }

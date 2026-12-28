@@ -15,7 +15,7 @@ import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
-  getUnavailableKeybindingActionIds,
+  getUnavailableKeybindingActionIdsForAgents,
   maskUnavailableKeybindingOverrides
 } from '../../../../shared/keybindings/keybinding-feature-gates'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
@@ -32,7 +32,13 @@ import {
 } from '@/hooks/app-commands/global-keybinding-fast-path'
 import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
 import { createSecondaryWindowShortcutRouter } from './secondary-window-shortcut-routing'
-import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isMainWindow,
+  isSecondaryAppWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useAgentMenuLaunchFacts } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
+import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import {
   createAppCommandHandlers,
@@ -59,12 +65,37 @@ export function useGlobalKeybindings(args: {
   const { layout, floatingWorkspace } = args
   const actions = useAppShortcutActions()
   const savedKeybindings = useAppStoreKey('keybindings')
-  const unavailableActionIds = useAppStoreKey('settings', getUnavailableKeybindingActionIds)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const desktopSettings = useAppStoreKey('settings')
+  const activeWorkspace = useMemo(
+    () =>
+      activeWorktreeId ? worktreeLaunchWorkspace(activeWorktreeId) : { kind: 'floating' as const },
+    [activeWorktreeId]
+  )
+  const launchFacts = useAgentMenuLaunchFacts(activeWorkspace)
+  const hostAgentSettings = useHostAgentMenuSettings(launchFacts, desktopSettings, true, false)
+  // Disabled agents belong to the workspace's computer; dashboard and board gates stay desktop-local.
+  const unavailableActionIds = getUnavailableKeybindingActionIdsForAgents(
+    desktopSettings,
+    hostAgentSettings.settings?.disabledTuiAgents
+  )
   // As in main's dispatch: a switched-off action's saved chord must not swallow the key.
   const keybindings = useMemo(
     () => maskUnavailableKeybindingOverrides(savedKeybindings, unavailableActionIds),
     [savedKeybindings, unavailableActionIds]
   )
+  // Main cannot see a paired server's disabled agents, so the main window pushes the active
+  // workspace's unavailable actions on mount and whenever the workspace, pairing, or setting changes.
+  useEffect(() => {
+    if (!isMainWindow()) {
+      return
+    }
+    void window.api.keybindings
+      ?.setUnavailableActionIds?.({ actionIds: unavailableActionIds })
+      .catch((error: unknown) => {
+        console.error('Failed to publish unavailable keybinding actions:', error)
+      })
+  }, [unavailableActionIds])
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const terminalShortcutPolicy = useAppStoreKey(
     'settings',

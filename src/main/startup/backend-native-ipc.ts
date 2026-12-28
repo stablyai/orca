@@ -197,7 +197,11 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       hydratedKeybindings = true
       const prevFloating = keybindings.committedFloatingWorkspaceShortcutsActive()
       const prevOverrides = JSON.stringify(keybindings.getOverrides())
+      const pushedUnavailable = keybindings.getWindowUnavailableActionIds()
       keybindings = createKeybindings(settings)
+      if (pushedUnavailable) {
+        keybindings.setWindowUnavailableActionIds(pushedUnavailable)
+      }
       state.core.keybindings = keybindings
       removeHandlers(KEYBINDINGS_IPC_CHANNELS)
       registerLazyKeybindingHandlers(keybindings)

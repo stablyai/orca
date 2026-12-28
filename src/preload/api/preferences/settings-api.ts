@@ -55,6 +55,10 @@ export type KeybindingsApi = {
     bindings: string[] | null
   }) => Promise<KeybindingFileSnapshot>
   reload: () => Promise<KeybindingFileSnapshot>
+  /** Desktop only: publishes the active workspace's unavailable actions so main's guest shortcuts match the window. */
+  setUnavailableActionIds?: (args: {
+    actionIds: readonly KeybindingActionId[]
+  }) => Promise<KeybindingFileSnapshot | null>
   openFile: () => Promise<KeybindingFileSnapshot>
   revealFile: () => Promise<KeybindingFileSnapshot>
   onChanged: (callback: (snapshot: KeybindingFileSnapshot) => void) => () => void

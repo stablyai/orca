@@ -1,9 +1,11 @@
 import { ipcMain, shell } from 'electron'
+import { isKeybindingActionId } from '#shared/keybindings/definitions'
 import type { KeybindingActionId, KeybindingFileSnapshot } from '../../shared/keybindings/types'
 import type { KeybindingService } from '../keybindings/keybinding-service'
 import { broadcastKeybindingsChanged } from '../keybindings/keybindings-broadcast'
 import { openPathWithSystemDefault } from '../system-default-open-path'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { isFullTrustRendererSender } from './renderer-requests/main-renderer-sender-trust'
 
 export function registerKeybindingHandlers(
   service: KeybindingService,
@@ -29,6 +31,23 @@ export function registerKeybindingHandlers(
   )
 
   ipc.handle('keybindings:reload', () => publish(service.reload()))
+
+  ipc.handle('keybindings:setUnavailableActionIds', (event, args: { actionIds?: unknown }) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized keybindings:setUnavailableActionIds sender')
+    }
+    const actionIds = args?.actionIds
+    if (
+      !Array.isArray(actionIds) ||
+      !actionIds.every(
+        (id): id is KeybindingActionId => typeof id === 'string' && isKeybindingActionId(id)
+      )
+    ) {
+      throw new Error('Invalid keybindings:setUnavailableActionIds payload')
+    }
+    const snapshot = service.setWindowUnavailableActionIds(actionIds)
+    return snapshot ? publish(snapshot) : null
+  })
 
   ipc.handle('keybindings:openFile', async () => {
     const snapshot = publish(service.ensureFile())

@@ -12,9 +12,10 @@ import {
   resolveAgentTabShortcutAction
 } from '../../terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
 import {
-  getUnavailableKeybindingActionIds,
+  getUnavailableKeybindingActionIdsForAgents,
   maskUnavailableKeybindingOverrides
 } from '../../../../../shared/keybindings/keybinding-feature-gates'
+import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type {
   KeybindingActionId,
   KeybindingInput,
@@ -28,11 +29,16 @@ export function useAgentMenuShortcutLabels(
 ): Map<TuiAgent, string> | undefined {
   const keybindings = useAppStateValue((s) => s.keybindings)
   const floatingWorkspaceShortcutsActive = useAppStateValue(selectFloatingWorkspaceShortcutsActive)
-  // Stable per gate combination, so the selector only changes when a gate does.
-  const unavailableActionIds = useAppStateValue((s) =>
-    getUnavailableKeybindingActionIds(s.settings)
-  )
   const worktreeId = model?.state === 'settled' ? model.pickerContext?.workspace.worktreeId : null
+  // Disabled agents belong to the menu's workspace host; stable per gate combination so only gate changes wake this.
+  const unavailableActionIds = useAppStateValue((s) =>
+    getUnavailableKeybindingActionIdsForAgents(
+      s.settings,
+      worktreeId
+        ? readAgentLaunchPreferencesForWorktree(s, worktreeId).disabledTuiAgents
+        : undefined
+    )
+  )
   return worktreeId
     ? agentMenuShortcutLabels(
         worktreeId,
