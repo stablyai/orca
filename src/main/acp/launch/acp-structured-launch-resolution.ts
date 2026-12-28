@@ -194,6 +194,9 @@ export function acpStructuredLaunchPart(
     const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
     const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
     const mcp = await launchMcp.loadAcpLaunchMcpInputs(spec, basis, {
+      command,
+      prefixArgs,
+      dataDirectory: deps.dataDirectory,
       cwd,
       env,
       envToDelete,
@@ -246,6 +249,7 @@ export function acpStructuredLaunchPart(
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
       ...userArgs,
+      ...mcp.args,
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])
     ]

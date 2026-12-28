@@ -1,8 +1,8 @@
-// OMP's ACP mode skips its own MCP config and connects only the servers the client sends, so a chat
-// sends the ones its native mcp.json files define, read as OMP's terminal reads them.
-import { readFile } from 'node:fs/promises'
+// OMP's ACP mode skips on-disk servers by default. Send them over ACP unless that loses an opt-out.
+import { readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { parse as parseYaml } from 'yaml'
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { normalizedOmpProfile } from '../../shared/agent-launch/startup/omp-profile'
@@ -11,12 +11,17 @@ import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
 } from '../../shared/shell/launch/environment-overlay'
-import type { McpServer } from '../acp/generated/acp-protocol.generated'
-import type { AcpOwnMcpServersLoader } from '../acp/launch/acp-launch-contract'
+import type {
+  AcpLaunchSpec,
+  AcpOwnMcpServer,
+  AcpOwnMcpServersLoader
+} from '../acp/launch/acp-launch-contract'
 import { acpMcpServer, type AcpMcpServerSource } from '../acp/launch/acp-mcp-server'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-install-env'
 
 // Before 18.12.6 one server failing to connect fails session/new, so the chat would not open.
 const OMP_TOLERATES_FAILED_MCP_SERVERS = '18.12.6'
+const OMP_LOADS_NAMED_ACP_SERVERS = '19.4.3'
 
 function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -184,7 +189,7 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
     process.platform
   )
   const claimed = new Set<string>()
-  const servers: McpServer[] = []
+  const servers: AcpOwnMcpServer[] = []
   // OMP's order: project files before user files, and the first entry of a name owns it.
   for (const file of [...(projectEnabled ? project : []), user, userDot]) {
     for (const [name, raw] of Object.entries(record(file.mcpServers))) {
@@ -201,10 +206,64 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
         continue
       }
       const source = ompServerSource(name, entry)
-      if (source) {
+      if (!source) {
+        continue
+      }
+      // A same-named ACP entry would replace the native one without its instructions setting.
+      if (
+        entry.instructions === false &&
+        hasReachedAppVersion(version, OMP_LOADS_NAMED_ACP_SERVERS)
+      ) {
+        servers.push({ name, native: true })
+      } else {
         servers.push(acpMcpServer(source))
       }
     }
   }
   return servers
+}
+
+export const ompNativeMcpArgs: NonNullable<AcpLaunchSpec['nativeMcpArgs']> = async ({
+  names,
+  command,
+  prefixArgs,
+  env,
+  cwd,
+  emptyFolder
+}) => {
+  // --config replaces arrays. Let OMP resolve the active profile, project and PI_CONFIG_FILES first.
+  try {
+    const result = await runProcess({
+      program: command,
+      args: [...prefixArgs, 'config', 'get', 'mcp.acpServers', '--json'],
+      cwd,
+      env: { ...env, ...BACKGROUND_PROBE_NO_INSTALL_ENV },
+      timeoutMs: 5000,
+      maxOutputBytes: 65536,
+      terminationBarrier: true
+    })
+    const current = result.code === 0 ? record(JSON.parse(result.stdout)).value : null
+    if (!Array.isArray(current)) {
+      throw new Error('Cannot read mcp.acpServers')
+    }
+    const servers = new Set(strings(current))
+    if (names.every((name) => servers.has(name))) {
+      return []
+    }
+    for (const name of names) {
+      servers.add(name)
+    }
+    const path = join(await emptyFolder(), 'mcp.yml')
+    await writeFile(path, JSON.stringify({ mcp: { acpServers: [...servers] } }), {
+      flag: 'wx',
+      mode: 0o600
+    })
+    return ['--config', path]
+  } catch {
+    // Keep existing native servers and never fall back to sending unwanted instructions.
+    console.warn(
+      '[omp] Could not extend mcp.acpServers. Tools with instructions disabled may be unavailable.'
+    )
+    return []
+  }
 }

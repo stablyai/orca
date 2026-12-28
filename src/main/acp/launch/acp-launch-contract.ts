@@ -263,6 +263,15 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   skillRoots?: AcpSkillRootsLoader
   /** The agent's own MCP servers to pass at session open (for agents that omit or skip them in ACP). */
   ownMcpServers?: AcpOwnMcpServersLoader
+  /** Let the agent open named servers from its config when ACP cannot carry their settings. */
+  nativeMcpArgs?: (input: {
+    names: string[]
+    command: string
+    prefixArgs: readonly string[]
+    cwd: string
+    env: Readonly<Record<string, string>>
+    emptyFolder: () => Promise<string>
+  }) => Promise<string[]>
   /** Deliver synced host-list bridge entries directly at session open and silence the synced file bridges. */
   directBridgedMcp?: true
   /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
@@ -367,12 +376,14 @@ export type {
   AcpTurnRetryObserverFactory
 } from './acp-launch-observers'
 
+export type AcpOwnMcpServer = acpProtocol.McpServer | { name: string; native: true }
+
 /** Reads on the host the agent runs on; a missing or unreadable file contributes none. */
 export type AcpOwnMcpServersLoader = (input: {
   cwd: string
   env: Readonly<Record<string, string>>
   version: string | null
-}) => Promise<acpProtocol.McpServer[]>
+}) => Promise<AcpOwnMcpServer[]>
 
 export type ManagedCopySettings = { antigravityServerAutoUpdateEnabled?: boolean }
 

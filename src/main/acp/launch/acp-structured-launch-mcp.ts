@@ -6,10 +6,12 @@ import type { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import { acpLaunchServers } from '../../bots/tools/bot-tools-acp'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import type { AcpLaunchSpec } from './acp-launch-contract'
+import { makeAcpInstructionsFolder } from './acp-instructions'
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'
 
 export type AcpLaunchMcpInputs = {
   ownServers: McpServer[]
+  args: string[]
   ownRead: boolean
   tools: SessionMcpTools
   toolsOff: string | undefined
@@ -22,6 +24,7 @@ export async function loadAcpLaunchMcpInputs(
     | 'botToolsOff'
     | 'directBridgedMcp'
     | 'ownMcpServers'
+    | 'nativeMcpArgs'
     | 'privateTempDirectory'
     | 'signIn'
     | 'launchAccount'
@@ -38,29 +41,52 @@ export async function loadAcpLaunchMcpInputs(
     envToDelete: readonly string[]
     inherited: NodeJS.ProcessEnv
     launchedVersion: string | null
+    command: string
+    prefixArgs: readonly string[]
+    dataDirectory: string
   }
 ): Promise<AcpLaunchMcpInputs> {
   const { cwd, env, envToDelete, inherited, launchedVersion } = input
   // The agent's own servers, which a same-named server from the host's list leaves running.
-  const ownServers = basis.readOnly
-    ? []
-    : ((await spec.ownMcpServers?.({
-        cwd,
-        env: childEnvironmentView(env, inherited, envToDelete),
-        version: launchedVersion
-      })) ?? [])
+  const childEnv =
+    !basis.readOnly && spec.ownMcpServers ? childEnvironmentView(env, inherited, envToDelete) : null
+  const own =
+    childEnv && spec.ownMcpServers
+      ? await spec.ownMcpServers({ cwd, env: childEnv, version: launchedVersion })
+      : []
   const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, {
     env,
     cwd,
-    also: ownServers.map((one) => one.name),
+    also: own.map((one) => one.name),
     hostOff: !!spec.botToolsOff,
     relays: acpSpecRelays(spec),
     directBridged: spec.directBridgedMcp === true
   })
   // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
   const ownRead = !spec.ownMcpServers || launchedVersion !== null
+  const names: string[] = []
+  const ownServers: McpServer[] = []
+  for (const server of own) {
+    if (!('native' in server)) {
+      ownServers.push(server)
+    } else if (!tools.servers.some((bot) => bot.name === server.name)) {
+      names.push(server.name)
+    }
+  }
+  const args =
+    names.length && spec.nativeMcpArgs && childEnv
+      ? await spec.nativeMcpArgs({
+          names,
+          command: input.command,
+          prefixArgs: input.prefixArgs,
+          cwd,
+          env: childEnv,
+          emptyFolder: () => makeAcpInstructionsFolder(input.dataDirectory, basis.record.sessionId)
+        })
+      : []
   return {
     ownServers,
+    args,
     ownRead,
     tools,
     toolsOff: tools.servers.length > 0 ? spec.botToolsOff : undefined
