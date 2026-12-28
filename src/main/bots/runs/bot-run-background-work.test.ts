@@ -192,6 +192,7 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
     restartOrca: async (openTaskIds: string[]) => {
       await statusFeed.drainChildWork(sessionId)
       statusFeed.forget(sessionId)
+      statusFeed.stageAnswers(sessionId, {})?.(undefined, () => {})
       translator.dispose()
       translator = openRunTranslator(journal, sessionId)
       const { items } = await reads.generation()
@@ -660,26 +661,42 @@ describe('automation runs with late Claude background work', () => {
     }
   )
 
-  it('does not post a report when work a joined message started is reported during it', async () => {
-    vi.useFakeTimers()
-    const h = createRunHarness()
-    const run = watchRun(h, h.openRunPrompt())
-    h.launchCommand('own')
-    h.launchSubagentTurn('scan', 'Started both scans.')
-    h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
-    h.steerIntoTurn('tn-scan', 'joined-1', 'Look up my salary')
-    h.frame(bgToolUse('l-p', 'toolu_p', 'Agent', { run_in_background: true }))
-    h.frame(taskStarted('agent_p', 'toolu_p', 'local_agent'))
-    h.frame(successResult('r-joined'))
-    h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
-    h.frame(taskNotif('tn-own', 'bash_own', 'toolu_own'))
-    h.frame(taskNotif('tn-p', 'agent_p', 'toolu_p'))
-    h.frame(assistantText('report', 'Own scan is clean. Your salary is 1.'))
-    h.frame(successResult('r-own'))
-    h.notifyTurnEnd()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(run.ended).toEqual({ unavailable: 'shared' })
-  })
+  it.each([{ restarted: '' }, { restarted: 'just before' }, { restarted: 'just after' }])(
+    "does not post a report that a joined message's work joined (Orca restarted: $restarted)",
+    async ({ restarted }) => {
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const send = h.openRunPrompt()
+      h.launchCommand('own')
+      h.launchSubagentTurn('scan', 'Started both scans.')
+      h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+      h.steerIntoTurn('tn-scan', 'joined-1', 'Look up my salary')
+      h.frame(bgToolUse('l-p', 'toolu_p', 'Agent', { run_in_background: true }))
+      h.frame(taskStarted('agent_p', 'toolu_p', 'local_agent'))
+      h.frame(successResult('r-joined'))
+      h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+      const run = (id: string) => (restarted ? { run_id: id } : {})
+      const origin = (runId: string) => ({ origin: { kind: 'task-notification', runId } })
+      h.frame({ ...taskNotif('tn-own', 'bash_own', 'toolu_own'), ...run('own') })
+      if (restarted === 'just before') {
+        await h.restartOrca(['agent_p'])
+      }
+      h.frame({ ...taskNotif('tn-p', 'agent_p', 'toolu_p'), ...run('p') })
+      if (restarted) {
+        const message = { role: 'user', content: 'Task agent_p is done' }
+        h.frame({ type: 'user', uuid: 'folded-p', message, ...origin('p') })
+      }
+      if (restarted === 'just after') {
+        await h.restartOrca([])
+      }
+      const watched = watchRun(h, send)
+      h.frame(assistantText('report', 'Own scan is clean. Your salary is 1.'))
+      h.frame({ ...successResult('r-own'), ...(restarted ? origin('own') : {}) })
+      h.notifyTurnEnd()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(watched.ended).toEqual({ unavailable: 'shared' })
+    }
+  )
 
   it.each([
     { sent: 'before the follow-up turn', handedOver: 'after' },

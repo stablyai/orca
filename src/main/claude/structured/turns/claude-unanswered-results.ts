@@ -218,6 +218,7 @@ export class ClaudeUnansweredResults {
     // A foreground call takes its own result. A folded notification shares this turn's reply.
     if (matched) {
       matched.merged = true
+      this.turn.addOriginCalls(callsOf([matched]))
     } else if (notice) {
       this.noteLines(content)
     }
@@ -281,6 +282,10 @@ export class ClaudeUnansweredResults {
       named && !userInput && roots.length === sources.size && (!this.turn.isOpen || this.resumed)
     const root = onlyTasks && roots.length === 1 ? roots[0] : undefined
     const originCallIds = settled.length ? callsOf(settled) : undefined
+    // A turn kept across a restart never reached opened().
+    if (originCallIds && !this.reply) {
+      this.turn.addOriginCalls(originCallIds)
+    }
     if (root && !this.turn.isOpen && frame.is_error === true) {
       const origin = { originTurnItemId: root, originCallIds }
       this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, origin)
