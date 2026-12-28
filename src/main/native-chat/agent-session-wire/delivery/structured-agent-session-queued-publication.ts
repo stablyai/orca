@@ -55,9 +55,11 @@ type QueueSendGate = (journal: AgentSessionJournal) => Promise<
 
 type QueueSendGateHost = StructuredAgentSessionCurrentWorkHost & {
   store: Pick<AgentSessionRecordStore, 'getRecord'>
+  /** Whether clients show the chat's background work as running. */
+  isMonitoring?: (sessionId: string) => boolean
 } & Pick<StructuredAgentSessionHostDeps, 'hasOpenDispatch' | 'isProviderSwitchReleased'>
 
-/** The drain leaves a card picked for another agent waiting while the chat's worker task is open. */
+/** An open worker task holds a card picked for another agent. Shown background work keeps it next, so clients name that wait. */
 function openTaskHoldsSwitch(
   host: QueueSendGateHost,
   record: AgentSessionRecord | null,
@@ -67,7 +69,8 @@ function openTaskHoldsSwitch(
     record !== null &&
     structuredAgentSessionSendSwitchesAgent(card.targetSelection?.agent, record.provider) &&
     (host.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) &&
-    host.hasOpenDispatch?.(record) === true
+    host.hasOpenDispatch?.(record) === true &&
+    host.isMonitoring?.(record.sessionId) !== true
   )
 }
 

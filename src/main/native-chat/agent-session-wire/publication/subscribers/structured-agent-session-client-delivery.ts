@@ -10,6 +10,7 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { AgentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
+import { structuredSessionBackgroundTasksView } from '#shared/agent-session/view/structured-session-background-tasks-view'
 import type { SubscriberFieldHooks } from './agent-session-subscriber-frame-fields'
 import { AgentSessionSubscribers } from './structured-agent-session-subscribers'
 import { notifyPromptSuggestionInterest as onSuggestionInterest } from '../../../prompt-suggestions/structured-prompt-suggestion-wiring'
@@ -115,7 +116,9 @@ export class StructuredAgentSessionClientDelivery {
       readCommands: this.commandReads.read,
       readQueuePublication: (sessionId, work, inLane) => {
         const { store, hasOpenDispatch, isProviderSwitchReleased } = this.deps()
-        const host = { store, sessions, hasOpenDispatch, isProviderSwitchReleased }
+        const isMonitoring = (id: string) =>
+          structuredSessionBackgroundTasksView(readBackgroundTasks(id), null).isMonitoring
+        const host = { store, sessions, hasOpenDispatch, isProviderSwitchReleased, isMonitoring }
         return tryReadQueuePublication(
           sessions.get(sessionId)?.journal,
           structuredQueueSendGate(host, sessionId, now, work),
