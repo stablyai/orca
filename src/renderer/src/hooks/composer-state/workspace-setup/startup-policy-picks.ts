@@ -46,8 +46,12 @@ export class StartupPolicyPicks {
 
   /** For Create: whether the row's newest pick gets saved; null while no save runs. */
   settle(rowKey: string): Promise<boolean> | null {
-    const saved = this.get(rowKey)?.saved
-    return saved ? saved.then((result) => this.settle(rowKey) ?? result) : null
+    const pick = this.get(rowKey)
+    return pick
+      ? pick.saved.then((result) =>
+          this.get(rowKey) === pick ? result : (this.settle(rowKey) ?? result)
+        )
+      : null
   }
 
   /** One save per row at a time: the same value shares its result, another value waits for its end. */
