@@ -25,11 +25,14 @@ function Chat(props: { ask: AskPrompt | null; startedAt: number | null; statusKn
   return null
 }
 
-it('keeps an answer edited while the new wait start is unknown', () => {
+it('moves a draft to the new wait only when its answer was edited before that start arrived', () => {
   const editKey = mobileNativeChatPromptDraftKey('chat', 'session-edit', 'rev')
   const firstWait = { '0': { picks: [0], other: 'first wait' } }
   const edited = { '0': { picks: [1], other: 'edited while start unknown' } }
   mobileNativeChatAskDrafts(editKey, 100)?.onChange(firstWait)
+  mobileNativeChatAskDrafts(editKey, null)?.onStep?.(1)
+  expect(mobileNativeChatAskDrafts(editKey, 200)?.saved).toBeUndefined()
+
   mobileNativeChatAskDrafts(editKey, null)?.onChange(edited)
   expect(mobileNativeChatAskDrafts(editKey, 200)?.saved).toEqual(edited)
 })

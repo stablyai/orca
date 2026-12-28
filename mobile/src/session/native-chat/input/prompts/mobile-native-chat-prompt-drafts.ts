@@ -30,18 +30,13 @@ function held(key: string, startedAt: number | null): PromptDraft | undefined {
   return startedAt === null || asked === null || asked === startedAt ? draft : undefined
 }
 
-function save(
-  key: string,
-  change: PromptDraft,
-  startedAt: number | null | undefined = undefined
-): void {
-  const draft = held(key, startedAt ?? null)
+function save(key: string, change: PromptDraft, startedAt: number | null = null): void {
+  const draft = held(key, startedAt)
   setBoundedScopeCacheEntry(drafts, key, {
     ...draft,
     ...change,
-    // An explicit null marks an edit made while the new wait's start is unknown, so it survives
-    // that start arriving. An omitted start (decline words) keeps the draft's existing start.
-    startedAt: startedAt === undefined ? draft?.startedAt : startedAt
+    // An answer edited while the start is unknown belongs to the wait on screen, not the earlier one.
+    startedAt: startedAt ?? ('saved' in change ? null : draft?.startedAt)
   })
 }
 
