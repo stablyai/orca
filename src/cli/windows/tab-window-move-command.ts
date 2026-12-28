@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/chat-pane-address'
 import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
@@ -9,10 +10,8 @@ import type {
   ClaimRefusalCode,
   ClaimResult,
   TabWindowItem,
-  WindowMoveTabsRequest,
-  WindowOwnershipListResult
+  WindowMoveTabsRequest
 } from '../../shared/window-ownership/window-ownership-contracts'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
@@ -66,10 +65,7 @@ async function locateTab(
   tabId: string
 ): Promise<{ workspace: TabWorkspace; tabId: string }> {
   const inventory = (
-    await client.call<{ snapshots: RuntimeMobileSessionTabsSnapshot[] }>(
-      'session.tabs.listAll',
-      null
-    )
+    await client.call<RpcResultByMethod['session.tabs.listAll']>('session.tabs.listAll', null)
   ).result
   // Chat groups list live ids, while window ownership moves saved layout ids. Reopened slots keep their own id.
   const sessionId = chatSessionForTabId(tabId)
@@ -110,7 +106,7 @@ function moveTabsInto(
   windowKey: string
 ): Promise<RuntimeRpcSuccess<ClaimResult>> {
   const request: WindowMoveTabsRequest = { ...workspace, tabIds: [tabId], target: { windowKey } }
-  return client.call<ClaimResult>('window.moveTabs', request)
+  return client.call('window.moveTabs', request)
 }
 
 async function runTabMove(
@@ -123,14 +119,14 @@ async function runTabMove(
   if (target.kind === 'new-window') {
     const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
     // An agent's move opens the window behind the user's work unless --focus asks for it.
-    return await client.call<ClaimResult>('window.claim', {
+    return await client.call('window.claim', {
       item,
       target: 'new-window',
       cause: focus ? 'user' : 'agent',
       select: focus
     })
   }
-  const listed = (await client.call<WindowOwnershipListResult>('window.list')).result
+  const listed = (await client.call('window.list')).result
   if (target.kind === 'back') {
     const ownerWindowKey =
       listed.ownerByWorkspace[workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)] ??
@@ -173,7 +169,7 @@ export const TAB_WINDOW_MOVE_HANDLERS: Record<string, CommandHandler> = {
     }
     // window.moveTabs never raises its target; --focus does it once the move has landed.
     if (focus && target.kind !== 'new-window') {
-      await client.call<{ focused: boolean }>('window.focus', { windowKey: result.windowKey })
+      await client.call('window.focus', { windowKey: result.windowKey })
     }
     printResult(
       { ...response, result: { tabId, windowKey: result.windowKey } },
