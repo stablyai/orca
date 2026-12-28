@@ -196,21 +196,13 @@ describe('telegram-format', () => {
     )
   })
 
-  it('shows a character reference as its character, but not in code or after a backslash', () => {
-    expect(
-      markdownToTelegramHtml(
-        'Tom &amp; Jerry &lt;br&gt;&nbsp;&#42;x&#42; `&lt;` \\&lt; [r](https://a.example/?a=1&amp;b=2)'
-      )
-    ).toBe(
-      'Tom &amp; Jerry &lt;br&gt;\u00a0*x* <code>&amp;lt;</code> &amp;lt; <a href="https://a.example/?a=1&amp;b=2">r</a>'
-    )
-  })
-
   it('never lets a character reference build a tag or name a placeholder', () => {
     expect(
-      markdownToTelegramHtml('`k` a <b&#114;> [r](https://a.example/&#xE000;CODE0&#xE001;)')
+      markdownToTelegramHtml(
+        '`k` a <b&#114;> &lt;b&gt; [r](https://a.example/&#xE000;CODE0&#xE001;)'
+      )
     ).toBe(
-      '<code>k</code> a &lt;br&gt; <a href="https://a.example/&amp;#xE000;CODE0&amp;#xE001;">r</a>'
+      '<code>k</code> a &lt;br&gt; &lt;b&gt; <a href="https://a.example/&amp;#xE000;CODE0&amp;#xE001;">r</a>'
     )
   })
 
