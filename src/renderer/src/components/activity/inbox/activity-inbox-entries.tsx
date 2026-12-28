@@ -21,7 +21,7 @@ import {
   botNeedsYouItemsLastRead,
   readBotChatItems,
   useBotNeedsYouItems
-} from './use-bot-needs-you-items'
+} from '@/components/bots/hosts/use-bot-needs-you-items'
 import { botItemForChat, chatSessionIdOfTab } from './activity-inbox-chat-item'
 import { isBotDroppedByLiveHost } from './activity-inbox'
 import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'

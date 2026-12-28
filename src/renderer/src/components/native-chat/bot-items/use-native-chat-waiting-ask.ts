@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
-import { useBotNeedsYouLists } from '@/components/activity/inbox/use-bot-needs-you-items'
+import { useBotNeedsYouLists } from '@/components/bots/hosts/use-bot-needs-you-items'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useBotForChat, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
@@ -79,12 +79,14 @@ export function useNativeChatWaitingAsk(
         // Repeated notes for the same pending item count once.
         if (pending.delete(item.uid)) {
           count++
-          newest ??= {
-            id,
-            slotIndex,
-            rowIndex,
-            item,
-            open: () => openBotItem(home, item.uid, ownerBotId)
+          if (!newest) {
+            newest = {
+              id,
+              slotIndex,
+              rowIndex,
+              item,
+              open: () => openBotItem(home, item.uid, ownerBotId)
+            }
           }
         }
       }
