@@ -24938,7 +24938,7 @@
         "animateSplitsDescription": "ターミナルを分割または閉じるときにペインのサイズをスムーズに変更します。",
         "equalizeSplits": "ターミナルの分割を均等化",
         "equalizeSplitsDescription": "ペインを分割または閉じるときに、行または列のスペースを均等に共有します。",
-        "balance": "調整",
+        "balance": "均等",
         "equalizeSplitsFailed": "ターミナルの分割の均等化をオフにできませんでした。",
         "equalizeSplitsNotice": "ターミナルの分割がスペースを均等に共有するようになりました。",
         "turnOff": "オフにする",
