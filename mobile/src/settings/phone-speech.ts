@@ -23,15 +23,16 @@ export async function readPhoneSpeech(locale: string): Promise<PhoneSpeechStatus
   }
 }
 
+/** False when the phone refused it or it failed. */
 export async function downloadPhoneSpeech(
   locale: string,
   onProgress: (fraction: number) => void
-): Promise<void> {
+): Promise<boolean> {
   const progress = addExpoTwoWayAudioEventListener('onSpeechDownloadProgress', (event) =>
     onProgress(Math.min(1, Math.max(0, event.fraction)))
   )
   try {
-    await speechDownload(locale).catch(() => false)
+    return await speechDownload(locale).catch(() => false)
   } finally {
     progress.remove()
   }
