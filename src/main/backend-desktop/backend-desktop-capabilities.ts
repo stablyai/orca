@@ -22,6 +22,8 @@ import {
   DESKTOP_SECRETS_UNSEAL_METHOD
 } from '../../shared/backend/desktop-secrets-contract'
 import {
+  BACKEND_BROWSER_COMMAND,
+  BACKEND_BROWSER_ANSWER,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD
 } from '../../shared/backend/backend-runtime-contract'
@@ -80,6 +82,15 @@ export function createBackendDesktopCapabilities(
       onRuntimeControl
     ) {
       return onRuntimeControl(method, params, signal)
+    }
+    if (
+      onRuntimeControl &&
+      (method === BACKEND_BROWSER_COMMAND || method === BACKEND_BROWSER_ANSWER)
+    ) {
+      const { handleBrowserCommand } = await import('./backend-browser-command-handler')
+      return handleBrowserCommand(params, signal, async () =>
+        (await import('./backend-browser-command-host')).loadDesktopBrowserCommands()
+      )
     }
     if (method === 'usage.catalog') {
       if (!store) {

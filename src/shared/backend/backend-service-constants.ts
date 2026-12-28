@@ -120,6 +120,8 @@ export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
 /** Isolated per-channel concurrency budgets for the runtime control port so streams never starve unary calls or secrets. */
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
+    'runtime-browser': 128,
+    'runtime-browser-answer': 16,
     'runtime-call': 256,
     'runtime-subscribe': 256,
     'runtime-stream': 256,

@@ -1,4 +1,5 @@
 /** Restrict every forwarded browser selector to the host-approved workspace; never widen into desktop worktrees. */
+import { browserCallLifetime, outsideBrowserCallLifetime } from '../rpc/callers/active-call'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   toRuntimeExecutionHostId,
@@ -52,7 +53,9 @@ export function runInRemoteCliBrowserScope<T>(
 /** Recheck at queue execution so a detached issuer cannot start delayed commands. */
 export function captureRemoteCliBrowserRevocation(): (webContentsId?: number) => void {
   const active = scope.getStore()
+  const lifetime = browserCallLifetime()
   return (webContentsId) => {
+    lifetime?.throwIfAborted()
     if (active?.revoked?.aborted) {
       throw new BrowserError(
         DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
@@ -96,7 +99,7 @@ export function remoteCliBrowserScopeController(): RemoteCliBrowserController | 
 
 /** Prevent long-lived resources from inheriting a command's host scope. */
 export function runOutsideRemoteCliBrowserScope<T>(work: () => T): T {
-  return scope.exit(work)
+  return outsideBrowserCallLifetime(() => scope.exit(work))
 }
 
 export function assertRemoteCliBrowserAccess(webContentsId?: number): void {
@@ -189,6 +192,17 @@ export function captureRemoteCliBrowserWorkBound(): <T>(
   cancel: () => void
 ) => Promise<T> {
   const active = scope.getStore()
+  const lifetime = browserCallLifetime()
+  if (lifetime) {
+    return (work, cancel) => {
+      if (lifetime.aborted) {
+        cancel()
+        return work
+      }
+      lifetime.addEventListener('abort', cancel, { once: true })
+      return work.finally(() => lifetime.removeEventListener('abort', cancel))
+    }
+  }
   return (work, cancel) =>
     active ? scope.run(active, () => boundRemoteCliBrowserWork(work, cancel)) : work
 }
