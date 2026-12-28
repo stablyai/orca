@@ -1,6 +1,8 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type { Bot } from '../../shared/bot-types'
 import {
-  BOT_ROSTER_COMMANDS,
+  botRosterCommands,
   formatBotRosterEntry,
   formatPairedClient,
   formatUnreachableBotServer
@@ -198,7 +200,11 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
             ...unreachable,
             ...clients,
             '',
-            BOT_ROSTER_COMMANDS
+            botRosterCommands(
+              botWorkChoiceTexts(
+                value.bots.find((bot) => bot.self)?.choices ?? BOT_WORK_CHOICE_DEFAULTS
+              )
+            )
           ].join('\n\n')
     })
   }
