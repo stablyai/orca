@@ -8,12 +8,12 @@ import {
   openDurableFileWrite,
   type DurableFileStream
 } from '../../filesystem/durable-file-write'
-import { BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES } from '../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
+import { BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES } from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
 import type {
   DesktopBrowserBridgeDownloadAbortParams,
   DesktopBrowserBridgeDownloadWriteParams
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
-import { DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
+import { DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 
 // Bounds concurrent in-flight temporary download files per attachment.
 const MAX_DOWNLOADS_PER_ATTACHMENT = 4

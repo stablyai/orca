@@ -35,6 +35,8 @@ export type RuntimeWorktreeAgentRow = {
   /** The host's Orca id for this agent's conversation (a chat's /clear root); old hosts omit it. */
   orcaSessionId?: string
   parentPaneKey: string | null
+  /** Nesting from a past assignment: this row's news is still yours, and the parent's title stands. */
+  restoredParent?: true
   state: AgentStatusState
   workingMode?: AgentWorkingMode
   agentType: AgentType | null
@@ -140,6 +142,7 @@ export type RuntimeWorktreePsSummary = {
   /** The desktop sidebar dot, including failed/interrupted/unconfirmed; older hosts omit it. */
   sidebarStatus?: WorktreeStatus
   agents: RuntimeWorktreeAgentRow[]
+  emptyChatAgentTypes?: AgentType[]
   /** See `Worktree.removing`; sent only to clients that advertise background removal. */
   removing?: true
   /** The owning host committed removal intent before publishing this row. */

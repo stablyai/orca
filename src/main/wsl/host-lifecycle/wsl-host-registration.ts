@@ -76,7 +76,11 @@ export async function registerWslHost(
   }
   const { distro } = admission
   const userDataPath = context.deps.userDataPath()
-  const started = await startColdDistroForAdd(context, distro)
+  const lateRefusal = () =>
+    generation === context.disableGeneration()
+      ? wslHostNewWorkRefusal(context.deps)
+      : wslHostAddRefusal('disabled', 'turnedOff')
+  const started = await startColdDistroForAdd(context, distro, () => lateRefusal() === null)
   if (started) {
     return started
   }
@@ -92,10 +96,7 @@ export async function registerWslHost(
   const connected = await connectForWslHostAdd(
     context.wsl(),
     distro.name,
-    () =>
-      generation === context.disableGeneration()
-        ? wslHostNewWorkRefusal(context.deps)
-        : wslHostAddRefusal('disabled', 'turnedOff'),
+    lateRefusal,
     // Strict: the request crossed from the renderer.
     { ...(args.setAsideLeftovers === true ? { setAsideLeftovers: true } : {}), noBoot }
   )
@@ -136,7 +137,8 @@ export async function registerWslHost(
  */
 async function startColdDistroForAdd(
   context: Pick<WslHostRegistrationContext, 'deps' | 'wsl'>,
-  distro: { name: string; state: WslHostDistroCandidate['state'] }
+  distro: { name: string; state: WslHostDistroCandidate['state'] },
+  stillWanted: () => boolean
 ): Promise<Extract<WslHostAddResult, { ok: false }> | null> {
   if (distro.state === 'running') {
     return null
@@ -150,7 +152,7 @@ async function startColdDistroForAdd(
     await connector.startForAdd(distro.name)
     return null
   } catch (error) {
-    void noteWslHostSetupError(distro.name, error, { adding: true })
+    void noteWslHostSetupError(distro.name, error, { adding: true, stillWanted })
     await abandonWslHostAdd(connector, distro.name)
     const reason = wslHostFailureReason(error)
     return {

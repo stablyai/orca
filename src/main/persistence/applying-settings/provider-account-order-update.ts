@@ -3,9 +3,9 @@ import {
   isCompleteProviderAccountOrder,
   normalizeProviderAccountOrder,
   ORDERED_ACCOUNT_PROVIDERS
-} from '../../../shared/agent-accounts/provider-account-order'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { ProviderAccountOrderUpdateSchema } from '../../../shared/settings/provider-account-order-schema'
+} from '#shared/agent-accounts/provider-account-order'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { ProviderAccountOrderUpdateSchema } from '#shared/settings/provider-account-order-schema'
 
 const ROSTER_KEYS = {
   claude: 'claudeManagedAccounts',

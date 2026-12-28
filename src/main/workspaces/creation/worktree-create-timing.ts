@@ -2,13 +2,13 @@ import type {
   PreparedCheckoutOutcome,
   WorktreeCreateTiming,
   WorktreeCreateTimingPhase
-} from '../../../shared/worktree/create-types'
+} from '#shared/worktree/create-types'
 import type {
   WorktreeCreateExecutionHost,
   WorktreeCreatePhase
-} from '../../../shared/worktree/creation/create-timing-vocabulary'
+} from '#shared/worktree/creation/create-timing-vocabulary'
 import type { PreparationWork, WorktreeCreateInFlightHandle } from './worktree-create-concurrency'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 
 type TimingClock = () => number
 

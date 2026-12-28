@@ -1,7 +1,7 @@
-import type { LinearWorkspaceCandidate } from '../../../../shared/linear/agent-result-types'
+import type { LinearWorkspaceCandidate } from '#shared/linear/agent-result-types'
 import type { LinearIssue } from '#shared/linear/issue-types'
 import { isLinearIssueUrlResolutionMatch } from '#shared/linear/links'
-import type { LinearWorkspace } from '../../../../shared/linear/workspace-types'
+import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import { linearError } from './linear-access-errors'
 
 export function resolveWorkspaceSelector(

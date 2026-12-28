@@ -46,14 +46,16 @@ export const PLAN_MODE_AGENTS: ReadonlySet<string> = new Set([
   'mimo-code',
   'minimax-code',
   'opencode',
-  'opencode2'
+  'opencode2',
+  'zcode'
 ])
 
 /** Agents whose chat classifies a typed /default as a host mode command. */
 export const INTERACTION_MODE_COMMAND_AGENTS: ReadonlySet<string> = new Set([
   'codex',
   'opencode',
-  'opencode2'
+  'opencode2',
+  'zcode'
 ])
 
 export type AgentSessionInteractionCommand = {
