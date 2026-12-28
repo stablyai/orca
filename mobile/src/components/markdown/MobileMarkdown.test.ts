@@ -3,6 +3,20 @@ import { parseGrowingMobileMarkdownTree } from './parsing/mobile-markdown-growin
 import { parseMobileMarkdownTree } from './parsing/mobile-markdown-tree'
 import { normalizeMobileMarkdownPreviewHtml } from './parsing/mobile-markdown-preview-html'
 
+it('recognizes a closing fence after an earlier lone CR', () => {
+  const tree = parseMobileMarkdownTree(
+    'First\rSecond\n\n```mermaid\nflowchart LR\n  A --> B\n```',
+    false
+  )
+
+  expect(tree.children[1]).toMatchObject({
+    type: 'code',
+    lang: 'mermaid',
+    value: 'flowchart LR\n  A --> B',
+    closed: true
+  })
+})
+
 describe('normalizeMobileMarkdownPreviewHtml', () => {
   it('preserves angle brackets and generics inside fenced and inline code', () => {
     expect(normalizeMobileMarkdownPreviewHtml('```html\n<div>x</div>\n```')).toBe(
