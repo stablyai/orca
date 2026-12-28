@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { WorkspaceHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { getDefaultRepoHookSettings } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { getDefaultRepoHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
 
 const { loadHooksMock, runHookMock, createSetupRunnerScriptMock } = vi.hoisted(() => ({
   loadHooksMock: vi.fn(() => null),

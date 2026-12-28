@@ -13,7 +13,7 @@ import {
 } from './worktree-create-payload'
 import { withoutRefusedInferredParent } from './worktree-create-cross-store-parent'
 import type { CreateAttemptOutcome } from './worktree-create-parent-pick'
-import type { ShippedRepoHookSettings } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { ShippedRepoHookSettings } from '#shared/workspace-setup/orca-yaml-hook-types'
 
 /** One create on its host; a refused inferred parent retries unnested, a missing one drops the parent. */
 export async function runCreateAttempt(

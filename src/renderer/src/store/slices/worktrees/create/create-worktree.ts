@@ -35,7 +35,7 @@ import {
   type WorktreeCreateRequest
 } from './worktree-create-payload'
 import { pickClientHookSettings } from './client-hook-settings'
-import { findRepoForHost } from '../../../repos/repo-host-identity'
+import { repoMatchesHostIdentity } from '../../../repos/repo-host-identity'
 import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { resolveCreateCrossStoreParent } from './worktree-create-cross-store-parent'
 import { runCreateAttempt } from './worktree-create-attempt'
@@ -106,7 +106,7 @@ export function createCreateWorktree(
               }
               hookWarningsShown = true
               for (const warning of pickedHookSettings.warnings) {
-                showWorktreeCreateWarningToast(warning)
+                showWorktreeCreateWarningToast({ warning })
               }
             }
           : undefined

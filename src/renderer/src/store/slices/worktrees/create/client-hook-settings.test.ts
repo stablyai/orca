@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { getDefaultRepoHookSettings } from '../../../../../../shared/workspace-setup/repo-hook-settings-defaults'
+import type { Repo } from '#shared/repository/repo-types'
+import { getDefaultRepoHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { withClientSetupSettings } from './client-hook-settings'
 
 function repo(executionHostId: Repo['executionHostId'], setup: string, policy?: 'ask'): Repo {

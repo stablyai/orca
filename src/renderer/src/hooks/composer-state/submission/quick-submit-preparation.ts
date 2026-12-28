@@ -7,13 +7,8 @@ import { canUseIssueCommandForLinkedItemProvider } from '@/lib/workspace/creatio
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveComposerBranchNameOverrideForCreate } from '../../../../../shared/new-workspace/composer-branch-selection'
-import {
-  resolveClientHookSettingsSupported,
-  resolveFolderSetupSupported
-} from '@/lib/workspace/creation/setup/folder-setup-support'
+import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
-import { withClientSetupSettings } from '@/store/slices/worktrees/create/client-hook-settings'
 import { resolveWorktreeCreateBaseBranch } from '@/runtime/source-control/worktree-creation/worktree-create-base'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { resolveParentBranchBase } from '../workspace-start-point/parent-branch-start-point'

@@ -1,13 +1,13 @@
 import type {
   RepoHookSettings,
   ShippedRepoHookSettings
-} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import { mergeShippedHookSettings } from '../../../../../../shared/workspace-setup/hooks/merge-shipped-hook-settings'
+} from '#shared/execution-host/execution-host'
+import { mergeShippedHookSettings } from '#shared/workspace-setup/hooks/merge-shipped-hook-settings'
 import { repoMatchesHostIdentity } from '../../../repos/repo-host-identity'
 import { getIntlLocale, translate } from '../../../../i18n/i18n'
 

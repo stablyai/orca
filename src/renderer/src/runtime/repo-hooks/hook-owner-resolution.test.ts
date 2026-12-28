@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { getDefaultRepoHookSettings } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getDefaultRepoHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { findHookPolicyRepo } from './hook-owner-resolution'
 
 function repo(executionHostId: Repo['executionHostId'], policy: 'local-only' | 'run-both'): Repo {

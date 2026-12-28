@@ -1,6 +1,6 @@
-import type { CreateWorktreeArgs } from '../../../../../shared/worktree/create-types'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
+import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
+import { pickApprovedSetupHashes } from '#shared/worktree/creation/approved-setup-hashes'
 
 export function buildWebWorktreeCreateParams(args: CreateWorktreeArgs): Record<string, unknown> {
   return {

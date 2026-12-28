@@ -14,7 +14,7 @@ import {
 } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { AppState } from '@/store/types'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { findHookPolicyRepo } from './hook-owner-resolution'
 import { RUN_ANY, skipHookApproval, type HookTrustApproval } from './hook-script-confirmation'
 import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'
@@ -64,7 +64,10 @@ export async function readHookScriptContentForApproval(args: {
       args.inspectedHostId,
       includeClientSetupSettings
     )
-    const localScript = repo?.hookSettings?.scripts?.[args.scriptKind]?.trim()
+    const localScript =
+      args.scriptKind === 'setup' || args.scriptKind === 'archive'
+        ? repo?.hookSettings?.scripts?.[args.scriptKind]?.trim()
+        : undefined
     const sourcePolicy = resolveHookCommandSourcePolicy(repo?.hookSettings?.commandSourcePolicy, {
       hasLocalScript: Boolean(localScript)
     })

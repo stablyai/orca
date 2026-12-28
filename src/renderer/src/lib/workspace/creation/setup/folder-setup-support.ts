@@ -111,15 +111,6 @@ export function useFolderSetupSupport(
   return useRuntimeCapabilitySupport(host, capability)
 }
 
-export function useClientHookSettingsSupport(
-  repo: WorkspaceHookOwner | null | undefined
-): FolderSetupSupport {
-  return useRuntimeCapabilitySupport(
-    clientHookSettingsHost(repo),
-    WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
-  )
-}
-
 function useRuntimeCapabilitySupport(
   host: FolderSetupHost,
   capability: RuntimeCapability
