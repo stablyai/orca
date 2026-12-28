@@ -11,6 +11,7 @@ import {
   replacedAnotherClientPairing
 } from '../../db/federation/replaced-client-pairings-store'
 import { forgetClientAskDevice } from './client-ask-listeners'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 
 export type ClientItemKind = 'client_ask' | 'client_reply' | 'client_ask_withdraw'
 
@@ -52,7 +53,7 @@ function endClientPairings(
   // Kept when the computer still pulls under it: only older pairings' mail is lost.
   currentPairing: string | null = null
 ): void {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   for (const environmentId of environmentIds) {
     if (told) {
       tellUnpairedPeerQuestions(runtime, db, {
@@ -80,7 +81,7 @@ export function settleReplacedClientPairing(
   if (params.previousPairing === params.currentFingerprint) {
     return
   }
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   if (!db) {
     return
   }
@@ -132,7 +133,7 @@ function settleRemovedClientDevice(
 ): void {
   forgetClientAskDevice(runtime, device.deviceId)
   // No database, no asks sent under that pairing.
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   if (!db) {
     return
   }
@@ -159,11 +160,11 @@ function settleRemovedClientDevice(
  *  each one taken is withdrawn there, so a card waiting for a person goes. Its questions are
  *  forgotten, since no one is left to tell. A failure is logged, never thrown: the chat is gone. */
 export function withdrawClientAsksOf(
-  runtime: Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>,
+  orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>,
   askers: readonly string[]
 ): void {
   try {
-    const db = runtime.getExistingOrchestrationDb()
+    const db = orchestration.getExistingOrchestrationDb()
     if (!db) {
       return
     }

@@ -90,9 +90,7 @@ export async function cleanupDeletedBotOrchestration(
   const localIds: string[] = []
   const federatedIds: string[] = []
   try {
-    const db = runtime.getExistingOrchestrationDb
-      ? runtime.getExistingOrchestrationDb()
-      : runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getExistingOrchestrationDb()
     if (!db) {
       return
     }

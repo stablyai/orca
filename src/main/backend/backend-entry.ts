@@ -1,3 +1,4 @@
+import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
@@ -48,6 +49,11 @@ const parent: BackendParentChannel | undefined = process.parentPort ?? createBac
 if (!parent) {
   throw new Error('Backend must be launched by its desktop supervisor.')
 }
+let desktopRequest: ElectronRequestFactory | undefined
+export function setDesktopRequest(request: ElectronRequestFactory): void {
+  desktopRequest = request
+}
+
 const incarnation = randomUUID()
 const lifetime = new BackendServiceLifetime()
 const abort = new AbortController()
@@ -215,6 +221,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
           runtimeHost = await startDesktopBackendRuntimeHost({
             config,
+            desktopRequest,
             control: control!,
             abortSignal: abort.signal,
             progress,

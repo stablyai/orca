@@ -88,6 +88,7 @@ export function SidebarSectionsIntroCard({
   stage,
   saving = false,
   rows,
+  threadsOffered,
   onPreview,
   onDismiss,
   onKeep,
@@ -96,6 +97,7 @@ export function SidebarSectionsIntroCard({
   saving?: boolean
   stage: 'intro' | 'preview'
   rows: SidebarSectionsIntroRow[]
+  threadsOffered?: boolean
   onPreview: () => void
   onDismiss: () => void
   onKeep: () => void
@@ -103,6 +105,7 @@ export function SidebarSectionsIntroCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const intro = stage === 'intro'
+  const showThreads = threadsOffered ?? rows.some((row) => row.id === 'threads')
   const left = usePreviewLeft(!intro)
   const notNow = t('settings.sidebarSections.intro.notNow', 'Not now')
   return (
@@ -149,10 +152,15 @@ export function SidebarSectionsIntroCard({
           </h2>
           <p className="mt-1.5 text-[13px] leading-relaxed text-(--notice-description)">
             {intro
-              ? t(
-                  'settings.sidebarSections.intro.body',
-                  'Show only the sections you use: Projects, Bots, or the new Threads view.'
-                )
+              ? showThreads
+                ? t(
+                    'settings.sidebarSections.intro.body',
+                    'Show only the sections you use: Projects, Bots, or the new Threads view.'
+                  )
+                : t(
+                    'settings.sidebarSections.intro.bodyWithoutThreads',
+                    'Show only the sections you use: Projects or Bots.'
+                  )
               : t(
                   'settings.sidebarSections.intro.previewBody',
                   'The sidebar updates as you switch. Go back to undo your changes.'

@@ -1,3 +1,5 @@
+import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
+import { installBackendHttpClient } from './backend-desktop-sync'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -68,6 +70,7 @@ export type DesktopBackendRuntimeHost = {
 
 export async function startDesktopBackendRuntimeHost(args: {
   config: BackendBootstrap
+  desktopRequest?: ElectronRequestFactory
   control: BackendPortRpc
   abortSignal: AbortSignal
   progress: (stage: string) => void
@@ -139,6 +142,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       },
       prepareFirstRunEducation: async (store) => {
         backendBrowser.bindStore(store)
+        registerCleanup(installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal))
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
