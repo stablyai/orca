@@ -1,6 +1,5 @@
 import { createHash, hash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import { resolveBuildSourceCommit } from '../scripts/build-identity/build-source-commit.mjs'
 
@@ -99,7 +98,7 @@ function fingerprint(entries) {
 function sources(since) {
   // Dotenv interpolation can reference arbitrary inherited variables.
   if (
-    ['.', 'src/renderer'].some((dir) => fs.readdirSync(dir).some((file) => file.startsWith('.env')))
+    ['.', 'src/renderer'].some((dir) => fs.readdirSync(dir).some((file) => /^\.env/i.test(file)))
   ) {
     throw new Error('Local env')
   }
@@ -116,10 +115,11 @@ function sources(since) {
   for (const name of INPUTS) {
     add(name)
   }
-  // The CLI inherits settings from this small package outside both Vite module graphs.
-  const fromCli = createRequire(path.resolve('config/tsconfig.cli.json'))
-  const nodeConfig = fromCli.resolve('@electron-toolkit/tsconfig/tsconfig.node.json')
-  visit(path.dirname(nodeConfig), add, since)
+  // Resolve pnpm's package link, then verify the directory and reject links inside it.
+  if (fs.lstatSync('config/node_modules', { throwIfNoEntry: false })) {
+    throw new Error('Local packages can override the CLI compiler settings')
+  }
+  visit(fs.realpathSync.native('node_modules/@electron-toolkit/tsconfig'), add, since)
   packages('node_modules', key, since)
   for (const dir of SOURCE_DIRS) {
     visit(dir, add, since, key)
@@ -206,7 +206,7 @@ export function planDevBuild(root, args, env) {
   const since = Date.now() - TIMESTAMP_SLACK_MS
   const flags = fingerprint(
     Object.entries(env).filter(([key]) =>
-      /^(ORCA_|ELECTRON_|VITE_|MAIN_VITE_|PRELOAD_VITE_|TSRS_|NODE_OPTIONS$|NODE_ENV$)/.test(key)
+      /^(ORCA_|ELECTRON_|VITE_|MAIN_VITE_|PRELOAD_VITE_|TSRS_|NODE_OPTIONS$|NODE_ENV$)/i.test(key)
     )
   )
   const skipCli = env.ORCA_SKIP_DEV_CLI_PREPARE === '1'
