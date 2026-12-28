@@ -142,7 +142,9 @@ async function collectBundledElectronImporters(files, imports) {
         setup(pluginBuild) {
           pluginBuild.onResolve({ filter: /^import:\d+$/ }, ({ path: id }) => ({
             path: id.slice('import:'.length),
-            namespace: 'package-import'
+            namespace: 'package-import',
+            // esbuild still records all inputs. No generated package code is used.
+            sideEffects: false
           }))
           // Resolve from the importer's folder and by its kind: both can select another copy of a package.
           pluginBuild.onLoad({ filter: /.*/, namespace: 'package-import' }, ({ path: index }) => {
