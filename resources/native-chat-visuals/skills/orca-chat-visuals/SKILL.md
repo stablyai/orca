@@ -1,6 +1,7 @@
 ---
 name: orca-chat-visuals
-description: Show a chart, diagram, table, report or mockup inline in this Orca chat as an HTML
+description:
+  Show a chart, diagram, table, report, audio comparison or mockup inline in this Orca chat as an HTML
   page. Use when a visual would help the user understand your answer. Only available when the
   ORCA_CHAT_SCRATCH_DIR environment variable is set.
 user-invocable: false
@@ -33,9 +34,13 @@ clearer.
   local images). Images are read each time the page is shown, and a shared copy of the page includes
   only images in that folder, so copy screenshots into the `ORCA_CHAT_SCRATCH_DIR` folder under new
   names first; a missing image shows as a placeholder.
-- `<audio>` and `<video>` elements can't load media here, even from `data:` URLs. To share a
-  recording, save it as its own file in the `ORCA_CHAT_SCRATCH_DIR` folder (in the workspace only
-  if the user wants it in the project) and give its path in your reply instead.
+- For short audio comparisons in local desktop chats, save each clip directly in this chat's
+  `ORCA_CHAT_SCRATCH_DIR` and label each player, e.g. `Take 1 <audio controls src="take-1.wav"></audio>`.
+  Use plain file names like the HTML file above, ending in .wav, .mp3, .m4a, .ogg or .flac.
+  Allow up to 12 players, 4 MiB per file and 12 MiB per page. Playback requires a user action
+  and a codec the desktop supports. Use HTML and CSS only, as for local images. No autoplay,
+  links to other folders, remote sources, `data:` audio, nested `<source>` or video.
+  Shared copies omit audio. For other clients or longer recordings, give the file path in your reply.
 - Don't size anything to the viewport height (`100vh`); Orca fits the frame to your content.
 - The page is as wide as your reply. Don't add a max-width or centering to `html`, `body` or the
   outermost element, and don't wrap the page in an outer card or border.

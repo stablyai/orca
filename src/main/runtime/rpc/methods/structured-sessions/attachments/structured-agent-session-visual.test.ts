@@ -1,7 +1,8 @@
 import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -11,7 +12,10 @@ import {
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { nativeChatScratchFolderFor } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder'
 import { copyNativeChatScratchFolder } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder-copy'
-import { nativeChatVisualRevision } from '../../../../../native-chat/conversation-files/native-chat-visual-file-read'
+import {
+  nativeChatVisualRevision,
+  readNativeChatVisualFile
+} from '../../../../../native-chat/conversation-files/native-chat-visual-file-read'
 import { Store } from '../../../../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -75,7 +79,195 @@ async function writeVisual(name: string, html: string): Promise<void> {
   await writeFile(join(folder, name), html)
 }
 
+function silence(size = 64): Buffer {
+  const bytes = Buffer.alloc(size)
+  bytes.write('RIFF')
+  bytes.writeUInt32LE(size - 8, 4)
+  bytes.write('WAVEfmt ', 8)
+  bytes.writeUInt32LE(16, 16)
+  bytes.writeUInt16LE(1, 20)
+  bytes.writeUInt16LE(1, 22)
+  bytes.writeUInt32LE(8000, 24)
+  bytes.writeUInt32LE(16000, 28)
+  bytes.writeUInt16LE(2, 32)
+  bytes.writeUInt16LE(16, 34)
+  bytes.write('data', 36)
+  bytes.writeUInt32LE(size - 44, 40)
+  return bytes
+}
+
 describe('agentSession.readVisual', () => {
+  it('sends scratch audio only to the local desktop frame and revalidates a replaced take', async () => {
+    const html = '<audio controls src="take.wav"></audio>'
+    await writeVisual('card.html', html)
+    const path = join(nativeChatScratchFolderFor(stateDirectory, SESSION), 'take.wav')
+    await writeFile(path, silence())
+    const desktop = { ...STRUCTURED_CLIENT, caller: { kind: 'desktop' as const } }
+    const params = { sessionId: SESSION, file: 'card.html', includeLocalAudio: true }
+    const read = (extra = {}, client: CallClient = desktop) =>
+      call('agentSession.readVisual', { ...params, ...extra }, client)
+    const before = await read()
+    expect(before).toMatchObject({
+      result: {
+        html,
+        audio: [{ src: 'take.wav', mimeType: 'audio/wav', base64: silence().toString('base64') }]
+      }
+    })
+    if (
+      !before.ok ||
+      !before.result ||
+      typeof before.result !== 'object' ||
+      !('revision' in before.result)
+    ) {
+      throw new Error('missing visual revision')
+    }
+    const knownRevision = before.result.revision
+    expect(await read({ knownRevision })).toMatchObject({ result: { unchanged: true } })
+    await writeFile(path, silence(80))
+    expect(await read({ knownRevision })).toMatchObject({
+      result: { audio: [{ base64: silence(80).toString('base64') }] }
+    })
+    records.set('fork-child', {
+      ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'fork-child' })),
+      forkedFrom: { sessionId: SESSION, itemId: 'item', childBoundary: { kind: 'start' } }
+    })
+    for (const reply of [
+      await read({ includeLocalAudio: undefined }),
+      await read({}, STRUCTURED_CLIENT),
+      await read({}, { ...desktop, callerScope: { kind: 'runtime-paired', grants: [] } }),
+      await read({ sessionId: 'fork-child' })
+    ]) {
+      expect(reply).toMatchObject({ result: { html } })
+      expect(reply).not.toHaveProperty('result.audio')
+    }
+  })
+
+  it('rejects indirect paths, aliases, mismatched signatures and markup inside inert text', async () => {
+    const folder = nativeChatScratchFolderFor(stateDirectory, SESSION)
+    const outside = join(stateDirectory, 'outside.wav')
+    const sources = [
+      '../outside.wav',
+      outside,
+      pathToFileURL(outside).href,
+      'https://example.org/a.wav',
+      '//server/share/a.wav',
+      'C:\\take.wav',
+      'NUL.wav',
+      'take.wav:stream.wav',
+      'linked.wav',
+      'folder.wav',
+      'alias.wav',
+      'nested/take.wav',
+      'bad.mp3',
+      'bad.ogg',
+      'bad.m4a',
+      'bad.flac',
+      'bad.wav',
+      'take.aac',
+      'take.wav?1',
+      'take.wav#id',
+      '%2e%2e%2foutside.wav'
+    ]
+    await writeVisual(
+      'card.html',
+      `${sources.map((src) => `<audio controls src="${src}"></audio>`).join('')}
+       <!-- <audio src="take.wav"> --><script>"<audio src=take.wav>"</script><video src="take.wav"></video>
+       <AUDIO controls SRC=声音.WAV></AUDIO><audio controls src="声音.WAV"></audio>`
+    )
+    await writeFile(outside, silence())
+    await link(outside, join(folder, 'alias.wav'))
+    await symlink(stateDirectory, join(folder, 'nested'), 'junction')
+    await symlink(outside, join(folder, 'linked.wav')).catch((error) => {
+      if (error.code !== 'EPERM') {
+        throw error
+      }
+    })
+    await mkdir(join(folder, 'folder.wav'))
+    for (const name of ['take.wav', 'take.aac', '声音.WAV', 'bad.flac', 'bad.ogg', 'bad.m4a']) {
+      await writeFile(join(folder, name), silence())
+    }
+    await writeFile(join(stateDirectory, 'take.wav'), silence())
+    await writeFile(join(folder, 'bad.mp3'), 'ID3 plaintext')
+    await writeFile(join(folder, 'bad.wav'), 'RIFF fake WAVE')
+    const result = await readNativeChatVisualFile(folder, 'card.html', undefined, true)
+    expect(result).toMatchObject({ audio: [{ src: '声音.WAV', mimeType: 'audio/wav' }] })
+  })
+
+  it('identifies audio headers and refuses a video track renamed to m4a', async () => {
+    const folder = nativeChatScratchFolderFor(stateDirectory, SESSION)
+    await writeVisual(
+      'card.html',
+      `
+      <audio controls src="take.mp3"></audio><audio controls src="take.ogg"></audio>
+      <audio controls src="take.flac"></audio><audio controls src="take.m4a"></audio>
+      <audio controls src="video.m4a"></audio>`
+    )
+    const mp3 = Buffer.alloc(417)
+    mp3.writeUInt32BE(0xfffb9000)
+    const flac = Buffer.alloc(48)
+    flac.write('fLaC')
+    flac.writeUInt32BE(0x80000022, 4)
+    flac.writeUInt16BE(0xfff8, 42)
+    const ogg = Buffer.alloc(47)
+    ogg.write('OggS\0\x02')
+    ogg.set([1, 19], 26)
+    ogg.write('OpusHead', 28)
+    const box = (name: string, body: Buffer) => {
+      const header = Buffer.alloc(8)
+      header.writeUInt32BE(body.length + 8)
+      header.write(name, 4)
+      return Buffer.concat([header, body])
+    }
+    const mp4 = (kind: string) => {
+      const handler = box('hdlr', Buffer.concat([Buffer.alloc(8), Buffer.from(kind)]))
+      return Buffer.concat([
+        box('ftyp', Buffer.from('M4A ')),
+        box('moov', box('trak', box('mdia', handler))),
+        box('mdat', Buffer.alloc(8))
+      ])
+    }
+    await writeFile(join(folder, 'take.mp3'), mp3)
+    await writeFile(join(folder, 'take.ogg'), ogg)
+    await writeFile(join(folder, 'take.flac'), flac)
+    await writeFile(join(folder, 'take.m4a'), mp4('soun'))
+    await writeFile(join(folder, 'video.m4a'), mp4('vide'))
+    const result = await readNativeChatVisualFile(folder, 'card.html', undefined, true)
+    expect(result).toMatchObject({
+      audio: [
+        { src: 'take.mp3', mimeType: 'audio/mpeg' },
+        { src: 'take.ogg', mimeType: 'audio/ogg' },
+        { src: 'take.flac', mimeType: 'audio/flac' },
+        { src: 'take.m4a', mimeType: 'audio/mp4' }
+      ]
+    })
+  })
+
+  it('bounds distinct clip reads, accepts the exact byte limits and omits excess bytes', async () => {
+    const folder = nativeChatScratchFolderFor(stateDirectory, SESSION)
+    const page = (names: string[]) =>
+      writeVisual(
+        'card.html',
+        names.map((name) => `<audio controls src="${name}.wav"></audio>`).join('')
+      )
+    const read = async () => {
+      const result = await readNativeChatVisualFile(folder, 'card.html', undefined, true)
+      if (!result.ok || !('html' in result)) {
+        throw new Error('card unavailable')
+      }
+      return result.audio?.map((clip) => clip.src)
+    }
+    await page(['big', 'a', 'b', 'c', 'd'])
+    const limit = 4 * 1024 * 1024
+    await writeFile(join(folder, 'big.wav'), silence(limit + 1))
+    for (const name of ['a', 'b', 'c']) {
+      await writeFile(join(folder, `${name}.wav`), silence(limit))
+    }
+    await writeFile(join(folder, 'd.wav'), silence())
+    expect(await read()).toEqual(['a.wav', 'b.wav', 'c.wav'])
+    await page([...Array.from({ length: 12 }, (_, i) => `missing${i}`), 'd'])
+    expect(await read()).toEqual([])
+  })
+
   it('serves the folder a visual names as a file root, and nothing outside it', async () => {
     await writeVisual('chart.html', 'a')
     const folder = nativeChatScratchFolderFor(stateDirectory, SESSION)

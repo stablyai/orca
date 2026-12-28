@@ -87,7 +87,18 @@ export const STRUCTURED_AGENT_SESSION_VISUAL_METHODS = [
       }
       let last: AgentSessionReadVisualResult = { ok: false, error: 'not_found' }
       for (const folder of folders) {
-        last = await readNativeChatVisualFile(folder, params.file, params.knownRevision)
+        const includeLocalAudio =
+          params.includeLocalAudio === true &&
+          folder === folders[0] &&
+          ctx.caller?.kind === 'desktop' &&
+          !ctx.plugin &&
+          (!ctx.callerScope || ctx.callerScope.kind === 'owner')
+        last = await readNativeChatVisualFile(
+          folder,
+          params.file,
+          params.knownRevision,
+          includeLocalAudio
+        )
         if (last.ok || last.error !== 'not_found') {
           return last
         }

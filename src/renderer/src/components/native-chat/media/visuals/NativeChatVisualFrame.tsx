@@ -71,8 +71,8 @@ export function NativeChatVisualFrame({
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
 
-  // Fail closed: only visuals explicitly verified to have no host-resolved local images get CDN access.
-  const allowExternalOrigins = visual.hasLocalImages === false
+  // Only visuals without host-resolved assets get CDN access and dynamic links.
+  const allowExternalOrigins = visual.hasLocalImages === false && !visual.audio
   const staticLinksRef = useRef(visual.staticLinks)
   const allowExternalOriginsRef = useRef(allowExternalOrigins)
   useLayoutEffect(() => {
@@ -87,12 +87,13 @@ export function NativeChatVisualFrame({
       channel,
       srcDoc: buildNativeChatVisualDocument({
         html: visual.html,
+        audio: visual.audio,
         channel,
         theme: themeRef.current,
         allowExternalOrigins
       })
     }
-  }, [allowExternalOrigins, visual.html])
+  }, [allowExternalOrigins, visual.html, visual.audio])
 
   // Attach before paint so an early postMessage from srcDoc cannot land before the listener exists.
   useLayoutEffect(() => {

@@ -1,4 +1,4 @@
-// Enforce visual containment on the host: direct regular files, no symlinks, bounded UTF-8 text.
+// Enforce visual containment on the host: direct regular files, no symlinks, bounded reads.
 
 import { createHash } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
@@ -6,12 +6,17 @@ import { lstat, open, realpath, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   NATIVE_CHAT_VISUAL_MAX_BYTES,
+  NATIVE_CHAT_VISUAL_MAX_CLIPS,
+  isNativeChatVisualAudioName,
   isNativeChatVisualFileName
 } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import type {
   AgentSessionReadVisualResult,
-  AgentSessionVisualReadError
+  AgentSessionVisualReadError,
+  NativeChatVisualAudio
 } from '#shared/rpc-contract/structured-agent-session/agent-session-visual-params'
+import { nativeChatVisualAttributes } from '#shared/native-chat/visuals/native-chat-visual-images'
+import { visualAudioMimeType } from './native-chat-visual-audio-type'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { readLocalFileBounded } from '../../filesystem/local-file-io/local-regular-file-read'
 
@@ -145,18 +150,24 @@ function decodeVisualText(buffer: Buffer): string {
   }
 }
 
-export function nativeChatVisualRevision(buffer: Buffer): string {
-  return createHash('sha256').update(buffer).digest('hex').slice(0, REVISION_HEX_LENGTH)
+export function nativeChatVisualRevision(buffer: Buffer, audio?: NativeChatVisualAudio[]): string {
+  const hash = createHash('sha256').update(buffer)
+  // A take can be replaced without changing the HTML.
+  if (audio) {
+    hash.update('\0audio')
+    for (const clip of audio) {
+      hash.update('\0').update(clip.src).update('\0').update(clip.base64)
+    }
+  }
+  return hash.digest('hex').slice(0, REVISION_HEX_LENGTH)
 }
 
-async function readContained(
+async function readScratchBytes(
   folder: string,
   file: string,
-  knownRevision: string | undefined
-): Promise<AgentSessionReadVisualResult> {
-  if (!isNativeChatVisualFileName(file)) {
-    refuse('outside_folder')
-  }
+  limit: number,
+  audio = false
+): Promise<Buffer> {
   const folderReal = await canonicalFolder(folder)
   const candidate = join(folderReal, file)
   if (dirname(candidate) !== folderReal) {
@@ -165,43 +176,82 @@ async function readContained(
   const handle = await openVisual(candidate)
   try {
     const stats = await handle.stat()
-    if (!stats.isFile()) {
+    if (!stats.isFile() || (audio && stats.nlink !== 1)) {
       refuse('not_a_file')
     }
-    if (stats.size > NATIVE_CHAT_VISUAL_MAX_BYTES) {
+    if (stats.size > limit) {
       refuse('too_large')
     }
     await assertStillContained(folder, candidate, folderReal, file, stats)
-    let buffer: Buffer
     try {
-      buffer = await readLocalFileBounded(handle, NATIVE_CHAT_VISUAL_MAX_BYTES, stats.size)
+      return await readLocalFileBounded(handle, limit, stats.size)
     } catch (error) {
       if (error instanceof Error && error.message.startsWith('File too large')) {
         refuse('too_large')
       }
       throw error
     }
-    const html = decodeVisualText(buffer)
-    const revision = nativeChatVisualRevision(buffer)
-    const sizeBytes = buffer.length
-    // Keep the named folder path so the file-root selector matches exactly.
-    const path = join(folder, file)
-    return knownRevision === revision
-      ? { ok: true, revision, sizeBytes, path, unchanged: true }
-      : { ok: true, revision, sizeBytes, path, html }
   } finally {
     await handle.close()
   }
+}
+
+const MAX_CLIP_BYTES = 4 * 1024 * 1024
+const MAX_AUDIO_BYTES = 12 * 1024 * 1024
+
+async function readAudio(
+  folder: string,
+  html: string
+): Promise<NativeChatVisualAudio[] | undefined> {
+  if (!/<audio[\s/>]/i.test(html)) {
+    return undefined
+  }
+  const seen = new Set<string>()
+  const clips: NativeChatVisualAudio[] = []
+  let remaining = MAX_AUDIO_BYTES
+  for (const src of nativeChatVisualAttributes(html, 'audio', 'src')) {
+    if (!remaining || seen.size >= NATIVE_CHAT_VISUAL_MAX_CLIPS) {
+      break
+    }
+    if (seen.has(src) || !isNativeChatVisualAudioName(src)) {
+      continue
+    }
+    seen.add(src)
+    try {
+      const bytes = await readScratchBytes(folder, src, Math.min(remaining, MAX_CLIP_BYTES), true)
+      remaining -= bytes.length
+      const mimeType = visualAudioMimeType(src, bytes)
+      if (mimeType) {
+        clips.push({ src, mimeType, base64: bytes.toString('base64') })
+      }
+    } catch {
+      // A refused or missing clip leaves only its own player unavailable.
+    }
+  }
+  return seen.size ? clips : undefined
 }
 
 /** Unexpected faults throw code-only errors; clients show unavailable without exposing host paths. */
 export async function readNativeChatVisualFile(
   folder: string,
   file: string,
-  knownRevision?: string
+  knownRevision?: string,
+  includeLocalAudio = false
 ): Promise<AgentSessionReadVisualResult> {
   try {
-    return await readContained(folder, file, knownRevision)
+    if (!isNativeChatVisualFileName(file)) {
+      refuse('outside_folder')
+    }
+    const buffer = await readScratchBytes(folder, file, NATIVE_CHAT_VISUAL_MAX_BYTES)
+    const html = decodeVisualText(buffer)
+    const audio = includeLocalAudio ? await readAudio(folder, html) : undefined
+    const revision = nativeChatVisualRevision(buffer, audio)
+    const sizeBytes = buffer.length
+    // Keep the named folder path so the file-root selector matches exactly.
+    const path = join(folder, file)
+    return knownRevision === revision
+      ? { ok: true, revision, sizeBytes, path, unchanged: true }
+      : { ok: true, revision, sizeBytes, path, html, ...(audio ? { audio } : {}) }
   } catch (error) {
     if (error instanceof VisualReadRefusal) {
       return { ok: false, error: error.refusal }

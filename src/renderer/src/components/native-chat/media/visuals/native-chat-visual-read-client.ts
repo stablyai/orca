@@ -1,19 +1,24 @@
 // Revalidate every mount against the owner host; cache revisions to spare bytes, never failures.
 
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   AGENT_SESSION_VISUAL_READ_ERRORS,
   type AgentSessionReadVisualResult,
+  type NativeChatVisualAudio,
   type AgentSessionVisualReadError
 } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
 import {
   visualImageLabels,
   type NativeChatVisualImageCall
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-image-loading'
-import { createNativeChatVisualShownPages } from '../../../../../../shared/native-chat/visuals/native-chat-visual-shown-pages'
+import {
+  createNativeChatVisualShownPages,
+  nativeChatVisualPageChars
+} from '../../../../../../shared/native-chat/visuals/native-chat-visual-shown-pages'
 
 export type NativeChatVisualIdentity = {
   target: RuntimeClientTarget
@@ -26,6 +31,7 @@ export type NativeChatVisualDocument = {
   revision: string
   html: string
   path: string
+  audio?: NativeChatVisualAudio[]
   hasLocalImages?: boolean
   hasRetryableImageFailure?: boolean
   staticLinks?: ReadonlySet<string>
@@ -111,14 +117,14 @@ function remember(key: string, document: NativeChatVisualDocument): void {
   cache.set(key, document)
   let chars = 0
   for (const entry of cache.values()) {
-    chars += entry.html.length
+    chars += nativeChatVisualPageChars(entry)
   }
   for (const [oldestKey, oldest] of cache) {
     if (cache.size <= MAX_CACHED_DOCUMENTS && chars <= MAX_CACHED_CHARS) {
       break
     }
     cache.delete(oldestKey)
-    chars -= oldest.html.length
+    chars -= nativeChatVisualPageChars(oldest)
   }
 }
 
@@ -128,6 +134,7 @@ function isKnownReadError(value: unknown): value is AgentSessionVisualReadError 
 
 function interpret(
   key: string,
+  includeLocalAudio: boolean,
   result: AgentSessionReadVisualResult | null | undefined
 ): NativeChatVisualReadOutcome {
   if (!result || typeof result !== 'object') {
@@ -149,7 +156,12 @@ function interpret(
     ) {
       return { ok: false, reason: 'unavailable' }
     }
-    const document = { revision: result.revision, html: result.html, path: result.path }
+    const document = {
+      revision: result.revision,
+      html: result.html,
+      path: result.path,
+      audio: includeLocalAudio ? result.audio : undefined
+    }
     remember(key, document)
     return { ok: true, document }
   }
@@ -161,32 +173,36 @@ function interpret(
 
 async function readOnce(
   key: string,
-  identity: NativeChatVisualIdentity
+  identity: NativeChatVisualIdentity,
+  inline = false
 ): Promise<NativeChatVisualReadOutcome> {
   const known = cache.get(key)?.revision
+  const includeLocalAudio = inline && identity.target.kind === 'local' && !isWebClientLocation()
+  const params = {
+    sessionId: identity.sessionId,
+    file: identity.file,
+    ...(includeLocalAudio ? { includeLocalAudio: true as const } : {})
+  }
   try {
     const result = await callRuntimeRpc(
       identity.target,
       'agentSession.readVisual',
       {
-        sessionId: identity.sessionId,
-        file: identity.file,
+        ...params,
         ...(known ? { knownRevision: known } : {})
       },
       { timeoutMs: READ_TIMEOUT_MS }
     )
-    const outcome = interpret(key, result)
+    const outcome = interpret(key, includeLocalAudio, result)
     // An `unchanged` answer for an entry evicted meanwhile: ask once more for the bytes.
     if (!outcome.ok && outcome.reason === 'unavailable' && result?.ok && 'unchanged' in result) {
       cache.delete(key)
       return interpret(
         key,
-        await callRuntimeRpc(
-          identity.target,
-          'agentSession.readVisual',
-          { sessionId: identity.sessionId, file: identity.file },
-          { timeoutMs: READ_TIMEOUT_MS }
-        )
+        includeLocalAudio,
+        await callRuntimeRpc(identity.target, 'agentSession.readVisual', params, {
+          timeoutMs: READ_TIMEOUT_MS
+        })
       )
     }
     return outcome
@@ -219,7 +235,7 @@ function joinRead(
   }
   const start = async (): Promise<NativeChatVisualReadOutcome> => {
     queuedFresh.delete(key)
-    return inlineImages(key, identity, await readOnce(key, identity))
+    return inlineImages(key, identity, await readOnce(key, identity, true))
   }
   const read = (pending ? pending.then(start) : start()).finally(() => {
     if (inFlight.get(key) === read) {
@@ -233,7 +249,7 @@ function joinRead(
   return read
 }
 
-/** The file as saved now, local image paths as written: what Share publishes, so it never uploads local files. */
+/** Share reads raw HTML without audio and separately resolves eligible scratch images. */
 export function readNativeChatVisualFile(
   identity: NativeChatVisualIdentity
 ): Promise<NativeChatVisualReadOutcome> {

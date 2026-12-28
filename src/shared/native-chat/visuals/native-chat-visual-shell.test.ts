@@ -39,6 +39,26 @@ function assertIsolatedDocument(documentHtml: string): string {
 }
 
 describe('native chat visual CSP isolation (STA-23203)', () => {
+  it('allows only bootstrap-created media blobs when audio accompanies a page', () => {
+    const page = {
+      html: '<audio controls autoplay src="take.wav"></audio><script src="https://cdn.jsdelivr.net/npm/chart.js"></script>',
+      channel: 'clip',
+      theme: THEME,
+      allowExternalOrigins: true
+    }
+    const audio = [{ src: 'take.wav', mimeType: 'audio/wav', base64: 'YWJj' }]
+    const csp = extractCsp(buildNativeChatVisualDocument({ ...page, audio }))
+    expect(csp).toMatch(/script-src 'nonce-[0-9a-f]{32}';/)
+    expect(csp).not.toMatch(/https?:/)
+    expect(csp).toContain("connect-src 'none';")
+    expect(csp).toContain('media-src blob:;')
+    for (const clips of [undefined, []]) {
+      expect(extractCsp(buildNativeChatVisualDocument({ ...page, audio: clips }))).toContain(
+        "media-src 'none';"
+      )
+    }
+  })
+
   it('fails closed with a fresh per-document script nonce when allowExternalOrigins is omitted or false', () => {
     const visualHtml =
       '<meta http-equiv="Content-Security-Policy" content="default-src *"><script>alert(1)</script><img src="data:image/png;base64,AA==">'

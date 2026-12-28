@@ -1,8 +1,10 @@
 /** Shared Electron-free sandbox document. Parse CSP before visual markup so later HTML cannot loosen it. */
 
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
+import type { NativeChatVisualAudio } from '../../rpc-contract/structured-agent-session/agent-session-visual-params'
 import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
 import { NATIVE_CHAT_VISUAL_STORAGE_SCRIPT } from './native-chat-visual-storage'
+import { NATIVE_CHAT_VISUAL_MAX_CLIPS } from './native-chat-visual-directive'
 import { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
 export type { NativeChatVisualTheme } from './native-chat-visual-theme'
 
@@ -62,7 +64,33 @@ export const nativeChatVisualGuestTheme = (
   colorScheme: theme.colorScheme
 })
 
-function bootstrapScript(channel: string): string {
+/** Only the nonce-bearing bootstrap creates URLs, in the opaque frame that owns their lifetime. */
+function audioScript(audio?: NativeChatVisualAudio[]): string {
+  if (!audio?.length) {
+    return ''
+  }
+  const clips = JSON.stringify(audio).replaceAll('<', '\\u003c')
+  return `document.addEventListener('DOMContentLoaded', function () {
+  var clips = ${clips}
+  var urls = new Map()
+  var players = document.querySelectorAll('audio[controls][src]')
+  for (var i = 0; i < players.length && i < ${NATIVE_CHAT_VISUAL_MAX_CLIPS}; i++) {
+    var player = players[i]
+    var src = player.getAttribute('src').trim()
+    var clip = clips.find(function (item) { return item.src === src })
+    if (!clip) continue
+    if (!urls.has(src)) {
+      var bytes = Uint8Array.fromBase64(clip.base64)
+      urls.set(src, URL.createObjectURL(new Blob([bytes], { type: clip.mimeType })))
+    }
+    player.autoplay = false
+    player.preload = 'metadata'
+    player.src = urls.get(src)
+  }
+}, { once: true })`
+}
+
+function bootstrapScript(channel: string, audio?: NativeChatVisualAudio[]): string {
   const constants = JSON.stringify({
     channel,
     size: NATIVE_CHAT_VISUAL_SIZE_TYPE,
@@ -85,6 +113,7 @@ if (cs) { cs.removeAttribute('nonce'); try { cs.nonce = '' } catch (_) {} }
 var cspMeta = document.querySelector('meta[http-equiv="Content-Security-Policy"]')
 if (cspMeta && cspMeta.parentNode) cspMeta.parentNode.removeChild(cspMeta)
 var C = ${constants}
+${audioScript(audio)}
 var host = window.parent
 function send(message) {
   message.channel = C.channel
@@ -218,15 +247,16 @@ export function buildNativeChatVisualDocument(args: {
   html: string
   channel: string
   theme: NativeChatVisualTheme
-  /** Only true when no local host images were resolved for this page; defaults false (fail-closed). */
+  audio?: NativeChatVisualAudio[]
+  /** Only true when no local host assets were resolved for this page; defaults false (fail-closed). */
   allowExternalOrigins?: boolean
 }): string {
   const scheme = args.theme.colorScheme === 'dark' ? 'dark' : 'light'
-  const allowExternal = args.allowExternalOrigins === true
+  const allowExternal = args.allowExternalOrigins === true && !args.audio
   const scriptNonce = allowExternal ? null : newNativeChatVisualChannel()
   const csp = allowExternal
     ? NATIVE_CHAT_VISUAL_CSP
-    : nativeChatVisualIsolatedCsp(scriptNonce ?? undefined)
+    : nativeChatVisualIsolatedCsp(scriptNonce ?? undefined, Boolean(args.audio?.length))
   const scriptOpen = scriptNonce ? `<script nonce="${scriptNonce}">` : '<script>'
   return `<!doctype html>
 <html class="${scheme}">
@@ -237,7 +267,7 @@ ${INERT_BASE}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
 <style>${visualBaseCss(true)}</style>
-${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel)}</script>
+${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel, args.audio)}</script>
 </head>
 ${args.html}`
 }
