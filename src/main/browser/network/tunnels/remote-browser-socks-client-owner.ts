@@ -254,6 +254,8 @@ async function verifyWindowsClientOwner(
 }
 
 const OWN_APP_PIDS_TTL_MS = 1_000
+/** As long as the tunnel gives a handshake: a busy main process answers late, not never. */
+const OWN_APP_PIDS_ANSWER_MS = 10_000
 let ownAppPids: { pids: ReadonlySet<number>; readAt: number } | null = null
 let pendingAppPids: Promise<ReadonlySet<number> | null> | null = null
 
@@ -277,11 +279,10 @@ async function isOwnAppProcess(pid: number): Promise<boolean> {
     return rememberAppPids(env.getAppMetrics(), now).has(pid)
   }
   ownAppPids = null
-  const signal = AbortSignal.timeout(OWN_APP_PIDS_TTL_MS)
+  const signal = AbortSignal.timeout(OWN_APP_PIDS_ANSWER_MS)
   pendingAppPids = waitForPromiseWithSignal(env.readDesktopMetrics(signal), signal)
-    .then(({ metrics }) =>
-      Date.now() - now < OWN_APP_PIDS_TTL_MS ? rememberAppPids(metrics, now) : null
-    )
+    // Aged from the question, so a late list serves only the connections that waited for it.
+    .then(({ metrics }) => rememberAppPids(metrics, now))
     .catch(() => null)
     .finally(() => {
       pendingAppPids = null
