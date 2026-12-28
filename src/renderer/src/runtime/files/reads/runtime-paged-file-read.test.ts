@@ -195,7 +195,7 @@ describe('remote reads larger than one RPC reply', () => {
     })
 
     const picture = await readRuntimeFilePreview(
-      { ...remote('plot.png'), settings: null, worktreePath: '/remote/repo' },
+      { ...remote('plot.png'), worktreePath: '/remote/repo' },
       '/remote/repo/plot.png',
       { kind: 'chat-image' },
       { preferBinaryBytes: true }

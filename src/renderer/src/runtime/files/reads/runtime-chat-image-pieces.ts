@@ -1,6 +1,6 @@
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
+import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 
 const FIRST_PIECE_BYTES = 64 * 1024
