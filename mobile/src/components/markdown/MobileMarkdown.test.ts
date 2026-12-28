@@ -194,7 +194,7 @@ it('parses indented README anchors after a break without turning code examples i
   }
 })
 
-it('reads an indented HTML table as text and links, not code, and keeps a cell that is only a dash', () => {
+it('reads an indented HTML table as text and links, not code, and keeps its dash and hash', () => {
   const source = [
     '<table>',
     '  <tr>',
@@ -206,6 +206,10 @@ it('reads an indented HTML table as text and links, not code, and keeps a cell t
     '      Get <strong>Pro</strong> at <a href="https://example.org/pro">our site</a>',
     '    </td>',
     '    <td>-</td>',
+    '    <td>',
+    '      # 5',
+    '      in stock',
+    '    </td>',
     '  </tr>',
     '</table>'
   ].join('\n')
@@ -220,7 +224,8 @@ it('reads an indented HTML table as text and links, not code, and keeps a cell t
         { type: 'link', url: 'https://example.org/pro' }
       ]
     },
-    { type: 'paragraph', children: [{ type: 'text', value: '-' }] }
+    { type: 'paragraph', children: [{ type: 'text', value: '-' }] },
+    { type: 'paragraph', children: [{ type: 'text', value: '# 5\nin stock' }] }
   ])
 })
 
@@ -231,4 +236,10 @@ it('leaves an indented table in a fenced HTML example as written', () => {
   expect(parseMobileMarkdownTree(source, false).children).toMatchObject([
     { type: 'code', value: table }
   ])
+})
+
+it('keeps an escaped tag in an indented HTML table visible', () => {
+  const source =
+    '<table>\n  <tr>\n    <td>A</td>\n  </tr>\n  <tr>\n    <td>&lt;Button&gt;</td>\n  </tr>\n</table>'
+  expect(JSON.stringify(parseMobileMarkdownTree(source, false))).toContain('<Button>')
 })

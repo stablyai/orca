@@ -102,14 +102,14 @@ function markLinkLines(html: string, env: MathEnv): string {
 
 /** An HTML table, or the rest of one that a blank line cut in two. */
 const TABLE = /<(?:table|t(?:head|body|foot|r|d|h))\b[\s\S]*?(?:<\/table\s*>|(?![\s\S]))/gi
-/** Markdown code and literal elements: a table that holds one is left as it is. */
-const LITERAL = /`|<(?:pre|script|style|textarea|xmp|samp)\b/i
-/** Code on its own lines: a table next to it, or in it, may be the code. */
-const FENCE = /^[ \t]*(?:`{3}|~{3})/m
-/** In a table, in this order: a list, a link, inline code, a tag before text that Markdown would
- *  take for a mark (`-`, `# 5`, `> 9`), and a line's indentation. */
+/** Fences and literal elements: a table next to one, or in it, may be an example. */
+const LITERAL_PIECE = /`{3}|~{3}|<(?:pre|script|style|textarea|xmp|samp)\b/i
+/** Inline code, and escaped tags, which show only in code: a table that holds one is left as it is. */
+const LITERAL_TABLE = /`|&lt;[a-z/!?]/i
+/** In a table, in this order: a list, a link, inline code, a tag or indentation before text that
+ *  Markdown would take for a mark (`-`, `# 5`, `> 9`), and a line's indentation. */
 const TABLE_LAYOUT =
-  /^([ \t]*)(?:[-+*]|\d{1,9}[.)])[ \t].*(?:\n[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t].*|\n[ \t]+[^\s<].*)*|(<a\s(?:(?!<\/?a\b)[\s\S])*)(?=<\/a\s*>)|<(code|kbd|tt)\b(?:(?!<\/?\3\b)[^\n])*<\/\3\s*>|(<(?!code\b|kbd\b|tt\b)[^<>]*>(?:\s|&nbsp;)*)(?=[-=*_+#~]+(?:\s|&nbsp;)*<|[-+*#]+[ \t][^\n<]*<|&gt;|>)|^[ \t]+/gim
+  /^([ \t]*)(?:[-+*]|\d{1,9}[.)])[ \t].*(?:\n[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t].*|\n[ \t]+[^\s<].*)*|(<a\s(?:(?!<\/?a\b)[\s\S])*)(?=<\/a\s*>)|<(code|kbd|tt)\b(?:(?!<\/?\3\b)[\s\S])*<\/\3\s*>|(<(?!code\b|kbd\b|tt\b)[^<>]*>(?:\s|&nbsp;)*(?=[-=*_+#~]+(?:\s|&nbsp;)*<|[-+*]+[ \t][^\n<]*<|#{1,6}\s|&gt;|>)|^[ \t]+(?=#{1,6}\s|[-=*_]+[ \t]*$|&gt;))|^[ \t]+/gim
 
 function withoutTableLayout(table: string): string {
   return table.replace(
@@ -130,7 +130,7 @@ function withoutTableLayout(table: string): string {
   )
 }
 
-/** Longer HTML is read once, as before: a second read could take over a frame. */
+/** Per document: reading more table HTML twice could take over a frame. */
 const MAX_TABLE_CHARS = 20_480
 
 /** A piece's HTML as Markdown. A table whose indentation would read as code is read without it. */
@@ -140,13 +140,15 @@ export function normalizeHtmlPiece(
   markdown: MarkdownIt,
   env: MathEnv
 ): string {
-  if (!reflow || html.length > MAX_TABLE_CHARS || FENCE.test(html)) {
+  if (!reflow || LITERAL_PIECE.test(html)) {
     return normalizeLinkLines(html, reflow, markdown, env)
   }
   const flat = html.replace(TABLE, (table) => {
-    if (LITERAL.test(table)) {
+    const tableChars = (env.tableChars ?? 0) + table.length
+    if (tableChars > MAX_TABLE_CHARS || LITERAL_TABLE.test(table)) {
       return table
     }
+    env.tableChars = tableChars
     const blocks: Token[] = []
     const text = normalizeLinkLines(table, reflow, markdown, env)
     markdown.block.parse(text, markdown, { chatMath: env.chatMath }, blocks)
