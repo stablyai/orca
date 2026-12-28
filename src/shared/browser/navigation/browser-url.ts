@@ -39,6 +39,10 @@ const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
 const NUMERIC_FRACTION_PATTERN =
   /^(?!127\.)[+-]?(?:\d+(?:\.\d*)?|\.\d+)\/[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
 
+// Code names like std::vector or File::open parse as a scheme. A hex-only start may be IPv6, and URL separators may carry private data.
+const SCOPED_CODE_NAME =
+  /^(?![\da-f:]+(?:[^\w:]|$))[a-z_]\w*(?:::[a-z_~<*{$[][^\s:/\\?#@%=]*)+\??$|^file::[a-z_].*\s/i
+
 export { isAbsoluteFilesystemPathInput }
 
 export type SearchEngine = 'google' | 'duckduckgo' | 'bing' | 'kagi'
@@ -271,6 +275,12 @@ export function resolveBrowserNavigationTarget(
   }
   // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
   const searchEnabled = searchEngine !== undefined
+  if (searchEnabled && SCOPED_CODE_NAME.test(trimmed)) {
+    return {
+      url: buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options),
+      isSearch: true
+    }
+  }
   // Typed input only: guest navigation guards must keep `zoommtg:12345` an app launch.
   const domainPortAddress = classifySchemeLessDomainPortAddress(trimmed, {
     typedInput: searchEnabled
