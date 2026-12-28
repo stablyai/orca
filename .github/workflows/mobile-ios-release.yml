@@ -173,8 +173,6 @@ jobs:
           FASTLANE_HIDE_CHANGELOG: '1'
           # Metro's release transform of the 3.6 MB Mermaid module needs >2 GB heap; the runner's default cap sits at that edge.
           NODE_OPTIONS: --max-old-space-size=4096
-          # Home and Settings from the computer's page: our own team tries it first.
-          EXPO_PUBLIC_ORCA_HOME_PAGE: ${{ inputs.audience == 'devs' && '1' || '' }}
         run: bundle exec fastlane ios build_and_upload
 
       - name: Upload .ipa artifact
