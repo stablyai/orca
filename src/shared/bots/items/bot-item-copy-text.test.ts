@@ -12,7 +12,7 @@ describe('formatBotItemCopyText', () => {
     expect(formatBotItemCopyText(item, [], t)).toBe('# #35 Show item numbers in lists')
   })
 
-  it('includes description, done means, close note, and comments while skipping non-comment and empty events', () => {
+  it('includes description, done means, close note, and comments while skipping non-comment events', () => {
     const item = makeTestBotItem(42, {
       title: 'Ship copy button',
       description: 'Add a copy control to the item header.',
@@ -96,9 +96,50 @@ describe('formatBotItemCopyText', () => {
           '',
           'Merge it now?\n   - Merge it (recommended)\n   - Wait'
         ].join('\n'),
+        '**You**\n\n[only-image.png]',
         'Status from QA Helper: Smoke suite passed.',
         '**You**\n\nMerge it'
       ].join('\n\n')
+    )
+  })
+
+  it('orders comments by timestamp without mutating the events, keeping ties in event order', () => {
+    const comment = (id: string, at: number): BotItemEvent => ({
+      id,
+      kind: 'commented',
+      actor: { kind: 'orca', why: 'bot-status' },
+      data: { text: id },
+      at
+    })
+    const events = [comment('late', 30), comment('early', 10), comment('tie', 30)]
+
+    expect(formatBotItemCopyText(makeTestBotItem(7, { title: 'Clock moved' }), events, t)).toBe(
+      ['# #7 Clock moved', '## Activity', 'early', 'late', 'tie'].join('\n\n')
+    )
+    expect(events.map((event) => event.id)).toEqual(['late', 'early', 'tie'])
+  })
+
+  it('names each image of a comment with no words, as Activity does', () => {
+    const pasted = 'orca-paste-1700000000000-01234567-89ab-cdef-0123-456789abcdef.png'
+    const events: BotItemEvent[] = [
+      {
+        id: 'e1',
+        kind: 'commented',
+        actor: { kind: 'owner' },
+        data: {
+          text: '[Image #1] [Image #2]',
+          images: [
+            { path: '/tmp/stored-1.png', name: 'dialog.png', bytes: 80 },
+            { path: `/tmp/${pasted}`, name: pasted, bytes: 80 }
+          ]
+        },
+        at: 1
+      },
+      { id: 'e2', kind: 'commented', actor: { kind: 'owner' }, data: { text: ' ' }, at: 2 }
+    ]
+
+    expect(formatBotItemCopyText(makeTestBotItem(8, { title: 'Look' }), events, t)).toBe(
+      ['# #8 Look', '## Activity', '**You**', '[dialog.png]\n[Pasted image]'].join('\n\n')
     )
   })
 

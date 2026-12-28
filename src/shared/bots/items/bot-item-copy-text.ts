@@ -1,6 +1,7 @@
 // Plain-text Markdown for copying an item: its number and title, description, done means, closing or
 // waiting note, and comments in time order.
 import type { Bot } from '../../bot-types'
+import { isNativeChatPastedImagePath } from '../../native-chat/attachments/native-chat-image-label'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { botItemActorName, showsBotItemSenderHeader } from './bot-item-actor-name'
 import { botItemAskOf, botItemAskText } from './bot-item-ask'
@@ -18,7 +19,17 @@ function cleanCommentText(text: string, imageCount: number): string {
   return botItemCommentFiles(stripSentImagePromptMarkers(text, imageCount)).words.trim()
 }
 
-function formatBotItemCommentCopyBody(event: BotItemEvent): string {
+function commentImageNames(event: BotItemEvent, t: Translate): string {
+  return botItemCommentImages(event.data)
+    .map(({ name }) =>
+      name.trim() && !isNativeChatPastedImagePath(name)
+        ? `[${name.trim()}]`
+        : `[${t('components.native-chat.composer.pastedImageLabel', 'Pasted image')}]`
+    )
+    .join('\n')
+}
+
+function formatBotItemCommentCopyBody(event: BotItemEvent, t: Translate): string {
   const images = botItemCommentImages(event.data)
   const ask = botItemAskOf(event.data)
   if (ask) {
@@ -29,7 +40,7 @@ function formatBotItemCommentCopyBody(event: BotItemEvent): string {
     }).trim()
   }
   const rawText = typeof event.data.text === 'string' ? event.data.text : ''
-  return cleanCommentText(rawText, images.length)
+  return cleanCommentText(rawText, images.length) || commentImageNames(event, t)
 }
 
 /** Formats an item and its loaded comments as plain-text Markdown for the clipboard. */
@@ -72,11 +83,10 @@ export function formatBotItemCopyText(
   }
 
   const comments: string[] = []
-  for (const event of events) {
-    if (event.kind !== 'commented') {
-      continue
-    }
-    const body = formatBotItemCommentCopyBody(event)
+  // Event order can differ from time order when the host's clock moves back; Activity sorts by time.
+  const commented = events.filter((event) => event.kind === 'commented').sort((a, b) => a.at - b.at)
+  for (const event of commented) {
+    const body = formatBotItemCommentCopyBody(event, t)
     if (!body) {
       continue
     }
