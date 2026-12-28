@@ -8,8 +8,12 @@ import { addWorkspaceSessionWorktreeOwners } from '../restoring-sessions/session
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { SESSION_FIELDS_PRUNED_BY_OWNER_KEY } from '../../orca-profiles/project-transfer/profile-project-session-field-disposition'
-import { addRecordedWslMovedRepoIds } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import {
+  addRecordedWslMovedRepoIds,
+  canProveRepoIdsNotWslMoved
+} from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { ownerKeyWorktreeIds } from '../../orca-profiles/project-transfer/profile-project-worktree-identity'
+import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
 
 /** Paired-host catalogs live on the remote host. */
 const isPairedHost = (hostId: string | null | undefined): boolean =>
@@ -26,6 +30,10 @@ function ownerKeyRepoIds(ownerKey: string | null | undefined): string[] {
 
 /** Retain paired-host rows: their absent local catalog cannot prove deletion before pairing (#17776). */
 export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
+  // Unread, the moved-chat record can't tell a moved project's chats from a removed repo's.
+  if (!canProveRepoIdsNotWslMoved()) {
+    return new Set()
+  }
   const liveRepoIds = new Set(state.repos.map((repo) => repo.id))
   // A moved project's chats outlive its retained row; its record keeps them, failing closed.
   addRecordedWslMovedRepoIds(liveRepoIds)
@@ -39,6 +47,17 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
   for (const [hostId, session] of Object.entries(state.workspaceSessionsByHostId ?? {})) {
     if (session && isPairedHost(hostId)) {
       addWorkspaceSessionWorktreeOwners(session, retainCollector)
+    }
+  }
+  const sessions: (WorkspaceSessionState | undefined)[] = [
+    state.workspaceSession,
+    ...Object.values(state.workspaceSessionsByHostId ?? {})
+  ]
+  // A server that owns its layout leaves no partition here, only the active workspace's host.
+  for (const session of sessions) {
+    if (isPairedHost(session?.activeWorkspaceExecutionHostId)) {
+      retainOwner(session?.activeWorktreeId)
+      retainOwner(session?.activeWorkspaceKey)
     }
   }
   for (const [worktreeId, meta] of Object.entries(state.worktreeMeta)) {
@@ -95,12 +114,13 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
     addWorktreeId(childId)
     addWorktreeId(state.worktreeLineageById[childId].parentWorktreeId)
   }
-  for (const childKey in state.workspaceLineageByChildKey) {
-    if (!Object.hasOwn(state.workspaceLineageByChildKey, childKey)) {
+  const workspaceLineage: Record<string, WorkspaceLineage> = state.workspaceLineageByChildKey
+  for (const childKey in workspaceLineage) {
+    if (!Object.hasOwn(workspaceLineage, childKey)) {
       continue
     }
     addOwnerKey(childKey)
-    addOwnerKey(state.workspaceLineageByChildKey[childKey].parentWorkspaceKey)
+    addOwnerKey(workspaceLineage[childKey].parentWorkspaceKey)
   }
   // Never the cross-store parent: its repo id belongs to another store.
   if (state.crossStoreLineageByChildKey) {
@@ -115,10 +135,6 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
       addWorktreeId(worktreeId)
     }
   }
-  const sessions: (WorkspaceSessionState | undefined)[] = [
-    state.workspaceSession,
-    ...Object.values(state.workspaceSessionsByHostId ?? {})
-  ]
   for (const session of sessions) {
     if (!session) {
       continue
@@ -138,8 +154,10 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
     }
     // These references bypass owner-indexed pruning and need explicit collection.
     for (const ownerKey of [
-      session.activeWorktreeId,
-      session.activeWorkspaceKey,
+      // Unstamped, it may be a paired workspace; a local one also leaves a visit entry.
+      ...(session.activeWorkspaceExecutionHostId
+        ? [session.activeWorktreeId, session.activeWorkspaceKey]
+        : []),
       ...(session.activeWorktreeIdsOnShutdown ?? [])
     ]) {
       if (ownerKey) {

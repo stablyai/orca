@@ -47,6 +47,7 @@ import {
   withoutSecondaryDiscardedPatchFields
 } from './secondary-window-session-patch'
 import { isPureClientPartitionFrozenHost } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 type OracleSnapshotCandidate = {
   readonly openFiles?: unknown
@@ -65,10 +66,6 @@ function isWorkspaceSessionSnapshot(
     candidate.browserPagesByWorkspace !== undefined &&
     candidate.unifiedTabsByWorktree !== undefined
   )
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isEmptyPlainRecord(value: unknown): boolean {
@@ -158,7 +155,7 @@ export function verifyKeyedSessionWriteOracle(
   const localDiff = acknowledged.diff(LOCAL_EXECUTION_HOST_ID, localSlice)
 
   completeSecondarySelectionFields(localDiff.patch, state)
-  // Switch-on keyed writes skip untouched `local`; drop only empty `{}` containers that host-split seeded from a non-empty remote-only field when local had nothing acknowledged.
+  // Keyed writes skip untouched `local`; drop only empty `{}` containers that host-split seeded from a non-empty remote-only field when local had nothing acknowledged.
   if (!Object.hasOwn(actualByHost, LOCAL_EXECUTION_HOST_ID)) {
     const patchRecord: Readonly<Record<string, unknown>> = patch
     for (const [field, value] of Object.entries(localDiff.patch.fields)) {

@@ -11,6 +11,7 @@ import {
   PinOff,
   Smartphone
 } from 'lucide-react-native'
+import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
 import { DELEGATED_PHONE_SERVER_OFFER_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
 import { useServerOwnPairingRequest } from './server-own-pairing'
 import { BRIDGE_MAX_ROUTE_HREF_CHARS } from '../../mobile-web-shell/bridge/protocol/bridge-caps'
@@ -19,7 +20,6 @@ import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { useWorkspaceServer } from '../../worktree/execution-hosts/workspace-server'
-import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { getWorkspaceStatus } from '../../../../src/shared/workspace/status/workspace-statuses'
@@ -57,7 +57,7 @@ export function useWorkspaceRowMenuActions(args: {
     return []
   }
   const close = () => state.setActionTarget(null)
-  const pinned = isWorktreePinned(row, state.pinnedIds)
+  const pinned = actions.isRowPinned(row)
   const muted = mutes?.[row.worktreeId] === true
   // A server row's writes go through the desktop; with that server unreachable they cannot land.
   const serverUnreachable =
@@ -98,7 +98,7 @@ export function useWorkspaceRowMenuActions(args: {
           {
             id: 'handToBot',
             label: t('hostScreen.hostScreenOverlays.handOffToBot', 'To a bot'),
-            icon: Bot,
+            icon: MobileBotFaceIcon,
             onPress: () => onHandToBot(row)
           }
         ]
@@ -113,7 +113,7 @@ export function useWorkspaceRowMenuActions(args: {
             ...handOffChoices[0],
             id: 'handOff',
             label: handOffLabel,
-            icon: Bot,
+            icon: handOffChoices[0].id === 'handToBot' ? MobileBotFaceIcon : Bot,
             renderIcon: undefined,
             // The bot form and the two-way choice are steps; only agent history is a page.
             navigates: handOffChoices.length === 1 && handOffChoices[0].navigates === true,

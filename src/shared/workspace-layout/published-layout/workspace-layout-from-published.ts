@@ -29,6 +29,7 @@ function layoutTab(tab: PublishedTab): LayoutTab {
       'isPinned',
       'viewMode',
       'isPreview',
+      'sourceControlOwnerHostId',
       'agentSessionAgent'
     ])
   }

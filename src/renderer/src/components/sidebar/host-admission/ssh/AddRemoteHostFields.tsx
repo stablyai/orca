@@ -1,6 +1,7 @@
 import type { SshFieldError } from './add-remote-host-ssh-actions'
 import { useFieldError } from '@/components/ui/field-error'
-import { useState } from 'react'
+import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
@@ -43,11 +44,19 @@ export function SshHostFields({
   const t = useTranslate()
   const hostError = useFieldError(error?.field === 'host' && error.message)
   const portError = useFieldError(error?.field === 'port' && error.message)
+  const advanced = useRef<HTMLDivElement>(null)
+  const revealAdvanced = (): void => {
+    const section = advanced.current
+    const form = section?.parentElement
+    if (section && form) {
+      form.scrollTop += section.getBoundingClientRect().top - form.getBoundingClientRect().top
+    }
+  }
   const [advancedOpen, setAdvancedOpen] = useState(preferAdvancedOpen)
   return (
     <form
       noValidate
-      className="grid gap-3 sm:grid-cols-2"
+      className="scrollbar-sleek -mx-1 -my-1 grid min-h-0 flex-1 grid-cols-2 content-start gap-3 overflow-y-auto p-1 @max-[22rem]/ssh:grid-cols-1"
       onSubmit={(event) => {
         event.preventDefault()
         onSubmit()
@@ -121,7 +130,7 @@ export function SshHostFields({
         />
         {portError.hint}
       </div>
-      <div className="space-y-1.5 sm:col-span-2">
+      <div className="col-span-full space-y-1.5">
         <Label htmlFor="add-ssh-identity-file">
           {t('auto.components.sidebar.AddRemoteHostDialog.identityFile', 'Identity file')}
         </Label>
@@ -147,15 +156,30 @@ export function SshHostFields({
           </p>
         ) : null}
       </div>
-      <SshHostAdvancedFields
-        open={advancedOpen}
-        onOpenChange={setAdvancedOpen}
-        form={form}
-        disabled={disabled}
-        onFormChange={onFormChange}
-        onOpenRoutingSettings={onOpenRoutingSettings}
-        offerProxyConnectionReuse={offerProxyConnectionReuse}
-      />
+      <div
+        className="col-span-full min-w-0"
+        ref={advanced}
+        onAnimationEnd={(event) => {
+          if (advancedOpen && event.animationName === 'collapsible-down') {
+            revealAdvanced()
+          }
+        }}
+      >
+        <SshHostAdvancedFields
+          open={advancedOpen}
+          onOpenChange={(open) => {
+            setAdvancedOpen(open)
+            if (open && readPrefersReducedMotion()) {
+              requestAnimationFrame(revealAdvanced)
+            }
+          }}
+          form={form}
+          disabled={disabled}
+          onFormChange={onFormChange}
+          onOpenRoutingSettings={onOpenRoutingSettings}
+          offerProxyConnectionReuse={offerProxyConnectionReuse}
+        />
+      </div>
     </form>
   )
 }

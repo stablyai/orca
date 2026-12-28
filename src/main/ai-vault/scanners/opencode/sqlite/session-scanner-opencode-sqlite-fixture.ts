@@ -1,7 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import SyncDatabase from '../../../../sqlite/sync-database'
-import { V2_SESSION_TABLE } from '../../../../opencode-usage/opencode-usage-sqlite-fixture'
 import type { OpenCodeSessionTokens } from '../../../../opencode-usage/opencode-usage-row-queries'
 
 // Mirror the full OpenCode 1.17.x schema so column probes exercise real layouts.
@@ -34,12 +33,12 @@ const OPENCODE_SCHEMA = `
   );
 `
 
-export const OPENCODE_FIXTURE_EPOCH_MS = 1_740_000_000_000
+const OPENCODE_FIXTURE_EPOCH_MS = 1_740_000_000_000
 
 /** Strings represent text parts; tool parts mirror OpenCode’s top-level identity and nested run state. */
-export type OpenCodeSqliteFixturePart =
+type OpenCodeSqliteFixturePart =
   | string
-  | { type: 'text' | 'reasoning'; text: string }
+  | { type: 'text' | 'reasoning'; text: string; synthetic?: true }
   | {
       type: 'tool'
       tool: string
@@ -48,12 +47,12 @@ export type OpenCodeSqliteFixturePart =
       error?: string
     }
 
-export type OpenCodeSqliteFixtureTurn = {
+type OpenCodeSqliteFixtureTurn = {
   role: 'user' | 'assistant'
   parts: readonly OpenCodeSqliteFixturePart[]
 }
 
-export type OpenCodeSqliteFixtureSession = {
+type OpenCodeSqliteFixtureSession = {
   id: string
   title?: string
   directory?: string
@@ -123,7 +122,7 @@ function writeSession(db: SyncDatabase, session: OpenCodeSqliteFixtureSession): 
   appendTurns(db, session, created)
 }
 
-export function appendTurns(
+function appendTurns(
   db: SyncDatabase,
   session: OpenCodeSqliteFixtureSession,
   startMs: number
@@ -167,7 +166,7 @@ function partData(
     return { type: 'text', text: part }
   }
   if (part.type !== 'tool') {
-    return { type: part.type, text: part.text }
+    return part
   }
   const failed = typeof part.error === 'string'
   return {
@@ -210,23 +209,4 @@ function currentUpdatedMs(db: SyncDatabase, sessionId: string): number {
     throw new Error(`OpenCode fixture session ${sessionId} has no numeric time_updated`)
   }
   return updated
-}
-
-/** Copy v1 rows into session_v2 the way OpenCode 2's V1Migration does, keeping id and times. */
-export function copyOpenCodeSessionsToV2(dbPath: string, sessionIds: readonly string[]): void {
-  const db = new SyncDatabase(dbPath)
-  try {
-    db.exec(V2_SESSION_TABLE)
-    const copy = db.prepare(
-      `INSERT OR IGNORE INTO session_v2 (id, project_id, parent_id, slug, directory, title,
-         version, time_created, time_updated, time_archived)
-       SELECT id, project_id, parent_id, slug, directory, title, version, time_created,
-         time_updated, time_archived FROM session WHERE id = ?`
-    )
-    for (const sessionId of sessionIds) {
-      copy.run(sessionId)
-    }
-  } finally {
-    db.close()
-  }
 }

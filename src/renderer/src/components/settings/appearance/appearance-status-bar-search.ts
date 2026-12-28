@@ -1,279 +1,89 @@
-import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
-import { getMiniMaxStatusBarToggleSearchEntry } from './appearance-status-bar-minimax-toggle-search'
-import { getAntigravityStatusBarToggleSearchEntry } from './appearance-status-bar-antigravity-toggle-search'
-import { getGrokStatusBarToggleSearchEntry } from './appearance-status-bar-grok-toggle-search'
-import { getCursorStatusBarToggleSearchEntry } from './appearance-status-bar-cursor-toggle-search'
-import { getCopilotStatusBarToggleSearchEntry } from './appearance-status-bar-copilot-toggle-search'
-import { getZcodeStatusBarToggleSearchEntry } from './appearance-status-bar-zcode-toggle-search'
-import { getMuseStatusBarToggleSearchEntry } from './appearance-status-bar-muse-toggle-search'
-import { getDeepSeekStatusBarToggleSearchEntry } from './appearance-status-bar-deepseek-toggle-search'
-import { getGitBlameStatusBarToggleSearchEntry } from './appearance-status-bar-git-blame-toggle-search'
+import { searchKeywords } from '../search/settings-search-keywords'
+import { getPlanUsageStatusBarToggles } from './appearance-status-bar-plan-usage-search'
+import { getTokenUsageStatusBarToggles } from './appearance-status-bar-token-usage-search'
+import type { StatusBarToggleEntry } from './status-bar-toggle-entry'
 
-export const getStatusBarToggles = createLocalizedCatalog(
-  (): readonly {
-    id: StatusBarItem
-    title: string
-    description: string
-    keywords: string[]
-    toggleDescription: string
-  }[] => [
-    {
-      id: 'claude',
-      title: translate('auto.components.settings.appearance.search.931c53cd16', 'Claude usage'),
-      description: translate(
-        'auto.components.settings.appearance.search.de50c6f516',
-        'Show Claude token and cost usage in the status bar.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.896eb53fd4',
-          'status bar'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.c9fe3a7876',
-          'claude'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.afbb6a3767',
-          'tokens'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.edbf0f63a0', 'cost'),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.dea0a9a665',
-          'anthropic'
-        )
-      ],
-      toggleDescription: translate(
-        'settings.appearance.statusBar.claudeToggleDescription',
-        'Tokens and cost for the active workspace.'
-      )
-    },
-    {
-      id: 'codex',
-      title: translate('auto.components.settings.appearance.search.40c10c4deb', 'Codex usage'),
-      description: translate(
-        'auto.components.settings.appearance.search.e9e4412545',
-        'Show Codex token and cost usage in the status bar.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.896eb53fd4',
-          'status bar'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.8dfd676c28', 'codex'),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.afbb6a3767',
-          'tokens'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.edbf0f63a0', 'cost'),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.97957e374e', 'openai')
-      ],
-      toggleDescription: translate(
-        'settings.appearance.statusBar.codexToggleDescription',
-        'Tokens and cost for the active workspace.'
-      )
-    },
-    {
-      id: 'gemini',
-      title: translate('auto.components.settings.appearance.search.585be839e9', 'Gemini usage'),
-      description: translate(
-        'auto.components.settings.appearance.search.9660c5b2f1',
-        'Show Gemini token and cost usage in the status bar.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.896eb53fd4',
-          'status bar'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.2804a920ad',
-          'gemini'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.afbb6a3767',
-          'tokens'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.edbf0f63a0', 'cost'),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.51b0ccd6a2', 'google')
-      ],
-      toggleDescription: translate(
-        'settings.appearance.statusBar.geminiToggleDescription',
-        'Tokens and cost for the active workspace.'
-      )
-    },
-    {
-      id: 'opencode-go',
-      title: translate(
-        'auto.components.settings.appearance.search.20e7d30150',
-        'OpenCode Go usage'
-      ),
-      description: translate(
-        'auto.components.settings.appearance.search.7f72de7cbe',
-        'Show OpenCode Go token and cost usage in the status bar.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.896eb53fd4',
-          'status bar'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.a9d56852eb',
-          'opencode'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.d77537b580',
-          'opencode-go'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.afbb6a3767',
-          'tokens'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.edbf0f63a0', 'cost')
-      ],
-      toggleDescription: translate(
-        'settings.appearance.statusBar.opencodeGoToggleDescription',
-        'Tokens and cost for the active workspace.'
-      )
-    },
-    {
-      id: 'kimi',
-      title: translate('auto.components.settings.appearance.search.c29089716e', 'Kimi usage'),
-      description: translate(
-        'auto.components.settings.appearance.search.c927a155d5',
-        'Show Kimi subscription usage in the status bar.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.896eb53fd4',
-          'status bar'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.40e5c3c285', 'kimi'),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.de586def95',
-          'subscription'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.35565867cb',
-          'moonshot'
-        )
-      ],
-      toggleDescription: translate(
-        'settings.appearance.statusBar.kimiToggleDescription',
-        'Subscription usage for the active workspace.'
-      )
-    },
-    getMiniMaxStatusBarToggleSearchEntry(),
-    getAntigravityStatusBarToggleSearchEntry(),
-    getGrokStatusBarToggleSearchEntry(),
-    getCursorStatusBarToggleSearchEntry(),
-    getCopilotStatusBarToggleSearchEntry(),
-    getZcodeStatusBarToggleSearchEntry(),
-    getMuseStatusBarToggleSearchEntry(),
-    getDeepSeekStatusBarToggleSearchEntry(),
-    {
-      id: 'ssh',
-      title: translate('auto.components.settings.appearance.search.20b33a61c8', 'Remote hosts'),
-      description: translate(
-        'auto.components.settings.appearance.search.f17d66d0d2',
-        'Show remote host connection status in the status bar.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.896eb53fd4',
-          'status bar'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.6ecad74eb3', 'ssh'),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.a278406ed5',
-          'remote'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.f4997e0f8a',
-          'connection'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.fe192b060e', 'host')
-      ],
-      toggleDescription: translate(
-        'settings.appearance.statusBar.sshToggleDescription',
-        'Connection status for SSH and remote Orca hosts.'
-      )
-    },
-    {
-      id: 'resource-usage',
-      title: translate('auto.components.settings.appearance.search.b8dc238d07', 'Resource manager'),
-      description: translate(
-        'auto.components.settings.appearance.search.81ef5abc2f',
-        'Check CPU, memory, terminals and workspace disk usage from the status bar.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.896eb53fd4',
-          'status bar'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.c690a15849',
-          'resource'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.9c4d5f0894',
-          'manager'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.4355f18ac6',
-          'memory'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.4ddbde4999', 'cpu'),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.96b4fb0064',
-          'terminal'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.90bdc043ea', 'disk'),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.cb1cc62cf8', 'space')
-      ],
-      toggleDescription: translate(
-        'settings.appearance.statusBar.resourceUsageToggleDescription',
-        'Open Resource Manager for CPU, memory, sessions, daemon controls and disk scans.'
-      )
-    },
-    {
-      id: 'ports',
-      title: translate('auto.components.settings.appearance.search.cf409b6c4d', 'Ports'),
-      description: translate(
-        'auto.components.settings.appearance.search.0ececfa190',
-        'Show live workspace ports in the status bar.'
-      ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.896eb53fd4',
-          'status bar'
-        ),
-        ...translateSearchKeyword('auto.components.settings.appearance.search.006e67b279', 'ports'),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.46d21eef62',
-          'localhost'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.43cfba3b95',
-          'server'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.appearance.search.dc02c8759d',
-          'workspace'
-        )
-      ],
-      toggleDescription: translate(
-        'settings.appearance.statusBar.portsToggleDescription',
-        'See workspace ports and external listeners.'
-      )
-    },
-    getGitBlameStatusBarToggleSearchEntry()
-  ]
-)
+export const getStatusBarToggles = createLocalizedCatalog((): readonly StatusBarToggleEntry[] => [
+  ...getTokenUsageStatusBarToggles(),
+  ...getPlanUsageStatusBarToggles(),
+  {
+    id: 'ssh',
+    title: translate('auto.components.settings.appearance.search.20b33a61c8', 'Remote hosts'),
+    description: translate(
+      'auto.components.settings.appearance.search.f17d66d0d2',
+      'Show remote host connection status in the status bar.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+      ['auto.components.settings.appearance.search.6ecad74eb3', 'ssh'],
+      ['auto.components.settings.appearance.search.a278406ed5', 'remote'],
+      ['auto.components.settings.appearance.search.f4997e0f8a', 'connection'],
+      ['auto.components.settings.appearance.search.fe192b060e', 'host']
+    ]),
+    toggleDescription: translate(
+      'settings.appearance.statusBar.sshToggleDescription',
+      'Connection status for SSH and remote Orca hosts.'
+    )
+  },
+  {
+    id: 'resource-usage',
+    title: translate('auto.components.settings.appearance.search.b8dc238d07', 'Resource manager'),
+    description: translate(
+      'auto.components.settings.appearance.search.81ef5abc2f',
+      'Check CPU, memory, terminals and workspace disk usage from the status bar.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+      ['auto.components.settings.appearance.search.c690a15849', 'resource'],
+      ['auto.components.settings.appearance.search.9c4d5f0894', 'manager'],
+      ['auto.components.settings.appearance.search.4355f18ac6', 'memory'],
+      ['auto.components.settings.appearance.search.4ddbde4999', 'cpu'],
+      ['auto.components.settings.appearance.search.96b4fb0064', 'terminal'],
+      ['auto.components.settings.appearance.search.90bdc043ea', 'disk'],
+      ['auto.components.settings.appearance.search.cb1cc62cf8', 'space']
+    ]),
+    toggleDescription: translate(
+      'settings.appearance.statusBar.resourceUsageToggleDescription',
+      'Open Resource Manager for CPU, memory, sessions, daemon controls and disk scans.'
+    )
+  },
+  {
+    id: 'ports',
+    title: translate('auto.components.settings.appearance.search.cf409b6c4d', 'Ports'),
+    description: translate(
+      'auto.components.settings.appearance.search.0ececfa190',
+      'Show live workspace ports in the status bar.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+      ['auto.components.settings.appearance.search.006e67b279', 'ports'],
+      ['auto.components.settings.appearance.search.46d21eef62', 'localhost'],
+      ['auto.components.settings.appearance.search.43cfba3b95', 'server'],
+      ['auto.components.settings.appearance.search.dc02c8759d', 'workspace']
+    ]),
+    toggleDescription: translate(
+      'settings.appearance.statusBar.portsToggleDescription',
+      'See workspace ports and external listeners.'
+    )
+  },
+  {
+    id: 'git-blame',
+    title: translate('settings.appearance.statusBar.gitBlameTitle', 'Git blame'),
+    description: translate(
+      'settings.appearance.statusBar.gitBlameDescription',
+      'Show who last changed the cursor line in the status bar.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+      ['settings.appearance.statusBar.gitBlameKeywordBlame', 'blame'],
+      ['settings.appearance.statusBar.gitBlameKeywordAuthor', 'author'],
+      ['settings.appearance.statusBar.gitBlameKeywordCommit', 'commit']
+    ]),
+    toggleDescription: translate(
+      'settings.appearance.statusBar.gitBlameToggleDescription',
+      'See who last changed the current line and when. Click to open the commit.'
+    )
+  }
+])

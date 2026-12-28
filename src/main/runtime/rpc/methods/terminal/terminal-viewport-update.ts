@@ -14,19 +14,19 @@ export async function updateViewportForClient(
 ): Promise<{ updated: boolean; applied: boolean }> {
   const type = client.type ?? defaultType
   if (type === 'mobile') {
-    return runtime.updateMobileViewport(ptyId, client.id, viewport, claim)
+    return runtime.parts.views.updateMobileViewport(ptyId, client.id, viewport, claim)
   }
   // Attachment observes geometry; later claims make it authoritative.
   const updated =
     registration === 'refresh'
-      ? await runtime.refreshRemoteDesktopViewer(
+      ? await runtime.parts.views.refreshRemoteDesktopViewer(
           ptyId,
           client.id,
           viewport.cols,
           viewport.rows,
           claim
         )
-      : await runtime.updateRemoteDesktopViewer(
+      : await runtime.parts.views.updateRemoteDesktopViewer(
           ptyId,
           subscriptionKey,
           client.id,

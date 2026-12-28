@@ -30,6 +30,7 @@ import { recomputeOn } from '../../hooks/recompute-on'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import { useHomeWorkspaceView } from '../workspaces/use-home-workspace-view'
 import { MobileHomeWorkspaces } from '../workspaces/MobileHomeWorkspaces'
+import { useHomeWorkspaceSheets } from '../workspaces/use-home-workspace-sheets'
 import type { HomeSessionsSegment } from './use-home-sessions-segment'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
 import { spacing } from '../../theme/mobile-theme'
@@ -86,6 +87,8 @@ export function MobileHomeAgentsTab(props: {
   const [pickedHost, setPickedHost] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
+  const listShown = props.active && props.segment === 'workspaces'
+  const { sheets, ...rowPresses } = useHomeWorkspaceSheets(data, listShown, barHeight)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshes, setRefreshes] = useState(0)
   const [settledQuery, setSettledQuery] = useState('')
@@ -118,7 +121,6 @@ export function MobileHomeAgentsTab(props: {
     () => buildAgentList(activeAgentList, { view, hostFilter, query: sessionQuery }),
     [activeAgentList, view, hostFilter, sessionQuery]
   )
-  const nameDesktops = hosts.length > 1 && hostFilter === null
   // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
   const unreadRows = useMemo(() => listed.filter((row) => row.unread === true), [listed])
@@ -200,7 +202,9 @@ export function MobileHomeAgentsTab(props: {
   const pullToRefresh = () => {
     setRefreshing(true)
     setRefreshes((count) => count + 1)
-    void data.refreshAgents().finally(() => setRefreshing(false))
+    void data
+      .refreshAgents(segment === 'sessions' ? hostFilter : null)
+      .finally(() => setRefreshing(false))
   }
   const setView = (next: typeof view) => {
     stored.setValue(next)
@@ -359,13 +363,14 @@ export function MobileHomeAgentsTab(props: {
           contentContainerStyle={listContentStyle}
           onCoveredHeightChange={onBarHeight}
           onNewWorkspace={props.onNewWorkspace}
+          rowPresses={rowPresses}
         />
       ) : (
         <MobileAgentSectionList
           window={listWindow}
           groupBy={view.groupBy}
           hosts={hosts}
-          nameDesktop={nameDesktops}
+          nameDesktop={list.nameDesktop}
           handlers={props.handlers}
           actions={sectionActions}
           onClearDone={clearDone}
@@ -393,6 +398,7 @@ export function MobileHomeAgentsTab(props: {
         onClose={() => setMenuOpen(false)}
       />
       {picker}
+      {sheets}
     </>
   )
 }

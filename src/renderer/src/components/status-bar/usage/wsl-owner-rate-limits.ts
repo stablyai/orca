@@ -9,6 +9,7 @@ import { createPendingProviderSnapshot } from '../composition/status-bar-provide
 import {
   describeUnverifiableOwner,
   isSetUpHere,
+  isSignInSavedHereOnly,
   mapProviders,
   ownerPlaceholderSnapshot,
   type OwnerUsageFailureReason
@@ -20,15 +21,17 @@ export type WslProviderState =
   | { kind: 'pending' }
   | { kind: 'failed'; reason: OwnerUsageFailureReason }
 
-type WslReadProvider = 'claude' | 'codex' | 'antigravity' | 'copilot'
+export type WslReadProvider = 'claude' | 'codex' | 'antigravity' | 'copilot' | 'grok'
 
-/** A WSL distro's usage: Claude, Codex, Antigravity, Copilot, plus a saved GLM plan; other locally configured slots fail closed. */
+/** A WSL distro's usage: Claude, Codex, Antigravity, Copilot, Grok, plus plans read with a key saved here; other locally configured slots fail closed. */
 export function wslOwnerRateLimits(
   local: RateLimitState,
   distro: string,
   providers: Record<'claude' | 'codex' | 'antigravity', WslProviderState> & {
     /** Absent when the distro's Copilot is not read, so its slot keeps the not-shown placeholder. */
     copilot?: WslProviderState
+    /** Absent when the distro's Grok is not read. */
+    grok?: WslProviderState
   },
   copy: { ownerLabel: string; notShown: string },
   t?: Translate,
@@ -42,9 +45,9 @@ export function wslOwnerRateLimits(
       return createPendingProviderSnapshot(key)
     }
     if (
-      key === 'antigravity' &&
-      state.reason === 'unsupported-owner' &&
-      !isSetUpHere(local, 'antigravity')
+      // Why: Grok is read without a desktop sign-in, so a failed read is no sign of a Grok account.
+      (key === 'grok' || (key === 'antigravity' && state.reason === 'unsupported-owner')) &&
+      !isSetUpHere(local, key)
     ) {
       return null
     }
@@ -69,18 +72,32 @@ export function wslOwnerRateLimits(
     providers.copilot?.kind === 'value' &&
     copilotReading !== null &&
     (copilotReading.status === 'ok' || Boolean(copilotReading.usageMetadata?.account?.id))
+  const grokReading = providers.grok ? resolve('grok', providers.grok) : notShown('grok')
+  const grokFailureKind = grokReading?.usageMetadata?.failureKind
+  const grokAuthConfigured =
+    providers.grok?.kind === 'value' &&
+    grokReading !== null &&
+    grokReading.usageMetadata?.unsupportedUsage !== true &&
+    grokFailureKind !== 'missing-credentials' &&
+    grokFailureKind !== 'cli-unavailable'
   return createEmptyRateLimitState({
-    // Only fail closed for providers actually set up on this desktop; unconfigured ones stay absent.
-    ...mapProviders(notShown),
-    // Why: this desktop owns the distro's accounts, and a GLM plan key saved here is not tied to a runtime.
-    ...(local.zcodePlanApiKeyConfigured
-      ? { zcode: local.zcode, zcodePlanApiKeyConfigured: true }
-      : {}),
+    // Why: a key saved on this desktop is not tied to a runtime, so its reading holds for the distro too.
+    // Others fail closed only when set up on this desktop; unconfigured ones stay absent.
+    ...mapProviders((key) => (isSignInSavedHereOnly(local, key) ? local[key] : notShown(key))),
+    minimaxCookieConfigured: local.minimaxCookieConfigured,
+    minimaxApiKeyConfigured: local.minimaxApiKeyConfigured,
+    zcodePlanApiKeyConfigured: local.zcodePlanApiKeyConfigured,
+    deepseekApiKeyConfigured: local.deepseekApiKeyConfigured,
     claude: resolve('claude', providers.claude),
     codex: resolve('codex', providers.codex),
     antigravity: resolve('antigravity', providers.antigravity),
+    // Rows match these by account id, and a saved account belongs to one distro.
+    inactiveClaudeAccounts: local.inactiveClaudeAccounts,
+    inactiveCodexAccounts: local.inactiveCodexAccounts,
     copilot: copilotReading,
     copilotAuthConfigured,
+    grok: grokReading,
+    grokAuthConfigured,
     claudeTarget: target,
     codexTarget: target,
     antigravityTarget: target,

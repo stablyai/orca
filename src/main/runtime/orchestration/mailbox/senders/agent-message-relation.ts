@@ -45,7 +45,7 @@ export function sendsAsDispatchWorker(
 ): boolean {
   if (sender.address === `dispatch:${dispatch.id}`) {
     return (
-      Boolean(db.getFederatedDispatch(dispatch.id)) ||
+      Boolean(db.federatedDispatches.getFederatedDispatch(dispatch.id)) ||
       (localDispatch(dispatch) && LOCAL_DISPATCH_RESULTS.has(messageType ?? ''))
     )
   }
@@ -68,7 +68,7 @@ function dispatchWorkerLineage(
   recipient: Party
 ): Lineage {
   const { runId } = args
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   const known =
     dispatch &&
     sendsAsDispatchWorker(
@@ -131,11 +131,6 @@ type RelationArgs = {
   startOutcomeDispatchId?: string
 }
 
-/** Delivery-time evidence only; missing, ambiguous or foreign lineage is unknown. */
-export function agentMessageRelation(args: RelationArgs): AgentMessageSender['relation'] {
-  return agentMessageLineage(args).relation
-}
-
 /** A worker's mail reports to where the turn that started it came from: a turn its coordinator's
  *  connector conversation woke sends it back there; any other stays in Orca. */
 export function reportsToConversation(lineage: Lineage): boolean {
@@ -150,7 +145,7 @@ export function agentMessageLineage(args: RelationArgs): Lineage {
     if (!db || args.recipient.startsWith('dispatch:')) {
       return UNKNOWN
     }
-    const run = db.getRun(runId)
+    const run = db.runs.getRun(runId)
     if (!run) {
       return UNKNOWN
     }
@@ -159,7 +154,10 @@ export function agentMessageLineage(args: RelationArgs): Lineage {
         ? runCoordinatorKey(run)
         : resolveOrchestrationParty(args.recipient, db)
     // A paired server's worker has no Dispatch here: only Orca's own report of its start counts.
-    if (args.startOutcomeDispatchId && !db.getDispatchContextById(args.startOutcomeDispatchId)) {
+    if (
+      args.startOutcomeDispatchId &&
+      !db.dispatches.getDispatchContextById(args.startOutcomeDispatchId)
+    ) {
       return remoteWorkerLineage(db, args.startOutcomeDispatchId, runId, recipient)
     }
     if (sender.address.startsWith('dispatch:')) {
@@ -168,8 +166,8 @@ export function agentMessageLineage(args: RelationArgs): Lineage {
     const coordinator = runCoordinatorKey(run)
     const dispatchFor = (party: Party, id?: string | null) => {
       const candidates = id
-        ? [db.getDispatchContextById(id)]
-        : db.getActiveDispatchMailboxOwners(
+        ? [db.dispatches.getDispatchContextById(id)]
+        : db.dispatchLookup.getActiveDispatchMailboxOwners(
             party.terminalHandle ??
               (party.orcaSessionId ? `orca_session_id:${party.orcaSessionId}` : '')
           )
@@ -198,7 +196,7 @@ export function agentMessageLineage(args: RelationArgs): Lineage {
         }
       }
       if (dispatch.creator_dispatch_id) {
-        const creator = db.getDispatchContextById(dispatch.creator_dispatch_id)
+        const creator = db.dispatches.getDispatchContextById(dispatch.creator_dispatch_id)
         return creator && creator.run_id === runId && localDispatch(creator)
           ? {
               terminalHandle: creator.assignee_handle,

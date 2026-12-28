@@ -203,7 +203,7 @@ function AccountList({
           onNewApp={setup.newApp}
         />
       ) : null}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 *:py-1">
         {canAdd ? (
           <GoogleUseAnotherAccountMenu
             disabled={signIn.state.kind === 'waiting'}

@@ -1,16 +1,18 @@
 import React, { useLayoutEffect, useMemo } from 'react'
 import { CircleX, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import HiddenProjectsSection from '../../hidden-projects/HiddenProjectsSection'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   findProjectWindowRepo,
   openProjectWindowCreateComposer
 } from '@/lib/workspace/creation/project-window-create-target'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { everyUserProjectHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { watchHeldRename } from '../navigation/watch-pending-sidebar-rename'
+import { selectHasListedWorkspaces } from './sidebar-empty-state-gate'
 
 export function SidebarWorktreeListEmptyState({
   hasFilters,
@@ -24,6 +26,10 @@ export function SidebarWorktreeListEmptyState({
   const t = useTranslate()
   const discoveryCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
   const repos = useAppStoreKey('repos')
+  const hasListedWorkspaces = useAppStoreFields(
+    ['startupWorktreeRefreshCompleted', 'hasAppliedWorktreeListing', 'folderWorkspaces'],
+    selectHasListedWorkspaces
+  )
   const rename = useAppStoreKey('pendingRevealWorktree', (request) =>
     request?.beginRename ? request : null
   )
@@ -75,20 +81,22 @@ export function SidebarWorktreeListEmptyState({
             <span>
               {t(
                 'sidebar.hiddenProjects.allHidden',
-                'Every project is hidden. Show one from Hidden projects below.'
+                'Every project is hidden. Expand the list below to show a project.'
               )}
             </span>
           )}
           {hasFilters ? (
-            <Button
-              variant="secondary"
-              size="xs"
-              onClick={onClearFilters}
-              className="gap-1.5 border border-border/80 text-[11px]"
-            >
-              <CircleX className="size-3.5" />
-              {t('auto.components.sidebar.WorktreeList.370c6a55dd', 'Clear Filters')}
-            </Button>
+            hasListedWorkspaces ? (
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={onClearFilters}
+                className="gap-1.5 border border-border/80 text-[11px]"
+              >
+                <CircleX className="size-3.5" />
+                {t('auto.components.sidebar.WorktreeList.370c6a55dd', 'Clear Filters')}
+              </Button>
+            ) : null
           ) : projectScope ? (
             <Button
               variant="secondary"
@@ -103,6 +111,7 @@ export function SidebarWorktreeListEmptyState({
             </Button>
           ) : null}
         </div>
+        <HiddenProjectsSection />
       </div>
     </div>
   )

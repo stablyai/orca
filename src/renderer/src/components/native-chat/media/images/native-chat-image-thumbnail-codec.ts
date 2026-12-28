@@ -203,6 +203,10 @@ export function resolveNativeChatTileGeometry(
     }
   }
   // Fixed DPR-scaled bounds for contain tiles so auto-sized images never oscillate on ResizeObserver.
+  if (isSmallSquare) {
+    const edge = quantizeDimension(Math.ceil(80 * dpr), 64, 192, 1024)
+    return { targetWidth: edge, targetHeight: edge, crop: 'contain' }
+  }
   return {
     targetWidth: quantizeDimension(Math.ceil(640 * dpr), 128, 768, 1280),
     targetHeight: quantizeDimension(Math.ceil(320 * dpr), 128, 512, 1024),
@@ -281,6 +285,7 @@ export async function drawAndEncodeThumbnailPlan(
         quality: THUMBNAIL_WEBP_QUALITY
       })
       if (webp.size > 0) {
+        canvas.width = 0
         return webp
       }
     } catch {

@@ -1,4 +1,4 @@
-import { createInterface } from 'node:readline'
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   throwIfAiVaultScanCancelled,
@@ -17,7 +17,7 @@ export async function parseGrokAgentHostSessionFile(
 ) {
   const state = createCursorSessionResumeState(file, messages, 'grok')
   const input = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan', signal)
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const lines = readTranscriptLines(input)
   try {
     for await (const line of lines) {
       throwIfAiVaultScanCancelled(signal)
@@ -25,7 +25,6 @@ export async function parseGrokAgentHostSessionFile(
       await waitForAiVaultScan(messages?.drain?.() ?? Promise.resolve(), signal)
     }
   } finally {
-    lines.close()
     input.destroy()
   }
   return state.finalize(platform)

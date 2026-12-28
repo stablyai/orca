@@ -3,7 +3,7 @@
  * reads only the stored answer; an effect refreshes it, so a menu opened again shows its item at
  * once while a stale answer is checked in the background.
  */
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 
 const REFRESH_AFTER_MS = 60_000
 const DRIVE_PATH = /^([A-Za-z]):[\\/]/
@@ -11,12 +11,25 @@ const DRIVE_PATH = /^([A-Za-z]):[\\/]/
 type Entry = { share: string | null; at: number }
 
 let entries: ReadonlyMap<string, Entry> = new Map()
-const listeners = new Set<() => void>()
+const listenersByLetter = new Map<string, Set<() => void>>()
 const inFlight = new Set<string>()
 
-function subscribe(listener: () => void): () => void {
+export function subscribeWslMappedDriveShare(
+  letter: string | null,
+  listener: () => void
+): () => void {
+  if (!letter || letter === 'C') {
+    return () => {}
+  }
+  const listeners = listenersByLetter.get(letter) ?? new Set<() => void>()
+  listenersByLetter.set(letter, listeners)
   listeners.add(listener)
-  return () => listeners.delete(listener)
+  return () => {
+    listeners.delete(listener)
+    if (!listeners.size) {
+      listenersByLetter.delete(letter)
+    }
+  }
 }
 
 const snapshot = (): ReadonlyMap<string, Entry> => entries
@@ -68,12 +81,16 @@ export function refreshWslMappedDriveShares(
     .then((answers) => {
       const at = Date.now()
       const next = new Map(entries)
+      const notify = new Set<() => void>()
       for (const letter of due) {
         const share = answers.find((answer) => answer.letter.toUpperCase() === letter)?.share
         next.set(letter, { share: share ?? null, at })
+        if ((entries.get(letter)?.share ?? null) !== (share ?? null)) {
+          listenersByLetter.get(letter)?.forEach((listener) => notify.add(listener))
+        }
       }
       entries = next
-      listeners.forEach((listener) => listener())
+      notify.forEach((listener) => listener())
     })
     .finally(() => due.forEach((letter) => inFlight.delete(letter)))
 }
@@ -85,13 +102,25 @@ export function refreshWslMappedDriveShare(letter: string, now: number = Date.no
 /** The share the drive of a drive-letter `path` maps to, as last answered; null otherwise. */
 export function useWslMappedDriveShare(path: string | null): string | null {
   const letter = path ? (DRIVE_PATH.exec(path)?.[1].toUpperCase() ?? null) : null
-  const current = useSyncExternalStore(subscribe, snapshot)
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeWslMappedDriveShare(letter, listener),
+    [letter]
+  )
+  const current = useSyncExternalStore(subscribe, () =>
+    letter ? (entries.get(letter)?.share ?? null) : null
+  )
   useEffect(() => {
     if (letter) {
       refreshWslMappedDriveShare(letter)
     }
   }, [letter])
-  return letter ? (current.get(letter)?.share ?? null) : null
+  return current
+}
+
+/** The share a drive-letter `path` maps to, as last answered, read outside render; never asks main. */
+export function readWslMappedDriveShare(path: string | null): string | null {
+  const letter = path ? wslMappedDriveLetterOf(path) : null
+  return letter ? (entries.get(letter)?.share ?? null) : null
 }
 
 /** The drive letter a drive-letter `path` sits on, upper-cased; null for any other path. */
@@ -107,8 +136,17 @@ export function wslMappedDriveLetterOf(path: string): string | null {
 export function useWslMappedDriveShares(
   letters: readonly string[]
 ): ReadonlyMap<string, string | null> {
-  const current = useSyncExternalStore(subscribe, snapshot)
   const key = letters.join(',')
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const cleanups = [...new Set(key.split(','))].map((letter) =>
+        subscribeWslMappedDriveShare(letter, listener)
+      )
+      return () => cleanups.forEach((cleanup) => cleanup())
+    },
+    [key]
+  )
+  const current = useSyncExternalStore(subscribe, snapshot)
   useEffect(() => {
     if (key) {
       refreshWslMappedDriveShares(key.split(','))

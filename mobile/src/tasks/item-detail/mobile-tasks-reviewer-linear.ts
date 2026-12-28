@@ -16,7 +16,6 @@ import type {
 import type {
   GitHubAssignableUser,
   GitHubPRReviewSummary,
-  GitHubRepoSources,
   LinearTeam
 } from '../mobile-tasks-provider-detail-types'
 import type { LinearMobileIssue as LinearIssue } from '../providers/linear/linear-mobile-issue-read'
@@ -65,25 +64,11 @@ export function getGitHubReviewerSeedUsers(item: {
   return [...byLogin.values()]
 }
 
-export function sameGitHubOwnerRepo(
-  a: GitHubOwnerRepo | null | undefined,
-  b: GitHubOwnerRepo | null | undefined
-): boolean {
-  return (
-    !!a &&
-    !!b &&
-    a.owner.toLowerCase() === b.owner.toLowerCase() &&
-    a.repo.toLowerCase() === b.repo.toLowerCase()
-  )
-}
-
-export function hasGitHubIssueSourceChoice(sources: GitHubRepoSources | undefined): boolean {
-  return Boolean(
-    sources?.prs &&
-    sources.upstreamCandidate &&
-    !sameGitHubOwnerRepo(sources.prs, sources.upstreamCandidate)
-  )
-}
+export {
+  gitHubOriginSource,
+  hasGitHubIssueSourceChoice,
+  sameGitHubOwnerRepo
+} from '../repositories/hosted-repo-selection'
 
 export function issueSourceSlug(t: Translate, source: GitHubOwnerRepo | null | undefined): string {
   return source ? `${source.owner}/${source.repo}` : t('common.unknown', 'Unknown')
@@ -109,7 +94,7 @@ export function sortLinearIssues(
   return keyed.map(({ issue }) => issue)
 }
 
-export function getLinearIssueGroup(
+function getLinearIssueGroup(
   issue: LinearIssue,
   groupBy: LinearGroupBy,
   t: Translate,
@@ -144,16 +129,6 @@ export function getLinearIssueGroup(
     label: t('tasks.reviewerLinear.issues', 'Issues'),
     color: colors.accentBlue
   }
-}
-
-export function groupLinearIssues(
-  issues: LinearIssue[],
-  groupBy: LinearGroupBy,
-  orderBy: LinearOrderBy,
-  t: Translate,
-  colors: MobilePalette
-): LinearIssueSection[] {
-  return groupOrderedLinearIssues(sortLinearIssues(issues, orderBy), groupBy, t, colors)
 }
 
 export function groupSortedLinearIssues(
