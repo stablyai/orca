@@ -55,6 +55,8 @@ export type ChatAppInboxDeps = {
   bot: (botId: string) => Bot | undefined
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
+  /** Where plugins write the files of messages; nothing stays there. */
+  filesFolder: string
   /** Opens the chats of this computer first, if nobody has yet. */
   journal: () => Promise<DiscardableReplyJournal | null>
   outbox: ChatAppOutbox
@@ -82,10 +84,12 @@ type Asked = {
 /** `isLinked`: the chat has read the start of its thread already. */
 function aboutWhat({ replyTo, threadStart }: ChatIncoming, isLinked: boolean) {
   const start = isLinked ? undefined : threadStart
-  const quoted = replyTo && replyTo.id !== start?.id ? replyTo : (start ?? replyTo)
+  const isSame = replyTo?.id === start?.id
+  const quoted =
+    isSame && start ? { ...start, files: start.files ?? replyTo?.files } : (replyTo ?? start)
   return {
     quoted,
-    opening: start === quoted ? undefined : start,
+    opening: isSame || !replyTo ? undefined : start,
     hasWords: [quoted, start].some((words) => words?.text?.trim() || words?.files?.length)
   }
 }
@@ -235,11 +239,7 @@ export class ChatAppInbox {
     const { questions, working } = this.deps
     const isNew = !seam.receipts.known(key, delivery)
     const input = this.startInput(asked, key)
-    if (
-      isNew &&
-      !message.files?.length &&
-      (await questions.answered(seam, key, delivery, input, message, mayAnswer))
-    ) {
+    if (isNew && (await questions.answered(seam, key, delivery, input, message, mayAnswer))) {
       return
     }
     const { chat, thread, id } = message
@@ -272,13 +272,22 @@ export class ChatAppInbox {
   }
 
   /** Those of somebody who may not ask are only named. */
-  private async filesOf({ account, bot, message, quoted }: Asked): Promise<ChatAppFiles | null> {
-    if (!message.files?.length && !quoted?.files?.length) {
+  private async filesOf(asked: Asked): Promise<ChatAppFiles | null> {
+    const { account, bot, message, quoted, opening } = asked
+    const { chat, thread } = message
+    const placeOf = (id: string) => ({ chat: chat.id, ...(thread ? { thread } : {}), message: id })
+    const others = [quoted, opening].map((other) => ({
+      at: placeOf(other?.id ?? ''),
+      files: other?.files,
+      ...this.accessOf(account, bot, message, other?.sender)
+    }))
+    const all = [{ at: placeOf(message.id), files: message.files }, ...others]
+    if (!all.some(({ files }) => files?.length)) {
       return null
     }
     const live = this.deps.outbox.connectionOf(account.id)
-    const about = quoted && { ...quoted, ...this.accessOf(account, bot, message, quoted.sender) }
-    return saveChatAppFiles(live, message, about, {
+    return saveChatAppFiles(live, all, {
+      folder: this.deps.filesFolder,
       agent: bot.agent,
       ensureChat: this.deps.journal
     })
@@ -408,22 +417,23 @@ export class ChatAppInbox {
     files?: ChatAppFiles
   ): ConnectorStartInput {
     const { account, bot, message, quoted, opening, isGroup, earlier, role } = asked
-    const text = formatInboundPromptWithAttachments([asked.text], files?.own ?? [])
+    const text = formatInboundPromptWithAttachments([asked.text], files?.lines[0] ?? [])
     const { chat, sender } = message
     const access = (author: ChatIncoming['sender'] | undefined) =>
       this.accessOf(account, bot, message, author)
     const quote = formatInboundPromptWithAttachments(
       [sliceAtCodeUnitLimit(quoted?.text?.trim() ?? '', QUOTE_MAX_CHARS)],
-      files?.quoted ?? []
+      files?.lines[1] ?? []
     )
-    const first = opening?.text?.trim()
+    const first = formatInboundPromptWithAttachments(
+      [sliceAtCodeUnitLimit(opening?.text?.trim() ?? '', QUOTE_MAX_CHARS)],
+      files?.lines[2] ?? []
+    )
     const before = earlier.filter(
       ({ id }) => (!quote || id !== quoted?.id) && (!first || id !== opening?.id)
     )
     const context: ConnectorContextItem[] = [
-      ...(first
-        ? [{ sender: opening?.sender, text: sliceAtCodeUnitLimit(first, QUOTE_MAX_CHARS) }]
-        : []),
+      ...(first ? [{ sender: opening?.sender, text: first }] : []),
       ...before
     ].map((heard) =>
       localConnectorContextItem(

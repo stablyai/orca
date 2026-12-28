@@ -1,90 +1,102 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type {
-  ChatFile,
-  ChatIncoming,
-  ChatMessageAt
-} from '#shared/plugins/workers/plugin-chat-protocol'
+import { setTimeout as delay } from 'node:timers/promises'
+import type { ChatFile, ChatMessageAt } from '#shared/plugins/workers/plugin-chat-protocol'
 import {
   InboundAttachmentError,
   resolveInboundAttachments
 } from '../../external-conversations/connector-inbound-attachments'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 
-/** What the assistant reads about the files, and the pictures it sees. */
-export type ChatAppFiles = {
-  own: string[]
-  quoted: string[]
-  images: string[]
-  notice: string | null
-}
+/** A message, and whether Orca may hand its files to the assistant. */
+type Bringer = { at: ChatMessageAt; files?: ChatFile[]; noAccess?: true }
 
-/** Saves the files of a message and of the one it is about, as far as the plugin can bring them. */
+/** `lines`: what the assistant reads, for each message. `images`: the pictures it sees. */
+export type ChatAppFiles = { lines: string[][]; images: string[]; notice: string | null }
+
+/** Saves the files of these messages, as far as the plugin can bring them. Rejects when the app says
+ *  twice that it is for later: the message has to come again then. */
 export async function saveChatAppFiles(
   live: PluginChatConnection | undefined,
-  { id, chat, thread, files: own = [] }: ChatIncoming,
-  quoted: (NonNullable<ChatIncoming['replyTo']> & { noAccess?: true }) | undefined,
-  options: { agent: string; ensureChat: () => Promise<unknown> }
+  messages: Bringer[],
+  /** `folder`: where the plugin may write, one file at a time. */
+  options: { folder: string; agent: string; ensureChat: () => Promise<unknown> }
 ): Promise<ChatAppFiles> {
   const canGet = live?.can.includes('download')
-  const placeOf = (message: string) => ({ chat: chat.id, ...(thread ? { thread } : {}), message })
-  const named = (files: ChatFile[], why: string) =>
-    files.map((file) => `[file: ${nameOf(file)}, not attached: ${why}]`)
-  const theirs = quoted?.files ?? []
-  const wanted = [
-    ...own.map((file) => ({ id: file.id, name: nameOf(file), at: placeOf(id) })),
-    ...(quoted?.noAccess ? [] : theirs).map((file) => ({
-      id: file.id,
-      name: nameOf(file),
-      at: placeOf(quoted!.id)
-    }))
-  ]
-  if (!live || !canGet) {
-    const why = 'Orca cannot get files from this chat app'
-    return { own: named(own, why), quoted: named(theirs, why), images: [], notice: null }
-  }
+  const wanted = messages.flatMap(({ at, files = [], noAccess }) =>
+    canGet && !noAccess ? files.map((file) => ({ id: file.id, name: nameOf(file), at })) : []
+  )
+  const later = new Set<string>()
   const { promptLines, inlineImagePaths, notice } = await resolveInboundAttachments(
     {
       // Orca looks into the file itself whether it is a picture.
       listAttachments: () =>
         wanted.map(({ name }, index) => ({ key: String(index), name, kind: 'file' })),
-      downloadAttachment: ({ key }, { maxBytes }) => {
+      downloadAttachment: async ({ key }, { maxBytes, signal }) => {
         const { id, at } = wanted[Number(key)]!
-        return fetchFile(live, { id, at }, maxBytes)
+        const fetchIt = () => fetchFile(live!, { id, at, maxBytes }, options.folder, signal)
+        const first = await fetchIt()
+        if (Buffer.isBuffer(first)) {
+          return first
+        }
+        later.add(key)
+        await delay(first.afterMs, undefined, { signal })
+        later.delete(key)
+        const second = await fetchIt()
+        if (Buffer.isBuffer(second)) {
+          return second
+        }
+        later.add(key)
+        throw new InboundAttachmentError('failed')
       }
     },
     null,
     options
   )
-  return {
-    own: promptLines.slice(0, own.length),
-    quoted: quoted?.noAccess
-      ? named(theirs, 'its sender may not ask here')
-      : promptLines.slice(own.length),
-    images: inlineImagePaths,
-    notice
+  if (later.size > 0) {
+    throw new Error('the chat app could not bring a file yet')
   }
+  const why = canGet ? 'its sender may not ask here' : 'Orca cannot get files from this chat app'
+  const lines = messages.map(({ files = [], noAccess }) =>
+    canGet && !noAccess
+      ? promptLines.splice(0, files.length)
+      : files.map((file) => `[file: ${nameOf(file)}, not attached: ${why}]`)
+  )
+  return { lines, images: inlineImagePaths, notice }
 }
 
-const nameOf = ({ name }: ChatFile): string => name ?? 'file'
+/** Never a path, and nothing that ends the line it stands in. */
+const nameOf = ({ name = '' }: ChatFile): string =>
+  name
+    .split(/[\\/]/)
+    .at(-1)!
+    .replace(/[[\]\s]+/g, ' ')
+    .replace(/^\.+$/, '')
+    .trim() || 'file'
 
 async function fetchFile(
   live: PluginChatConnection,
-  file: { id: string; at: ChatMessageAt },
-  maxBytes: number
-): Promise<Buffer> {
-  const folder = await mkdtemp(join(tmpdir(), 'orca-chat-file-'))
+  file: { id: string; at: ChatMessageAt; maxBytes: number },
+  parent: string,
+  signal: AbortSignal
+): Promise<Buffer | { afterMs: number }> {
+  await mkdir(parent, { recursive: true, mode: 0o700 })
+  const folder = await mkdtemp(join(parent, 'file-'))
   try {
     const path = join(folder, 'file')
-    const said = await live.download({ ...file, path, maxBytes })
+    const said = await live.download({ ...file, path }, signal)
+    if (said.kind === 'later') {
+      return { afterMs: Math.max(said.afterMs ?? 0, 1_000) }
+    }
     if (said.kind === 'never' && said.why === 'too-long') {
       throw new InboundAttachmentError('too_large')
     }
-    if (said.kind !== 'done') {
+    const info = said.kind === 'done' ? await lstat(path) : null
+    // A link would bring a file that nobody sent.
+    if (!info?.isFile() || info.nlink !== 1) {
       throw new InboundAttachmentError('failed')
     }
-    if ((await stat(path)).size > maxBytes) {
+    if (info.size > file.maxBytes) {
       throw new InboundAttachmentError('too_large')
     }
     return await readFile(path)

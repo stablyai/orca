@@ -185,6 +185,28 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(await connection.send(POST)).toEqual({ kind: 'later' })
   })
 
+  it('ends a download with the time limit of its caller, and tells the plugin', async () => {
+    let given!: AbortSignal
+    const { connect, events } = await start(() => ({
+      ...ME,
+      send: () => undefined,
+      close: () => undefined,
+      download: (_file: unknown, signal: AbortSignal) => {
+        given = signal
+        return new Promise(() => undefined)
+      }
+    }))
+    const connection = await connect()
+    const over = new AbortController()
+    const file = { id: 'f1', at: { chat: 'room', message: 'm1' }, path: '/nowhere', maxBytes: 1 }
+    const said = connection.download(file, over.signal)
+    await vi.advanceTimersByTimeAsync(5_000)
+    over.abort()
+    expect(await said).toEqual({ kind: 'unknown' })
+    expect(given.aborted).toBe(true)
+    expect(events).toEqual([])
+  })
+
   // Getting past a message that was not saved would lose it: the app is told only the last one.
   it('keeps the order of a chat and takes nothing after a message it could not save', async () => {
     let chat!: PluginChat

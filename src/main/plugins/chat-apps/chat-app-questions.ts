@@ -98,16 +98,23 @@ export class ChatAppQuestions {
     const { kind, account } = parsePluginConversation(key.externalId)
     const isDirect = kind === 'direct'
     const text = message.text.trim()
+    const hasFiles = Boolean(message.files?.length)
+    const isOpen = replyTo && this.cards.awaitingWords(key.externalId)?.post === replyTo.id
     if (
       replyTo &&
       this.deps.state.wasQuestion(account, message.chat.id, replyTo.id) &&
-      this.cards.awaitingWords(key.externalId)?.post !== replyTo.id
+      (!isOpen || hasFiles)
     ) {
       await this.say(
         key.externalId,
-        'That question can no longer be answered here. Write what you want as a new message.'
+        isOpen
+          ? 'A file cannot answer that question. Reply to it with words only, or answer in Orca.'
+          : 'That question can no longer be answered here. Write what you want as a new message.'
       )
       return true
+    }
+    if (hasFiles) {
+      return false
     }
     const choice = ({ choices }: Card) => choices && typedChoice(choices, text)
     return answerByTyping({

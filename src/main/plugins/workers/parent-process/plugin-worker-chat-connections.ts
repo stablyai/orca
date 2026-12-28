@@ -79,12 +79,10 @@ export type PluginChatConnection = ChatConnected & {
   remove(at: ChatMessageAt): Promise<ChatSendResult>
   busy(at: ChatMessageAt, on: boolean): Promise<ChatSendResult>
   /** Writes the file to `path`. */
-  download(file: {
-    id: string
-    at: ChatMessageAt
-    path: string
-    maxBytes: number
-  }): Promise<ChatSendResult>
+  download(
+    file: { id: string; at: ChatMessageAt; path: string; maxBytes: number },
+    signal: AbortSignal
+  ): Promise<ChatSendResult>
   /** Resolves once nothing of the connection is left: the plugin closed it or its process has
    *  ended, and `received` is done here. */
   close(): Promise<void>
@@ -253,10 +251,10 @@ export function createPluginWorkerChatConnections(
           ...connected,
           start: () => live.started.resolve(),
           send: (post) => send(live, post),
-          edit: (at, change) => call(live, 'edit', at, change),
-          remove: (at) => call(live, 'remove', at),
-          busy: (at, on) => call(live, 'busy', at, on),
-          download: (file) => call(live, 'download', file),
+          edit: (at, change) => call(live, 'edit', [at, change]),
+          remove: (at) => call(live, 'remove', [at]),
+          busy: (at, on) => call(live, 'busy', [at, on]),
+          download: (file, signal) => call(live, 'download', [file], signal),
           close: () => close(live)
         }
       } catch (error) {
@@ -387,17 +385,18 @@ function createPostCalls(deps: {
   async function call(
     live: Live,
     name: ChatOptionalCall,
-    ...args: unknown[]
+    args: unknown[],
+    /** Ends it before its own time limit. */
+    given?: AbortSignal
   ): Promise<ChatSendResult> {
     if (live.over || posts.held()) {
       return { kind: 'later' }
     }
     const params = { connection: live.id, args }
-    const timeoutMs = name === 'download' ? CHAT_DOWNLOAD_TIMEOUT_MS : CHAT_CALL_TIMEOUT_MS
+    const timeoutMs = given ? CHAT_DOWNLOAD_TIMEOUT_MS : CHAT_CALL_TIMEOUT_MS
+    const signal = given ? AbortSignal.any([live.gone.signal, given]) : live.gone.signal
     try {
-      return readChatSendResult(
-        await posts.track(request(name, params, timeoutMs, live.gone.signal))
-      )
+      return readChatSendResult(await posts.track(request(name, params, timeoutMs, signal)))
     } catch (error) {
       log('warn', `${live.input.app}: ${name} failed: ${live.ownerText(errorMessage(error))}`)
       return { kind: 'unknown' }

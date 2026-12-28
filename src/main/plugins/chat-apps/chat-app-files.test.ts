@@ -1,8 +1,17 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ChatIncoming, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
@@ -12,10 +21,13 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 type Download = Parameters<PluginChatConnection['download']>[0]
 
 let folder: string
+/** Where the plugin writes. */
+let incoming: string
 let asked: Download[]
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'orca-chat-files-test-'))
+  incoming = `${folder}-incoming`
   asked = []
   const storeFile = async (name: string, bytes: Uint8Array) => {
     writeFileSync(join(folder, name), bytes)
@@ -27,30 +39,30 @@ beforeEach(() => {
 afterEach(() => {
   setAgentSessionAttachmentStore(null)
   rmSync(folder, { recursive: true, force: true })
+  rmSync(incoming, { recursive: true, force: true })
 })
 
-/** `brings`: what the plugin does for each file. */
-function save(brings: Record<string, (path: string) => ChatSendResult>, noAccess?: true) {
-  const download = async (file: Download) => {
+type Said = ChatSendResult | Promise<ChatSendResult>
+/** `brings`: what the plugin does for each file of a message and of the one it quotes. */
+function save(
+  own: Record<string, (path: string, signal: AbortSignal) => Said>,
+  quoted: typeof own = {},
+  noAccess?: true
+) {
+  const brings = { ...own, ...quoted }
+  const download = async (file: Download, signal: AbortSignal) => {
     asked.push(file)
-    return brings[file.id]!(file.path)
+    return brings[file.id]!(file.path, signal)
   }
-  const message: ChatIncoming = {
-    id: 'm2',
-    chat: { id: 'room', kind: 'group' },
-    thread: 't1',
-    sender: { id: 'maya' },
-    text: 'what is this?',
-    addressed: 'me',
-    files: Object.keys(brings)
-      .filter((id) => id !== 'quoted')
-      .map((id) => ({ id, name: `${id}.dat` }))
-  }
-  const quoted = { id: 'm1', files: [{ id: 'quoted', name: 'quoted.png' }], noAccess }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this is used of the connection.
   const live = { can: ['download'], download } as unknown as PluginChatConnection
-  const options = { agent: 'codex', ensureChat: async () => undefined }
-  return saveChatAppFiles(live, message, quoted, options)
+  const filesOf = (all: typeof own) => Object.keys(all).map((name) => ({ id: name, name }))
+  const messages = [
+    { at: { chat: 'room', message: 'm2' }, files: filesOf(own) },
+    { at: { chat: 'room', message: 'm1' }, files: filesOf(quoted), noAccess }
+  ]
+  const options = { folder: incoming, agent: 'codex', ensureChat: async () => undefined }
+  return saveChatAppFiles(live, messages, options)
 }
 const brought = (bytes: Buffer) => (path: string) => {
   writeFileSync(path, bytes)
@@ -58,45 +70,95 @@ const brought = (bytes: Buffer) => (path: string) => {
 }
 
 it('brings each file from the message it came with, and leaves no copy behind', async () => {
-  const saved = await save({ report: brought(Buffer.from('two')), quoted: brought(PNG) })
-  expect(asked.map(({ id, at }) => [id, at.message, at.thread])).toEqual([
-    ['report', 'm2', 't1'],
-    ['quoted', 'm1', 't1']
+  const saved = await save(
+    { 'report.dat': brought(Buffer.from('two')) },
+    { 'quoted.dat': brought(PNG) }
+  )
+  expect(Object.fromEntries(asked.map(({ id, at }) => [id, at.message]))).toEqual({
+    'report.dat': 'm2',
+    'quoted.dat': 'm1'
+  })
+  expect(saved.lines).toEqual([
+    [expect.stringContaining(join(folder, 'report.dat'))],
+    [expect.stringContaining('[image: quoted.png')]
   ])
-  expect(saved.own).toEqual([expect.stringContaining(join(folder, 'report.dat'))])
-  expect(saved.quoted).toEqual([expect.stringContaining('[image: quoted.png')])
   expect(saved.images).toEqual([join(folder, 'quoted.png')])
   expect(readFileSync(join(folder, 'report.dat'), 'utf8')).toBe('two')
-  expect(asked.filter(({ path }) => existsSync(dirname(path)))).toEqual([])
+  expect(readdirSync(incoming)).toEqual([])
 })
 
 it('gives the assistant no file that is not whole or too big, and says so in the chat', async () => {
   const saved = await save({
-    big: (path) => {
-      writeFileSync(path, Buffer.alloc(20 * 1024 * 1024 + 1))
-      return { kind: 'done' }
-    },
+    big: brought(Buffer.alloc(20 * 1024 * 1024 + 1)),
     half: (path) => {
       writeFileSync(path, 'half')
       return { kind: 'unknown' }
     },
     dead: () => ({ kind: 'never', why: 'expired' }),
-    quoted: () => ({ kind: 'never', why: 'too-long' })
+    long: () => ({ kind: 'never', why: 'too-long' })
   })
   expect(readdirSync(folder)).toEqual([])
-  expect(saved.own).toEqual([
+  expect(saved.lines[0]).toEqual([
     expect.stringContaining('over the 20 MB limit'),
     expect.stringContaining('could not be downloaded'),
-    expect.stringContaining('could not be downloaded')
+    expect.stringContaining('could not be downloaded'),
+    expect.stringContaining('over the 20 MB limit')
   ])
-  expect(saved.quoted).toEqual([expect.stringContaining('over the 20 MB limit')])
-  expect(saved.notice).toContain('half.dat')
+  expect(saved.notice).toContain('half')
 })
 
 // Else whoever may not ask could hand something to the assistant through somebody who may.
 it('does not fetch the quoted file of somebody who may not ask', async () => {
-  const quoted = vi.fn(brought(PNG))
-  const saved = await save({ quoted }, true)
-  expect(quoted).not.toHaveBeenCalled()
-  expect(saved).toMatchObject({ images: [], quoted: [expect.stringContaining('may not ask')] })
+  const saved = await save({}, { 'a.png': brought(PNG) }, true)
+  expect(asked).toEqual([])
+  expect(saved).toMatchObject({ images: [], lines: [[], [expect.stringContaining('may not ask')]] })
+})
+
+it('takes only a file of its own from the plugin, and names it as one word on one line', async () => {
+  const secret = join(incoming, 'secret')
+  mkdirSync(incoming, { recursive: true })
+  writeFileSync(secret, 'secret')
+  const done = (make: (path: string) => void) => (path: string) => {
+    make(path)
+    return { kind: 'done' } as const
+  }
+  const saved = await save({
+    '../../link.txt': done((path) => symlinkSync(secret, path)),
+    '..': done((path) => linkSync(secret, path)),
+    'a]\n[file: b': done((path) => mkdirSync(path)),
+    'C:\\up\\none': done(() => undefined)
+  })
+  const why = 'not attached: could not be downloaded]'
+  expect(saved.lines[0]).toEqual([
+    `[file: link.txt, ${why}`,
+    `[file: file, ${why}`,
+    `[file: a file: b, ${why}`,
+    `[file: none, ${why}`
+  ])
+  expect(readdirSync(folder)).toEqual([])
+  expect(readFileSync(secret, 'utf8')).toBe('secret')
+})
+
+it('tries a file once more, and leaves the message for later when the app says so again', async () => {
+  let tries = 0
+  const busyOnce = (path: string) => (++tries === 1 ? later : brought(PNG)(path))
+  const later = { kind: 'later', afterMs: 1 } as const
+  expect((await save({ a: busyOnce, b: brought(PNG) })).images).toHaveLength(2)
+  await expect(save({ a: () => later, b: brought(PNG) })).rejects.toThrow('could not bring a file')
+}, 10_000)
+
+// Telegram and Lark wait for the same four places.
+it('gives the place of a file free when the shared time is over', async () => {
+  const over = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(over.signal)
+  const hangs = (_path: string, signal: AbortSignal) =>
+    new Promise<ChatSendResult>((resolve) =>
+      signal.addEventListener('abort', () => resolve({ kind: 'unknown' }))
+    )
+  const stuck = save({ a: hangs, b: hangs, c: hangs, d: hangs })
+  await expect.poll(() => asked.length).toBe(4)
+  over.abort()
+  expect((await stuck).lines[0]).toHaveLength(4)
+  vi.restoreAllMocks()
+  expect((await save({ e: brought(PNG) })).images).toHaveLength(1)
 })

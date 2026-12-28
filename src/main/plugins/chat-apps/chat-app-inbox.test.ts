@@ -712,13 +712,16 @@ async function askDrinks() {
 
 it('brings a choice to the assistant that works on meanwhile', async () => {
   const session = await askDrinks()
+  const files = [{ id: 'f1', name: 'a.pdf' }]
+  await write({ thread: 't1', text: '2', replyTo: { id: 'card' }, files })
+  expect(world.plugin.posts[1]).toMatchObject({ text: expect.stringContaining('A file cannot') })
   await write(pick())
   expect(taken).toMatchObject([{ session }, { session, text: expect.stringContaining('Coffee') }])
   await write(pick())
   // The question is closed by now, so a reply to it is no order.
-  await write({ thread: 't1', text: '1', replyTo: { id: 'card' } })
+  await write({ thread: 't1', text: '1', replyTo: { id: 'card' }, files })
   expect(taken).toHaveLength(2)
-  expect(world.plugin.posts[1]).toMatchObject({ text: expect.stringContaining('no longer') })
+  expect(world.plugin.posts[2]).toMatchObject({ text: expect.stringContaining('no longer') })
 })
 
 it('asks again after a restart, and takes no reply to the old post as an order', async () => {
@@ -757,8 +760,9 @@ it('gives the start of a thread also with a reply to a later post of it', async 
   expect(taken[0]!.text).toContain('It smells')
   expect(taken[1]!.text).not.toContain('The printer is broken')
   // One that Orca did not hear itself.
-  await write({ thread: 't2', threadStart: { ...threadStart, id: 't2' }, replyTo })
-  expect(taken[2]!.text).toContain('The printer is broken')
+  const files = [{ id: 'f1', name: 'smoke.png' }]
+  await write({ thread: 't2', threadStart: { ...threadStart, id: 't2', files }, replyTo })
+  expect(taken[2]!.text).toMatch(/The printer is broken.*smoke.png/)
 })
 
 it('names the quoted file of somebody who may not ask, and never fetches it', async () => {
