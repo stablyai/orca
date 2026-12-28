@@ -34,7 +34,7 @@ export function BotItemUnsentLine({
       role={retrying ? 'status' : 'alert'}
       className={cn(
         'mt-1 -mb-1 -ml-2 flex min-h-6 items-center text-xs',
-        uploadFailed && '@max-[320px]/item-activity:flex-wrap'
+        uploadFailed ? '@max-[320px]/item-activity:flex-wrap' : 'flex-wrap'
       )}
     >
       {uploadFailed ? (
@@ -54,7 +54,7 @@ export function BotItemUnsentLine({
         size="xs"
         className={cn(
           'h-auto min-h-6 text-left whitespace-normal aria-busy:pointer-events-none',
-          !uploadFailed && 'min-w-0 shrink'
+          !uploadFailed && 'shrink'
         )}
         disabled={offline}
         // Not `disabled`: that would drop focus while it retries.
@@ -97,7 +97,7 @@ function FailedReason({ notice }: { notice?: FailureNotice }): React.JSX.Element
   return (
     <>
       <CircleAlert aria-hidden className="size-3.5 shrink-0 text-destructive" />
-      <span className="min-w-0 break-words">
+      <span>
         {notice?.uploadFailureReason === 'stalled'
           ? t(
               'components.native-chat.composer.uploadStalled',
