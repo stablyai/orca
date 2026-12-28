@@ -85,6 +85,7 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   turnStartedAt?: number
   /** Host-stamped lead turn end, retained across restatements; omitted by old hosts/unclassified agents. */
   turnEndedAt?: number
+  switchAlertAt?: number
   /** How the host identified that end; absent from old hosts (legacy). */
   turnEndDisposition?: TurnEndDisposition
   orchestration?: AgentStatusOrchestrationContext

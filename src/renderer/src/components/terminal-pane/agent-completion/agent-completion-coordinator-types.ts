@@ -12,6 +12,7 @@ export type AgentCompletionStatusSnapshot = ParsedAgentStatusPayload & {
   stateStartedAt?: number
   /** The host's stamp for the turn end this `done` reports; restatements keep it. */
   turnEndedAt?: number
+  switchAlertAt?: number
   /** How the host identified that end (`TurnEndDisposition`). */
   turnEndDisposition?: TurnEndDisposition
   /** Renderer-local boundary used only to reject a delayed cross-host completion. */
