@@ -294,10 +294,10 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
   // buildId leaves the host's JSON catalogs out, so a stale copy shows only here.
   const hostCatalogsOf = (built) => JSON.stringify(built.catalogs ?? [])
   // Neither is in the build id, and a release signs what the screens may ask the phone for.
-  for (const field of ['routes', 'app']) {
-    if (JSON.stringify(fresh.manifest[field]) !== JSON.stringify(manifest[field])) {
-      fail(`${bundleDir} is stale: its ${field} differ from a fresh build's`)
-    }
+  const screensOf = ({ routes, app }) =>
+    JSON.stringify([routes, app?.routes, app?.assets.map(({ path, sha256 }) => [path, sha256])])
+  if (screensOf(fresh.manifest) !== screensOf(manifest)) {
+    fail(`${bundleDir} is stale: its screens or their grants differ from a fresh build's`)
   }
   if (hostCatalogsOf(fresh.manifest) !== hostCatalogsOf(manifest)) {
     fail(
