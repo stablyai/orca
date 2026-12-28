@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare the preflight planner and preview direct unit test targets
+run-name: Check target plans with a nested Git fixture on three platforms
 on:
   workflow_dispatch:
 
@@ -90,14 +90,12 @@ jobs:
           import {mkdtempSync, mkdirSync, readFileSync, writeFileSync, unlinkSync, rmSync, readdirSync, existsSync} from 'node:fs'
           import {strict as assert}from'node:assert'
           import {pathToFileURL}from'node:url'
-          import {tmpdir}from'node:os'
           const dir=path.resolve(process.env.TARGET_ROOT??process.cwd(),'config/scripts/preflight/changed-checks')
           const get=name=>import(pathToFileURL(path.join(dir,name+'.mjs')).href)
-          const {selectUnitTests}=await get('check-changed-direct-tests')
           const {buildTasks,planForFiles}=await get('check-changed')
           const {collectChangedFiles,computePassHash,writePassHash,PASS_CACHE_PATH}=await get('check-changed-pass-cache')
           const script=path.join(dir,'list-test-targets.mjs')
-          const root=mkdtempSync(path.join(tmpdir(),'preview fixture '))
+          const root=mkdtempSync(path.join(process.cwd(),'preview fixture '))
           const git=(...args)=>execFileSync('git',['-c','user.name=Tester','-c','user.email=dev@example.invalid','-c','core.hooksPath=.no-hooks','-c','commit.gpgSign=false',...args],{cwd:root,encoding:'utf8',timeout:4200}).trim()
           const write=(name,body)=>{const f=path.join(root,name);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,body)}
           const read=(name)=>readFileSync(path.join(root,name),'utf8')
@@ -375,14 +373,12 @@ jobs:
           import {mkdtempSync, mkdirSync, readFileSync, writeFileSync, unlinkSync, rmSync, readdirSync, existsSync} from 'node:fs'
           import {strict as assert}from'node:assert'
           import {pathToFileURL}from'node:url'
-          import {tmpdir}from'node:os'
           const dir=path.resolve(process.env.TARGET_ROOT??process.cwd(),'config/scripts/preflight/changed-checks')
           const get=name=>import(pathToFileURL(path.join(dir,name+'.mjs')).href)
-          const {selectUnitTests}=await get('check-changed-direct-tests')
           const {buildTasks,planForFiles}=await get('check-changed')
           const {collectChangedFiles,computePassHash,writePassHash,PASS_CACHE_PATH}=await get('check-changed-pass-cache')
           const script=path.join(dir,'list-test-targets.mjs')
-          const root=mkdtempSync(path.join(tmpdir(),'preview fixture '))
+          const root=mkdtempSync(path.join(process.cwd(),'preview fixture '))
           const git=(...args)=>execFileSync('git',['-c','user.name=Tester','-c','user.email=dev@example.invalid','-c','core.hooksPath=.no-hooks','-c','commit.gpgSign=false',...args],{cwd:root,encoding:'utf8',timeout:4200}).trim()
           const write=(name,body)=>{const f=path.join(root,name);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,body)}
           const read=(name)=>readFileSync(path.join(root,name),'utf8')
