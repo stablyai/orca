@@ -1,27 +1,18 @@
-import type {
-  ClaudeResetGrantsState as GrantRaw,
-  ProviderRateLimits as Base
-} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits as Base } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeOAuthCredentialReadResult as Cred } from './claude-oauth-credentials'
 import { OAuthUsageError } from './claude-oauth-usage-error'
 import * as H from './claude-usage-holds'
 
-type Ep = 'base' | 'grant'
-type Grant = GrantRaw | null
-type Cached<T> = { d: string; epoch: number; id: number; at: number; value: T }
-type Slot = { ep: number; last: string | null; b: Cached<Base> | null; g: Cached<Grant> | null }
+type Cached = { d: string; id: number; at: number; value: Base }
+type Slot = { last: string | null; b: Cached | null }
 type W<T> = [(v: T) => void, (e: unknown) => void, (() => void)?]
 type Join<T> = (sig: AbortSignal | undefined, onAbort: () => T, onLeave?: () => void) => Promise<T>
-type Cy = { k: string; s: number; ok: boolean; n: number; f: boolean }
 type WMeta = { int: boolean; cancel?: () => boolean; dn?: (ms?: number) => void }
-type Fl<T> = {
-  k: string
+type Fl = {
   id: number
-  fenced: boolean
   w: Set<WMeta>
-  cy: Cy | null
   dn?: { r?: number }
-  join: Join<Res<T>>
+  join: Join<Res>
 }
 export type ClaudeDispatchHooks = {
   checkBeforeSend?: () => void
@@ -29,21 +20,18 @@ export type ClaudeDispatchHooks = {
   onHttpErrorResponse: (response: Response) => (error: OAuthUsageError) => void
 }
 type Out = H.ClaudeUsageAdmissionOutcome
-type Res<T> =
+type Res =
   | { kind: 'aborted' }
   | { kind: 'failed'; outcome: Out; error: unknown; retryAtMs?: number }
-  | { kind: 'ok'; outcome: Out; value: T; ok: boolean; retryAtMs?: number; cycle?: Cy | null }
-type DRes<T> = { kind: 'aborted' } | { kind: 'ok'; value: T; cacheable: boolean; skipped?: boolean }
-type EpArgs<E extends Ep, T> = { ep: E; k: string; d: string; exp: boolean; grant?: boolean } & {
+  | { kind: 'ok'; outcome: Out; value: Base }
+type DRes = { kind: 'aborted' } | { kind: 'ok'; value: Base; cacheable: boolean }
+type ReadArgs = { k: string; d: string; exp: boolean } & {
   at?: number
   sig?: AbortSignal
   pace?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
   onFreshDenial?: (retryAtMs?: number) => void
-  run: (s: AbortSignal, h: ClaudeDispatchHooks) => Promise<DRes<T>>
-}
-type Cfg<T> = { live: Map<string, Fl<T>>; get: (s: Slot) => Cached<T> | null } & {
-  set: (s: Slot, c: Cached<T>) => void
+  run: (s: AbortSignal, h: ClaudeDispatchHooks) => Promise<DRes>
 }
 type CredFn = (signal: AbortSignal) => Promise<Cred>
 const FLIGHT_ABORT = new DOMException('Aborted', 'AbortError')
@@ -51,8 +39,7 @@ const [MAX_CRED_PRODUCERS, MAX_LIVE] = [8, 128]
 const NO_TOK = { token: null, hasRefreshableCredentials: false } as const
 const UNAVAIL = { ...NO_TOK, unavailable: true, source: 'none' } as const
 const slots = new Map<string, Slot>()
-const bCfg: Cfg<Base> = { live: new Map(), get: (s) => s.b, set: (s, c) => void (s.b = c) }
-const gCfg: Cfg<Grant> = { live: new Map(), get: (s) => s.g, set: (s, c) => void (s.g = c) }
+const live = new Map<string, Fl>()
 const pendingCreds = new Map<string, Join<Cred | null>>()
 let [fid, outCreds, outHttp, gen] = [0, 0, 0, 0]
 function joinable<T>(start: (s: AbortSignal) => Promise<T>, unlink: () => void): Join<T> {
@@ -83,27 +70,20 @@ function joinable<T>(start: (s: AbortSignal) => Promise<T>, unlink: () => void):
 const getSlot = (key: string, t: number): Slot => {
   let s = slots.get(key)
   if (!s) {
-    const exp = (c: Cached<unknown> | null) => !c || t - c.at >= H.CACHE_RETENTION_MS
+    const exp = (c: Cached | null) => !c || t - c.at >= H.CACHE_RETENTION_MS
     void (
       slots.size >= H.MAX_HOME_SLOTS &&
-      (slots.forEach((v, k) => exp(v.b) && exp(v.g) && slots.delete(k)),
+      (slots.forEach((v, k) => exp(v.b) && slots.delete(k)),
       slots.size >= H.MAX_HOME_SLOTS && slots.delete(slots.keys().next().value!))
     )
-    slots.set(key, (s = { ep: 0, last: null, b: null, g: null }))
+    slots.set(key, (s = { last: null, b: null }))
   }
   return s
 }
-const clearDeniedCache = (k: string, d: string, ep: Ep, st: number) => {
+const clearDeniedCache = (k: string, d: string, st: number) => {
   const s = slots.get(k)
-  if (s) {
-    void ((st === 429 || (s.b?.d === d && (st !== 400 || ep === 'base'))) && (s.b = null))
-    void ((st === 429 || (s.g?.d === d && (st !== 400 || ep === 'grant'))) && (s.g = null))
-  }
+  void (s && (st === 429 || s.b?.d === d) && (s.b = null))
 }
-const tryDecay = (c: Cy) =>
-  void (!c.f && c.ok && c.n <= 0 && ((c.f = true), H.decayClaudeRateLimitStrike(c.k, c.s)))
-export const finishClaudeBaseCycleGrant = (c: Cy | null | undefined, ok: boolean) =>
-  void (c && ((c.f ||= !ok), (c.n = Math.max(0, c.n - 1)), tryDecay(c)))
 export function readClaudeCredentialsShared(key: string, read: CredFn, sig?: AbortSignal) {
   let j = sig?.aborted ? undefined : pendingCreds.get(key)
   if (!sig?.aborted && !j && outCreds < MAX_CRED_PRODUCERS) {
@@ -115,30 +95,27 @@ export function readClaudeCredentialsShared(key: string, read: CredFn, sig?: Abo
   }
   return sig?.aborted ? Promise.resolve(null) : j ? j(sig, () => null) : Promise.resolve(UNAVAIL)
 }
-async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
-  const { k, d, ep: e, exp } = a
-  const checkReady = (t: number): Res<T> | null => {
+export async function admitClaudeRead(a: ReadArgs): Promise<Res> {
+  const { k, d, exp } = a
+  const checkReady = (t: number): Res | null => {
     if (a.sig?.aborted) {
       return { kind: 'aborted' }
     }
-    const held = H.checkClaudeEndpointHold(k, d, e, exp, t)
+    const held = H.checkClaudeEndpointHold(k, d, exp, t)
     if (held) {
       return { kind: 'failed', ...held }
     }
-    const s = slots.get(k)
-    const c = s ? cfg.get(s) : null
+    const c = slots.get(k)?.b
     const okAge = c && t >= c.at && t - c.at < H.CACHE_RETENTION_MS
     const okReq = c && Math.min(t, a.at ?? t) - c.at < H.REUSE_WINDOW_MS
-    return s && okAge && okReq && c.d === d && c.epoch === s.ep
-      ? { kind: 'ok', outcome: 'cache-hit', value: c.value, ok: true, cycle: null }
-      : null
+    return okAge && okReq && c.d === d ? { kind: 'ok', outcome: 'cache-hit', value: c.value } : null
   }
   const first = checkReady(Date.now())
   if (first) {
     return first
   }
   const fk = `${k}\0${d}`
-  let fl = cfg.live.get(fk)
+  let fl = live.get(fk)
   if (!fl && a.pace) {
     // Pace only before an actual inactive dispatch; never park interactive flights behind this wait.
     const allowed = await a.pace(a.sig ?? new AbortController().signal)
@@ -149,26 +126,26 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
     if (afterPace) {
       return afterPace
     }
-    fl = cfg.live.get(fk)
+    fl = live.get(fk)
   }
   const leader = !fl
   if (!fl) {
     const now = Date.now()
-    const resv = outHttp >= MAX_LIVE ? null : H.reserveClaudeHoldCapacity(k, d, e, exp, now)
+    const resv = outHttp >= MAX_LIVE ? null : H.reserveClaudeHoldCapacity(k, d, exp, now)
     if (!resv?.ok) {
       return { kind: 'failed', ...(resv ? resv.hold : H.claudeCapacityHold()) }
     }
-    const [g, ep0] = [gen, getSlot(k, now).ep]
+    const [g, seq] = [gen, H.getClaudeRateLimitSeq(k)]
+    void getSlot(k, now)
     outHttp += 1
-    const cy = e === 'base' ? { k, s: H.getClaudeRateLimitSeq(k), ok: false, n: 0, f: false } : null
-    const f: Fl<T> = { k, id: ++fid, fenced: false, w: new Set(), cy, join: null! }
-    const run = async (sig: AbortSignal): Promise<Res<T>> => {
+    const f: Fl = { id: ++fid, w: new Set(), join: null! }
+    const run = async (sig: AbortSignal): Promise<Res> => {
       let dispatched = false
       const st: { s: ReturnType<typeof H.recordClaudeHttpDenialSync> } = { s: null }
       const deny = (status: number, o?: { ra?: string | number | null; msg?: string }) => {
-        const rec = H.recordClaudeHttpDenialSync(k, d, e, status, o)
+        const rec = H.recordClaudeHttpDenialSync(k, d, status, o)
         if (rec) {
-          void (clearDeniedCache(k, d, e, status), (f.dn = { r: rec.retryAtMs }))
+          void (clearDeniedCache(k, d, status), (f.dn = { r: rec.retryAtMs }))
           f.w.forEach((m) => m.dn?.(rec.retryAtMs))
         }
         return rec
@@ -181,7 +158,7 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
         if (f.w.size > 0 && [...f.w].every((m) => !m.int && Boolean(m.cancel?.()))) {
           throw new H.ClaudeDispatchCancelledError()
         }
-        H.assertClaudeEndpointAllowed(k, d, e, exp)
+        H.assertClaudeEndpointAllowed(k, d, exp)
       }
       const hooks: ClaudeDispatchHooks = {
         checkBeforeSend,
@@ -193,16 +170,15 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
         if (res.kind === 'aborted') {
           return res
         }
-        if (res.cacheable && !sig.aborted && !f.fenced && cfg.live.get(fk) === f) {
-          H.clearClaudeBadRequestHold(k, e, d)
+        if (res.cacheable && !sig.aborted && live.get(fk) === f) {
+          H.clearClaudeBadRequestHold(k, d)
           const [t, s] = [Date.now(), getSlot(k, Date.now())]
-          const okS = s.ep === ep0 && (!s.last || s.last === d) && (cfg.get(s)?.id ?? 0) <= f.id
-          void (okS && cfg.set(s, { d, epoch: ep0, id: f.id, at: t, value: res.value }))
-          void (f.cy && ((f.cy.ok = true), tryDecay(f.cy)))
+          const okS = (!s.last || s.last === d) && (s.b?.id ?? 0) <= f.id
+          void (okS && (s.b = { d, id: f.id, at: t, value: res.value }))
+          H.decayClaudeRateLimitStrike(k, seq)
         }
         const outcome: Out = st.s ? 'fresh-http-denial' : 'network-dispatched'
-        const [ok, retryAtMs] = [res.cacheable || !!res.skipped, st.s?.retryAtMs]
-        return { kind: 'ok', outcome, value: res.value, ok, retryAtMs, cycle: f.cy }
+        return { kind: 'ok', outcome, value: res.value }
       } catch (err) {
         if (err instanceof H.ClaudeDispatchCancelledError) {
           return { kind: 'aborted' }
@@ -224,8 +200,8 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
         void (resv.release(), decHttp(g))
       }
     }
-    f.join = joinable(run, () => void (cfg.live.get(fk) === f && cfg.live.delete(fk)))
-    cfg.live.set(fk, (fl = f))
+    f.join = joinable(run, () => void (live.get(fk) === f && live.delete(fk)))
+    live.set(fk, (fl = f))
   }
   if (a.sig?.aborted) {
     return { kind: 'aborted' }
@@ -235,28 +211,22 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
     cancel: a.shouldCancelBeforeSend,
     dn: a.onFreshDenial
   }
-  const [cur, tracked] = [slots.get(k), Boolean(a.grant && fl.cy)]
-  void (fl.w.add(wm), e === 'base' && cur && (cur.last = d), tracked && (fl.cy!.n += 1))
+  const cur = slots.get(k)
+  void (fl.w.add(wm), cur && (cur.last = d))
   void (fl.dn && a.onFreshDenial?.(fl.dn.r))
-  const onLeave = () => void (fl.w.delete(wm), tracked && finishClaudeBaseCycleGrant(fl.cy, true))
+  const onLeave = () => void fl.w.delete(wm)
   const s = await fl.join(a.sig, () => ({ kind: 'aborted' as const }), onLeave)
   if (s.kind !== 'ok') {
-    void (s.kind === 'failed' && tracked && finishClaudeBaseCycleGrant(fl.cy, false))
     const keep = s.kind === 'aborted' || leader || s.outcome !== 'network-dispatched'
     return keep ? s : { ...s, outcome: 'coalesced' }
   }
   const out: Out =
     s.outcome === 'fresh-http-denial' ? s.outcome : leader ? 'network-dispatched' : 'coalesced'
-  return { ...s, outcome: out, cycle: tracked ? fl.cy : null }
+  return { ...s, outcome: out }
 }
 const decHttp = (g: number) => void (g === gen && (outHttp = Math.max(0, outHttp - 1)))
-export function admitClaudeRead(a: EpArgs<'base', Base>): Promise<Res<Base>>
-export function admitClaudeRead(a: EpArgs<'grant', Grant>): Promise<Res<Grant>>
-export function admitClaudeRead(a: EpArgs<'base', Base> | EpArgs<'grant', Grant>) {
-  return a.ep === 'base' ? admitEp(a, bCfg) : admitEp(a, gCfg)
-}
 export { getClaudeUsageHostDenialSeq } from './claude-usage-holds'
 export const clearClaudeUsageAdmissionForTests = () => {
-  void (slots.clear(), bCfg.live.clear(), gCfg.live.clear(), pendingCreds.clear())
+  void (slots.clear(), live.clear(), pendingCreds.clear())
   void ((fid = outCreds = outHttp = 0), (gen += 1), H.resetClaudeUsageHolds())
 }

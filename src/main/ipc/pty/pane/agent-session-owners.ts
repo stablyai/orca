@@ -47,7 +47,7 @@ export function seedTerminalRestoreRecordsFromSpawnResult(
       pid: result.pid,
       ...(result.incarnationId ? { incarnationId: result.incarnationId } : {})
     })
-    runtime?.restoreReattachedAgentStatus?.(result.id)
+    runtime?.parts.agents.restoreReattachedAgentStatus(result.id)
   } else {
     runtime?.vouchSpawnedTerminal?.(result.id)
   }

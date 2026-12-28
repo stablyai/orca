@@ -33,7 +33,7 @@ export function tryPublishResumedOutput(
   ) {
     return false
   }
-  state.displayMode = runtime.getMobileDisplayMode(ptyId)
+  state.displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
   emit({
     type: 'subscribed',
     streamId: state.streamId,
@@ -42,7 +42,7 @@ export function tryPublishResumedOutput(
     cols: size?.cols,
     rows: size?.rows,
     displayMode: state.displayMode,
-    seq: runtime.getLayout(ptyId)?.seq,
+    seq: runtime.parts.views.getLayout(ptyId)?.seq,
     outputAck: true,
     streamToken: streamToken.token,
     resumed: true

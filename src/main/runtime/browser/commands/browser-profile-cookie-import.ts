@@ -1,3 +1,4 @@
+import { firefoxSourceLabel } from '../../../../shared/browser/import/firefox-profile-labels'
 import {
   BROWSER_FAMILY_LABELS,
   resolveBrowserFamilyInput
@@ -10,6 +11,7 @@ import {
 import type { BrowserProfileImportFromBrowserResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import { requestAgentCookieApproval } from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
+import type { CookieRefreshApproval } from '../../../browser/cookies/imports/cookie-import-contracts'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 
 export type RuntimeProfileCookieImportParams = {
@@ -86,7 +88,12 @@ export async function importCookiesIntoRuntimeProfile(
       browserPageId: params.browserPageId,
       sites: sites.sites,
       sourceKey: `${browser.family}\0${browser.selectedProfile}`,
-      sourceLabel: formatSourceLabel(browser.family, profileName, browser.label)
+      sourceLabel: formatSourceLabel(
+        browser.family,
+        profileName,
+        browser.selectedProfile,
+        browser.label
+      )
     })
     if (!approval.approved) {
       return { ok: false, reasonCode: 'notAuthorized', reason: approval.reason }
@@ -109,9 +116,15 @@ export async function importCookiesIntoRuntimeProfile(
   return { ...result, profileId: params.profileId, executorRuntimeId: runtimeId }
 }
 
-const formatSourceLabel = (family: string, profileName: string | undefined, fallback?: string) => {
+const formatSourceLabel = (
+  family: string,
+  profileName: string | undefined,
+  directory: string,
+  fallback?: string
+) => {
   const label = BROWSER_FAMILY_LABELS[family] ?? fallback ?? family
-  return profileName ? `${label} (${profileName})` : label
+  const source = family === 'firefox' ? firefoxSourceLabel(directory, profileName) : profileName
+  return source ? `${label} (${source})` : label
 }
 
 /** A host's own refresh: re-reads previously imported sites, with page approval for agents. */
@@ -124,39 +137,43 @@ export async function refreshCookiesInRuntimeProfile(
   },
   runtimeId: string
 ): Promise<BrowserProfileImportFromBrowserResult> {
+  let approval: CookieRefreshApproval | undefined
   if (params.agentApproval) {
     const profile = browserSessionRegistry.getProfile(params.profileId)
     if (!profile) {
       return browserCookieImportFailure('profileNotFound')
     }
-    const { readCookieImportRecord } =
+    const { partition } = profile
+    const { readCookieImportRecord, readCookieImportPartitionGeneration } =
       await import('../../../browser/cookies/refresh/browser-cookie-import-record')
-    const record = await readCookieImportRecord(profile.partition)
-    if (!record) {
+    const generation = readCookieImportPartitionGeneration(partition)
+    const record = await readCookieImportRecord(partition)
+    const sites = record ? Object.keys(record.sites) : []
+    if (!record || sites.length === 0) {
       return browserCookieImportFailure('noRefreshSource')
     }
-    const sites = Object.keys(record.sites)
-    if (sites.length > 0) {
-      const approval = await requestAgentCookieApproval({
-        action: 'refresh',
-        partition: profile.partition,
-        profileId: profile.id,
-        browserPageId: params.browserPageId,
-        sites,
-        sourceKey: `${record.source.browserFamily}\0${record.source.profileDirectory}`,
-        sourceLabel: formatSourceLabel(record.source.browserFamily, record.source.profileName)
-      })
-      if (!approval.approved) {
-        return { ok: false, reasonCode: 'notAuthorized', reason: approval.reason }
-      }
+    const { browserFamily, profileDirectory, profileName } = record.source
+    const decision = await requestAgentCookieApproval({
+      action: 'refresh',
+      partition,
+      profileId: profile.id,
+      browserPageId: params.browserPageId,
+      sites,
+      sourceKey: `${browserFamily}\0${profileDirectory}`,
+      sourceLabel: formatSourceLabel(browserFamily, profileName, profileDirectory)
+    })
+    if (!decision.approved) {
+      return { ok: false, reasonCode: 'notAuthorized', reason: decision.reason }
     }
+    approval = { partition, generation, browserFamily, profileDirectory, sites }
   }
   const { refreshBrowserCookies } =
     await import('../../../browser/cookies/refresh/browser-cookie-refresh-targets')
   const result = await refreshBrowserCookies(
     { profileId: params.profileId },
     params.includeChanged === true,
-    async () => false
+    async () => false,
+    approval
   )
   return result?.ok
     ? { ...result, executorRuntimeId: runtimeId }

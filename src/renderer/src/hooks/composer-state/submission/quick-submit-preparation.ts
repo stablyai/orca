@@ -28,7 +28,7 @@ export function useQuickSubmitPreparation(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
-    | 'providerRuntimeSync'
+    | 'setupHookCheck'
     | 'derivedComposerState'
     | 'quickSubmitSourcePreparation'
   >
@@ -44,9 +44,9 @@ export function useQuickSubmitPreparation(
   const { name, note } = groups.sourceContextState
   const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
     groups.workspaceIdentityState
-  const { branchAutoNameRef, checkedHooksContextKey, revealSetupChoice, setupDecision } =
-    groups.asyncComposerState
-  const { commitHookCheckIfCurrent, loadHookCheckForRepo } = groups.providerRuntimeSync
+  const { branchAutoNameRef, revealSetupChoice, setupDecision } = groups.asyncComposerState
+  const { checkedHooksContextKey, commitHookCheckIfCurrent, loadHookCheckForRepo } =
+    groups.setupHookCheck
   const { resolvedSetupDecision, setupConfig, setupSupport, setupPolicy } =
     groups.derivedComposerState
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation

@@ -126,7 +126,7 @@ export async function initializeMultiplexStream(
     }
   })
   // Remote xterm answers delivered queries; paused streams and unelected phones return reply authority to main.
-  const releaseViewSubscriber = runtime.registerRemoteTerminalViewSubscriber(
+  const releaseViewSubscriber = runtime.parts.views.registerRemoteTerminalViewSubscriber(
     ptyId,
     () => stream.outputPaused,
     isMobile ? request.client?.id : undefined,
@@ -148,7 +148,7 @@ export async function initializeMultiplexStream(
   }
 
   if (isMobile && request.client?.id) {
-    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport, {
+    await runtime.parts.views.handleMobileSubscribe(ptyId, request.client.id, request.viewport, {
       presenceOwner: stream.exitWaiterAbort.signal
     })
   } else if (request.client?.id && request.viewport) {

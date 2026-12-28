@@ -6,6 +6,10 @@ import {
   setNativeChatComposerDraftOwnerResolver
 } from './native-chat-composer-draft-memory'
 import { moveNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
+import {
+  journalNativeChatComposerDraftAddition as journalReturn,
+  MAX_JOURNAL_ADDITIONS_CHARS
+} from './native-chat-composer-draft-journal'
 import * as persistence from './native-chat-composer-draft-persistence'
 import {
   createMemoryNativeChatComposerDraftStorage as memory,
@@ -83,6 +87,23 @@ it.each([true, false])(
     }
   }
 )
+
+it('keeps a returned message at the input limit with its owner and an earlier copy count', async () => {
+  // Older builds included a move's source owner inside the addition.
+  journalReturn('earlier', { text: 'Try again', owner }, 1, 'Try again')
+  const earlier = localStorage.getItem(journal)!
+  journalReturn(to, { text: '' }, 2)
+  const used = localStorage.getItem(journal)!.replace(',"priorCopies":1', '').length
+  localStorage.setItem(journal, earlier)
+  const text = 'x'.repeat(MAX_JOURNAL_ADDITIONS_CHARS - used)
+  expect(journalReturn(to, { text: `${text}x` }, 2, undefined, owner)).toBe(false)
+  expect(journalReturn(to, { text }, 2, undefined, owner)).toBe(true)
+  localStorage.setItem(journal, priorRun())
+  await start(memory(), null)
+  expect(read(to).text).toBe(text)
+  expect(read(to).owner).toEqual(owner)
+  expect(read('earlier').owner).toBeUndefined()
+})
 
 it('recovers a source checkpoint only when its exact host and chat return', async () => {
   const disk = memory()

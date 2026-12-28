@@ -137,6 +137,8 @@ type QueuedMessageCardRowProps = {
   /** Set on the card the composer's Steer queued preview would send. */
   headLight?: MobileQueuedHeadLight
   steerHeld: boolean
+  /** A usage limit would likely refuse it: Send now stays in the ⋯ menu alone. */
+  sendInMenuOnly?: boolean
   /** Steer only into a running turn; an idle agent's card reads Send. */
   agentWorking: boolean
   /** Sending into the running turn cancels it first: the send control warns before interrupting. */
@@ -185,6 +187,7 @@ function QueuedMessageCardContents({
   busyControl,
   headLight,
   steerHeld,
+  sendInMenuOnly = false,
   agentWorking,
   steerInterrupts = false,
   divided,
@@ -292,7 +295,7 @@ function QueuedMessageCardContents({
           ) : null}
         </View>
         <View style={styles.iconColumns}>
-          {!queuedMessageCardOffersSend(card, agentWorking) ? null : (
+          {sendInMenuOnly || !queuedMessageCardOffersSend(card, agentWorking) ? null : (
             <MobilePendingButton
               label={
                 interrupts

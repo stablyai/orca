@@ -34,11 +34,15 @@ export async function listTeams(
     return listClaudeLinearTeams({ workspaceId })
   }
 
+  let completed = false
+  let firstFailure: unknown
   const results = await Promise.all(
     entries.map(async (entry) => {
       await acquire()
       try {
-        return await fetchAllTeamsForWorkspace(entry)
+        const teams = await fetchAllTeamsForWorkspace(entry)
+        completed = true
+        return teams
       } catch (error) {
         if (isAuthError(error)) {
           await clearToken(entry.workspace.id)
@@ -47,6 +51,7 @@ export async function listTeams(
           }
         } else {
           console.warn('[linear] listTeams failed:', error)
+          firstFailure ??= error
         }
         return []
       } finally {
@@ -54,6 +59,9 @@ export async function listTeams(
       }
     })
   )
+  if (!completed && firstFailure) {
+    throw firstFailure
+  }
   return results.flat().sort((a, b) => a.name.localeCompare(b.name))
 }
 
