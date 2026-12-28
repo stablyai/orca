@@ -174,6 +174,8 @@ async function boot(v, only, chat) {
   const x = (S[v] = {
     v,
     home: h,
+    data: u,
+    stderr: () => err,
     start,
     fr: {},
     daemon,
@@ -515,13 +517,120 @@ const turns = (x) => {
     return 0
   }
 }
-const waitTurns = async (x, want) => {
-  for (let i = 0; i < 240 && turns(x) < want; i++) {
+const waitTurns = async (x, want, seconds = 120) => {
+  for (let i = 0; i < seconds * 2 && turns(x) < want; i++) {
     await sleep(500)
   }
   if (turns(x) < want) {
     console.log('STUCK', x.v, readFileSync(join(x.home, 'kiro.log'), 'utf8').slice(-3000))
-    throw new Error(`${turns(x)} of ${want} chat turns in 120 s`)
+    throw new Error(`${turns(x)} of ${want} chat turns in ${seconds} s`)
+  }
+}
+const bootChat = async (v) => {
+  const bin = join(root, v, 'bin'),
+    L = join(W, 'slots/bun/runtimes')
+  mkdirSync(bin, { recursive: true })
+  // The same Node runs the stand-in agent beside every server.
+  const node = join(L, readdirSync(L).find((d) => d.startsWith('node-')), 'bin/node')
+  writeFileSync(join(bin, 'kiro-cli'), readFileSync(join(W, 'kiro-cli'), 'utf8').replace(/^#!.*/, `#!${node}`))
+  chmodSync(join(bin, 'kiro-cli'), 0o755)
+  return boot(v, false, true)
+}
+const openRepo = async (x) => {
+  await x.rpc('settings.update', { nativeChatResumeWorkOnRestart: true })
+  await x.rpc('repo.add', { path: x.repo })
+  return (await x.rpc('worktree.list', {})).worktrees.find((q) => (q.path ?? '').includes(x.repo)).id
+}
+const makeChat = async (x, wt) => {
+  const sessionId = randomUUID()
+  const made = await x.rpc(
+    'agentSession.create',
+    Q.structuredAgentSessionCreateParams({
+      sessionId,
+      worktree: `id:${wt}`,
+      agent: 'kiro',
+      randomUuid: randomUUID,
+      firstMessage: { clientMessageId: randomUUID(), body: chatText('count please') }
+    })
+  )
+  if (!made.ok) {
+    throw new Error(`chat not made ${JSON.stringify(made).slice(0, 200)}`)
+  }
+  return sessionId
+}
+const sendAgain = async (x, sessionId) => {
+  let sent
+  for (let k = 0; k < 5 && !sent?.ok; k++) {
+    const h = await x.rpc('agentSession.history', { sessionId, direction: 'tail' })
+    sent = await x.rpc(
+      'agentSession.send',
+      Q.structuredAgentSessionMessageSendMutation({
+        sessionId,
+        clientOperationId: Q.createStructuredAgentSessionOperationId(randomUUID),
+        expectedRuntimeFence: (h.page ?? h).fence ?? h.fence ?? 1,
+        body: chatText('and again')
+      })
+    )
+    if (!sent.ok) {
+      await sleep(2000)
+    }
+  }
+  if (!sent.ok) {
+    throw new Error(`message not taken ${JSON.stringify(sent).slice(0, 200)}`)
+  }
+}
+// What a chat without an answer looks like, from the chat itself, the server and the process list.
+const stuckFacts = async (x, ids, made) => {
+  const tell = (what, t) => console.log(`FACT ${x.v} ${what} ${t}`)
+  tell('made', JSON.stringify(made))
+  for (const sessionId of ids) {
+    const h = await x
+      .rpc('agentSession.history', { sessionId, direction: 'tail' })
+      .then(JSON.stringify, (e) => e.message)
+    tell(`chat ${sessionId}`, h.length < 5000 ? h : `answered, ${h.length} characters`)
+  }
+  tell('server', x.stderr())
+  tell(
+    'processes',
+    execFileSync('/bin/ps', ['-axo', 'pid=,ppid=,lstart=,stat=,pcpu=,args='], { encoding: 'utf8' })
+      .split('\n')
+      .filter((l) => l.includes(`/${x.v}/`) || l.includes(` ${x.c.pid} `))
+      .map((l) => l.slice(0, 260))
+      .join('\n')
+  )
+  tell('agent log', readFileSync(join(x.home, 'kiro.log'), 'utf8').slice(-4000))
+}
+// The start of a five-chat round alone, to catch a chat that never gets its answer.
+const makeRound = async (r, count) => {
+  for (const v of orderFor('make')) {
+    const x = await bootChat(v)
+    const wt = await openRepo(x)
+    const ids = [],
+      made = [],
+      t0 = performance.now()
+    for (let i = 0; i < count; i++) {
+      ids.push(await makeChat(x, wt))
+      made.push([Math.round(performance.now() - t0), new Date().toISOString().slice(11, 23), ids.at(-1)])
+    }
+    try {
+      await waitTurns(x, count, 60)
+      put({ r, op: 'make', v, a: [performance.now() - t0] })
+    } catch (e) {
+      put({ r, op: 'make', v, err: e.message })
+      await stuckFacts(x, ids, made)
+      // Does it answer later by itself, and does a second message wake it?
+      await sleep(180000)
+      console.log(`FACT ${v} four minutes later ${turns(x)} of ${count}`)
+      for (const id of ids) {
+        const h = await x.rpc('agentSession.history', { sessionId: id, direction: 'tail' })
+        if (JSON.stringify(h).length < 5000) {
+          const sent = await sendAgain(x, id).then(() => 'taken', (error) => error.message)
+          await sleep(20000)
+          console.log(`FACT ${v} second message ${sent}, turns ${turns(x)}`)
+        }
+      }
+      await stuckFacts(x, ids, made)
+    }
   }
 }
 // Chats made before a restart, all used again after it, then left alone for five minutes.
@@ -541,35 +650,12 @@ const chatRound = async (r, count) => {
     }
   }
   for (const v of order) {
-    const bin = join(root, v, 'bin')
-    mkdirSync(bin, { recursive: true })
-    const L = join(W, 'slots/bun/runtimes'),
-      node = join(L, readdirSync(L).find((d) => d.startsWith('node-')), 'bin/node')
-    // The same Node runs the stand-in agent beside every server.
-    writeFileSync(join(bin, 'kiro-cli'), readFileSync(join(W, 'kiro-cli'), 'utf8').replace(/^#!.*/, `#!${node}`))
-    chmodSync(join(bin, 'kiro-cli'), 0o755)
     const ok = await attempt(v, async () => {
-      const x = await boot(v, false, true)
-      await x.rpc('settings.update', { nativeChatResumeWorkOnRestart: true })
-      await x.rpc('repo.add', { path: x.repo })
-      const wt = (await x.rpc('worktree.list', {})).worktrees.find((q) => (q.path ?? '').includes(x.repo)).id
+      const x = await bootChat(v)
+      const wt = await openRepo(x)
       ids[v] = []
       for (let i = 0; i < count; i++) {
-        const sessionId = randomUUID()
-        const made = await x.rpc(
-          'agentSession.create',
-          Q.structuredAgentSessionCreateParams({
-            sessionId,
-            worktree: `id:${wt}`,
-            agent: 'kiro',
-            randomUuid: randomUUID,
-            firstMessage: { clientMessageId: randomUUID(), body: chatText('count please') }
-          })
-        )
-        if (!made.ok) {
-          throw new Error(`chat not made ${JSON.stringify(made).slice(0, 200)}`)
-        }
-        ids[v].push(sessionId)
+        ids[v].push(await makeChat(x, wt))
       }
       await waitTurns(x, count)
       await sleep(3000)
@@ -590,25 +676,7 @@ const chatRound = async (r, count) => {
     const x = S[v]
     const ok = await attempt(v, async () => {
       for (const sessionId of ids[v]) {
-        let sent
-        for (let k = 0; k < 5 && !sent?.ok; k++) {
-          const h = await x.rpc('agentSession.history', { sessionId, direction: 'tail' })
-          sent = await x.rpc(
-            'agentSession.send',
-            Q.structuredAgentSessionMessageSendMutation({
-              sessionId,
-              clientOperationId: Q.createStructuredAgentSessionOperationId(randomUUID),
-              expectedRuntimeFence: (h.page ?? h).fence ?? h.fence ?? 1,
-              body: chatText('and again')
-            })
-          )
-          if (!sent.ok) {
-            await sleep(2000)
-          }
-        }
-        if (!sent.ok) {
-          throw new Error(`message not taken ${JSON.stringify(sent).slice(0, 200)}`)
-        }
+        await sendAgain(x, sessionId)
       }
       await waitTurns(x, count * 2)
     })
@@ -700,7 +768,9 @@ for (; r < total && !code; r++) {
         put({ r, kind, p, op, v, ...res, order, cpu: c1[0] - c0[0], dcpu: c1[1] - c0[1], ms: Math.round(performance.now() - t0) })
       }
     }
-    if (kind.startsWith('chat')) {
+    if (kind === 'make') {
+      await makeRound(r, 5)
+    } else if (kind.startsWith('chat')) {
       await chatRound(r, Number(kind.slice(4)))
     } else if (kind === 'type') {
       await starts(r)

@@ -1,0 +1,41 @@
+# SCRATCH, never merged: catches a chat that never gets its answer, and keeps what it looks like. Nothing here counts.
+name: scratch bun mac stuck chat
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck.yml]
+permissions: { contents: read, actions: read }
+env:
+  {
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    BUILDS: '52216939472',
+    OLD: '52265933409'
+  }
+jobs:
+  stuck:
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with:
+          name: clean-${{ runner.arch }}
+          path: ${{ runner.temp }}
+          run-id: ${{ env.BUILDS }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with: { name: 'old-${{ runner.arch }}', path: '${{ runner.temp }}/old', run-id: '${{ env.OLD }}', github-token: '${{ github.token }}' }
+      - run: |
+          set -euo pipefail
+          zstd -dc "$RUNNER_TEMP/clean.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/clean.tar.zst"; mv "$RUNNER_TEMP/old" ~/lab/old
+          grep -q ^89c70355bc0 ~/lab/COMMIT; grep -q ^d785a30f152 ~/lab/old/COMMIT; (cd ~/lab && shasum -a 256 -c SHA256); (cd ~/lab/old && shasum -a 256 -c SHA256)
+          bash lab/perf/slots.sh "$(node -p process.arch)" "$HOME/lab"; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers
+          cd ~/lab && node perf.mjs make:45 result.jsonl old,mainA,mainB,bun; grep '"err":' result.jsonl || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'stuck-${{ matrix.n }}', path: ~/lab/result.jsonl, retention-days: 30 }
