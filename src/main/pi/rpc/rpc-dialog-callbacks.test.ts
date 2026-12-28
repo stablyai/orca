@@ -87,3 +87,51 @@ describe('PiRpcDialogCallbacks size and count budget', () => {
     expect(h.sent.at(-1)).toEqual({ type: 'extension_ui_response', id: 'd-2', cancelled: true })
   })
 })
+
+describe('Pi question cards', () => {
+  it('opens one card for the questions in an input placeholder and answers by option position', async () => {
+    const h = harness()
+    h.dialogs.receive({
+      type: 'extension_ui_request',
+      id: 'd-1',
+      method: 'input',
+      title: 'Which?',
+      placeholder: JSON.stringify({
+        orcaQuestionCard: 1,
+        questions: [
+          {
+            question: 'Which?',
+            multiSelect: true,
+            options: [{ label: 'A', description: 'first' }, { label: 'B' }, { label: 'C' }]
+          },
+          { question: 'Name?' }
+        ]
+      })
+    })
+    expect(JSON.stringify(h.transitions)).toContain('"description":"first"')
+    const itemId = agentJournalItemKey(
+      createLegacyProviderTimelineIdentityScheme({
+        agent: 'pi',
+        sessionId: 'pi-dialog-test'
+      }).request({ generation: 'gen-1', key: 'd-1', incarnation: 1 })
+    )
+    await h.dialogs.respond(
+      itemId,
+      {
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: ['option-2', 'option-0'], other: 'mine' },
+          { questionId: 'q2', optionIds: [], other: 'Robo' }
+        ]
+      },
+      async () => {}
+    )
+    expect(h.sent).toEqual([
+      {
+        type: 'extension_ui_response',
+        id: 'd-1',
+        value: '{"answers":[{"selected":[0,2],"other":"mine"},{"selected":[],"other":"Robo"}]}'
+      }
+    ])
+  })
+})
