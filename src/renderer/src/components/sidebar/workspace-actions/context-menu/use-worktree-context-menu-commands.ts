@@ -53,7 +53,7 @@ export function useWorktreeContextMenuCommands(args: {
   getState: () => ReturnType<typeof useAppStore.getState>
   isMultiContext: boolean
   moveProjectToGroup: ReturnType<typeof useAppStore.getState>['moveProjectToGroup']
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
+  onAssignWorkspaceStatus?: (worktreeKeys: readonly string[], status: string) => void
   openedDeleteTarget: OpenedWorktreeDeleteTarget | null
   openModal: ReturnType<typeof useAppStore.getState>['openModal']
   repo: Repo | null | undefined
@@ -167,7 +167,7 @@ export function useWorktreeContextMenuCommands(args: {
         Boolean(args.onAssignWorkspaceStatus)
       )
       if (plan.kind === 'board-sync') {
-        args.onAssignWorkspaceStatus?.(plan.worktreeIds, status)
+        args.onAssignWorkspaceStatus?.(plan.worktreeKeys, status)
         return
       }
       const localWriteIds = new Set(plan.localWriteIds)

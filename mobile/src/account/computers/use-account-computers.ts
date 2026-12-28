@@ -1,9 +1,9 @@
 import { useIsFocused } from 'expo-router'
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
-import type { HostCatalogEntry } from '../../host-catalog/host-profile'
+import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { phoneAccount } from '../phone-account'
-import { isAccountComputer, withAccountComputers, type HomeComputer } from './account-computers'
+import { canRemove, withAccountComputers, type HomeComputer } from './account-computers'
 import { phoneComputers, type PhoneComputersState } from './phone-computers'
 import { computersServiceUrl } from '../sign-in-service-url'
 
@@ -22,13 +22,23 @@ export function useSignInKey(): string | null | undefined {
   return useSyncExternalStore(phoneAccount.subscribe, phoneAccount.signInKey)
 }
 
-export function useIsAccountComputer(
+export function useCanRemove(
   host: Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64'> | null
 ): boolean {
   const state = usePhoneComputersState()
   // The app can start on a computer's page, before Home has asked for the list.
-  useAccountComputersRefresh(usePageShown() && host !== null, false)
-  return host !== null && isAccountComputer(host, state)
+  useAccountComputersRefresh(usePageShown() && host !== null && !host.openedBy, false)
+  return host !== null && canRemove(host, state)
+}
+
+/** The computer that "Remove computer?" asks about; none for good once it can't be removed. */
+export function useRemoveQuestion() {
+  const state = usePhoneComputersState()
+  const [host, setHost] = useState<HomeComputer | HostProfile | null>(null)
+  if (host && !canRemove(host, state)) {
+    setHost(null)
+  }
+  return [host, setHost] as const
 }
 
 /** `stored` with the account's computers; `stored` itself while sign-in is off. */
