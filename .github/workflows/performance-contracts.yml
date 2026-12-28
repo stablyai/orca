@@ -25,18 +25,18 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 894478febc28b131851c4774c3ff1e58089e0ca4
-          fetch-depth: 2
+          ref: 0f56abfade432dba48272f0f1a4a3da179afe451
+          fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Check moves, cycles and reader behavior, then compare both modes
+      - name: Check unmerged paths, moves and cycles, then compare both modes
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 894478febc28b131851c4774c3ff1e58089e0ca4
+          test "$(git rev-parse HEAD)" = 0f56abfade432dba48272f0f1a4a3da179afe451
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           export RUNDIR="$RUNNER_TEMP/cycles"
           mkdir -p "$RUNDIR"
@@ -246,6 +246,21 @@ jobs:
            git('add','src');git('commit','-qm','fixture')
            process.env.ORCA_CODE_QUALITY_BASE=git('rev-parse','HEAD')
            await check('unchanged',0,/0 pairs/)
+          const conflicted='src/main/beta/view.ts'
+          const originalView=content(conflicted)
+          const id=git('rev-parse','HEAD:'+conflicted)
+          const otherId=git('rev-parse','HEAD:src/main/alpha/local.ts')
+          const thirdId=git('rev-parse','HEAD:src/main/beta/types.ts')
+          const stages=[[0,'0'.repeat(id.length),''],['100644',id,' 1'],['100644',otherId,' 2'],['100644',thirdId,' 3']]
+          const input=stages.map(([mode,oid,stage])=>mode+' '+oid+stage+'\t'+conflicted+'\n').join('')
+          execFileSync('git',['update-index','--index-info'],{cwd:root,input})
+          write(conflicted,"import '../alpha/local'\nimport '../alpha/local'\n")
+          assert.equal(listTrackedFiles(root,['src']).filter(f=>f===conflicted).length,3)
+          await check('three unmerged index stages and two real imports',1,/beta -> alpha \(2\)/)
+          git('restore','--source=HEAD','--staged','--worktree','--',conflicted)
+          assert.equal(content(conflicted),originalView)
+
+
            write('src/main/beta/view.ts',content('src/main/beta/view.ts')+"import { foo } from '../alpha/local'\n")
            write('src/main/alpha/start.ts',"import '../beta/new';import '../beta/types'\n"+content('src/main/alpha/start.ts'))
            await check('pair',1,/beta\/new \(new\)/)
@@ -297,13 +312,13 @@ jobs:
 
           export STUDY="$RUNDIR" TMPDIR="$RUNDIR"
           tsa=config/scripts/static-analysis
-          git show HEAD^:"$tsa/process-boundaries/check-folder-cycle-ratchet.mjs" > "$RUNDIR/folder-old.mjs"
-          git show HEAD^:"$tsa/ratchet-baseline/ratchet-baseline.mjs" > "$RUNDIR/baseline14-old.mjs"
-          git show HEAD^:"$tsa/tree-snapshot/tree-snapshot.mjs" > "$RUNDIR/tree-old.mjs"
-          git show HEAD^:config/scripts/git/pr-diff-base/changed-sources.mjs > "$RUNDIR/changed14-old.mjs"
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 3
+          git show HEAD~2:"$tsa/process-boundaries/check-folder-cycle-ratchet.mjs" > "$RUNDIR/folder-old.mjs"
+          git show HEAD~2:"$tsa/ratchet-baseline/ratchet-baseline.mjs" > "$RUNDIR/baseline14-old.mjs"
+          git show HEAD~2:"$tsa/tree-snapshot/tree-snapshot.mjs" > "$RUNDIR/tree-old.mjs"
+          git show HEAD~2:config/scripts/git/pr-diff-base/changed-sources.mjs > "$RUNDIR/changed14-old.mjs"
+          test "$(git diff --name-only HEAD~2 HEAD | wc -l)" = 3
           timeout 115s taskset -c "$cpus" pnpm run build:packages
           timeout 45s taskset -c "$cpus" node "$RUNDIR/proof.mjs"
-          export ORCA_CODE_QUALITY_BASE=$(git rev-parse HEAD^)
+          export ORCA_CODE_QUALITY_BASE=$(git rev-parse HEAD~2)
           timeout 112s taskset -c "$cpus" node "$RUNDIR/compare.mjs"
           python3 "$RUNDIR/report.py"
