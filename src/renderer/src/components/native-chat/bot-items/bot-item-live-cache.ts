@@ -3,7 +3,7 @@
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { showBotItem } from '@/components/bots/items/list/use-bot-items'
-import type { BotItem } from '#shared/bots/items/bot-items'
+import { botItemEventId, parseBotItemEventId, type BotItem } from '#shared/bots/items/bot-items'
 import { botItemsNoticeParts } from '#shared/bots/items/bot-items-notice-parts'
 import { createListenerSet } from '#shared/collections/listener-set'
 
@@ -12,6 +12,7 @@ export type LiveBotItem = BotItem & { waitingQuestionText?: string }
 type LiveItem = {
   item: LiveBotItem | null
   listeners: Set<() => void>
+  legacyReaders: number
   // Only one read runs at a time, so the newest always lands last; a notice during it reads once more.
   running: boolean
   again: boolean
@@ -61,6 +62,7 @@ function ensureLiveItem(key: string): LiveItem {
   const entry = liveItems.get(key) ?? {
     item: null,
     listeners: new Set<() => void>(),
+    legacyReaders: 0,
     running: false,
     again: false,
     current: false
@@ -128,21 +130,38 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
     if (isWatchedLegacyItem(bot, uid)) {
       readLegacyKeys.add(liveItemKey(bot, uid))
     }
-    if (!sameForRows(entry.item, page.item)) {
-      // Legacy notes carry only text. Keep it across incremental reads of the same waiting event.
-      const waiting = page.item.waitingAsk
-      const previous = entry.item
-      const text =
-        waiting && !page.item.question
-          ? (page.events.find((event) => event.id === waiting)?.data.text ??
-            (previous?.question?.eventId === waiting
-              ? previous.question.text
-              : previous?.waitingAsk === waiting
-                ? previous.waitingQuestionText
-                : undefined))
-          : undefined
+    const waiting = page.item.waitingAsk
+    const previous = entry.item
+    let text: unknown
+    if (waiting && page.item.question?.eventId !== waiting) {
+      text =
+        page.events.find((event) => event.id === waiting)?.data.text ??
+        (previous?.question?.eventId === waiting
+          ? previous.question.text
+          : previous?.waitingAsk === waiting
+            ? previous.waitingQuestionText
+            : undefined)
+      // An outstanding ask can predate the newest event page. Read just the page ending at it.
+      if (typeof text !== 'string' && entry.legacyReaders > 0) {
+        const id = parseBotItemEventId(waiting)
+        if (id !== null) {
+          try {
+            const older = await showBotItem(bot, uid, {
+              newest: true,
+              before: botItemEventId(id + 1),
+              eventsOnly: true
+            })
+            text = older.events.find((event) => event.id === waiting)?.data.text
+          } catch {
+            entry.current = false
+          }
+        }
+      }
+    }
+    const waitingText = typeof text === 'string' ? text : undefined
+    if (!sameForRows(previous, page.item) || previous?.waitingQuestionText !== waitingText) {
       entry.item =
-        typeof text === 'string' ? { ...page.item, waitingQuestionText: text } : page.item
+        waitingText !== undefined ? { ...page.item, waitingQuestionText: waitingText } : page.item
       for (const listener of entry.listeners) {
         listener()
       }
@@ -259,17 +278,34 @@ export function watchLegacyItems(
   }
 }
 
-export function subscribeLiveItem(bot: BotRef, uid: string, listener: () => void): () => void {
+export function subscribeLiveItem(
+  bot: BotRef,
+  uid: string,
+  listener: () => void,
+  legacy = false
+): () => void {
   const entry = ensureLiveItem(liveItemKey(bot, uid))
   entry.listeners.add(listener)
   if (entry.listeners.size === 1) {
     showLiveItem(bot, uid, entry)
-    // Notices may have come while nothing watched it, so read again unless kept current.
-    if (!entry.current) {
-      void readLiveItem(entry, bot, uid)
-    }
+  }
+  const firstLegacy = legacy && entry.legacyReaders === 0
+  if (legacy) {
+    entry.legacyReaders++
+  }
+  const item = entry.item
+  const missingText =
+    firstLegacy &&
+    item?.waitingAsk &&
+    item.question?.eventId !== item.waitingAsk &&
+    !item.waitingQuestionText
+  if (!entry.running && (!entry.current || missingText)) {
+    void readLiveItem(entry, bot, uid)
   }
   return () => {
+    if (legacy) {
+      entry.legacyReaders--
+    }
     entry.listeners.delete(listener)
     if (entry.listeners.size === 0) {
       hideLiveItem(bot, uid)

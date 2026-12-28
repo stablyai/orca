@@ -66,24 +66,40 @@ export function useNativeChatWaitingAsks(
       )
     }, [questions, hostId])
   )
+  const legacyKeys = useReusedArrayIdentity(
+    useMemo(() => {
+      if (!hostId) {
+        return []
+      }
+      return questions.flatMap(({ botId, items }) =>
+        items
+          .filter((item) => !item.questionId)
+          .map((item) => liveItemKey({ id: botId, hostId }, item.uid))
+      )
+    }, [questions, hostId])
+  )
   const candidates = useMemo(() => {
     const noted = new Set(notedKeys)
+    const legacyNotes = new Set(legacyKeys)
     return owners.flatMap((owner, index) =>
       (lists[index]?.items ?? []).flatMap((item) => {
-        if (botItemHostWaitingAsk(item)) {
+        const key = liveItemKey(owner, item.uid)
+        const legacy = legacyNotes.has(key)
+        if (!legacy && botItemHostWaitingAsk(item)) {
           return []
         }
-        const key = liveItemKey(owner, item.uid)
-        return noted.has(key) ? [{ owner, key, item }] : []
+        return noted.has(key) ? [{ owner, key, item, legacy }] : []
       })
     )
-  }, [notedKeys, owners, lists])
+  }, [notedKeys, legacyKeys, owners, lists])
   const ambiguous = useReusedArrayIdentity(
     candidates.filter(({ item }) => !isBotItemSnoozed(item, now))
   )
   const subscribe = useCallback(
     (notify: () => void) => {
-      const stops = ambiguous.map(({ owner, item }) => subscribeLiveItem(owner, item.uid, notify))
+      const stops = ambiguous.map(({ owner, item, legacy }) =>
+        subscribeLiveItem(owner, item.uid, notify, legacy)
+      )
       return () => stops.forEach((stop) => stop())
     },
     [ambiguous]
@@ -109,6 +125,9 @@ export function useNativeChatWaitingAsks(
     for (const [index, entry] of ambiguous.entries()) {
       const { owner } = entry
       const item = live[index]
+      if (entry.legacy) {
+        byBot.get(owner.id)?.delete(entry.item.uid)
+      }
       if (
         item?.status === 'needs_you' &&
         item.lastEventId === entry.item.lastEventId &&
