@@ -61,7 +61,7 @@ async function closeOnPairingChange(
         runtime.getOrchestrationDb(),
         link.conversation_id,
         `The pairing with ${now.name} was re-made.`,
-        (handle, type) => runtime.notifyMessageArrived(handle, type)
+        (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
       )
       return true
     }

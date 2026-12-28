@@ -108,7 +108,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       (!latestDispatch ||
         (latestDispatch.status !== 'pending' && latestDispatch.status !== 'dispatched'))
     ) {
-      await routeSettledDispatchMail(runtime, db, {
+      await routeSettledDispatchMail(runtime.parts.mail, db, {
         dispatchId: workerMailbox.dispatchId,
         runId: owningRunId,
         signal
