@@ -203,7 +203,9 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       ]
     })
   }
-  const { related, colocated, explicit, error } = selectUnitTests(root, plan.unitTests, transitive)
+  const { related, colocated, explicit, error } = selectUnitTests(root, plan.unitTests, {
+    transitive
+  })
   const isMobile = (file) => file.startsWith('mobile/')
   const rootRelated = related.filter((file) => !isMobile(file) || !isUnitTestFile(file))
   const useRelated = (transitive || error !== null) && rootRelated.length > 0

@@ -34,7 +34,10 @@ function targets(root, inputs, base) {
     ? inputs.map((input) => sourcePath(root, input))
     : changedFiles(root, base)
   const { unitTests } = planForFiles(root, files)
-  const { explicit, error } = selectUnitTests(root, unitTests)
+  // Diff previews already include untracked tests as changed files.
+  const { explicit, error } = selectUnitTests(root, unitTests, {
+    includeUntracked: inputs.length > 0
+  })
   if (error !== null) {
     throw new Error(`Could not list direct tests: ${error}`)
   }

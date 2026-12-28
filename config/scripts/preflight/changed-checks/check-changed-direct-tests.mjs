@@ -51,7 +51,7 @@ export function isUnitTestFile(file) {
 }
 
 // Changed tests plus tests that import a changed module; transitive fan-out stays with CI.
-function selectDirectTests(root, related, mobileOnly) {
+function selectDirectTests(root, related, { mobileOnly, includeUntracked }) {
   const direct = new Set(related.filter(isUnitTestFile))
   const sources = related.filter((file) => !isUnitTestFile(file))
   if (sources.length === 0) {
@@ -62,6 +62,7 @@ function selectDirectTests(root, related, mobileOnly) {
     [
       'grep',
       '--no-color',
+      ...(includeUntracked ? ['--untracked', '--no-recurse-submodules'] : []),
       '-l',
       '-z',
       '-E',
@@ -100,11 +101,11 @@ function selectDirectTests(root, related, mobileOnly) {
   return { files: [...direct], error: null }
 }
 
-export function selectUnitTests(root, inputs, transitive = false) {
+export function selectUnitTests(root, inputs, { transitive, includeUntracked } = {}) {
   const related = inputs.related.filter((file) => existsSync(path.join(root, file)))
   const colocated = inputs.colocated.filter((file) => existsSync(path.join(root, file)))
   // The root import graph excludes mobile, so --related still needs mobile's direct importers.
-  const selection = selectDirectTests(root, related, transitive)
+  const selection = selectDirectTests(root, related, { mobileOnly: transitive, includeUntracked })
   const explicit = [
     ...new Set([...(selection.files ?? related.filter(isUnitTestFile)), ...colocated])
   ].sort()
