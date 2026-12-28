@@ -243,7 +243,10 @@ export function normalizeQuickOpenRgLine(rawLine: string, outputMode: RgOutputMo
   // Only replace backslashes; collapsing repeated slashes would corrupt Windows UNC roots.
   const root = windowsPath ? outputMode.rootPath.replace(/\\/g, '/') : outputMode.rootPath
   const normalizedRoot = `${root.replace(/\/+$/, '')}/`
-  if (normalized.startsWith(normalizedRoot)) {
+  const matchesRoot = windowsPath
+    ? normalized.slice(0, normalizedRoot.length).toLowerCase() === normalizedRoot.toLowerCase()
+    : normalized.startsWith(normalizedRoot)
+  if (matchesRoot) {
     const rel = normalized.slice(normalizedRoot.length)
     if (!rel || isParentRelativePath(rel) || rel.startsWith('/')) {
       return null
