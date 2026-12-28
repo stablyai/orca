@@ -147,6 +147,42 @@ function TeamsCompanyProblem({
   }
 }
 
+function TeamsPublished({
+  bot,
+  url,
+  closeButton
+}: {
+  bot: Bot
+  url: string
+  closeButton: React.JSX.Element
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <p className="text-sm">
+        {t(
+          'bots.teams.published.add',
+          '{{name}} is published. Add it to a team, or write to it directly.',
+          { name: bot.name }
+        )}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {t(
+          'bots.teams.published.cantAdd',
+          'Can’t find it, or can’t add it? Your Teams admin has to make {{name}} available to people, and in some companies only a team’s owner may add apps.',
+          { name: bot.name }
+        )}
+      </p>
+      <DialogFooter>
+        {closeButton}
+        <TeamsPageButton bot={bot} url={url}>
+          {t('bots.teams.openInTeams', 'Open in Teams')}
+        </TeamsPageButton>
+      </DialogFooter>
+    </>
+  )
+}
+
 export function TeamsCompanyStep({
   bot,
   company: { companyId, state, actionUrl },
@@ -286,30 +322,7 @@ export function TeamsCompanyStep({
         </>
       )
     case 'published':
-      return (
-        <>
-          <p className="text-sm">
-            {t(
-              'bots.teams.published.add',
-              '{{name}} is published. Add it to a team, or write to it directly.',
-              { name }
-            )}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {t(
-              'bots.teams.published.cantAdd',
-              'Can’t find it, or can’t add it? Your Teams admin has to make {{name}} available to people, and in some companies only a team’s owner may add apps.',
-              { name }
-            )}
-          </p>
-          <DialogFooter>
-            {closeButton}
-            <TeamsPageButton bot={bot} url={actionUrl ?? TEAMS_URL}>
-              {t('bots.teams.openInTeams', 'Open in Teams')}
-            </TeamsPageButton>
-          </DialogFooter>
-        </>
-      )
+      return <TeamsPublished bot={bot} url={actionUrl ?? TEAMS_URL} closeButton={closeButton} />
     case 'installed':
       // Who can ask is edited later on the connector's page, not here.
       return (
