@@ -17110,9 +17110,6 @@
             "7f4489f370": "重新整理",
             "5c88c6db07": "開啟於 {{value0}}",
             "7fad8509fe": "用 AI 修復",
-            "71026ca2cb": "重新整理中…",
-            "889cdfba04": "建立 {{value0}}",
-            "98f4c37b33": "推送並建立 {{value0}}",
             "b6ce28da5b": "{{value0}} #{{value1}} 已開啟",
             "cf9e69f3be": "{{value0}} 已開啟",
             "192e686e57": "開啟於 {{value0}}",
@@ -17833,10 +17830,6 @@
                   "title": "{{reviewLabelCap}} 狀態不可用",
                   "body": "Orca 無法確認此分支是否已有 {{reviewLabel}}。請重試以再次檢查。"
                 },
-                "auth": {
-                  "title": "{{provider}} 身分驗證失敗",
-                  "body": "{{provider}} 無法驗證目前環境中的憑證。請檢查 {{provider}} 登入或環境權杖後重試。"
-                },
                 "permission": {
                   "title": "{{provider}} 存取被拒絕",
                   "body": "目前 {{provider}} 憑證無法讀取此存放庫的 {{reviewLabel}}。請檢查帳戶、權杖範圍和存放庫存取權限後重試。"
@@ -17888,8 +17881,7 @@
                   "body": "請先檢查已分歧的分支，再於建立 {{reviewLabel}} 前執行強制推送。"
                 },
                 "auth_required": {
-                  "title": "連線 {{provider}}",
-                  "body": "Orca 建立 {{reviewLabel}} 之前，必須在目前環境中連線 {{provider}}。"
+                  "title": "連線 {{provider}}"
                 },
                 "needs_push": {
                   "title": "分支有未推送的提交",
@@ -17904,12 +17896,12 @@
                   "body": "請在建立 {{reviewLabel}} 之前簽出分支。"
                 },
                 "dirty": {
-                  "title": "請先提交變更",
-                  "body": "請在建立 {{reviewLabel}} 之前提交或貯存變更。"
+                  "title": "未提交的變更",
+                  "body": "提交變更即可建立 {{reviewLabel}}。"
                 },
                 "default_branch": {
                   "title": "在預設分支上",
-                  "body": "請在建立 {{reviewLabel}} 之前切換到功能分支。"
+                  "body": "切換到功能分支即可建立 {{reviewLabel}}。"
                 },
                 "fork": {
                   "title": "不支援分叉存放庫的來源分支",
@@ -17922,6 +17914,14 @@
                 "unsupported": {
                   "title": "此處不支援 {{reviewLabelCap}}",
                   "body": "此存放庫提供者不支援從 Orca 建立 {{reviewLabel}}。"
+                },
+                "no_commits": {
+                  "title": "尚無提交",
+                  "body": "在此分支上提交即可建立 {{reviewLabel}}。"
+                },
+                "not_connected": {
+                  "title": "{{provider}} 未連線",
+                  "body": "連線後即可檢視或建立 {{reviewLabel}}。"
                 }
               },
               "runTime": {

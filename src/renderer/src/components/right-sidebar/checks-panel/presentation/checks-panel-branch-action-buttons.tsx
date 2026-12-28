@@ -38,7 +38,7 @@ export function ChecksPanelBranchActionButtons({
     <>
       {canPublishBranch && (
         <Button
-          size="xs"
+          size="sidebar-action"
           disabled={isPublishingBranch || isRemoteOperationActive}
           onClick={() => void onPublish()}
         >
@@ -49,7 +49,7 @@ export function ChecksPanelBranchActionButtons({
       )}
       {reviewShowSyncBranch && (
         <Button
-          size="xs"
+          size="sidebar-action"
           disabled={isSyncingBranch || isRemoteOperationActive}
           onClick={() => void onSync()}
         >
@@ -60,7 +60,7 @@ export function ChecksPanelBranchActionButtons({
       )}
       {reviewShowPullBranch && (
         <Button
-          size="xs"
+          size="sidebar-action"
           disabled={isPullingBranch || isForcePushingBranch || isRemoteOperationActive}
           onClick={() => void onPull()}
         >
@@ -71,7 +71,7 @@ export function ChecksPanelBranchActionButtons({
       )}
       {reviewShowForcePushBranch && (
         <Button
-          size="xs"
+          size="sidebar-action"
           variant={reviewShowPullBranch ? 'outline' : undefined}
           disabled={isForcePushingBranch || isPullingBranch || isRemoteOperationActive}
           onClick={() => void onForcePush()}

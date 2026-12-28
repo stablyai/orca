@@ -102,6 +102,12 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const createPrInFlightRef = useRef<string | null>(null)
   const [isCreatingPr, setIsCreatingPr] = useState(false)
   const [createPrError, setCreatePrError] = useState<string | null>(null)
+  // Whether this Create pushes first; after a landed push it stands until HEAD moves.
+  const [createPrPushState, setCreatePrPushState] = useState<{
+    contextKey: string
+    pushFirst: boolean
+    headOid: string | null
+  } | null>(null)
   const [isPublishingBranch, setIsPublishingBranch] = useState(false)
   const [agentComposerState, setAgentComposerState] = useState<ChecksAgentComposerState | null>(
     null
@@ -124,6 +130,9 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   }, [])
   const [hostedReviewCreationSnapshot, setHostedReviewCreationSnapshot] =
     useState<HostedReviewCreationSnapshot | null>(null)
+  const [eligibilityFailedRequestKey, setEligibilityFailedRequestKey] = useState<string | null>(
+    null
+  )
   // Retain hard errors until qualifying eligibility clears them so retries cannot reenable Create.
   const [hardRefreshError, setHardRefreshError] = useState<{
     observedAt: number
@@ -319,8 +328,12 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
       setIsCreatingPr,
       createPrError,
       setCreatePrError,
+      createPrPushState,
+      setCreatePrPushState,
       hostedReviewCreationSnapshot,
       setHostedReviewCreationSnapshot,
+      eligibilityFailedRequestKey,
+      setEligibilityFailedRequestKey,
       hardRefreshError,
       setHardRefreshError,
       eligibilityRefreshNonce,

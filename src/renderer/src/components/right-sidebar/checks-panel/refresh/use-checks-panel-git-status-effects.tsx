@@ -55,7 +55,11 @@ export function useChecksPanelGitStatusEffects({
     sshConnectionStatus
   } = workspace
   const { isPanelVisible, panelContextKey, panelContextKeyRef } = panel
-  const { eligibilityRefreshNonce, setHostedReviewCreationSnapshot } = creation
+  const {
+    eligibilityRefreshNonce,
+    setEligibilityFailedRequestKey,
+    setHostedReviewCreationSnapshot
+  } = creation
   const {
     gitStatusInvalidation,
     gitStatusRefreshNonce,
@@ -331,6 +335,7 @@ export function useChecksPanelGitStatusEffects({
     })
       .then((result) => {
         if (!stale) {
+          setEligibilityFailedRequestKey(null)
           setHostedReviewCreationSnapshot({
             requestKey: hostedReviewCreationRequestKey,
             contextKey: requestContextKey,
@@ -346,6 +351,9 @@ export function useChecksPanelGitStatusEffects({
       })
       .catch(() => {
         // Keep the last confirmed snapshot so transient GitHub outages do not tear down a clean composer.
+        if (!stale) {
+          setEligibilityFailedRequestKey(hostedReviewCreationRequestKey)
+        }
       })
     return () => {
       stale = true
@@ -376,6 +384,7 @@ export function useChecksPanelGitStatusEffects({
     remoteStatus?.hasUpstream,
     repo,
     eligibilityHeadOidRef,
+    setEligibilityFailedRequestKey,
     setHostedReviewCreationSnapshot
   ])
 }

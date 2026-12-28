@@ -24,6 +24,7 @@ export function useGenerateBeforeCreatePullRequest({
   fieldsAreSeedPlaceholders,
   generatePullRequestFields,
   generationKey,
+  onStopped,
   repo
 }: {
   aiGenerationEnabled: boolean
@@ -39,6 +40,8 @@ export function useGenerateBeforeCreatePullRequest({
     options: PullRequestGenerationOptions
   ) => Promise<PullRequestGenerationOutcome | void>
   generationKey: string | null
+  /** The user stopped generation, which also ends this Create. */
+  onStopped?: () => void
   repo: Pick<Repo, 'sourceControlAi'> | null
 }) {
   useLayoutEffect(() => {
@@ -92,6 +95,11 @@ export function useGenerateBeforeCreatePullRequest({
         return
       }
       if (!outcome.result) {
+        if (
+          useAppStore.getState().pullRequestGenerationRecords[generationKey]?.status === 'canceled'
+        ) {
+          onStopped?.()
+        }
         return
       }
       await createPullRequest(stacked, outcome.result)
@@ -104,6 +112,7 @@ export function useGenerateBeforeCreatePullRequest({
       fieldsAreSeedPlaceholders,
       generatePullRequestFields,
       generationKey,
+      onStopped,
       repo
     ]
   )

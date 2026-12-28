@@ -134,23 +134,12 @@ export function transientRefreshState(
 }
 
 const HARD_ERROR_COPY: Record<
-  'auth' | 'permission' | 'repo_unavailable' | 'gh_unavailable',
+  'permission' | 'repo_unavailable' | 'gh_unavailable',
   {
     title: KeyedCopy
     body: KeyedCopy
   }
 > = {
-  auth: {
-    title: {
-      key: 'auto.components.right.sidebar.checks.panel.review.auth.title',
-      fallback: '{{provider}} authentication failed'
-    },
-    body: {
-      key: 'auto.components.right.sidebar.checks.panel.review.auth.body',
-      fallback:
-        '{{provider}} could not authenticate the credentials available in this environment. Check the {{provider}} login or environment token, then retry.'
-    }
-  },
   permission: {
     title: {
       key: 'auto.components.right.sidebar.checks.panel.review.permission.title',
@@ -186,11 +175,37 @@ const HARD_ERROR_COPY: Record<
   }
 }
 
+export function notConnectedState(
+  { providerName, reviewLabel }: ChecksPanelReviewStateInput,
+  t: Translate = translate
+): ChecksPanelReviewState {
+  return {
+    renderReview: false,
+    kind: 'not_connected',
+    title: t(
+      'auto.components.right.sidebar.checks.panel.review.not_connected.title',
+      '{{provider}} is not connected',
+      { provider: providerName }
+    ),
+    description: t(
+      'auto.components.right.sidebar.checks.panel.review.not_connected.body',
+      'Connect it to see or create a {{reviewLabel}}.',
+      { reviewLabel }
+    ),
+    composerMode: 'hidden',
+    workflowAction: 'authenticate',
+    recovery: ['retry']
+  }
+}
+
 export function hardRefreshErrorState(
   input: ChecksPanelReviewStateInput,
   t: Translate = translate
 ): ChecksPanelReviewState {
   const { reviewLabel, providerName, refresh } = input
+  if (refresh?.errorType === 'auth') {
+    return notConnectedState(input, t)
+  }
   const copy =
     HARD_ERROR_COPY[(refresh?.errorType as keyof typeof HARD_ERROR_COPY) ?? 'gh_unavailable'] ??
     HARD_ERROR_COPY.gh_unavailable

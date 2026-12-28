@@ -9,6 +9,7 @@ import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usag
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
 import { legacyJournalRetirementTelemetrySchema } from './schemas/telemetry-legacy-journal-retirement-schema'
 import { botOutcomeEventSchemas } from './schemas/telemetry-bot-outcome-schemas'
+import { pullRequestCreateOutcomeSchema } from './schemas/telemetry-pull-request-create-event-schemas'
 import { gitPackRepackSchema } from './schemas/telemetry-git-repack-event-schema'
 import * as deletedChats from './schemas/telemetry-deleted-chats-event-schemas'
 import {
@@ -301,6 +302,7 @@ export const eventSchemas = {
 
   ...automaticAccountSwitchEventSchemas,
   ...botOutcomeEventSchemas,
+  pull_request_create_outcome: pullRequestCreateOutcomeSchema,
   ...browserExtensionsEventSchemas,
   ...agentHookLifecycleEventSchemas,
   ...orchestrationOutcomeEventSchemas

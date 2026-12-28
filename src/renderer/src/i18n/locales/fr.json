@@ -16864,9 +16864,6 @@
             "7f4489f370": "Actualiser",
             "5c88c6db07": "Ouvrir sur {{value0}}",
             "7fad8509fe": "Corriger avec l'IA",
-            "71026ca2cb": "Actualisation…",
-            "889cdfba04": "Créer {{value0}}",
-            "98f4c37b33": "Pusher & créer {{value0}}",
             "b6ce28da5b": "{{value0}} #{{value1}} est déjà ouverte",
             "cf9e69f3be": "La {{value0}} est déjà ouverte",
             "192e686e57": "Ouvrir sur {{value0}}",
@@ -17606,10 +17603,6 @@
                   "title": "Statut de la {{reviewLabelCap}} indisponible",
                   "body": "Orca n'a pas pu confirmer si cette branche possède déjà une {{reviewLabel}}. Réessayez pour revérifier."
                 },
-                "auth": {
-                  "title": "Échec de l'authentification {{provider}}",
-                  "body": "{{provider}} n'a pas pu authentifier les identifiants disponibles dans cet environnement. Vérifiez le login {{provider}} ou le token d'environnement, puis réessayez."
-                },
                 "permission": {
                   "title": "Accès {{provider}} refusé",
                   "body": "Les identifiants {{provider}} actuels ne permettent pas de lire les {{reviewLabel}}s de ce dépôt. Vérifiez le compte, les scopes du token et l'accès au dépôt, puis réessayez."
@@ -17661,8 +17654,7 @@
                   "body": "Vérifiez les branches qui ont divergé, puis effectuez un force push avant de créer une {{reviewLabel}}."
                 },
                 "auth_required": {
-                  "title": "Connecter {{provider}}",
-                  "body": "{{provider}} doit être connecté dans cet environnement avant qu'Orca puisse créer une {{reviewLabel}}."
+                  "title": "Connecter {{provider}}"
                 },
                 "needs_push": {
                   "title": "La branche contient des commits non poussés",
@@ -17677,12 +17669,12 @@
                   "body": "Effectuez un checkout d'une branche avant de créer une {{reviewLabel}}."
                 },
                 "dirty": {
-                  "title": "Commitez d'abord vos modifications",
-                  "body": "Commitez ou stashez vos modifications avant de créer une {{reviewLabel}}."
+                  "title": "Modifications non commitées",
+                  "body": "Commitez vos modifications pour créer une {{reviewLabel}}."
                 },
                 "default_branch": {
                   "title": "Sur la branche par défaut",
-                  "body": "Passez sur une branche de fonctionnalité avant de créer une {{reviewLabel}}."
+                  "body": "Passez sur une branche de fonctionnalité pour créer une {{reviewLabel}}."
                 },
                 "fork": {
                   "title": "Tête de fork non prise en charge",
@@ -17695,6 +17687,14 @@
                 "unsupported": {
                   "title": "{{reviewLabelCap}} non prise en charge ici",
                   "body": "Ce fournisseur de dépôt ne prend pas en charge la création d'une {{reviewLabel}} depuis Orca."
+                },
+                "no_commits": {
+                  "title": "Aucun commit pour l’instant",
+                  "body": "Faites un commit sur cette branche pour créer une {{reviewLabel}}."
+                },
+                "not_connected": {
+                  "title": "{{provider}} n’est pas connecté",
+                  "body": "Connectez-le pour voir ou créer une {{reviewLabel}}."
                 }
               },
               "loadFailedOnMachine": "Impossible de charger depuis {{machine}} : {{detail}}",

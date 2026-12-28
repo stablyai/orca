@@ -5,11 +5,12 @@ import {
   autoRetrySchedule,
   capitalizeReviewLabel,
   isHardRefreshError,
+  type ChecksPanelEmptyStateKind,
   type ChecksPanelRecoveryAction,
   type ChecksPanelReviewState,
   type ChecksPanelReviewStateInput
 } from '../review-state/checks-panel-review-state-model'
-import { concurrentLookupDetail } from './checks-panel-review-copy'
+import { concurrentLookupDetail, notConnectedState } from './checks-panel-review-copy'
 
 type KeyedCopy = { key: string; fallback: string }
 
@@ -20,7 +21,7 @@ const SAFETY_COPY: Record<
   | 'fork_head_unsupported'
   | 'base_not_on_remote'
   | 'unsupported_provider',
-  { title: KeyedCopy; body: KeyedCopy }
+  { kind?: ChecksPanelEmptyStateKind; title: KeyedCopy; body: KeyedCopy }
 > = {
   detached_head: {
     title: {
@@ -33,23 +34,25 @@ const SAFETY_COPY: Record<
     }
   },
   dirty: {
+    kind: 'uncommitted',
     title: {
       key: 'auto.components.right.sidebar.checks.panel.review.dirty.title',
-      fallback: 'Commit changes first'
+      fallback: 'Uncommitted changes'
     },
     body: {
       key: 'auto.components.right.sidebar.checks.panel.review.dirty.body',
-      fallback: 'Commit or stash your changes before creating a {{reviewLabel}}.'
+      fallback: 'Commit your changes to create a {{reviewLabel}}.'
     }
   },
   default_branch: {
+    kind: 'default_branch',
     title: {
       key: 'auto.components.right.sidebar.checks.panel.review.default_branch.title',
       fallback: 'On the default branch'
     },
     body: {
       key: 'auto.components.right.sidebar.checks.panel.review.default_branch.body',
-      fallback: 'Switch to a feature branch before creating a {{reviewLabel}}.'
+      fallback: 'Switch to a feature branch to create a {{reviewLabel}}.'
     }
   },
   fork_head_unsupported: {
@@ -115,6 +118,7 @@ export function safetyBlockerState(
   const vars = { reviewLabel, reviewLabelCap: capitalizeReviewLabel(reviewLabel) }
   return {
     renderReview: false,
+    kind: copy.kind,
     title: t(copy.title.key, copy.title.fallback, vars),
     description: t(copy.body.key, copy.body.fallback, vars),
     composerMode: 'hidden',
@@ -124,7 +128,7 @@ export function safetyBlockerState(
 }
 
 const BRANCH_BLOCKER_COPY: Record<
-  'no_upstream' | 'needs_sync' | 'auth_required',
+  'no_upstream' | 'needs_sync',
   { title: KeyedCopy; body: KeyedCopy; workflow: ChecksPanelReviewState['workflowAction'] }
 > = {
   no_upstream: {
@@ -148,18 +152,6 @@ const BRANCH_BLOCKER_COPY: Record<
       fallback: 'Sync this branch with its upstream before creating a {{reviewLabel}}.'
     },
     workflow: 'sync_branch'
-  },
-  auth_required: {
-    title: {
-      key: 'auto.components.right.sidebar.checks.panel.review.auth_required.title',
-      fallback: 'Connect {{provider}}'
-    },
-    body: {
-      key: 'auto.components.right.sidebar.checks.panel.review.auth_required.body',
-      fallback:
-        '{{provider}} must be connected in this environment before Orca can create a {{reviewLabel}}.'
-    },
-    workflow: null
   }
 }
 
@@ -179,6 +171,14 @@ export function branchBlockerState(
   ]
   const openReviewUrl = canOpenReview ? input.openReviewUrl : undefined
   const vars = { reviewLabel, provider: providerName }
+
+  if (reason === 'auth_required') {
+    return {
+      ...notConnectedState(input, t),
+      recovery: canOpenReview ? ['open_review', 'retry'] : ['retry'],
+      openReviewUrl
+    }
+  }
 
   if (reason === 'needs_push') {
     const blocked =

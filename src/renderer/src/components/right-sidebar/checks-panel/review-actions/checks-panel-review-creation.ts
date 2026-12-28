@@ -15,8 +15,10 @@ export function isChecksPanelHardRefreshErrorType(errorType: string | undefined)
 }
 
 export type ChecksPanelConfirmedReadiness = {
+  /** This context's last verdict allows Create, even if Git or time has moved on since. */
+  confirmable: boolean
   confirmed: boolean
-  /** The confirmed path is Push & Create rather than plain Create. */
+  /** The path is Push & Create rather than plain Create. */
   needsPush: boolean
 }
 
@@ -39,7 +41,11 @@ export type ChecksPanelConfirmedReadinessInput = {
   now: number
 }
 
-const NOT_CONFIRMED: ChecksPanelConfirmedReadiness = { confirmed: false, needsPush: false }
+const NOT_CONFIRMED: ChecksPanelConfirmedReadiness = {
+  confirmable: false,
+  confirmed: false,
+  needsPush: false
+}
 
 /** Clear sticky errors only after a newer same-context request accepts found/not_found; in-flight retries cannot reenable Create. */
 export function isChecksPanelHardErrorCleared(input: ChecksPanelConfirmedReadinessInput): boolean {
@@ -70,17 +76,19 @@ export function computeChecksPanelConfirmedReadiness(
     !isHostedReviewCreateEligibilityConfirmable({
       eligibility,
       reviewLookup: input.reviewLookup,
-      hasHardRefreshError: !isChecksPanelHardErrorCleared(input)
+      hasHardRefreshError: !isChecksPanelHardErrorCleared(input),
+      canPublish: true
     })
   ) {
     return NOT_CONFIRMED
   }
-  if (
-    input.eligibilityCompletedAt === undefined ||
-    input.now - input.eligibilityCompletedAt > CONFIRMED_ELIGIBILITY_MAX_AGE_MS ||
-    !input.gitSnapshotMatches
-  ) {
-    return NOT_CONFIRMED
+  return {
+    confirmable: true,
+    confirmed:
+      input.eligibilityCompletedAt !== undefined &&
+      input.now - input.eligibilityCompletedAt <= CONFIRMED_ELIGIBILITY_MAX_AGE_MS &&
+      input.gitSnapshotMatches,
+    needsPush:
+      eligibility?.blockedReason === 'needs_push' || eligibility?.blockedReason === 'no_upstream'
   }
-  return { confirmed: true, needsPush: eligibility?.blockedReason === 'needs_push' }
 }

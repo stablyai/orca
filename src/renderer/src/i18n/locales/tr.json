@@ -17111,9 +17111,6 @@
             "7f4489f370": "Yenile",
             "5c88c6db07": "{{value0}} üzerinde aç",
             "7fad8509fe": "AI ile Düzelt",
-            "71026ca2cb": "Yenileniyor…",
-            "889cdfba04": "{{value0}} Oluştur",
-            "98f4c37b33": "Push Yap ve {{value0}} Oluştur",
             "b6ce28da5b": "{{value0}} #{{value1}} zaten açık",
             "cf9e69f3be": "{{value0}} zaten açık",
             "192e686e57": "{{value0}} üzerinde aç",
@@ -17834,10 +17831,6 @@
                   "title": "{{reviewLabelCap}} durumu kullanılamıyor",
                   "body": "Orca, bu branch için zaten bir {{reviewLabel}} bulunup bulunmadığını doğrulayamadı. Yeniden kontrol etmek için tekrar deneyin."
                 },
-                "auth": {
-                  "title": "{{provider}} kimlik doğrulaması başarısız",
-                  "body": "{{provider}} bu ortamda mevcut kimlik bilgilerini doğrulayamadı. {{provider}} oturumunu veya ortam belirtecini kontrol edip yeniden deneyin."
-                },
                 "permission": {
                   "title": "{{provider}} erişimi reddedildi",
                   "body": "Mevcut {{provider}} kimlik bilgileri bu repository'nin {{reviewLabel}}'lerini okuyamıyor. Hesabı, belirteç kapsamlarını ve repository erişimini kontrol edip yeniden deneyin."
@@ -17889,8 +17882,7 @@
                   "body": "Ayrışan dalları inceleyin, ardından {{reviewLabel}} oluşturmadan önce force push yapın."
                 },
                 "auth_required": {
-                  "title": "{{provider}} bağlantısı kur",
-                  "body": "Orca'nın bir {{reviewLabel}} oluşturabilmesi için {{provider}} bu ortamda bağlı olmalı."
+                  "title": "{{provider}} bağlantısı kur"
                 },
                 "needs_push": {
                   "title": "Branch'te push edilmemiş commit'ler var",
@@ -17905,12 +17897,12 @@
                   "body": "Bir {{reviewLabel}} oluşturmadan önce bir branch'e geçiş yapın (checkout)."
                 },
                 "dirty": {
-                  "title": "Önce değişiklikleri commit'leyin",
-                  "body": "Bir {{reviewLabel}} oluşturmadan önce değişikliklerinizi commit'leyin veya stash'leyin."
+                  "title": "Commit'lenmemiş değişiklikler",
+                  "body": "Bir {{reviewLabel}} oluşturmak için değişikliklerinizi commit'leyin."
                 },
                 "default_branch": {
                   "title": "Varsayılan branch'tesiniz",
-                  "body": "Bir {{reviewLabel}} oluşturmadan önce bir özellik branch'ine geçin."
+                  "body": "Bir {{reviewLabel}} oluşturmak için bir özellik branch'ine geçin."
                 },
                 "fork": {
                   "title": "Fork head'i desteklenmiyor",
@@ -17923,6 +17915,14 @@
                 "unsupported": {
                   "title": "{{reviewLabelCap}} burada desteklenmiyor",
                   "body": "Bu repository sağlayıcısı Orca'dan {{reviewLabel}} oluşturmayı desteklemiyor."
+                },
+                "no_commits": {
+                  "title": "Henüz commit yok",
+                  "body": "Bir {{reviewLabel}} oluşturmak için bu branch'te commit yapın."
+                },
+                "not_connected": {
+                  "title": "{{provider}} bağlı değil",
+                  "body": "Bir {{reviewLabel}} görmek veya oluşturmak için bağlayın."
                 }
               },
               "runTime": {

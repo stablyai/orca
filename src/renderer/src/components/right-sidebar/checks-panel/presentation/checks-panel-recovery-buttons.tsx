@@ -1,4 +1,6 @@
 import React from 'react'
+import { RefreshCw } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { isMacPlatform } from '../../../terminal-pane/links/terminal-link-open-hints'
@@ -16,7 +18,7 @@ export function ChecksPanelOpenReviewButton({
   const t = useTranslate()
   return (
     <Button
-      size="xs"
+      size="sidebar-action"
       variant="outline"
       disabled={disabled}
       onClick={(event) =>
@@ -41,12 +43,17 @@ export function ChecksPanelRetryButton({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <Button size="xs" variant="outline" disabled={disabled} onClick={() => onRetry()}>
-      {refreshing
-        ? t('auto.components.right.sidebar.ChecksPanel.71026ca2cb', 'Refreshing…')
-        : labelIsRefresh
-          ? t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')
-          : t('auto.components.right.sidebar.ChecksPanel.review.retry', 'Retry')}
+    <Button
+      size="sidebar-action"
+      variant="ghost-muted"
+      disabled={disabled}
+      aria-busy={refreshing || undefined}
+      onClick={() => onRetry()}
+    >
+      <RefreshCw className={cn(refreshing && 'animate-spin')} aria-hidden="true" />
+      {labelIsRefresh
+        ? t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')
+        : t('auto.components.right.sidebar.ChecksPanel.review.retry', 'Retry')}
     </Button>
   )
 }

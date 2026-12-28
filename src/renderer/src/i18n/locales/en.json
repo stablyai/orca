@@ -17125,9 +17125,6 @@
             "7f4489f370": "Refresh",
             "5c88c6db07": "Open on {{value0}}",
             "7fad8509fe": "Fix With AI",
-            "71026ca2cb": "Refreshing…",
-            "889cdfba04": "Create {{value0}}",
-            "98f4c37b33": "Push & Create {{value0}}",
             "b6ce28da5b": "{{value0}} #{{value1}} is already open",
             "cf9e69f3be": "{{value0}} is already open",
             "192e686e57": "Open on {{value0}}",
@@ -17848,10 +17845,6 @@
                   "title": "{{reviewLabelCap}} status unavailable",
                   "body": "Orca could not confirm whether this branch already has a {{reviewLabel}}. Retry to check again."
                 },
-                "auth": {
-                  "title": "{{provider}} authentication failed",
-                  "body": "{{provider}} could not authenticate the credentials available in this environment. Check the {{provider}} login or environment token, then retry."
-                },
                 "permission": {
                   "title": "{{provider}} access denied",
                   "body": "The current {{provider}} credentials cannot read this repository's {{reviewLabel}}s. Check the account, token scopes, and repository access, then retry."
@@ -17903,8 +17896,7 @@
                   "body": "Review the diverged branches, then force push before creating a {{reviewLabel}}."
                 },
                 "auth_required": {
-                  "title": "Connect {{provider}}",
-                  "body": "{{provider}} must be connected in this environment before Orca can create a {{reviewLabel}}."
+                  "title": "Connect {{provider}}"
                 },
                 "needs_push": {
                   "title": "Branch has unpushed commits",
@@ -17919,12 +17911,12 @@
                   "body": "Check out a branch before creating a {{reviewLabel}}."
                 },
                 "dirty": {
-                  "title": "Commit changes first",
-                  "body": "Commit or stash your changes before creating a {{reviewLabel}}."
+                  "title": "Uncommitted changes",
+                  "body": "Commit your changes to create a {{reviewLabel}}."
                 },
                 "default_branch": {
                   "title": "On the default branch",
-                  "body": "Switch to a feature branch before creating a {{reviewLabel}}."
+                  "body": "Switch to a feature branch to create a {{reviewLabel}}."
                 },
                 "fork": {
                   "title": "Fork head unsupported",
@@ -17937,6 +17929,14 @@
                 "unsupported": {
                   "title": "{{reviewLabelCap}} not supported here",
                   "body": "This repository provider does not support creating a {{reviewLabel}} from Orca."
+                },
+                "no_commits": {
+                  "title": "No commits yet",
+                  "body": "Make a commit on this branch to create a {{reviewLabel}}."
+                },
+                "not_connected": {
+                  "title": "{{provider}} is not connected",
+                  "body": "Connect it to see or create a {{reviewLabel}}."
                 }
               },
               "runTime": {

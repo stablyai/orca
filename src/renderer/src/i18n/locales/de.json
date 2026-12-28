@@ -17111,9 +17111,6 @@
             "7f4489f370": "Aktualisieren",
             "5c88c6db07": "Auf {{value0}} öffnen",
             "7fad8509fe": "Mit KI beheben",
-            "71026ca2cb": "Wird aktualisiert…",
-            "889cdfba04": "{{value0}} erstellen",
-            "98f4c37b33": "Pushen und {{value0}} erstellen",
             "b6ce28da5b": "{{value0}} #{{value1}} ist bereits offen",
             "cf9e69f3be": "{{value0}} ist bereits offen",
             "192e686e57": "Auf {{value0}} öffnen",
@@ -17834,10 +17831,6 @@
                   "title": "Status des {{reviewLabelCap}}s nicht verfügbar",
                   "body": "Orca konnte nicht bestätigen, ob für diesen Branch bereits ein {{reviewLabel}} existiert. Erneut versuchen, um den Status zu prüfen."
                 },
-                "auth": {
-                  "title": "Authentifizierung bei {{provider}} fehlgeschlagen",
-                  "body": "{{provider}} konnte die in dieser Umgebung verfügbaren Zugangsdaten nicht authentifizieren. Anmeldung bei {{provider}} oder Umgebungs-Token prüfen und anschließend erneut versuchen."
-                },
                 "permission": {
                   "title": "Zugriff auf {{provider}} verweigert",
                   "body": "Mit den aktuellen Zugangsdaten für {{provider}} können die {{reviewLabel}}s dieses Repositorys nicht gelesen werden. Konto, Token-Berechtigungen und Repository-Zugriff prüfen und anschließend erneut versuchen."
@@ -17889,8 +17882,7 @@
                   "body": "Prüfe die auseinandergelaufenen Branches und führe dann vor dem Erstellen eines {{reviewLabel}}s einen Force Push aus."
                 },
                 "auth_required": {
-                  "title": "{{provider}} verbinden",
-                  "body": "{{provider}} muss in dieser Umgebung verbunden sein, bevor Orca einen {{reviewLabel}} erstellen kann."
+                  "title": "{{provider}} verbinden"
                 },
                 "needs_push": {
                   "title": "Branch hat ungepushte Commits",
@@ -17905,12 +17897,12 @@
                   "body": "Vor dem Erstellen eines {{reviewLabel}}s einen Branch auschecken."
                 },
                 "dirty": {
-                  "title": "Zuerst Änderungen committen",
-                  "body": "Vor dem Erstellen eines {{reviewLabel}}s die Änderungen committen oder stashen."
+                  "title": "Nicht committete Änderungen",
+                  "body": "Die Änderungen committen, um einen {{reviewLabel}} zu erstellen."
                 },
                 "default_branch": {
                   "title": "Auf dem Standard-Branch",
-                  "body": "Vor dem Erstellen eines {{reviewLabel}}s zu einem Feature-Branch wechseln."
+                  "body": "Zu einem Feature-Branch wechseln, um einen {{reviewLabel}} zu erstellen."
                 },
                 "fork": {
                   "title": "Fork-Head nicht unterstützt",
@@ -17923,6 +17915,14 @@
                 "unsupported": {
                   "title": "{{reviewLabelCap}} hier nicht unterstützt",
                   "body": "Der Anbieter dieses Repositorys unterstützt das Erstellen eines {{reviewLabel}}s aus Orca nicht."
+                },
+                "no_commits": {
+                  "title": "Noch keine Commits",
+                  "body": "Einen Commit auf diesem Branch erstellen, um einen {{reviewLabel}} anzulegen."
+                },
+                "not_connected": {
+                  "title": "{{provider}} ist nicht verbunden",
+                  "body": "Verbinden, um einen {{reviewLabel}} zu sehen oder zu erstellen."
                 }
               },
               "runTime": {

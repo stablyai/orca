@@ -26,6 +26,52 @@ import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remote
 import type { OrcaRebaseMarker } from '../../source-control/panel/worktree-operation-store'
 import { orcaRebaseMarkerMatchesCollisionHead } from '../../source-control/sync/orca-rebase-marker'
 
+function gitStatusLoadingState(t: Translate): ChecksPanelReviewState {
+  return {
+    renderReview: false,
+    title: t(
+      'auto.components.right.sidebar.checks.panel.review.git_loading.title',
+      'Checking branch status'
+    ),
+    description: t(
+      'auto.components.right.sidebar.checks.panel.review.git_loading.body',
+      'Orca is checking this branch before showing create or publish actions.'
+    ),
+    composerMode: 'hidden',
+    workflowAction: null,
+    recovery: []
+  }
+}
+
+function awaitsFirstVerdict(input: ChecksPanelReviewStateInput): boolean {
+  const { refresh } = input
+  return (
+    input.eligibilityPending &&
+    input.gitStatusPhase === 'ready' &&
+    input.reviewLookup !== 'positive_unresolved' &&
+    (!refresh || refresh.status === 'queued' || refresh.status === 'in-flight')
+  )
+}
+
+function noCommitsState(reviewLabel: string, t: Translate): ChecksPanelReviewState {
+  return {
+    renderReview: false,
+    kind: 'no_commits',
+    title: t(
+      'auto.components.right.sidebar.checks.panel.review.no_commits.title',
+      'No commits yet'
+    ),
+    description: t(
+      'auto.components.right.sidebar.checks.panel.review.no_commits.body',
+      'Make a commit on this branch to create a {{reviewLabel}}.',
+      { reviewLabel }
+    ),
+    composerMode: 'hidden',
+    workflowAction: null,
+    recovery: []
+  }
+}
+
 /** Decide copy/actions/composer together so uncertainty never reads as no review. */
 export function getChecksPanelReviewState(
   input: ChecksPanelReviewStateInput,
@@ -76,16 +122,13 @@ export function getChecksPanelReviewState(
   if (reviewFetchInFlight && hasPendingReviewEvidence && pendingReviewLookupOwnsState) {
     return {
       renderReview: false,
+      loading: true,
       title: t(
         'auto.components.right.sidebar.checks.panel.review.active.title',
         'Checking {{reviewLabel}} status',
         { reviewLabel }
       ),
-      description: t(
-        'auto.components.right.sidebar.checks.panel.review.active.body',
-        'Orca is checking {{provider}} for a {{reviewLabel}} on this branch.',
-        { reviewLabel, provider: providerName }
-      ),
+      description: '',
       composerMode: 'hidden',
       workflowAction: null,
       recovery: []
@@ -95,6 +138,10 @@ export function getChecksPanelReviewState(
   // Safety blockers own their guidance; existing_review always blocks create.
   if (blockedReason && ELIGIBILITY_SAFETY_BLOCKERS.has(blockedReason)) {
     return safetyBlockerState(input, blockedReason, t)
+  }
+
+  if (input.branchHasNoCommits) {
+    return noCommitsState(reviewLabel, t)
   }
 
   // Known but unrenderable review evidence must block create actions.
@@ -118,12 +165,18 @@ export function getChecksPanelReviewState(
     }
   }
 
+  if (blockedReason === 'no_upstream' && isHardRefreshError(input.refresh)) {
+    return hardRefreshErrorState(input, t)
+  }
   if (isBranchBlocker(blockedReason)) {
     return branchBlockerState(
       input,
       blockedReason as NonNullable<HostedReviewCreationBlockedReason>,
       t
     )
+  }
+  if (awaitsFirstVerdict(input)) {
+    return gitStatusLoadingState(t)
   }
   // Ready status without upstream means publish; undefined remains unknown.
   if (input.gitStatusPhase === 'ready' && input.hasUpstream === false && input.hasCurrentBranch) {
@@ -186,20 +239,7 @@ export function getChecksPanelReviewState(
   }
 
   if (input.gitStatusPhase === 'loading' && input.hasUpstream === undefined) {
-    return {
-      renderReview: false,
-      title: t(
-        'auto.components.right.sidebar.checks.panel.review.git_loading.title',
-        'Checking branch status'
-      ),
-      description: t(
-        'auto.components.right.sidebar.checks.panel.review.git_loading.body',
-        'Orca is checking this branch before showing create or publish actions.'
-      ),
-      composerMode: 'hidden',
-      workflowAction: null,
-      recovery: []
-    }
+    return gitStatusLoadingState(t)
   }
   if (input.gitStatusPhase === 'error' && input.hasUpstream === undefined) {
     return {

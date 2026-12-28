@@ -1,7 +1,9 @@
 import { useCallback, useRef } from 'react'
 
 import { appStoreActions } from '@/store/actions'
+import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { resolveRemoteOperationErrorMessage } from '@/lib/source-control/remote/source-control-remote-error'
 import { useStateByKey } from '@/hooks/use-state-by-key'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
@@ -27,35 +29,42 @@ export function useChecksPanelBranchActions({
   const [isPullingBranch, setIsPullingBranch] = useStateByKey<boolean>(worktreeActionKey, false)
   // Claimed synchronously so Pull and Force Push cannot overlap before busy state renders.
   const pullOrForcePushInFlightRef = useRef(new Set<string>())
-  const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean> => {
-    if (!activeWorktreeId || !activeWorktree?.path) {
-      return false
-    }
-    const connectionId = activeConnectionId ?? undefined
-    try {
-      await pushBranch(
+  /** Returns the push error to show, or null once the branch is pushed. */
+  const pushBeforeCreatePullRequest = useCallback(
+    async (publish: boolean): Promise<string | null> => {
+      if (!activeWorktreeId || !activeWorktree?.path) {
+        return translate(
+          'sourceControl.createReviewFailure.pushFailed',
+          'Push failed. Resolve the push error, then try again.'
+        )
+      }
+      const connectionId = activeConnectionId ?? undefined
+      const { path, pushTarget } = activeWorktree
+      const options = { runtimeTarget: ownerTarget }
+      try {
+        await pushBranch(activeWorktreeId, path, publish, connectionId, pushTarget, options)
+      } catch (error) {
+        return resolveRemoteOperationErrorMessage(error, { isPush: true })
+      }
+      // The push landed; a failed status read must not make Create push again.
+      await fetchUpstreamStatus(
         activeWorktreeId,
-        activeWorktree.path,
-        false,
+        path,
         connectionId,
-        activeWorktree.pushTarget,
-        { runtimeTarget: ownerTarget }
-      )
-      await fetchUpstreamStatus(activeWorktreeId, activeWorktree.path, connectionId, undefined, {
-        runtimeTarget: ownerTarget
-      })
-      return true
-    } catch {
-      return false
-    }
-  }, [
-    activeConnectionId,
-    activeWorktree,
-    activeWorktreeId,
-    fetchUpstreamStatus,
-    ownerTarget,
-    pushBranch
-  ])
+        publish ? pushTarget : undefined,
+        options
+      ).catch(() => undefined)
+      return null
+    },
+    [
+      activeConnectionId,
+      activeWorktree,
+      activeWorktreeId,
+      fetchUpstreamStatus,
+      ownerTarget,
+      pushBranch
+    ]
+  )
 
   const handlePublishBranch = useCallback(async (): Promise<void> => {
     if (

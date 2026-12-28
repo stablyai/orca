@@ -11,6 +11,8 @@ export function isHostedReviewCreateEligibilityConfirmable(input: {
   } | null
   reviewLookup: HostedReviewLookupAuthority
   hasHardRefreshError: boolean
+  /** The caller's Create publishes a branch that has no upstream yet. */
+  canPublish?: boolean
 }): boolean {
   const eligibility = input.eligibility
   if (!eligibility || eligibility.blockedReason === 'existing_review') {
@@ -23,5 +25,9 @@ export function isHostedReviewCreateEligibilityConfirmable(input: {
   if (eligibility.reviewLookupOutcome === 'unavailable') {
     return false
   }
-  return eligibility.canCreate === true || eligibility.blockedReason === 'needs_push'
+  return (
+    eligibility.canCreate === true ||
+    eligibility.blockedReason === 'needs_push' ||
+    (input.canPublish === true && eligibility.blockedReason === 'no_upstream')
+  )
 }
