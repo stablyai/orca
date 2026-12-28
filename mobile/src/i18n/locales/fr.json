@@ -229,7 +229,7 @@
       "resume": "Reprendre"
     },
     "handoff": {
-      "title": "Passer à un agent",
+      "title": "Transférer à un agent",
       "context": "Contexte",
       "latestStatus": "Dernier état",
       "fullTranscript": "Transcription complète",
@@ -543,7 +543,7 @@
       "attach": "Joindre des fichiers"
     },
     "askRow": {
-      "asked": "Questions posées :",
+      "asked": "Question(s) posée(s) :",
       "awaiting": "En attente de la saisie de l'utilisateur :",
       "awaitingUnnamed": "En attente de la saisie de l'utilisateur",
       "questionCount": "{{value0}} questions",
@@ -974,7 +974,7 @@
       "stateWorkingCount_many": "{{count}} en cours",
       "stateWorkingCount_one": "{{count}} en cours",
       "stateWorkingCount_other": "{{count}} en cours",
-      "tokens": "Jetons {{value0}}"
+      "tokens": "{{value0}} tokens"
     },
     "taskList": {
       "added": "Tâche ajoutée : {{task}}",
@@ -1236,7 +1236,7 @@
     },
     "rewind": {
       "title": "Revenir ici ?",
-      "confirmation": "Abandonner ce message et tout ce qui suit ? Le message revient dans le composer pour que vous puissiez le modifier et le renvoyer. Les modifications de fichiers sur le disque sont conservées.",
+      "confirmation": "Abandonner ce message et tout ce qui suit ? Le message revient dans la zone de saisie pour que vous puissiez le modifier et le renvoyer. Les modifications de fichiers sur le disque sont conservées.",
       "confirm": "Revenir",
       "unsupported": "Ce chat ne peut pas revenir à un message antérieur.",
       "historyNotPaginated": "Ce chat Codex plus ancien ne peut pas revenir à un message antérieur. Démarrez un nouveau chat pour utiliser « Revenir ici ».",
@@ -1249,7 +1249,7 @@
       "outcomeUnknown": "Orca n'a pas pu confirmer si la conversation est revenue à un message antérieur. Orca vérifie la conversation avant l'envoi de votre prochain message.",
       "refused": "Orca n'a pas pu revenir à ce message. Vérifiez la conversation avant de continuer.",
       "unavailable": "Attendez que le chat finisse de se connecter.",
-      "outcomeUnknownReturned": "Orca n'a pas pu confirmer si la conversation est revenue à ce message. Votre message est de retour dans le composer, et Orca vérifie la conversation avant l'envoi de votre prochain message.",
+      "outcomeUnknownReturned": "Orca n'a pas pu confirmer si la conversation est revenue à ce message. Votre message est de retour dans la zone de saisie, et Orca vérifie la conversation avant l'envoi de votre prochain message.",
       "timeout": "Le chat ne s'est pas actualisé après le retour à ce message. Rouvrez-le pour voir les derniers échanges.",
       "pending": "Attendez que la conversation revienne au message antérieur.",
       "folderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Rien n’a été modifié. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
@@ -1810,7 +1810,7 @@
       "openOnComputer": "Ce type de fichier ne peut pas être prévisualisé sur le téléphone. Ouvrez {{name}} sur votre ordinateur.",
       "hostUpdateFeature": "L’aperçu des pièces jointes nécessite une version plus récente.",
       "loading": "Chargement de la pièce jointe…",
-      "markdownTruncated": "Affichage des {{loaded}} premiers sur {{total}}. Appuyez sur Source pour le reste.",
+      "markdownTruncated": "Affichage des premiers {{loaded}} sur {{total}}. Appuyez sur Source pour le reste.",
       "changed": "La pièce jointe a changé pendant son chargement."
     },
     "agentSession": {
@@ -1953,7 +1953,7 @@
       "workflowAgents": "Agents",
       "workflowMore": "+{{count}} de plus",
       "workflowRunFailed": "L’exécution a échoué",
-      "workflowProgress": "{{done}} agents terminés sur {{total}} affectés",
+      "workflowProgress": "Agents mobilisés ayant terminé : {{done}} sur {{total}}",
       "workflowCount_one": "{{count}} workflow",
       "workflowCount_other": "{{count}} workflows",
       "workflowPhaseNumber": "Phase {{number}}",
@@ -2607,7 +2607,7 @@
       },
       "composer": {
         "clearDescription": "Effacer le contexte de la conversation",
-        "planMode": "Planifier",
+        "planMode": "Plan",
         "exitPlanMode": "Quitter le mode plan",
         "pastedTextLabel": "Texte collé",
         "botChats": "Chats",
@@ -3308,8 +3308,8 @@
       "linePastEnd": "La ligne {{line}} est au-delà de la fin du fichier. Affichage de la fin."
     },
     "markdownPreviewImage": {
-      "expandFallback": "Développer l'image",
-      "expandImage": "Développer {{alt}}",
+      "expandFallback": "Agrandir l’image",
+      "expandImage": "Agrandir {{alt}}",
       "imageLabel": "Image Markdown",
       "loadFailed": "Impossible de charger l'image"
     },
@@ -3332,11 +3332,11 @@
       "attachmentNeedsUpdate": "Mettez Orca Mobile à jour pour ouvrir les pièces jointes du chat dans une autre application."
     },
     "unsavedEditsOffer": {
-      "changedSince": "Modifié sur l'ordinateur depuis vos modifications de {{time}}",
+      "changedSince": "Modifié sur l'ordinateur depuis vos modifications ({{time}})",
       "copyMyEdits": "Copier mes modifications",
       "discard": "Abandonner",
       "restore": "Restaurer",
-      "unsavedFrom": "Modifications non enregistrées de {{time}}"
+      "unsavedFrom": "Modifications non enregistrées ({{time}})"
     },
     "filePreviewActions": {
       "openInSession": "Ouvrir dans une session",
@@ -4473,7 +4473,7 @@
       "forkOriginalLatestOnlyNamed": "{{agent}} ne peut créer une branche qu'à partir de la dernière réponse de « {{detail}} ». Ouvrez ce chat et créez une branche à partir de sa dernière réponse une fois qu'elle est terminée.",
       "accountSwitchInProgress": "La configuration de {{agent}} est en cours de modification sur cet hôte. Réessayez une fois l'opération terminée.",
       "agentCommandNotRunnable": "{{agent}} : la Commande dans Paramètres → Agents doit être le chemin ou le nom d'un programme qu'Orca peut trouver, sans arguments ni variables. Modifiez-la ou réinitialisez-la.",
-      "agentCommandFailed": "La Commande de {{agent}} dans Réglages → Agents n’a pas lancé {{agent}} : {{detail}}. Modifiez-la ou réinitialisez-la.",
+      "agentCommandFailed": "La Commande de {{agent}} dans Paramètres → Agents n’a pas lancé {{agent}} : {{detail}}. Modifiez-la ou réinitialisez-la.",
       "antigravityAccountTypeUnsupported": "Antigravity ne prend pas en charge le type de compte sélectionné. Mettez à jour Antigravity ou modifiez le type de compte dans Paramètres.",
       "antigravityCloudProjectMissing": "Google Agent Platform nécessite un projet Google Cloud. Exécutez `gcloud config set project <id>` ou saisissez un projet dans Paramètres.",
       "antigravityApiKeyUnreadable": "La clé API Gemini enregistrée pour Antigravity ne peut pas être lue sur cet ordinateur. Enregistrez-la à nouveau dans Paramètres → Comptes → Antigravity.",
@@ -5359,7 +5359,7 @@
       "openFailedWithGuidance": "Impossible d'ouvrir {{agentName}} dans un nouveau CLI. {{guidance}}",
       "reconnectCheckTabs": "Reconnectez-vous et vérifiez les onglets ouverts sur l'hôte avant de réessayer.",
       "runtimeIncompatible": "Ouvrez le chat dans un espace de travail natif sur son hôte et réessayez.",
-      "runtimeRepairRequired": "Vérifiez les paramètres d'exécution du projet sur l'hôte et restaurez l'exécution Windows native pour ce chat, puis réessayez.",
+      "runtimeRepairRequired": "Vérifiez les paramètres « Runtime du projet » sur l'hôte et restaurez l'exécution Windows native pour ce chat, puis réessayez.",
       "sourceUnavailable": "Vérifiez que le chat dispose d'une conversation enregistrée et vérifiez la commande et les paramètres de l'agent sur l'hôte, puis réessayez."
     },
     "terminal": {
@@ -7066,7 +7066,7 @@
       "stopping": "Arrêt en cours…",
       "unconfirmed": "Impossible de confirmer",
       "unverifiable": "Aucune mise à jour récente",
-      "waiting": "En attente de contribution",
+      "waiting": "En attente de saisie",
       "working": "En activité"
     },
     "hostWorkspaceListStates": {
