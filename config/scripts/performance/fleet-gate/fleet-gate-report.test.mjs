@@ -53,6 +53,7 @@ it('judges neighbouring pairs against complete, unrounded normal calibration', (
     expect(judge([0, 0, 0, 0], { interval: 60 }, 'backend')).toBe('INCOMPLETE')
     expect(judge([0, 0, 0, 0], {}, 'backend')).toBe('FAIL')
     expect(judge([0, 0, 0, Number.NaN], {}, 'backend')).toBe('INCOMPLETE')
+    expect(() => judge([1, 1, 1, 1], { floors, windowMs: 1 })).toThrow('Incompatible calibration')
     census.workspaces++
     expect(() => judge([0, 0, 0, 0])).toThrow(/calibration/)
   } finally {
