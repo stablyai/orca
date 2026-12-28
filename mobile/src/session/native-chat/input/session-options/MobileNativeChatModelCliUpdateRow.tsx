@@ -69,6 +69,8 @@ export function MobileNativeChatModelCliUpdateRow(props: {
     variant = { ...accent, value: t('common.copy', 'Copy'), onPress: () => props.onCopy(command) }
     if (copied === command) {
       variant.subtitle = t('host.updates.runItOn', 'Run it on {{host}}', { host: props.hostName })
+    }
+    if (copiedText === command) {
       variant.value = t('common.copied', 'Copied')
       variant.valueColor = undefined
     }
