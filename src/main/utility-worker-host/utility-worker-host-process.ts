@@ -11,8 +11,8 @@ import {
 } from './utility-worker-host-protocol'
 
 export type UtilityWorkerHostChild = UtilityProcess & {
-  readonly launchPending?: boolean
   readonly launchThread?: 'worker' | 'main'
+  readonly creationMs?: number
 }
 
 /** One utility process a UtilityWorkerHost started, and the workers it holds. */
@@ -36,10 +36,6 @@ export type Host = {
   /** Highest sampled total heap in this host process; triggers faster idle exit after bursts. */
   peakHeapBytes: number
   idleExitShortened: boolean
-  startedAt: number
-  launchThread?: 'worker' | 'main'
-  creationMs?: number
-  slowStartReported: boolean
 }
 
 const HOST_IDLE_EXIT_MS = 30_000

@@ -1,6 +1,7 @@
 import type { Worker } from 'node:worker_threads'
 import { app, MessageChannelMain } from 'electron'
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
+import { RuntimeIpcLaunchError } from '../backend-desktop/runtime-ipc-host'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
   slowProcessStartProgramForUtilityHost,
@@ -98,7 +99,10 @@ export class UtilityWorkerHost {
     let host: Host
     try {
       host = this.liveHost()
-    } catch {
+    } catch (error) {
+      if (error instanceof RuntimeIpcLaunchError) {
+        this.recordSlowStart(error, 'failed')
+      }
       this.backOff()
       return this.spawnInProcess(spawn)
     }
@@ -165,8 +169,8 @@ export class UtilityWorkerHost {
     if (this.host && !this.host.retired) {
       return this.host
     }
-    const startedAt = performance.now()
     const child = spawnUtilityWorkerHostProcess(this.serviceName, this.entryPath())
+    const workerLaunch = child.launchThread === 'worker'
     const host: Host = {
       child,
       ready: false,
@@ -178,30 +182,22 @@ export class UtilityWorkerHost {
       lossCounted: false,
       peakHeapBytes: 0,
       idleExitShortened: false,
-      startedAt,
-      launchThread: child.launchThread,
-      creationMs: child.launchPending ? undefined : performance.now() - startedAt,
-      slowStartReported: false,
-      readyTimer: setTimeout(() => this.moveWaitingInProcess(host), HOST_READY_TIMEOUT_MS)
+      readyTimer: setTimeout(
+        () => (workerLaunch ? this.moveWaitingInProcess(host) : this.giveUp(host, 'ready-timeout')),
+        HOST_READY_TIMEOUT_MS
+      )
     }
     this.host = host
-    const armStuckTimer = (): void => {
-      if (host.retired || host.ready || host.stuckTimer) {
-        return
-      }
-      host.stuckTimer = setTimeout(
-        () => this.giveUp(host, 'ready-timeout'),
-        HOST_STUCK_AFTER_SPAWN_TIMEOUT_MS
-      )
-      host.stuckTimer.unref?.()
-    }
-    if (child.launchPending) {
+    if (workerLaunch) {
       child.once('spawn', () => {
-        host.creationMs ??= performance.now() - host.startedAt
-        armStuckTimer()
+        if (!host.retired && !host.ready && !host.stuckTimer) {
+          host.stuckTimer = setTimeout(
+            () => this.giveUp(host, 'ready-timeout'),
+            HOST_STUCK_AFTER_SPAWN_TIMEOUT_MS
+          )
+          host.stuckTimer.unref?.()
+        }
       })
-    } else {
-      armStuckTimer()
     }
     child.stderr?.on('data', (chunk: Buffer) => {
       console.error(`[${this.serviceName}]`, String(chunk).trimEnd())
@@ -233,7 +229,7 @@ export class UtilityWorkerHost {
     host.ready = true
     host.overdue = false
     this.retryMs = 0
-    this.reportSlowStart(host, wasOverdue ? 'moved_in_process' : 'used')
+    this.recordSlowStart(host.child, wasOverdue ? 'moved_in_process' : 'used')
     if (this.relayBudgetBytes !== undefined) {
       // Before any spawn, so no worker's reply is ever relayed past an unset budget.
       host.child.postMessage({ type: 'budget', bytes: this.relayBudgetBytes })
@@ -325,9 +321,6 @@ export class UtilityWorkerHost {
   }
 
   private scheduleIdleExit(host: Host): void {
-    if (!host.ready) {
-      return
-    }
     scheduleHostIdleExit(host, () => this.retireAndStop(host))
   }
 
@@ -336,16 +329,18 @@ export class UtilityWorkerHost {
     stopChild(host)
   }
 
-  private reportSlowStart(host: Host, outcome: SlowProcessStartOutcome): void {
-    if (quitting || host.slowStartReported || !host.launchThread) {
+  private recordSlowStart(
+    source: { readonly launchThread?: 'worker' | 'main'; readonly creationMs?: number },
+    outcome: SlowProcessStartOutcome
+  ): void {
+    if (quitting || !source.launchThread || source.creationMs === undefined) {
       return
     }
-    host.slowStartReported = true
     trackSlowProcessStart({
       program: slowProcessStartProgramForUtilityHost(this.serviceName),
-      thread: host.launchThread,
+      thread: source.launchThread,
       outcome,
-      durationMs: host.creationMs ?? performance.now() - host.startedAt
+      durationMs: source.creationMs
     })
   }
 
@@ -386,7 +381,10 @@ export class UtilityWorkerHost {
     if (host.retired) {
       return
     }
-    this.reportSlowStart(host, reason === 'ready-timeout' ? 'replaced' : 'failed')
+    this.recordSlowStart(
+      host.child,
+      reason === 'ready-timeout' && host.child.pid !== undefined ? 'replaced' : 'failed'
+    )
     this.backOff()
     recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
       serviceName: this.serviceName,

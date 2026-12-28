@@ -1,6 +1,7 @@
 import { spawnProcess } from '@orca/process-host'
 import { EventEmitter } from 'node:events'
 import { dirname } from 'node:path'
+import { errorMessage } from '#shared/errors/error-message'
 import { desktopAppResourcesPathEnv } from '#shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
@@ -15,6 +16,16 @@ import { workerDisabled } from '../worker-thread-child-process/worker-thread-chi
 import { toWorkerChildError } from '../worker-thread-child-process/worker-thread-child-stdin'
 import { inheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 
+export class RuntimeIpcLaunchError extends Error {
+  readonly launchThread = 'main' as const
+  constructor(
+    readonly creationMs: number,
+    cause: unknown
+  ) {
+    super(errorMessage(cause), { cause })
+  }
+}
+
 // Isolate a slow Windows CreateProcess from both Electron main and the shared Git spawner.
 // The thread owns exactly one IPC channel and retires with its runtime.
 class RuntimeIpcChild extends EventEmitter {
@@ -25,6 +36,7 @@ class RuntimeIpcChild extends EventEmitter {
   readonly stdout = null
   readonly stderr = this.worker.stderr
   pid: number | undefined
+  creationMs: number | undefined
   connected = true
   exitCode: number | null = null
   signalCode: NodeJS.Signals | null = null
@@ -46,6 +58,7 @@ class RuntimeIpcChild extends EventEmitter {
       switch (event.type) {
         case 'spawn':
           this.pid = event.pid
+          this.creationMs = event.creationMs
           for (const message of this.pending.splice(0)) {
             this.send(message)
           }
@@ -59,6 +72,7 @@ class RuntimeIpcChild extends EventEmitter {
           break
         case 'exit':
           this.worker.off('exit', finish)
+          this.creationMs ??= event.creationMs
           this.exitCode = event.code
           this.signalCode = event.signal
           finish()
@@ -67,10 +81,6 @@ class RuntimeIpcChild extends EventEmitter {
     })
     this.worker.on('error', (error) => this.emit('error', error))
     this.worker.postMessage(launch)
-  }
-
-  get launchPending(): boolean {
-    return !this.exited && this.pid === undefined
   }
 
   send(message: object): void {
@@ -115,9 +125,15 @@ export function launchRuntimeIpcHost(
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     env
   }
-  return createBackendParentIpcBridge(
-    process.platform === 'win32' && !workerDisabled()
-      ? new RuntimeIpcChild(launch)
-      : spawnProcess(launch)
-  )
+  if (process.platform === 'win32' && !workerDisabled()) {
+    return createBackendParentIpcBridge(new RuntimeIpcChild(launch))
+  }
+  const startedAt = performance.now()
+  let child
+  try {
+    child = spawnProcess(launch)
+  } catch (error) {
+    throw new RuntimeIpcLaunchError(performance.now() - startedAt, error)
+  }
+  return createBackendParentIpcBridge(child, performance.now() - startedAt)
 }

@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { Worker } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as RuntimeIpcHost from '../backend-desktop/runtime-ipc-host'
 import { UtilityWorkerHost } from './utility-worker-host'
 import {
   UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
@@ -30,14 +31,18 @@ const electronMock = await vi.hoisted(async () => {
   class FakeUtilityChild extends EventEmitter {
     posted: UtilityWorkerHostRequest[] = []
     killed = false
-    launchPending = true
+    pid: number | undefined
+    creationMs: number | undefined
     stderr = new EventEmitter()
+    constructor(readonly launchThread?: 'worker' | 'main') {
+      super()
+    }
     postMessage(message: UtilityWorkerHostRequest): void {
       this.posted.push(message)
     }
     kill(): boolean {
       this.killed = true
-      return true
+      return this.pid !== undefined
     }
   }
   const children: FakeUtilityChild[] = []
@@ -47,14 +52,27 @@ const electronMock = await vi.hoisted(async () => {
     FakeUtilityChild,
     children,
     portPairs,
+    workerLaunch: true,
     appEmitter: new EventEmitter()
   }
 })
 
 vi.mock('#shared/runtime/desktop-bun-aot-runtime', () => ({
   desktopAppResourcesPathEnv: () => ({}),
-  resolveReadyDesktopBunAotRuntimePath: () => null
+  resolveReadyDesktopBunAotRuntimePath: () => '/fake/orca-runtime'
 }))
+
+vi.mock('../backend-desktop/runtime-ipc-host', async (importOriginal) => {
+  const actual = await importOriginal<typeof RuntimeIpcHost>()
+  return {
+    ...actual,
+    launchRuntimeIpcHost: () => {
+      const child = new electronMock.FakeUtilityChild(electronMock.workerLaunch ? 'worker' : 'main')
+      electronMock.children.push(child)
+      return child
+    }
+  }
+})
 
 vi.mock('electron', () => ({
   app: electronMock.appEmitter,
@@ -79,6 +97,7 @@ vi.mock('electron', () => ({
 afterEach(() => {
   electronMock.children.length = 0
   electronMock.portPairs.length = 0
+  electronMock.workerLaunch = true
   electronMock.appEmitter.removeAllListeners()
 })
 
@@ -202,29 +221,35 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
 })
 
 describe('UtilityWorkerHost slow startup', () => {
-  it('starts a slow helper once, runs waiting reads once in-process, and uses it once ready', () => {
+  const createTestHost = () => {
+    const inProcess: { posted: unknown[] }[] = []
+    const host = new UtilityWorkerHost(
+      'Orca chat reader',
+      () => '/fake/utility-worker-host-entry.js',
+      () => {
+        const posted: unknown[] = []
+        const worker = Object.assign(new EventEmitter(), {
+          posted,
+          postMessage(message: unknown) {
+            posted.push(message)
+          },
+          ref() {},
+          unref() {},
+          terminate: async () => 0
+        })
+        inProcess.push(worker)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every Worker method HostedWorker invokes.
+        return worker as unknown as Worker
+      }
+    )
+    return { host, inProcess }
+  }
+
+  it('starts a slow worker helper once, runs waiting reads once in-process, and uses it once ready', () => {
     vi.useFakeTimers()
     try {
-      const inProcess: { posted: unknown[] }[] = []
-      const host = new UtilityWorkerHost(
-        'Orca chat reader',
-        () => '/fake/utility-worker-host-entry.js',
-        () => {
-          const posted: unknown[] = []
-          const worker = Object.assign(new EventEmitter(), {
-            posted,
-            postMessage(message: unknown) {
-              posted.push(message)
-            },
-            ref() {},
-            unref() {},
-            terminate: async () => 0
-          })
-          inProcess.push(worker)
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every Worker method HostedWorker invokes.
-          return worker as unknown as Worker
-        }
-      )
+      electronMock.workerLaunch = true
+      const { host, inProcess } = createTestHost()
 
       const first = host.spawn({ filename: '/fake/reader.js', name: 'orca-journal-sql-reader' })
       first.postMessage({ id: 1 })
@@ -253,7 +278,8 @@ describe('UtilityWorkerHost slow startup', () => {
 
       // Helper finishes creating at 6 s and reports ready: waiting reads are not re-sent to it.
       vi.advanceTimersByTime(500)
-      helper.launchPending = false
+      helper.pid = 4242
+      helper.creationMs = 6_000
       helper.emit('spawn')
       helper.emit('message', { type: 'ready' })
       expect(helper.posted.filter((msg) => msg.type === 'spawn')).toHaveLength(0)
@@ -264,6 +290,35 @@ describe('UtilityWorkerHost slow startup', () => {
       expect(electronMock.children).toHaveLength(1)
       expect(inProcess).toHaveLength(3)
       expect(helper.posted.filter((msg) => msg.type === 'spawn')).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('retires a failed non-worker start at 4 s and retries after the back-off', () => {
+    vi.useFakeTimers()
+    try {
+      electronMock.workerLaunch = false
+      const { host, inProcess } = createTestHost()
+      const reader = { filename: '/fake/reader.js', name: 'orca-journal-sql-reader' } as const
+
+      host.spawn(reader).postMessage({ id: 1 })
+      const failedHelper = electronMock.children[0]!
+      failedHelper.emit('error', new Error('ENOENT'))
+      vi.advanceTimersByTime(3_999)
+      expect(failedHelper.killed).toBe(false)
+
+      vi.advanceTimersByTime(1)
+      expect(failedHelper.killed).toBe(true)
+      expect(inProcess[0]?.posted).toEqual([{ id: 1 }])
+
+      vi.advanceTimersByTime(999)
+      host.spawn(reader)
+      expect(electronMock.children).toHaveLength(1)
+
+      vi.advanceTimersByTime(1)
+      host.spawn(reader)
+      expect(electronMock.children).toHaveLength(2)
     } finally {
       vi.useRealTimers()
     }

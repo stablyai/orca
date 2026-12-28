@@ -14,26 +14,30 @@ export type RuntimeIpcLaunch = {
 
 export type RuntimeIpcRequest = { type: 'send'; message: object } | { type: 'kill' }
 export type RuntimeIpcEvent =
-  | { type: 'spawn'; pid: number }
+  | { type: 'spawn'; pid: number; creationMs: number }
   | { type: 'message'; message: unknown }
   | { type: 'error'; error: WorkerThreadChildErrorPayload }
-  | { type: 'exit'; code: number | null; signal: NodeJS.Signals | null }
+  | { type: 'exit'; code: number | null; signal: NodeJS.Signals | null; creationMs?: number }
 
 // A ChildProcess and its IPC handle stay on the thread that called spawn.
 export function serveRuntimeIpc(port: MessagePort, launch: RuntimeIpcLaunch): void {
   const post = (event: RuntimeIpcEvent): void => port.postMessage(event)
   const reportError = (error: unknown): void =>
     post({ type: 'error', error: toErrorPayload(error) })
+  const spawnStartedAt = performance.now()
   let child
   try {
     child = spawnProcess(launch)
   } catch (error) {
+    const creationMs = performance.now() - spawnStartedAt
     reportError(error)
+    post({ type: 'exit', code: null, signal: null, creationMs })
     port.close()
     return
   }
+  const creationMs = performance.now() - spawnStartedAt
   if (child.pid !== undefined) {
-    post({ type: 'spawn', pid: child.pid })
+    post({ type: 'spawn', pid: child.pid, creationMs })
   }
   const stop = (): void => {
     child.kill()
@@ -46,6 +50,9 @@ export function serveRuntimeIpc(port: MessagePort, launch: RuntimeIpcLaunch): vo
   // A descendant can keep stderr open after the supervised PID is gone.
   child.once('exit', (code, signal) => post({ type: 'exit', code, signal }))
   child.once('close', () => {
+    if (child.pid === undefined) {
+      post({ type: 'exit', code: null, signal: null, creationMs })
+    }
     process.off('exit', stop)
     port.close()
   })
