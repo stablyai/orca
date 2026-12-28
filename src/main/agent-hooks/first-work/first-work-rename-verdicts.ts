@@ -70,6 +70,11 @@ export function reportingVerdictBuilders(
   }
 }
 
+// Logs without the worktree id, which holds a local path.
+const fixedVerdicts = reportingVerdictBuilders((label, log) =>
+  console.info(`[auto-branch-rename] ${label} (${log})`)
+)
+
 /** Generation failures persist the error and back off; cancellation does neither.
  *  The error can quote the agent's stderr, so it reaches the rename error, never the log. */
 export function failedGenerationVerdict(
@@ -78,12 +83,10 @@ export function failedGenerationVerdict(
   deps: RenameErrorSink
 ): FirstWorkRenameVerdict {
   if (generated.canceled) {
-    console.info('[auto-branch-rename] retry-later (generation canceled)')
-    return { outcome: { kind: 'deferred', reason: 'interrupted' }, settles: false }
+    return fixedVerdicts.defer('interrupted', 'generation canceled')
   }
   deps.setRenameError(worktreeId, generated.error, generated.failureOutput ?? null)
-  console.info('[auto-branch-rename] failed (generation failed)')
-  return { outcome: { kind: 'failed' }, settles: false, generationFailed: true }
+  return { ...fixedVerdicts.failed('generation failed', false), generationFailed: true }
 }
 
 /** The generated slug is model output from the user's words, so it stays out of the log. */
@@ -92,16 +95,16 @@ export function noDistinctBranchNameVerdict(
   deps: RenameErrorSink
 ): FirstWorkRenameVerdict {
   deps.setRenameError(worktreeId, null)
-  console.info('[auto-branch-rename] skip (no distinct unique branch name)')
-  return { outcome: { kind: 'ineligible', reason: 'no-distinct-name' }, settles: true }
+  return fixedVerdicts.stop('no-distinct-name', 'no distinct unique branch name')
 }
 
 /** Taken names are listed after generation, so back off or each working event pays for another one. */
-export function unlistedBranchNamesVerdict({
-  defer
-}: FirstWorkVerdictBuilders): FirstWorkRenameVerdict {
+export function unlistedBranchNamesVerdict(): FirstWorkRenameVerdict {
   // Git's error can quote the generated branch name.
-  return { ...defer('interrupted', 'could not list taken branch names'), generationFailed: true }
+  return {
+    ...fixedVerdicts.defer('interrupted', 'could not list taken branch names'),
+    generationFailed: true
+  }
 }
 
 /** A lookup that settled after expiry, replacement or supersession must not start generation. */

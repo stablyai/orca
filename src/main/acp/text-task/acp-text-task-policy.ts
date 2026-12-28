@@ -156,7 +156,7 @@ export async function removeAcpTextTaskDir(
   if (!cwd) {
     return
   }
-  // The error names the temp path; the fixed line is enough to find the leftover.
+  // The error names the temp path, so only the fixed line is logged.
   await rm(cwd, { recursive: true, force: true }).catch(() =>
     logger?.warn('Naming helper files could not be removed', { scope: 'acp-text-task' })
   )

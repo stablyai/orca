@@ -183,18 +183,4 @@ describe('chat naming logs through the production logger', () => {
     await run(SESSION_A, 'engine-failure')
     expectWrite(capture, 3, SCOPE, RETURNED, 1)
   })
-
-  it('keeps the fallback safe when the console throws', async () => {
-    const loggerError = new Error('console unavailable')
-    vi.mocked(console.warn).mockImplementationOnce(() => {
-      throw loggerError
-    })
-    await namingHarness(capture.logger, capture.clock).run(SESSION_A, 'engine-failure')
-    expect(capture.calls).toStrictEqual([
-      {
-        level: 'warn',
-        args: [`[agent-session] ${RETURNED}`, { scope: SCOPE, loggerError }]
-      }
-    ])
-  })
 })

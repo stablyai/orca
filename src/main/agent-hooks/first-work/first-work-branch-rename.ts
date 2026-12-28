@@ -262,7 +262,7 @@ async function runAutoRename(
         (slugLeaf) => computeBranchName(slugLeaf, branchSettings, username),
         currentBranch,
         'publishable'
-      ).catch(() => unlistedBranchNamesVerdict(verdicts))
+      ).catch(() => unlistedBranchNamesVerdict())
       if (newBranch && typeof newBranch !== 'string') {
         return newBranch
       }

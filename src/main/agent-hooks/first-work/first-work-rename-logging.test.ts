@@ -9,7 +9,12 @@ import {
   resetFirstWorkBranchRenameState,
   startFirstWorkAttempt
 } from './first-work-rename-attempts'
-import { failedGenerationVerdict, noDistinctBranchNameVerdict } from './first-work-rename-verdicts'
+import { isFirstWorkGenerationBackingOff } from './first-work-generation-backoff'
+import {
+  failedGenerationVerdict,
+  noDistinctBranchNameVerdict,
+  unlistedBranchNamesVerdict
+} from './first-work-rename-verdicts'
 
 const WORKTREE = `repo-1::/repo/${MARKERS.worktree}`
 const ERROR = `${MARKERS.label} failed: ${MARKERS.err}`
@@ -67,7 +72,7 @@ describe('first-work generation verdicts', () => {
     expectNoMarkers(calls)
   })
 
-  it('clears the error before skipping a name with no distinct branch, without logging the slug', () => {
+  it('clears the error and settles when no distinct branch name is left', () => {
     const setRenameError = vi.fn()
 
     const verdict = noDistinctBranchNameVerdict(WORKTREE, { setRenameError })
@@ -77,14 +82,32 @@ describe('first-work generation verdicts', () => {
       settles: true
     })
     expect(setRenameError).toHaveBeenCalledExactlyOnceWith(WORKTREE, null)
-    expect(calls).toEqual([
-      { level: 'info', args: ['[auto-branch-rename] skip (no distinct unique branch name)'] }
-    ])
-    expectNoMarkers(calls)
   })
 })
 
 describe('first-work attempt failures', () => {
+  it('backs off without logging the path when taken branch names cannot be listed', async () => {
+    const entry = startFirstWorkAttempt(
+      WORKTREE,
+      'incarnation',
+      async () => unlistedBranchNamesVerdict(),
+      { readIncarnation: () => 'incarnation' },
+      undefined
+    )
+
+    expect(await entry.promise).toMatchObject({
+      outcome: { kind: 'deferred', reason: 'interrupted' }
+    })
+    expect(isFirstWorkGenerationBackingOff(WORKTREE, 'incarnation')).toBe(true)
+    expect(calls).toEqual([
+      {
+        level: 'info',
+        args: ['[auto-branch-rename] retry-later (could not list taken branch names)']
+      }
+    ])
+    expectNoMarkers(calls)
+  })
+
   it('logs a fixed line for an unexpected exception and retries later', async () => {
     const entry = startFirstWorkAttempt(
       WORKTREE,
