@@ -11,7 +11,7 @@ env:
   ORCA_TELEMETRY_DISABLED: '1'
   DO_NOT_TRACK: '1'
   GH_TOKEN: ${{ github.token }}
-  BUILD_RUN: '52271348698'
+  BUILD_RUN: '52292371943'
   GO: ${{ github.ref_name == 'nwparker/scratch-trim-go' }}
 jobs:
   measure:
