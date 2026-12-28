@@ -2047,6 +2047,11 @@
     },
     "notices": {
       "accessAsked": "{{person}} asked to use {{bot}}",
+      "answerLate": "{{app}} is not taking it yet. Orca keeps trying for a day.",
+      "answerNotSent": "{{bot}}'s answer didn't reach {{app}}",
+      "answerRefused": "{{app}} refused it. The answer is in Orca.",
+      "answerTooOld": "{{app}} did not take it within a day. The answer is in Orca.",
+      "answerUnsure": "Nobody can say whether it arrived, so Orca does not send it again. Look in {{app}}.",
       "askedYou": "{{bot}} asked you",
       "couldNotFinish": "{{bot}} couldn't finish",
       "folderMissing": "\"{{automation}}\" couldn't start because the bot's folder is missing.",

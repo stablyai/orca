@@ -50,7 +50,7 @@ import {
 import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runtimeChatHost } from './external-conversation-chat'
-import { wakeReplyDrainers } from './connector-replies-filled'
+import { wakeReplyDrainers, type ReplyDrainers } from './connector-replies-filled'
 import { LocalTurnReplyQueue, type EnqueueLocalTurnReply } from './local-turn-reply-queue'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
@@ -66,7 +66,7 @@ export function installExternalConversations(
     getExistingOrchestrationDb: BotConversationActsForSources['getExistingOrchestrationDb']
     listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
     showAutomation: BotConversationActsForSources['showAutomation']
-    parts: {
+    parts: NonNullable<ReplyDrainers['parts']> & {
       agents: { agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'> }
       events: Pick<RuntimeEvents, 'onWorktreeLifecycle'>
       chats: {
@@ -224,7 +224,7 @@ function connectorReplyOutbox(
     getConnectorCloud?: () => { repliesFilled(): void } | null
     telegramHost?: { repliesFilled(): void } | null
     larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
-    parts: {
+    parts: NonNullable<ReplyDrainers['parts']> & {
       chats: { structuredAgentSessionLaunchContinuation: { continued: Promise<unknown> } }
     }
   },

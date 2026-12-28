@@ -28,6 +28,22 @@ export function pluginConversationId(conversation: {
   return `${account}:${pluginIdPart(chat)}:${place}`
 }
 
+export function parsePluginConversation(externalId: string): {
+  account: string
+  chat: string
+  kind: string
+  id?: string
+} {
+  const [account = '', chat = '', place = ''] = externalId.split(':')
+  const [kind = '', id] = place.split('/')
+  return {
+    account,
+    chat: decodeURIComponent(chat),
+    kind,
+    ...(id === undefined ? {} : { id: decodeURIComponent(id) })
+  }
+}
+
 export const pluginAccountOfConversation = (externalId: string): string => externalId.split(':')[0]!
 
 export const isPluginGroupConversation = (externalId: string): boolean =>

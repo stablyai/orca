@@ -2,9 +2,10 @@
 import { randomBytes } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import type {
-  ConnectorPromptCards,
-  PromptCardRetirement
+import {
+  connectorPromptText,
+  type ConnectorPromptCards,
+  type PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
 import { CODE_UNITS, cutPromptText } from '../external-conversations/cut-prompt-text'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
@@ -83,27 +84,9 @@ export async function postTelegramPrompt(
   }
   const token = randomBytes(4).toString('hex')
   const isApproval = prompt.kind === 'approval'
-  // Outside a private chat an Orca-raised prompt shows neither its text nor its option labels.
-  const masked = prompt.raisedBy === 'orca' && !isPrivateTelegramChatId(target.chatId)
-  const text = masked
-    ? 'Needs attention in Orca.'
-    : isApproval
-      ? prompt.summary
-        ? `${prompt.tool}\n\n${prompt.summary}`
-        : `Approve ${prompt.tool}?`
-      : prompt.kind === 'unsupported'
-        ? (prompt.text ?? 'Needs attention in Orca.')
-        : prompt.header
-          ? `${prompt.header}\n\n${prompt.question}`
-          : prompt.question
+  const { masked, text, how } = connectorPromptText(prompt, isPrivateTelegramChatId(target.chatId))
   const options = prompt.kind === 'unsupported' ? [] : prompt.options
   const orcaOnly = !masked && options.length === 0
-  // In a group a message that is no reply may never reach the assistant.
-  const typed = isPrivateTelegramChatId(target.chatId)
-    ? 'Type your answer here.'
-    : 'Reply to this message to answer.'
-  const how =
-    prompt.kind === 'unsupported' && prompt.byReply ? typed : 'Answer in Orca to continue.'
   const msg = await client.sendMessage({
     chatId: target.chatId,
     text: orcaOnly ? promptWithStatus(text, how) : cutTelegramPrompt(text),

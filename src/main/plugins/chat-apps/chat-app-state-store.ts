@@ -14,6 +14,19 @@ const MAX_GROUPS = 5_000
 /** What must be safe is flushed; the rest may wait, as each write is the whole file. */
 const WRITE_AFTER_MS = 2_000
 
+const planSchema = lazyZodSchema(() =>
+  z.object({
+    posts: z.array(
+      z.object({ id: z.string(), text: z.string(), tried: z.literal(true).optional() })
+    ),
+    lateTold: z.literal(true).optional(),
+    unsureTold: z.literal(true).optional()
+  })
+)
+/** What is left to send of an answer, first post first. `tried`: it was on its way, and nobody knows
+ *  whether it arrived; the owner decides, as it could appear twice. */
+export type ChatAppPlan = z.infer<typeof planSchema>
+
 const stateSchema = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
@@ -25,7 +38,9 @@ const stateSchema = lazyZodSchema(() =>
         z.object({ id: z.string(), name: z.string().optional(), bot: z.boolean().optional() })
       ])
     ),
-    groups: z.array(z.string())
+    groups: z.array(z.string()),
+    threads: z.array(z.tuple([z.string(), z.string()])).default([]),
+    plans: z.array(z.tuple([z.string(), planSchema])).default([])
   })
 )
 type Person = ChatIncoming['sender']
@@ -45,7 +60,8 @@ function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void 
   }
 }
 
-/** What Orca remembers of the chats of plugin accounts: ids and names, never a text. */
+/** What Orca remembers of the chats of plugin accounts: ids and names, and what it still has to send
+ *  there. Never a text that somebody wrote. */
 export class ChatAppStateStore {
   private readonly file: ConnectorStateFile
   private closed = false
@@ -55,6 +71,9 @@ export class ChatAppStateStore {
   private readonly chained = new Map<string, string>()
   private readonly seenPeople = new Map<string, Person>()
   private readonly groups = new Map<string, true>()
+  /** Threads that the app opened for a post of ours, and the conversation that went on there. */
+  private readonly threads = new Map<string, string>()
+  private readonly plans = new Map<string, ChatAppPlan>()
 
   constructor(path: string) {
     this.file = new ConnectorStateFile({
@@ -68,7 +87,9 @@ export class ChatAppStateStore {
           seen: [...this.seen],
           chained: [...this.chained],
           people: [...this.seenPeople],
-          groups: [...this.groups.keys()]
+          groups: [...this.groups.keys()],
+          threads: [...this.threads],
+          plans: [...this.plans]
         })
     })
   }
@@ -135,6 +156,37 @@ export class ChatAppStateStore {
     this.file.changed()
   }
 
+  threadOpened(account: string, chat: string, thread: string, conversation: string): void {
+    keep(this.threads, keyOf(account, chat, thread), conversation, MAX_CHAINED)
+    this.file.changed()
+  }
+
+  conversationOf(account: string, chat: string, thread: string): string | undefined {
+    return this.threads.get(keyOf(account, chat, thread))
+  }
+
+  /** The last one, as each question of a chain may have opened its own. */
+  threadOf(account: string, chat: string, conversation: string): string | undefined {
+    const prefix = keyOf(account, chat, '')
+    const key = [...this.threads].findLast(
+      ([id, to]) => to === conversation && id.startsWith(prefix)
+    )?.[0]
+    return key && decodeURIComponent(key.slice(prefix.length))
+  }
+
+  plan(answer: string): ChatAppPlan | undefined {
+    return this.plans.get(answer)
+  }
+
+  setPlan(answer: string, plan: ChatAppPlan | null): void {
+    if (plan) {
+      this.plans.set(answer, plan)
+    } else {
+      this.plans.delete(answer)
+    }
+    this.file.changed()
+  }
+
   met(account: string, person: Person): void {
     const key = keyOf(account, person.id)
     const known = this.seenPeople.get(key)
@@ -153,7 +205,14 @@ export class ChatAppStateStore {
   }
 
   forget(account: string): void {
-    for (const map of [this.seen, this.chained, this.seenPeople, this.groups]) {
+    for (const map of [
+      this.seen,
+      this.chained,
+      this.seenPeople,
+      this.groups,
+      this.threads,
+      this.plans
+    ]) {
       for (const key of map.keys()) {
         if (key.startsWith(`${account}:`)) {
           map.delete(key)
@@ -179,6 +238,8 @@ export class ChatAppStateStore {
     data.chained.forEach(([key, chain]) => this.chained.set(key, chain))
     data.people.forEach(([key, person]) => this.seenPeople.set(key, person))
     data.groups.forEach((key) => this.groups.set(key, true))
+    data.threads.forEach(([key, conversation]) => this.threads.set(key, conversation))
+    data.plans.forEach(([answer, plan]) => this.plans.set(answer, plan))
     return 'ok'
   }
 }

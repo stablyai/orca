@@ -4,6 +4,11 @@ import { botPluginAccounts } from '#shared/bot-types'
 import { persistBotStore } from '../../bots/core/bot-controller-store'
 import { runtimeConversationHost } from '../../external-conversations/external-conversation-runtime-host'
 import { localReplyJournal } from '../../local-connectors/disconnect-replies'
+import { runtimeBotOwnerNotice } from '../../bots/automations/bot-could-not-finish'
+import { botOwnerNoticeText } from '../../bots/core/bot-owner-notice-copy'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { ChatAppOwnerNotice } from '../../plugins/chat-apps/chat-app-outbox'
 import type { Store } from '../../persistence/loading-store/store'
 import { installChatAppHost } from '../../plugins/chat-apps/chat-app-host-install'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -38,8 +43,31 @@ export function installChatAppAccounts(
       bot: (botId) => store.getBots().find((bot) => bot.id === botId),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
-      journal: localReplyJournal,
+      journal: async () => {
+        await runtimeConversationHost(runtime).chat?.ensure()
+        return localReplyJournal()
+      },
+      tellOwner: (notice) => tellOwner(runtime, store, notice),
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
     }
   })
+}
+
+function tellOwner(
+  runtime: OrcaRuntimeService,
+  store: Store,
+  { botId, about, code, appName, reason, sessionId }: ChatAppOwnerNotice
+): void {
+  const bot = store.getBots().find(({ id }) => id === botId)
+  if (bot?.notifications.couldNotFinish) {
+    const body = botOwnerNoticeText(code, { app: appName })
+    runtimeBotOwnerNotice(runtime).notify({
+      id: `chat-app-answer:${about}`,
+      title: botOwnerNoticeText('answerNotSent', { bot: bot.name, app: appName }),
+      body: reason ? `${body} (${reason})` : body,
+      worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
+      botId,
+      paneKey: chatPaneKey(sessionId)
+    })
+  }
 }

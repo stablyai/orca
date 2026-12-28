@@ -5,6 +5,7 @@ import {
   APP,
   chatAppTestWorld,
   emptyInbox,
+  emptyOutbox,
   FakePlugin,
   noConversations,
   SCOUT
@@ -305,6 +306,7 @@ describe('ChatAppConnectionKeeper', () => {
       botBeingDeleted: () => false,
       listAccounts: async () => undefined,
       inbox: emptyInbox,
+      outbox: emptyOutbox,
       clearPluginData: () => undefined
     })
     const started = keeper.start()
