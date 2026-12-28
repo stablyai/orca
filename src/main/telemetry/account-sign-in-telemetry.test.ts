@@ -78,6 +78,7 @@ vi.mock('../codex/app-server/codex-app-server-session', () => ({
 
 import { ClaudeAccountService } from '../claude-accounts/service'
 import { HostAccountSignInFlows } from '../runtime/agent-session/environment/host-account-sign-in-flows'
+import { buildCodexLoginProxyEnv } from '../codex-accounts/login/codex-login-session'
 import { CodexAccountService } from '../codex-accounts/service'
 import {
   antigravitySignInReleased,
@@ -433,6 +434,9 @@ describe('account_sign_in_result telemetry', () => {
     copyCompletion.success = false
     copyCompletion.error = 'OAuth callback returned access_denied'
     const rateLimits = { refreshForCodexAccountChange: async () => {} }
+    for (const scheme of ['socks', 'socks4', 'socks5']) {
+      expect(buildCodexLoginProxyEnv({ httpProxyUrl: `${scheme}://proxy.test:1080` })).toEqual({})
+    }
     vi.stubEnv('HTTPS_PROXY', 'http://inherited.test')
     vi.stubEnv('NO_PROXY', '*')
     onTestFinished(() => {

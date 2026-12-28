@@ -1,8 +1,4 @@
 import { spawn } from 'node:child_process'
-import {
-  buildConfiguredProxyEnv,
-  SYSTEM_PROXY_LOOPBACK_BYPASS
-} from '#shared/network/network-proxy'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
@@ -16,7 +12,11 @@ import { terminateWindowsProcessTree } from '../pty/process-retirement/windows-p
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
-import { runCodexLoginSession, type CodexLoginChild } from './login/codex-login-session'
+import {
+  buildCodexLoginProxyEnv,
+  runCodexLoginSession,
+  type CodexLoginChild
+} from './login/codex-login-session'
 import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
@@ -310,16 +310,8 @@ export class CodexAccountService {
     }
     deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
-      const proxyEnv = buildConfiguredProxyEnv(this.store.getSettings())
-      if (proxyEnv.HTTPS_PROXY) {
-        const bypass = [proxyEnv.NO_PROXY, ...SYSTEM_PROXY_LOOPBACK_BYPASS]
-          .filter(Boolean)
-          .join(',')
-        proxyEnv.NO_PROXY = bypass
-        proxyEnv.no_proxy = bypass
-      }
       await runCodexLoginSession(managedHomePath, {
-        proxyEnv,
+        proxyEnv: buildCodexLoginProxyEnv(this.store.getSettings()),
         wslCommand: windowsSystem32Binary('wsl.exe'),
         spawn: ({ command, args, env, stdio }) => {
           assertWslDistroAllowed(command, args)

@@ -10,6 +10,11 @@ import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { parseCodexLoginAuthUrl } from './codex-login-auth-url'
 import { DEVICE_AUTH_TIMEOUT_MS, parseCodexDeviceAuthPrompt } from './codex-device-auth-prompt'
 import { hasOAuthDenialText } from '../../telemetry/account-sign-in-telemetry'
+import {
+  buildConfiguredProxyEnv,
+  SYSTEM_PROXY_LOOPBACK_BYPASS,
+  type NetworkProxySettings
+} from '#shared/network/network-proxy'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import {
   loginAuthChanged,
@@ -34,6 +39,16 @@ const LOGIN_TIMEOUT_MS = 180_000
 const MAX_LOGIN_OUTPUT_CHARS = 4_000
 const WINDOWS_LOGIN_AUTH_POLL_INTERVAL_MS = 500
 const WINDOWS_LOGIN_POST_AUTH_EXIT_GRACE_MS = 5_000
+
+export function buildCodexLoginProxyEnv(settings: NetworkProxySettings): Record<string, string> {
+  const env = buildConfiguredProxyEnv(settings)
+  // Codex cannot complete sign-in through SOCKS proxies.
+  if (!/^https?:/.test(env.HTTPS_PROXY ?? '')) {
+    return {}
+  }
+  const bypass = [env.NO_PROXY, ...SYSTEM_PROXY_LOOPBACK_BYPASS].filter(Boolean).join(',')
+  return { ...env, NO_PROXY: bypass, no_proxy: bypass }
+}
 
 export async function runCodexLoginSession(
   managedHomePath: string,
