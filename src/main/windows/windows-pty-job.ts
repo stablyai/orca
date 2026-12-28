@@ -1,4 +1,9 @@
 import type { IPty } from 'node-pty'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import {
+  snapshotWindowsProcessTree,
+  terminateWindowsProcessTreeMembers
+} from './windows-process-tree-identity'
 import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
 import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
@@ -87,8 +92,39 @@ export type JobTerminationOutcome = 'terminated' | 'unavailable'
 
 /** Unavailable job ownership is never successful termination; callers must use their fallback. */
 export function terminatePtyJob(
-  proc: IPty
+  proc: IPty,
+  isAgent = false
 ): JobTerminationOutcome | Promise<JobTerminationOutcome> {
+  return isAgent ? terminateAgentJob(proc) : terminateOwnedJob(proc)
+}
+
+// Git Bash and Store PowerShell can launch commands outside the terminal's job.
+async function escapedAgentCommands(proc: IPty) {
+  const tree = await snapshotWindowsProcessTree(proc.pid)
+  if (!tree?.members.length) {
+    return null
+  }
+  // Confirm the root still belongs to this PTY after the table read, before breaking ancestry.
+  const members = new Set(await listPtyJobProcessIdsAsync(proc))
+  return members.has(tree.root.pid)
+    ? { root: tree.root, members: tree.members.filter(({ pid }) => !members.has(pid)) }
+    : null
+}
+
+async function terminateAgentJob(proc: IPty): Promise<JobTerminationOutcome> {
+  const escaped = await withTimeout(escapedAgentCommands(proc), 200, null)
+  const outcome = await terminateOwnedJob(proc)
+  if (escaped && outcome === 'terminated') {
+    try {
+      terminateWindowsProcessTreeMembers(escaped)
+    } catch {
+      // A failed cleanup cannot undo job termination or authorize a PID-based fallback.
+    }
+  }
+  return outcome
+}
+
+function terminateOwnedJob(proc: IPty): JobTerminationOutcome | Promise<JobTerminationOutcome> {
   const owned: SelfOwnedPty = proc
   if (typeof owned.terminateOwnedTree === 'function') {
     let outcomeOrPromise: JobTerminationOutcome | Promise<JobTerminationOutcome>

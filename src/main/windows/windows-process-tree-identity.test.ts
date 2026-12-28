@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { IPty } from 'node-pty'
+import { terminatePtyJob } from './windows-pty-job'
 import type { WindowsProcessIdentityRow } from './windows-process-table'
 
 const table = vi.hoisted(
@@ -46,6 +48,25 @@ afterEach(() => {
   table.terminateCalls = []
   vi.restoreAllMocks()
 })
+
+it.each([true, false])(
+  'reaps escaped agent commands only for the original PTY job (root present %s)',
+  async (owned) => {
+    table.rows = [row(10, 1, 1_000), row(11, 10, 1_001), row(12, 11, 1_002), row(13, 1, 1_003)]
+    const proc = {
+      pid: ROOT.pid,
+      listOwnedProcessIdsAsync: async () => (owned ? [10, 11] : [11]),
+      terminateOwnedTree: () => {
+        // The job takes the shell and its child. The escaped command now has no live parent.
+        table.rows = [row(12, 11, 1_002), row(13, 1, 1_003)]
+        return 'terminated'
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the PTY's Windows job methods are used.
+    expect(await terminatePtyJob(proc as unknown as IPty, true)).toBe('terminated')
+    expect(table.terminateCalls).toEqual(owned ? [[12, 1_002]] : [])
+  }
+)
 
 describe('windowsProcessDescendants', () => {
   const rows = [
