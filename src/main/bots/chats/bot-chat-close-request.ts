@@ -3,6 +3,7 @@
 // answers a conversation in another app only loses its tab, as the tab's own close does.
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botHomeOfSession } from '#shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
@@ -28,6 +29,7 @@ import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { isThreadLinkedChat, sideChatOwesNothingSync } from './bot-finished-chat-close'
 import { hasQueuedRecoverableSubmission } from './bot-finished-chat-eligibility'
 import { sideChatBoundAutomations } from '../runs/bot-side-chat-handover'
+import { savedSessionId } from '../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration'
 import { chatPersonOf } from '../team-share/chat-tab-person'
 
 const WORKING = 'It is working, has a message waiting, or waits for an answer.'
@@ -108,23 +110,12 @@ export async function closeBotChatOnRequest(
     return host.reads.subscriberCount(sessionId) > 0 ? 'Someone is looking at it.' : null
   }
 
-  /** Closed fully, a thread chat takes no mail, so its next message could not hear back from workers. */
-  const closeThreadChatTab = async (): Promise<BotChatCloseOutcome> => {
-    const work = await host.currentWork(sessionId)
-    // Hiding the tab drops the offer to continue work a restart cut.
-    if (await host.deps.recoveryCapsule?.holds(sessionId)) {
-      return refused('It has work to continue after a restart.')
-    }
-    const reason = work?.working() || work?.hasActionablePrompt() ? WORKING : keptOpenBecause()
-    if (reason) {
-      return refused(reason)
-    }
-    if (place(sessionId) === 'tab') {
-      const surface = captureStructuredSessionSurface(host, sessionId, runtime)
-      await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime, true)
-    }
-    return place(sessionId) === 'tab' ? refused(CHANGED) : { chatId, title, status: 'tab-closed' }
-  }
+  const tabPinned = (): boolean =>
+    (
+      runtime.requireStore().getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs?.[
+        resolved.record.location.workspaceId
+      ] ?? []
+    ).some((tab) => tab.isPinned && savedSessionId(tab) === sessionId)
 
   if (
     askingChatId &&
@@ -153,10 +144,18 @@ export async function closeBotChatOnRequest(
   if (await hasQueuedRecoverableSubmission(host, sessionId)) {
     return refused(WORKING)
   }
-  if (isThreadLinkedChat(runtime, chatIds)) {
-    return closeThreadChatTab()
+  const threadLinked = isThreadLinkedChat(runtime, chatIds)
+  if (threadLinked) {
+    if (place(sessionId) === 'background') {
+      return { chatId, title, status: 'already-closed' }
+    }
+    // Hiding the tab drops the offer to continue work a restart cut.
+    const cut = await host.deps.recoveryCapsule?.holds(sessionId).catch(() => null)
+    if (cut || cut === null) {
+      return refused(cut ? 'It has work to continue after a restart.' : UNKNOWN)
+    }
   }
-  const late: { reason: string | null } = { reason: UNKNOWN }
+  const late: { reason: string | null; tabClosed?: Promise<unknown> } = { reason: UNKNOWN }
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
     evictedBy: 'bot-chat-close-requested',
@@ -171,12 +170,33 @@ export async function closeBotChatOnRequest(
             : UNKNOWN
           : !same ||
               runtime.botItems?.itemWrites?.value !== itemsRev ||
-              isThreadLinkedChat(runtime, chatIds)
+              isThreadLinkedChat(runtime, chatIds) !== threadLinked
             ? CHANGED
-            : keptOpenBecause()
+            : threadLinked && tabPinned()
+              ? 'Its tab is pinned. Unpin it in Orca first.'
+              : keptOpenBecause()
+      if (threadLinked && late.reason === null) {
+        // Closed fully, it takes no mail, so its next message could not hear back from workers.
+        // Queued here, before a message that comes in can start work.
+        const surface = captureStructuredSessionSurface(host, sessionId, runtime)
+        late.tabClosed = retireCapturedStructuredSessionSurface(
+          host,
+          sessionId,
+          surface,
+          runtime,
+          true
+        )
+        return false
+      }
       return late.reason === null
     }
   })
+  if (late.tabClosed) {
+    await late.tabClosed
+    return place(sessionId) === 'background'
+      ? { chatId, title, status: 'tab-closed' }
+      : refused(CHANGED)
+  }
   if (outcome.stopped && place(sessionId) === 'closed') {
     return { chatId, title, status: 'closed' }
   }

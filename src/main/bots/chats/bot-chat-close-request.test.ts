@@ -96,6 +96,7 @@ describe('orca bot chats close', () => {
     }
     const automations: Automation[] = []
     const linked = new Set<string>()
+    const pinned = new Set<string>()
     const tabPeople = new Map<string, TabPerson[]>()
     /** What happens after the agent stopped, before its tab goes. */
     const beforeTabGoes: { run?: () => Promise<unknown> } = {}
@@ -122,6 +123,17 @@ describe('orca bot chats close', () => {
       getOrchestrationDb: () => d,
       teammateOfTerminalHandle: (handle: string) =>
         handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null,
+      requireStore: () => ({
+        getWorkspaceSession: () => ({
+          unifiedTabs: {
+            [botLoc().workspaceId]: [...pinned].map((entityId) => ({
+              contentType: 'agent-session',
+              entityId,
+              isPinned: true
+            }))
+          }
+        })
+      }),
       listAutomations: () => automations,
       listAutomationRuns: () => [],
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
@@ -147,7 +159,19 @@ describe('orca bot chats close', () => {
       return chats.map((chat) => (chat.status === 'refused' ? chat.reason : chat.status))
     }
     const place = (id: string) => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(id)
-    return { r, d, store, bots, automations, linked, tabPeople, beforeTabGoes, close, place }
+    return {
+      r,
+      d,
+      store,
+      bots,
+      automations,
+      linked,
+      pinned,
+      tabPeople,
+      beforeTabGoes,
+      close,
+      place
+    }
   }
 
   it('leaves every chat that is still needed open, and says why', async () => {
@@ -197,7 +221,7 @@ describe('orca bot chats close', () => {
   })
 
   it('only closes the tab of a chat that answers another app, which still takes mail', async () => {
-    const { r, linked, close, place } = await setup()
+    const { r, linked, pinned, close, place } = await setup()
     linked.add(TASK_CHAT)
     const turn = await r.workingSend()
     expect(await close([TASK_CHAT])).toEqual([
@@ -206,11 +230,29 @@ describe('orca bot chats close', () => {
     expect(place(TASK_CHAT)).toBe('tab')
     await r.settleAccepted(turn, 'done')
 
-    vi.spyOn(r.host.deps.recoveryCapsule!, 'holds').mockResolvedValueOnce(true)
+    const holds = vi.spyOn(r.host.deps.recoveryCapsule!, 'holds')
+    holds.mockResolvedValueOnce(true)
     expect(await close([TASK_CHAT])).toEqual(['It has work to continue after a restart.'])
+    holds.mockRejectedValueOnce(new Error('unreadable'))
+    expect(await close([TASK_CHAT, HOME])).toEqual([
+      'Orca cannot tell yet whether it is working. Try again.',
+      'It is a Home Chat.'
+    ])
+    let late: Awaited<ReturnType<typeof r.workingSend>> | undefined
+    holds.mockImplementationOnce(async () => {
+      late = await r.workingSend()
+      return false
+    })
+    expect(await close([TASK_CHAT])).toEqual([
+      'It is working, has a message waiting, or waits for an answer.'
+    ])
+    await r.settleAccepted(late!, 'done')
+    pinned.add(TASK_CHAT)
+    expect(await close([TASK_CHAT])).toEqual(['Its tab is pinned. Unpin it in Orca first.'])
+    pinned.clear()
     expect(place(TASK_CHAT)).toBe('tab')
 
-    expect(await close([TASK_CHAT, TASK_CHAT])).toEqual(['tab-closed', 'tab-closed'])
+    expect(await close([TASK_CHAT, TASK_CHAT])).toEqual(['tab-closed', 'already-closed'])
     // Not 'closed': mail to a closed chat waits, so results for its next message would not arrive.
     expect(place(TASK_CHAT)).toBe('background')
     expect(r.host.hasSession(TASK_CHAT)).toBe(true)
