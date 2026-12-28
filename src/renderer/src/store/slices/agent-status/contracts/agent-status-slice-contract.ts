@@ -71,6 +71,9 @@ export type AgentStatusSlice = {
   /** Exact pane authorities retired while sibling panes in the tab stay live. */
   recentlyRetiredAgentStatusPaneKeys: Record<string, true | string>
 
+  /** Saved thread dismissed in each pane, until its agent ends or the pane reports again. */
+  dismissedThreadByPaneKey: Record<string, string>
+
   retireAgentPaneAuthority: (
     paneKey: string,
     options?: { preserveSleepingAgentSession?: boolean }
