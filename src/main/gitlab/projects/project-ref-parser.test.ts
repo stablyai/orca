@@ -21,7 +21,8 @@ it('rejects mirror-proxy paths instead of treating the proxy as GitLab', () => {
   for (const [url, path] of [
     ['https://gitlab.example/gitlab/team/repo.git', 'gitlab/team/repo'],
     ['https://gitlab.example/mirrors/github.com/org/repo.git', 'mirrors/github.com/org/repo'],
-    ['git@gitlab.example:github.com/team/repo.git', 'github.com/team/repo']
+    ['git@gitlab.example:github.com/team/repo.git', 'github.com/team/repo'],
+    ['ssh+git://git@gitlab.example:2222/team/repo.git', 'team/repo']
   ]) {
     expect(parseGitLabProjectRefCandidate(url)).toEqual({ host: 'gitlab.example', path })
   }

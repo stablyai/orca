@@ -45,6 +45,10 @@ it('still reroutes SSH and scp-like remotes, whose scheme, port, and subpath are
   expect(sshRef?.explicitHttpRemote).toBe(false)
   expect(await giteaApiBaseUrlForRepo(sshRef!)).toBe('http://gitea.example:3000/sub/api/v1')
 
+  const sshPlusGitRef = parseGiteaRepoRef('ssh+git://git@gitea.example:2222/team/repo.git')
+  expect(sshPlusGitRef?.explicitHttpRemote).toBe(false)
+  expect(await giteaApiBaseUrlForRepo(sshPlusGitRef!)).toBe('http://gitea.example:3000/sub/api/v1')
+
   const otherHostRef = parseGiteaRepoRef('git@other.example:team/repo.git')
   expect(await giteaApiBaseUrlForRepo(otherHostRef!)).toBe('https://other.example/api/v1')
 })
