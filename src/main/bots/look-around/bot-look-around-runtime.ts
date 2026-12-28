@@ -1,12 +1,10 @@
 // The runtime's one Look around runner, shared by the scheduler tick, Look now and a bot's onboarding.
-import {
-  onSavedAccountSelected,
-  selectedSavedAccount
-} from '../../providers/accounts/selected-saved-account'
+import { onSavedAccountSelected } from '../../providers/accounts/selected-saved-account'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { AutomationService } from '../../automations/automation-service'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botTurns, runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
+import { botBackgroundUsageLimit } from '../automations/bot-background-usage-limit'
 import { systemBackgroundRunPower } from '../automations/bot-background-run-power'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { writeInChat } from '../chats/bot-chat-status-line'
@@ -49,22 +47,7 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     sessions: runtimeBotAutomationSessions(runtime),
     stopTurn: botTurns.stop,
     turnRunning: botTurns.running,
-    usageLimitOf: async (sessionId) => {
-      const host = await requireStructuredHost(runtime)
-      const cut = await (await host.journalReads(sessionId)).usageLimitCut()
-      if (!cut) {
-        return null
-      }
-      // The saved account the cut's launch ran on, when its record still names that launch.
-      const launched = host.deps.store.getRecord(sessionId)?.launchedAccount
-      const accountId = launched?.fence === cut.fence ? launched?.accountId : undefined
-      return {
-        ...(cut.resetsAt === undefined ? {} : { resetsAt: cut.resetsAt }),
-        ...(accountId ? { accountId } : {})
-      }
-    },
-    selectedAccount: (agent) =>
-      selectedSavedAccount(agent, runtime.requireStore().getSettings().antigravityChatAuth),
+    ...botBackgroundUsageLimit(runtime),
     usageLimitContinues: async (sessionId) => {
       const host = await requireStructuredHost(runtime)
       const cut = await (await host.journalReads(sessionId)).usageLimitCut()

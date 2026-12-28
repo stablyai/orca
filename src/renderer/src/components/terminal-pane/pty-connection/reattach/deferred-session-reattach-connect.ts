@@ -4,6 +4,7 @@ import {
   reopenPaneAfterMissingReattach
 } from '../startup/cold-restore-resume-startup'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
+import { settleTerminalPaneRecovery } from '@/components/terminal-pane/render-health/recovery/terminal-pane-recovery'
 import { armPaneOwnerRetry } from '../host-ownership/pane-owner-recovery'
 import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
 import { isSshSessionGoneError } from '../../pty-transport/host-ownership/ssh-session-gone-verdict'
@@ -173,7 +174,29 @@ function connectDeferredSessionReattach(
     reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent)
   const retrySameTarget = (extra?: ReattachOptions): Promise<HeldPaneReopenOutcome> =>
     connectDeferredSessionReattach(session, deferredReattachSessionId, { ...options, ...extra })
-  const retryHeldPane = (): Promise<boolean> => retrySameTarget().then(({ reopened }) => reopened)
+  const retryHeldPane = async (): Promise<boolean> => {
+    const transport = session.transport
+    const recoveryGeneration = session.terminalRecoveryGeneration
+    const paneKey = session.cacheKey
+    const attempt = retrySameTarget()
+    // The connect path captures the new stream generation synchronously.
+    const streamGeneration = session.transportStreamGeneration
+    const { reopened } = await attempt
+    if (
+      reopened &&
+      !session.disposed &&
+      session.cacheKey === paneKey &&
+      session.transport === transport &&
+      session.transportStreamGeneration === streamGeneration &&
+      session.deps.paneTransportsRef.current.get(session.pane.id) === transport
+    ) {
+      settleTerminalPaneRecovery(session.deps.tabId, recoveryGeneration, 'success', {
+        paneKey,
+        ownerRetryConfirmed: true
+      })
+    }
+    return reopened
+  }
 
   void Promise.resolve(reattachPromise)
     .catch(() => null)

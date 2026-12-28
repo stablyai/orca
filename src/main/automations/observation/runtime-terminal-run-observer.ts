@@ -46,9 +46,11 @@ export type AutomationRunTerminalHost = {
     queries: {
       readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
     }
+    window: {
+      /** False only once no window graph can hold the run's terminal; a reloading graph still can. */
+      canOpenRunTerminals(): boolean
+    }
   }
-  /** False only once no window graph can hold the run's terminal; a reloading graph still can. */
-  canOpenRunTerminals(): boolean
 }
 
 /** A finished run keeps what the agent answered; the screen is the fallback for agents without hooks. */
@@ -293,7 +295,11 @@ async function observeTerminalRun(
         return observationOf(judgeRunExit(exit, judged), await readTail(runtime, handle), judged)
       }
       // A window reload unpublishes the graph for a moment; the run's terminal survives it.
-      if (!signal.aborted && isGraphUnavailable(error) && runtime.canOpenRunTerminals()) {
+      if (
+        !signal.aborted &&
+        isGraphUnavailable(error) &&
+        runtime.parts.window.canOpenRunTerminals()
+      ) {
         await sleep(AGENT_EVIDENCE_POLL_INTERVAL_MS, signal)
         continue
       }
