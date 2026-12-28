@@ -3,6 +3,10 @@ import type {
   ClaudeToolRequestFields
 } from '#shared/agent-hook-listener/claude-tool-request-identity'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import {
+  AGENT_STATUS_TOOL_INPUT_MAX_LENGTH,
+  normalizeOptionalField
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
 import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import { isAskUserQuestionTool } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 import type { ProgramStatusFacet } from '#shared/program-status/facet'
@@ -15,33 +19,32 @@ const CALL_ENDED_EVENTS = new Set([
   'PostToolBatch',
   'ElicitationResult'
 ])
-// Claude and the hook preview each cut a long input at their own length.
-const COMPARED_INPUT_LENGTH = 80
-
-function comparableInput(text: string | undefined): string {
-  return (text ?? '')
-    .replace(/(?:…|\.\.\.)$/, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
+// Claude shows a command whole or, past about 300 characters, not at all.
+const DIALOG_INPUT_MAX_LENGTH = 400
 
 /** How well a tool call fits the dialog Claude reports, as in `approve Bash: rm -rf build`: 0 not at all, 1 by its
- *  name, 2 by its input (Claude calls WebFetch "Fetch"), 3 by both. */
+ *  name, 2 by its input (Claude calls WebFetch "Fetch"), 3 by both. A different input is a different call. */
 function dialogFit(
   dialog: ProgramStatusFacet,
-  { toolName, toolInput }: Pick<ClaudeToolRequestFields, 'toolName' | 'toolInput'>
+  { toolName, toolInput }: Pick<ClaudeToolRequestFields, 'toolName' | 'toolInput'>,
+  maxLength = DIALOG_INPUT_MAX_LENGTH
 ): number {
   if (dialog.kind === 'question') {
     return isAskUserQuestionTool(toolName) ? 3 : 0
   }
   const [, name = '', shown = ''] = /^approve ([^:]+)(?::(.*))?$/s.exec(dialog.message ?? '') ?? []
-  const [asked, called] = [comparableInput(shown), comparableInput(toolInput)]
-  const sameInput =
-    asked !== '' &&
-    called !== '' &&
-    (asked.includes(called.slice(0, COMPARED_INPUT_LENGTH)) ||
-      called.includes(asked.slice(0, COMPARED_INPUT_LENGTH)))
-  return (name !== '' && name === toolName ? 1 : 0) + (sameInput ? 2 : 0)
+  const sameName = name !== '' && name === toolName ? 1 : 0
+  const asked = normalizeOptionalField(shown, maxLength)
+  const called = normalizeOptionalField(toolInput, maxLength)
+  if (asked === undefined || called === undefined) {
+    return sameName
+  }
+  return asked === called ? sameName + 2 : 0
+}
+
+/** The same for a status row or a hook's payload, whose input was cut to a preview. */
+function dialogFitsPayload(dialog: ProgramStatusFacet, payload: ParsedAgentStatusPayload): number {
+  return dialogFit(dialog, payload, AGENT_STATUS_TOOL_INPUT_MAX_LENGTH)
 }
 
 /** Ties a dialog to the call it asks about while that call is still open. Two calls alike in both count; two
@@ -80,7 +83,7 @@ export function claudeHookEndsDialog(
     ) {
       return true
     }
-  } else if (hookEventName === 'PostToolUse' && dialogFit(dialog.report, payload) > 1) {
+  } else if (hookEventName === 'PostToolUse' && dialogFitsPayload(dialog.report, payload) > 1) {
     return true
   }
   // The hook's own wait was answered elsewhere, such as from Orca's approval card.
@@ -88,7 +91,7 @@ export function claudeHookEndsDialog(
     payload.state === 'working' &&
     previous?.observation?.origin === 'hook' &&
     previous.payload.state === 'waiting' &&
-    dialogFit(dialog.report, previous.payload) > 0
+    dialogFitsPayload(dialog.report, previous.payload) > 0
   )
 }
 

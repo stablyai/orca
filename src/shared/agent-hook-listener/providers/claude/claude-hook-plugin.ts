@@ -23,11 +23,17 @@ export const CLAUDE_MANAGED_HOOK_FINDSTR_PATTERNS = [
  *  Claude ignores it while any PermissionRequest hook is set, Orca's included. */
 export const CLAUDE_PERMISSION_GUARD_SKIP_ENV = 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
 
-/** Orca's PermissionRequest hook alone. Every Claude launch without that variable loads it, and it answers only
- *  while Claude's settings lack the hook, so a session keeps it when the settings drop it. */
+/** Orca's PermissionRequest hook alone. Every Claude launch loads it unless that variable takes effect there, and
+ *  it answers only while Claude's settings lack the hook, so a session keeps it when the settings drop it. */
 export const CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV = 'ORCA_CLAUDE_PERMISSION_HOOK_PLUGIN_DIR'
 
 export const CLAUDE_PERMISSION_HOOK_PLUGIN_NAME = 'orca-permission-hooks'
+
+/** In that plugin: Claude's options that take the next word, one per line, for the shells' claude functions. */
+export const CLAUDE_VALUE_OPTIONS_FILE = 'value-options'
+
+/** In that plugin: when PowerShell's claude function loads it. */
+export const CLAUDE_PERMISSION_LAUNCH_SCRIPT = 'launch.ps1'
 
 /** Set on a pane whose launch must not use that variable (it is off for this agent, a team blocks full access,
  *  or Claude runs as root), whatever the user's shell exports later. */

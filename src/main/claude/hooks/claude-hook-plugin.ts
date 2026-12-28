@@ -1,11 +1,15 @@
 import { readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   CLAUDE_HOOK_PLUGIN_NAME,
-  CLAUDE_PERMISSION_HOOK_PLUGIN_NAME
+  CLAUDE_PERMISSION_HOOK_PLUGIN_NAME,
+  CLAUDE_PERMISSION_LAUNCH_SCRIPT,
+  CLAUDE_VALUE_OPTIONS_FILE
 } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
+import { agentRequiredValueOptions } from '#shared/agent-session/options/launch/agent-session-option-agent-args'
+import { getPowerShellClaudePermissionScript } from '#shared/shell/launch/agents/claude-shell-function'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 import type {
   HookCommandConfig,
@@ -17,6 +21,7 @@ import { writeHooksJsonAsync } from '../../agent-hooks/installation/configuratio
 import { claudeManagedHookForms } from './claude-async-permission-request'
 import { getInstalledManagedEventHookForms } from './claude-managed-event-hook'
 import { CLAUDE_MANAGED_EVENTS, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
+import { orcaPermissionRows } from './claude-permission-hook-rows'
 import { hasSameManagedHookInvocation, type ClaudeCompatibleHookSettings } from './hook-settings'
 
 const PLUGIN_MANIFEST = {
@@ -68,16 +73,26 @@ function permissionHooksPath(root: string): string {
   return join(root, 'hooks', 'hooks.json')
 }
 
+async function readPermissionRows(path: string): Promise<HookDefinition[]> {
+  const raw = await readFile(path, 'utf8').catch(() => '')
+  return orcaPermissionRows(parseHooksJsonText(raw)?.hooks?.PermissionRequest)
+}
+
 /** The published plugin's PermissionRequest rows; empty when it isn't published. */
-export async function readClaudePermissionHookPlugin(
-  userDataPath: string
-): Promise<HookDefinition[]> {
-  const raw = await readFile(
-    permissionHooksPath(getClaudePermissionHookPluginDir(userDataPath)),
-    'utf8'
-  ).catch(() => '')
-  const rows = parseHooksJsonText(raw)?.hooks?.PermissionRequest
-  return Array.isArray(rows) ? rows : []
+export function readClaudePermissionHookPlugin(userDataPath: string): Promise<HookDefinition[]> {
+  return readPermissionRows(permissionHooksPath(getClaudePermissionHookPluginDir(userDataPath)))
+}
+
+/** Every account loads the one plugin, so an account's own choice of an async hook waits beside its home. */
+function profilePermissionRowsPath(configDir: string): string {
+  return join(dirname(configDir), 'permission-hook.json')
+}
+
+/** The approval row the settings of this home gave up. */
+export function readMovedClaudePermissionHook(configDir?: string): Promise<HookDefinition[]> {
+  return configDir === undefined
+    ? readClaudePermissionHookPlugin(getAppEnvironment().getPath('userData'))
+    : readPermissionRows(profilePermissionRowsPath(configDir))
 }
 
 // Every request counts here: settings give up their hook on the word of a publish.
@@ -89,25 +104,48 @@ function inPermissionPluginOrder<T>(run: () => Promise<T>): Promise<T> {
   return result
 }
 
-async function publishVerified(path: string, value: Record<string, unknown>): Promise<void> {
-  const serialized = `${JSON.stringify(value, null, 2)}\n`
-  await writeHooksJsonAsync(path, value, { serialized })
+async function publishVerified(
+  path: string,
+  value: Record<string, unknown> | string
+): Promise<void> {
+  const serialized = typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`
+  await writeHooksJsonAsync(path, {}, { serialized })
   if ((await readFile(path, 'utf8')) !== serialized) {
     throw new Error(`${path} was changed while Orca published it`)
   }
 }
 
-/** Resolves true once the plugin is on disk with these rows; only then may Claude's settings drop theirs. */
-export async function publishClaudePermissionHookPlugin(rows: HookDefinition[]): Promise<boolean> {
+async function publishPermissionPlugin(rows: HookDefinition[]): Promise<void> {
   const root = getClaudePermissionHookPluginDir(getAppEnvironment().getPath('userData'))
+  await inPermissionPluginOrder(async () => {
+    await publishVerified(
+      join(root, CLAUDE_VALUE_OPTIONS_FILE),
+      `${agentRequiredValueOptions('claude').join('\n')}\n`
+    )
+    await publishVerified(
+      join(root, CLAUDE_PERMISSION_LAUNCH_SCRIPT),
+      getPowerShellClaudePermissionScript()
+    )
+    await publishVerified(join(root, '.claude-plugin', 'plugin.json'), PERMISSION_PLUGIN_MANIFEST)
+    // Last: a launch loads the plugin once this file is there.
+    await publishVerified(permissionHooksPath(root), { hooks: { PermissionRequest: rows } })
+  })
+}
+
+/** Resolves true once these rows are on disk outside this home's settings; only then may those drop theirs. */
+export async function publishMovedClaudePermissionHook(
+  rows: HookDefinition[],
+  configDir?: string
+): Promise<boolean> {
   try {
-    await inPermissionPluginOrder(async () => {
-      await publishVerified(join(root, '.claude-plugin', 'plugin.json'), PERMISSION_PLUGIN_MANIFEST)
-      await publishVerified(permissionHooksPath(root), { hooks: { PermissionRequest: rows } })
-    })
+    await (configDir === undefined
+      ? publishPermissionPlugin(rows)
+      : publishVerified(profilePermissionRowsPath(configDir), {
+          hooks: { PermissionRequest: rows }
+        }))
     return true
   } catch (error) {
-    console.warn('[agent-hooks] Claude permission hook plugin publish failed', error)
+    console.warn("[agent-hooks] Orca's Claude permission hook could not be published", error)
     return false
   }
 }

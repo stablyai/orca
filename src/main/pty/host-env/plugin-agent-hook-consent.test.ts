@@ -253,7 +253,11 @@ describe('local plugin selection', () => {
       'claude --permission-mode bypassPermissions',
       'claude --permission-mode=bypassPermissions fix',
       'claude --permission-mode plan --dangerously-skip-permissions',
-      'orca claude-teams --dangerously-skip-permissions'
+      'orca claude-teams --dangerously-skip-permissions',
+      // An id is optional here, so what starts with a dash stays an option.
+      'claude --resume --dangerously-skip-permissions',
+      'claude --resume abc --dangerously-skip-permissions',
+      'claude --append-system-prompt -- --dangerously-skip-permissions'
     ]) {
       expect(await claude(command, '1'), command).toEqual(drops('1'))
     }
@@ -261,6 +265,11 @@ describe('local plugin selection', () => {
       `claude "why does --dangerously-skip-permissions skip bypassPermissions?"`,
       'claude -- --dangerously-skip-permissions',
       'claude --append-system-prompt --dangerously-skip-permissions',
+      'claude --permission-mode plan --append-system-prompt "--dangerously-skip-permissions"',
+      'claude --resume abc --append-system-prompt --dangerously-skip-permissions',
+      'claude --resume abc -n --permission-mode bypassPermissions',
+      'claude --max-turns --dangerously-skip-permissions',
+      'claude --resume abc',
       'claude --settings ./bypassPermissions.json',
       'claude --allow-dangerously-skip-permissions',
       'claude --permission-mode bypassPermissions --permission-mode plan'
@@ -283,7 +292,12 @@ describe('local plugin selection', () => {
     // Settings that hold the hook turn the variable off; an open session needs the plugin if they drop it.
     claudeSettings({ Stop: orca, PermissionRequest: orca }, 'bypassPermissions')
     expect(await claude(bypass, '1')).toEqual(keeps('1'))
-    claudeSettings({ Stop: orca })
+    // So does anyone else's, whatever tool it is for; giving up Orca's too would gain nothing.
+    const notify = [{ matcher: 'Write', hooks: [{ type: 'command', command: '/x/notify.sh' }] }]
+    claudeSettings({ Stop: orca, PermissionRequest: notify })
+    expect(await claude(bypass, '1')).toEqual(keeps('1'))
+    claudeSettings({ Stop: orca, PermissionRequest: [] })
+    expect(await claude(bypass, '1')).toEqual(drops('1'))
 
     if (uid) {
       uid.mockReturnValue(0)

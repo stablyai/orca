@@ -7,13 +7,25 @@ import {
   CLAUDE_KEEP_PERMISSION_HOOK_ENV,
   CLAUDE_MANAGED_HOOK_COMMAND_PATTERN,
   CLAUDE_PERMISSION_GUARD_SKIP_ENV,
-  CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV
+  CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV,
+  CLAUDE_PERMISSION_LAUNCH_SCRIPT,
+  CLAUDE_VALUE_OPTIONS_FILE
 } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
 
-/** Claude settings that start in bypass mode, matched as text: a shell has no JSON parser. */
+// Settings are matched as text, line by line: a shell has no JSON parser.
+const SPACE = { posix: '[:space:]', perl: '\\s' }
+
 function bypassDefaultPattern(space: string): string {
-  return `"defaultMode"${space}*:${space}*"bypassPermissions"`
+  return `"defaultMode"[${space}]*:[${space}]*"bypassPermissions"`
 }
+
+/** Any PermissionRequest entry, for any tool, makes Claude ignore the variable; an empty list doesn't. */
+function permissionHookPattern(space: string): string {
+  return `"PermissionRequest"[${space}]*:[${space}]*([[][${space}]*)?([^][${space}]|$)`
+}
+
+/** Claude reads a project's settings from the folder it starts in, never from one above it. */
+const PROJECT_SETTINGS = '.claude/settings.json .claude/settings.local.json'
 
 /**
  * Re-read account selection on every launch in Orca-routed panes with a real claude binary.
@@ -25,7 +37,7 @@ function bypassDefaultPattern(space: string): string {
  * Shell invariants kept out of the emitted script to preserve worker bundle budget:
  * - `typeset -f`: a user's own claude function wins; `command -v` prints bare names (`-x` checks cwd).
  * - Hook plugin: only attach when the config folder (by default `.claude` in the home Claude reads) has no Orca hooks yet; Windows paths split on `;`.
- * - Permission plugin: Claude ignores its guard-skip variable outside bypass mode and while any PermissionRequest hook is set, so only a bypass launch with it on goes without. The status plugin may already hold the hook, and the hook itself leaves an approval to settings that hold it.
+ * - Permission plugin: Claude ignores its guard-skip variable outside bypass mode and while any PermissionRequest hook is set, so only a bypass launch with it on and no such hook in its settings goes without. The status plugin may already hold the hook, and the hook itself leaves an approval to settings that hold it.
  * - WSL pointers start with `~/`, resolved against guest `$HOME`.
  * - `exec` + `unset -f`: keeps Claude leading the foreground group in bash (where `exec` only runs external binaries, not `command`) and avoids zsh function recursion or hijacking (`claude` or a user `env` such as grc).
  * - MSYS/Cygwin: exec Claude directly since exec of MSYS `env` orphans it from the pane tree; `command` (zsh: `posix_builtins`) turns a readonly error into the `env` fallback.
@@ -37,7 +49,7 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
    [[ -n "\${ORCA_CLAUDE_PROFILE_POINTER:-}" || -n "\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" || "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' ]]; then
   function __orca_claude_hook_plugin {
     local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_permission="\${${CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV}:-}"
-    local __orca_skip="\${${CLAUDE_PERMISSION_GUARD_SKIP_ENV}:-}" __orca_sep=':' __orca_config="\${HOME:-}" __orca_list __orca_mode=
+    local __orca_skip="\${${CLAUDE_PERMISSION_GUARD_SKIP_ENV}:-}" __orca_sep=':' __orca_config="\${HOME:-}" __orca_list __orca_mode= __orca_valued __orca_nl=$'\\n'
     __orca_claude_plugins="\${CLAUDE_CODE_PLUGIN_DIRS:-}"
     case "$__orca_plugin" in [A-Za-z]:*) __orca_sep=';' __orca_config="\${USERPROFILE:-$__orca_config}" ;; esac
     __orca_config="\${1:-$__orca_config/.claude}"
@@ -51,19 +63,24 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     [ -n "$__orca_permission" ] || return 0
     shift 2
     case "\${__orca_skip//[[:space:]]/}" in 1|[Tt][Rr][Uu][Ee]|[Yy][Ee][Ss]|[Oo][Nn]) __orca_skip=1 ;; *) __orca_skip= ;; esac
-    while [ -n "$__orca_skip" ] && [ $# -gt 0 ] && [ "$1" != -- ]; do
-      case "$1" in
-        --dangerously-skip-permissions) __orca_mode=bypassPermissions; break ;;
-        --permission-mode) __orca_mode="\${2:-}"; [ $# -lt 2 ] || shift ;;
-        --permission-mode=*) __orca_mode="\${1#*=}" ;;
+    if [ -n "$__orca_skip" ]; then
+      __orca_valued="$__orca_nl$(cat "$__orca_permission/${CLAUDE_VALUE_OPTIONS_FILE}" 2>/dev/null)$__orca_nl"
+      while [ $# -gt 0 ] && [ "$1" != -- ]; do
+        case "$1" in
+          --dangerously-skip-permissions) __orca_mode=bypassPermissions; break ;;
+          --permission-mode) __orca_mode="\${2:-}" ;;
+          --permission-mode=*) __orca_mode="\${1#*=}" ;;
+        esac
+        case "$__orca_valued" in *"$__orca_nl$1$__orca_nl"*) [ $# -lt 2 ] || shift ;; esac
+        shift
+      done
+      case "$__orca_mode" in
+        bypassPermissions) ;;
+        '') grep -qsE '${bypassDefaultPattern(SPACE.posix)}' "$__orca_config/settings.json" || __orca_skip= ;;
+        *) __orca_skip= ;;
       esac
-      shift
-    done
-    case "$__orca_mode" in
-      bypassPermissions) ;;
-      '') grep -qsE '${bypassDefaultPattern('[[:space:]]')}' "$__orca_config/settings.json" || __orca_skip= ;;
-      *) __orca_skip= ;;
-    esac
+      ! grep -qsE '${permissionHookPattern(SPACE.posix)}' "$__orca_config/settings.json" ${PROJECT_SETTINGS} || __orca_skip=
+    fi
     case "$__orca_list" in *"$__orca_sep$__orca_plugin$__orca_sep"*)
       ! grep -qs '"PermissionRequest"' "$__orca_plugin/hooks/hooks.json" || __orca_skip=1 ;;
     esac
@@ -151,18 +168,19 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
     set -l skip
     if string match -qir -- '^\\s*(1|true|yes|on)\\s*$' "$${CLAUDE_PERMISSION_GUARD_SKIP_ENV}"
       set -l mode
-      set -l next
+      set -l option
+      set -l valued (cat "$permission/${CLAUDE_VALUE_OPTIONS_FILE}" 2>/dev/null)
       for arg in $argv
-        if test -n "$next"
-          set mode "$arg"
-          set next
+        if test -n "$option"
+          test "$option" = --permission-mode; and set mode "$arg"
+          set option
         else if test "$arg" = --
           break
         else if test "$arg" = --dangerously-skip-permissions
           set mode bypassPermissions
           break
-        else if test "$arg" = --permission-mode
-          set next 1
+        else if contains -- "$arg" $valued
+          set option "$arg"
         else if string match -q -- '--permission-mode=*' "$arg"
           set mode (string replace -- '--permission-mode=' '' "$arg")
         end
@@ -170,7 +188,10 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
       if test "$mode" = bypassPermissions
         set skip 1
       else if test -z "$mode"; and test -f "$settings"
-        string match -qr -- '${bypassDefaultPattern('\\s')}' < "$settings"; and set skip 1
+        string match -qr -- '${bypassDefaultPattern(SPACE.perl)}' < "$settings"; and set skip 1
+      end
+      for file in "$settings" ${PROJECT_SETTINGS}
+        test -f "$file"; and string match -qr -- '${permissionHookPattern(SPACE.perl)}' < "$file"; and set skip
       end
     end
     contains -- "$plugin" $dirs; and string match -q -- '*"PermissionRequest"*' < "$plugin/hooks/hooks.json"; and set skip 1
@@ -231,26 +252,22 @@ set -e __orca_claude_type
  * `Remove-Item` (on .NET 9+, setting `$null` writes `""` instead of deleting the env var).
  * A batch file ends its arguments at the first newline, so a multi-line prompt skips npm's `claude.cmd`
  * for the program it wraps.
+ * Keep it short: a pane's whole startup script, encoded, has to fit one Windows command line.
+ * So the rule for the permission plugin is a file in that plugin, run here in the function's own scope.
  */
 export function getPowerShellClaudeShellFunction(): string {
   return `if (($env:ORCA_CLAUDE_PROFILE_POINTER -or $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} -or $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}') -and
     (Get-Command claude -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript)) {
 function Global:claude {
-    $names = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', 'CLAUDE_CODE_OAUTH_TOKEN', '${CLAUDE_PERMISSION_GUARD_SKIP_ENV}')
+    $names = 'CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', 'CLAUDE_CODE_OAUTH_TOKEN'
     $saved = @{}
     foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
     try {
         if ($env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and !(Test-Path Env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES)) {
             $env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES = '1'
         }
-        if ($env:${CLAUDE_KEEP_PERMISSION_HOOK_ENV}) {
-            Remove-Item Env:${CLAUDE_PERMISSION_GUARD_SKIP_ENV} -ea 0
-        }
         $pointer = $env:ORCA_CLAUDE_PROFILE_POINTER
-        $account = ''
-        if ([IO.File]::Exists($pointer)) {
-            $account = [IO.File]::ReadAllText($pointer).TrimEnd()
-        }
+        $account = if ([IO.File]::Exists($pointer)) { [IO.File]::ReadAllText($pointer).TrimEnd() }
         $own = ("$env:ORCA_CLAUDE_USER_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\')
         if (!$pointer -or (
             $env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
@@ -263,10 +280,9 @@ function Global:claude {
             $global:LASTEXITCODE = 1
             return
         } else {
-            if (![IO.Directory]::Exists($account)) { $null = New-Item -ItemType Directory -Path $account -Force -ea 0 }
+            $null = New-Item -ItemType Directory -Path $account -Force -ea 0
             Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN -ea 0
-            $env:CLAUDE_CONFIG_DIR = $account
-            $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR = $account
+            $env:CLAUDE_CONFIG_DIR = $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR = $account
         }
         $plugin = $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV}
         $config = ($env:CLAUDE_CONFIG_DIR, "$(($env:USERPROFILE, $HOME -match '.')[0])/.claude" -match '.')[0]
@@ -277,24 +293,9 @@ function Global:claude {
             !(Select-String -Quiet '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath "$config/settings.json" -ea 0)) {
             $env:CLAUDE_CODE_PLUGIN_DIRS = ($plugins += $plugin) -join $sep
         }
-        $permission = $env:${CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV}
-        if ($permission) {
-            $skip = $env:${CLAUDE_PERMISSION_GUARD_SKIP_ENV} -match '^\\s*(1|true|yes|on)\\s*$'
-            if ($skip) {
-                $mode = ''
-                for ($i = 0; $i -lt $args.Count -and "$($args[$i])" -cne '--'; $i++) {
-                    $word = "$($args[$i])"
-                    if ($word -ceq '--dangerously-skip-permissions') { $mode = 'bypassPermissions'; break }
-                    if ($word -ceq '--permission-mode') { $mode = "$($args[++$i])" }
-                    elseif ($word -clike '--permission-mode=*') { $mode = $word.Substring('--permission-mode='.Length) }
-                }
-                $skip = if ($mode) { $mode -ceq 'bypassPermissions' }
-                    else { Select-String -CaseSensitive -Quiet '${bypassDefaultPattern('\\s')}' -LiteralPath "$config/settings.json" -ea 0 }
-            }
-            if ($plugin -and $plugins -contains $plugin -and (Select-String -Quiet '"PermissionRequest"' -LiteralPath "$plugin/hooks/hooks.json" -ea 0)) { $skip = $true }
-            $plugins = @($plugins -ne $permission)
-            if (!$skip -and [IO.File]::Exists("$permission/hooks/hooks.json")) { $plugins += $permission }
-            $env:CLAUDE_CODE_PLUGIN_DIRS = $plugins -join $sep
+        $words = $args
+        if ($permission = $env:${CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV}) {
+            Get-Content -Raw -LiteralPath $permission/${CLAUDE_PERMISSION_LAUNCH_SCRIPT} -ea 0 | Invoke-Expression
         }
         $exe = (Get-Command claude -CommandType Application,ExternalScript -ea Stop | Select-Object -First 1).Source
         if ($exe -match '\\.(bat|cmd)$' -and $args -match '[\\r\\n]') {
@@ -314,5 +315,38 @@ function Global:claude {
     }
 }
 }
+`
+}
+
+/** The posix and fish functions' rule for the permission plugin, over the variables of the function above. */
+export function getPowerShellClaudePermissionScript(): string {
+  return `$guard = '${CLAUDE_PERMISSION_GUARD_SKIP_ENV}'
+$names += $guard
+$saved[$guard] = [Environment]::GetEnvironmentVariable($guard)
+if ($env:${CLAUDE_KEEP_PERMISSION_HOOK_ENV}) { Remove-Item Env:$guard -ea 0 }
+$settings = "$config/settings.json"
+$skip = [Environment]::GetEnvironmentVariable($guard) -match '^\\s*(1|true|yes|on)\\s*$'
+if ($skip) {
+    $mode = ''
+    $option = ''
+    $valued = Get-Content -LiteralPath "$permission/${CLAUDE_VALUE_OPTIONS_FILE}" -ea 0
+    foreach ($word in $words) {
+        if ($option) {
+            if ($option -ceq '--permission-mode') { $mode = "$word" }
+            $option = ''
+        }
+        elseif ("$word" -ceq '--') { break }
+        elseif ("$word" -ceq '--dangerously-skip-permissions') { $mode = 'bypassPermissions'; break }
+        elseif ($valued -ccontains "$word") { $option = "$word" }
+        elseif ("$word" -clike '--permission-mode=*') { $mode = "$word".Substring('--permission-mode='.Length) }
+    }
+    $skip = if ($mode) { $mode -ceq 'bypassPermissions' }
+        else { Select-String -CaseSensitive -Quiet '${bypassDefaultPattern(SPACE.perl)}' -LiteralPath $settings -ea 0 }
+    if (Select-String -CaseSensitive -Quiet '${permissionHookPattern(SPACE.perl)}' -LiteralPath $settings, ${PROJECT_SETTINGS.replace(' ', ', ')} -ea 0) { $skip = $false }
+}
+if ($plugins -contains $plugin -and (Select-String -Quiet '"PermissionRequest"' -LiteralPath "$plugin/hooks/hooks.json" -ea 0)) { $skip = $true }
+$plugins = @($plugins -ne $permission)
+if (!$skip -and [IO.File]::Exists("$permission/hooks/hooks.json")) { $plugins += $permission }
+$env:CLAUDE_CODE_PLUGIN_DIRS = $plugins -join $sep
 `
 }

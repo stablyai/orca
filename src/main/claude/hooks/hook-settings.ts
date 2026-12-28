@@ -67,10 +67,11 @@ export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: strin
   return join(configDir ?? hookDefaultConfigDir(settings), 'settings.json')
 }
 
-/** Claude's own settings, empty when there is no file and null when it cannot be read or parsed. */
-export async function readClaudeHookSettings(): Promise<HooksConfig | null> {
-  return readFile(getConfigPath(), 'utf8').then(parseHooksJsonText, (error: unknown) =>
-    isDefinitiveAbsence(error) ? {} : null
+/** Claude's settings, empty when there is no file and null when it cannot be read or parsed. */
+export async function readClaudeHookSettings(configDir?: string): Promise<HooksConfig | null> {
+  return readFile(getConfigPath(CLAUDE_HOOK_SETTINGS, configDir), 'utf8').then(
+    parseHooksJsonText,
+    (error: unknown) => (isDefinitiveAbsence(error) ? {} : null)
   )
 }
 

@@ -15,8 +15,10 @@ import { describe, expect, it } from 'vitest'
 import {
   CLAUDE_HOOK_PLUGIN_DIR_ENV,
   CLAUDE_KEEP_PERMISSION_HOOK_ENV,
-  CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV
+  CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV,
+  CLAUDE_VALUE_OPTIONS_FILE
 } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
+import { agentRequiredValueOptions } from '../../../agent-session/options/launch/agent-session-option-agent-args'
 import { getFishClaudeShellFunction, getPosixClaudeShellFunction } from './claude-shell-function'
 
 function resolvePosixTool(name: string): string | null {
@@ -281,11 +283,15 @@ describe('Orca hooks in the default Claude home', () => {
         const plugin = join(root, 'orca-permission-hooks')
         const status = join(root, 'orca-status-hooks')
         const settings = join(root, '.claude', 'settings.json')
-        for (const dir of ['bin', '.claude', 'orca-permission-hooks/hooks']) {
+        for (const dir of ['bin', '.claude', 'orca-permission-hooks/hooks', 'project/.claude']) {
           mkdirSync(join(root, dir), { recursive: true })
         }
         const published = join(plugin, 'hooks', 'hooks.json')
         writeFileSync(published, '{}')
+        writeFileSync(
+          join(plugin, CLAUDE_VALUE_OPTIONS_FILE),
+          `${agentRequiredValueOptions('claude').join('\n')}\n`
+        )
         writeFileSync(
           join(root, 'bin', 'claude'),
           `#!/bin/sh\necho "\${CLAUDE_CODE_PLUGIN_DIRS-none}|\${${name}-unset}"\n`
@@ -293,6 +299,7 @@ describe('Orca hooks in the default Claude home', () => {
         chmodSync(join(root, 'bin', 'claude'), 0o755)
         const run = (args = '', env: Record<string, string> = { [name]: '1' }): string =>
           spawnSync(path, ['-c', `${fn}\nclaude ${args}`], {
+            cwd: join(root, 'project'),
             env: {
               HOME: root,
               PATH: `${join(root, 'bin')}:/usr/bin:/bin`,
@@ -302,16 +309,23 @@ describe('Orca hooks in the default Claude home', () => {
             },
             encoding: 'utf8'
           }).stdout.trim()
-        const write = (permissions: object): void =>
+        const write = (permissions: object, hooks: object = {}): void =>
           writeFileSync(
             settings,
-            JSON.stringify({ permissions, hooks: { Stop: [{ hooks: [orcaHook] }] } }, null, 2)
+            JSON.stringify(
+              { permissions, hooks: { Stop: [{ hooks: [orcaHook] }], ...hooks } },
+              null,
+              2
+            )
           )
         const bypasses = [
           '--dangerously-skip-permissions',
           '--permission-mode bypassPermissions',
           '--permission-mode=bypassPermissions fix',
-          '--permission-mode plan --dangerously-skip-permissions'
+          '--permission-mode plan --dangerously-skip-permissions',
+          '--resume abc --dangerously-skip-permissions',
+          '--resume --dangerously-skip-permissions',
+          '--append-system-prompt -- --dangerously-skip-permissions'
         ]
 
         write({ allow: ['Bash(echo bypassPermissions)'] })
@@ -329,14 +343,33 @@ describe('Orca hooks in the default Claude home', () => {
           '-- --dangerously-skip-permissions',
           '--settings ./bypassPermissions.json',
           '--allow-dangerously-skip-permissions',
-          '--permission-mode bypassPermissions --permission-mode plan'
+          '--permission-mode bypassPermissions --permission-mode plan',
+          '--permission-mode plan --append-system-prompt "--dangerously-skip-permissions"',
+          '--resume abc --model --dangerously-skip-permissions',
+          '-n --permission-mode bypassPermissions',
+          '--resume abc'
         ]) {
           expect(run(args), args).toBe(`${plugin}|1`)
+          const preloaded = { [name]: '1', CLAUDE_CODE_PLUGIN_DIRS: `/a:${plugin}` }
+          expect(run(args, preloaded), args).toBe(`/a:${plugin}|1`)
         }
         const loaded = { CLAUDE_CODE_PLUGIN_DIRS: `/a:${plugin}:/b` }
         expect(run('', loaded)).toBe(`/a:${plugin}:/b|unset`)
         for (const value of ['true', 'YES', 'On']) {
           expect(run(bypasses[0], { ...loaded, [name]: value })).toBe(`/a:/b|${value}`)
+        }
+
+        // Anyone's approval hook turns the variable off by itself; giving up Orca's too gains nothing.
+        const notify = [{ matcher: 'Write', hooks: [{ type: 'command', command: '/x/notify.sh' }] }]
+        write({}, { PermissionRequest: notify })
+        expect(run(bypasses[0])).toBe(`${plugin}|1`)
+        write({}, { PermissionRequest: [] })
+        expect(run(bypasses[0])).toBe('none|1')
+        for (const file of ['settings.json', 'settings.local.json']) {
+          const project = join(root, 'project', '.claude', file)
+          writeFileSync(project, JSON.stringify({ hooks: { PermissionRequest: notify } }))
+          expect(run(bypasses[0]), file).toBe(`${plugin}|1`)
+          rmSync(project)
         }
 
         write({ defaultMode: 'bypassPermissions' })

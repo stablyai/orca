@@ -178,3 +178,34 @@ it('moves on to an approval that opened behind an answered question', async () =
   vi.advanceTimersByTime(5_000)
   expect(row().state).toBe('working')
 })
+
+it.each([
+  ['git status --short', 'git status'],
+  ['git status', 'git status --short']
+])('keeps asking about %s when %s finishes', async (asked, finished) => {
+  await hook('PreToolUse', tool('toolu_finished', finished))
+  osc(`blocked:kind=permission:msg=${btoa(`approve Bash: ${asked}`)}`)
+  vi.advanceTimersByTime(20)
+  // The asked call's own hook can land after the report.
+  await hook('PreToolUse', tool('toolu_asked', asked))
+  vi.advanceTimersByTime(2_000)
+  await hook('PostToolUse', tool('toolu_finished', finished))
+  expect(row()).toMatchObject({ state: 'waiting', toolInput: `approve Bash: ${asked}` })
+  await hook('PostToolUse', tool('toolu_asked', asked))
+  expect(row().state).toBe('working')
+})
+
+it('keeps the grace running when a report only adds progress', async () => {
+  osc(`blocked:${APPROVE_RM}`)
+  vi.advanceTimersByTime(700)
+  osc(`blocked:progress=40:${APPROVE_RM}`)
+  vi.advanceTimersByTime(700)
+  expect(row().state).toBe('working')
+  vi.advanceTimersByTime(200)
+  expect(row()).toMatchObject({ state: 'waiting', toolInput: 'approve Bash: rm -rf build' })
+  // Nor does it reopen a dialog that a hook ended.
+  await hook('PostToolUse', tool('toolu_rm', 'rm -rf build'))
+  osc(`blocked:progress=60:${APPROVE_RM}`)
+  vi.advanceTimersByTime(5_000)
+  expect(row().state).toBe('working')
+})

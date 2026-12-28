@@ -7,9 +7,13 @@ import { runProcess } from '@orca/process-host'
 import {
   CLAUDE_HOOK_PLUGIN_DIR_ENV,
   CLAUDE_KEEP_PERMISSION_HOOK_ENV,
-  CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV
+  CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV,
+  CLAUDE_PERMISSION_LAUNCH_SCRIPT,
+  CLAUDE_VALUE_OPTIONS_FILE
 } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
+import { agentRequiredValueOptions } from '../../../agent-session/options/launch/agent-session-option-agent-args'
 import { quotePowerShellLiteral } from '../powershell-native-argument'
+import { getPowerShellClaudePermissionScript } from './claude-shell-function'
 import { getPowerShellAgentWrappers } from './powershell-agent-wrappers'
 
 const NPM_SHIM = `@ECHO off\r\n"%~dp0\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe" %*\r\n`
@@ -88,16 +92,31 @@ it.each(['powershell.exe', 'pwsh'])(
       const name = 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
       const plugin = join(root, 'orca-permission-hooks')
       const status = join(root, 'orca-status-hooks')
-      const [asks, bypasses, bare] = ['asks', 'bypasses', 'bare'].map((dir) => join(root, dir))
+      const [asks, bypasses, bare, notifies, empty] = [
+        'asks',
+        'bypasses',
+        'bare',
+        'notifies',
+        'empty'
+      ].map((dir) => join(root, dir))
       const hook = { hooks: [{ type: 'command', command: '/h/.orca/agent-hooks/claude-hook.sh' }] }
-      const settings = (defaultMode: string) =>
-        JSON.stringify({ permissions: { defaultMode }, hooks: { Stop: [hook] } }, null, 2)
+      const settings = (defaultMode: string, hooks: object = {}) =>
+        JSON.stringify({ permissions: { defaultMode }, hooks: { Stop: [hook], ...hooks } }, null, 2)
+      const notify = [{ matcher: 'Write', hooks: [{ type: 'command', command: '/x/notify.sh' }] }]
       for (const [path, content] of [
         [join(plugin, 'hooks', 'hooks.json'), '{}'],
+        [join(plugin, CLAUDE_VALUE_OPTIONS_FILE), agentRequiredValueOptions('claude').join('\n')],
+        [join(plugin, CLAUDE_PERMISSION_LAUNCH_SCRIPT), getPowerShellClaudePermissionScript()],
         [join(status, 'hooks', 'hooks.json'), '{"hooks":{"PermissionRequest":[]}}'],
         [join(asks, 'settings.json'), settings('plan')],
         [join(bypasses, 'settings.json'), settings('bypassPermissions')],
         [join(bare, 'settings.json'), '{}'],
+        [join(notifies, 'settings.json'), settings('plan', { PermissionRequest: notify })],
+        [join(empty, 'settings.json'), settings('plan', { PermissionRequest: [] })],
+        [
+          join(root, 'project', '.claude', 'settings.local.json'),
+          JSON.stringify({ hooks: { PermissionRequest: notify } })
+        ],
         [join(root, 'claude.ps1'), `"$env:CLAUDE_CODE_PLUGIN_DIRS|$env:${name}"`]
       ]) {
         await mkdir(join(path, '..'), { recursive: true })
@@ -114,10 +133,26 @@ it.each(['powershell.exe', 'pwsh'])(
         [asks, '1', "'--' --dangerously-skip-permissions", '', `${plugin}|1`],
         [asks, '1', '--settings ./bypassPermissions.json', '', `${plugin}|1`],
         [asks, '1', '--allow-dangerously-skip-permissions', '', `${plugin}|1`],
+        [
+          asks,
+          '1',
+          '--permission-mode plan --append-system-prompt "--dangerously-skip-permissions"',
+          '',
+          `${plugin}|1`
+        ],
+        [asks, '1', '--resume abc --model --dangerously-skip-permissions', '', `${plugin}|1`],
+        [asks, '1', '-n --permission-mode bypassPermissions', '', `${plugin}|1`],
+        [asks, '1', '--resume abc', '', `${plugin}|1`],
+        [asks, '1', '--resume abc --dangerously-skip-permissions', '', '|1'],
+        [asks, '1', "--append-system-prompt '--' --dangerously-skip-permissions", '', '|1'],
+        // Anyone's approval hook turns the variable off by itself; giving up Orca's too gains nothing.
+        [notifies, '1', '--dangerously-skip-permissions', '', `${plugin}|1`],
+        [empty, '1', '--dangerously-skip-permissions', '', '|1'],
         [bypasses, '1', '', '', '|1'],
         [bypasses, '1', '--permission-mode plan', '', `${plugin}|1`],
         // Two copies would hold two approvals.
-        [bare, '', '', '', `${status}|`]
+        [bare, '', '', '', `${status}|`],
+        [asks, '1', '--dangerously-skip-permissions', '', `${plugin}|1`, 'project']
       ]
       const ran = await runProcess({
         program: powershell,
@@ -130,8 +165,9 @@ it.each(['powershell.exe', 'pwsh'])(
           [
             `$env:PATH = ${quotePowerShellLiteral(root + delimiter)} + $env:PATH`,
             getPowerShellAgentWrappers(),
-            ...cases.map(([config, value, args, keep]) =>
+            ...cases.map(([config, value, args, keep, , folder = '.']) =>
               [
+                `Set-Location -LiteralPath ${quotePowerShellLiteral(join(root, folder))}`,
                 `$env:CLAUDE_CONFIG_DIR = ${quotePowerShellLiteral(config)}`,
                 `$env:${name} = '${value}'`,
                 `$env:${CLAUDE_KEEP_PERMISSION_HOOK_ENV} = '${keep}'`,

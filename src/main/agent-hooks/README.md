@@ -31,16 +31,22 @@ The next hook event takes the pane back. The rule lives in
 `src/shared/program-status/`.
 
 Claude ignores `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS` while any `PermissionRequest` hook is
-configured, and outside bypass mode. Orca's copy of that hook lives in two places:
+configured, whatever tool it is for, and outside bypass mode. Orca's copy of that hook lives in two places:
 
-- **A plugin, `orca-permission-hooks`,** always published with Claude's hooks. Every Claude launch loads it
-  except a bypass launch with the variable on. Its copy answers only while Claude's settings lack the hook.
+- **A plugin, `orca-permission-hooks`,** always published with Claude's hooks. Every Claude that Orca launches
+  or that a pane's `claude` function runs loads it, except a bypass launch where the variable takes effect. Its
+  copy answers only while Claude's settings lack the hook.
 - **Claude's settings,** except on a host that turns the variable on (Orca's Claude environment or the login
-  shell). They give the hook up only once the plugin is on disk, and account profiles follow them.
+  shell). They give the hook up only once the plugin is on disk, and account profiles follow them. An account's
+  own `async` choice waits in `permission-hook.json` beside its home.
 
-So a session that is open while the hook moves keeps one copy. Sessions started before Orca published the
-plugin have none after the first move, and rely on Claude's own report (above). The user's own
-`PermissionRequest` entries stay, and still disable the variable.
+Someone else's `PermissionRequest` entry disables the variable by itself, so Orca's hook then stays: in the
+settings that hold the entry, and as the plugin when the project's `.claude/settings.json` or
+`settings.local.json` does. Orca doesn't look for one in other plugins or managed settings.
+
+So a session that is open while the hook moves keeps one copy. After a move, sessions started before Orca
+published the plugin have none, nor does a Claude typed by its full path, in `cmd.exe` or through the user's own
+`claude` function. Those rely on Claude's own report (above).
 
 The variable lifts more than the prompt before removals such as `rm`: with Claude in Chrome it also skips the
 safety check, the permission prompt and the extension's site permissions, in every browser connected to the

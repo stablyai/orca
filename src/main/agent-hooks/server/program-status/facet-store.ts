@@ -32,6 +32,11 @@ type StoredProgramStatus = {
   dialog?: ProgramDialog
 }
 
+/** Two reports in a row that differ only in progress are about one dialog. */
+function sameDialog(a: ProgramStatusFacet, b: ProgramStatusFacet): boolean {
+  return a.state === b.state && a.kind === b.kind && a.message === b.message
+}
+
 function dialogOf(facet: ProgramStatusFacet): ProgramDialog | undefined {
   return facet.state === 'blocked' && isTurnScopedProgramStatusKind(facet.kind)
     ? { report: facet }
@@ -51,7 +56,11 @@ export class ProgramStatusFacetStore {
       return false
     }
     this.byPaneKey.delete(paneKey)
-    this.byPaneKey.set(paneKey, { ...previous, facet, dialog: dialogOf(facet) })
+    this.byPaneKey.set(paneKey, {
+      ...previous,
+      facet,
+      dialog: previous && sameDialog(previous.facet, facet) ? previous.dialog : dialogOf(facet)
+    })
     if (this.byPaneKey.size > MAX_PROGRAM_STATUS_FACETS) {
       const oldest = this.byPaneKey.keys().next().value
       if (oldest !== undefined) {

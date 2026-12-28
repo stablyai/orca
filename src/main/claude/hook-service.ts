@@ -47,13 +47,14 @@ import { installClaudeManagedStatusLine, retireClaudeManagedStatusLine } from '.
 import { refuseProfileAtDefaultHome } from './hooks/claude-profile-hook-target'
 import {
   publishClaudeHookPlugin,
-  publishClaudePermissionHookPlugin,
-  readClaudePermissionHookPlugin,
+  publishMovedClaudePermissionHook,
+  readMovedClaudePermissionHook,
   removeClaudeHookPlugin
 } from './hooks/claude-hook-plugin'
 import {
   claudePermissionHookRow,
-  withPluginPermissionHook
+  hasForeignPermissionHook,
+  withMovedPermissionHook
 } from './hooks/claude-permission-hook-rows'
 import {
   applyManagedHooks,
@@ -235,7 +236,7 @@ export class ClaudeHookService {
     const form = { execForm: claudeAcceptsExecFormHooks(options.claudeVersion), posixOnly }
     const hookFor = (eventName: string): HookCommandConfig =>
       getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, form)
-    const { placed, pluginRows } = await this.placePermissionHook(options, hookFor)
+    const { placed, movedRows } = await this.placePermissionHook(options, hookFor)
     if (options.shouldContinue?.() === false) {
       return this.getStatus(options)
     }
@@ -245,9 +246,13 @@ export class ClaudeHookService {
         return this.unparsableSettings(configPath, unparsable)
       }
 
-      const plan = this.managedHookPlan(placed)
+      // The variable is off with someone else's hook here too, so giving up Orca's would gain nothing.
+      const target = hasForeignPermissionHook(config)
+        ? { ...placed, skipsPermissionGuard: false }
+        : placed
+      const plan = this.managedHookPlan(target)
       let nextConfig = applyManagedHooks(
-        withPluginPermissionHook(config, pluginRows, plan),
+        withMovedPermissionHook(config, movedRows, plan),
         hookFor,
         getManagedScriptFileName(this.options.settings),
         plan,
@@ -260,7 +265,14 @@ export class ClaudeHookService {
         writeManagedScript(scriptPath, payload)
       }
       if (options.configDir === undefined) {
-        publishClaudeHookPlugin(this.options, nextConfig.hooks ?? {}, plan, scriptPath, exePath)
+        publishClaudeHookPlugin(
+          this.options,
+          nextConfig.hooks ?? {},
+          // Another config folder may not have that other hook.
+          this.managedHookPlan(placed),
+          scriptPath,
+          exePath
+        )
       }
       let recordStatusLineInstall = (): void => {}
       // Profiles inherit statusLine from the default-home settings copy.
@@ -273,36 +285,39 @@ export class ClaudeHookService {
       }
       if (writeHooksJson(configPath, nextConfig, { computedFrom: raw })) {
         recordStatusLineInstall()
-        return this.getStatus(placed)
+        return this.getStatus(target)
       }
     }
     return this.settingsKeptChanging(configPath)
   }
 
-  /** Publishes the approval hook's plugin before settings may drop theirs; if that fails, they keep it. */
+  /** Publishes the approval hook elsewhere before settings may drop theirs; if that fails, they keep it. */
   private async placePermissionHook(
     options: ClaudeHookTargetOptions,
     hookFor: (eventName: string) => HookCommandConfig
-  ): Promise<{ placed: ClaudeHookTargetOptions; pluginRows: HookDefinition[] }> {
+  ): Promise<{ placed: ClaudeHookTargetOptions; movedRows: HookDefinition[] }> {
     const plan = this.managedHookPlan(options)
-    if (
-      this.options.agent !== 'claude' ||
-      options.configDir !== undefined ||
-      !plan.permissionRequest
-    ) {
-      return { placed: options, pluginRows: [] }
+    if (this.options.agent !== 'claude') {
+      return { placed: options, movedRows: [] }
     }
-    const pluginRows = await readClaudePermissionHookPlugin(getAppEnvironment().getPath('userData'))
-    const config = await readClaudeHookSettings()
+    const { configDir } = options
+    const movedRows = await readMovedClaudePermissionHook(configDir)
+    // The plugin is always published; an account that never gave its hook up needs no record of it.
+    const untouched = configDir !== undefined && movedRows.length === 0
+    if (!plan.permissionRequest || (untouched && plan.permissionRequest === 'settings')) {
+      return { placed: options, movedRows }
+    }
+    const config = await readClaudeHookSettings(configDir)
     const published =
       config !== null &&
       options.shouldContinue?.() !== false &&
-      (await publishClaudePermissionHookPlugin(
-        claudePermissionHookRow(withPluginPermissionHook(config, pluginRows, plan), hookFor)
+      (await publishMovedClaudePermissionHook(
+        claudePermissionHookRow(withMovedPermissionHook(config, movedRows, plan), hookFor),
+        configDir
       ))
     return {
       placed: published ? options : { ...options, skipsPermissionGuard: false },
-      pluginRows
+      movedRows
     }
   }
 

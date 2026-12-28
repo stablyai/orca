@@ -3,9 +3,9 @@ import {
   resolveTuiAgentLaunchEnv,
   type AgentLaunchProfileSettings
 } from '../choices/tui-agent-launch-defaults'
+import { agentRequiredValueOptions } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { isAgentExecutableToken } from '../startup/agent-executable-args'
 import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
-import { analyzeAgentChoiceWords } from './agent-permission-args'
 import { agentPermissionHostPlatform, permissionEnvNameMatches } from './agent-permission-env'
 import { YOLO_TUI_AGENT_ARGS } from './tui-agent-permissions'
 
@@ -33,18 +33,27 @@ export function claudeLaunchSettingsSkipPermissionGuard(
   )
 }
 
-/** Claude's own words: what follows the executable, up to `--`, without the values of other options. */
-function claudeOptionWords(tokens: readonly string[]): string[] {
-  const words = tokens.slice(
-    tokens.findIndex(
-      (token) => isAgentExecutableToken(token, ['claude']) || token === 'claude-teams'
-    ) + 1
+/** The mode Claude's own options ask for, the last one winning; the pane's claude function applies the same rule. */
+function claudeModeOption(tokens: readonly string[]): string | undefined {
+  const takesValue = agentRequiredValueOptions('claude')
+  const start = tokens.findIndex(
+    (token) => isAgentExecutableToken(token, ['claude']) || token === 'claude-teams'
   )
-  const { roles } = analyzeAgentChoiceWords('claude', words)
-  const isOwn = (index: number): boolean =>
-    !roles[index]?.startsWith('value:') || roles[index] === 'value:--permission-mode'
-  const end = words.findIndex((word, index) => word === '--' && isOwn(index))
-  return words.filter((_word, index) => isOwn(index) && (end === -1 || index < end))
+  let mode: string | undefined
+  for (let index = start + 1; index < tokens.length && tokens[index] !== '--'; index += 1) {
+    const word = tokens[index]
+    if (word === YOLO_TUI_AGENT_ARGS.claude) {
+      return 'bypassPermissions'
+    }
+    if (word.startsWith('--permission-mode=')) {
+      mode = word.slice('--permission-mode='.length)
+    } else if (takesValue.includes(word)) {
+      // Claude takes the next word as the value whatever it looks like, `--` included.
+      index += 1
+      mode = word === '--permission-mode' ? tokens[index] : mode
+    }
+  }
+  return mode
 }
 
 /** Whether a Claude command starts in bypass mode: `config` when Claude's settings decide, `unknown` when
@@ -57,15 +66,6 @@ export function claudeCommandBypass(
   if (!parsed.ok) {
     return 'unknown'
   }
-  const words = claudeOptionWords(parsed.tokens)
-  if (words.includes(YOLO_TUI_AGENT_ARGS.claude ?? '')) {
-    return 'yes'
-  }
-  // Claude takes the last mode it is given.
-  const at = words.findLastIndex((word) => /^--permission-mode(?:=|$)/.test(word))
-  if (at === -1) {
-    return 'config'
-  }
-  const mode = words[at].split('=')[1] ?? words[at + 1]
-  return mode === 'bypassPermissions' ? 'yes' : 'no'
+  const mode = claudeModeOption(parsed.tokens)
+  return mode === undefined ? 'config' : mode === 'bypassPermissions' ? 'yes' : 'no'
 }

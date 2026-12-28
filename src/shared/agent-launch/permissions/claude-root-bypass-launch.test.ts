@@ -39,6 +39,13 @@ describe('withoutClaudeRootBypass', () => {
         'posix'
       )
     ).toBe('claude --settings ./bypassPermissions.json -- --allow-dangerously-skip-permissions')
+    expect(
+      withoutClaudeRootBypass(
+        'claude --dangerously-skip-permissions --append-system-prompt --allow-dangerously-skip-permissions',
+        'claude',
+        'posix'
+      )
+    ).toBe('claude --append-system-prompt --allow-dangerously-skip-permissions')
   })
 
   it('leaves commands alone when removal is unsafe or would not stop the refusal', () => {

@@ -44,15 +44,16 @@ function claudeArgsStart(
 }
 
 /** Bypass requests besides Orca's switch; Claude refuses any of them as root, so removal alone can't help. */
-function asksBypassOtherwise(tokens: readonly string[]): boolean {
+function asksBypassOtherwise(tokens: readonly string[], roles: readonly string[]): boolean {
   return tokens.some(
     (token, index) =>
-      token === '--allow-dangerously-skip-permissions' ||
-      token === '--permission-mode=bypassPermissions' ||
-      (token === '--permission-mode' && tokens[index + 1] === 'bypassPermissions') ||
-      // Inline settings JSON can set defaultMode; a settings file is not read here.
-      (token.startsWith('--settings=') && setsBypassInline(token.slice('--settings='.length))) ||
-      (token === '--settings' && setsBypassInline(tokens[index + 1]))
+      !roles[index].startsWith('value:') &&
+      (token === '--allow-dangerously-skip-permissions' ||
+        token === '--permission-mode=bypassPermissions' ||
+        (token === '--permission-mode' && tokens[index + 1] === 'bypassPermissions') ||
+        // Inline settings JSON can set defaultMode; a settings file is not read here.
+        (token.startsWith('--settings=') && setsBypassInline(token.slice('--settings='.length))) ||
+        (token === '--settings' && setsBypassInline(tokens[index + 1])))
   )
 }
 
@@ -112,7 +113,7 @@ export function withoutClaudeRootBypass(
   const words = parsed.tokens.slice(start)
   const { roles } = analyzeAgentChoiceWords('claude', words)
   const terminator = words.indexOf('--')
-  if (asksBypassOtherwise(terminator === -1 ? words : words.slice(0, terminator))) {
+  if (asksBypassOtherwise(terminator === -1 ? words : words.slice(0, terminator), roles)) {
     return null
   }
   const { switches } = permissionOptionInventory('claude')
