@@ -24,6 +24,10 @@ import {
   updateTimeline
 } from '../../parsing/session-scanner-accumulator'
 import { addSessionContent } from '../../parsing/session-scanner-messages'
+import {
+  claudeParseStateSnapshot,
+  readClaudeParseStateSnapshot
+} from './session-scanner-claude-resume-snapshot'
 import { countSubagentTranscripts } from './session-scanner-subagent-transcripts'
 import { claudeHarnessTurnTitle } from './claude-harness-turn-title'
 import { asRecord } from '../../parsing/session-record-fields'
@@ -277,6 +281,16 @@ export function createClaudeSessionResumeState(
   return resumeState(createClaudeSessionParseState(file, messages))
 }
 
+/** A resume state rebuilt from a persisted snapshot, or null when the snapshot is unusable. */
+export function restoreClaudeSessionResumeState(
+  file: FileWithMtime,
+  messages: TranscriptMessageSink,
+  snapshot: unknown
+): ResumableSessionParseState | null {
+  const state = readClaudeParseStateSnapshot(snapshot, file.path, messages)
+  return state ? resumeState(state) : null
+}
+
 function resumeState(state: ClaudeSessionParseState): ResumableSessionParseState {
   return {
     consumeLine: (line) => consumeClaudeSessionLine(state, line),
@@ -285,6 +299,7 @@ function resumeState(state: ClaudeSessionParseState): ResumableSessionParseState
     touchFile: (file) => {
       state.accumulator.modifiedAt = file.modifiedAt
     },
+    snapshot: () => claudeParseStateSnapshot(state),
     finalize: (platform, options) => finalizeClaudeSessionParseState(state, platform, options)
   }
 }

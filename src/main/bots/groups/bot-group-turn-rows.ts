@@ -1,14 +1,14 @@
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { quietBotResultText } from '../../../shared/bot-quiet-result'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { quietBotResultText } from '#shared/bot-quiet-result'
 import {
   botGroupCompletedText,
   isBotGroupMemberSession,
   MOVED_GROUP_TURN,
   type BotGroupMessage,
   type BotGroupTurn
-} from '../../../shared/bots/groups/bot-group'
-import { botGroupTurnEndFields } from '../../../shared/bots/groups/bot-group-turn-end'
-import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/bots/groups/bot-group'
+import { botGroupTurnEndFields } from '#shared/bots/groups/bot-group-turn-end'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { botChatReads } from '../chats/bot-chat-reads'
 import type { BotGroupRuntime } from './bot-group-runtime'

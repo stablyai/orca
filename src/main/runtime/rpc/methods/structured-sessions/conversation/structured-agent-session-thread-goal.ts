@@ -5,7 +5,7 @@ import {
   requireStructuredSessionHost as requireSessionHost,
   structuredCallerFor as callerFor
 } from '../creation/structured-agent-session-gate'
-import { ThreadGoalParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { ThreadGoalParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 
 export const STRUCTURED_AGENT_SESSION_THREAD_GOAL_METHODS = [
   defineMethod({

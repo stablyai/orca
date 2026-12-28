@@ -1,5 +1,7 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalViewsPart } from '../../../terminal/view/terminal-views-part'
 import type { HeadlessScreensPart } from '../../../terminal/output/headless-screens-part'
+import type { TerminalOutputPart } from '../../../terminal/output/terminal-output-part'
 import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
@@ -125,7 +127,7 @@ export type MobileSnapshotByteBudget = {
 /** `JSON.stringify` writes `false` in five bytes and `true` in four, so `false` is the bound. */
 const WIDEST_BOOLEAN = false
 
-type MobileDisplayMode = ReturnType<OrcaRuntimeService['getMobileDisplayMode']>
+type MobileDisplayMode = ReturnType<TerminalViewsPart['getMobileDisplayMode']>
 
 const DISPLAY_MODES = ['auto', 'desktop'] as const satisfies readonly MobileDisplayMode[]
 
@@ -228,8 +230,11 @@ export async function serializeBudgetedMobileSnapshot(
   return null
 }
 
-type RendererBufferSource = Pick<OrcaRuntimeService, 'getPtyOutputSequence'> & {
-  parts: { screens: Pick<HeadlessScreensPart, 'serializeRendererTerminalBuffer'> }
+type RendererBufferSource = {
+  parts: {
+    output: Pick<TerminalOutputPart, 'getPtyOutputSequence'>
+    screens: Pick<HeadlessScreensPart, 'serializeRendererTerminalBuffer'>
+  }
 }
 
 export async function serializeStableMobileRendererSnapshot(
@@ -243,11 +248,11 @@ export async function serializeStableMobileRendererSnapshot(
     // Advance toward zero scrollback even on retries so the final attempt reaches the smallest candidate.
     candidateIndex = Math.max(candidateIndex, attempt)
     const rows = candidates[candidateIndex]
-    const outputSequenceBefore = runtime.getPtyOutputSequence(ptyId)
+    const outputSequenceBefore = runtime.parts.output.getPtyOutputSequence(ptyId)
     const serialized = await runtime.parts.screens.serializeRendererTerminalBuffer(ptyId, {
       scrollbackRows: rows
     })
-    const outputSequenceAfter = runtime.getPtyOutputSequence(ptyId)
+    const outputSequenceAfter = runtime.parts.output.getPtyOutputSequence(ptyId)
     if (outputSequenceBefore !== outputSequenceAfter) {
       continue
     }
@@ -298,7 +303,7 @@ export async function sendMobileResizeRestream(
   const caughtUp =
     Boolean(flushOutput) &&
     !emptiedByBudget &&
-    serialized.seq === runtime.getPtyOutputSequence(ptyId)
+    serialized.seq === runtime.parts.output.getPtyOutputSequence(ptyId)
   if (shouldSend && !shouldSend()) {
     return true
   }

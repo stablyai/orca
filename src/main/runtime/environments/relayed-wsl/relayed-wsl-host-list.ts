@@ -2,11 +2,11 @@
 import {
   getPreferredPairedRuntimeConnection,
   isRepairableWithAccessLink
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import type { RelayedWslHostMachine } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
-import { relayedWslHostsFrom } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-rows'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { RelayedWslHostMachine } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
+import { relayedWslHostsFrom } from '#shared/remote-runtime/relay/relayed-wsl-host-rows'
 import {
   beginRelayedWslHostListRead,
   relayedWslHostConnection,

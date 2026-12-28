@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
-import { venvInterpreterSegments } from '../../shared/editor/notebooks/notebook-venv-location'
+import { venvInterpreterSegments } from '#shared/editor/notebooks/notebook-venv-location'
 import { findWorkspaceInterpreters } from './python-environments'
 
 const windows = process.platform === 'win32'

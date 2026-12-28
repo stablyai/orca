@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { PLUGIN_GUEST_CSP } from '../../../../shared/plugins/frames/plugin-panel-shell'
+import { PLUGIN_GUEST_CSP } from '#shared/plugins/frames/plugin-panel-shell'
 
 const COMMON_HEADERS = {
   // Why on every response: workers take their CSP from their own script response.

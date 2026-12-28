@@ -1,6 +1,6 @@
 import { RelayHttpError } from '../director/relay-http-client'
 import { RelayHostProofClockSkewError } from '../control-channel/relay-host-proof'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { connectionFailure } from '../../../network/connection-failure'
 import { RetryAfterFloor } from '../../../network/retry-after-floor'
 import type { RelayControlRecovery } from './relay-coordinated-broker'

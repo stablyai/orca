@@ -1,5 +1,5 @@
-import { errorMessage } from '../../../shared/errors/error-message'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import { errorMessage } from '#shared/errors/error-message'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import {
   WslDistroNotRunningError,
@@ -10,6 +10,7 @@ import {
   OrcadManagedPairingRejectedError
 } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import { OrcadManagedPairingRepairFailedError } from '../../managed-server/lifecycle/orcad-managed-pairing-repair-failure'
+import { wslHostNotConnectedMessage } from './wsl-host-add-admission'
 import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
 import { noteWslHostFailure } from './wsl-host-failure-note'
 import { wslHostFailureReason } from './wsl-host-failure-reason'
@@ -45,6 +46,17 @@ export function settlingConnectFailure(distro: string): RemoteRuntimeClientError
   return noteWslHostFailure(
     notReachableYet(distro, 'it is still settling after its server exited'),
     'contact_lost'
+  )
+}
+
+/**
+ * Refused for now, not for good: a pane that asks before its window reports open work, or before the
+ * distro's state is known, retries. Each retry is another no-boot call.
+ */
+export function notConnectedYetFailure(distro: string): RemoteRuntimeClientError {
+  return noteWslHostFailure(
+    notReachableYet(distro, wslHostNotConnectedMessage(distro)),
+    'not_connected'
   )
 }
 
