@@ -127,6 +127,9 @@ function forgetInput(payload: unknown): void {
 }
 
 function startPtyDelivery(): void {
+  if (streamListenerCount('pty:inputSettled')) {
+    return
+  }
   backendUsageTransport.onConnectionChanged((connected, detail) => {
     if (detail?.initial) {
       portOpen = connected
@@ -258,9 +261,7 @@ export function subscribeToPty<T>(channel: string, callback: (payload: T) => voi
   if (!direct) {
     return subscribeToIpc(channel, (_event, payload: T) => callback(payload))
   }
-  if (channel.startsWith('pty:') && streamListenerCount('pty:inputSettled') === 0) {
-    startPtyDelivery()
-  }
+  startPtyDelivery()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Port demux checks the channel and direction before dispatching the registered handler's payload.
   return onStream(channel, (payload) => callback(payload as T))
 }
@@ -303,6 +304,7 @@ export const ptyReconnectApi: Partial<
 > = direct
   ? {
       onInputAvailability(listener, attachedIds) {
+        startPtyDelivery()
         attachedInputIds = attachedIds
         const offClose = backendUsageTransport.onConnectionChanged(() =>
           listener(portOpen || gap === 0)
