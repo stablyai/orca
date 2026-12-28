@@ -326,7 +326,7 @@ export class StructuredAgentSessionIdleSweep {
         await this.deps.stopStartingAgent(sessionId)
         return null
       }
-      if (!releasing && this.deps.awaitsSchedule?.(sessionId, this.deps.now())) {
+      if (!releasing && this.deps.awaitsSchedule?.(sessionId, this.deps.now(), true)) {
         return null
       }
       if (session.child !== confirmed) {
