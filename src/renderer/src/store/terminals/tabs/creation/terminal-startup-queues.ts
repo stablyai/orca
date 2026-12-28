@@ -1,5 +1,6 @@
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { applyShellCommandWrapper } from '#shared/shell-command-wrapper'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -32,7 +33,9 @@ export function createTerminalStartupQueueActions(
 > {
   return {
     queueTabStartupCommand: (tabId, startup) => {
-      const normalized = normalizeTabStartupCommand(startup)
+      // Why: wrap agent/bare launch commands through the opt-in shell template (e.g. devenv) at the shared queue choke point.
+      const command = applyShellCommandWrapper(get().settings?.shellCommandWrapper, startup.command)
+      const normalized = normalizeTabStartupCommand({ ...startup, command })
       set((s) => ({
         pendingStartupByTabId: replaceRecordEntries(s.pendingStartupByTabId, [[tabId, normalized]])
       }))

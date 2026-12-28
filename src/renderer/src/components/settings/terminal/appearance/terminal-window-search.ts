@@ -88,3 +88,27 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
     ])
   }
 ])
+
+export const getTerminalShellCommandWrapperSearchEntries = createLocalizedCatalog(() => [
+  {
+    title: translate(
+      'auto.components.settings.terminal.search.shellCommandWrapperTitle',
+      'Command Wrapper'
+    ),
+    description: translate(
+      'auto.components.settings.terminal.search.shellCommandWrapperDescription',
+      'Optional template that wraps agent and terminal launch commands (for example devenv shell -- $CMD).'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.shellKw', 'shell'],
+      ['auto.components.settings.terminal.search.wrapperKw', 'wrapper'],
+      ['auto.components.settings.terminal.search.commandKw', 'command'],
+      ['auto.components.settings.terminal.search.devenvKw', 'devenv'],
+      ['auto.components.settings.terminal.search.nixKw', 'nix'],
+      ['auto.components.settings.terminal.search.environmentKw', 'environment'],
+      ['auto.components.settings.terminal.search.agentKw', 'agent'],
+      ['auto.components.settings.terminal.search.cmdKw', '$CMD'],
+      ['auto.components.settings.terminal.search.launchKw2', 'launch']
+    ])
+  }
+])

@@ -5,8 +5,6 @@ import {
 import { floatingCreateCwd } from '../../../workspaces/paths/floating-workspace-directory'
 import { resolveTerminalPresentation } from './terminal-presentation'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
-import { inCallerTabGroup } from './caller-pane-placement'
-import { heldTerminalCreate } from '../../session-tabs/person/teammate-workspace-surfaces'
 import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import {
   allocateTerminalPaneIdentity,
@@ -25,6 +23,7 @@ import { awaitedAgentTabPlacement } from './awaited-agent-tab-placement'
 import { resolveTerminalLaunchResult, terminalLaunchPublicFacts } from './terminal-launch-result'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { revealCreatedTerminal } from './terminal-create-reveal'
+import { prepareLaunchOptions, spawnCommand } from './terminal-create-shell-command'
 import type { TerminalCreationHost, TerminalCreationStarts } from './terminal-creation-contract'
 import {
   resolveTerminalCreateScope,
@@ -76,7 +75,7 @@ export class TerminalCreation {
       // The workspace it is filed under: a teammate's own for theirs, else the one it runs in.
       const list = tabListOfPty({ worktreeId: workspace.id, holder: agentOpts.holder })
       const saved = this.host.getWorkspaceSession(list)
-      const launchOpts = inCallerTabGroup(saved, list, heldTerminalCreate({ id: list }, agentOpts))
+      const launchOpts = prepareLaunchOptions(saved, list, agentOpts)
       const launchStart = this.starts.launchRecords.startNow()
       let cwd = resolveTerminalStartupCwd(workspace.path, launchOpts.cwd) ?? workspace.path
       // The window's latest published active group is where its reveal places the tab.
@@ -145,9 +144,9 @@ export class TerminalCreation {
           result = await spawnInAdmittedPane(this.host.getStore(), ptyController, {
             ...initialSize,
             cwd,
-            command: sequencedStartupCommand
-              ? launchOpts.command
-              : (agentTeamsPlan?.command ?? launchOpts.command),
+            // Why: wrap after teams/sequencing so setup-vs-agent distinction stays real and
+            // teammate-enhanced commands still go through the opt-in shell template.
+            command: spawnCommand(this.host.getStore(), launchOpts, agentTeams),
             launchAgent: launchOpts.launchAgent,
             ...(launchOpts.trustWorktreeId ? { trustWorktreeId: launchOpts.trustWorktreeId } : {}),
             launchConfig: effectiveLaunchConfig,
