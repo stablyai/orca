@@ -27177,6 +27177,7 @@
       "details": "詳細",
       "issues": "Issue",
       "projectIcon": "プロジェクトアイコン",
+      "projectTint": "カードをプロジェクトの色で着色",
       "branch": "ブランチ",
       "status": "状態",
       "model": "モデル",

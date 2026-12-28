@@ -28490,6 +28490,7 @@
       "details": "Detalles",
       "issues": "Issues",
       "projectIcon": "Icono del proyecto",
+      "projectTint": "Teñir tarjetas con el color del proyecto",
       "branch": "Rama",
       "status": "Estado",
       "model": "Modelo",

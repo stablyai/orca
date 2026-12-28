@@ -27190,6 +27190,7 @@
       "details": "세부 정보",
       "issues": "이슈",
       "projectIcon": "프로젝트 아이콘",
+      "projectTint": "카드에 프로젝트 색상 입히기",
       "branch": "브랜치",
       "status": "상태",
       "model": "모델",

@@ -17,7 +17,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectWorktreeCardIdentityScope } from '../template/worktree-card-identity-scope'
-import { AgentModelProperty } from './worktree-card-option-items'
+import { AgentModelProperty, ProjectTintProperty } from './worktree-card-option-items'
 
 const TRACKERS = ['issue', 'linear-issue', 'jira-issue'] as const satisfies CardDisplayChoiceId[]
 const MORE_DETAILS = ['ports', 'host', 'automation', 'cli'] as const satisfies CardDisplayChoiceId[]
@@ -157,6 +157,7 @@ export function WorktreeCardDisplayMenuItem({
             </SettingRow>
           ) : null}
           <PropertyRow id="branch" label={label} />
+          <ProjectTintProperty />
         </Section>
         <Section label={t('sidebar.cardDisplay.links', 'Links')}>
           <IssuesRow />

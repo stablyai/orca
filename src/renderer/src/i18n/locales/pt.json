@@ -875,6 +875,7 @@
       "details": "Detalhes",
       "issues": "Issues",
       "projectIcon": "Ícone do projeto",
+      "projectTint": "Colorir cartões com a cor do projeto",
       "branch": "Branch",
       "status": "Status",
       "model": "Modelo",

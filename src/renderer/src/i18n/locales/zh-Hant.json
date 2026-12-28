@@ -311,6 +311,7 @@
       "details": "詳細資訊",
       "issues": "議題",
       "projectIcon": "專案圖示",
+      "projectTint": "以專案顏色為卡片著色",
       "branch": "分支",
       "status": "狀態",
       "model": "模型",

@@ -62,13 +62,15 @@ function cardListFixture({
   width,
   dense = false,
   v2 = true,
-  projectBadge = true
+  projectBadge = true,
+  projectTint = false
 }: {
   repos: Repo[]
   width: number
   dense?: boolean
   v2?: boolean
   projectBadge?: boolean
+  projectTint?: boolean
 }) {
   const names = [
     'fix-login-redirect',
@@ -154,7 +156,8 @@ function cardListFixture({
               experimentalNewWorktreeCardStyle: true,
               experimentalWorktreeCardV2: v2,
               worktreeCardProjectBadge: projectBadge,
-              worktreeCardProjectName: true
+              worktreeCardProjectName: true,
+              worktreeCardProjectTint: projectTint
             }
           : null,
         workspacePortScansByKey: {
@@ -192,6 +195,7 @@ function cardListFixture({
             worktree={worktree}
             repo={repo}
             isActive={index === 1}
+            isMultiSelected={projectTint && index === 2}
             flushSurface
             nativeDragEnabled={false}
             showProjectNameBadge
@@ -216,6 +220,22 @@ export const badgeOff260 = cardListFixture({
   projectBadge: false
 })
 export const prFocused260 = cardListFixture({ repos: ZH_REPOS, width: 260, v2: false })
+const COLORED_REPOS = EN_REPOS.map((repo, index) => ({
+  ...repo,
+  badgeColor: ['#8b5cf6', '#14b8a6', '#eab308', '#ec4899'][index]
+}))
+export const projectTintOff280 = cardListFixture({ repos: COLORED_REPOS, width: 280 })
+export const projectTint280 = cardListFixture({
+  repos: COLORED_REPOS,
+  width: 280,
+  projectTint: true
+})
+export const projectTintPrFocused280 = cardListFixture({
+  repos: COLORED_REPOS,
+  width: 280,
+  projectTint: true,
+  v2: false
+})
 export const popoverFromName = defineFixture({
   ...badgeOff260,
   width: 580,

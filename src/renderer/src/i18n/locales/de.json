@@ -311,6 +311,7 @@
       "details": "Details",
       "issues": "Issues",
       "projectIcon": "Projektsymbol",
+      "projectTint": "Karten in Projektfarbe tönen",
       "branch": "Branch",
       "status": "Status",
       "model": "Modell",

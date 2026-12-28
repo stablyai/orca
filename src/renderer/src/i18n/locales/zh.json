@@ -27195,6 +27195,7 @@
       "details": "详情",
       "issues": "议题",
       "projectIcon": "项目图标",
+      "projectTint": "用项目颜色为卡片着色",
       "branch": "分支",
       "status": "状态",
       "model": "模型",

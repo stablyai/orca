@@ -15,6 +15,7 @@ import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-c
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
+import { resolveProjectCardTint } from '../../worktree-list/rows/project-header-color'
 
 let contentObserver: ResizeObserver | undefined
 
@@ -112,6 +113,14 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     )
   const { cardStyle } = geometryFor(frame.statusLane)
   const titleOnlyCard = frame.singleLine
+  const projectTint =
+    card.settings?.worktreeCardProjectTint === true && !isWindowMarker
+      ? resolveProjectCardTint(card.repo?.badgeColor)
+      : undefined
+  const surfaceStyle: React.CSSProperties & { '--worktree-card-tint'?: string } = {
+    ...cardStyle,
+    '--worktree-card-tint': projectTint
+  }
 
   const cardBody = (
     <div
@@ -168,8 +177,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       draggable={!affiliateListMode && nativeDragEnabled && !isDeleting && !titleRenaming}
       onDragStart={!affiliateListMode && nativeDragEnabled ? handleDragStart : undefined}
       onDragEnd={!affiliateListMode && nativeDragEnabled ? handleDragEnd : undefined}
+      data-worktree-card-tint={projectTint ? '' : undefined}
       aria-busy={isDeleting}
-      style={cardStyle}
+      style={surfaceStyle}
     >
       {isDeleting && (
         <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-background/50 backdrop-blur-[1px]">

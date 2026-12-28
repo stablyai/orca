@@ -27884,6 +27884,7 @@
       "details": "Détails",
       "issues": "Tickets",
       "projectIcon": "Icône du projet",
+      "projectTint": "Teinter les cartes avec la couleur du projet",
       "branch": "Branche",
       "status": "Statut",
       "model": "Modèle",

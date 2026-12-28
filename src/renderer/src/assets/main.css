@@ -3542,6 +3542,36 @@ html.native-shell body > .status-bar-change-notice-card {
   box-shadow: none;
 }
 
+/* Project color tint: a layer between the card's own hover/active/selected paint and its content, so those states still show. */
+[data-worktree-card-surface][data-worktree-card-tint] {
+  --worktree-card-tint-strength: 14%;
+  isolation: isolate;
+}
+
+[data-worktree-card-surface][data-worktree-card-tint][data-worktree-card-active] {
+  --worktree-card-tint-strength: 22%;
+}
+
+[data-worktree-card-surface][data-worktree-card-tint]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(to right, var(--worktree-card-tint) 3px, transparent 3px),
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--worktree-card-tint) var(--worktree-card-tint-strength), transparent),
+      color-mix(
+        in srgb,
+        var(--worktree-card-tint) calc(var(--worktree-card-tint-strength) / 4),
+        transparent
+      )
+    );
+}
+
 /* The next sticky header scrolls the pinned one out of its slot; getStickyHeaderRowProps sets range and distance.
    Gated: without scroll timelines the animation would run as 0s time-based and hide the pinned header. */
 @keyframes worktree-sticky-push {

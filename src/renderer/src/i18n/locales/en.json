@@ -325,6 +325,7 @@
       "details": "Details",
       "issues": "Issues",
       "projectIcon": "Project icon",
+      "projectTint": "Tint cards with project color",
       "branch": "Branch",
       "status": "Status",
       "model": "Model",
