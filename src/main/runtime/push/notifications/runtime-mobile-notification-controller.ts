@@ -174,6 +174,10 @@ export class RuntimeMobileNotificationController {
       bindForget(() => this.desktopClients.forget(connectionId))
     }
     this.desktopClients.report(connectionId, away, Date.now())
+    if (!away && this.presence) {
+      this.presence.abort()
+      this.releasePresence(false)
+    }
   }
 
   // Unknown must not silence phones; require fresh desktop/local activity. Headless serves use attached desktops, whose silence means away (#31570).
@@ -182,6 +186,9 @@ export class RuntimeMobileNotificationController {
   ): boolean | undefined {
     if (this.desktopClients.anyPresent(Date.now())) {
       return false
+    }
+    if (surface.requestDesktopAway) {
+      return undefined
     }
     return surface.isAwayForMobileNotifications ? surface.isAwayForMobileNotifications() : true
   }
@@ -217,7 +224,7 @@ export class RuntimeMobileNotificationController {
       event = {
         ...event,
         legacySocketAllowed,
-        desktopAway: surface.requestDesktopAway ? undefined : this.resolveDesktopAway(surface)
+        desktopAway: this.resolveDesktopAway(surface)
       }
     }
     const recorded = recordMobileNotificationDelivery(
@@ -238,7 +245,11 @@ export class RuntimeMobileNotificationController {
       }
       return
     }
-    if (recorded.type === 'notification' && surface.requestDesktopAway) {
+    if (
+      recorded.type === 'notification' &&
+      recorded.desktopAway === undefined &&
+      surface.requestDesktopAway
+    ) {
       const controller = new AbortController()
       this.presence = controller
       this.replay.holdFrom(recorded.notificationSeq)

@@ -17,7 +17,7 @@ import { holdWindowsAwakeWithFallback } from '../power/windows-power-request'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { readDesktopAwayState } from '../notifications/desktop-away-state'
+import { readDesktopAwayState, warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
 import {
   listCapableSharedControlSockets,
   startDesktopPresenceReporter
@@ -123,15 +123,7 @@ export function initializeMainProcessObservers(store: Store): void {
     stopPresenceReporter()
     prRefreshEase.stop()
   }
-  if (process.platform === 'linux') {
-    // Chromium 156 lazily sends ext_idle_notifier_v1.get_idle_notification(5000) without calling
-    // connection_->Flush(); warming up before window creation lets first-window Wayland traffic flush it.
-    try {
-      powerMonitor.getSystemIdleTime()
-    } catch {
-      // Best-effort warmup must never fail startup.
-    }
-  }
+  warmDesktopIdleMonitor(powerMonitor)
   state.agentAwakeService = new AgentAwakeService()
   state.agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
   state.agentAwakeService.setKeepScreenOn(store.getSettings().keepScreenOn === true)

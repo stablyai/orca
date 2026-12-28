@@ -1,5 +1,5 @@
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
-import { app, session, type BrowserWindow } from 'electron'
+import { app, powerMonitor, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
@@ -44,6 +44,7 @@ import { installElectronProxyRequestGuard } from '../network/electron-proxy-requ
 import { applyElectronProxySettings } from '../network/proxy-settings'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
 import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { mainWindow } from '../window/app-window-registry'
@@ -266,6 +267,7 @@ export async function initializeBackendOwnedMainProcessReady(
   const disposeWslSignals = forwardWslSignalsToBackend(backend, () => state.isQuitting)
   const disposePowerSignals = forwardSystemPowerSignalsToBackend(backend, () => state.isQuitting)
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
+  warmDesktopIdleMonitor(powerMonitor)
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
     clearDesktopCoreOwnerPendingBootOnCleanQuit({
