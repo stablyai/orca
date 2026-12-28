@@ -110,7 +110,9 @@ export function createRuntimeWindowOwnershipCatalog(
           }
           if (parseExecutionHostId(hostId)?.kind === 'runtime') {
             liveHosts ??= new Set(
-              pairedSnapshot?.servers.filter((s) => s.freshness === 'live').map((s) => s.hostId)
+              pairedSnapshot?.servers
+                .filter((s) => s.freshness === 'live' && !s.truncated)
+                .map((s) => s.hostId)
             )
             return liveHosts.has(hostId)
           }

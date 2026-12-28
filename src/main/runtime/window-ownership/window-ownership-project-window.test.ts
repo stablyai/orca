@@ -207,6 +207,18 @@ describe('WindowOwnershipService project-window invariants', () => {
     send({ type: 'workspace', seq: 2, ...entry(WS_2) })
     await vi.waitFor(() => expect(owner(WS_2)).toBe(windowKey))
     expect(owner(WS_B)).toBe(MAIN_WINDOW_KEY)
+
+    send({ type: 'removed', seq: 3, key: WS_1 })
+    await runtime.windowOwnership.reconcileMembershipNow()
+    expect(owner(WS_1)).toBe(windowKey)
+
+    vi.spyOn(runtime.parts.sidebar.ownershipRows, 'peekSnapshot').mockReturnValue({
+      revision: 1,
+      servers: [{ hostId: 'runtime:box', freshness: 'live', host: null, rows: [] }]
+    })
+    await runtime.windowOwnership.reconcileMembershipNow()
+    expect(owner(WS_1)).toBe(MAIN_WINDOW_KEY)
+    expect(owner(WS_2)).toBe(windowKey)
   })
 
   it('transfers paired project rows and their local children without taking unrelated twins', async () => {

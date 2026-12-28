@@ -8,6 +8,7 @@ import {
   type PairedServerRowsSnapshot
 } from '#shared/sidebar-list/feed-facts/paired-server-rows'
 import type { MobileDesktopRelayListing } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
+import { truncatedServerRows } from '../../mobile-desktop-relay/server-worktree-fetch'
 import type { ServerEntry } from './paired-server-rows-state'
 export function pairedServerRowsSnapshot(
   listing: MobileDesktopRelayListing | null,
@@ -37,13 +38,13 @@ export function pairedServerRowsSnapshot(
     revision,
     servers: [...servers].map((entry) => {
       const hostId = toRuntimeExecutionHostId(entry.environmentId)
+      const rows = entry.fetched?.rows ?? entry.priorRows ?? []
       return {
         hostId,
+        ...(truncatedServerRows.has(rows) ? { truncated: true } : {}),
         freshness: entry.inContact && entry.confirmed ? 'live' : 'unverifiable',
         host: shown.get(entry.environmentId) ?? null,
-        rows: (entry.fetched?.rows ?? entry.priorRows ?? []).flatMap(
-          (row) => normalizePairedServerRow(hostId, row) ?? []
-        )
+        rows: rows.flatMap((row) => normalizePairedServerRow(hostId, row) ?? [])
       }
     })
   }

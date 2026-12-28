@@ -80,10 +80,15 @@ export function withServerProjectRows(
   for (const ref of catalog.listServerWorkspaces?.() ?? []) {
     add(ref)
   }
-  // A window keeps a workspace its server has not listed yet, or that was never opened there.
+  // A layout can be newer than the list. Only fall back to memory until the server lists in full.
   for (const identity of applied.keys()) {
     const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)
-    if (hostId) {
+    if (
+      hostId &&
+      !seen.has(identity) &&
+      parseExecutionHostId(hostId)?.kind === 'runtime' &&
+      !catalog.isListed?.(identity)
+    ) {
       add({ hostId, workspaceKey: getWorktreeIdFromHostIdentity(identity) })
     }
   }
