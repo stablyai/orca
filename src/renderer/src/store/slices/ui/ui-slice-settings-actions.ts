@@ -42,13 +42,17 @@ export function createUiSettingsActions(set: AppStoreSet, get: AppStoreGet): Par
         // Terminals and chats take the keyboard back when they show again; an editor has to be asked.
         return {
           activeView,
-          pendingEditorFocusRequest: createEditorFocusRequest({
-            fileId: tab.entityId,
-            // A tab can show a file of another workspace.
-            worktreeId:
-              state.openFiles.find((file) => file.id === tab.entityId)?.worktreeId ?? worktreeId,
-            viewStateId: tab.id
-          })
+          pendingEditorFocusRequest: {
+            ...createEditorFocusRequest({
+              fileId: tab.entityId,
+              // A tab can show a file of another workspace.
+              worktreeId:
+                state.openFiles.find((file) => file.id === tab.entityId)?.worktreeId ?? worktreeId,
+              viewStateId: tab.id
+            }),
+            // Settings' own focus goes with the page; what still has it, like the floating terminal, keeps it.
+            focusedAtOpen: null
+          }
         }
       }),
     settingsNavigationTarget: null,
