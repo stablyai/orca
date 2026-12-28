@@ -60,16 +60,22 @@ export function useTerminalPaneProcessExitActions(
           return true
         },
         ptyId: livePtyId,
-        // An ended host terminal has no shell left to stop; the local restart creates a new one.
+        // An ended host terminal has no shell left to stop; the local restart creates a new one. One still
+        // recovering its connection keeps its host shell, and that host's pending restart.
         hostTerminal: (leafId) => {
-          const ptyId = livePtyId(leafId)
+          const pane = findPane(leafId)
+          const transport = pane ? paneTransportsRef.current.get(pane.id) : undefined
+          const ptyId =
+            transport && (transport.isConnected() || transport.ownsRecovery?.() === true)
+              ? transport.getPtyId()
+              : null
           const remote = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
           return remote?.environmentId
             ? { environmentId: remote.environmentId, handle: remote.handle }
             : null
         }
       }),
-    [findPane, handleRestartPane, livePtyId, tabId]
+    [findPane, handleRestartPane, livePtyId, paneTransportsRef, tabId]
   )
 
   useReadyPaneAccountRestarts({
