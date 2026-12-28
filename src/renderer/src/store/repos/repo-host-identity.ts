@@ -13,6 +13,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
+import { getIndexedReposById } from './repository-catalog-index'
 
 type RepoIdentityParts = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
 
@@ -77,7 +78,7 @@ export function findRepoOfTwinSafeWorktree(
   repos: readonly Repo[],
   worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
 ): Repo | undefined {
-  const rows = repos.filter((repo) => repo.id === worktree.repoId)
+  const rows = getIndexedReposById(repos, worktree.repoId)
   return rows.length > 1 ? findRepoOfWorktree(rows, worktree) : rows[0]
 }
 
