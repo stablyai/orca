@@ -100,18 +100,23 @@ export class ChatAppOutbox {
     this.bindings.clear()
   }
 
-  /** Something short beside the answers: a refusal or a question. Not repeated and not kept. */
+  /** Something short beside the answers: a refusal or a question. Not repeated and not kept.
+   *  `asksIn`: the chat with the question; the owner hears if it may not have arrived. */
   async say(
     account: string,
     externalId: string,
     text: string,
-    options: { replyTo?: string; joins?: true } = {}
+    { asksIn, ...options }: { replyTo?: string; joins?: true; asksIn?: string } = {}
   ): Promise<ChatSendResult> {
     const open = this.open.get(account)
     let result: ChatSendResult = { kind: 'later' }
     let thread: string | undefined
     for (const post of open ? cutPosts(text, open.connection.limits.text) : []) {
-      result = (await this.send(open!, externalId, newPost(post), { ...options, thread })) ?? result
+      const next = newPost(post)
+      result = (await this.send(open!, externalId, next, { ...options, thread })) ?? result
+      if (result.kind === 'unknown' && asksIn) {
+        this.notify(open!, 'answerUnsure', next.id, asksIn, post)
+      }
       if (result.kind !== 'done') {
         break
       }
@@ -309,20 +314,26 @@ export class ChatAppOutbox {
   }
 
   private tell(
-    { account }: Open,
+    open: Open,
     { conversation, fill, sessionId }: Row,
     code: ChatAppOwnerNotice['code'],
     detail?: string
   ): void {
+    const answer = answerKey(conversation.externalId, fill.answerDeliveryId)
+    // Many of them can be too old at once, after the computer was off.
+    this.notify(open, code, code === 'answerTooOld' ? open.account.id : answer, sessionId, detail)
+  }
+
+  private notify(
+    { account }: Open,
+    code: ChatAppOwnerNotice['code'],
+    about: string,
+    sessionId: string,
+    detail?: string
+  ): void {
     this.deps.tellOwner({
       botId: account.botId,
-      // Many of them can be too old at once, after the computer was off.
-      about: [
-        code,
-        code === 'answerTooOld'
-          ? account.id
-          : answerKey(conversation.externalId, fill.answerDeliveryId)
-      ].join(':'),
+      about: `${code}:${about}`,
       code,
       appName: account.appName,
       ...(detail

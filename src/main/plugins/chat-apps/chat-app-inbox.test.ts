@@ -495,6 +495,7 @@ it.each([
       } as never)
       return () => undefined
     },
+    linkedChat: () => null,
     receipts: { known: () => false, run: (...[, , , , run]: (() => Promise<unknown>)[]) => run!() },
     answer
   }

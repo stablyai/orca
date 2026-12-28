@@ -4,8 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyFill } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import { ChatAppOutbox, type ChatAppOwnerNotice } from './chat-app-outbox'
+import { ChatAppQuestions } from './chat-app-questions'
 import { ChatAppStateStore } from './chat-app-state-store'
 
 const ID = 'acme.my-app/my-app/chat.example.com/scout'
@@ -100,6 +102,32 @@ it('does not repeat a post that nobody knows about, goes on, and names it to the
   await expect.poll(waiting).toBe(0)
   expect(texts()).toEqual([...PARTS, 'later one'])
   expect(told).toMatchObject([{ code: 'answerUnsure', detail: PARTS[1] }])
+})
+
+// Orca connects again after such a post, and then shows what is still to be answered.
+it('asks a question once when nobody knows whether it arrived, and names it to the owner', async () => {
+  const conversation = { source: 'plugin', externalId: `${ID}:dm:direct` }
+  const prompt = { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
+  const seam = {
+    watch: (_target: unknown, listener: ConversationWatchListener) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a question reads of the event.
+      listener({ kind: 'prompt', conversation, prompt } as never)
+      return () => undefined
+    },
+    linkedChat: () => ({ sessionId: 'chat-1' })
+  }
+  app = () => ({ kind: 'unknown' })
+  const { outbox } = startOrca()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
+  const questions = new ChatAppQuestions({ seam: () => seam, host: () => ({}), outbox } as never)
+  questions.watch()
+  await expect.poll(() => asked.length).toBe(1)
+  await new Promise((resolve) => setImmediate(resolve))
+  questions.watch(true)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(asked).toHaveLength(1)
+  expect(told).toMatchObject([{ code: 'answerUnsure', sessionId: 'chat-1' }])
+  expect(told[0]!.detail).toContain('Which one?')
 })
 
 it('sends no part twice when Orca quits in the middle of a long answer', async () => {
