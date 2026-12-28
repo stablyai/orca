@@ -13,6 +13,9 @@ import {
   registerLazyPetWindowHandlers,
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import { scheduleProfileRelaunch } from '../ipc/profiles/orca-profile-relaunch'
+import { recoverProfileOnBackendLoss } from './profile-startup/backend-profile-recovery'
+import { isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { registerRendererShutdownCheckpointHandler } from '../ipc/renderer-shutdown-checkpoint'
 import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-sync-handler'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
@@ -246,6 +249,21 @@ export async function initializeBackendOwnedMainProcessReady(
   }
   publishConnection(initialConnection.connected, initialConnection.incarnation)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    if (next.phase === 'reconnecting' || next.phase === 'unavailable') {
+      const stopped = recoverProfileOnBackendLoss(
+        backend,
+        getProfileUserDataPath(),
+        profile.profile.id,
+        isQuittingOrUpdating(),
+        (reason) => {
+          state.isQuitting = true
+          scheduleProfileRelaunch(reason, null)
+        }
+      )
+      if (stopped) {
+        return
+      }
+    }
     publishConnection(next.connected, next.incarnation)
     if (next.connected) {
       markDesktopCoreOwnerBackendReady()

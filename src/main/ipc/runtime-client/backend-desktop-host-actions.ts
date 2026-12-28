@@ -25,6 +25,9 @@ import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
+import { mainProcessState as state } from '../../startup/main-process-state'
+import { isQuittingOrUpdating } from '../../startup/quit/installed-bundle-restart'
+import { scheduleProfileRelaunch } from '../profiles/orca-profile-relaunch'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
@@ -194,6 +197,17 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
+  }
+  if (parsed.op === 'profileRelaunch') {
+    if (isQuittingOrUpdating()) {
+      return 'relaunch-failed'
+    }
+    state.isQuitting = true
+    return scheduleProfileRelaunch(
+      parsed.reason,
+      webContents.fromId(parsed.senderId) ?? null,
+      parsed.notice
+    )
   }
   if (parsed.op === 'openExternal') {
     try {
