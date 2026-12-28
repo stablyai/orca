@@ -3,6 +3,7 @@ import { joinWorktreePath } from './import-candidate-paths'
 import { ancestorDirsBelowRoot, setBoundedGeneration } from './tsconfig-config-dir'
 import { MAX_TSCONFIG_BYTES, type TsconfigPathsConfig } from './tsconfig-paths-resolver'
 import { selectOwningProjectsForFile } from './tsconfig-project-ownership'
+import { isCaseInsensitiveRuntimeRoot } from '../../../../../shared/file-access/cross-platform-path'
 
 export type TsconfigPathsProbe = (filePaths: string[]) => Promise<(boolean | null)[]>
 
@@ -171,15 +172,18 @@ export async function loadOwningAncestorConfig(args: {
   if (signal?.aborted) {
     return { config: null, incomplete: true }
   }
+  const ignoreCase = isCaseInsensitiveRuntimeRoot(worktreePath)
+  const ownershipOptions = ignoreCase ? { ignoreCase: true } : undefined
+  const keyPath = (rel: string): string => (ignoreCase ? rel.toLowerCase() : rel)
   const rootProjects = rootConfig.projects ?? []
   // Skip already-loaded config paths, not whole directories (a tooling config doesn't own the dir).
-  const knownPaths = new Set(rootProjects.map((project) => project.configPath))
+  const knownPaths = new Set(rootProjects.map((project) => keyPath(project.configPath)))
   const candidates: string[] = []
   const { dirs, truncated: ancestorTruncated } = ancestorDirsBelowRoot(importerRelativePath)
   for (const dir of dirs) {
     for (const name of ['tsconfig.json', 'jsconfig.json']) {
       const rel = `${dir}/${name}`
-      if (!knownPaths.has(rel)) {
+      if (!knownPaths.has(keyPath(rel))) {
         candidates.push(rel)
       }
     }
@@ -203,7 +207,11 @@ export async function loadOwningAncestorConfig(args: {
       }
       firstCached ??= cachedGraph
       if (
-        selectOwningProjectsForFile(cachedGraph.projects ?? [], importerRelativePath).length > 0
+        selectOwningProjectsForFile(
+          cachedGraph.projects ?? [],
+          importerRelativePath,
+          ownershipOptions
+        ).length > 0
       ) {
         return { config: cachedGraph, incomplete: false }
       }
@@ -218,7 +226,11 @@ export async function loadOwningAncestorConfig(args: {
       const cachedGraph = ancestorCache.get(candidateKey)
       if (
         cachedGraph &&
-        selectOwningProjectsForFile(cachedGraph.projects ?? [], importerRelativePath).length > 0
+        selectOwningProjectsForFile(
+          cachedGraph.projects ?? [],
+          importerRelativePath,
+          ownershipOptions
+        ).length > 0
       ) {
         return sawUncheckedNearer
           ? { config: null, incomplete: true, withheld: true }
@@ -228,7 +240,9 @@ export async function loadOwningAncestorConfig(args: {
         sawUncheckedNearer = true
       }
     }
-    if (selectOwningProjectsForFile(rootProjects, importerRelativePath).length > 0) {
+    if (
+      selectOwningProjectsForFile(rootProjects, importerRelativePath, ownershipOptions).length > 0
+    ) {
       return { config: null, incomplete: true }
     }
   }
@@ -272,7 +286,10 @@ export async function loadOwningAncestorConfig(args: {
       graph = loaded.config
     }
     firstLoaded ??= graph
-    if (selectOwningProjectsForFile(graph.projects ?? [], importerRelativePath).length > 0) {
+    if (
+      selectOwningProjectsForFile(graph.projects ?? [], importerRelativePath, ownershipOptions)
+        .length > 0
+    ) {
       return { config: graph, incomplete }
     }
   }

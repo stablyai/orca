@@ -25,10 +25,43 @@ export type TsconfigProject = {
   scope: TsconfigProjectScope
 }
 
+export type SelectOwningProjectsOptions = {
+  ignoreCase?: boolean
+}
+
 const CONFIG_DIR_TEMPLATE = '${configDir}'
 const IMPLICIT_EXCLUDED_SEGMENTS = new Set(['node_modules', 'bower_components', 'jspm_packages'])
 const TS_EXTENSIONS = ['.d.mts', '.d.cts', '.d.ts', '.ts', '.tsx', '.mts', '.cts'] as const
 const JS_EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs'] as const
+
+const foldCase = (value: string, ignoreCase: boolean): string =>
+  ignoreCase ? value.toLowerCase() : value
+
+function isJsConfigPath(configPath: string, ignoreCase: boolean): boolean {
+  const path = foldCase(configPath, ignoreCase)
+  return path === 'jsconfig.json' || path.endsWith('/jsconfig.json')
+}
+
+function isJsEnabled(scope: TsconfigProjectScope): boolean {
+  return (
+    scope.allowJs === true ||
+    (scope.allowJs !== false && (scope.checkJs === true || scope.isJsConfig))
+  )
+}
+
+function projectHasRootFiles(project: TsconfigProject): boolean {
+  const { scope } = project
+  if (scope.files.length > 0) {
+    return true
+  }
+  return scope.hasExplicitInclude ? scope.include.length > 0 : !scope.hasExplicitFiles
+}
+
+function isUnderConfigDir(filePath: string, configDir: string, ignoreCase: boolean): boolean {
+  return (
+    !configDir || foldCase(filePath, ignoreCase).startsWith(`${foldCase(configDir, ignoreCase)}/`)
+  )
+}
 
 function normalizeConfigPathEntry(
   rawEntry: string,
@@ -240,12 +273,13 @@ function isImplicitlyExcluded(
 
 function matchOwnershipTier(
   project: TsconfigProject,
-  filePath: string,
-  pathSegs: readonly string[]
+  cmpFile: string,
+  cmpSegs: readonly string[],
+  ignoreCase: boolean
 ): 0 | 1 | 2 {
   const { scope } = project
   // TypeScript applies `exclude` only to `include` discovery, never explicit `files` entries.
-  if (scope.files.includes(filePath)) {
+  if (scope.files.some((entry) => foldCase(entry, ignoreCase) === cmpFile)) {
     return 2
   }
   const effectiveInclude = scope.hasExplicitInclude
@@ -256,20 +290,23 @@ function matchOwnershipTier(
   if (effectiveInclude.length === 0) {
     return 0
   }
-  const jsEnabled =
-    scope.allowJs === true ||
-    (scope.allowJs !== false && (scope.checkJs === true || scope.isJsConfig))
-  if (!hasSupportedExtension(filePath, jsEnabled)) {
+  if (!hasSupportedExtension(cmpFile, isJsEnabled(scope))) {
     return 0
   }
   const excluded = scope.hasExplicitExclude
-    ? scope.exclude.some((pat) => matchGlobSegments(toNormalizedPattern(pat), pathSegs))
-    : isImplicitlyExcluded(pathSegs, filePath, scope.outDir)
+    ? scope.exclude.some((pat) =>
+        matchGlobSegments(toNormalizedPattern(foldCase(pat, ignoreCase)), cmpSegs)
+      )
+    : isImplicitlyExcluded(
+        cmpSegs,
+        cmpFile,
+        scope.outDir === undefined ? undefined : foldCase(scope.outDir, ignoreCase)
+      )
   if (excluded) {
     return 0
   }
   return effectiveInclude.some((rawInclude) =>
-    matchGlobSegments(toNormalizedPattern(rawInclude), pathSegs)
+    matchGlobSegments(toNormalizedPattern(foldCase(rawInclude, ignoreCase)), cmpSegs)
   )
     ? 1
     : 0
@@ -278,13 +315,16 @@ function matchOwnershipTier(
 /** Returns matching projects ranked by `files` before `include`, deeper `configDir`, then order. */
 export function selectOwningProjectsForFile(
   projects: readonly TsconfigProject[],
-  importerRelativePath: string
+  importerRelativePath: string,
+  options?: SelectOwningProjectsOptions
 ): TsconfigProject[] {
   const normalized = normalizePosixUnderRoot(importerRelativePath)
   if (!normalized || projects.length === 0) {
     return []
   }
-  const pathSegs = normalized.split('/')
+  const ignoreCase = Boolean(options?.ignoreCase)
+  const cmpFile = foldCase(normalized, ignoreCase)
+  const cmpSegs = cmpFile.split('/')
   const matches: {
     project: TsconfigProject
     tier: 1 | 2
@@ -294,13 +334,10 @@ export function selectOwningProjectsForFile(
   }[] = []
   for (let i = 0; i < projects.length; i += 1) {
     const project = projects[i]
-    const tier = matchOwnershipTier(project, normalized, pathSegs)
+    const tier = matchOwnershipTier(project, cmpFile, cmpSegs, ignoreCase)
     if (tier !== 0) {
       const depth = project.configDir ? project.configDir.split('/').length : 0
-      const isJsConfig =
-        project.configPath === 'jsconfig.json' || project.configPath.endsWith('/jsconfig.json')
-          ? 1
-          : 0
+      const isJsConfig = isJsConfigPath(project.configPath, ignoreCase) ? 1 : 0
       matches.push({ project, tier, depth, isJsConfig, index: i })
     }
   }
@@ -309,4 +346,114 @@ export function selectOwningProjectsForFile(
       b.tier - a.tier || b.depth - a.depth || a.isJsConfig - b.isJsConfig || a.index - b.index
   )
   return matches.map((m) => m.project)
+}
+
+function extractEntryBaseDir(rawEntry: string, isFileEntry: boolean): string {
+  const trailingSlash = rawEntry.endsWith('/')
+  const cleaned = trailingSlash ? rawEntry.slice(0, -1) : rawEntry
+  if (!cleaned) {
+    return ''
+  }
+  const segments = cleaned.split('/')
+  const wildcardIdx = segments.findIndex((seg) => seg.includes('*') || seg.includes('?'))
+  if (wildcardIdx !== -1) {
+    return segments.slice(0, wildcardIdx).join('/')
+  }
+  if (isFileEntry) {
+    return segments.slice(0, -1).join('/')
+  }
+  const last = segments.at(-1) ?? ''
+  const isDirShorthand = trailingSlash || !last.includes('.')
+  return (isDirShorthand ? segments : segments.slice(0, -1)).join('/')
+}
+
+function getMatchingEntryDepth(
+  project: TsconfigProject,
+  cmpFile: string,
+  ignoreCase: boolean
+): number {
+  const { scope } = project
+  let best = -1
+  const consider = (rawEntry: string, isFileEntry: boolean): void => {
+    const baseDir = foldCase(extractEntryBaseDir(rawEntry, isFileEntry), ignoreCase)
+    if (!baseDir || cmpFile.startsWith(`${baseDir}/`)) {
+      const depth = baseDir ? baseDir.split('/').length : 0
+      if (depth > best) {
+        best = depth
+      }
+    }
+  }
+  for (const file of scope.files) {
+    consider(file, true)
+  }
+  if (scope.hasExplicitInclude) {
+    for (const pat of scope.include) {
+      consider(pat, false)
+    }
+  } else if (!scope.hasExplicitFiles) {
+    consider(project.configDir ? `${project.configDir}/` : '', false)
+  }
+  return best
+}
+
+/**
+ * Fallback for files reached through imports without matching `files` or `include`.
+ * Ranks by the deepest enclosing entry directory (preserving case sensitivity on POSIX)
+ * and requires a single alias/baseUrl-defining candidate so sibling projects never share rules.
+ */
+export function selectImportedFallbackProject(
+  projects: readonly TsconfigProject[],
+  importerRelativePath: string,
+  options?: SelectOwningProjectsOptions
+): TsconfigProject | undefined {
+  const normalized = normalizePosixUnderRoot(importerRelativePath)
+  if (!normalized || projects.length === 0) {
+    return undefined
+  }
+  const ignoreCase = Boolean(options?.ignoreCase)
+  const cmpFile = foldCase(normalized, ignoreCase)
+  const cmpSegs = cmpFile.split('/')
+  if (cmpSegs.some((seg) => IMPLICIT_EXCLUDED_SEGMENTS.has(seg))) {
+    return undefined
+  }
+  let maxDepth = -1
+  let deepest: TsconfigProject[] = []
+  for (const project of projects) {
+    if (
+      !projectHasRootFiles(project) ||
+      !isUnderConfigDir(normalized, project.configDir, ignoreCase)
+    ) {
+      continue
+    }
+    const cmpOutDir =
+      project.scope.outDir === undefined ? undefined : foldCase(project.scope.outDir, ignoreCase)
+    if (isImplicitlyExcluded(cmpSegs, cmpFile, cmpOutDir)) {
+      continue
+    }
+    const depth = getMatchingEntryDepth(project, cmpFile, ignoreCase)
+    if (depth === -1) {
+      continue
+    }
+    if (depth > maxDepth) {
+      maxDepth = depth
+      deepest = [project]
+    } else if (depth === maxDepth) {
+      deepest.push(project)
+    }
+  }
+  if (deepest.length === 0) {
+    return undefined
+  }
+  const jsFile = JS_EXTENSIONS.some((ext) => cmpFile.toLowerCase().endsWith(ext))
+  const preferred = deepest.filter((project) => {
+    const isJs = isJsConfigPath(project.configPath, ignoreCase)
+    return jsFile ? isJs : !isJs
+  })
+  const pool = preferred.length > 0 ? preferred : deepest
+  const withAliases = pool.filter(
+    (project) =>
+      (project.rules.length > 0 || project.hasExplicitBaseUrl) &&
+      hasSupportedExtension(normalized, isJsEnabled(project.scope))
+  )
+  return withAliases.length === 1 ? withAliases[0] : undefined
 }

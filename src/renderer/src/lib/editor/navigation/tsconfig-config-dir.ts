@@ -175,13 +175,14 @@ export function setBoundedGeneration(
 
 export function mergeUniqueByPath<
   T extends { configPath: string; scope?: { incompleteInheritance?: boolean } }
->(first: readonly T[] | undefined, second: readonly T[] | undefined): T[] {
+>(first: readonly T[] | undefined, second: readonly T[] | undefined, ignoreCase = false): T[] {
   const indexByPath = new Map<string, number>()
   const merged: T[] = []
   for (const item of [...(first ?? []), ...(second ?? [])]) {
-    const existingIdx = indexByPath.get(item.configPath)
+    const key = ignoreCase ? item.configPath.toLowerCase() : item.configPath
+    const existingIdx = indexByPath.get(key)
     if (existingIdx === undefined) {
-      indexByPath.set(item.configPath, merged.length)
+      indexByPath.set(key, merged.length)
       merged.push(item)
     } else if (
       merged[existingIdx].scope?.incompleteInheritance &&

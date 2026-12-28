@@ -26,6 +26,7 @@ import {
   type TsconfigPathsConfig
 } from './tsconfig-paths-resolver'
 import type { TsconfigProject } from './tsconfig-project-ownership'
+import { isCaseInsensitiveRuntimeRoot } from '../../../../../shared/file-access/cross-platform-path'
 
 export type { TsconfigPathsProbe, TsconfigReadFile }
 
@@ -136,10 +137,14 @@ async function loadTsconfigGraphFromEntry(
   }
   const [root, ...rest] = projects
   const merged = mergeTsconfigConfigs(root, rest)
+  const ignoreCase = isCaseInsensitiveRuntimeRoot(ctx.worktreePath)
   // Without `importerRelativePath`, a graph with references cannot identify the owning project.
   const rules =
     rest.length === 0 ? merged.rules : merged.rules.map((rule) => ({ ...rule, isExclusive: false }))
-  return { config: { ...merged, rules, projects }, cacheable }
+  return {
+    config: { ...merged, rules, projects, ...(ignoreCase ? { ignoreCase: true } : {}) },
+    cacheable
+  }
 }
 
 async function loadTsconfigUncached(
@@ -228,9 +233,11 @@ export async function loadWorktreeTsconfigPaths(
   if (!ancestor.config) {
     return incomplete ? { ...rootConfig, incomplete: true } : rootConfig
   }
+  const ignoreCase = isCaseInsensitiveRuntimeRoot(worktreePath)
   return {
     ...mergeTsconfigConfigs(ancestor.config, [rootConfig]),
-    projects: mergeUniqueByPath(ancestor.config.projects, rootConfig.projects),
+    projects: mergeUniqueByPath(ancestor.config.projects, rootConfig.projects, ignoreCase),
+    ...(ignoreCase ? { ignoreCase: true } : {}),
     ...(incomplete ? { incomplete: true } : {})
   }
 }

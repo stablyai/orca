@@ -7,6 +7,7 @@ import {
 } from './tsconfig-config-dir'
 import {
   parseTsconfigOwnershipScope,
+  selectImportedFallbackProject,
   selectOwningProjectsForFile,
   type TsconfigProject,
   type TsconfigProjectScope
@@ -37,6 +38,7 @@ export type TsconfigPathsConfig = {
   hasExplicitBaseUrl?: boolean
   hasExplicitPaths?: boolean
   incomplete?: boolean
+  ignoreCase?: boolean
   rules: readonly TsconfigPathRule[]
   projects?: readonly TsconfigProject[]
 }
@@ -295,15 +297,26 @@ export function buildTsconfigAliasCandidates(
     return []
   }
   const hasProjects = config.projects !== undefined
+  const ownershipOptions = config.ignoreCase ? { ignoreCase: true } : undefined
+  const projects = config.projects ?? []
   const owner =
     importerRelativePath && hasProjects
-      ? selectOwningProjectsForFile(config.projects ?? [], importerRelativePath)[0]
+      ? selectOwningProjectsForFile(projects, importerRelativePath, ownershipOptions)[0]
       : undefined
-  if (importerRelativePath && !owner && (hasProjects || config.incomplete)) {
+  const fallbackOwner =
+    importerRelativePath && !owner && hasProjects && !config.incomplete
+      ? selectImportedFallbackProject(projects, importerRelativePath, ownershipOptions)
+      : undefined
+  if (importerRelativePath && !owner && !fallbackOwner && (hasProjects || config.incomplete)) {
     return []
   }
-  const source = owner ?? config
-  const match = collectAliasBases(specifier, source.rules, source.baseUrl, Boolean(owner))
+  const source = owner ?? fallbackOwner ?? config
+  const match = collectAliasBases(
+    specifier,
+    source.rules,
+    source.baseUrl,
+    Boolean(owner ?? fallbackOwner)
+  )
   if (match.matchedRule) {
     return expandAliasBases(match.bases)
   }

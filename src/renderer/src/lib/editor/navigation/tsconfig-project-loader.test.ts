@@ -654,4 +654,159 @@ describe('tsconfig project loader invariants', () => {
       []
     )
   })
+
+  it('resolves aliases for imported files outside files/include without sharing across siblings', async () => {
+    const singleFiles: Record<string, string> = {
+      '/single/tsconfig.json': `{
+        "files": ["src/main.ts"],
+        "compilerOptions": { "outDir": "dist", "paths": { "@/*": ["./src/*"] } }
+      }`
+    }
+    const single = await loadWorktreeTsconfigPaths('/single', async (p) =>
+      p in singleFiles ? { content: singleFiles[p] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@/util', single, 'src/feature.ts')[0]).toBe('src/util.ts')
+    expect(buildTsconfigAliasCandidates('@/util', single, 'tools/script.ts')).toEqual([])
+    expect(buildTsconfigAliasCandidates('@/util', single, 'node_modules/pkg/index.ts')).toEqual([])
+    expect(buildTsconfigAliasCandidates('@/util', single, 'dist/feature.ts')).toEqual([])
+
+    clearTsconfigPathsCache()
+    const viteFiles: Record<string, string> = {
+      '/vite/tsconfig.json': `{
+        "files": [],
+        "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }]
+      }`,
+      '/vite/tsconfig.app.json': `{
+        "files": ["src/main.ts"],
+        "compilerOptions": { "paths": { "@/*": ["./src/*"] } }
+      }`,
+      '/vite/tsconfig.node.json': `{ "include": ["vite.config.ts"] }`
+    }
+    const vite = await loadWorktreeTsconfigPaths('/vite', async (p) =>
+      p in viteFiles ? { content: viteFiles[p] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@/util', vite, 'src/feature.ts')[0]).toBe('src/util.ts')
+    expect(buildTsconfigAliasCandidates('@/util', vite, 'vite.config.ts')).toEqual([])
+    expect(buildTsconfigAliasCandidates('@/util', vite, 'scripts/build.ts')).toEqual([])
+
+    clearTsconfigPathsCache()
+    const monoFiles: Record<string, string> = {
+      '/mono/tsconfig.json': `{
+        "files": [],
+        "references": [{ "path": "./apps/web" }, { "path": "./apps/admin" }]
+      }`,
+      '/mono/apps/web/tsconfig.json': `{
+        "files": ["src/main.ts"],
+        "compilerOptions": { "paths": { "@web/*": ["./src/*"] } }
+      }`,
+      '/mono/apps/admin/tsconfig.json': `{
+        "include": ["src"],
+        "compilerOptions": { "paths": { "@admin/*": ["./src/*"] } }
+      }`
+    }
+    const mono = await loadWorktreeTsconfigPaths('/mono', async (p) =>
+      p in monoFiles ? { content: monoFiles[p] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@web/x', mono, 'apps/web/src/feature.ts')[0]).toBe(
+      'apps/web/src/x.ts'
+    )
+    expect(buildTsconfigAliasCandidates('@admin/x', mono, 'apps/web/src/feature.ts')).toEqual([])
+    expect(buildTsconfigAliasCandidates('@web/x', mono, 'apps/admin/src/page.ts')).toEqual([])
+
+    clearTsconfigPathsCache()
+    const ambigFiles: Record<string, string> = {
+      '/ambig/tsconfig.json': `{
+        "files": [],
+        "references": [{ "path": "./tsconfig.a.json" }, { "path": "./tsconfig.b.json" }]
+      }`,
+      '/ambig/tsconfig.a.json': `{
+        "files": ["src/a.ts"],
+        "compilerOptions": { "paths": { "@/*": ["./a/*"] } }
+      }`,
+      '/ambig/tsconfig.b.json': `{
+        "files": ["src/b.ts"],
+        "compilerOptions": { "paths": { "@/*": ["./b/*"] } }
+      }`
+    }
+    const ambig = await loadWorktreeTsconfigPaths('/ambig', async (p) =>
+      p in ambigFiles ? { content: ambigFiles[p] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@/x', ambig, 'src/shared.ts')).toEqual([])
+  })
+
+  it('folds ownership case for Windows roots while preserving POSIX and WSL case sensitivity', async () => {
+    const configJson = `{
+      "files": ["App/Main.ts"],
+      "include": ["Src"],
+      "exclude": ["Src/Gen"],
+      "compilerOptions": { "paths": { "@/*": ["./src/*"] } }
+    }`
+    const winConfig = await loadWorktreeTsconfigPaths('C:\\repo', async (p) =>
+      p === 'C:\\repo\\tsconfig.json' ? { content: configJson } : null
+    )
+    expect(winConfig.ignoreCase).toBe(true)
+    expect(
+      selectOwningProjectsForFile(winConfig.projects ?? [], 'src/main.ts', { ignoreCase: true })
+    ).toHaveLength(1)
+    expect(
+      selectOwningProjectsForFile(winConfig.projects ?? [], 'app/main.ts', { ignoreCase: true })
+    ).toHaveLength(1)
+    expect(
+      selectOwningProjectsForFile(winConfig.projects ?? [], 'src/gen/a.ts', { ignoreCase: true })
+    ).toEqual([])
+    expect(buildTsconfigAliasCandidates('@/util', winConfig, 'src/main.ts')[0]).toBe('src/util.ts')
+    expect(buildTsconfigAliasCandidates('@/util', winConfig, 'app/feature.ts')[0]).toBe(
+      'src/util.ts'
+    )
+
+    clearTsconfigPathsCache()
+    const winAncFiles = new Map<string, string>([
+      ['c:\\repo\\tsconfig.json', `{ "files": [] }`],
+      [
+        'c:\\repo\\apps\\admin\\tsconfig.json',
+        `{ "include": ["Src"], "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }`
+      ]
+    ])
+    const winAnc = await loadWorktreeTsconfigPaths(
+      'C:\\repo',
+      async (p) => {
+        const content = winAncFiles.get(p.toLowerCase())
+        return content ? { content } : null
+      },
+      'local',
+      {
+        importerRelativePath: 'apps/admin/src/page.ts',
+        pathsExist: async (paths) => paths.map((p) => winAncFiles.has(p.toLowerCase()))
+      }
+    )
+    expect(buildTsconfigAliasCandidates('@/util', winAnc, 'apps/admin/src/page.ts')[0]).toBe(
+      'apps/admin/src/util.ts'
+    )
+
+    clearTsconfigPathsCache()
+    const uncConfig = await loadWorktreeTsconfigPaths('\\\\server\\share\\repo', async (p) =>
+      p === '\\\\server\\share\\repo\\tsconfig.json' ? { content: configJson } : null
+    )
+    expect(buildTsconfigAliasCandidates('@/util', uncConfig, 'src/main.ts')[0]).toBe('src/util.ts')
+
+    clearTsconfigPathsCache()
+    const posixConfig = await loadWorktreeTsconfigPaths('/repo', async (p) =>
+      p === '/repo/tsconfig.json' ? { content: configJson } : null
+    )
+    expect(posixConfig.ignoreCase).toBeUndefined()
+    expect(selectOwningProjectsForFile(posixConfig.projects ?? [], 'src/main.ts')).toEqual([])
+    expect(selectOwningProjectsForFile(posixConfig.projects ?? [], 'app/main.ts')).toEqual([])
+    expect(selectOwningProjectsForFile(posixConfig.projects ?? [], 'Src/gen/a.ts')).toHaveLength(1)
+    expect(selectOwningProjectsForFile(posixConfig.projects ?? [], 'Src/Gen/a.ts')).toEqual([])
+    expect(buildTsconfigAliasCandidates('@/util', posixConfig, 'src/main.ts')).toEqual([])
+    expect(buildTsconfigAliasCandidates('@/util', posixConfig, 'app/feature.ts')).toEqual([])
+
+    clearTsconfigPathsCache()
+    const wslRoot = '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo'
+    const wslConfig = await loadWorktreeTsconfigPaths(wslRoot, async (p) =>
+      p === `${wslRoot}\\tsconfig.json` ? { content: configJson } : null
+    )
+    expect(wslConfig.ignoreCase).toBeUndefined()
+    expect(buildTsconfigAliasCandidates('@/util', wslConfig, 'src/main.ts')).toEqual([])
+  })
 })
