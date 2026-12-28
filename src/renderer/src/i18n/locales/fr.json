@@ -16973,8 +16973,8 @@
             "3ce211ece6": "Rouvrir {{value0}}",
             "6645ac7dd1": "Réouverture...",
             "d2ca293f3d": "Traitement...",
-            "9a41a687b7": "Mettre en file via #{{pr}} · {{count}} PR",
-            "38a1bccb14": "Mettre en file via #{{pr}} · {{count}} PRs",
+            "9a41a687b7": "Mettre en file jusqu'à #{{pr}} inclus · {{count}} PR",
+            "38a1bccb14": "Mettre en file jusqu'à #{{pr}} inclus · {{count}} PRs",
             "3de88351c5": "GitHub ajoutera cette pull request et toutes celles situées en dessous à la file de merge.",
             "a32fe6dba6": "GitHub mergera cette pull request et toutes celles situées en dessous dans la pile.",
             "73e0e1819d": "Mise en file de la pile...",
@@ -17643,7 +17643,7 @@
                   },
                   "not_git": {
                     "title": "N'est pas un dépôt Git",
-                    "body": "Orca n’a pas pu utiliser ce dossier comme dépôt Git pour lire le statut de la {{reviewLabel}}."
+                    "body": "Orca n'a pas pu traiter ce dossier comme un dépôt Git pour le statut de la {{reviewLabel}}."
                   },
                   "remote": {
                     "title": "Contexte distant uniquement",
