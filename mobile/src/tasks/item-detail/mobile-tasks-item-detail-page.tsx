@@ -412,7 +412,7 @@ function SubIssueList({
           title={child.title}
           navigates
           disabled={model.mutatingStatus}
-          onPress={() => void model.openLinearSubIssue(child, item.key, item.source.workspaceId)}
+          onPress={() => void model.openLinearSubIssue(child, item)}
         />
       ))}
     </ListGroup>
