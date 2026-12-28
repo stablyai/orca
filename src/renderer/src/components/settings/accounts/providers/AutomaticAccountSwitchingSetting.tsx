@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,7 +11,7 @@ import {
   type AutomaticAccountSwitchProvider
 } from '../../../../../../shared/settings/host-owned-settings'
 import type { PausedAccounts } from '../../../../../../shared/settings/paused-accounts'
-import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
+import { useServerSettingValue } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'

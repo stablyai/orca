@@ -103,3 +103,17 @@ it('removes agent variables the host also holds and keeps everything else', asyn
     agentDefaultArgs: { codex: '--mine' }
   })
 })
+
+it('does not save fallbacks for settings an older host leaves out of its reply', async () => {
+  // Another tab, on a newer host, shares this record.
+  const shared = {
+    experimentalWorktreeCardV2: true,
+    worktreeCardStyleInSettings: false,
+    artifactSharingEnabled: true
+  }
+  localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(shared))
+
+  await createWebSettingsApi().settings.set?.({ compactWorktreeCards: true })
+
+  expect(storedSettings()).toMatchObject({ ...shared, compactWorktreeCards: true })
+})
