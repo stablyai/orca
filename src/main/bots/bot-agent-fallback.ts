@@ -1,6 +1,7 @@
 // Moves a bot's chat to its next fallback agent when its current one hits a usage limit or stops answering.
 import type { Bot, BotLastFallback } from '#shared/bot-types'
 import { isBuiltInBotAgent } from '#shared/bots/core/bot-agents'
+import { BOT_MAX_FALLBACK_HOLD_MOVES } from '#shared/bots/core/bot-record-schemas'
 import {
   effectiveBotFallbackEntries,
   remainingBotFallbackEntries
@@ -41,7 +42,12 @@ type PendingMove = {
   to: UsageLimitFallbackEntry
   from?: UsageLimitFallbackFrom
   clientMessageId: string
+  turnItemId?: string
 }
+
+/** The chat's saved move, also one its owner released since: a run still follows it. */
+const savedHold = (bot: Pick<Bot, 'fallbackHolds'>, sessionId: string) =>
+  bot.fallbackHolds?.find((hold) => hold.sessionId === sessionId)
 
 export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
   const now = deps.now ?? Date.now
@@ -72,14 +78,25 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
         }
       : undefined
     // Saved on the bot, so default-follow leaves the chat where it moved after a restart too.
-    await deps.bots.update(bot.id, (current) => ({
-      ...(lastFallback ? { lastFallback } : {}),
-      fallbackHolds: withFallbackHold(current.fallbackHolds, {
-        sessionId,
-        botAgent: bot.agent,
-        to
-      })
-    }))
+    await deps.bots.update(bot.id, (current) => {
+      const moves = [
+        ...(savedHold(current, sessionId)?.moves ?? []).filter(
+          (kept) => kept.turnItemId !== move.turnItemId
+        ),
+        ...(move.turnItemId
+          ? [{ turnItemId: move.turnItemId, clientMessageId: move.clientMessageId }]
+          : [])
+      ].slice(-BOT_MAX_FALLBACK_HOLD_MOVES)
+      return {
+        ...(lastFallback ? { lastFallback } : {}),
+        fallbackHolds: withFallbackHold(current.fallbackHolds, {
+          sessionId,
+          botAgent: bot.agent,
+          to,
+          ...(moves.length ? { moves } : {})
+        })
+      }
+    })
     return true
   }
   /** Whether the chat still runs what the bot starts on by default, whose model the host wrote out:
@@ -139,8 +156,18 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
             onPrimaryDefault(bot, session)
           )
     },
-    begin: (sessionId, to, clientMessageId, from) => {
-      pending.set(sessionId, { to, clientMessageId, ...(from ? { from } : {}) })
+    begin: (sessionId, to, clientMessageId, from, turnItemId) => {
+      pending.set(sessionId, {
+        to,
+        clientMessageId,
+        ...(from ? { from } : {}),
+        ...(turnItemId ? { turnItemId } : {})
+      })
+    },
+    movedOn: (session, turnItemId) => {
+      const bot = deps.botOfRecord(session)
+      const moves = bot && savedHold(bot, session.sessionId)?.moves
+      return moves?.find((saved) => saved.turnItemId === turnItemId)?.clientMessageId
     },
     sent: (session, clientMessageId) => {
       const move = pending.get(session.sessionId)

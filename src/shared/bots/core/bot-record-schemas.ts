@@ -96,6 +96,8 @@ export const BotLastFallbackSchema = lazyZodSchema(() =>
   })
 )
 
+export const BOT_MAX_FALLBACK_HOLD_MOVES = 8
+
 /** A chat a usage limit moved off the bot's agent, so a restart keeps it on the agent it moved to. */
 export const BotFallbackHoldSchema = lazyZodSchema(() =>
   z.object({
@@ -103,7 +105,19 @@ export const BotFallbackHoldSchema = lazyZodSchema(() =>
     botAgent: BotAgentSchema,
     to: z.enum(BOT_AGENTS),
     /** The owner changed the bot's agent since, so the chat follows that agent again. */
-    released: z.literal(true).optional().catch(undefined)
+    released: z.literal(true).optional().catch(undefined),
+    /** Each move's send by the turn whose limit it continued, newest last, so a run on that turn
+     *  still follows it after a restart. Older hosts drop it. */
+    moves: z
+      .array(
+        z.object({
+          turnItemId: z.string().min(1).max(256),
+          clientMessageId: z.string().min(1).max(256)
+        })
+      )
+      .max(BOT_MAX_FALLBACK_HOLD_MOVES)
+      .optional()
+      .catch(undefined)
   })
 )
 

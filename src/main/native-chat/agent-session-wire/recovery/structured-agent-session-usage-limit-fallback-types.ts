@@ -17,13 +17,17 @@ export type UsageLimitProviderFallback = {
     sessionId: string,
     to: UsageLimitFallbackEntry,
     clientMessageId: string,
-    from?: UsageLimitFallbackFrom
+    from?: UsageLimitFallbackFrom,
+    /** The turn whose limit the move continues. */
+    turnItemId?: string
   ) => void
   /** The host took that send for `record`'s chat: it moved, though a move to another agent
    *  switches harness later. */
   sent?: (record: AgentSessionRecord, clientMessageId: string) => void
   /** That send did not move the chat. */
   abort: (sessionId: string) => void
+  /** The send of a recorded move that continued `turnItemId`, saved so a restart still finds it. */
+  movedOn?: (record: AgentSessionRecord, turnItemId: string) => string | undefined
 }
 
 export type UsageLimitProviderFallbackDeps = {

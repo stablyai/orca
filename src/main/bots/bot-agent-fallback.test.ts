@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
+import { BotSchema } from '#shared/bots/core/bot-record-schemas'
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
@@ -316,6 +317,45 @@ describe('bot agent fallback on a usage limit', () => {
     expect(restart().resolveDefaultTargetSelection(seat('codex'))).toMatchObject({
       agent: 'claude'
     })
+  })
+
+  it('keeps each move a limit made across a restart, so a run on its turn still follows it', async () => {
+    let bot = botOf()
+    const wire = () =>
+      createBotProviderSwitchWiring({
+        botOfRecord: () => bot,
+        bots: {
+          setHome: async () => bot,
+          update: async (_id, edit) => {
+            const patch = typeof edit === 'function' ? edit(bot) : edit
+            // As the bot store saves and reads it back.
+            bot = BotSchema.parse({ ...bot, fallbackHolds: patch?.fallbackHolds })
+            return bot
+          }
+        },
+        getSettings: () => ({}),
+        groupMemberBotId: () => 'bot-1'
+      })
+    const wiring = wire()
+    const seat = (provider: 'claude' | 'codex' | 'gemini') =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback reads only these record fields.
+      ({ sessionId: 'bot-group-member-room', provider }) as AgentSessionRecord
+    const move = async (to: 'codex' | 'gemini', from: string, id: string, turn: string) => {
+      wiring.usageLimitProviderFallback.begin(
+        seat('claude').sessionId,
+        { agent: to },
+        id,
+        undefined,
+        turn
+      )
+      await wiring.onProviderSwitched(seat(to), from, undefined, undefined, id)
+    }
+    await move('codex', 'claude', 'move-1', 'turn-1')
+    await move('gemini', 'codex', 'move-2', 'turn-2')
+    const restarted = wire().usageLimitProviderFallback
+    expect(restarted.movedOn?.(seat('gemini'), 'turn-1')).toBe('move-1')
+    expect(restarted.movedOn?.(seat('gemini'), 'turn-2')).toBe('move-2')
+    expect(restarted.movedOn?.(seat('gemini'), 'turn-3')).toBeUndefined()
   })
 
   it('moves a run on an agent its automation pins only when the automation opts in', () => {

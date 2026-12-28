@@ -516,6 +516,27 @@ describe('usage-limit provider fallback', () => {
     })
   })
 
+  it('follows a move a restart forgot, by the move its bot recorded', async () => {
+    const rig = harness(['codex'])
+    Object.assign(rig.deps.host.usageLimitProviderFallback!, {
+      movedOn: (_record: AgentSessionRecord, turnItemId: string) =>
+        turnItemId === 'turn-1' ? 'move-1' : undefined
+    })
+    // A fresh runner, as after a restart, while the chat runs the fallback agent's own turn.
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    rig.setRecord({ ...record, provider: 'codex' } as AgentSessionRecord)
+    rig.setCut({ ...limited, turnItemId: 'turn-2' })
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({
+      kind: 'moved',
+      clientMessageId: 'move-1'
+    })
+  })
+
   it('ends a run on its limit once the last fallback agent’s switch is refused', async () => {
     const rig = harness(['codex'])
     Object.assign(rig.deps, { moveRefused: async () => true })

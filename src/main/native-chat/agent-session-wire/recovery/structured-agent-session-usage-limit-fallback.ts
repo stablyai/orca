@@ -162,7 +162,7 @@ export async function sendUsageLimitProviderFallback(args: {
       failedTurn: 'unresponsive' in cut
     })
     sentId = mutation.envelope.clientOperationId
-    fallback.begin(id, to, sentId, runsOnEntry(record))
+    fallback.begin(id, to, sentId, runsOnEntry(record), cut.turnItemId)
     const result = await deps.send({
       ...mutation,
       expectedContinuationLaunch: {
