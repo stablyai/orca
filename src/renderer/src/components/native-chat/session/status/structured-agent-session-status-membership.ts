@@ -21,6 +21,7 @@ export type ProjectionInput = {
   observation: 'live' | 'unverifiable'
   failedAt: number | null
   sleptAt: number | null | undefined
+  sideChat: boolean
   directory: string | undefined
 }
 export type Member = {
@@ -58,6 +59,7 @@ export function sameCapturedInput(
     previous.observation === next.observation &&
     previous.failedAt === next.failedAt &&
     previous.sleptAt === next.sleptAt &&
+    previous.sideChat === next.sideChat &&
     previous.directory === next.directory
   )
 }
@@ -266,6 +268,9 @@ export function createStructuredSessionMembership() {
       const { member, tab, sleptAt, directory } = input
       if (!isCurrent(input)) {
         continue
+      }
+      if (input.sideChat !== !!member.captured?.sideChat) {
+        writes.push({ kind: 'sidebar-visibility', paneKey: member.paneKey })
       }
       if (
         (member.group ? member.group.feed.getSessionSleepState(tab.entityId) : null) === sleptAt

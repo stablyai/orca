@@ -9,8 +9,9 @@ import {
   type StructuredSessionLaunchDirectoryWrite
 } from './structured-session-launch-directories'
 
-/** A status projection's sleep and launch-directory side facts, applied in order. */
+/** Side facts and targeted display refreshes from one host status batch. */
 export type StructuredChatCompanionWrite =
+  | { kind: 'sidebar-visibility'; paneKey: string }
   | ({ kind: 'slept-at' } & StructuredChatSleptAtWrite)
   | StructuredSessionLaunchDirectoryWrite
 
@@ -29,10 +30,13 @@ export const createStructuredChatCompanionWritesSlice: StateCreator<
     if (!writes.length) {
       return
     }
+    const visibility: string[] = []
     const sleptAtWrites: StructuredChatSleptAtWrite[] = []
     const directoryWrites: StructuredSessionLaunchDirectoryWrite[] = []
     for (const write of writes) {
-      if (write.kind === 'slept-at') {
+      if (write.kind === 'sidebar-visibility') {
+        visibility.push(write.paneKey)
+      } else if (write.kind === 'slept-at') {
         sleptAtWrites.push(write)
       } else {
         directoryWrites.push(write)
@@ -49,12 +53,16 @@ export const createStructuredChatCompanionWritesSlice: StateCreator<
           )
         : state.structuredSessionLaunchDirectoryByTabId
       if (
+        !visibility.length &&
         sleptAt === state.structuredChatSleptAtByPaneKey &&
         directories === state.structuredSessionLaunchDirectoryByTabId
       ) {
         return state
       }
       return {
+        ...(visibility.length
+          ? { agentStatusByPaneKey: state.agentStatusByPaneKey.refresh(visibility) }
+          : {}),
         ...(sleptAt !== state.structuredChatSleptAtByPaneKey
           ? { structuredChatSleptAtByPaneKey: sleptAt }
           : {}),

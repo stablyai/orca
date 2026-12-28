@@ -1,3 +1,13 @@
+import {
+  getStructuredChatTabNames,
+  subscribeStructuredChatTabNames
+} from '@/runtime/native-chat/naming/structured-chat-name-observation'
+import {
+  getActivityThreadInputs,
+  readActivityInboxThreadSnapshot,
+  subscribeActivityThreads
+} from '@/components/activity/threads/activity-thread-projection'
+import { sidebarThreads } from '@/components/sidebar/threads/sidebar-threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 const dispatched = vi.hoisted(
   (): { paneKey: string; snapshot?: AgentCompletionStatusSnapshot }[] => []
@@ -459,7 +469,7 @@ describe('agent-status-ipc-bridge missed panes', () => {
     }
   })
 
-  it('restores forgotten finished terminal and chat on open with no alert or unread mark', async () => {
+  function setupChatBridge() {
     const env = setupBridge()
     let emitFeed!: (result: unknown) => void
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test adds the local runtime feed subscription used by installStatusProjection.
@@ -473,6 +483,86 @@ describe('agent-status-ipc-bridge missed panes', () => {
       }
     }
     const stopChat = installStatusProjection()
+    return { env, emitFeed: (result: unknown) => emitFeed(result), stopChat }
+  }
+
+  it('drops a restored row from the sidebar when only its side origin arrives', async () => {
+    const { env, emitFeed, stopChat } = setupChatBridge()
+    const id = 'restored'
+    const key = chatPaneKey(id)
+    const worktreeId = 'folder:home'
+    const tab = makeUnifiedTab({
+      id: 'chat-tab',
+      entityId: id,
+      groupId: 'g',
+      worktreeId,
+      executionHostId: LOCAL_EXECUTION_HOST_ID,
+      contentType: 'agent-session',
+      agentSessionAgent: 'claude'
+    })
+    useAppStore.setState({
+      folderWorkspaces: [makeFolderWorkspace({ id: 'home' })],
+      unifiedTabsByWorktree: { [worktreeId]: [tab] }
+    })
+    await flushMicro()
+    const note = {
+      sessionId: id,
+      conversationName: 'Cache TTL',
+      forkedFrom: { sessionId: 'parent' }
+    }
+    const summary = {
+      ...note,
+      agent: 'claude',
+      status: 'idle',
+      turnOutcome: 'success',
+      latestPrompt: 'question',
+      updatedAt: T,
+      hostExecutionOwned: true
+    }
+    emitFeed({ type: 'snapshot', sessions: [summary], namingActiveSessionIds: [id] })
+    const projection = useAppStore.getState().agentStatusByPaneKey.projection
+    let roots = projection.display.roots(worktreeId)
+    const threads = () =>
+      sidebarThreads(
+        readActivityInboxThreadSnapshot(getActivityThreadInputs('all')),
+        getStructuredChatTabNames(),
+        'New',
+        () => false
+      ).map((row) => row.paneKey)
+    let visible = threads()
+    const updateThreads = () => {
+      visible = threads()
+    }
+    const stopThreads = subscribeActivityThreads('all', updateThreads)
+    const stopNames = subscribeStructuredChatTabNames(updateThreads)
+    const stopRoots = projection.subscribe(`roots\0${worktreeId}`, () => {
+      roots = projection.display.roots(worktreeId)
+    })
+    try {
+      expect(roots).toEqual([key])
+      expect(visible).toEqual([key])
+      emitFeed({
+        type: 'snapshot',
+        sessions: [],
+        namingActiveSessionIds: [id],
+        conversationNames: [{ ...note, forkedFrom: { sessionId: 'parent', sideChat: 'open' } }]
+      })
+      await flushMicro()
+      expect(visible).toEqual([])
+      expect(roots).toEqual([])
+      expect(projection.row(key)?.paneKey).toBe(key)
+    } finally {
+      stopThreads()
+      stopNames()
+      stopRoots()
+      stopChat()
+      resetStructuredAgentSessionStatusFeedsForTests()
+      env.done()
+    }
+  })
+
+  it('restores forgotten finished terminal and chat on open with no alert or unread mark', async () => {
+    const { env, emitFeed, stopChat } = setupChatBridge()
     try {
       await flushMicro()
       const pTerm = makePaneKey('fo-term', leaf(1))
@@ -617,19 +707,7 @@ describe('agent-status-ipc-bridge missed panes', () => {
   })
 
   it('keeps a dismissed chat dismissed after its workspace opens', async () => {
-    const env = setupBridge()
-    let emitFeed!: (result: unknown) => void
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test adds the local runtime feed subscription used by installStatusProjection.
-    ;(window.api as Record<string, unknown>).runtime = {
-      subscribe: (
-        _req: unknown,
-        onResponse: (res: { ok: true; result: unknown; _meta: { runtimeId: string } }) => void
-      ) => {
-        emitFeed = (result) => onResponse({ ok: true, result, _meta: { runtimeId: 'rt-local' } })
-        return { unsubscribe: () => {} }
-      }
-    }
-    const stopChat = installStatusProjection()
+    const { env, emitFeed, stopChat } = setupChatBridge()
     try {
       await flushMicro()
       const chatId = 'dismissed-chat-1'

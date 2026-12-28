@@ -179,6 +179,7 @@ export function installStatusProjection(): () => void {
             ? (getStructuredAgentSessionLaunchFailedAt(tab.entityId) ?? tab.createdAt)
             : null,
         sleptAt: group ? group.feed.getSessionSleepState(tab.entityId) : null,
+        sideChat: !!group?.feed.getNamingSnapshot().get(tab.entityId)?.forkedFrom?.sideChat,
         directory: summary?.launchDirectory
       }
       // Launch ticks and full host ticks carry every member; skip the unchanged ones.

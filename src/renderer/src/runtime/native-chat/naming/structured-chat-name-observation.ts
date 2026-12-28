@@ -73,6 +73,7 @@ export function getStructuredChatTabNames(): StructuredChatTabNames {
         !previous ||
         previous.owner !== value.owner ||
         previous.sessionId !== value.sessionId ||
+        previous.sideChat !== value.sideChat ||
         previous.savedName !== value.savedName
       )
     })
