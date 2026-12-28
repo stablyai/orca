@@ -103,31 +103,36 @@ export function detectGitSinglePathLinks(lineText: string): ParsedTerminalFileLi
   if (!pathField || pathField.field.startsWith('.../')) {
     return []
   }
-  let { start, field } = pathField
-  // When Git prints both paths in full, keep the source outside the destination link.
-  const arrow = field.indexOf(' => ')
-  if (arrow !== -1) {
-    if (
-      arrow === 0 ||
-      SUMMARY_MODE_PREFIX.test(lineText) ||
-      /[{}"]/.test(field) ||
-      arrow !== field.lastIndexOf(' => ')
-    ) {
-      return []
-    }
-    start += arrow + 4
-    field = field.slice(arrow + 4)
-  }
-  return [
-    {
-      pathText: field,
+  const { start, field } = pathField
+  const link = (offset: number): ParsedTerminalFileLink => {
+    const pathText = field.slice(offset)
+    return {
+      pathText,
       line: null,
       column: null,
-      startIndex: start,
+      startIndex: start + offset,
       endIndex: start + field.length,
-      displayText: field
+      displayText: pathText
     }
-  ]
+  }
+  const arrow = field.indexOf(' => ')
+  if (arrow === -1) {
+    return [link(0)]
+  }
+  if (
+    arrow === 0 ||
+    arrow + 4 === field.length ||
+    SUMMARY_MODE_PREFIX.test(lineText) ||
+    /[{}"]/.test(field) ||
+    arrow !== field.lastIndexOf(' => ')
+  ) {
+    return []
+  }
+  const destination = link(arrow + 4)
+  // A stat row can name a literal file containing " => ". The longest existing path wins.
+  return SUMMARY_PREFIXES.some((prefix) => lineText.startsWith(prefix))
+    ? [destination]
+    : [link(0), destination]
 }
 
 /** The renamed path on a git `--stat`, `--numstat` or summary line written as `prefix{old => new}suffix`, read from the repo root. */
