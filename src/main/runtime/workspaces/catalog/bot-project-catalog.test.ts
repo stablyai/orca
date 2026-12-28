@@ -38,9 +38,9 @@ it('reads only the named local project while another project has no catalog yet'
       getWorktreeMetaForHost: (id) => meta.get(id)
     })
   )
-  const rows = await runtime.listLocalProjectWorktrees(project.id)
+  const rows = await runtime.parts.catalog.listLocalProjectWorktrees(project.id)
   expect(rows.map((row) => row.instanceId).sort()).toEqual([instance, 'main'])
-  expect(await runtime.listLocalProjectWorktrees(remote.id)).toEqual([])
+  expect(await runtime.parts.catalog.listLocalProjectWorktrees(remote.id)).toEqual([])
 })
 
 it.each(['worktree', 'workspace'] as const)(
@@ -90,7 +90,7 @@ it.each(['worktree', 'workspace'] as const)(
       })
     )
     const roots = async () =>
-      (await runtime.listLocalProjectWorktrees(repo.id)).map((row) => row.id)
+      (await runtime.parts.catalog.listLocalProjectWorktrees(repo.id)).map((row) => row.id)
     expect(await roots()).not.toContain(childId)
     meta.delete(parentId)
     expect(await roots()).toContain(childId)

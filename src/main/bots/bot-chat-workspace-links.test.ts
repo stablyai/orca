@@ -45,10 +45,10 @@ it('invalidates linked instances once per removal batch and preserves same-locat
 
   profile.updateRepo(unrelated, { externalWorktreeVisibility: 'show' })
   profile.updateRepo(project, { displayName: 'Sample project' })
-  profile.removeWorktreeMetaBatch([remote])
+  profile.parts.metadata.removeWorktreeMetaBatch([remote])
   expect(notices).toEqual([])
   expect(profile.peekWorktreeMetaForHost(local[0].id, 'local')?.instanceId).toBe('sample-draft')
-  profile.removeWorktreeMetaBatch(local)
+  profile.parts.metadata.removeWorktreeMetaBatch(local)
   expect(notices).toEqual([['writer']])
 })
 
