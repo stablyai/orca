@@ -428,6 +428,14 @@ it('keeps a Run answer for the copy it was given on, not for the same project el
     selectedRepoExecutionHostId: 'ssh:box',
     setupDecision: null
   })
+  act(() => reopened.card().onProjectHostSetupChange?.('setup-local'))
+  await pass(10)
+  act(() => reopened.card().onSetupDecisionChange('skip'))
+  act(() => reopened.card().onProjectHostSetupChange?.('setup-ssh:box'))
+  await pass(10)
+  act(() => reopened.card().onProjectHostSetupChange?.('setup-local'))
+  await pass(10)
+  expect(reopened.card().setupDecision).not.toBe('run')
   reopened.close()
 
   // No draft can say which copy it was for, so only what is chosen after Reopen is saved.
