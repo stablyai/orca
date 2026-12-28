@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure snapshot streaming with the folder reader and verify cancellation
+run-name: Check nested dependency changes, target overrides and verified launches
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare integrated snapshots, CLI typechecking and shutdown
+    name: Compare the desktop and CLI builds on one runner
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,24 +25,22 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: bac81009054e67385b60cdb304c269b6b8d66fac
-      - name: Fetch exact revisions
-        run: |
-          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin 01073567a92e60e74a8cde1de4782fed34790e4d
-          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          echo "CPUS=$cpus" >> "$GITHUB_ENV"
+          ref: 674c2aade66545d46698ed43ed4694e989ceefaa
+          fetch-depth: 4
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-
-      - name: Prepare comparison probes
+      - name: Check freshness and compare first, repeat and repaired launches
+        shell: bash
         run: |
-          test "$(git rev-parse HEAD)" = bac81009054e67385b60cdb304c269b6b8d66fac
-          timeout 100s taskset -c "$CPUS" pnpm run build:packages
-          mkdir -p .tmp/compare
-          cat > .tmp/compare/meter.py <<'PROBE'
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 674c2aade66545d46698ed43ed4694e989ceefaa
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          export RUNDIR="$RUNNER_TEMP/launch"
+          mkdir -p "$RUNDIR"
+          cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
           from pathlib import Path
           def tree_pss(pid):
@@ -63,6 +61,9 @@ jobs:
                   except OSError:pass
               return result/1024
 
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
           kind,label=sys.argv[1:3]
           peak=0
           t=time.monotonic()
@@ -70,502 +71,330 @@ jobs:
           while proc.poll() is None:
               peak=max(peak,tree_pss(proc.pid))
               time.sleep(.015)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
           elapsed=time.monotonic()-t
           if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
-          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024)
+          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
           print(row,flush=True)
-          with open('.tmp/compare/metrics','a') as f:f.write(json.dumps(row)+'\n')
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > .tmp/compare/report.py <<'PROBE'
-          import os, json, sys
+          cat > "$RUNDIR/report.py" <<'PROBE'
           from pathlib import Path
-          from statistics import mean
-          d=Path('.tmp/compare')
-          def rows(file):
-              return [json.loads(l) for l in (d/file).read_text().splitlines()]
-          topic=sys.argv[1]
-          results=rows('metrics')
-          if topic=='cli':
-              kinds=['cli']
-              title='PR #88083 · Successful CLI typecheck'
-              note='Real typecheck of the CLI using pinned Bun on Node 24 with warm incremental data.'
-          else:
-              digests=rows('snapshot-digests')
-              assert len(digests)==2 and len({r['digest'] for r in digests})==1 and digests[0]['count']>1000
-              kinds=['setup','read']
-              title='PR #88083 · Snapshot with the lazy reader'
-              note=f"All {digests[0]['count']:,} files matched in order and contents. Read includes setup and hashing. Setup measured separately twice per version."
-          lines=['### '+title,'',note,'','| Stage | Runs | Wall s | CPU s | Tree peak MiB | Max process RSS MiB |','|---|---:|---:|---:|---:|---:|']
-          for kind in kinds:
-              for label in ['before','after']:
-                  data=[r for r in results if r['kind']==kind and r['label']==label]
-                  assert len(data)==(1 if kind=='read' else 2)
-                  t,c,m,rss=[mean(r[k] for r in data) for k in ['wall','cpu','pss','rss']]
-                  lines.append(f'| {kind} {label} | {len(data)} | {t:.3f} | {c:.3f} | {m:.1f} | {rss:.1f} |')
-          lines+=['','Averages on the same two CPUs. Tree peak sums proportional anonymous memory, swap and shared memory across the command and descendants every 15 ms. Max process RSS is the largest single process.','']
-          text='\n'.join(lines)
+          import os,json
+          d=Path(os.environ['RUNDIR'])
+          rows=[json.loads(x) for x in (d/'metrics').read_text().splitlines()]
+          assert [r['label'] for r in rows]==['base','base-repeat','modified','modified-repeat','repaired']
+          out=['### Background development launch through renderer server startup','','| Run | Wall s | CPU s | Peak tree MiB | Writes MiB |','|---|---:|---:|---:|---:|']
+          for row in rows:
+           out.append(f"| {row['label']} | {row['wall']:.3f} | {row['cpu']:.3f} | {row['pss']:.1f} | {row['writes']:.2f} |")
+          a,b,c,e,h=rows
+          count=len((d/'base.files').read_text().splitlines())
+          assert count>5000
+          out+=['',f'The repeated build used {b["cpu"]/e["cpu"]:.1f}x less CPU and completed {b["wall"]/e["wall"]:.1f}x faster. Verified byte hashes for all {count} CLI, shared, main, preload and package files on every run. Checked the CLI wrapper, rebuilt after tampering with main and refused reuse under CI.','',
+           'Both revisions ran on the same two CPUs with the same commit ID. One initial and one repeat run each. A stand-in replaces the Electron executable after Vite starts its development server. The measured section includes the real CLI and electron-vite builds and excludes dependency setup, workspace package compilation, the native preparation step and the Electron UI. Simulated developer launches unset CI only in the launch subprocess. Peak tree samples account for proportional anonymous memory, shared memory and swap. Writes use process block I/O.','']
+          text='\n'.join(out)
           print(text)
-          if 'GITHUB_STEP_SUMMARY' in os.environ:
-              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out: out.write(text+'\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(text+'\n')
+          assert e['cpu']<b['cpu'] and e['wall']<b['wall'] and e['pss']<b['pss']
           PROBE
-          cat > .tmp/compare/snapshot.mjs <<'PROBE'
+          cat > "$RUNDIR/edge.mjs" <<'PROBE'
+          import { strict as assert } from 'node:assert'
           import { execFileSync } from 'node:child_process'
-          import { createHash } from 'node:crypto'
-          import { appendFileSync } from 'node:fs'
-          import { resolve } from 'node:path'
-          const [, , variant, mode] = process.argv
-          const { createTreeSnapshot, openTreeSnapshot } = await import(resolve('.tmp/compare',variant,'tree-snapshot.mjs'))
-          const files = execFileSync('git', ['ls-files','-z'], {encoding:'utf8',maxBuffer:64000000}).split('\0').filter(Boolean)
-          const env=await createTreeSnapshot(process.cwd(), files)
-          if (mode==='verify') {
-            Object.assign(process.env, env)
-            const snap=openTreeSnapshot(process.cwd())
-            const wanted = files.filter(f=>/\.(?:[cm]?[jt]sx?|json|css|ya?ml|md)$/.test(f))
-            const hash=createHash('sha256')
-            let count=0
-            for(let i=0;i<wanted.length;i+=2000) {
-              for(const [file,text] of snap.entries(wanted.slice(i,i+2000))) {
-                count++
-                hash.update(file).update('\0').update(text).update('\0')
-              }
-            }
-            appendFileSync('.tmp/compare/snapshot-digests',JSON.stringify({count,digest:hash.digest('hex')})+'\n')
-          }
-          PROBE
-          cat > .tmp/compare/snap.sh <<'PROBE'
-          set -euo pipefail
-          d=.tmp/compare
-          f=config/scripts/static-analysis/tree-snapshot
-          mkdir -p "$d"/{before,after}
-          revision=01073567a92e60e74a8cde1de4782fed34790e4d
-          git show "HEAD:$f/tree-snapshot-reader.mjs" > "$d/before/tree-snapshot-reader.mjs"
-          git show "HEAD:$f/tree-snapshot.mjs" > "$d/before/tree-snapshot.mjs"
-          git show "$revision:$f/tree-snapshot-reader.mjs" > "$d/after/tree-snapshot-reader.mjs"
-          git show "$revision:$f/tree-snapshot-source.mjs" > "$d/after/tree-snapshot-source.mjs"
-          git show "$revision:$f/tree-snapshot.mjs" > "$d/after/tree-snapshot.mjs"
-          for label in before after; do
-            timeout 90s python3 "$d/meter.py" read "$label" node "$d/snapshot.mjs" "$label" verify
-          done
-          for label in after before before after; do
-            timeout 80s python3 "$d/meter.py" setup "$label" node "$d/snapshot.mjs" "$label"
-          done
-          PROBE
-          cat > .tmp/compare/fifo.cjs <<'PROBE'
-          const {isMainThread}=require('node:worker_threads')
-          if (!isMainThread) {
-           const fs=require('node:fs')
-           const read=fs.readSync
-           const open=fs.openSync
-           const name=process.env.STUCK_FILE
-           let watchedFd=null
-           fs.openSync=function(file, ...args){
-             const fd=open.call(this,file,...args)
-             if(file===name) watchedFd=fd
-             return fd
-           }
-           fs.readSync=function(fd,...args){
-             if(fd===watchedFd){
-               const pipe=open(process.env.STUCK_PIPE,fs.constants.O_RDWR)
-               fs.writeFileSync(process.env.STUCK_MARKER,'ready')
-               read(pipe,Buffer.alloc(2),0,1,null)
-               fs.closeSync(pipe)
-             }
-             return read(fd,...args)
-           }
-          }
-          PROBE
-          cat > .tmp/compare/async-errors.cjs <<'PROBE'
-          const { isMainThread, parentPort } = require('node:worker_threads')
-          const fs=require('node:fs')
-          const write=fs.writeFileSync, read=fs.readSync
-          if(isMainThread) {
-            fs.writeFileSync=function(fn,...args) {
-              if(process.env.FAIL_SNAPSHOT==='contents' ? typeof fn==='number' : process.env.FAIL_SNAPSHOT==='index'&&String(fn).endsWith('/index.json')){
-                throw Object.assign(Error('disk full'),{ code:'ENOSPC' })
-              }
-              return write.call(this,fn,...args)
-            }
-          } else {
-           if(process.env.FAIL_SNAPSHOT==='startup')throw new Error('no worker')
-           if(process.env.FAIL_SNAPSHOT==='exit')process.exit(0)
-           if(process.env.FAIL_SNAPSHOT==='read-error'){
-            const on=parentPort.on
-            parentPort.on=function(event,cb) {
-             return on.call(this,event,event==='message'?()=>{throw new Error('message failure')}:cb)
-            }
-           }
-           if(process.env.FAIL_SNAPSHOT==='short')fs.readSync=function(fd,buf,off,len,pos){
-              return read.call(this,fd,buf,off,Math.min(len,93),pos)
-           }
-           if(process.env.FAIL_SNAPSHOT==='write')parentPort.postMessage=function(){throw Error('worker transfer failed')}
-          }
-          if (isMainThread) {
-           const create=fs.promises.open, save=fs.promises.writeFile
-           function diskFull(){throw Object.assign(Error('disk full'),{code:'ENOSPC'})}
-           fs.promises.open=async function(name,...args){
-             const handle=await create(name,...args)
-             if(process.env.FAIL_SNAPSHOT==='contents'&&String(name).endsWith('/contents'))handle.writeFile=async()=>diskFull()
-             return handle
-           }
-           fs.promises.writeFile=async function(name,...args){
-             if(process.env.FAIL_SNAPSHOT==='index'&&String(name).endsWith('/index.json'))diskFull()
-             return save(name,...args)
-           }
-          }
-          PROBE
-          cat > .tmp/compare/errors.mjs <<'PROBE'
-          import assert from 'node:assert/strict'
           import fs from 'node:fs'
           import path from 'node:path'
-          import { spawnSync } from 'node:child_process'
-          import {tmpdir} from 'node:os'
           import {pathToFileURL} from 'node:url'
-          const {createTreeSnapshot,openTreeSnapshot}=await import(pathToFileURL(path.resolve(process.argv[2])).href)
-          const fixture=fs.mkdtempSync(path.join(tmpdir(),'blocked-'))
-          process.on('exit',()=>fs.rmSync(fixture,{recursive:true,force:true}))
-          process.env.TMPDIR=fixture
-          const signals=['exit','SIGINT','SIGTERM','SIGHUP']
-          const listeners=()=>signals.map(s=>process.listenerCount(s))
-          const before=listeners()
-          for(const [fail,expected] of Object.entries({ startup:/no worker/,exit:/stopped early/,'read-error':/message failure/,write:/worker transfer failed/, contents:/disk full/, index:/disk full/})){
-           process.env.FAIL_SNAPSHOT=fail
-           try {await assert.rejects(createTreeSnapshot(process.cwd(),Array(140).fill('config/vitest.config.ts')),expected)}finally{delete process.env.FAIL_SNAPSHOT}
-           assert.deepEqual(fs.readdirSync(fixture),[])
-           assert.deepEqual(listeners(),before)
-           console.log('PASS cleanup',fail)
+          import {setTimeout as delay} from 'node:timers/promises'
+          const original=process.cwd()
+          const {planDevBuild,withDevBundleRecorder}=await import(pathToFileURL(path.join(original,'config/build-plugins/dev-bundle-cache.mjs')))
+          const tmp=fs.mkdtempSync(path.join(process.env.RUNDIR,'new checkout '))
+          const git=(...args)=>execFileSync('git',['-c','user.email=fixture@example.test','-c','user.name=fixture',...args],{timeout:8000,stdio:'pipe'}).toString()
+          const env={ORCA_DEV_BUNDLE_REUSE:'1',ORCA_BACKGROUND_LAUNCH:'1',ORCA_DEV_MAIN_SOURCEMAPS:'0',ORCA_POSTHOG_WRITE_KEY:'mock-setting-22',ORCA_AGENT_SESSION_ID:'seed'}
+          const record='.cache/vite/dev-bundles.json'
+          const basic={main:{plugins:[]},preload:{},renderer:{plugins:[{name:'preserve'}]}}
+          const write=(file,data='ok')=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,data)}
+          const plan=(mods={},args=[])=>planDevBuild(tmp,args,{...env,...mods})
+          const hit=()=>plan()?.reuse===true
+          const stable=()=>delay(145)
+          let steps=0
+          async function run({missing,watch,extra,change,foreign}={}) {
+           const base=plan()
+           assert.equal(typeof base?.record,'function')
+           const context={...env,...base.record()}
+           const config=withDevBundleRecorder(basic,context)
+           assert.equal(context.ORCA_DEV_BUNDLE_RECORD,undefined)
+           assert(config.renderer.plugins.flat().find(p=>p?.name==='preserve'))
+           if(change)change()
+           for(const stage of ['main','preload']){
+             if(stage===missing)continue
+             const instance=config[stage].plugins.flat().find(p=>p?.name==='orca-dev-bundle-capture')
+             const ids=[path.resolve('src/main/main.ts')+'?raw',path.resolve('node_modules/pkg/index.js'),'node:path']
+             if(foreign)ids.push(path.resolve('else/unknown.ts'))
+             instance.buildEnd.call({getModuleIds(){return ids[Symbol.iterator]()}})
+             const bundle={'index.js':{type:'chunk',fileName:'index.js',code:stage}}
+             if(stage==='main')bundle['a.png']={type:'asset',fileName:'a.png',source:Buffer.from('ok')}
+             if(extra)bundle['extra.js']={type:'asset',fileName:'extra.js',source:'no'}
+             instance.writeBundle.call({meta:{watchMode:!!watch}},{},bundle)
+           }
+           config.renderer.plugins.flat().find(p=>p?.name==='orca-dev-bundle-record').config()
+           assert.equal(fs.existsSync(record),!missing&&!watch&&!extra&&!change&&!foreign)
+           steps++
           }
-          const root=path.join(fixture,'root')
-          fs.mkdirSync(root)
-          const pipe=path.join(root,'pipe')
-          assert.equal(spawnSync('mkfifo',[pipe],{timeout:2000}).status,0)
-          for (const [name,file] of Object.entries({'linked.ts':pipe,'empty.ts':'/dev/null','endless.ts':'/dev/zero','empty.txt':'/dev/null','invalid.ts':'missing','dir.ts':'.'}))fs.symlinkSync(file,path.join(root,name))
-          const testFiles=['linked.ts','empty.ts','invalid.ts','endless.ts','empty.txt','dir.ts']
-          const expected=[['empty.ts',''],['empty.txt','']]
-          for (let i=0;i<285;i++) {
-           const file='item'+i+'.ts'
-           const src='北京 á'.repeat(i%73===0 ? 430000 : (i%34+1)*15)
-           fs.writeFileSync(path.join(root,file),src)
-           testFiles.push(file)
-           expected.push([file,src])
+          try {
+           process.chdir(tmp)
+           git('init','-q')
+           git('commit','-q','--allow-empty','-m','fixture')
+           for(const file of ['src/main/main.ts','src/preload/pre.ts','src/shared/ipc.ts','src/renderer/src/app.ts','src/packages/host/dist.js','src/cli/main.ts','src/types/globals.d.ts','cloud/packages/contract.ts','native/windows-security/index.d.ts','resources/icon.png','config/build-plugins/guard.ts','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','tsconfig.json','electron.vite.config.ts','node_modules/.pnpm/lock.yaml','node_modules/.modules.yaml','node_modules/electron/package.json','node_modules/tsrs/package.json','node_modules/pkg/index.js','node_modules/pkg/package.json','src/packages/host/node_modules/@foo/bar/package.json','out/main/a.png','out/cli/index.js','out/shared/ipc.js','out/package.json','else/unknown.ts'])write(file)
+           for (const stage of ['main','preload'])write('out/'+stage+'/index.js',stage)
+           for(const size of [0,131071,131072,131073,262145])write('src/shared/'+size+'.dat',Buffer.alloc(size,0x9e))
+           await stable()
+           assert(!hit())
+           for (const spec of [{missing:'main'},{missing:'preload'},{watch:true},{extra:true},{foreign:true}])await run(spec)
+           await run({change:()=>{write('src/main/main.ts','no');write('src/main/main.ts')}})
+           await stable()
+           await run()
+           assert(hit())
+           assert(!fs.readFileSync(record,'utf8').includes('mock-setting-22'))
+           assert.equal(plan({ORCA_DEV_BUNDLE_REUSE:undefined}),null)
+           assert.equal(plan({ORCA_DEV_BUNDLE_REUSE:'0'}),null)
+           steps+=2
+           for(const file of ['out/cli/index.js','out/shared/ipc.js','out/package.json','out/main/index.js','out/preload/index.js']){
+            const old=fs.readFileSync(file)
+            const candidate=plan()
+            assert(candidate.reuse)
+            const vars={...env,...candidate.record()}
+            const cfg=withDevBundleRecorder(basic,vars)
+            assert.equal(vars.ORCA_DEV_BUNDLE_RECORD,undefined)
+            assert(cfg.renderer.plugins.flat().find(p=>p?.name==='preserve'))
+            const verify=cfg.renderer.plugins.flat().find(p=>p?.name==='orca-dev-bundle-verify')
+            const finish=verify.configureServer()
+            finish()
+            write(file,'other build')
+            assert.throws(finish)
+            write(file,old);await stable()
+            assert(hit(),'restored after concurrent overwrite '+file)
+            steps++
+           }
+
+           for (const mod of [{ELECTRON_MAJOR_VER:'32'},{CI:'true'},{ORCA_BUILD_IDENTITY:'rc'},{ORCA_BUILD_OUTPUT_CACHE:'0'},{ORCA_BACKGROUND_LAUNCH:'0'},{ORCA_ELECTRON_VITE_CLI:'test'},{ORCA_DEV_MAIN_SOURCEMAPS:'1'},{MAIN_VITE_A:'1'},{PRELOAD_VITE_B:'1'},{VITE_C:'1'},{ORCA_SIDEBAR_INPUTS:'main'},{ORCA_SKIP_DEV_CLI_PREPARE:'1'}]){
+             assert(!plan(mod)?.reuse,JSON.stringify(mod));steps++
+           }
+           for(const flag of ['--watch','-w','--mode=development','--help','--version','--rendererOnly','--config']){
+             assert.equal(plan({},[flag]),null);steps++
+           }
+           for (const file of ['src/shared/0.dat','src/shared/131071.dat','src/shared/131072.dat','src/shared/131073.dat','src/shared/262145.dat','src/main/main.ts','src/preload/pre.ts','src/shared/ipc.ts','src/packages/host/dist.js','src/cli/main.ts','config/build-plugins/guard.ts','config/added.ts','node_modules/pkg/package.json','src/packages/host/node_modules/@foo/bar/package.json','node_modules/.pnpm/lock.yaml','node_modules/pkg/index.js','out/main/index.js','out/preload/index.js','out/main/a.png','out/cli/index.js','out/shared/ipc.js','out/package.json','out/main/extraneous.js','out/main/node_modules/fake/index.js','.env.development.local','src/renderer/.env.local']){
+              const old=fs.existsSync(file)?[fs.readFileSync(file),fs.statSync(file)]:null
+              write(file,'x'.repeat(old?.[0].length||3));if(old)fs.utimesSync(file,old[1].atime,old[1].mtime)
+              await stable();assert(!hit(),file)
+              if(old)write(file,old[0]);else fs.unlinkSync(file)
+              await stable();assert(hit(),'restored '+file)
+              steps++
+           }
+           for(const file of ['out/cli/index.js','out/main/index.js','out/preload/index.js','node_modules/pkg/index.js']){
+             const old=fs.readFileSync(file)
+             fs.unlinkSync(file);assert(!hit());write(file,old)
+             await stable();assert(hit());steps++
+           }
+           if(process.platform!=='win32'){
+            for(const file of ['node_modules/pkg','src/main','resources','out/main','out/shared']){
+             fs.renameSync(file,'else/original')
+             fs.symlinkSync(path.resolve('else/original'),file,'dir')
+             await stable();assert(!hit(),file+' relinked')
+             fs.unlinkSync(file);fs.renameSync('else/original',file)
+             await stable();assert(hit(),file+' restored after relinking');steps++
+            }
+            const orig=fs.readSync
+            try {
+             fs.readSync=()=>0
+             assert(!hit(),'short read should be rejected');steps++
+            } finally {fs.readSync=orig}
+            const mode=fs.statSync('out/cli/index.js').mode
+            fs.chmodSync('out/cli/index.js',mode^0o100)
+            await stable();assert(!hit());fs.chmodSync('out/cli/index.js',mode)
+            await stable();assert(hit());steps++
+           }
+           const manifest=fs.readFileSync(record)
+           for(const invalid of ['{','null','{}',JSON.stringify({files:null})]){
+             write(record,invalid);assert(!hit());steps++
+           }
+           write(record,manifest)
+           git('commit','-q','--allow-empty','-m','advance')
+           assert(!hit());steps++
+           console.log('PASS dev bundle freshness',steps,'checks')
+          }finally{
+           process.chdir(original)
+           fs.rmSync(tmp,{recursive:true,force:true})
           }
-          process.env.FAIL_SNAPSHOT='short'
-          const env=await createTreeSnapshot(root,testFiles)
-          const index=JSON.parse(fs.readFileSync(path.join(env.ORCA_RATCHET_TREE_SNAPSHOT,'index.json')))
-          assert.deepEqual(index.entries.map(row=>row[0]),expected.map(row=>row[0]).filter(f=>f!=='empty.txt'))
-          Object.assign(process.env,env)
-          const read=openTreeSnapshot(root).read(testFiles)
-          assert.deepEqual([...read.keys()],expected.map(([f])=>f))
-          for(const [name,value] of expected)assert(read.get(name)===value,name)
-          assert.deepEqual([...openTreeSnapshot(root).read(testFiles,['nothing here'])],[])
-          console.log('PASS FIFO and broken link skipped, empty /dev/null preserved in both paths, bounded /dev/zero, short reads, partial batches, UTF-8 & file order.')
           PROBE
-          cat > .tmp/compare/signal.mjs <<'PROBE'
-          import {join,resolve} from 'node:path'
-          const {createTreeSnapshot}=await import(resolve(process.argv[2]))
-          const {acquireHostTypecheckLease}=await import(resolve('config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs'))
-          const root=process.argv[3]
-          const getLease=async()=>{await acquireHostTypecheckLease({heapGib:1,budgetGib:1,leaseDir:join(root,'lease')})}
-          if(process.argv[4]==='early')await getLease()
-          const job=createTreeSnapshot(root,['linked.ts'])
-          if(process.argv[4]==='late')await getLease()
-          await job
-          PROBE
-          cat > .tmp/compare/lease-child.mjs <<'PROBE'
-          import { spawn } from 'node:child_process'
-          import { promises as fs } from 'node:fs'
-          import { join,resolve } from 'node:path'
-          const root=process.argv[2]
-          const { acquireHostTypecheckLease }=await import(resolve('config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs'))
-          const lease=await acquireHostTypecheckLease({heapGib:1,budgetGib:1,leaseDir:join(root,'lease')})
-          const child=spawn(process.execPath,['-e',`
-          const fs=require('node:fs'), path=require('node:path'), root=process.argv[1]
-          for (const signal of ['SIGHUP','SIGINT','SIGTERM'])process.once(signal,()=>{
-           fs.writeFileSync(path.join(root,'received'),signal)
-           process.exit(0)
-          })
-          fs.writeFileSync(path.join(root,'ready'),String(process.pid))
-          setTimeout(()=>process.exit(19),6000)
-          `,root],{stdio:'ignore',timeout:7500})
-          lease.attachChild(child)
-          await fs.writeFile(join(root,'attached'),'1')
-          PROBE
-          cat > .tmp/compare/lease-child.py <<'PROBE'
-          from pathlib import Path
-          import os,time,tempfile,subprocess,signal
-          d=Path(__file__).parent
-          for sig in [signal.SIGHUP,signal.SIGTERM,signal.SIGINT]:
-           with tempfile.TemporaryDirectory(dir=d) as base:
-            root=Path(base)
-            with subprocess.Popen(['node',str(d/'lease-child.mjs'),base],env=dict(os.environ,TMPDIR=base)) as proc:
-             start=time.monotonic()
-             while not all((root/p).exists() for p in ['ready','attached']):
-              assert time.monotonic()-start<5 and proc.poll()==None
-              time.sleep(.01)
-             pid=int((root/'ready').read_text())
-             mark=time.monotonic();proc.send_signal(sig)
-             rc=proc.wait(timeout=4)
-             assert rc==-sig and not list((root/'lease').iterdir()) and (root/'received').read_text()==sig.name and not Path('/proc',str(pid)).exists(),rc
-             print('PASS child + lease',sig.name,rc,round((time.monotonic()-mark)*1000),'ms')
-          PROBE
-          cat > .tmp/compare/native-hup.py <<'PROBE'
-          import tempfile,time,subprocess,sys,os,signal
-          from pathlib import Path
-          d=Path(__file__).parent
-          def run(test,when,sig):
-           with tempfile.TemporaryDirectory(dir=d) as base:
-            root=Path(base);marker=root/'waiting';pipe=root/'pipe';file=root/'linked.ts'
-            file.write_text('real file');os.mkfifo(pipe)
-            fd=os.open(pipe,os.O_RDWR|os.O_NONBLOCK)
-            env=dict(os.environ,TMPDIR=base,STUCK_FILE=str(file),STUCK_PIPE=str(pipe),STUCK_MARKER=str(marker))
-            proc=subprocess.Popen(['node','--require',str(d/'fifo.cjs'),str(d/'signal.mjs'),str(d/test/'tree-snapshot.mjs'),base,when],env=env)
-            try:
-             start=time.monotonic()
-             while not marker.exists():
-              assert time.monotonic()-start<5 and proc.poll()==None, 'could not reach native read'
-              time.sleep(.005)
-             time.sleep(.025)
-             mark=time.monotonic();proc.send_signal(sig)
-             try:rc=proc.wait(timeout=2.5)
-             except subprocess.TimeoutExpired:rc=None
-             files=list(root.glob('orca-tree-snapshot-*'))
-             lease=list((root/'lease').glob('*'))
-             print(test,when,sig.name,'blocked' if rc is None else rc,round((time.monotonic()-mark)*1000),'ms','snapshot',len(files),'lease',len(lease),flush=True)
-             assert rc==-sig and not files and not lease
-            finally:
-             os.write(fd,b'aa')
-             os.close(fd)
-             try:proc.wait(timeout=2)
-             except subprocess.TimeoutExpired:proc.kill();proc.wait()
-          for name in sys.argv[1:]:
-           for when in (['skip'] if name=='base' else ['skip','early','late']):
-            for sig in ([signal.SIGTERM] if name=='base' else [signal.SIGTERM,signal.SIGINT,signal.SIGHUP]):
-             run(name,when,sig)
-          PROBE
-          cat > .tmp/compare/proofs.sh <<'PROBE'
-          set -euo pipefail
-          d=.tmp/compare
-          l=config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs
-          p=config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs
-          trap 'git restore --worktree -- "$l" "$p"' EXIT
-          for file in "$l" "$p"; do git show "01073567a92e60e74a8cde1de4782fed34790e4d:$file" >"$file"; done
-          timeout -k 3s 48s node --require "$PWD/$d/async-errors.cjs" "$d/errors.mjs" "$d/after/tree-snapshot.mjs"
-          timeout -k 3s 56s python3 "$d/native-hup.py" after
-          timeout -k 3s 54s python3 "$d/writes.py" after
-          timeout -k 3s 43s python3 "$d/lease-child.py"
-          timeout -k 3s 46s python3 "$d/cli.py" verify
-          PROBE
-          cat > .tmp/compare/cold.mjs <<'PROBE'
-          import {performance} from 'node:perf_hooks'
-          import {readFileSync,readdirSync,statSync} from 'node:fs'
-          import assert from 'node:assert/strict'
-          import {join,resolve} from 'node:path'
+          cat > "$RUNDIR/links.mjs" <<'PROBE'
+          import {execFileSync} from 'node:child_process'
+          import fs from 'node:fs'
+          import {createRequire} from 'node:module'
+          import path from 'node:path'
           import {pathToFileURL} from 'node:url'
-          const [code,root]=process.argv.slice(2)
-          const {createTreeSnapshot}=await import(pathToFileURL(resolve(code)).href)
-          const names=readdirSync(root).sort()
-          const start=performance.now()
-          const env=await createTreeSnapshot(root,names)
-          const elapsed=performance.now()-start
-          const dir=env.ORCA_RATCHET_TREE_SNAPSHOT
-          const idx=JSON.parse(readFileSync(join(dir,'index.json')))
-          assert.deepEqual(idx.entries.map(e=>e[0]),names)
-          assert.equal(statSync(join(dir,'contents')).size,names.length*4096)
-          console.log(elapsed.toFixed(3))
-          PROBE
-          cat > .tmp/compare/uncached.py <<'PROBE'
-          from pathlib import Path
-          import random
-          random.seed(1734)
-          import os,tempfile,time,sys,subprocess,resource,statistics,mmap,ctypes
-          d=Path(__file__).parent
-          before,after=sys.argv[1:3]
-          lib=ctypes.CDLL(None,use_errno=True)
-          def evict(p):
-           with p.open("rb") as file:
-            os.posix_fadvise(file.fileno(),0,0,os.POSIX_FADV_DONTNEED)
-            with mmap.mmap(file.fileno(),4096,access=mmap.ACCESS_COPY) as data:
-             vec=ctypes.c_ubyte()
-             start=ctypes.c_char.from_buffer(data)
-             try:
-              assert lib.mincore(ctypes.byref(start),ctypes.c_size_t(4096),ctypes.byref(vec))==0
-              return vec.value&1
-             finally:del start
-          with tempfile.TemporaryDirectory(dir=d) as root:
-           paths=[Path(root,('%04d'%i)+'.ts') for i in range(2048)]
-           for i,p in enumerate(paths):
-            with p.open('wb') as fd:
-             fd.write(random.randbytes(4096))
-             fd.flush();os.fdatasync(fd.fileno())
-           for name in ['before','after','after','before']:
-            hot=sum(map(evict,paths))
-            initial=resource.getrusage(resource.RUSAGE_CHILDREN)
-            t=time.monotonic()
-            elapsed=float(subprocess.check_output(['node',str(d/'cold.mjs'),before if name=='before' else after,root],text=True,timeout=50))
-            r=resource.getrusage(resource.RUSAGE_CHILDREN)
-            cpu=round((r.ru_utime+r.ru_stime-initial.ru_utime-initial.ru_stime)*1000,1)
-            print(name,len(paths)-hot,'of',len(paths),'pages cold, setup_ms',elapsed,'totalCPU_ms',cpu,'KiB_read',(r.ru_inblock-initial.ru_inblock)//2,flush=True)
-          PROBE
-          cat > .tmp/compare/writes.py <<'PROBE'
-          import tempfile, subprocess, sys, signal, os, time, fcntl, termios, array
-          from pathlib import Path
-          d=Path(__file__).parent
-          def run(test,name,sig):
-           with tempfile.TemporaryDirectory(dir=d) as base:
-            root=Path(base); pipe=root/'pipe'; marker=root/'writing'
-            (root/'test.ts').write_bytes(b'a'*131072);(root/'test.mjs').write_text('1')
-            os.mkfifo(pipe)
-            fd=os.open(pipe, os.O_RDONLY|os.O_NONBLOCK)
-            cap=fcntl.fcntl(fd,fcntl.F_SETPIPE_SZ,4096)
-            proc=subprocess.Popen(['node','--require',str(d/'slow-write.cjs'),str(d/'writes.mjs'),str(d/test/'tree-snapshot.mjs'),base],env=dict(os.environ,TMPDIR=base,DRAIN_PIPE=str(pipe),MARKER=str(marker),TARGET=name))
-            try:
-             start=time.monotonic()
-             size=array.array('i',[0])
-             while not marker.is_file() or size[0]==0:
-              assert time.monotonic()-start<7 and proc.poll()==None
-              fcntl.ioctl(fd,termios.FIONREAD,size)
-              time.sleep(.005)
-             mark=time.monotonic();proc.send_signal(sig)
-             try:rc=proc.wait(timeout=2.5)
-             except subprocess.TimeoutExpired:rc=None
-             ms=round((time.monotonic()-mark)*1000)
-             files=list(root.glob('orca-tree-snapshot-*'))
-             print(test,name,sig.name,'in pipe',size[0],'exit',rc,ms,'ms','residual',len(files),flush=True)
-             if test!='work':assert rc==-sig and not files
-            finally:
-             until=time.monotonic()+2
-             while proc.poll()==None and time.monotonic()<until:
-              try:os.read(fd,65536)
-              except BlockingIOError:pass
-              time.sleep(.002)
-             os.close(fd)
-             if proc.poll()==None:proc.kill();proc.wait()
-          for test in sys.argv[1:]:
-           for name in ['contents','index.json']:
-            for sig in ([signal.SIGTERM] if test=='work' else [signal.SIGTERM,signal.SIGINT,signal.SIGHUP]):
-             run(test,name,sig)
-          PROBE
-          cat > .tmp/compare/writes.mjs <<'PROBE'
-          import {resolve} from 'node:path'
-          const {createTreeSnapshot}=await import(resolve(process.argv[2]))
-          const n=process.env.TARGET==='contents'?1:1700
-          const name=process.env.TARGET==='contents'?'test.ts':'test.mjs'
-          await createTreeSnapshot(process.argv[3],Array(n).fill(name))
-          PROBE
-          cat > .tmp/compare/slow-write.cjs <<'PROBE'
-          const {isMainThread}=require('node:worker_threads')
-          if (isMainThread && process.env.DRAIN_PIPE) {
-           const fs=require('node:fs')
-           const create=fs.promises.open
-           const open=fs.openSync
-           const write=fs.writeFileSync
-           const writeFile=fs.promises.writeFile
-           const target=file=>typeof file==='string'&&file.endsWith('/'+process.env.TARGET)
-           const marker=()=>write(process.env.MARKER,'at write')
-           fs.openSync=function(path,...args){
-             if(target(path)){const fd=open(process.env.DRAIN_PIPE,'w');marker();return fd}
-             return open(path,...args)
-           }
-           fs.promises.open=async function(path, ...args){
-             if(target(path)){
-               const fd=await create(process.env.DRAIN_PIPE,'w')
-               marker()
-               return fd
-             }
-             return create(path,...args)
-           }
-           fs.writeFileSync=function(fn, ...args){
-            if(target(fn)){marker();return write(process.env.DRAIN_PIPE,...args)}
-            return write(fn,...args)
-           }
-           fs.promises.writeFile=async function(fn,...args){
-            if(target(fn)){marker();return writeFile(process.env.DRAIN_PIPE,...args)}
-            return writeFile(fn,...args)
-           }
+          import {setTimeout as wait} from 'node:timers/promises'
+          import {strict as assert} from 'node:assert'
+          const here=process.cwd()
+          const {planDevBuild,withDevBundleRecorder}=await import(pathToFileURL(path.resolve('config/build-plugins/dev-bundle-cache.mjs')))
+          const req=createRequire(path.resolve('package.json'))
+          const {build,createServer}=await import(pathToFileURL(req.resolve('vite')))
+          const d=process.env.RUNDIR
+          const tmp=fs.mkdtempSync(path.join(d,'dev-deps '))
+          const vars={ORCA_BACKGROUND_LAUNCH:'1',ORCA_SKIP_DEV_CLI_PREPARE:'1',ORCA_DEV_BUNDLE_REUSE:'1'}
+          const manifest='.cache/vite/dev-bundles.json'
+          const plan=(extra={})=>planDevBuild(tmp,[],{...vars,...extra})
+          const hit=(extra)=>plan(extra)?.reuse===true
+          const write=(p,s='')=>{fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,s)}
+          const git=(...args)=>execFileSync('git',['-c','user.email=build@example.test','-c','user.name=fixture','-c','commit.gpgsign=false',...args],{timeout:6000,stdio:'pipe'})
+          const link=(dest,name)=>{
+           fs.mkdirSync(path.dirname(name),{recursive:true})
+           if(fs.existsSync(name))fs.unlinkSync(name)
+           fs.symlinkSync(path.resolve(dest),name,process.platform==='win32'?'junction':'dir')
           }
-          PROBE
-          cat > .tmp/compare/cli-pre.cjs <<'PROBE'
-          const cp=require('node:child_process')
-          const {syncBuiltinESMExports}=require('node:module')
-          const original=cp.spawn
-          cp.spawn=function(exe,args,opts){
-           if (args?.includes('check') && args?.includes('config/tsconfig.cli.json')){
-            return original(process.execPath,['-e',`
-             const fs=require('node:fs')
-             if (process.env.FINISH==='bad')process.exit(7)
-             if (process.env.FINISH==='ok')process.exit(0)
-             fs.writeFileSync(process.env.READY,String(process.pid))
-             setTimeout(()=>process.exit(19),5000)
-            `],{...opts,env:process.env,timeout:6500})
-           }
-           return original.apply(this,arguments)
+          const stable=()=>wait(180)
+          const initial='node_modules/.pnpm/parent/node_modules/parent'
+          const target=n=>'node_modules/.pnpm/leaf-'+n+'/node_modules/leaf'
+          const main=path.join('out','main','index.js')
+          const output=()=>fs.readFileSync(main,'utf8').includes('alpha-link')?'alpha':'beta'
+          const basic={main:{},preload:{},renderer:{}}
+          async function buildStage(stage,config=basic){
+           const input='src/'+stage+'/index.js'
+           await build({root:tmp,logLevel:'error',configFile:false,cacheDir:'.cache/vite-test',plugins:config[stage].plugins??[],build:{minify:false,write:true,reportCompressedSize:false,outDir:'out/'+stage,emptyOutDir:true,lib:{entry:path.resolve(input),formats:['cjs'],fileName:()=> 'index.js'}}})
           }
-          syncBuiltinESMExports()
+          async function capture(transition){
+           fs.rmSync(manifest,{force:true})
+           await stable()
+           const action=plan()
+           assert.equal(typeof action?.record,'function')
+           const cfg=withDevBundleRecorder(basic,{...vars,...action.record()})
+           if(transition)transition('beta')
+           await buildStage('main',cfg)
+           await buildStage('preload',cfg)
+           if(transition)transition('alpha')
+           cfg.renderer.plugins.flat().find(p=>p?.name==='orca-dev-bundle-record').config()
+           await stable()
+          }
+          const cases=[]
+          function check(label,pass){cases.push([label,pass]);console.log(label,pass?'safe':'stale')}
+          try {
+           process.chdir(tmp)
+           git('init','-q')
+           git('commit','-q','--allow-empty','-m','base')
+           for (const f of ['package.json','pnpm-lock.yaml','pnpm-workspace.yaml','tsconfig.json','electron.vite.config.ts','node_modules/.pnpm/lock.yaml','node_modules/.modules.yaml','cloud/packages/item.ts','config/item.ts','native/windows-security/guard.ts','src/renderer/src/demo.js','resources/icon.png'])write(f,'{}')
+           write('src/main/index.js',"export { output } from 'parent'")
+           write('src/preload/index.js',"export const value = 1")
+           for (const value of ['alpha','beta']){
+            write(target(value)+'/package.json',JSON.stringify({name:'leaf',version:'1.0.0',main:'index.js'}))
+            write(target(value)+'/index.js',"export const output = '"+value+"-link'")
+           }
+           write(initial+'/package.json',JSON.stringify({name:'parent',version:'1.0.0',main:'index.js'}))
+           write(initial+'/index.js',"export { output } from 'leaf'")
+           const top=v=>link(target(v),'node_modules/parent')
+           top('alpha')
+           await capture()
+           assert(hit());assert.equal(output(),'alpha')
+           const candidate=plan()
+           const selected=withDevBundleRecorder(basic,{...vars,...candidate.record()})
+           const serverOptions={root:tmp,configFile:false,logLevel:'silent',plugins:selected.renderer.plugins,cacheDir:'.cache/vite-dev',server:{middlewareMode:true,hmr:false,watch:null},optimizeDeps:{noDiscovery:true}}
+           const initialServer=await createServer(serverOptions)
+           await initialServer.close()
+           const oldMain=fs.readFileSync(main)
+           write(main,'other build')
+           await assert.rejects(createServer(serverOptions),/changed during|Unexpected file size/)
+           write(main,oldMain)
+           await stable()
+           assert(hit())
+           console.log('PASS real renderer server accepts verified output and refuses a concurrent update')
+           check('different target major',!hit({ELECTRON_MAJOR_VER:'31'}))
+           await capture(top)
+           assert.equal(output(),'beta')
+           check('top-level A to B to A while building',!fs.existsSync(manifest)&&!hit())
+           link(initial,'node_modules/parent')
+           for(const [desc,p] of [['sibling link',path.join(path.dirname(initial),'leaf')],['nested link',path.join(initial,'node_modules','leaf')]]){
+            const set=v=>link(target(v),p)
+            set('alpha')
+            await capture()
+            assert(hit(),desc+' initial')
+            assert.equal(output(),'alpha')
+            set('beta')
+            await stable()
+            const accepted=hit()
+            await buildStage('main')
+            assert.equal(output(),'beta')
+            check(desc+' changed between launches',!accepted)
+            set('alpha')
+            await capture(set)
+            assert.equal(output(),'beta')
+            check(desc+' restored before publication',!fs.existsSync(manifest)&&!hit())
+           }
+           console.log('Total stale cases',cases.filter(([,ok])=>!ok).length,'of',cases.length)
+           if(process.env.REQUIRE_SAFE)assert(cases.every(([,ok])=>ok))
+          } finally {process.chdir(here);fs.rmSync(tmp,{recursive:true,force:true})}
           PROBE
-          cat > .tmp/compare/cli.py <<'PROBE'
-          import os,sys,subprocess,tempfile,time,signal
-          from pathlib import Path
-          d=Path(__file__).parent
-          program='config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
-          for how in ['ok','bad',signal.SIGHUP,signal.SIGTERM,signal.SIGINT]:
-           with tempfile.TemporaryDirectory(dir=d) as base:
-            ready=Path(base,'ready');leases=Path(base,'lease')
-            env=dict(os.environ,READY=str(ready),ORCA_TYPECHECK_LEASE_DIR=str(leases),ORCA_TYPECHECK_SHARED_CACHE='0',FINISH=str(how),ORCA_TYPECHECK_HOST_COORDINATION='1',TMPDIR=base)
-            env.pop('CI',None)
-            with subprocess.Popen(['node','--require',str(d/'cli-pre.cjs'),program,'--compiler=bun','--project=config/tsconfig.cli.json','--bun-threads=2'],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as proc:
-             start=time.monotonic()
-             if not isinstance(how,str):
-              while not ready.exists() and proc.poll()==None and time.monotonic()-start<7:time.sleep(.007)
-              if not ready.exists():print('spawn did not hook',proc.communicate(timeout=8)[0][:220]);sys.exit(2)
-              time.sleep(.016)
-              proc.send_signal(how)
-              expect=-how
-             else: expect=0 if how=='ok' else 1
-             out=proc.communicate(timeout=8)[0]
-             left=list(leases.glob('*'))
-             print(str(how) if isinstance(how,str) else how.name,'exit',proc.returncode,'expected',expect,'remaining',len(left),'diagnostic',out[:85],flush=True)
-             if len(sys.argv)>1:assert proc.returncode==expect and not left
-          PROBE
-          cat > .tmp/compare/cli.sh <<'PROBE'
-          set -euo pipefail
-          d=.tmp/compare
-          l=config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs
-          p=config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs
-          trap 'git restore --worktree -- "$l" "$p"' EXIT
-          cmd=(node "$p" --compiler=bun --project=config/tsconfig.cli.json --bun-threads=2)
-          timeout 135s "${cmd[@]}"
-          for label in before after after before; do
-            if [ "$label" = before ]; then rev=HEAD; else rev=01073567a92e60e74a8cde1de4782fed34790e4d; fi
-            for file in "$l" "$p"; do git show "$rev:$file" >"$file"; done
-            timeout 135s python3 "$d/meter.py" cli "$label" "${cmd[@]}"
-          done
+          cat > "$RUNDIR/stub" <<'PROBE'
+          #!/bin/sh
+          set -eu
+          test "$ORCA_BACKGROUND_LAUNCH" = 1
+          test -n "$ELECTRON_RENDERER_URL"
+          test -s out/main/index.js
+          test -s out/preload/index.js
+          echo "[probe] served main and preload"
           PROBE
 
-      - name: Compare ordered snapshot contents and memory
-        run: |
-          taskset -c "$CPUS" bash .tmp/compare/snap.sh
-          python3 .tmp/compare/report.py snapshot
-
-      - name: Compare the CLI typecheck on both revisions
-        if: ${{ !cancelled() }}
-        run: |
-          taskset -c "$CPUS" bash .tmp/compare/cli.sh
-          python3 .tmp/compare/report.py cli
-
-      - name: Test failed and blocked writes, blocked reads, worker exit and active child cleanup
-        if: ${{ !cancelled() }}
-        run: |
-          taskset -c "$CPUS" bash .tmp/compare/proofs.sh
-
-      - name: Compare reads of 2048 private synthetic files after per-file eviction
-        if: ${{ !cancelled() }}
-        run: |
-          d=.tmp/compare
-          taskset -c "$CPUS" timeout 200s python3 "$d/uncached.py" "$d/before/tree-snapshot.mjs" "$d/after/tree-snapshot.mjs"
+          timeout 60s taskset -c "$cpus" node "$RUNDIR/edge.mjs"
+          timeout 130s taskset -c "$cpus" pnpm run build:packages
+          REQUIRE_SAFE=1 timeout 65s taskset -c "$cpus" node "$RUNDIR/links.mjs"
+          export ORCA_DEV_BUNDLE_REUSE=1
+          files=(config/build-plugins/dev-bundle-cache.mjs config/build-plugins/dev-serve-config.ts config/scripts/development/launch/{dev-cli-build.mjs,run-electron-vite-dev.mjs})
+          test "$(git diff --name-only HEAD~3 HEAD | wc -l)" = 5
+          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
+          node --input-type=module -e 'import {planDevBuild} from "./config/build-plugins/dev-bundle-cache.mjs"; if (planDevBuild(process.cwd(),[],process.env)!==null) throw Error("CI must do a real build")'
+          export ELECTRON_EXEC_PATH="$RUNDIR/stub"
+          chmod +x "$ELECTRON_EXEC_PATH"
+          export ORCA_SKIP_DEV_STORAGE_RECLAIM=1 ORCA_SKIP_DEV_ELECTRON_APP_PREPARE=1 ORCA_SKIP_DEV_WEB_PREPARE=1 ORCA_DEV_WEB_PREPARE=0
+          export HOME="$RUNDIR/home" XDG_CONFIG_HOME="$RUNDIR/home/.config"
+          mkdir -p "$XDG_CONFIG_HOME"
+          launch() {
+            local label="$1"
+            timeout 185s taskset -c "$cpus" python3 "$RUNDIR/meter.py" launch "$label" env -u CI node config/scripts/development/launch/run-electron-vite-dev.mjs --worktree-profile >"$RUNDIR/$label.log" 2>&1 || { tail -22 "$RUNDIR/$label.log";exit 1; }
+            grep -E 'built in |^\[probe\]|skipped building|built successfully' "$RUNDIR/$label.log" |tail -7
+            tail -1 "$RUNDIR/$label.log"
+            grep -q '^\[probe\] served main and preload' "$RUNDIR/$label.log"
+            if grep -q 'CLI build failed' "$RUNDIR/$label.log";then tail -20 "$RUNDIR/$label.log";exit 1;fi
+            if [[ "$label" == modified-repeat ]];then
+              grep -q 'skipped building main process and preload' "$RUNDIR/$label.log"
+            else
+              grep -q 'electron main process built successfully' "$RUNDIR/$label.log"
+              grep -q 'electron preload scripts built successfully' "$RUNDIR/$label.log"
+            fi
+            timeout 25s taskset -c "$cpus" node config/scripts/cli-build/verify-cli-bin.mjs --run-help
+            timeout 25s taskset -c "$cpus" out/bin/orca-dev --help > "$RUNDIR/$label.help"
+            (cd out; find cli shared main preload package.json -type f -print0 | LC_ALL=C sort -z |xargs -0 -r sha256sum >"$RUNDIR/$label.files")
+            if [[ "$label" != base ]];then
+              cmp "$RUNDIR/base.help" "$RUNDIR/$label.help"
+              diff -u "$RUNDIR/base.files" "$RUNDIR/$label.files" >"$RUNDIR/diff" || { head -18 "$RUNDIR/diff";exit 1; }
+            fi
+          }
+          git restore --source=HEAD~3 --worktree -- "${files[@]}"
+          test ! -e "${files[0]}"
+          launch base
+          launch base-repeat
+          git restore --source=HEAD --worktree -- "${files[@]}"
+          mv out "$RUNDIR/before"
+          git diff --exit-code -- "${files[@]}"
+          launch modified
+          test -s .cache/vite/dev-bundles.json
+          launch modified-repeat
+          printf '// removed in the rebuild\n' > out/main/index.js
+          launch repaired
+          echo 'PASS matching outputs and CLI help, reuse only on verified repeat, repaired a corrupted entry'
+          python3 "$RUNDIR/report.py"
   platform:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check Node 24 file semantics on ${{ matrix.os }}
+    name: Check input and output changes on ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -580,51 +409,147 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          ref: 01073567a92e60e74a8cde1de4782fed34790e4d
+
+          ref: 674c2aade66545d46698ed43ed4694e989ceefaa
           sparse-checkout: |
-            config/scripts/static-analysis/tree-snapshot
+            config/build-plugins
+            config/scripts/build-identity
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Check snapshot boundaries, order and truncation
+      - name: Verify background launch freshness
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p .tmp/compare
-          for name in tree-snapshot.mjs tree-snapshot-reader.mjs tree-snapshot-source.mjs; do
-            git show "01073567a92e60e74a8cde1de4782fed34790e4d:config/scripts/static-analysis/tree-snapshot/$name" >".tmp/compare/$name"
-          done
-          cat >.tmp/compare/snap-edge.mjs <<'PROBE'
-          import assert from 'node:assert/strict'
+          export RUNDIR="$RUNNER_TEMP"
+          cat > "$RUNDIR/edge.mjs" <<'PROBE'
+          import { strict as assert } from 'node:assert'
+          import { execFileSync } from 'node:child_process'
           import fs from 'node:fs'
           import path from 'node:path'
-          const {createTreeSnapshot,openTreeSnapshot}=await import('./tree-snapshot.mjs')
-          const fixture=fs.mkdtempSync(path.join(import.meta.dirname,'snap-edge-'))
-          process.on('exit',()=>fs.rmSync(fixture,{recursive:true,force:true}))
-          const records=new Map([['oversize.js','a'.repeat(4*1024*1024)+'x'],['空.ts',''],['missing.ts',null],['exact.mjs','z'.repeat(4*1024*1024)],['a b.md','çîד'],['short.txt','hello'],['one.js','z'],['three.ts','hello'.repeat(720000)],['four.json','k'.repeat(3999999)],['another.ts','HELLO']])
-          for(const [n,v] of records) if(v!==null) fs.writeFileSync(path.join(fixture,n),v)
-          const names=[...records.keys()]
-          const env=await createTreeSnapshot(fixture,names)
-          Object.assign(process.env,env)
-          const index=JSON.parse(fs.readFileSync(path.join(env.ORCA_RATCHET_TREE_SNAPSHOT,'index.json')))
-          assert.deepEqual(index.entries.map(([f])=>f),names.filter(f=>!['oversize.js','missing.ts','short.txt'].includes(f)))
-          const snap=openTreeSnapshot(fixture)
-          assert.equal(openTreeSnapshot(process.cwd()),null)
-          for(const files of [names,names.toReversed(),[...names.slice(-3),...names.slice(0,-3)]]) {
-           for(const needles of [undefined,['çîד','HELLO','x'],['z'],['no-such']]) {
-            const read=snap.read(files,needles)
-            assert.deepEqual([...snap.entries(files,needles)],[...read])
-            const expected=files.filter(f=>records.get(f)!==null && (!needles||needles.some(x=>records.get(f).includes(x))))
-            assert.deepEqual([...read.keys()],expected)
-            for(const [n,v] of read) assert(v===records.get(n),n)
+          import {pathToFileURL} from 'node:url'
+          import {setTimeout as delay} from 'node:timers/promises'
+          const original=process.cwd()
+          const {planDevBuild,withDevBundleRecorder}=await import(pathToFileURL(path.join(original,'config/build-plugins/dev-bundle-cache.mjs')))
+          const tmp=fs.mkdtempSync(path.join(process.env.RUNDIR,'new checkout '))
+          const git=(...args)=>execFileSync('git',['-c','user.email=fixture@example.test','-c','user.name=fixture',...args],{timeout:8000,stdio:'pipe'}).toString()
+          const env={ORCA_DEV_BUNDLE_REUSE:'1',ORCA_BACKGROUND_LAUNCH:'1',ORCA_DEV_MAIN_SOURCEMAPS:'0',ORCA_POSTHOG_WRITE_KEY:'mock-setting-22',ORCA_AGENT_SESSION_ID:'seed'}
+          const record='.cache/vite/dev-bundles.json'
+          const basic={main:{plugins:[]},preload:{},renderer:{plugins:[{name:'preserve'}]}}
+          const write=(file,data='ok')=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,data)}
+          const plan=(mods={},args=[])=>planDevBuild(tmp,args,{...env,...mods})
+          const hit=()=>plan()?.reuse===true
+          const stable=()=>delay(145)
+          let steps=0
+          async function run({missing,watch,extra,change,foreign}={}) {
+           const base=plan()
+           assert.equal(typeof base?.record,'function')
+           const context={...env,...base.record()}
+           const config=withDevBundleRecorder(basic,context)
+           assert.equal(context.ORCA_DEV_BUNDLE_RECORD,undefined)
+           assert(config.renderer.plugins.flat().find(p=>p?.name==='preserve'))
+           if(change)change()
+           for(const stage of ['main','preload']){
+             if(stage===missing)continue
+             const instance=config[stage].plugins.flat().find(p=>p?.name==='orca-dev-bundle-capture')
+             const ids=[path.resolve('src/main/main.ts')+'?raw',path.resolve('node_modules/pkg/index.js'),'node:path']
+             if(foreign)ids.push(path.resolve('else/unknown.ts'))
+             instance.buildEnd.call({getModuleIds(){return ids[Symbol.iterator]()}})
+             const bundle={'index.js':{type:'chunk',fileName:'index.js',code:stage}}
+             if(stage==='main')bundle['a.png']={type:'asset',fileName:'a.png',source:Buffer.from('ok')}
+             if(extra)bundle['extra.js']={type:'asset',fileName:'extra.js',source:'no'}
+             instance.writeBundle.call({meta:{watchMode:!!watch}},{},bundle)
            }
+           config.renderer.plugins.flat().find(p=>p?.name==='orca-dev-bundle-record').config()
+           assert.equal(fs.existsSync(record),!missing&&!watch&&!extra&&!change&&!foreign)
+           steps++
           }
-          const cursor=snap.entries(names)
-          assert.equal(cursor.next().value[0],names[0])
-          cursor.return()
-          fs.truncateSync(path.join(env.ORCA_RATCHET_TREE_SNAPSHOT,'contents'),20)
-          assert.throws(()=>snap.read(['exact.mjs']),/Incomplete source snapshot/)
-          console.log('PASS boundary, order, fallback, exact, missing, size, truncated')
+          try {
+           process.chdir(tmp)
+           git('init','-q')
+           git('commit','-q','--allow-empty','-m','fixture')
+           for(const file of ['src/main/main.ts','src/preload/pre.ts','src/shared/ipc.ts','src/renderer/src/app.ts','src/packages/host/dist.js','src/cli/main.ts','src/types/globals.d.ts','cloud/packages/contract.ts','native/windows-security/index.d.ts','resources/icon.png','config/build-plugins/guard.ts','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','tsconfig.json','electron.vite.config.ts','node_modules/.pnpm/lock.yaml','node_modules/.modules.yaml','node_modules/electron/package.json','node_modules/tsrs/package.json','node_modules/pkg/index.js','node_modules/pkg/package.json','src/packages/host/node_modules/@foo/bar/package.json','out/main/a.png','out/cli/index.js','out/shared/ipc.js','out/package.json','else/unknown.ts'])write(file)
+           for (const stage of ['main','preload'])write('out/'+stage+'/index.js',stage)
+           for(const size of [0,131071,131072,131073,262145])write('src/shared/'+size+'.dat',Buffer.alloc(size,0x9e))
+           await stable()
+           assert(!hit())
+           for (const spec of [{missing:'main'},{missing:'preload'},{watch:true},{extra:true},{foreign:true}])await run(spec)
+           await run({change:()=>{write('src/main/main.ts','no');write('src/main/main.ts')}})
+           await stable()
+           await run()
+           assert(hit())
+           assert(!fs.readFileSync(record,'utf8').includes('mock-setting-22'))
+           assert.equal(plan({ORCA_DEV_BUNDLE_REUSE:undefined}),null)
+           assert.equal(plan({ORCA_DEV_BUNDLE_REUSE:'0'}),null)
+           steps+=2
+           for(const file of ['out/cli/index.js','out/shared/ipc.js','out/package.json','out/main/index.js','out/preload/index.js']){
+            const old=fs.readFileSync(file)
+            const candidate=plan()
+            assert(candidate.reuse)
+            const vars={...env,...candidate.record()}
+            const cfg=withDevBundleRecorder(basic,vars)
+            assert.equal(vars.ORCA_DEV_BUNDLE_RECORD,undefined)
+            assert(cfg.renderer.plugins.flat().find(p=>p?.name==='preserve'))
+            const verify=cfg.renderer.plugins.flat().find(p=>p?.name==='orca-dev-bundle-verify')
+            const finish=verify.configureServer()
+            finish()
+            write(file,'other build')
+            assert.throws(finish)
+            write(file,old);await stable()
+            assert(hit(),'restored after concurrent overwrite '+file)
+            steps++
+           }
+
+           for (const mod of [{ELECTRON_MAJOR_VER:'32'},{CI:'true'},{ORCA_BUILD_IDENTITY:'rc'},{ORCA_BUILD_OUTPUT_CACHE:'0'},{ORCA_BACKGROUND_LAUNCH:'0'},{ORCA_ELECTRON_VITE_CLI:'test'},{ORCA_DEV_MAIN_SOURCEMAPS:'1'},{MAIN_VITE_A:'1'},{PRELOAD_VITE_B:'1'},{VITE_C:'1'},{ORCA_SIDEBAR_INPUTS:'main'},{ORCA_SKIP_DEV_CLI_PREPARE:'1'}]){
+             assert(!plan(mod)?.reuse,JSON.stringify(mod));steps++
+           }
+           for(const flag of ['--watch','-w','--mode=development','--help','--version','--rendererOnly','--config']){
+             assert.equal(plan({},[flag]),null);steps++
+           }
+           for (const file of ['src/shared/0.dat','src/shared/131071.dat','src/shared/131072.dat','src/shared/131073.dat','src/shared/262145.dat','src/main/main.ts','src/preload/pre.ts','src/shared/ipc.ts','src/packages/host/dist.js','src/cli/main.ts','config/build-plugins/guard.ts','config/added.ts','node_modules/pkg/package.json','src/packages/host/node_modules/@foo/bar/package.json','node_modules/.pnpm/lock.yaml','node_modules/pkg/index.js','out/main/index.js','out/preload/index.js','out/main/a.png','out/cli/index.js','out/shared/ipc.js','out/package.json','out/main/extraneous.js','out/main/node_modules/fake/index.js','.env.development.local','src/renderer/.env.local']){
+              const old=fs.existsSync(file)?[fs.readFileSync(file),fs.statSync(file)]:null
+              write(file,'x'.repeat(old?.[0].length||3));if(old)fs.utimesSync(file,old[1].atime,old[1].mtime)
+              await stable();assert(!hit(),file)
+              if(old)write(file,old[0]);else fs.unlinkSync(file)
+              await stable();assert(hit(),'restored '+file)
+              steps++
+           }
+           for(const file of ['out/cli/index.js','out/main/index.js','out/preload/index.js','node_modules/pkg/index.js']){
+             const old=fs.readFileSync(file)
+             fs.unlinkSync(file);assert(!hit());write(file,old)
+             await stable();assert(hit());steps++
+           }
+           if(process.platform!=='win32'){
+            for(const file of ['node_modules/pkg','src/main','resources','out/main','out/shared']){
+             fs.renameSync(file,'else/original')
+             fs.symlinkSync(path.resolve('else/original'),file,'dir')
+             await stable();assert(!hit(),file+' relinked')
+             fs.unlinkSync(file);fs.renameSync('else/original',file)
+             await stable();assert(hit(),file+' restored after relinking');steps++
+            }
+            const orig=fs.readSync
+            try {
+             fs.readSync=()=>0
+             assert(!hit(),'short read should be rejected');steps++
+            } finally {fs.readSync=orig}
+            const mode=fs.statSync('out/cli/index.js').mode
+            fs.chmodSync('out/cli/index.js',mode^0o100)
+            await stable();assert(!hit());fs.chmodSync('out/cli/index.js',mode)
+            await stable();assert(hit());steps++
+           }
+           const manifest=fs.readFileSync(record)
+           for(const invalid of ['{','null','{}',JSON.stringify({files:null})]){
+             write(record,invalid);assert(!hit());steps++
+           }
+           write(record,manifest)
+           git('commit','-q','--allow-empty','-m','advance')
+           assert(!hit());steps++
+           console.log('PASS dev bundle freshness',steps,'checks')
+          }finally{
+           process.chdir(original)
+           fs.rmSync(tmp,{recursive:true,force:true})
+          }
           PROBE
-          node .tmp/compare/snap-edge.mjs
+
+          node "$RUNDIR/edge.mjs"
