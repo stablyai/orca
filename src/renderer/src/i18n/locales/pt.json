@@ -140,9 +140,9 @@
     "thinking": {
       "off": "Desativado",
       "minimal": "Mínimo",
-      "low": "Baixa",
-      "medium": "Média",
-      "high": "Alta",
+      "low": "Baixo",
+      "medium": "Médio",
+      "high": "Alto",
       "max": "Máximo",
       "xhigh": "Muito alto"
     },
@@ -9070,7 +9070,7 @@
             "564942ffc5": "origin/main",
             "28192e3a63": "master",
             "e3e9adde59": "main",
-            "0e993bf00f": "Atualize a base remota e avance a branch local correspondente por fast-forward ao criar um espaço de trabalho. Ignore branches com alterações não commitadas ou commits apenas locais.",
+            "0e993bf00f": "Atualiza a base remota e avança a branch local correspondente por fast-forward ao criar um espaço de trabalho. Ignora branches com alterações não commitadas ou commits apenas locais.",
             "769ddd7f81": "personalizado",
             "1d2fae1fa2": "nome de usuário do git",
             "f83c8937c4": "nomenclatura de branch",
@@ -9335,14 +9335,14 @@
           "ad66ff886d": "Padrões da IA de Controle de Versão",
           "347094560b": "Usado por repositórios que herdam os padrões globais de revisão hospedada.",
           "2dafc7646e": "Padrões de criação de revisão hospedada",
-          "e9d46a544d": "Padrões usados quando o compositor de revisão hospedada abre.",
+          "e9d46a544d": "Padrões usados quando o editor de revisão hospedada abre.",
           "b125eabffa": "Abre a revisão hospedada criada no seu navegador após o envio.",
           "7662715213": "Abrir revisão hospedada após a criação",
-          "b27b0809f3": "Executa a geração de detalhes de revisão hospedada uma vez quando o compositor abre.",
+          "b27b0809f3": "Executa a geração de detalhes de revisão hospedada uma vez quando o editor abre.",
           "d5f0de6309": "Gerar detalhes ao abrir Criar PR",
           "6278c0ce43": "Prefere modelos de pull request do repositório quando nenhuma descrição está definida.",
           "d8b6764d79": "Usar modelo de revisão quando disponível",
-          "e001734396": "Cria revisões hospedadas como rascunhos, a menos que alterado no compositor.",
+          "e001734396": "Cria revisões hospedadas como rascunhos, a menos que você altere essa opção no editor.",
           "6ba48f07a4": "Rascunho por padrão",
           "15b60d54b2": "ex.: ollama run llama3.1 {prompt}",
           "3f1b26cc91": "para passar a entrada como argumento ou omita para usar stdin.",
@@ -9550,7 +9550,7 @@
           "compareAgainstUpstreamDescription": "Compare commits com a branch padrão do repositório ou com o upstream da branch. Sem upstream, use o padrão do repositório. Personalize por worktree em Git. Os destinos de PR e rebase são mantidos.",
           "compareBaseRepositoryDefault": "Padrão do repositório",
           "compareBaseBranchUpstream": "Upstream da branch",
-          "refreshLocalBaseDescription": "Ao criar um espaço de trabalho, atualize a base remota e avance a branch local por fast-forward (ex.: <mainBranch>main</mainBranch> ou <masterBranch>master</masterBranch>) para comparações precisas como <diffCommand>git diff main...HEAD</diffCommand>. Ignore branches com alterações não commitadas ou commits apenas locais.",
+          "refreshLocalBaseDescription": "Ao criar um espaço de trabalho, atualiza a base remota e avança a branch local por fast-forward (ex.: <mainBranch>main</mainBranch> ou <masterBranch>master</masterBranch>) para comparações precisas como <diffCommand>git diff main...HEAD</diffCommand>. Ignora branches com alterações não commitadas ou commits apenas locais.",
           "jiraIssueKeyCasingDescription": "Escolha PROJ-123 ou proj-123 nos nomes sugeridos de espaços de trabalho e branches. Nomes existentes e inseridos manualmente são mantidos.",
           "jiraIssueKeyCasingLowercase": "Minúsculas",
           "jiraIssueKeyCasingPreserve": "Chave em maiúsculas",
@@ -9876,7 +9876,7 @@
                 "7e264b926b": "rascunho",
                 "b261c88609": "pr",
                 "110be48b81": "pull request",
-                "001ca3f2af": "Padrões usados quando o compositor Criar PR abre.",
+                "001ca3f2af": "Padrões usados quando o editor “Criar PR” abre.",
                 "eefd33788c": "Padrões de criação de PR",
                 "d32936bb2a": "branch",
                 "127d512e75": "commit",
@@ -11610,8 +11610,8 @@
           "more": "+{{count}} mais",
           "plural": "Salvamentos globais não vão alterar {{count}} repositórios com suas próprias receitas.",
           "recipe": "Receita",
-          "review": "Revisão",
-          "reviewFirst": "Revisar primeiro",
+          "review": "Revisar",
+          "reviewFirst": "Revisar o primeiro",
           "singular": "Salvamentos globais não vão alterar 1 repositório com sua própria receita.",
           "tooltipTitle": "Substituições de repositório",
           "surface": "Chat ou CLI"
@@ -11973,7 +11973,7 @@
           "e56668c291": "Usar global",
           "fbb77e122a": "Alternativa do repositório para ações de texto que selecionam Comando personalizado.",
           "ebffc5a28c": "Comando personalizado",
-          "f9941f0caf": "e.g. ollama run llama3.1 {prompt}"
+          "f9941f0caf": "ex.: ollama run llama3.1 {prompt}"
         },
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "Terminal primeiro",
@@ -14100,10 +14100,10 @@
                   "launch": {
                     "4f4e0418a0": "Não foi possível construir o prompt do agente.",
                     "push": {
-                      "empty": "O prompt de falha de push está vazio. Atualize as configurações de IA do Controle de Código-Fonte."
+                      "empty": "O prompt de falha de push está vazio. Atualize as configurações de IA do Controle de Versão."
                     },
                     "commit": {
-                      "empty": "O prompt de falha de commit está vazio. Atualize as configurações de IA do Controle de Código-Fonte."
+                      "empty": "O prompt de falha de commit está vazio. Atualize as configurações de IA do Controle de Versão."
                     },
                     "d481ab22f9": "O agente de IA salvo não está disponível. Use Personalizar inicialização para escolher outro agente.",
                     "9bbd9077a2": "Nenhum agente de IA habilitado. Configure agentes em Configurações.",
@@ -14358,7 +14358,7 @@
                   "4cbd0cd9d2": "Commit em andamento…",
                   "e7876a2bde": "Coloque pelo menos um arquivo em stage para gerar uma mensagem.",
                   "0904be2505": "Limpe a mensagem para gerar novamente.",
-                  "1ea9ba37aa": "Escolha um agente em Configurações -> Git -> IA do Controle de Código-Fonte."
+                  "1ea9ba37aa": "Escolha um agente em Configurações -> Git e revisão -> Padrões da IA de Controle de Versão."
                 },
                 "completeMergeFailed": "Não foi possível concluir a mesclagem"
               }
@@ -14780,7 +14780,7 @@
             "013c9ac04a": "Salvar para",
             "23280cbab1": "Este modelo não inclui {basePrompt}, então o agente não vai receber o prompt padrão do Orca.",
             "5421a96acb": "Salvar e iniciar agente",
-            "6cefcdfba1": "Você pode alterar isso depois nas configurações de IA do Controle de Código-Fonte.",
+            "6cefcdfba1": "Você pode alterar isso depois nas configurações de IA do Controle de Versão.",
             "c29f9cf266": "Salvar este prompt e não mostrar esta revisão na próxima vez",
             "ea4788705e": "Cancelar",
             "7ec6abbf2a": "Redefinir",
