@@ -267,7 +267,7 @@ it.skipIf(process.platform === 'win32')(
     await pointLinkAt(path.join(repo, 'app'))
 
     // A checkpoint from before the folder behind the link was recorded.
-    const setFolderTarget = db.prepare('UPDATE journal_rewind_checkpoints SET folder_target = ?')
+    const setFolderTarget = db.prepare('UPDATE journal_rewind_checkpoints SET linked_folder = ?')
     setFolderTarget.run(null)
     await expect(restore()).resolves.toEqual({ ok: false, reason: 'folder-changed' })
     setFolderTarget.run(path.join(repo, 'app'))
