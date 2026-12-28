@@ -1,3 +1,4 @@
+import { LINEAR_ISSUE_API_PAGE_SIZE_MAX } from '#shared/linear/issue-read-limits'
 import type {
   LinearCollectionMeta,
   LinearIssueSummary,
@@ -159,7 +160,7 @@ export const ISSUE_QUERY = `
         ${ISSUE_AGENT_FIELDS}
       }
       project @include(if: $includeDrawerFields) { url }
-      children(first: 25) @include(if: $includeDrawerFields) {
+      children(first: ${LINEAR_ISSUE_API_PAGE_SIZE_MAX}) @include(if: $includeDrawerFields) {
         ${DRAWER_CHILDREN_FIELDS}
       }
     }
@@ -167,9 +168,9 @@ export const ISSUE_QUERY = `
 `
 
 export const DRAWER_CHILDREN_QUERY = `
-  query OrcaLinearDrawerChildren($id: String!, $after: String!) {
+  query OrcaLinearDrawerChildren($id: String!, $first: Int, $after: String) {
     issue(id: $id) {
-      children(first: 25, after: $after) {
+      children(first: $first, after: $after) {
         ${DRAWER_CHILDREN_FIELDS}
       }
     }
