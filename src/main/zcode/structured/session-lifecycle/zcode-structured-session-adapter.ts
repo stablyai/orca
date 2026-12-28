@@ -258,6 +258,10 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     await session.applyPermissionMode(input.mode)
   }
 
+  runningPermissionMode: NonNullable<StructuredAgentSessionAdapter['runningPermissionMode']> = (
+    sessionId
+  ) => this.sessions.get(sessionId)?.runningPermissionMode
+
   readCommands: NonNullable<StructuredAgentSessionAdapter['readCommands']> = (sessionId) =>
     this.sessions.get(sessionId)?.commands
 

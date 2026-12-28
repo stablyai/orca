@@ -4305,6 +4305,10 @@
         "targetNotFolder": "\"{{name}}\" already exists at this location and is not a folder."
       }
     },
+    "hiddenProjects": {
+      "sectionTitle_one": "Hiding {{count}} project",
+      "sectionTitle_other": "Hiding {{count}} projects"
+    },
     "windowMenu": {
       "andMore_one": "and {{count}} more",
       "andMore_other": "and {{count}} more",
