@@ -134,7 +134,7 @@ export type AntigravityChildWork = {
   swarmWaitParkedChildren?: Set<string>
   /** Open feedback tool calls (`ask_question` / `ask_permission`) awaiting their own PostToolUse. */
   openFeedbackTools?: Map<string, { toolName: string; stepIdx?: number; toolInput?: string }>
-  /** Prior replaced row (or null for cleared binding) under which fresh child work started. */
-  replacedStatus?: AgentHookEventPayload | null
+  /** The replaced row under which this fresh child work started. */
+  replacedStatus?: AgentHookEventPayload
   replacedProcess?: AgentProcessIdentity
 }

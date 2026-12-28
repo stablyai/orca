@@ -210,7 +210,7 @@ export function normalizeAntigravityEvent(
     return normalizeTuiConversationChange(state, paneKey, hookPayload, conversationId, options)
   }
   const { lastStatus, existingWork, knownRootId, replaced, clearChildWork, replacedStatus } =
-    resolveAntigravityActiveRoot(state, paneKey, options)
+    resolveAntigravityActiveRoot(state, paneKey, options?.incomingProcess)
   const role = routeAntigravityConversationHook(
     hookPayload,
     conversationId,

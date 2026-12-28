@@ -2,16 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import {
-  clearPaneCacheState,
-  createHookListenerState
-} from '#shared/agent-hook-listener/listener-state'
-import type {
-  AgentHookRelayEnvelope,
-  AgentHookSource
-} from '#shared/agent-hook-listener/transport/agent-hook-relay'
-import { applyRelayHookEvent } from '../status/agent-hook-event-admission'
-import { RelayProviderHookNormalization } from '../status/agent-hook-provider-normalization'
+import type { AgentHookRelayEnvelope } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { RelayAgentHookServer } from './agent-hook-server'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../../../main/agent-hooks/server/agent-hook-server'
@@ -188,81 +179,3 @@ it('drops queued spooled events for a pane when a live Stop arrives before attac
   expect(forwarded.some((e) => e.hookEventName === 'PreToolUse')).toBe(false)
   expect(forwarded.map((e) => e.hookEventName)).toEqual(['Stop', 'Stop'])
 })
-
-it.each(['ended', 'claude', 'cleared'] as const)(
-  'does not resurrect stale Antigravity session or turn caches after relay %s',
-  (mode) => {
-    const paneKey = 'tab_4:11111111-1111-4111-8111-000000000004'
-    const oldId = '11111111-1111-4111-8111-111111111111'
-    const oldProc = { pid: 7001, platform: 'linux' as const, startTime: '100' }
-    const base = { paneKey, tabId: 'tab_4', worktreeId: 'wt-1', env: 'remote', launchToken: 'tok' }
-    const noop = () => {}
-    const state = createHookListenerState()
-    const norm = new RelayProviderHookNormalization()
-    const host = {
-      state,
-      metadata: new Map(),
-      isCanonicalPane: () => false,
-      isPaneSurfaceRetired: () => false,
-      clearPaneState: noop,
-      clearAssistantMessageRetry: noop,
-      forward: noop,
-      checkAgentPresence: async () => {}
-    }
-    const send = (
-      evName: string,
-      payload: Record<string, unknown>,
-      proc?: typeof oldProc,
-      src: AgentHookSource = 'antigravity'
-    ) => {
-      const ev = norm.normalize(
-        state,
-        src,
-        { ...base, ...(proc ? { agentProcess: proc } : {}), hook_event_name: evName, payload },
-        'remote'
-      )
-      return ev ? (applyRelayHookEvent(host, ev, src, 'remote', '1') ?? ev) : null
-    }
-    send('TuiConversationChanged', { conversationId: oldId, agent_state: 'idle' }, oldProc)
-    send(
-      'PreToolUse',
-      { conversationId: oldId, prompt: 'Old', toolCall: { name: 'invoke_subagent' } },
-      oldProc
-    )
-    if (mode === 'cleared') {
-      clearPaneCacheState(state, paneKey)
-    } else {
-      const prior = state.lastStatusByPaneKey.get(paneKey)!
-      const exited = {
-        ...prior,
-        hookEventName: 'AgentProcessExit',
-        agentPresence: { ...prior.agentPresence!, ended: true as const }
-      }
-      applyRelayHookEvent(host, exited, 'antigravity', 'remote', '1')
-      if (mode === 'claude') {
-        send('UserPromptSubmit', { session_id: 'c1', prompt: 'Other' }, undefined, 'claude')
-        send('Stop', { session_id: 'c1', last_assistant_message: 'ok' }, undefined, 'claude')
-      }
-    }
-    if (mode === 'ended') {
-      expect(send('PreToolUse', { conversationId: 'sub', parentConversationId: 'new' })).toBeNull()
-      expect(send('Stop', { conversationId: 'sub', fullyIdle: true })).toBeNull()
-    }
-    const first =
-      mode === 'ended'
-        ? send('Stop', { conversationId: 'new', fullyIdle: false })
-        : send('PreToolUse', mode === 'cleared' ? {} : { conversationId: 'new' })
-    expect(first?.providerSession).toBeUndefined()
-    expect(first?.payload).toMatchObject({
-      agentType: 'antigravity',
-      state: 'working',
-      prompt: '',
-      toolName: undefined,
-      ...(mode === 'ended' ? { mainAgent: { state: 'done' } } : {})
-    })
-    expect(send('Stop', { conversationId: 'new', fullyIdle: true })?.payload).toMatchObject({
-      agentType: 'antigravity',
-      state: 'done'
-    })
-  }
-)

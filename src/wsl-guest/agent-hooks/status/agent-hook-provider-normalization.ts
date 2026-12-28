@@ -52,9 +52,7 @@ export class RelayProviderHookNormalization {
     if (normalized?.restatesClientRow) {
       return normalized
     }
-    const previous = normalized
-      ? (source === 'antigravity' ? canonical : state).lastStatusByPaneKey.get(normalized.paneKey)
-      : undefined
+    const previous = normalized ? state.lastStatusByPaneKey.get(normalized.paneKey) : undefined
     const event =
       normalized && (source === 'codex' || source === 'antigravity')
         ? retainHookRootContext(
@@ -62,8 +60,7 @@ export class RelayProviderHookNormalization {
             previous && sameAgentStatusTerminalOwner(previous, normalized) ? previous : undefined,
             true,
             true,
-            undefined,
-            normalized.statusAdmissionSession
+            undefined
           )
         : normalized
     if (event) {

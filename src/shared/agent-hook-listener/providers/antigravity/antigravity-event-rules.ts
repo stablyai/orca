@@ -4,11 +4,7 @@ import {
   type AgentProcessIdentity
 } from '../../../agent-status/process/agent-process-presence'
 import { readFirstString } from '../../interactive-tool'
-import type {
-  AgentHookEventPayload,
-  AntigravityChildWork,
-  ToolSnapshot
-} from '../../listener-event'
+import type { AntigravityChildWork, ToolSnapshot } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
 import type { AntigravityTranscriptOrigin } from './antigravity-transcript-prefetch-scope'
 
@@ -35,21 +31,19 @@ export function resolveAntigravityPaneSession<T extends { key: string; id: strin
 export function resolveAntigravityActiveRoot(
   state: HookListenerState,
   paneKey: string,
-  options?: {
-    bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
-    incomingProcess?: AgentProcessIdentity
-  }
+  incomingProcess: AgentProcessIdentity | undefined
 ) {
-  const status = (options?.bindingStatusByPaneKey ?? state.lastStatusByPaneKey).get(paneKey)
+  const status = state.lastStatusByPaneKey.get(paneKey)
   const knownProcess = status?.agentPresence?.process
-  const incomingProcess = options?.incomingProcess
-  const replaced = status
-    ? status.payload.agentType !== 'antigravity' ||
+  const replaced =
+    status !== undefined &&
+    (status.payload.agentType !== 'antigravity' ||
       status.agentPresence?.ended === true ||
-      Boolean(knownProcess && incomingProcess && !isSameAgentProcess(knownProcess, incomingProcess))
-    : options?.bindingStatusByPaneKey !== undefined && state.lastStatusByPaneKey.has(paneKey)
+      Boolean(
+        knownProcess && incomingProcess && !isSameAgentProcess(knownProcess, incomingProcess)
+      ))
   const storedWork = state.antigravityChildWorkByPaneKey.get(paneKey)
-  const replacedStatus = replaced ? (status ?? null) : undefined
+  const replacedStatus = replaced ? status : undefined
   const keepsFreshWork =
     replaced &&
     storedWork !== undefined &&

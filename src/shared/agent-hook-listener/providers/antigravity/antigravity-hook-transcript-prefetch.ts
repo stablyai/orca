@@ -118,9 +118,11 @@ export async function prefetchAntigravityHookTranscriptReads(
   const incomingProcess = readHostVisibleProcess(
     readHookAgentProcess('antigravity', envelope.agentProcess)
   )
-  const { existingWork, knownRootId, replaced } = resolveAntigravityActiveRoot(state, paneKey, {
+  const { existingWork, knownRootId, replaced } = resolveAntigravityActiveRoot(
+    state,
+    paneKey,
     incomingProcess
-  })
+  )
   if (
     isAntigravityChildConversationHook(
       payload,
