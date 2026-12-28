@@ -83,14 +83,14 @@ function install(v) {
   ])
   say(`installed ${sh(`/usr/bin/defaults read ${APP}/Contents/Info CFBundleShortVersionString`)}`)
 }
-/** 1.4.323 knows only the switch before v3. */
+/** 1.4.324 reads only v3, so it needs that to fetch the next helper ahead. */
 const policy = (revision, killSwitch, alsoOld = false) => {
   mkdirSync(UD, { recursive: true, mode: 0o700 })
   const text = JSON.stringify({
     revision,
     helpers: {
       'macos-daemon-v4': { killSwitch, rolloutPercent: 0 },
-      ...(alsoOld && { 'macos-daemon-v2': { killSwitch, rolloutPercent: 0 } })
+      ...(alsoOld && { 'macos-daemon-v3': { killSwitch, rolloutPercent: 0 } })
     }
   })
   for (const f of POLICIES) {

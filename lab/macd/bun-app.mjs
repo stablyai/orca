@@ -438,7 +438,9 @@ async function switchoff() {
   const data = join(UD, 'orca-data.json')
   const optedIn = (on) => {
     const d = JSON.parse(readFileSync(data, 'utf8'))
+    // Both, as the setting's own switch does.
     d.settings.experimentalBunAotRuntime = on
+    d.settings.experimentalBunAotRuntimeOptOut = !on
     writeFileSync(data, JSON.stringify(d))
   }
   for (const how of ['kill switch', 'opted out']) {
@@ -541,7 +543,7 @@ async function lines(why, wanted) {
 async function updater() {
   m.install(OLD)
   await m.profile()
-  m.policy(1000, false)
+  m.policy(1000, false, true)
   await m.open()
   project()
   for (let i = 0; i < N; i++) {
@@ -639,7 +641,7 @@ async function updater() {
   unmarked('the update')
   await m.quit()
   // Nobody here can sign a later version, so an older one takes the terminals back to Node.
-  m.policy(1001, true)
+  m.policy(1001, true, true)
   m.install(OLD)
   await m.open()
   await on('node', `Bun to Node (${OLD}, switch off)`)
