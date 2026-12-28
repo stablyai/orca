@@ -94,6 +94,12 @@ export function statusBarVisibilityItems(
       feature: 'usage-tracking'
     },
     {
+      id: 'qoder',
+      icon: <AgentIcon agent="qoder" size={14} />,
+      label: t('auto.components.status.bar.StatusBar.qoderUsageMenu', 'Qoder Usage'),
+      feature: 'usage-tracking'
+    },
+    {
       id: 'cursor',
       icon: <AgentIcon agent="cursor" size={14} />,
       label: t('auto.components.status.bar.StatusBar.cursorUsageMenu', 'Cursor Usage'),

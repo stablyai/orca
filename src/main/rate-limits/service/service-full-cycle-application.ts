@@ -6,6 +6,7 @@ import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-de
 import type { FullCycleDeps, FullCyclePreparation } from './service-full-cycle-preparation'
 import { resolveMistralVibeCycleState } from './service-mistral-vibe-usage-fetch'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
+import { resolveQoderCycleState } from './service-qoder-usage-fetch'
 import {
   applyStalePolicy,
   hasKnownProvenanceChange,
@@ -251,13 +252,15 @@ export class FullUsageCycle {
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [grokSettled, museSettled, deepseekFetch, copilotSettled, vibe] = await Promise.all([
-      prepared.grokResultPromise,
-      museResultPromise,
-      deepseekTask.promise,
-      copilotTask.promise,
-      prepared.mistralVibeResultPromise
-    ])
+    const [grokSettled, museSettled, deepseekFetch, copilotSettled, vibe, qoderSettled] =
+      await Promise.all([
+        prepared.grokResultPromise,
+        museResultPromise,
+        deepseekTask.promise,
+        copilotTask.promise,
+        prepared.mistralVibeResultPromise,
+        prepared.qoderResultPromise
+      ])
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
@@ -299,6 +302,14 @@ export class FullUsageCycle {
       current: readings.current.mistralVibe,
       onSettled: (reading) => backoff.track('mistral-vibe', reading)
     })
+    const qoder = resolveQoderCycleState({
+      enabledNow: gate.isEnabled('qoder'),
+      aborted: providerSignals.qoder.aborted,
+      settled: qoderSettled,
+      beforeFetch: previousState.qoder,
+      current: readings.current.qoder,
+      onSettled: (reading) => backoff.track('qoder', reading)
+    })
     const copilot = copilotTask.resolve(copilotSettled)
     readings.update({
       ...readings.current,
@@ -306,7 +317,8 @@ export class FullUsageCycle {
       muse,
       deepseek,
       copilot,
-      mistralVibe
+      mistralVibe,
+      qoder
     })
   }
 }

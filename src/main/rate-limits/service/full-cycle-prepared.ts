@@ -46,6 +46,7 @@ export type SiblingProviderFetches = {
   grokResultPromise: Promise<SettledProviderResult>
   geminiResultPromise: Promise<SettledProviderResult>
   mistralVibeResultPromise: Promise<SettledProviderResult> | null
+  qoderResultPromise: Promise<SettledProviderResult> | null
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
 }

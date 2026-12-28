@@ -81,6 +81,8 @@ export function resolveProviderUsagePolicy(
       return isTuiAgentEnabled('mistral-vibe', disabled) && usageSurfaceShown
         ? 'enabled'
         : 'disabled'
+    case 'qoder':
+      return isTuiAgentEnabled('qoder', disabled) && usageSurfaceShown ? 'enabled' : 'disabled'
     case 'minimax':
     case 'deepseek':
       return usageSurfaceShown ? 'enabled' : 'disabled'

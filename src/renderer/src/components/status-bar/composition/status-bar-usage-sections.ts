@@ -151,6 +151,7 @@ function getRenderedStatusBarBuckets(
   return p.buckets.filter(
     (bucket) =>
       p.provider === 'antigravity' ||
+      p.provider === 'qoder' ||
       STATUS_BAR_BUCKET_NAMES.has(bucket.name) ||
       isCursorUsageBucket(bucket.name) ||
       (p.provider === 'copilot' && bucket.name === COPILOT_AIC_BUCKET_NAME)
