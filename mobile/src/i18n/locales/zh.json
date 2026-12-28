@@ -4722,6 +4722,7 @@
     "useCloseActions": {
       "closeFailed": "无法关闭标签页。请重试",
       "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试",
+      "closeFailedPinned": "关闭前，请先在电脑上取消固定此标签页",
       "chatNameEmpty": "聊天名称不能为空",
       "chatRenameChangedElsewhere": "该聊天已在其他位置重命名。",
       "chatRenameNotConfirmed": "请重试。"
