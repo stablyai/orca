@@ -35,6 +35,7 @@ import {
   readPluginWorkspaceTabRows,
   type PluginTabSnapshotSource
 } from '../workers/host-api/plugin-workspace-tabs'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
@@ -70,6 +71,10 @@ type RuntimeDelegateSource = Omit<
         environmentId: string,
         worktreeId: string
       ): PluginTabSnapshotSource | undefined
+      readRemotePublishedLayout?(
+        environmentId: string,
+        worktreeId: string
+      ): PublishedWorkspaceLayout | undefined
       onWorkspaceTabsChanged?: PluginRuntimeDelegate['onWorkspaceTabsChanged']
     }
   }
@@ -111,7 +116,9 @@ export function pluginRuntimeDelegate(
                 // Keyed reads only: listing tabs would refresh every PTY provider.
                 localSnapshot: (id) => tabs.mobileSessionTabsByWorktree.get(id),
                 remoteSnapshot: (environmentId, id) =>
-                  tabs.readRemoteLayoutWorkspace(environmentId, id)
+                  tabs.readRemoteLayoutWorkspace(environmentId, id),
+                remotePublishedLayout: (environmentId, id) =>
+                  tabs.readRemotePublishedLayout?.(environmentId, id)
               })
             } catch {
               // A malformed snapshot row must never break the context's other fields.

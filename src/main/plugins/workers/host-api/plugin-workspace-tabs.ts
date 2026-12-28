@@ -9,7 +9,14 @@ import {
 import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabGroup } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { editorTabFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type {
+  PublishedTab,
+  PublishedWorkspaceLayout
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import { fileBaseName } from '../../../runtime/files/file-paths'
 import { orderMobileSessionTabsByGroups } from '../../../runtime/session-lifecycle/projection/mobile-session-tab-merge'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { PluginWorkspaceTerminal } from './plugin-workspace-projection'
@@ -41,6 +48,10 @@ export type PluginWorkspaceTabInputs = {
   hostId: string | null | undefined
   localSnapshot(worktreeId: string): PluginTabSnapshotSource | undefined
   remoteSnapshot(environmentId: string, worktreeId: string): PluginTabSnapshotSource | undefined
+  remotePublishedLayout?(
+    environmentId: string,
+    worktreeId: string
+  ): PublishedWorkspaceLayout | undefined
 }
 
 const SNAPSHOT_KIND: Record<RuntimeMobileSessionSnapshotTab['type'], PluginWorkspaceTabKind> = {
@@ -85,6 +96,96 @@ export function pluginTabRowsFromSnapshot(source: PluginTabSnapshotSource): Plug
   })
 }
 
+function publishedTabRows(tab: PublishedTab, layout: PublishedWorkspaceLayout): PluginTabRow[] {
+  if (tab.kind === 'terminal') {
+    const panes = tab.terminal?.panes ?? []
+    const fallbackTitle =
+      tab.customTitle?.trim() ||
+      tab.quickCommandLabel?.trim() ||
+      tab.generatedTitle?.trim() ||
+      tab.terminal?.defaultTitle?.trim() ||
+      'Terminal'
+    if (panes.length === 0) {
+      return [{ id: tab.id, kind: 'terminal', title: fallbackTitle }]
+    }
+    return panes.map((pane) => ({
+      id: `${tab.id}::${pane.leafId}`,
+      kind: 'terminal',
+      title:
+        tab.customTitle?.trim() ||
+        pane.title?.trim() ||
+        tab.quickCommandLabel?.trim() ||
+        tab.generatedTitle?.trim() ||
+        pane.liveTitle?.trim() ||
+        tab.terminal?.defaultTitle?.trim() ||
+        'Terminal'
+    }))
+  }
+  if (tab.kind === 'agent-session') {
+    return [
+      {
+        id: tab.id,
+        kind: 'chat',
+        title:
+          tab.customTitle?.trim() ||
+          tab.aiVaultTitle?.title?.trim() ||
+          tab.generatedTitle?.trim() ||
+          '',
+        orcaSessionId: tab.entityId
+      }
+    ]
+  }
+  if (tab.kind === 'browser') {
+    const label = layout.browserTabs.find((entry) => entry.id === tab.entityId)?.label?.trim()
+    return [{ id: tab.id, kind: 'browser', title: tab.customTitle?.trim() || label || '' }]
+  }
+  if (tab.kind === 'simulator') {
+    return []
+  }
+  const file = tab.editorView?.file ?? editorTabFile(layout, tab.entityId)
+  const filePath = file?.relativePath || file?.filePath
+  const title =
+    tab.customTitle?.trim() ||
+    (filePath ? fileBaseName(filePath) : tab.kind === 'git-graph' ? 'Git Graph' : '')
+  return [{ id: tab.id, kind: 'editor', title }]
+}
+
+/** A `layout.remoteClient.v1` paired server's published layout in desktop strip order (no pane keys). */
+export function pluginTabRowsFromPublishedLayout(layout: PublishedWorkspaceLayout): PluginTabRow[] {
+  const tabsById = new Map(layout.tabs.map((tab) => [tab.id, tab]))
+  const groupRank = [...collectTabGroupLayoutGroupIds(layout.groupLayout)]
+  const rankOf = (groupId: string): number => {
+    const idx = groupRank.indexOf(groupId)
+    return idx === -1 ? Number.POSITIVE_INFINITY : idx
+  }
+  const orderedGroups = layout.groups.toSorted((a, b) => {
+    const ra = rankOf(a.id)
+    const rb = rankOf(b.id)
+    return ra === rb ? 0 : ra < rb ? -1 : 1
+  })
+  const seen = new Set<string>()
+  const orderedTabs: PublishedTab[] = []
+  for (const group of orderedGroups) {
+    for (const tabId of group.tabIds) {
+      if (seen.has(tabId)) {
+        continue
+      }
+      const tab = tabsById.get(tabId)
+      if (tab) {
+        seen.add(tabId)
+        orderedTabs.push(tab)
+      }
+    }
+  }
+  for (const tab of layout.tabs) {
+    if (!seen.has(tab.id)) {
+      seen.add(tab.id)
+      orderedTabs.push(tab)
+    }
+  }
+  return orderedTabs.flatMap((tab) => publishedTabRows(tab, layout))
+}
+
 /** The workspace's tab rows from the tab list this host already holds, or undefined when none has
  *  arrived. Reads only keyed copies: it never refreshes PTYs or calls a host. A paired server's
  *  rows carry no pane keys, so they never join this machine's terminals. */
@@ -96,6 +197,10 @@ export function readPluginWorkspaceTabRows(
   if (host?.kind !== 'runtime') {
     const local = inputs.localSnapshot(worktreeId)
     return local ? pluginTabRowsFromSnapshot(local) : undefined
+  }
+  const published = inputs.remotePublishedLayout?.(host.environmentId, worktreeId)
+  if (published) {
+    return pluginTabRowsFromPublishedLayout(published)
   }
   const remote = inputs.remoteSnapshot(host.environmentId, worktreeId)
   return remote

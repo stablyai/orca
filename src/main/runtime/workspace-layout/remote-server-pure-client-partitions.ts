@@ -201,6 +201,12 @@ export class RemoteServerPureClientPartitions {
 
   readDesktopOverlay = (envId: string) => this.overlay.getMerged(envId)
 
+  readLastSeenWorkspace = (
+    envId: string,
+    worktreeId: string
+  ): PublishedWorkspaceLayout | undefined =>
+    this.verifiedNonPureEnvs.has(envId) ? undefined : this.lastSeen.get(envId)?.[worktreeId]
+
   applyDesktopOverlayPatch(
     envId: string,
     windowKey: string,

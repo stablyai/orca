@@ -17,6 +17,7 @@ import type {
 } from '../../../bots/team-share/teammate-rules'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import type { RemoteLayoutSnapshotWorkspace } from '#shared/remote-runtime/session-graph/remote-layout-snapshot'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceTabsChangedListener } from './workspace-tab-observers'
 import type { RuntimeBrowser } from '../../browser/runtime-browser-contract'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
@@ -193,6 +194,10 @@ export type SessionTabLists = {
     environmentId: string,
     worktreeId: string
   ): RemoteLayoutSnapshotWorkspace | undefined
+  readRemotePublishedLayout(
+    environmentId: string,
+    worktreeId: string
+  ): PublishedWorkspaceLayout | undefined
   refreshAgentSenderAssociations(): Promise<void>
   getMobileSessionTabsForWorktree(
     worktreeId: string,

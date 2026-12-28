@@ -7,6 +7,8 @@ import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RemoteLayoutSnapshotPersistence } from '../../remote-layout-snapshot/remote-layout-snapshot-persistence'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import { WorkspaceTabObservers } from '../../runtime/session-tabs/publication/workspace-tab-observers'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   pluginRuntimeDelegate,
   readPluginWorkspaceChange,
@@ -290,5 +292,125 @@ describe('workspace.changed tabs', () => {
       return `${match?.[1]}:${match?.[2]}`
     })
     expect(seen).toEqual(['B:b1', 'B:b2', 'B:b3'])
+  })
+
+  it('prefers live pure-client remote layouts over frozen legacy snapshots and emits on layout commit', async () => {
+    vi.useFakeTimers()
+    const layouts = remoteLayouts()
+    // Pre-upgrade frozen snapshot that would otherwise leak stale tabs.
+    recordRemoteLayoutFrame(layouts, ENV, 'session.tabs.subscribeAll', snapshotFrame('stale'))
+
+    const ORCA_A = '7c893b01-4796-498e-8397-8a75216a32f5'
+    const ORCA_B = 'd2271ccc-7a96-4222-8f8b-9cefe0d7609a'
+    let liveLayout: PublishedWorkspaceLayout | undefined = {
+      worktreeId: 'wt',
+      groups: [{ id: 'g1', tabIds: ['c-a', 'c-b'] }],
+      tabs: [
+        {
+          id: 'c-a',
+          kind: 'agent-session',
+          entityId: ORCA_A,
+          executionHostId: 'local',
+          createdAt: 1,
+          customTitle: 'First',
+          color: null
+        },
+        {
+          id: 'c-b',
+          kind: 'agent-session',
+          entityId: ORCA_B,
+          executionHostId: 'local',
+          createdAt: 2,
+          customTitle: 'Second',
+          color: null
+        }
+      ],
+      editorFiles: [],
+      browserTabs: []
+    }
+    const staleLastSeen = liveLayout
+    const commitListeners = new Set<(envId: string) => void>()
+    const observers = new WorkspaceTabObservers(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: observers reads only `parts.remoteLayoutSnapshots`.
+      () => ({ parts: { remoteLayoutSnapshots: layouts } }) as never,
+      () => ({
+        isPureClientOrFrozen: (envId: string) => envId === ENV,
+        cacheFor: (envId: string) =>
+          envId === ENV
+            ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: observers reads only `hadLiveSnapshot` and `get`.
+              ({
+                hadLiveSnapshot: true,
+                get: (wt: string) => (wt === 'wt' ? liveLayout : undefined)
+              } as never)
+            : undefined,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: observers reads only `readLastSeenWorkspace`.
+        partitions: {
+          // Stale last-seen entry must not resurrect a workspace deleted from a live cache.
+          readLastSeenWorkspace: () => staleLastSeen
+        } as never,
+        onLayoutCommitted: (listener: (envId: string) => void) => {
+          commitListeners.add(listener)
+          return () => void commitListeners.delete(listener)
+        }
+      })
+    )
+
+    // Frozen legacy snapshot is suppressed even when live cache has no entry for the workspace.
+    expect(observers.readRemoteLayoutWorkspace(ENV, 'wt')).toBeUndefined()
+
+    const base = pairedRuntime(layouts, () => REMOTE_HOST)
+    const delegate = pluginRuntimeDelegate(
+      {
+        ...base,
+        parts: {
+          ...base.parts,
+          tabs: {
+            mobileSessionTabsByWorktree: new Map(),
+            readRemoteLayoutWorkspace: (envId, wt) =>
+              observers.readRemoteLayoutWorkspace(envId, wt),
+            readRemotePublishedLayout: (envId, wt) =>
+              observers.readRemotePublishedLayout(envId, wt),
+            onWorkspaceTabsChanged: (listener) => observers.subscribe(listener)
+          }
+        }
+      },
+      () => []
+    )
+
+    const emitted: unknown[] = []
+    watchPluginWorkspaceContext({
+      delegate,
+      events: {
+        emitEvent: (_event, payload) => emitted.push(payload),
+        wantsEvent: () => true
+      },
+      onSessionWritten: () => () => {},
+      onStateWritten: () => () => {},
+      delayMs: 10
+    })
+
+    for (const listener of commitListeners) {
+      listener(ENV)
+    }
+    await vi.advanceTimersByTimeAsync(20)
+    expect(JSON.stringify(emitted.at(-1))).toContain(`"${ORCA_A}"`)
+    expect(JSON.stringify(emitted.at(-1)).indexOf(ORCA_A)).toBeLessThan(
+      JSON.stringify(emitted.at(-1)).indexOf(ORCA_B)
+    )
+
+    // Reorder tabs on the pure-client paired server and emit layout commit.
+    liveLayout = { ...liveLayout, groups: [{ id: 'g1', tabIds: ['c-b', 'c-a'] }] }
+    for (const listener of commitListeners) {
+      listener(ENV)
+    }
+    await vi.advanceTimersByTimeAsync(20)
+    expect(JSON.stringify(emitted.at(-1)).indexOf(ORCA_B)).toBeLessThan(
+      JSON.stringify(emitted.at(-1)).indexOf(ORCA_A)
+    )
+
+    // Workspace removed on pure-client server -> no fallback to stale legacy snapshot.
+    liveLayout = undefined
+    const afterDelete = await readPluginWorkspaceChange(delegate)
+    expect(afterDelete.change.context?.tabs).toBeUndefined()
   })
 })

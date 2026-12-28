@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   pluginFrameEventPayload,
   pluginFrameWorkspaceContext,
@@ -7,6 +8,7 @@ import {
   projectPluginWorkspaceContext
 } from './plugin-workspace-projection'
 import {
+  pluginTabRowsFromPublishedLayout,
   pluginTabRowsFromSnapshot,
   projectPluginWorkspaceTabs,
   readPluginWorkspaceTabRows,
@@ -174,5 +176,144 @@ describe('plugin workspace tabs', () => {
     expect(
       readPluginWorkspaceTabRows('wt', { ...inputs, hostId: 'local' })?.map((row) => row.id)
     ).toEqual(['local'])
+  })
+
+  it('projects layout.remoteClient.v1 published layouts in strip order without leaking paths or pane keys', () => {
+    const published: PublishedWorkspaceLayout = {
+      worktreeId: 'wt',
+      groups: [
+        { id: 'g-right', tabIds: ['term-2', 'b1', 'C:\\Users\\me\\win.ts'] },
+        { id: 'g-left', tabIds: ['chat-1', 'term-1', '/Users/me/secret.ts', 'sim-1'] }
+      ],
+      groupLayout: {
+        type: 'split',
+        direction: 'horizontal',
+        first: { type: 'leaf', groupId: 'g-left' },
+        second: { type: 'leaf', groupId: 'g-right' }
+      },
+      tabs: [
+        {
+          id: 'term-2',
+          kind: 'terminal',
+          entityId: 'term-2',
+          executionHostId: 'local',
+          createdAt: 1,
+          customTitle: 'Setup',
+          color: null,
+          terminal: {
+            root: { type: 'leaf', leafId: 'l1' },
+            panes: [{ leafId: 'l1', terminalHandle: 'term_remote' }]
+          }
+        },
+        {
+          id: 'chat-1',
+          kind: 'agent-session',
+          entityId: ORCA_CHAT_ID,
+          executionHostId: 'local',
+          createdAt: 2,
+          customTitle: null,
+          aiVaultTitle: { agent: 'claude', sessionId: ORCA_CHAT_ID, title: 'Main Chat' },
+          color: null,
+          agentSessionAgent: 'claude'
+        },
+        {
+          id: 'term-1',
+          kind: 'terminal',
+          entityId: 'term-1',
+          executionHostId: 'local',
+          createdAt: 3,
+          customTitle: null,
+          color: null,
+          terminal: {
+            root: null,
+            panes: [
+              { leafId: 'a', liveTitle: 'zsh' },
+              { leafId: 'b', title: 'tests' }
+            ]
+          }
+        },
+        {
+          id: '/Users/me/secret.ts',
+          kind: 'editor',
+          entityId: '/Users/me/secret.ts',
+          executionHostId: 'local',
+          createdAt: 4,
+          customTitle: null,
+          color: null
+        },
+        {
+          id: 'sim-1',
+          kind: 'simulator',
+          entityId: 'sim-1',
+          executionHostId: 'local',
+          createdAt: 5,
+          customTitle: 'iPhone',
+          color: null
+        },
+        {
+          id: 'b1',
+          kind: 'browser',
+          entityId: 'b1',
+          executionHostId: 'local',
+          createdAt: 6,
+          customTitle: null,
+          color: null
+        },
+        {
+          id: 'C:\\Users\\me\\win.ts',
+          kind: 'editor',
+          entityId: 'C:\\Users\\me\\win.ts',
+          executionHostId: 'local',
+          createdAt: 7,
+          customTitle: null,
+          color: null
+        }
+      ],
+      editorFiles: [
+        {
+          filePath: '/Users/me/secret.ts',
+          relativePath: 'src/secret.ts',
+          language: 'typescript'
+        },
+        {
+          filePath: 'C:\\Users\\me\\win.ts',
+          relativePath: 'src\\win.ts',
+          language: 'typescript'
+        }
+      ],
+      browserTabs: [
+        {
+          id: 'b1',
+          label: 'https://internal.example/private?token=1',
+          pageIds: []
+        }
+      ]
+    }
+
+    const rows = readPluginWorkspaceTabRows('wt', {
+      hostId: 'runtime:env-1',
+      localSnapshot: () => ({ tabs: [term('local', 'p0', 'a')] }),
+      remoteSnapshot: () => snapshot,
+      remotePublishedLayout: (env) => (env === 'env-1' ? published : undefined)
+    })
+    expect(rows?.some((row) => row.paneKey)).toBe(false)
+    expect(pluginTabRowsFromPublishedLayout(published)).toEqual(rows)
+
+    const projected = projectPluginWorkspaceTabs(rows ?? [], [])
+    expect(projected.map((tab) => [tab.kind, tab.title, tab.orcaSessionId])).toEqual([
+      ['chat', 'Main Chat', ORCA_CHAT_ID],
+      ['terminal', 'zsh', null],
+      ['terminal', 'tests', null],
+      ['editor', 'secret.ts', null],
+      ['terminal', 'Setup', null],
+      ['browser', '', null],
+      ['editor', 'win.ts', null]
+    ])
+    expect(projected[3].id).toMatch(/^editor:[0-9a-f]{16}$/)
+    expect(projected[6].id).toMatch(/^editor:[0-9a-f]{16}$/)
+    expect(projected[4].id).toBe('term-2::l1')
+    expect(JSON.stringify(projected)).not.toMatch(
+      /Users\/me|Users\\me|C:|internal\.example|token=1/
+    )
   })
 })

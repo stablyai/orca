@@ -130,7 +130,10 @@ export class SessionTabListsPart implements Lists {
     this.queueChatTabChanges = offered.queueChatTabChanges
     this.agentTabTitles = offered.agentTabTitles
     this.editorTabHost = offered.editorTabHost
-    this.workspaceTabObservers = new WorkspaceTabObservers(() => deps.host.store)
+    this.workspaceTabObservers = new WorkspaceTabObservers(
+      () => deps.host.store,
+      () => deps.layout.remoteServerLayouts
+    )
     this.sessionTabsPublication.onPublished((worktreeIds) => {
       for (const worktreeId of worktreeIds) {
         this.workspaceTabObservers.notifyLocal(worktreeId)
@@ -222,6 +225,10 @@ export class SessionTabListsPart implements Lists {
 
   readRemoteLayoutWorkspace(environmentId: string, worktreeId: string) {
     return this.workspaceTabObservers.readRemoteLayoutWorkspace(environmentId, worktreeId)
+  }
+
+  readRemotePublishedLayout(environmentId: string, worktreeId: string) {
+    return this.workspaceTabObservers.readRemotePublishedLayout(environmentId, worktreeId)
   }
 
   emitMobileSessionTabsSnapshot(snapshot: RuntimeMobileSessionTabsSnapshot): void {
