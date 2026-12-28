@@ -2,6 +2,9 @@ import { app, nativeImage, type BrowserWindow } from 'electron'
 import { posix, win32 } from 'node:path'
 import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { Store } from '../../persistence/loading-store/store'
+import { workerMaySelectCustomEditor } from '#shared/plugins/contributions/plugin-custom-editor-core-file-types'
+import { isPluginFrameIsolationEnabled } from '../panels/guest-isolation/plugin-frame-isolation'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../../window/app-window-registry'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
@@ -23,7 +26,8 @@ export function bindPluginDesktopViews(
   serveMode: boolean,
   service: PluginService,
   getMainWindow: () => BrowserWindow | null,
-  runtime: OrcaRuntimeService
+  runtime: OrcaRuntimeService,
+  store: Pick<Store, 'getSettings'>
 ): void {
   setPluginFrameGuestLogSink((pluginKey) => service.captureLog(pluginKey))
   if (serveMode) {
@@ -43,6 +47,25 @@ export function bindPluginDesktopViews(
     return entry.window.webContents
   }
   setPluginHostRendererRequest(async (body) => {
+    // The window's plugin list can still be waiting for the calling worker to activate.
+    if (body.kind === 'open-file' && body.editorKey) {
+      const [pluginKey, editorId] = body.editorKey.split('/')
+      const plugin = service.findApprovedPlugin(pluginKey)
+      const editor = plugin?.manifest.contributes.customEditors.find(
+        (entry) => entry.id === editorId
+      )
+      const fileName = body.relativePath
+        .split(/[\\/]/)
+        .findLast((part) => part !== '' && part !== '.')
+      const allowed =
+        editor &&
+        fileName &&
+        workerMaySelectCustomEditor(fileName, editor) &&
+        (editor.frame !== 'isolated' || isPluginFrameIsolationEnabled(store.getSettings()))
+      body = allowed
+        ? { ...body, editorDeadline: Date.now() + HOST_ACTION_TIMEOUT_MS }
+        : { ...body, editorKey: undefined }
+    }
     let key: string = MAIN_WINDOW_KEY
     if (ownership.hasNonMainOwners()) {
       if (body.kind === 'open-folder-workspace') {

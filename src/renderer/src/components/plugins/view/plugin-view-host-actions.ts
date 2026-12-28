@@ -3,11 +3,19 @@ import type {
   PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { workerMaySelectCustomEditor } from '#shared/plugins/contributions/plugin-custom-editor-core-file-types'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
 import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { hasEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import {
+  collectActivePluginCustomEditors,
+  useCustomEditorViewStore
+} from '@/store/plugins/file-editors/plugin-custom-editors'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -62,6 +70,20 @@ export async function pluginEditorOpened(worktreeId: string, fileId: string): Pr
   return tabs?.some((tab) => tab.entityId === fileId) ?? false
 }
 
+function setInitialEditor(fileId: string, editorKey: string): void {
+  const stop = subscribeAppStoreKeys(['openFiles'], () => {
+    if (!useAppStore.getState().openFiles.some((file) => file.id === fileId)) {
+      stop()
+      const initialChoices = { ...useCustomEditorViewStore.getState().initialChoices }
+      delete initialChoices[fileId]
+      useCustomEditorViewStore.setState({ initialChoices })
+    }
+  })
+  useCustomEditorViewStore.setState(({ initialChoices }) => ({
+    initialChoices: { ...initialChoices, [fileId]: editorKey }
+  }))
+}
+
 export async function openWorkspaceFile(
   request: Extract<PluginViewRequest, { kind: 'open-file' }>
 ): Promise<PluginViewReply> {
@@ -71,7 +93,9 @@ export async function openWorkspaceFile(
     return fail(requestId, 'workspace_not_found', `This window does not list ${worktreeId}.`)
   }
   const filePath = workspaceFilePath(workspace.root, relativePath)
-  const fileId = await useAppStore.getState().openFile(
+  const before = useAppStore.getState()
+  let shownTabId: string | undefined
+  const fileId = await before.openFile(
     {
       filePath,
       relativePath: relativePath.split(/[\\/]/).filter(Boolean).join('/'),
@@ -79,11 +103,51 @@ export async function openWorkspaceFile(
       language: detectLanguage(filePath),
       mode: 'edit'
     },
-    { preview: false }
+    { preview: false, requireSelectionForResult: !!request.editorKey },
+    (shown) => {
+      shownTabId = shown?.viewStateId
+    }
   )
-  return fileId && (await pluginEditorOpened(workspace.id, fileId))
-    ? { requestId, ok: true }
-    : fail(requestId, 'editor_unavailable', 'The editor did not open.')
+  if (!fileId || !(await pluginEditorOpened(workspace.id, fileId))) {
+    return fail(requestId, 'editor_unavailable', 'The editor did not open.')
+  }
+  const { editorKey, editorDeadline } = request
+  if (editorKey && !before.openFiles.some((file) => file.id === fileId)) {
+    const state = useAppStore.getState()
+    const tabs = state.unifiedTabsByWorktree[workspace.id]?.filter((tab) => tab.entityId === fileId)
+    if (!shownTabId || !tabs?.some((tab) => tab.id === shownTabId)) {
+      return fail(requestId, 'editor_unavailable', 'The requested editor tab did not open.')
+    }
+    const file = state.openFiles.find((entry) => entry.id === fileId)
+    const views = useCustomEditorViewStore.getState()
+    // Only seed a new view. Never replace an editing frame or a user's choice, even Source.
+    if (
+      file &&
+      tabs.length === 1 &&
+      views.choices[fileId] === undefined &&
+      views.initialChoices[fileId] === undefined &&
+      state.editorViewMode[fileId] !== 'changes' &&
+      !hasEditorFrameFlush(state, fileId)
+    ) {
+      // Refresh may be waiting on this worker's activation.
+      const editors = collectActivePluginCustomEditors(usePluginPanelsStore.getState().plugins)
+      const editor = editors.find((entry) => entry.key === editorKey)
+      if (!editor) {
+        return fail(
+          requestId,
+          'editor_unavailable',
+          'The requested editor is not available in this window.'
+        )
+      }
+      if (!editorDeadline || Date.now() >= editorDeadline) {
+        return fail(requestId, 'editor_unavailable', 'The editor request expired.')
+      }
+      if (workerMaySelectCustomEditor(file.filePath, editor)) {
+        setInitialEditor(fileId, editorKey)
+      }
+    }
+  }
+  return { requestId, ok: true }
 }
 
 /** `workspace.open` of a folder workspace: the runtime activates Git worktrees only. */

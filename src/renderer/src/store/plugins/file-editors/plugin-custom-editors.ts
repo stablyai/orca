@@ -101,12 +101,14 @@ export function resolveCustomEditorChoice(
 
 type CustomEditorViewState = {
   choices: Record<string, CustomEditorViewChoice>
+  initialChoices: Record<string, CustomEditorViewChoice>
   setChoice: (fileId: string, choice: CustomEditorViewChoice) => void
 }
 
 /** Why session-only: a pick names a plugin that may be gone next launch; defaults then apply. */
 export const useCustomEditorViewStore = create<CustomEditorViewState>()((set) => ({
   choices: {},
+  initialChoices: {},
   setChoice: (fileId, choice) =>
     set((state) => ({ choices: { ...state.choices, [fileId]: choice } }))
 }))
@@ -131,7 +133,7 @@ export function useFileCustomEditors(
     [filePath, all, isolatedFrames]
   )
   const customEditorChoice = useCustomEditorViewStore((state) =>
-    fileId ? state.choices[fileId] : undefined
+    fileId ? (state.choices[fileId] ?? state.initialChoices[fileId]) : undefined
   )
   return { customEditors, customEditorChoice }
 }
