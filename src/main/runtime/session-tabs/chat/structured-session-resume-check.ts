@@ -1,8 +1,8 @@
 import type { StructuredSessionLocations } from './structured-session-locations'
 import type { StructuredChatHost } from './structured-chat-host-contract'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { structuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { findStructuredAgentSessionAdoptionTranscript } from '../../agent-session/ownership/structured-agent-session-adoption-transcript'
@@ -14,8 +14,8 @@ import {
   LEGACY_IMPORT_BLOCK_LIMITS,
   MAX_LEGACY_IMPORT_RETAINED_BYTES
 } from '../../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { StructuredAgentAccountHomes } from './structured-session-account-home'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 

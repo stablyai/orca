@@ -152,10 +152,16 @@ export function structuredChatNamingDeps(
           if (name) {
             return { name }
           }
-          throw new Error('The naming agent returned an empty title')
+          return chatNamingFailure('chatNameEmptyAfterSanitization')
         } catch (error) {
           logger.warn('Native chat naming failed', { ...log, error })
-          return chatNamingFailure(record.provider === 'grok' ? 'grokFailed' : 'antigravityFailed')
+          return chatNamingFailure(
+            record.provider === 'grok'
+              ? 'grokFailed'
+              : record.provider === 'antigravity'
+                ? 'antigravityFailed'
+                : 'agentNotRun'
+          )
         }
       }
       const {

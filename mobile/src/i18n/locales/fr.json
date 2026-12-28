@@ -54,6 +54,20 @@
       "placeholder": "E-mail",
       "title": "Saisissez votre e-mail professionnel",
       "unknownCompany": "Cet e-mail n’est pas configuré pour la connexion d’entreprise."
+    },
+    "signedOut": {
+      "title": "Vous êtes déconnecté",
+      "message": "Reconnectez-vous pour voir vos ordinateurs.",
+      "line": "Vous avez été déconnecté d’Orca.",
+      "signIn": "Se connecter"
+    },
+    "computers": {
+      "unreachable": "Impossible de joindre Orca",
+      "unreachableDetail": "Vérifiez votre connexion internet.",
+      "tryAgain": "Réessayer",
+      "companyRule": "Impossible d’ouvrir {{name}}",
+      "companyRuleDetail": "Votre entreprise n’autorise pas son ouverture depuis un téléphone.",
+      "online": "En ligne"
     }
   },
   "accounts": {
@@ -726,7 +740,9 @@
       "harnessSwitched": "Passé de {{from}} à {{to}}",
       "changedFromCli": "Modifié depuis la ligne de commande · {{when}}",
       "changedInChat": "Modifié dans ce chat · {{when}}",
-      "changedAt": "Modifié · {{when}}"
+      "changedAt": "Modifié · {{when}}",
+      "botOfflineSkillsInWsl": "Skills non chargées depuis des projets WSL hors ligne : {{projects}}. Pour les utiliser, copiez leurs dossiers de skills dans les skills propres à {{bot}} dans ses paramètres sur l’ordinateur.",
+      "botOfflineSkillsOnDrive": "Skills non chargées depuis des projets hors ligne sur un lecteur Windows : {{projects}}. Consultez chaque projet dans la barre latérale sur l’ordinateur pour savoir comment l’ouvrir, puis démarrez un nouveau chat."
     },
     "ciResultLine": {
       "failingLead": "CI en échec sur",
@@ -3711,7 +3727,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "Activité des agents",
-      "agentActivityLayout": "Disposition de l'activité des agents",
       "agentActivitySort": "Activité des agents",
       "agentActivitySortDescription": "Agents nécessitant une attention, puis activité la plus récente.",
       "agentStatuses": "Statuts des agents",
@@ -3722,11 +3737,9 @@
       "branchName": "Nom de branche",
       "compact": "Compact",
       "detailed": "Détaillé",
-      "fullList": "Liste complète",
       "githubIssues": "Issues GitHub",
       "githubTicket": "Ticket GitHub",
       "host": "Hôte",
-      "hover": "Survol",
       "jiraIssue": "Ticket Jira",
       "jiraIssues": "Tickets Jira",
       "linearIssue": "Ticket Linear",
@@ -4902,6 +4915,7 @@
     "useCloseActions": {
       "closeFailed": "Impossible de fermer l’onglet. Réessayez.",
       "closeFailedDesktopNotReady": "Impossible de fermer l’onglet. Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant.",
+      "closeFailedPinned": "Détachez cet onglet sur votre ordinateur avant de le fermer ici.",
       "chatNameEmpty": "Le nom du chat ne peut pas être vide",
       "chatRenameChangedElsewhere": "La discussion a été renommée ailleurs.",
       "chatRenameNotConfirmed": "Réessayez."
@@ -7065,7 +7079,8 @@
       "noFilterMatches": "Aucun espace de travail ne correspond aux filtres",
       "reopen": "Rouvrir pour mettre à jour",
       "reopenDetail": "Cet hôte fournit une liste d'espaces de travail dans un format que cette page ne reconnaît pas encore.",
-      "loading": "Chargement des espaces de travail…"
+      "loading": "Chargement des espaces de travail…",
+      "computerOffline": "Cet ordinateur est hors ligne"
     },
     "workspaceListSections": {
       "all": "Tous",
@@ -7385,7 +7400,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Planification invalide",
-              "ba20c92073": "Planification personnalisée",
               "a95afb7483": "Toutes les heures à :{{minute}}",
               "280ccd2701": "Chaque jour à {{time}}",
               "3f1422adc1": "En semaine à {{time}}",
@@ -9866,6 +9880,7 @@
     "whoCanAsk": {
       "cap": "{{count}} personnes au maximum ici.",
       "addPeople": "Ajouter des personnes",
+      "ownerOnly": "Seul le propriétaire peut demander",
       "addFailed": "Impossible d’ajouter {{names}}.",
       "fullBot": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes par bot serait dépassée.",
       "fullWorkspace": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes de cet espace de travail serait dépassée.",
@@ -10286,7 +10301,9 @@
         "pushesOnHost": "{{name}} pousse du code depuis {{host}} avec son identifiant git."
       },
       "connection": {
+        "removeLastNote": "Plus personne ne pourra solliciter le bot sur GitHub et ses accès GitHub seront retirés. Seul le propriétaire peut rétablir GitHub.",
         "removeNote": "Les personnes ne peuvent plus lui demander sur GitHub, et sa liste de personnes GitHub est vidée. L’app Orca reste installée.",
+        "removeOrgNote": "Les personnes de {{org}} ne pourront plus solliciter le bot sur GitHub et ses accès GitHub y seront retirés. L’app Orca y reste installée.",
         "removeConfirm": "Retirer",
         "finishSetup": "Terminer la configuration",
         "refresh": "Actualiser",
@@ -10758,6 +10775,9 @@
     "antigravityMultipleSignInRequests": "Antigravity a lancé plus d’une demande de connexion Google.",
     "orcaAccountOrgPolicyInvalid": "Cet appareil dispose d’une stratégie d’organisation non valide ({{error}}). Contactez votre administrateur informatique.",
     "orcaAccountOrgNotApproved": "Cet appareil est géré par votre organisation. Connectez-vous avec un compte appartenant à une organisation approuvée.",
+    "claudeLoginAlreadyUsed": "Vous vous êtes connecté en tant que {{login}}, déjà utilisé par un autre compte Claude. Reconnectez-vous en tant que {{account}}.",
+    "claudeLoginMismatch": "Vous vous êtes connecté en tant que {{login}}, et non {{account}}. Reconnectez-vous en tant que {{account}}, ou ajoutez-le comme nouveau compte.",
+    "claudeAccountAlreadyAdded": "Ce compte Claude est déjà ajouté.",
     "gitAmInProgress": "Terminez ou abandonnez le git am en cours avant de commiter.",
     "noMergeInProgress": "Aucune fusion n’est en cours.",
     "googleSignInNetwork": "Orca n’a pas pu joindre Google depuis cet ordinateur. Vérifiez votre VPN, votre proxy ou l’inspection HTTPS, puis réessayez.",

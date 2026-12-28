@@ -214,7 +214,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
         } else if (await pathExists(member.sourcePath)) {
           await assertCompanionSubmodulesSafe(member, args)
           const wslDistro = parseWslUncPath(member.sourcePath)?.distro
-          const companionGitOptions = wslDistro ? { wslDistro } : {}
+          const companionGitOptions = wslDistro ? { wslDistro } : { keepDistrosStopped: true }
           await removeMissingWorktreeRegistration(member.sourcePath, member.checkoutPath, {
             ...companionGitOptions,
             force: args.force && args.discardSubmoduleWork === true,
