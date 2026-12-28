@@ -105,9 +105,9 @@ export function hostedRoute(
   const sessions = new Map<Electron.Session, (() => void) | undefined>()
   function cut(session: Electron.Session) {
     sessions.set(session, sessions.get(session) ?? cutBrowserSession(session))
-    // TURN over TCP skips webRequest. Replace the proxy even if another cut interrupted a restore.
+    // TURN over TCP skips webRequest. Port 0: nobody can listen there. Set again even if another cut interrupted a restore.
     const attempt = generation
-    void setBrowserRouteProxy(session, 1, 'own-computer').catch((error: Error) => {
+    void setBrowserRouteProxy(session, 0, 'own-computer').catch((error: Error) => {
       if (!closed && held && attempt === generation && sessions.has(session)) {
         unavailable(error)
       }
