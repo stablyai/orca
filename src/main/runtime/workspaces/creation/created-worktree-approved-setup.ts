@@ -25,8 +25,12 @@ import type { WorkspaceLookups } from '../catalog/workspace-lookups-contract'
 import type { WorkspaceCreationsPart } from './workspace-creations-part'
 
 type ApprovedSetupRuntime = {
-  parts: { catalog: Pick<WorkspaceLookups, 'showManagedWorktree'> }
-  requireStore: () => Pick<RuntimeStore, 'getRepo' | 'getSettings' | 'getProjectGroups'>
+  parts: {
+    host: {
+      requireStore: () => Pick<RuntimeStore, 'getRepo' | 'getSettings' | 'getProjectGroups'>
+    }
+    catalog: Pick<WorkspaceLookups, 'showManagedWorktree'>
+  }
 }
 
 /**
@@ -43,7 +47,7 @@ export async function runApprovedCreatedWorktreeSetup(
   const worktree = await runtime.parts.catalog.showManagedWorktree(worktreeSelector, undefined, {
     matchFolders: true
   })
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const groupId = projectGroupIdFromRepoId(worktree.repoId)
   const group = groupId ? store.getProjectGroups().find((entry) => entry.id === groupId) : undefined
   const storedRepo = groupId ? undefined : store.getRepo(worktree.repoId)

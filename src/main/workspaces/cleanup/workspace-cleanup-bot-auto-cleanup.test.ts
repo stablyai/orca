@@ -101,13 +101,7 @@ function createRealGitRepoAndWorktree(options?: {
   if (options?.pushToRemote) {
     git(worktreePath, ['push', '-u', 'origin', branch])
   }
-  const repo: Repo = {
-    id: 'repo-1',
-    path: repoPath,
-    displayName: 'app',
-    badgeColor: '#000',
-    addedAt: 0
-  }
+  const repo = { id: 'repo-1', path: repoPath, displayName: 'app', badgeColor: '#000', addedAt: 0 }
   return { repo, worktreePath, worktreeId: `${repo.id}::${worktreePath}` }
 }
 
@@ -384,6 +378,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         runtime: {
           parts: {
+            host: { readStoreInstallationId: async () => undefined },
+            orchestration: { getExistingOrchestrationDb: () => db },
             commands: { hostPRCache: null },
             overview: {
               getWorktreePs: async () => ({
@@ -391,18 +387,14 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
                 worktrees: [makeSummary({ worktreeId, repoId: repo.id, path, branch })]
               })
             }
-          },
-          getExistingOrchestrationDb: () => db
+          }
         } as unknown as OrcaRuntimeService,
         globalRules: getDefaultWorkspaceCleanupRules(),
         now: NOW,
         readPairedFolderChildren: async () => ({ complete: true, children: [] })
       })
-      return evaluateWorkspaceCleanup(
-        { ...workspaces[0]!.input, lastActivityAt: OLD_ACTIVITY },
-        workspaces[0]!.policy,
-        NOW
-      )
+      const { input, policy } = workspaces[0]!
+      return evaluateWorkspaceCleanup({ ...input, lastActivityAt: OLD_ACTIVITY }, policy, NOW)
     }
 
     expect(
@@ -480,6 +472,11 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
         parts: {
+          host: {
+            readStoreInstallationId: async () => undefined,
+            getLocalProvider: () => ({ listProcesses: async () => [] })
+          },
+          orchestration: { getExistingOrchestrationDb: () => db },
           queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
           commands: { hostPRCache: null },
           overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) },
@@ -501,9 +498,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
             }
           }
         },
-        getExistingOrchestrationDb: () => db,
-        listConnectedClientSessions: () => [],
-        getLocalProvider: () => ({ listProcesses: async () => [] })
+        listConnectedClientSessions: () => []
       } as unknown as OrcaRuntimeService
       const [workspace] = await collectWorkspaceCleanupWorkspaces({
         store,
@@ -699,6 +694,11 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
       parts: {
+        host: {
+          readStoreInstallationId: async () => undefined,
+          getLocalProvider: () => ({ listProcesses: async () => [] })
+        },
+        orchestration: { getExistingOrchestrationDb: () => db },
         catalog: { listRepos: () => [repo] },
         queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
         commands: { hostPRCache: null },
@@ -711,10 +711,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
           }
         }
       },
-      getExistingOrchestrationDb: () => db,
       botItems: itemHost,
-      listConnectedClientSessions: () => [],
-      getLocalProvider: () => ({ listProcesses: async () => [] })
+      listConnectedClientSessions: () => []
     } as unknown as OrcaRuntimeService
     const [workspace] = await collectWorkspaceCleanupWorkspaces({
       runtime,

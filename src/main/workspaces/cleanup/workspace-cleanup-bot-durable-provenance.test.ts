@@ -212,8 +212,11 @@ async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassO
   const hostPRCache = backfill ? { record: () => {}, backfill } : undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies cleanup host methods.
   const runtime = {
-    readStoreInstallationId: async () => a.instId ?? INST,
     parts: {
+      host: {
+        readStoreInstallationId: async () => a.instId ?? INST
+      },
+      orchestration: { getExistingOrchestrationDb: () => a.db ?? null },
       commands: {
         hostPRCache,
         listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
@@ -225,7 +228,6 @@ async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassO
         })
       }
     },
-    getExistingOrchestrationDb: () => a.db ?? null,
     ...(a.botItems ? { botItems: a.botItems } : {})
   } as unknown as OrcaRuntimeService
   const [ws] = await collectWorkspaceCleanupWorkspaces({

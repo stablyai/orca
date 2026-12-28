@@ -70,11 +70,20 @@ function withoutRedrawnFrames(output: string): string {
   })
 }
 
-/** CSI and short escapes only: an output cap can cut an OSC/DCS string, which would then hide text up to a later terminator. */
+// Printable ASCII only, so a `…` cut marker inside a link address is never swallowed.
+const SAFE_OSC8_SEQUENCE =
+  // oxlint-disable-next-line no-control-regex -- OSC 8 wrappers use terminal control bytes.
+  /(?:\u001b\]|\u009d)8;[\u0020-\u007e]{0,2048}(?:\u0007|\u001b\\|\u009c)/g
+
+/** CSI, short escapes and one-line OSC 8 links only: an output cap can cut any other OSC/DCS string, which would then hide text up to a later terminator. */
 function withoutEscapes(output: string): string {
-  return ANSI_INTRODUCER_PATTERN.test(output)
-    ? output.replace(CSI_SEQUENCE_PATTERN, '').replace(ESCAPE_SEQUENCE_PATTERN, '')
-    : output
+  if (!ANSI_INTRODUCER_PATTERN.test(output)) {
+    return output
+  }
+  return output
+    .replace(SAFE_OSC8_SEQUENCE, '')
+    .replace(CSI_SEQUENCE_PATTERN, '')
+    .replace(ESCAPE_SEQUENCE_PATTERN, '')
 }
 
 export function nativeChatToolOutputText(output: string): string {

@@ -26,7 +26,6 @@ import {
   structuredAgentSessionOptionView,
   structuredAgentSessionShownSnapshot
 } from '#shared/agent-session/options/view/structured-agent-session-option-view'
-import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 
 type LaunchSeedSettings = Parameters<typeof structuredLaunchSeedOptions>[0]
 
@@ -123,16 +122,12 @@ export function useNewChatOptionSnapshot({
       `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${key}`,
       () => {
         sentInitialModel = true
-        return callStructuredAgentSession<AgentSessionModelCatalogResult>(
-          target,
-          'agentSession.modelCatalog',
-          {
-            agent,
-            ...(initialModel ? { selectedModel: initialModel } : {}),
-            ...(worktreeId ? { worktree: worktreeId } : {}),
-            waitForListing: true
-          }
-        )
+        return callStructuredAgentSession(target, 'agentSession.modelCatalog', {
+          agent,
+          ...(initialModel ? { selectedModel: initialModel } : {}),
+          ...(worktreeId ? { worktree: worktreeId } : {}),
+          waitForListing: true
+        })
       },
       (answer) => {
         if (!answer || !answer.listingInProgress) {
@@ -191,16 +186,12 @@ export function useNewChatOptionSnapshot({
     return joinHostModelListingWait(
       `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${key}\u0000${demandedModel}`,
       () =>
-        callStructuredAgentSession<AgentSessionModelCatalogResult>(
-          target,
-          'agentSession.modelCatalog',
-          {
-            agent,
-            selectedModel: demandedModel,
-            ...(worktreeId ? { worktree: worktreeId } : {}),
-            waitForListing: true
-          }
-        ),
+        callStructuredAgentSession(target, 'agentSession.modelCatalog', {
+          agent,
+          selectedModel: demandedModel,
+          ...(worktreeId ? { worktree: worktreeId } : {}),
+          waitForListing: true
+        }),
       (answer) => {
         if (!answer) {
           baseState.attempted.add(demandedModel)
