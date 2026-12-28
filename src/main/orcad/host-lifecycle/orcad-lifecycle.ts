@@ -18,9 +18,10 @@ import {
   recordOrcadPreviousUnexpectedExit
 } from './orcad-unexpected-exit'
 import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_EXIT_UPDATE_SHUTDOWN_TIMEOUT } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
 import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
-import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
+import { ORCAD_EXIT_FAILED, resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -59,6 +60,7 @@ export type OrcadShutdownTrigger = (
 ) => boolean
 
 let installedShutdown: OrcadShutdownTrigger | null = null
+let noteUpdateShutdownStep: ((step: string) => void) | undefined
 
 /** Deduplicate launcher/child signals into one bounded stop; onFailed retracts clean-stop records. */
 export function installOrcadShutdownSignals(
@@ -92,6 +94,14 @@ export function installOrcadShutdownSignals(
       return false
     }
     stopping = true
+    const updating = signal === 'remote update'
+    const steps: string[] = []
+    if (updating) {
+      const start = performance.now()
+      noteUpdateShutdownStep = (step) => {
+        steps.push(`${step} +${Math.round(performance.now() - start)}ms`)
+      }
+    }
     markHostShuttingDown()
     void worktreeRemovalLifetime.close().catch(() => {})
     holdOrcadTerminalAdmissionUntilExit()
@@ -118,13 +128,18 @@ export function installOrcadShutdownSignals(
       }
       exited = true
       clearDeadlines()
+      noteUpdateShutdownStep = undefined
       exit(code)
     }
     const expire = (exceededMs: number): void => {
       prepareController?.abort()
-      console.error(`orcad: shutdown after ${signal} exceeded ${exceededMs}ms — exiting`)
+      const progress = steps.length ? ` (${steps.join(', ')})` : ''
+      console.error(`orcad: shutdown after ${signal} exceeded ${exceededMs}ms${progress} — exiting`)
       markFailed()
-      finishExit(1)
+      // A fatal fault during the stop must still count as a crash.
+      finishExit(
+        updating && exitCode === 0 ? ORCAD_EXIT_UPDATE_SHUTDOWN_TIMEOUT : ORCAD_EXIT_FAILED
+      )
     }
     const deadlineTimer = setTimeout(() => expire(totalDeadlineMs), totalDeadlineMs)
     const run = async (): Promise<void> => {
@@ -198,9 +213,11 @@ export async function startOrcadAgentSessionRecordStoreOpen(
 
 /** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
 export async function stopOrcadStructuredAgentSessions(): Promise<void> {
+  noteUpdateShutdownStep?.('stopping agents')
   const { stopHostStructuredAgentSessionsWithRelayHandback } =
     await import('../../provider-relay/host-daemon-provider-relay-route')
   await stopHostStructuredAgentSessionsWithRelayHandback()
+  noteUpdateShutdownStep?.('agents stopped')
 }
 
 export async function startOrcadWithLifecycle<T extends object>(
@@ -210,6 +227,7 @@ export async function startOrcadWithLifecycle<T extends object>(
 ): Promise<T & { stop(): Promise<void> }> {
   const runtime = new BackendServiceLifetime()
   const cleanup = createIdempotentOrcadCleanup(async () => {
+    noteUpdateShutdownStep?.('stopping services')
     // Stamp quit before awaiting teardown so dying chat agents read as restart rather than crash.
     recordAgentSessionRuntimeEnd('quit')
     // Startup failures reach cleanup without shutdown admission while RPC may already be serving.
@@ -221,9 +239,10 @@ export async function startOrcadWithLifecycle<T extends object>(
       .catch((error: unknown) => {
         checkpointError = error
       })
+      .finally(() => noteUpdateShutdownStep?.('profile checkpoint settled'))
     let runtimeCleanupSucceeded = false
     try {
-      await runtime.stop()
+      await runtime.stop().finally(() => noteUpdateShutdownStep?.('services settled'))
       await checkpointing
       if (checkpointError) {
         throw checkpointError
@@ -232,9 +251,12 @@ export async function startOrcadWithLifecycle<T extends object>(
     } finally {
       await checkpointing
       try {
+        noteUpdateShutdownStep?.('closing environment store')
         await closeEnvironmentStore()
       } finally {
+        noteUpdateShutdownStep?.('cleaning up host')
         await cleanupHost(runtimeCleanupSucceeded)
+        noteUpdateShutdownStep?.('host cleanup complete')
       }
     }
   })

@@ -4,9 +4,13 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { ORCAD_EXIT_UPDATE_SHUTDOWN_TIMEOUT } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { superviseServeService } from '../supervision/serve-supervised-service'
 import { currentServeChild, resetSupervisedServeStop } from '../supervision/serve-supervised-stop'
-import { serveSupervisorBrakePath } from '../supervision/serve-supervisor-brake'
+import {
+  readServeSupervisorBrake,
+  serveSupervisorBrakePath
+} from '../supervision/serve-supervisor-brake'
 import { executeSupervisedOrcadCutover } from './serve-orcad-activation'
 import { createSupervisedOrcadUpdate } from './serve-orcad-update-controller'
 import { selectSupervisedOrcadBoot } from './serve-orcad-slot-selection'
@@ -32,9 +36,10 @@ const fs = require('node:fs');
 process.on('SIGTERM', () => process.exit(0)); process.on('disconnect', () => process.exit(0));
 process.on('message', (what) => {
   if (what === 'crash') process.exit(7);
-  if (what === 'update') { fs.writeFileSync(process.env.FAKE_INTENT, JSON.stringify({ schemaVersion: 1,
+  if (what === 'update' || what === 'update-timeout') { fs.writeFileSync(process.env.FAKE_INTENT, JSON.stringify({ schemaVersion: 1,
     candidateVersion: '${CANDIDATE}', candidateAppVersion: '1.4.301', buildHash: '${BUILD_HASH}', fromVersion: '1.4.300',
-    requestedAt: '2026-12-01T00:00:00.000Z', incumbentPid: process.pid })); process.exit(0); }
+    requestedAt: '2026-12-01T00:00:00.000Z', incumbentPid: process.pid }));
+    process.exit(what === 'update-timeout' ? ${ORCAD_EXIT_UPDATE_SHUTDOWN_TIMEOUT} : 0); }
 });
 process.send('generation-ready');
 `
@@ -152,6 +157,31 @@ async function superviseProfile(
 }
 
 describe.skipIf(process.platform === 'win32')('supervised server generations', () => {
+  it('restarts the same build after an update shutdown timeout without counting or clearing crashes', async () => {
+    const run = await superviseProfile('healthy')
+    try {
+      const first = await run.generation(1)
+      first.send('crash')
+      const second = await run.generation(2)
+      const before = readServeSupervisorBrake(run.userDataPath)
+      expect(before?.failures).toHaveLength(1)
+      second.send('update-timeout')
+      await run.generation(3)
+
+      expect(run.served).toEqual([ACTIVE, ACTIVE, ACTIVE])
+      expect((await run.record()).active).toBe(ACTIVE)
+      expect(existsSync(run.paths.intent)).toBe(false)
+      expect(await run.notice()).toMatchObject({
+        targetVersion: '1.4.301',
+        failurePhase: 'install'
+      })
+      expect(readServeSupervisorBrake(run.userDataPath)).toEqual(before)
+    } finally {
+      run.stop()
+      await run.stopped
+    }
+  })
+
   it('adopts a committed candidate at once, clears the crash brake, and boots its slot after it crashes', async () => {
     const run = await superviseProfile('healthy')
     const first = await run.generation(1)

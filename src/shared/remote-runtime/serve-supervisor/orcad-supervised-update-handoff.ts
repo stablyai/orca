@@ -5,6 +5,8 @@ import type { OrcadHealth } from '../orcad-distribution/orcad-health-types'
 export const ORCAD_REMOTE_DIRNAME = '.orca-remote'
 export const ORCAD_PENDING_ACTIVATION_FILENAME = 'orcad-pending-activation.json'
 export const ORCAD_UPDATE_NOTICE_FILENAME = 'orcad-update-notice.json'
+/** A failed update, never permission to activate the staged build. */
+export const ORCAD_EXIT_UPDATE_SHUTDOWN_TIMEOUT = 79
 
 /** Version-stable slot files; a newer tarball's full manifest is unknown to an older supervisor. */
 export const ORCAD_TARBALL_CORE_ARTIFACTS: readonly string[] = [

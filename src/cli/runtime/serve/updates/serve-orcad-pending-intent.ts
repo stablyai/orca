@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
 import {
+  ORCAD_EXIT_UPDATE_SHUTDOWN_TIMEOUT,
   orcadPendingActivationPath,
   orcadUpdateNoticePath,
   parseOrcadPendingActivationIntent,
@@ -111,6 +112,7 @@ export async function claimPendingOrcadActivationIntent(options: {
 }): Promise<
   | { kind: 'intent'; intent: OrcadPendingActivationIntent }
   | { kind: 'none' }
+  | { kind: 'rolled-back' }
   | { kind: 'interrupted' }
 > {
   const { userDataPath, exit } = options
@@ -138,6 +140,15 @@ export async function claimPendingOrcadActivationIntent(options: {
       )
     }
     return { kind: 'none' }
+  }
+  if (!exit.signal && exit.code === ORCAD_EXIT_UPDATE_SHUTDOWN_TIMEOUT) {
+    await refusePendingOrcadActivationIntent(
+      userDataPath,
+      intent,
+      'the server timed out while shutting down. Once it reconnects, wait for active tasks to finish and try again.'
+    )
+    // Restart the current build without charging the update to the crash brake or Bun fallback.
+    return options.isStopped() ? { kind: 'interrupted' } : { kind: 'rolled-back' }
   }
   if (exit.signal || exit.code !== 0) {
     const how = exit.signal
