@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -79,7 +79,7 @@ import {
 } from './profile-cloud-session-owner'
 import { readFreshOrcaCloudSession } from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
-import { saveOrcaCloudSession } from './profile-cloud-session-store'
+import { getOrcaCloudSessionPath, saveOrcaCloudSession } from './profile-cloud-session-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
 import {
   createLocalOrcaProfile,
@@ -262,7 +262,8 @@ describe('commitExchangedCloudSession', () => {
     vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
     const account = new OrcaAccountService({
       openBrowser: async () => {},
-      userDataPath: () => userDataPath
+      userDataPath: () => userDataPath,
+      accountBoundLinks: { profileId: () => profileId, refusal: () => null }
     })
     const open = () =>
       new OrcaAccountAvatarStore(
@@ -372,15 +373,21 @@ describe('commitExchangedCloudSession', () => {
     expect(await store.save(stale, png)).toBe(false)
   })
 
-  it('blocks old and new changes when a switch supersedes the epoch and a newer sign-out fails', async () => {
+  it('clears local access before a failed switch or overlapping sign-out can interrupt logout', async () => {
     const { account, store, begin, version, open } = avatarStore()
     expect(await store.save(await begin(), png)).toBe(true)
     const previous = await version()
     const pending = await begin()
     const leave = Promise.withResolvers<void>()
-    left.mockImplementationOnce(async () => leave.promise).mockRejectedValueOnce(new Error('EIO'))
+    left.mockImplementationOnce(async () => leave.promise)
     const other = await createLocalOrcaProfile({ name: 'Other' }, userDataPath)
     const first = account.signOut()
+    expect(existsSync(getOrcaCloudSessionPath(profileId, userDataPath))).toBe(false)
+    expect(
+      readProfileIndex(getOrcaProfileIndexPath(userDataPath))?.profiles.find(
+        (profile) => profile.id === profileId
+      )?.kind
+    ).toBe('local')
     const blockedIndex = `${getOrcaProfileIndexPath(userDataPath)}.tmp`
     mkdirSync(blockedIndex)
     try {
@@ -392,7 +399,7 @@ describe('commitExchangedCloudSession', () => {
     }
     expect(account.getAuthStatus().activeProfileId).toBe(profileId)
     expect(account.avatarWriteSession()).toBeNull()
-    await expect(account.signOut()).rejects.toThrow('EIO')
+    await expect(account.signOut()).resolves.toMatchObject({ auth: { state: 'local' } })
     expect(account.avatarWriteSession()).toBeNull()
     expect(await store.begin(previous)).toBeNull()
     expect(await store.save(pending, png)).toBe(false)
@@ -408,13 +415,13 @@ describe('commitExchangedCloudSession', () => {
     expect(await store.reset(await version())).toBe(true)
   })
 
-  it('unlinks the original account when its refresh token is revoked during sign-out', async () => {
+  it('ignores a stale token revocation during explicit sign-out', async () => {
     const { account, store } = avatarStore()
     const leave = Promise.withResolvers<void>()
     left.mockImplementationOnce(async () => leave.promise)
     const pending = account.signOut()
     const session = sessionFromExchange(exchangeFor('user-a', 'a-token'))
-    expect(signOutRevokedCloudSession(profileId, userDataPath, session)).toBe(true)
+    expect(signOutRevokedCloudSession(profileId, userDataPath, session)).toBe(false)
     leave.resolve()
     await expect(pending).resolves.toMatchObject({ status: 'signed-out', auth: { state: 'local' } })
     expect(linkedUserId()).toBeUndefined()
@@ -432,49 +439,43 @@ describe('commitExchangedCloudSession', () => {
     const replacement = exchangeFor('user-b', 'b-token')
     signInCloudSession(other.profile.id, userDataPath, replacement)
     linkOrcaProfileToCloud(other.profile.id, replacement.cloud, userDataPath)
-    const relaunch = account.prepareForProfileRelaunch().then(() => storedRefreshToken())
-    await expect(account.signOut()).rejects.toThrow('orca_profile_relaunch_pending')
+    expect(storedRefreshToken()).toBeNull()
+    expect(linkedUserId()).toBe('user-b')
     expect(await store.read()).toBeNull()
     leave.resolve()
-    await expect(relaunch).resolves.toBeNull()
     await expect(pending).resolves.toMatchObject({
       status: 'signed-out',
       activeProfileId: other.profile.id,
       auth: { state: 'connected', cloud: { userId: 'user-b' } }
     })
+    await expect(account.signOut({ expectedUserId: 'user-a' })).resolves.toMatchObject({
+      status: 'account-changed'
+    })
+    expect(linkedUserId()).toBe('user-b')
     setActiveOrcaProfile(profileId, userDataPath)
     expect(linkedUserId()).toBeUndefined()
-    expect(await avatarStore().store.read()).toBeNull()
+    expect(await store.read()).toBeNull()
   })
 
-  it('denies avatar changes until the latest sign-out finishes', async () => {
-    const { account } = avatarStore()
-    const firstLeave = Promise.withResolvers<void>()
-    const secondLeave = Promise.withResolvers<void>()
-    left
-      .mockImplementationOnce(async () => firstLeave.promise)
-      .mockImplementationOnce(async () => secondLeave.promise)
-    expect(account.avatarWriteSession()).toMatchObject({ userId: 'user-a' })
-    const first = account.signOut()
-    const second = account.signOut()
-    expect(account.avatarWriteSession()).toBeNull()
-    firstLeave.resolve()
-    await first
-    expect(account.avatarWriteSession()).toBeNull()
-    secondLeave.resolve()
-    await second
-    expect(account.avatarWriteSession()).toBeNull()
-  })
-
-  it('allows a new selection after failed sign-out without reviving the old one', async () => {
-    const { account } = avatarStore()
-    const original = account.avatarWriteSession()
-    expect(original).toMatchObject({ userId: 'user-a' })
+  it('keeps local sign-out effective if remote cleanup fails', async () => {
+    const { account, store, begin } = avatarStore()
+    const pending = await begin()
     left.mockRejectedValueOnce(new Error('offline'))
-    await expect(account.signOut()).rejects.toThrow('offline')
-    const retry = account.avatarWriteSession()
-    expect(retry).toMatchObject({ userId: 'user-a' })
-    expect(retry?.generation).not.toBe(original?.generation)
+    client.revokeOrcaCloudSession.mockRejectedValueOnce(new Error('offline'))
+    await expect(account.signOut()).resolves.toMatchObject({ auth: { state: 'local' } })
+    expect(await revokedTokens()).toEqual(['a-token'])
+    expect(await store.save(pending, png)).toBe(false)
+    expect(await store.read()).toBeNull()
+  })
+
+  it('still revokes the captured session if unlinking fails and allows a retry', async () => {
+    const { account, store } = avatarStore()
+    cleanup.failBeforeIndex = true
+    await expect(account.signOut()).rejects.toThrow('EIO')
+    expect(await revokedTokens()).toEqual(['a-token'])
+    expect(await store.read()).toBeNull()
+    cleanup.failBeforeIndex = false
+    await expect(account.signOut()).resolves.toMatchObject({ auth: { state: 'local' } })
   })
 
   it('rejects stale avatar writes after reauthentication and revocation', async () => {

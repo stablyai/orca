@@ -79,8 +79,6 @@ export class OrcaAccountService {
   private readonly hooks: OrcaAccountLifecycleHooks
   private readonly accountBoundLinks: AccountBoundLinks | undefined
   private readonly signOutListeners = new Set<() => void>()
-  private readonly pendingSignOuts = new Set<Promise<SignOutCurrentOrcaProfileResult>>()
-  private profileRelaunchCommitted = false
 
   constructor(ports: OrcaAccountServicePorts) {
     this.openBrowser = ports.openBrowser
@@ -106,22 +104,18 @@ export class OrcaAccountService {
   }
 
   avatarWriteSession(): OrcaAccountAvatarSession | null {
-    if (this.profileRelaunchCommitted) {
-      return null
-    }
     const auth = this.getAuthStatus()
     if (auth.state !== 'connected' || !auth.cloud?.userId) {
       return null
     }
-    const generation = accountSessionGeneration(auth.activeProfileId, this.userDataPath())
-    if (generation === null) {
+    if (this.accountBoundLinks && this.accountBoundLinks.profileId() !== auth.activeProfileId) {
       return null
     }
     return {
       userId: auth.cloud.userId,
       signInOrigin: auth.signInOrigin,
       profileId: auth.activeProfileId,
-      generation
+      generation: accountSessionGeneration(auth.activeProfileId, this.userDataPath())
     }
   }
 
@@ -231,16 +225,7 @@ export class OrcaAccountService {
     }
   }
 
-  /** The old window must not act on the destination profile while its predecessor signs out. */
-  async prepareForProfileRelaunch(): Promise<void> {
-    this.profileRelaunchCommitted = true
-    await Promise.allSettled(this.pendingSignOuts)
-  }
-
   async signOut(args?: SignOutCurrentOrcaProfileArgs): Promise<SignOutCurrentOrcaProfileResult> {
-    if (this.profileRelaunchCommitted) {
-      throw new Error('orca_profile_relaunch_pending')
-    }
     // Checked before anything stops or a pending sign-in is dropped: both may be the new account's.
     if (args) {
       const auth = this.getAuthStatus()
@@ -252,12 +237,9 @@ export class OrcaAccountService {
       listener()
     }
     this.hooks.onBeforeSignOut?.()
-    const pending = signOutCurrentOrcaProfile(this.userDataPath())
-    this.pendingSignOuts.add(pending)
     try {
-      return await pending
+      return await signOutCurrentOrcaProfile(this.userDataPath())
     } finally {
-      this.pendingSignOuts.delete(pending)
       this.hooks.onAfterSignOut?.()
     }
   }

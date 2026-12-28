@@ -124,10 +124,8 @@ function createCloudLinkedProfileArgsFromUnknown(args: unknown): CreateCloudLink
 }
 
 async function runBeforeProfileRelaunch(
-  orcaAccount: OrcaAccountService,
   options: RegisterOrcaProfileHandlersOptions
 ): Promise<void> {
-  const signOuts = orcaAccount.prepareForProfileRelaunch()
   try {
     // The active profile or its writer already changed before this hook.
     options.onRelaunchCommitted?.()
@@ -138,7 +136,6 @@ async function runBeforeProfileRelaunch(
       error instanceof Error ? error.name : typeof error
     )
   }
-  await signOuts
 }
 
 export function registerOrcaProfileActionHandlers(
@@ -180,7 +177,7 @@ export function registerOrcaProfileActionHandlers(
       // Flush the source profile before switching the startup index; keep its writer alive through relaunch cleanup.
       await flushActiveProfileBeforeRelaunch(store)
       setActiveOrcaProfile(profileId)
-      await runBeforeProfileRelaunch(orcaAccount, options)
+      await runBeforeProfileRelaunch(options)
 
       return {
         status: scheduleProfileRelaunch('profile-switch', event.sender, 'profile-switched')
@@ -206,12 +203,12 @@ export function registerOrcaProfileActionHandlers(
           getProfileUserDataPath(),
           store,
           async () => {
-            await runBeforeProfileRelaunch(orcaAccount, options)
+            await runBeforeProfileRelaunch(options)
             scheduleProfileRelaunch('profile-transfer', event.sender)
           }
         )
         if (result.status === 'transferred') {
-          await runBeforeProfileRelaunch(orcaAccount, options)
+          await runBeforeProfileRelaunch(options)
           let appExit: OrcaProfileAppExit
           try {
             setActiveOrcaProfile(args.targetProfileId)

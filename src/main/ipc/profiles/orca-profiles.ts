@@ -64,6 +64,7 @@ export function registerOrcaProfileHandlers(
     getProfileUserDataPath,
     (bytes) => !nativeImage.createFromBuffer(bytes).isEmpty()
   )
+  orcaAccount.onSignOutStarted(() => sendToAllFullWindows(ACCOUNT_AVATAR_CHANGED))
   ipcMain.handle('orcaProfiles:readAvatar', (event) =>
     isFullTrustUIRendererMainFrame(event) ? avatar.read() : null
   )
