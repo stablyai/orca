@@ -1,4 +1,4 @@
-import { paletteChatId } from '@/components/cmd-j/palette-chat-names'
+import { paletteChatId } from '@/lib/workspace/search/palette/palette-chat-id'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'

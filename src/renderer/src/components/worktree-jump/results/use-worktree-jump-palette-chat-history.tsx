@@ -15,11 +15,7 @@ import { encodePaletteIdentity } from '#shared/palette-match/palette-ranking'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Worktree } from '#shared/worktree/types'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import {
-  createPaletteChatNames,
-  paletteChatId,
-  type PaletteChat
-} from '@/components/cmd-j/palette-chat-names'
+import { createPaletteChatNames, type PaletteChat } from '@/components/cmd-j/palette-chat-names'
 import {
   BOT_PALETTE_SOURCE_ID,
   matchPaletteExtraFields
@@ -40,6 +36,7 @@ import { isPaletteSearchableWorktree } from '@/lib/workspace/search/worktrees/wo
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
+import { paletteChatId } from '@/lib/workspace/search/palette/palette-chat-id'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import {

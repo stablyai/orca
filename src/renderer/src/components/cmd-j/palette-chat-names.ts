@@ -4,6 +4,7 @@ import {
   structuredChatNameReadsSource,
   structuredChatShownName
 } from '@/runtime/native-chat/naming/structured-chat-shown-name'
+import { paletteChatId } from '@/lib/workspace/search/palette/palette-chat-id'
 import {
   getStructuredAgentSessionStatusFeed,
   type StructuredAgentSessionStatusFeedOwner
@@ -13,9 +14,6 @@ import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { foldDottedI } from '#shared/palette-match/normalized-text'
 import { preparePaletteQuery } from '#shared/palette-match/palette-query'
-
-/** Neither part holds a line break. */
-export const paletteChatId = (hostId: ExecutionHostId, id: string): string => `${hostId}\n${id}`
 
 export type PaletteChat = {
   /** What opening it shows, as `paletteChatId`: the chat itself, or its group's room. */
