@@ -18,26 +18,43 @@ import {
   type JiraInputSearchResult
 } from '../../../../../../shared/jira/jira-issue-input-search'
 
+function splitJiraKeysToFit(keys: string[], scopeJql: (jql: string) => string): string[][] {
+  if (isRuntimeProviderSearchQueryWithinLimit(scopeJql(buildJiraIssueKeysJql(keys)))) {
+    return [keys]
+  }
+  if (keys.length <= 1) {
+    return []
+  }
+  const middle = Math.floor(keys.length / 2)
+  return [
+    ...splitJiraKeysToFit(keys.slice(0, middle), scopeJql),
+    ...splitJiraKeysToFit(keys.slice(middle), scopeJql)
+  ]
+}
+
 async function searchBoundedJiraKeys(
   keys: string[],
   scopeJql: (jql: string) => string,
   search: (jql: string) => Promise<JiraIssue[]>,
   limit: number
 ): Promise<JiraIssue[]> {
-  if (keys.length === 0) {
-    return []
+  const batches = splitJiraKeysToFit(keys, scopeJql)
+  const searchBatch = (batch: string[]) =>
+    searchJiraIssueKeys(batch, (jql) => search(scopeJql(jql)))
+  if (batches.length === 1) {
+    return searchBatch(batches[0])
   }
-  if (isRuntimeProviderSearchQueryWithinLimit(scopeJql(buildJiraIssueKeysJql(keys)))) {
-    return searchJiraIssueKeys(keys, (jql) => search(scopeJql(jql)))
-  }
-  if (keys.length === 1) {
-    return []
-  }
-  const middle = Math.floor(keys.length / 2)
+  const hits: JiraIssue[] = []
   // Keep one request at a time per site when a scoped query needs splitting.
-  const first = await searchBoundedJiraKeys(keys.slice(0, middle), scopeJql, search, limit)
-  const second = await searchBoundedJiraKeys(keys.slice(middle), scopeJql, search, limit)
-  return sortByUpdatedAtDescending([...first, ...second]).slice(0, limit)
+  for (const batch of batches) {
+    try {
+      hits.push(...(await searchBatch(batch)))
+    } catch {
+      // Keep earlier hits; the text search that follows reports a real outage.
+      break
+    }
+  }
+  return sortByUpdatedAtDescending(hits).slice(0, limit)
 }
 
 /**
