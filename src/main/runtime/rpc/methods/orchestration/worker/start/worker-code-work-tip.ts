@@ -1,6 +1,5 @@
 // Once per bot, its first worker start for its owner in a direct chat says they can ask it to do code
 // work itself.
-import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botOfSession } from '../../../../../../bots/chats/bot-session-tabs'
 import { sessionCallerOf } from '../../../../../orchestration/addressing/orchestration-caller-identity'
@@ -14,14 +13,13 @@ type TipContext = Pick<RpcContext, 'runtime' | 'orchestrationCaller'>
 /** Call before the start, whose own work record would read as an earlier one. */
 export async function prepareCodeWorkTip(ctx: TipContext): Promise<(receipt: unknown) => unknown> {
   const claim = await prepareClaim(ctx).catch(warnTip)
-  return (receipt) =>
-    claim ? withCodeWorkTipNext(receipt, claim.tip, () => claim.take().catch(warnTip)) : receipt
+  return (receipt) => (claim ? withCodeWorkTipNext(receipt, () => claim().catch(warnTip)) : receipt)
 }
 
 async function prepareClaim({
   runtime,
   orchestrationCaller
-}: TipContext): Promise<{ tip: string; take: () => Promise<boolean> } | false> {
+}: TipContext): Promise<(() => Promise<boolean>) | false> {
   const sessionId = sessionCallerOf(orchestrationCaller)?.sessionId
   // First, as `ownChat` reads the database and most starts come after the tip.
   if (!sessionId || botOfSession(runtime.bots, sessionId)?.codeWorkTip === 'shown') {
@@ -29,12 +27,8 @@ async function prepareClaim({
   }
   const chat = ownBotChat(runtime, sessionId)
   const bot = chat?.bot
-  if (!bot) {
-    return false
-  }
-  // None while the bot does the work itself; it stays due for a later change back.
-  const tip = botWorkChoiceTexts(runtime.bots.workChoices(bot)).codeWork.firstWorkerTip
-  if (tip === null) {
+  // While the bot does the work itself, the tip stays due for a later change back.
+  if (!bot || runtime.bots.workChoices(bot).codeWork === 'self') {
     return false
   }
   if (!bot.codeWorkTip) {
@@ -47,7 +41,7 @@ async function prepareClaim({
   if (!(await answersOwnerDirectly(runtime, chat))) {
     return false
   }
-  const take = async () => {
+  return async () => {
     let claimed = false
     await runtime.bots.update(bot.id, (saved) => {
       claimed = saved.codeWorkTip === 'due'
@@ -55,7 +49,6 @@ async function prepareClaim({
     })
     return claimed
   }
-  return { tip, take }
 }
 
 /** Whether the owner asked the running turn in their own chat in Orca or a direct message,
