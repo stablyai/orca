@@ -1,5 +1,58 @@
 import { expect, it } from 'vitest'
+import { applyBotFolderAction } from './bot-folder-action'
 import { arrangeFolders, moveToFolder, readFolderLayout } from './bot-sidebar-folders'
+
+it('checks sibling names against the current parent when creating or renaming a subfolder', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [
+        { id: 'dev', name: 'Development', keys: ['folder:first'] },
+        { id: 'first', name: 'Checkout', keys: [] },
+        { id: 'prod', name: 'Production', keys: ['folder:draft'] },
+        { id: 'draft', name: 'Draft', keys: [] }
+      ]
+    })
+  )
+  const edit = {
+    name: 'Checkout',
+    appearance: { icon: 'Layers' },
+    chosen: [],
+    order: [],
+    unfoldsHere: false
+  }
+  const create = {
+    ...edit,
+    action: { kind: 'new', keys: [], parentId: 'prod' } as const,
+    id: 'second'
+  }
+  const created = applyBotFolderAction(layout, create)
+  expect(created.folders.find((f) => f.id === 'prod')?.keys).toEqual([
+    'folder:draft',
+    'folder:second'
+  ])
+  const second = created.folders.find((f) => f.id === 'second')!
+  const recased = applyBotFolderAction(created, {
+    ...edit,
+    id: second.id,
+    action: { kind: 'rename', folder: second },
+    name: 'CHECKOUT'
+  })
+  expect(recased.folders.find((f) => f.id === second.id)?.name).toBe('CHECKOUT')
+  expect(
+    applyBotFolderAction(created, { ...create, id: 'third', name: ' ＣＨＥＣＫＯＵＴ ' })
+  ).toBe(created)
+  expect(applyBotFolderAction(layout, { ...create, action: { kind: 'new', keys: [] } })).toBe(
+    layout
+  )
+
+  const draft = layout.folders.find((f) => f.id === 'draft')!
+  const rename = { ...edit, id: draft.id, action: { kind: 'rename', folder: draft } as const }
+  const renamed = applyBotFolderAction(layout, rename)
+  expect(renamed.folders.find((f) => f.id === draft.id)?.name).toBe('Checkout')
+  const moved = moveToFolder(layout, ['folder:draft'], { folder: 'dev' })
+  expect(moved).not.toBe(layout)
+  expect(applyBotFolderAction(moved, rename)).toBe(moved)
+})
 
 it('keeps a disconnected host’s placement through a partial roster move and reload', () => {
   const saved = readFolderLayout(

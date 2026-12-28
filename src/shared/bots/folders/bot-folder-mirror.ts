@@ -37,6 +37,12 @@ export function botFolderHandoffKeys(mirror: BotFolderMirror | undefined): strin
   )
 }
 
+export function pendingBotFolderFolds(mirror: BotFolderMirror | undefined) {
+  return (mirror?.folders ?? []).flatMap(({ id, handoffFolded }) =>
+    handoffFolded === undefined ? [] : [[id, handoffFolded] as const]
+  )
+}
+
 function validId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 256
 }

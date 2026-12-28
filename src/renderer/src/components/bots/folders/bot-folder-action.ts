@@ -15,10 +15,20 @@ export type BotFolderAppearance = Pick<BotFolder, 'icon' | 'color'>
 export function isFolderNameTaken(
   layout: FolderLayout,
   name: string,
-  ownId: string | undefined
+  action: FolderAction
 ): boolean {
   const nameKey = folderNameKey(name)
-  return layout.folders.some((f) => f.id !== ownId && folderNameKey(f.name) === nameKey)
+  const ownId = action.kind === 'new' ? undefined : action.folder.id
+  const parent =
+    action.kind === 'new'
+      ? layout.folders.find((f) => f.id === action.parentId)
+      : layout.folders.find((f) => f.keys.includes(botFolderKey(action.folder.id)))
+  return layout.folders.some(
+    (f) =>
+      f.id !== ownId &&
+      folderNameKey(f.name) === nameKey &&
+      (!parent || parent.keys.includes(botFolderKey(f.id)))
+  )
 }
 
 function patchFolder(layout: FolderLayout, id: string, patch: Partial<BotFolder>): FolderLayout {
@@ -51,7 +61,7 @@ export function applyBotFolderAction(
   }
 ): FolderLayout {
   if (action.kind === 'new') {
-    if (isFolderNameTaken(layout, name, undefined)) {
+    if (isFolderNameTaken(layout, name, action)) {
       return layout
     }
     const next: BotFolder = { id, name: name.trim(), ...appearance, folded: false, keys: [] }
@@ -72,7 +82,7 @@ export function applyBotFolderAction(
   }
   switch (action.kind) {
     case 'rename':
-      return isFolderNameTaken(layout, name, id)
+      return isFolderNameTaken(layout, name, action)
         ? layout
         : patchFolder(layout, id, { name: name.trim() })
     case 'icon':

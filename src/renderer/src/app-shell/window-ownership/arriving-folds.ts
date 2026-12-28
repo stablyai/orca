@@ -258,6 +258,24 @@ function heldByHeading(folders: readonly BotFolder[]): Map<string, string[]> {
   return held
 }
 
+function departureGroups(
+  from: string,
+  folds: WindowFolds,
+  folders: readonly BotFolder[]
+): string[] {
+  if (from !== MAIN_WINDOW_KEY) {
+    return folds.collapsedGroups
+  }
+  // Main's native mirror can lag a committed layout write. Only unsaved choices need to travel.
+  const pending = new Map(folds.pendingBotFolderFolds)
+  return [
+    ...folds.collapsedGroups.filter((key) => !key.startsWith(BOT_FOLDER_FOLD_PREFIX)),
+    ...folders.flatMap(({ id, folded }) =>
+      (pending.get(id) ?? folded) ? [botFolderFoldKey(id)] : []
+    )
+  ]
+}
+
 /** What moves here arrives folded as it was where it left; a heading this window already has keeps its state. */
 export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
   const previous = getWindowOwnershipSnapshot()
@@ -302,8 +320,10 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
     arrived.set(getLineageGroupKey(getWorktreeIdFromHostIdentity(workspace)), [workspace])
   }
   const folded = new Set(
-    Object.entries(foldsByWindow).flatMap(([window, { collapsedGroups }]) =>
-      collapsedGroups.filter((key) => arrived.get(key)?.some((ws) => leftFrom.get(ws) === window))
+    Object.entries(foldsByWindow).flatMap(([window, folds]) =>
+      departureGroups(window, folds, botFolders).filter((key) =>
+        arrived.get(key)?.some((ws) => leftFrom.get(ws) === window)
+      )
     )
   )
   const chatFoldsOf = (

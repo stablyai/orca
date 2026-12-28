@@ -17,6 +17,7 @@ import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   botFolderHandoffKeys,
   normalizeBotFolderMirror,
+  pendingBotFolderFolds,
   type BotFolderMirror
 } from '#shared/bots/folders/bot-folder-mirror'
 import type { Bot } from '#shared/bot-types'
@@ -429,11 +430,41 @@ function observeFolderMirror() {
   }
   return {
     handoff: () => botFolderHandoffKeys(mirror),
+    pending: () => pendingBotFolderFolds(mirror),
     phone: () =>
       mirror &&
       normalizeBotFolderMirror(mirror).folders.flatMap(({ id, folded }) => (folded ? [id] : []))
   }
 }
+
+it('uses committed ancestor folds when main hands off before its mirror catches up', () => {
+  const { layout } = returnCrew()
+  layout.folders.find(({ id }) => id === 'backend')!.folded = true
+  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+  show('win-2', owned([]), [])
+  applyOwnershipSnapshot({ ...owned([HOME]), ...from('main', ['bot-folder:team']) })
+  expect(folds()).toEqual(['bot-folder:backend'])
+})
+
+it('keeps a locally held ancestor and takes pending choices only for the arriving branch', () => {
+  const { layout } = returnCrew()
+  const resident = 'local|folder:resident-home'
+  layout.folders.find(({ id }) => id === 'team')!.keys.push('local/resident')
+  layout.folders.find(({ id }) => id === 'other')!.keys = []
+  layout.folders.find(({ id }) => id === 'api')!.folded = true
+  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+  show('win-2', owned([resident]), ['bot-folder:team'])
+  applyOwnershipSnapshot({
+    ...owned([HOME, resident]),
+    ...from('main', ['bot-folder:backend'], {
+      pendingBotFolderFolds: [
+        ['backend', true],
+        ['api', false]
+      ]
+    })
+  })
+  expect(folds()).toEqual(['bot-folder:backend', 'bot-folder:team'])
+})
 
 it('passes a deferred fold to the next window without seeding it on the phone', () => {
   const { arrival } = returnCrew()
@@ -447,7 +478,7 @@ it('passes a deferred fold to the next window without seeding it on the phone', 
   const onward = {
     claims: [{ windowKey: 'win-3', claims: [claimOf(HOME)] }],
     ownerByWorkspace: { [HOME]: 'win-3' },
-    ...from('main', mirror.handoff())
+    ...from('main', mirror.handoff(), { pendingBotFolderFolds: mirror.pending() })
   }
   applyOwnershipSnapshot(onward)
   finish(false)

@@ -118,6 +118,8 @@ export type WindowOwnershipSnapshot = {
 
 export type WindowFolds = {
   readonly collapsedGroups: string[]
+  /** Main's unsaved choices take precedence over the shared folder layout on arrival. */
+  readonly pendingBotFolderFolds?: readonly (readonly [string, boolean])[]
   readonly botChatFolds: Record<string, BotChatFold>
 }
 

@@ -1,4 +1,4 @@
-import { botFolderHandoffKeys } from '#shared/bots/folders/bot-folder-mirror'
+import { botFolderHandoffKeys, pendingBotFolderFolds } from '#shared/bots/folders/bot-folder-mirror'
 import { isWholeListGroupKey } from '#shared/sidebar-list/sections/group-keys'
 import { pickBotChatFoldsForClaims } from '#shared/ui-chrome/bot-fold-carryover'
 import {
@@ -21,6 +21,7 @@ export function readWindowFolds(
       ...(ui?.collapsedGroups ?? []),
       ...botFolderHandoffKeys(main?.botSidebarFolders)
     ],
+    ...(main && { pendingBotFolderFolds: pendingBotFolderFolds(main.botSidebarFolders) }),
     botChatFolds: ui?.botChatFolds ?? {}
   }
 }

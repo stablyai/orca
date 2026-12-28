@@ -62,7 +62,7 @@ export function BotFolderDialog({
   const nameKey = folderNameKey(name)
   const invalid =
     naming &&
-    (isFolderNameTaken(visibleLayout, name, folder?.id) ||
+    (isFolderNameTaken(visibleLayout, name, action) ||
       nameKey === folderNameKey(t('bots.folders.none', 'No folder')))
   const eligible = useMemo(() => {
     if (!adding) {
