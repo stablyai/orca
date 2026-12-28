@@ -2,7 +2,6 @@ import type { HostedReviewProvider } from '../../../../../shared/source-control/
 import type { WorkspaceAttachmentMutation } from '../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { translate } from '@/i18n/i18n'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import { normalizeGitRemoteUrl } from '../../../../../shared/git/remotes/git-remote-identity'
 import type { WorkspaceAttachment, Worktree } from '../../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
@@ -16,7 +15,7 @@ import {
 } from '../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import {
   isSchemelessGitHubUrl,
-  parseGitHubIssueOrPRLink
+  parseSavedGitHubItemLink
 } from '../../../../../shared/github/repositories/links'
 import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
 import { parseLinearIssueInput } from '../../../../../shared/linear/links'
@@ -89,7 +88,7 @@ export function parseWorkspaceAttachmentInput(
   if (!value || isWorkItemLinkQueryTooLarge(value)) {
     return null
   }
-  const github = parseGitHubIssueOrPRLink(value)
+  const github = parseSavedGitHubItemLink(value)
   const gitlab = parseGitLabIssueOrMRLink(value)
   const jira = parseJiraIssueUrl(value)
   const linear = parseLinearIssueInput(value)
@@ -177,11 +176,11 @@ export function getActiveWorkspaceReviewKey(worktree: Worktree | undefined): str
       ? worktree.linkedPR === item.number
       : item.provider === 'gitlab' && item.type === 'mr'
         ? worktree.linkedGitLabMR === item.number
-        : item.provider === 'bitbucket' && item.type === 'pr'
+        : item.provider === 'bitbucket'
           ? worktree.linkedBitbucketPR === item.number
           : item.provider === 'azure-devops'
             ? worktree.linkedAzureDevOpsPR === item.number
-            : item.provider === 'gitea' && item.type === 'pr'
+            : item.provider === 'gitea'
               ? worktree.linkedGiteaPR === item.number
               : false
   )
@@ -199,21 +198,13 @@ function parseOtherReviewUrl(value: string): WorkspaceAttachment | null {
     return null
   }
   // Why: links copied from a review's Diff, Files or Commits tab carry that tab after the number.
-  const match =
-    /\/(pull-requests|pullrequest|pulls)\/(\d+)(?:\/.*)?$/.exec(url.pathname) ??
-    /^\/[^/]+\/[^/]+\/(issues)\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+  const match = /\/(pull-requests|pullrequest|pulls)\/(\d+)(?:\/.*)?$/.exec(url.pathname)
   if (!match) {
     return null
   }
   const number = Number(match[2])
   if (!Number.isSafeInteger(number) || number <= 0) {
     return null
-  }
-  if (match[1] === 'issues') {
-    const forge = getPublicForgeProviderForHost(url.host)
-    return forge === 'gitea' || forge === 'bitbucket'
-      ? { provider: forge, type: 'issue', number, url: value }
-      : null
   }
   const provider =
     match[1] === 'pull-requests'

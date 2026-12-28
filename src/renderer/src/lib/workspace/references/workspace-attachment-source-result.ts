@@ -75,8 +75,8 @@ export function isWorkspaceAttachmentLinked(
     ) {
       return true
     }
-    // The URL scope below names the host, so older links saved under another provider still match.
     const sameReference =
+      item.provider === candidate.provider &&
       item.type === candidate.type &&
       item.number === candidate.number &&
       (item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier) ===

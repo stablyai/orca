@@ -58,8 +58,7 @@ export function WorktreeLinkedItemsField({
     }
     if (
       !item.url ||
-      item.provider === 'linear' ||
-      item.provider === 'jira' ||
+      (item.type === 'issue' && item.provider !== 'github' && item.provider !== 'gitlab') ||
       isFolderWorkspace ||
       isWorkspaceRepositoryAttachment(item, repo)
     ) {

@@ -86,7 +86,7 @@ export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | n
   return url && !isKnownNonGitHubPublicForge(url) ? readGitHubItemLink(url) : null
 }
 
-/** Links saved as GitHub before forge hosts were rejected must keep naming their own repository, not the checkout's. */
+/** Attachments saved as GitHub on another forge's host must keep naming their own repository, not the checkout's. */
 export function parseSavedGitHubItemLink(savedUrl: string): GitHubIssueOrPRLink | null {
   const url = parseHttpUrl(savedUrl.trim())
   return url ? readGitHubItemLink(url) : null
