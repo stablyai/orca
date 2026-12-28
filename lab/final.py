@@ -28,6 +28,11 @@ def share_top(c, n):
     return hi
 
 
+def share_low(c, n):
+    """Lower end of the same interval."""
+    return 1 - share_top(n - c, n) if c else 0.0
+
+
 def tail(c, n):
     return sum(math.comb(n, i) for i in range(c + 1)) / 2**n if n else 1.0
 
@@ -92,6 +97,8 @@ def main():
             back.append((b['new'], b['old']))
             ms.append((m['new'], m['old']))
         print('  with', here['new'], '\n  without', here['old'])
+        for k in ('lasting', 'temporary', 'froze'):
+            print(f'        REPORT {k:9}', '; '.join(f"{t} the PRs {h[k]} of {h['floods']} = {h[k] / h['floods']:.2%} ({share_low(h[k], h['floods']):.2%} to {share_top(h[k], h['floods']):.2%})" for t, h in (('without', here['old']), ('with', here['new']))))
         for a in total:
             for k in total[a]:
                 total[a][k] += here[a][k]
@@ -102,7 +109,8 @@ def main():
         d, u = top(back)
         point('5', f'setbacks of 100 ms or more in a flood: {d:+.3f}, upper end {u:+.3f}, limit +0.1', u <= 0.1)
         d, u = top(ms)
-        point('7', f'output time x{math.exp(d):.3f}, upper end x{math.exp(u):.3f}, limit x1.15', u <= math.log(1.15))
+        point('7', f'output time x{math.exp(d):.3f}, upper end x{math.exp(u):.3f}, limit x1.10', u <= math.log(1.10))
+        print(f'        REPORT output time {100 * math.expm1(d):+.1f}%, 90% interval {100 * math.expm1(2 * d - u):+.1f}% to {100 * math.expm1(u):+.1f}%')
         blocks = []
         for j in sessions('typing', mode, 2, 24):
             b = {}
@@ -120,7 +128,7 @@ def main():
             blocks.append(b)
         for n, key, what, lim in (('6', 'k50', 'typing, median', 8), ('6', 'k95', 'typing, 95th percentile', 17), ('9', 'later', 'later connects until the edit shows', 100), ('9', 'tab', 'click on the tab until the edit shows', 50)):
             d, u = top([([x[key] for x in b['new']], [x[key] for x in b['old']]) for b in blocks])
-            point(n, f'{what}: {d:+.1f} ms, upper end {u:+.1f}, limit +{lim}', u <= lim)
+            point(n, f'{what}: {d:+.1f} ms, 90% interval {2 * d - u:+.1f} to {u:+.1f}, limit +{lim}', u <= lim)
         if mode == 'node-ab':
             continue
         real = [{a: [(x['first'], '') for x in b[a]] for a in b} for b in blocks]

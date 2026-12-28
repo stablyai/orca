@@ -1,6 +1,6 @@
 RULE FOR ONE NEW MEASUREMENT OF #85932 AND #85934. Limits were fixed in commit 7fdcd2531bd and changed in e0c3197aea4 after review,
-both before the setback times of pilot 52210547780 were read. Only the size was set after the pilot. No measured run starts before the
-coordinator agrees.
+both before the setback times of pilot 52210547780 were read. After the pilot only the size was set (f2e736ac9b7) and, in this commit,
+point 7 made stricter. Approved by the coordinator before the measured run.
 
 This follows TWO MISSED RULES: paired-rule.txt (three judged runs, all "rule missed") and merge-criterion.txt (run 52129643831,
 "not met"). Both verdicts stand. This is a new rule, not a new reading of the old ones.
@@ -16,7 +16,7 @@ Each server alone (Node, Bun, Bun + Bun daemon) unless it says "all".
   T  typing and editor: 2 jobs a server, 24 blocks (A N N A N A A N, three times): 4 app starts of 60 keys, 5 later connects.
   S  real switches from the Node server: 12 jobs of 52 to the Bun server and 12 of 52 to the Bun server with its Bun daemon, the only
      two kinds of real switch (a host that stays on Node has none). With the real switches of T: 672 per build.
-  102 jobs, at most 20 at once (F 10, S 8, T 2), about 5 hours. Nothing is added after results are seen.
+  102 jobs, 16 at once (F 8, S 6, T 2; 4 of the 20 allowed are left for the health-check proof), about 6 hours. Nothing is added after results are seen.
   Why so many floods: point 5. With the 2 jobs a server of the draft, two equal builds would miss it 58% of the time on Node.
 
 POINTS. "Upper end" = upper end of the one-sided 95% interval. A point that stays unclear is a miss.
@@ -30,8 +30,8 @@ POINTS. "Upper end" = upper end of the one-sided 95% interval. A point that stay
    5  Setbacks: the screen shows lines older than already shown for 100 ms or longer. Each server: upper end of with minus without at
       most 0.1 a flood (one more in ten floods). Shorter ones can hardly be seen in a flood; they are reported, with the old count.
    6  Typing, each server: session median, upper end at most 8 ms more (half a frame at 60 Hz); 95th percentile at most 17 ms more (one frame).
-   7  Output time of a flood, each server: upper end at most 15% more, about 0.3 s on a flood of 2 s. At 10%
-      the Bun server would miss 5% of the time with equal builds.
+   7  Output time of a flood, each server: upper end at most 10% more, about 0.2 s on a flood of 2 s. The draft had 15% only because two
+      jobs a server were too noisy; with 24 the pilot gives a false miss under 0.001% a server at 10%.
    8  Editor: the unsaved edit is never lost with the PRs. One lost edit is a miss, whatever happens in the build without the PRs.
       A loss in either build is also looked into as a bug of its own.
    9  Editor times, each server: median from Connect to the edit, later connects, at most 0.1 s more; from the click on the tab at most
@@ -42,6 +42,9 @@ POINTS. "Upper end" = upper end of the one-sided 95% interval. A point that stay
       A PASS MEANS "NO CLEAR INCREASE", not "no increase". With the PRs making 3 more of 100 switches slow, this point misses over 99%
       of the time (93% if 1.1% are slow already); with 2 more, 93% (68%); with 1 more, 47%. A smaller increase would mostly go unseen.
   Reported, not judged: server CPU, setbacks under 100 ms, the old jump count, health-check messages during a switch.
+  ALWAYS REPORTED, whatever the verdict: the measured change of output time and typing on each server with its interval, so that a pass
+  can't hide a real slowdown under the limit; and for each server the rates of lasting and temporary wrong screens and of freezes, with
+  and without the PRs, with intervals. That is the benefit the PRs would be merged for.
   Every point must pass. If one misses, the PRs are not merged on this rule.
 
 INTERVALS. Times: per job, mean with minus mean without of the session or block values; mean over the jobs; variance pooled inside
@@ -57,7 +60,7 @@ CAUGHT: the chance that the rule misses, as it should, when the PRs do a harm th
    4 blank frame             0%   (0 of 1,440)              0%   1 flood in 100 / 95                          95% / over 99%
    5 setbacks                under 0.01%                  2.4%   15 more in 100 floods                        over 99.9%
    6 typing                  0%                             -    16 ms more                                   over 99.9%
-   7 output time             0%                             -    32% slower                                   over 99.9%
+   7 output time             under 0.001%             0.001%   15% slower                                   over 99.9%
    9 editor times            0.05%                          -    0.2 s later connects, 1 s real switch        over 99.9%
   10 slow switches           0.13%  (1 of 424)            1.8%   3 / 2 / 1 more in 100 switches               over 99% / 93% / 47%
   TOTAL                      about 0.2%              about 4.2%
@@ -70,4 +73,8 @@ CAUGHT: the chance that the rule misses, as it should, when the PRs do a harm th
   builds lost one in 1,000, and 10% if they lost one in 10,000. It catches one loss in 100 over 99.9% of the time, one in 200 99.5%.
   The old figures of points 1 and 3 include earlier versions of the PRs.
 
-A void job (a missing session, key or mark) is reported with its cause and run again in full; its wrong screens and lost edits still count.
+REPEATS. One run, judged once after the last job. A job is run again once, and only if its runner died and left no result file. Any other
+missing session, key or mark means no verdict; it is reported with its cause and nothing is added. As in the earlier runs, a block of T
+or S that stops before its switch step is started again once inside its job; these are counted and reported.
+The first jobs are checked early for complete data only (lab/complete.py prints no result). If the harness is broken, the run is stopped
+before any result is read.
