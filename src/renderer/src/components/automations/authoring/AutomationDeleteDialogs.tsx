@@ -168,21 +168,23 @@ export function BulkAutomationDeleteDialog({
   return (
     <Dialog open={automations !== null && count > 0} onOpenChange={onOpenChange}>
       <DialogContent
+        size="confirm"
         surface="security"
-        className="max-w-md"
+        scrollable
+        showCloseButton
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           confirmButtonRef.current?.focus()
         }}
       >
         <DialogHeader>
-          <DialogTitle size="compact">
+          <DialogTitle>
             {t('automations.bulk.deleteTitle', 'Delete {{count}} automations', {
               count,
               defaultValue_one: 'Delete {{count}} automation'
             })}
           </DialogTitle>
-          <DialogDescription className="text-xs">
+          <DialogDescription>
             {t(
               'automations.bulk.deleteDescription',
               'Delete these {{count}} automations and their run history. Workspaces created by previous runs are not deleted.',
@@ -204,11 +206,10 @@ export function BulkAutomationDeleteDialog({
           </ul>
         ) : null}
         <DialogFooter>
-          <Button variant="outline" onClick={onCancel}>
+          <Button variant="ghost" size="sm" onClick={onCancel}>
             {t('auto.components.automations.AutomationsPage.73f630b49d', 'Cancel')}
           </Button>
-          <Button ref={confirmButtonRef} variant="destructive" onClick={onConfirm}>
-            <Trash2 className="size-4" />
+          <Button ref={confirmButtonRef} variant="destructive" size="sm" onClick={onConfirm}>
             {t('automations.bulk.deleteConfirm', 'Delete {{count}}', {
               count,
               defaultValue_one: 'Delete {{count}}'
