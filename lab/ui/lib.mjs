@@ -210,7 +210,6 @@ const appEnv = () => ({
   ORCA_BACKGROUND_LAUNCH: '1',
   ORCA_TELEMETRY_DISABLED: '1',
   DO_NOT_TRACK: '1',
-  ...(process.env.TEMPLATE ? { ORCA_ORCAD_TEMPLATE_PATH: process.env.TEMPLATE } : {}),
   ...(RELEASE
     ? {}
     : { ORCA_BUN_LINUX_SERVER_URL: 'http://127.0.0.1:18080/orca-server-bun-linux-x64.tar.zst' })
@@ -412,7 +411,11 @@ export async function shot(name) {
   )
 }
 let seenPiles = ''
+export const skip = { on: false }
 export async function step(name, f, { fatal = false } = {}) {
+  if (skip.on) {
+    return
+  }
   if (only && !only.test(name) && !fatal) {
     return
   }

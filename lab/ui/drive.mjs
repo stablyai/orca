@@ -1068,24 +1068,7 @@ if (MODE.endsWith('-ab')) {
   const COUNT = process.env.COUNT === '1'
   const REPEATS = Number(process.env.REPEATS ?? 120)
   if (process.env.PAIR) {
-    // The pair must be the intended one: read from the running server's own folder and the app's own files.
-    await step(
-      'this app with this server',
-      async (n) => {
-        const pair = JSON.parse(process.env.PAIR)
-        n.app = await api('window.api.updater.getVersion()')
-        const s = hostState('h1')
-        const cmd = s.procs.find((x) => x.pid === s.serverPid)
-        n.slot = `${cmd.exe} ${cmd.cmd}`.match(/\.orca-remote\/(orcad-[^/ ]+)/)[1]
-        n.sha = hx('h1', `sha256sum < ~/.orca-remote/${n.slot}/${pair.file}`).slice(0, 64)
-        n.fixed = +hx('h1', `grep -rlaF ackRecoveryImageOutdated ~/.orca-remote/${n.slot} | wc -l`)
-        n.pair = pair
-        must(n.app === pair.appVersion, `the app is ${n.app}`)
-        must(n.sha === pair.sha, `the server is ${n.sha}`)
-        must(n.fixed > 0 === pair.fixed, `the freeze fix is in ${n.fixed} files`)
-      },
-      { fatal: true }
-    )
+    await proof('this app with this server')
   }
   await step(`paired flood: ${REPEATS} times a million lines`, async (n) => {
     n.arm = process.env.ARM
