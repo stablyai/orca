@@ -26102,6 +26102,9 @@
           "snap": "hizala",
           "position": "konum",
           "bold": "kalın",
+          "arabic": "arapça",
+          "hebrew": "ibranice",
+          "rtl": "rtl",
           "bright": "parlak",
           "ansi": "ansi",
           "predictive": "tahmini",
@@ -26807,7 +26810,9 @@
       },
       "TerminalRendering": {
         "boldBrightTitle": "Kalın metni parlak renklerle çiz",
-        "boldBrightDescription": "Kalın metin için sekiz temel ANSI renginin daha parlak sürümlerini kullanın."
+        "boldBrightDescription": "Kalın metin için sekiz temel ANSI renginin daha parlak sürümlerini kullanın.",
+        "rightAlignRtlTitle": "RTL metni sağa hizala",
+        "rightAlignRtlDescription": "Çoğunlukla sağdan sola yazılan (İbranice, Arapça veya Farsça gibi) satırları sağ kenardan başlatır. GPU hızlandırma gerekir."
       },
       "terminalThemes": {
         "serverDescription": "{{host}} tarafından telefonlar ve başsız terminaller için kullanılan terminal temaları.",

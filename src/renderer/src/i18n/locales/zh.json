@@ -24953,6 +24953,9 @@
           "snap": "吸附",
           "position": "位置",
           "bold": "粗体",
+          "arabic": "阿拉伯文",
+          "hebrew": "希伯来文",
+          "rtl": "rtl",
           "bright": "亮色",
           "ansi": "ansi",
           "predictive": "预测",
@@ -25658,7 +25661,9 @@
       },
       "TerminalRendering": {
         "boldBrightTitle": "以亮色绘制粗体文本",
-        "boldBrightDescription": "为粗体文本使用八种基础 ANSI 颜色的明亮版本。"
+        "boldBrightDescription": "为粗体文本使用八种基础 ANSI 颜色的明亮版本。",
+        "rightAlignRtlTitle": "RTL 文本右对齐",
+        "rightAlignRtlDescription": "以从右到左书写的文字（如希伯来文、阿拉伯文或波斯文）为主的行从右侧边缘开始。需要 GPU 加速。"
       },
       "terminalThemes": {
         "serverDescription": "{{host}} 用于手机和无头终端的终端主题。",

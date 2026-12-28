@@ -24944,6 +24944,9 @@
           "snap": "スナップ",
           "position": "位置",
           "bold": "太字",
+          "arabic": "アラビア語",
+          "hebrew": "ヘブライ語",
+          "rtl": "rtl",
           "bright": "明るい",
           "ansi": "ansi",
           "predictive": "予測",
@@ -25649,7 +25652,9 @@
       },
       "TerminalRendering": {
         "boldBrightTitle": "太字を明るい色で描画",
-        "boldBrightDescription": "太字に 8 つの基本 ANSI カラーの明るい色を使います。"
+        "boldBrightDescription": "太字に 8 つの基本 ANSI カラーの明るい色を使います。",
+        "rightAlignRtlTitle": "RTL テキストを右揃えにする",
+        "rightAlignRtlDescription": "ヘブライ語、アラビア語、ペルシア語など、右から左に書くテキストが中心の行を右端から表示します。GPU アクセラレーションが必要です。"
       },
       "terminalThemes": {
         "serverDescription": "スマートフォンやヘッドレスターミナル向けに {{host}} が使用するターミナルテーマ。",

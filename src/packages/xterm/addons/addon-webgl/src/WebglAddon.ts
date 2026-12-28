@@ -11,6 +11,7 @@ import { Disposable, toDisposable } from 'common/Lifecycle';
 import { getSafariVersion, isSafari } from 'common/Platform';
 import { ICoreService, IDecorationService, ILogService, IOptionsService } from 'common/services/Services';
 import { IWebGL2RenderingContext } from './Types';
+import { installBidiMouse } from './BidiMouse';
 import { WebglRenderer } from './WebglRenderer';
 import { Emitter, EventUtils } from 'common/Event';
 
@@ -86,6 +87,7 @@ export class WebglAddon extends Disposable implements ITerminalAddon, IWebglApi 
     this._register(EventUtils.forward(this._renderer.onAddTextureAtlasCanvas, this._onAddTextureAtlasCanvas));
     this._register(EventUtils.forward(this._renderer.onRemoveTextureAtlasCanvas, this._onRemoveTextureAtlasCanvas));
     renderService.setRenderer(this._renderer);
+    this._register(installBidiMouse(core, unsafeCore._mouseCoordsService));
 
     this._register(toDisposable(() => {
       if ((this._terminal as any)._core._store._isDisposed) {

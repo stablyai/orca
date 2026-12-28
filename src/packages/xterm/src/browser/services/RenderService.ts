@@ -112,6 +112,7 @@ export class RenderService extends Disposable implements IRenderService {
       'fontWeight',
       'fontWeightBold',
       'minimumContrastRatio',
+      'rightAlignRtlText',
       'rescaleOverlappingGlyphs'
     ], () => {
       this.clear();

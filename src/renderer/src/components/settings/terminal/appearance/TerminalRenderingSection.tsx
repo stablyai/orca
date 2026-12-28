@@ -10,7 +10,10 @@ import { TerminalContrastSetting } from './TerminalContrastSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { resolveTerminalBoldBrightColors } from '@/lib/pane-manager/pane-terminal-options'
-import { getTerminalBoldBrightSearchEntry } from './terminal-typography-search'
+import {
+  getTerminalBoldBrightSearchEntry,
+  getTerminalRtlAlignmentSearchEntry
+} from './terminal-typography-search'
 import { getTerminalImageSearchEntries } from './terminal-image-search'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
@@ -25,6 +28,7 @@ export function TerminalRenderingSection({
 }: TerminalRenderingSectionProps): React.JSX.Element {
   const t = useTranslate()
   const [boldBright] = getTerminalBoldBrightSearchEntry()
+  const [rtlAlignment] = getTerminalRtlAlignmentSearchEntry()
   const [inlineImages, imagePreviews] = getTerminalImageSearchEntries()
   return (
     <SettingsGroup
@@ -112,6 +116,16 @@ export function TerminalRenderingSection({
                 settings.terminalBoldBrightColors
               )
             })
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting {...rtlAlignment} className="py-2">
+        <SettingsSwitchRow
+          label={rtlAlignment.title}
+          description={rtlAlignment.description}
+          checked={settings.terminalRightAlignRtl === true}
+          onChange={() =>
+            updateSettings({ terminalRightAlignRtl: settings.terminalRightAlignRtl !== true })
           }
         />
       </SearchableSetting>

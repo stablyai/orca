@@ -25347,6 +25347,9 @@
           "snap": "ajustar",
           "position": "posición",
           "bold": "negrita",
+          "arabic": "árabe",
+          "hebrew": "hebreo",
+          "rtl": "rtl",
           "bright": "brillante",
           "ansi": "ansi",
           "predictive": "predictivo",
@@ -25958,7 +25961,9 @@
       },
       "TerminalRendering": {
         "boldBrightTitle": "Texto en negrita con colores brillantes",
-        "boldBrightDescription": "Usa versiones más brillantes de los ocho colores ANSI base para el texto en negrita."
+        "boldBrightDescription": "Usa versiones más brillantes de los ocho colores ANSI base para el texto en negrita.",
+        "rightAlignRtlTitle": "Alinear el texto RTL a la derecha",
+        "rightAlignRtlDescription": "Las líneas escritas mayormente de derecha a izquierda, como en hebreo, árabe o persa, empiezan en el borde derecho. Requiere aceleración por GPU."
       },
       "terminalThemes": {
         "serverDescription": "Temas de terminal usados por {{host}} para teléfonos y terminales sin interfaz.",

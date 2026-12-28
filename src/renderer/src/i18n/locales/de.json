@@ -26102,6 +26102,9 @@
           "snap": "einrasten",
           "position": "position",
           "bold": "fett",
+          "arabic": "arabisch",
+          "hebrew": "hebräisch",
+          "rtl": "rtl",
           "bright": "hell",
           "ansi": "ansi",
           "predictive": "vorausschauend",
@@ -26807,7 +26810,9 @@
       },
       "TerminalRendering": {
         "boldBrightTitle": "Fetter Text in hellen Farben",
-        "boldBrightDescription": "Hellere Varianten der acht ANSI-Grundfarben für fetten Text verwenden."
+        "boldBrightDescription": "Hellere Varianten der acht ANSI-Grundfarben für fetten Text verwenden.",
+        "rightAlignRtlTitle": "RTL-Text rechts ausrichten",
+        "rightAlignRtlDescription": "Zeilen mit überwiegend von rechts nach links geschriebenem Text (z. B. Hebräisch, Arabisch oder Persisch) am rechten Rand beginnen. Benötigt GPU-Beschleunigung."
       },
       "terminalThemes": {
         "serverDescription": "Terminal-Designs, die {{host}} für Smartphones und Headless-Terminals verwendet.",

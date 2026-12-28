@@ -26036,6 +26036,9 @@
           "snap": "aligner",
           "position": "position",
           "bold": "gras",
+          "arabic": "arabe",
+          "hebrew": "hébreu",
+          "rtl": "rtl",
           "bright": "vif",
           "ansi": "ansi",
           "predictive": "prédictif",
@@ -26756,7 +26759,9 @@
       },
       "TerminalRendering": {
         "boldBrightTitle": "Texte en gras en couleurs vives",
-        "boldBrightDescription": "Utilisez les variantes vives des huit couleurs ANSI de base pour le texte en gras."
+        "boldBrightDescription": "Utilisez les variantes vives des huit couleurs ANSI de base pour le texte en gras.",
+        "rightAlignRtlTitle": "Aligner le texte RTL à droite",
+        "rightAlignRtlDescription": "Les lignes principalement écrites de droite à gauche (hébreu, arabe ou persan, par exemple) commencent au bord droit. Nécessite l’accélération GPU."
       },
       "terminalThemes": {
         "serverDescription": "Thèmes de terminal utilisés par {{host}} pour les téléphones et terminaux sans interface.",

@@ -24948,6 +24948,9 @@
           "snap": "스냅",
           "position": "위치",
           "bold": "굵게",
+          "arabic": "아랍어",
+          "hebrew": "히브리어",
+          "rtl": "rtl",
           "bright": "밝은",
           "ansi": "ansi",
           "predictive": "예측",
@@ -25653,7 +25656,9 @@
       },
       "TerminalRendering": {
         "boldBrightTitle": "굵은 텍스트를 밝은 색으로 표시",
-        "boldBrightDescription": "굵은 텍스트에 기본 ANSI 색상 8가지의 밝은 색상을 사용합니다."
+        "boldBrightDescription": "굵은 텍스트에 기본 ANSI 색상 8가지의 밝은 색상을 사용합니다.",
+        "rightAlignRtlTitle": "RTL 텍스트 오른쪽 정렬",
+        "rightAlignRtlDescription": "히브리어, 아랍어, 페르시아어처럼 오른쪽에서 왼쪽으로 쓰는 텍스트가 대부분인 줄을 오른쪽 끝에서 시작합니다. GPU 가속이 필요합니다."
       },
       "terminalThemes": {
         "serverDescription": "휴대폰과 헤드리스 터미널에서 {{host}}가 사용하는 터미널 테마입니다.",

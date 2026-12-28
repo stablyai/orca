@@ -26101,6 +26101,9 @@
           "snap": "貼齊",
           "position": "位置",
           "bold": "粗體",
+          "arabic": "阿拉伯文",
+          "hebrew": "希伯來文",
+          "rtl": "rtl",
           "bright": "亮色",
           "ansi": "ansi",
           "predictive": "預測",
@@ -26806,7 +26809,9 @@
       },
       "TerminalRendering": {
         "boldBrightTitle": "以亮色繪製粗體文字",
-        "boldBrightDescription": "粗體文字使用八種基本 ANSI 顏色的明亮版本。"
+        "boldBrightDescription": "粗體文字使用八種基本 ANSI 顏色的明亮版本。",
+        "rightAlignRtlTitle": "RTL 文字靠右對齊",
+        "rightAlignRtlDescription": "以從右到左書寫的文字（如希伯來文、阿拉伯文或波斯文）為主的行從右側邊緣開始。需要 GPU 加速。"
       },
       "terminalThemes": {
         "serverDescription": "{{host}} 用於手機與無頭終端機的終端機佈景主題。",

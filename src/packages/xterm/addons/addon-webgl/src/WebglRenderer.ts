@@ -5,6 +5,7 @@
 
 import { ITerminal } from 'browser/Types';
 import { CellColorResolver } from './CellColorResolver';
+import { addJoinedCells, IBidiJoin, IBidiRow, layoutBidiRow, mirrorBidiChar } from './BidiRow';
 import { acquireTextureAtlas, removeTerminalFromCache, retireTerminalAtlas } from './CharAtlasCache';
 import { CursorBlinkStateManager } from 'browser/renderer/shared/CursorBlinkStateManager';
 import { observeDevicePixelDimensions } from './DevicePixelObserver';
@@ -456,6 +457,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
     let lastCharX: number;
     let range: [number, number];
     let isCursorRow: boolean;
+    let bidi: IBidiRow | undefined;
+    let bidiJoin: IBidiJoin | undefined;
+    let bidiJoinIndex = 0;
+    let logicalX: number;
     let chars: string;
     let code: number;
     let width: number;
@@ -505,10 +510,17 @@ export class WebglRenderer extends Disposable implements IRenderer {
       let rowHasBlinkingCells = false;
       isCursorRow = cursorY === row;
       skipJoinedCheckUntilX = 0;
+      bidi = layoutBidiRow(line, terminal.cols, isCursorRow && this._coreService.isCursorInitialized && !this._coreService.isCursorHidden ? cursorX : -1, this._optionsService.rawOptions.rightAlignRtlText);
       joinedRanges = this._characterJoinerService.getJoinedCharacters(row);
+      if (bidi) {
+        addJoinedCells(bidi, joinedRanges);
+        joinedRanges = bidi.joins.map(({ start, end }): [number, number] => [start, end]);
+      }
+      bidiJoinIndex = 0;
       for (x = 0; x < terminal.cols; x++) {
         lastBg = this._cellColorResolver.result.bg;
-        line.loadCell(x, cell);
+        logicalX = bidi ? bidi.toLogical[x] : x;
+        line.loadCell(logicalX, cell);
 
         if (x === 0) {
           lastBg = this._cellColorResolver.result.bg;
@@ -528,6 +540,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
         // and attributes of our input.
         if (joinedRanges.length > 0 && x === joinedRanges[0][0] && isValidJoinRange) {
           range = joinedRanges.shift()!;
+          bidiJoin = bidi?.joins[bidiJoinIndex++];
+          if (bidiJoin) {
+            range = [bidiJoin.logicalStart, bidiJoin.logicalEnd];
+          }
 
           // If the ligature's selection state is not consistent, don't join it. This helps the
           // selection render correctly regardless whether they should be joined.
@@ -538,7 +554,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
           // Similarly, if the cursor is in the ligature, don't join it.
           isValidJoinRange &&= !isCursorRow || cursorX < range[0] || cursorX >= range[1];
           if (!isValidJoinRange) {
-            skipJoinedCheckUntilX = range[1];
+            skipJoinedCheckUntilX = x + range[1] - range[0];
           } else {
             isJoined = true;
 
@@ -549,14 +565,22 @@ export class WebglRenderer extends Disposable implements IRenderer {
               line!.translateToString(true, range[0], range[1]),
               range[1] - range[0]
             );
+            if (bidiJoin) {
+              // Keeps the dashed or coloured underline of a link.
+              cell.extended = this._workCell.extended;
+            }
 
             // Skip over the cells occupied by this range in the loop
-            lastCharX = range[1] - 1;
+            lastCharX = x + range[1] - range[0] - 1;
           }
         }
 
         chars = cell.getChars();
         code = cell.getCode();
+        if (bidi && !isJoined && bidi.rtl[logicalX] === 1 && chars.length === 1) {
+          chars = mirrorBidiChar(chars);
+          code = chars.charCodeAt(0);
+        }
         i = ((y * terminal.cols) + x) * RenderModelConstants.INDICIES_PER_CELL;
 
         if (!rowHasBlinkingCells && cell.isBlink()) {
@@ -564,22 +588,22 @@ export class WebglRenderer extends Disposable implements IRenderer {
         }
 
         // Load colors/resolve overrides into work colors
-        this._cellColorResolver.resolve(cell, x, row, this.dimensions.device.cell.width, this.dimensions.device.cell.height);
+        this._cellColorResolver.resolve(cell, logicalX, row, this.dimensions.device.cell.width, this.dimensions.device.cell.height);
 
         // Override colors for cursor cell
         if (isCursorVisible && row === cursorY) {
-          if (x === cursorX) {
+          if (logicalX === cursorX) {
             this._model.cursor = {
-              x: cursorX,
+              x,
               y: viewportRelativeCursorY,
               width: cell.getWidth(),
               style: this._coreBrowserService.isFocused ? cursorStyle : terminal.options.cursorInactiveStyle,
               cursorWidth: terminal.options.cursorWidth,
               dpr: this._devicePixelRatio
             };
-            lastCursorX = cursorX + cell.getWidth() - 1;
+            lastCursorX = x + cell.getWidth() - 1;
           }
-          if (x >= cursorX && x <= lastCursorX &&
+          if (this._model.cursor && x >= this._model.cursor.x && x <= lastCursorX &&
               ((this._coreBrowserService.isFocused &&
               cursorStyle === 'block') ||
               (this._coreBrowserService.isFocused === false &&
@@ -663,8 +687,9 @@ export class WebglRenderer extends Disposable implements IRenderer {
       const cursorLine = terminal.buffer.lines.get(cursorY);
       if (cursorLine) {
         cursorLine.loadCell(cursorX, this._workCell);
+        const cursorBidi = layoutBidiRow(cursorLine, terminal.cols, cursorX, this._optionsService.rawOptions.rightAlignRtlText);
         this._model.cursor = {
-          x: cursorX,
+          x: cursorBidi ? cursorBidi.toLogical.indexOf(cursorX) : cursorX,
           y: viewportRelativeCursorY,
           width: this._workCell.getWidth(),
           style: this._coreBrowserService.isFocused ? cursorStyle : terminal.options.cursorInactiveStyle,

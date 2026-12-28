@@ -193,6 +193,7 @@ export function createTerminalPaneManagerOptions(
         drawBoldTextInBrightColors: resolveTerminalBoldBrightColors(
           currentSettings?.terminalBoldBrightColors
         ),
+        rightAlignRtlText: currentSettings?.terminalRightAlignRtl === true,
         macOptionIsMeta: context.deps.effectiveMacOptionAsAltRef.current === 'true',
         lineHeight: normalizeTerminalLineHeight(currentSettings?.terminalLineHeight),
         wordSeparator: currentSettings?.terminalWordSeparator

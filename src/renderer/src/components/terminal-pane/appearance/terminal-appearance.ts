@@ -174,6 +174,7 @@ export function applyTerminalAppearance(
     pane.terminal.options.drawBoldTextInBrightColors = resolveTerminalBoldBrightColors(
       settings.terminalBoldBrightColors
     )
+    pane.terminal.options.rightAlignRtlText = settings.terminalRightAlignRtl === true
     // Why only 'true': 'left'/'right' are handled in the keydown policy, which needs Option composable at the xterm level.
     pane.terminal.options.macOptionIsMeta = effectiveMacOptionAsAlt === 'true'
     // Why: xterm reads this on each double-click; undefined restores its default, as at creation.
