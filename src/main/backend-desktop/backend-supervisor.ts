@@ -46,6 +46,7 @@ export class BackendSupervisor {
   private ready: Promise<void> | null = null
   private disposeFailedStartup?: () => boolean
   private desiredRunning = true
+  private firstStart = true
   private stopChild: ((deadlineMs: number) => Promise<void>) | null = null
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private readonly failures = new ManagedOrcadEventWindow(5 * 60_000, Date.now)
@@ -359,7 +360,10 @@ export class BackendSupervisor {
   }
 
   private spawnChild() {
+    const windowRestoresTerminals = this.role === 'runtime' && this.firstStart
+    this.firstStart = false
     return spawnBackendChild({
+      windowRestoresTerminals,
       role: this.role,
       store: this.store,
       options: this.options,

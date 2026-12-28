@@ -97,8 +97,7 @@ const TAB_B = '33333333-3333-4333-8333-333333333333'
 const LEAF_B = '44444444-4444-4444-8444-444444444444'
 
 function createRealRuntime() {
-  const fixture = setupLayoutOwnerRuntime()
-  const { runtime } = fixture
+  const { runtime } = setupLayoutOwnerRuntime()
   registerBoundPty(runtime, 'pty-a', WORKTREE_A, null, { tabId: TAB_A, leafId: LEAF_A })
   registerBoundPty(runtime, 'pty-b', WORKTREE_B, null, { tabId: TAB_B, leafId: LEAF_B })
   const store = storeOf(runtime)!
@@ -126,13 +125,11 @@ function makeFakeWindow(
   kind: 'main' | 'workspace' | 'bot' | 'dashboard',
   windowKey: string
 ) {
-  const wcEmitter = new EventEmitter()
-  const winEmitter = new EventEmitter()
   const mainFrame = { id: `frame-${id}` }
   let loading = false
   let focused = true
   let destroyed = false
-  const webContents = {
+  const webContents = Object.assign(new EventEmitter(), {
     id: id * 10,
     mainFrame,
     isDestroyed: () => destroyed,
@@ -141,15 +138,9 @@ function makeFakeWindow(
     setLoading: (next: boolean) => {
       loading = next
     },
-    send: vi.fn(),
-    on: wcEmitter.on.bind(wcEmitter),
-    once: wcEmitter.once.bind(wcEmitter),
-    off: wcEmitter.off.bind(wcEmitter),
-    removeListener: wcEmitter.removeListener.bind(wcEmitter),
-    emit: wcEmitter.emit.bind(wcEmitter),
-    listenerCount: wcEmitter.listenerCount.bind(wcEmitter)
-  }
-  const win = {
+    send: vi.fn()
+  })
+  const win = Object.assign(new EventEmitter(), {
     id,
     webContents,
     isDestroyed: () => destroyed,
@@ -158,15 +149,11 @@ function makeFakeWindow(
     setFocused: (next: boolean) => {
       focused = next
     },
-    on: winEmitter.on.bind(winEmitter),
-    once: winEmitter.once.bind(winEmitter),
-    off: winEmitter.off.bind(winEmitter),
-    emit: winEmitter.emit.bind(winEmitter),
     closeNow: () => {
       destroyed = true
       winEmitter.emit('closed')
     }
-  }
+  })
   mocks.browserWindows.push(win)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry only reads webContents and window lifecycle hooks.
   registerAppWindow(win as unknown as Parameters<typeof registerAppWindow>[0], {
@@ -263,6 +250,19 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     reportProfileStateSaveDelay(false)
     resetAppWindowRegistryForTests()
     vi.restoreAllMocks()
+  })
+
+  it('keeps overdue runs from launching a second agent before the window restores its terminals', async () => {
+    const runtime = createRealRuntime()
+    const { publishOrcadRuntimeGraph } =
+      await import('../orcad/host-runtime/orcad-runtime-attachments')
+    await publishOrcadRuntimeGraph(runtime, {
+      permanentHeadless: false,
+      windowRestoresTerminals: true
+    })
+    expect(runtime.parts.window.canOpenRunTerminals()).toBe(false)
+    await runtime.parts.graph.syncWindowGraph(41, { tabs: [], leaves: [] })
+    expect(runtime.parts.window.canOpenRunTerminals()).toBe(true)
   })
 
   it('keeps reload separate from close: cancelled reload preserves live panes, close calls markGraphUnavailable', async () => {

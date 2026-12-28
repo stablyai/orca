@@ -52,6 +52,7 @@ export class AutomationService {
   private timer: ReturnType<typeof setInterval> | null = null
   private readonly duePasses = createCoalescingKeyedRunner<void>()
   private stopped = false
+  private runsAwaitingWindow: readonly AutomationRun[] | null = null
   private dispatchGeneration = 0
   private readonly allowRemoteHostScheduling: boolean
   /** Settled by the first admitted pass: held rows rerun within Grace, stranded owners hear of it. */
@@ -94,18 +95,31 @@ export class AutomationService {
     this.opts.onAutomationsChanged?.(payload)
   }
 
-  start(): void {
+  start(options?: { waitForWindow?: boolean }): void {
     if (this.timer) {
       return
     }
     this.stopped = false
     this.timer = setInterval(() => {
+      if (this.runsAwaitingWindow) {
+        this.onWindowGraphReady()
+        return
+      }
       this.onTick?.()
       void this.evaluateDueRuns()
       void this.runTerminalRetention?.sweep()
     }, this.tickMs)
+    // Bot runs can start before the window reconnects. Only recover runs present at startup.
     const { reconciled, catchUp } = holdRestartCatchUp(this.store, Boolean(this.completionWatcher))
     this.restartCatchUp = catchUp
+    if (options?.waitForWindow) {
+      this.runsAwaitingWindow = reconciled
+    } else {
+      this.reconcileStartupRuns(reconciled)
+    }
+  }
+
+  private reconcileStartupRuns(reconciled: readonly AutomationRun[]): void {
     // Settles unclaimed pending rows before catch-up could claim one again.
     this.completionWatcher?.reconcileRetainedRuns(reconciled)
     reportAutomationScheduleDrift(this.store.listAutomations())
@@ -114,8 +128,18 @@ export class AutomationService {
     }
   }
 
+  /** Drain the held startup pass once, even when several windows publish together. */
+  onWindowGraphReady(): void {
+    if (this.runsAwaitingWindow && !this.stopped && this.availableLauncher()) {
+      const runs = this.runsAwaitingWindow
+      this.runsAwaitingWindow = null
+      this.reconcileStartupRuns(runs)
+    }
+  }
+
   stop(): void {
     this.stopped = true
+    this.runsAwaitingWindow = null
     this.dispatchGeneration += 1
     this.completionWatcher?.dispose()
     clearInterval(this.timer ?? undefined)
@@ -332,7 +356,7 @@ export class AutomationService {
           launcher: () => this.availableLauncher(),
           botDispatcher: this.opts.botDispatcher ?? null,
           chatDispatcher:
-            this.allowRemoteHostScheduling || this.availableLauncher()
+            !this.runsAwaitingWindow && (this.allowRemoteHostScheduling || this.availableLauncher())
               ? (this.opts.chatDispatcher ?? null)
               : null,
           resolveTarget: this.resolveTarget,

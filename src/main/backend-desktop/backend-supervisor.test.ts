@@ -129,8 +129,15 @@ vi.mock('./backend-bootstrap', () => ({
   },
   captureBackendBootstrap: vi.fn(),
   sendBackendBootstrap: vi.fn(
-    (child: { postMessage: (msg: unknown, ports: unknown[]) => void }, port: unknown) => {
-      child.postMessage({ type: 'bootstrap' }, [port])
+    (
+      child: { postMessage: (msg: unknown, ports: unknown[]) => void },
+      port: unknown,
+      _current: unknown,
+      _role: unknown,
+      _failure: unknown,
+      windowRestoresTerminals: boolean
+    ) => {
+      child.postMessage({ type: 'bootstrap', windowRestoresTerminals }, [port])
     }
   )
 }))
@@ -301,6 +308,19 @@ describe('BackendSupervisor runtime role state machine', () => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
     resetAppWindowRegistryForTests()
+  })
+
+  it('restores workers without a window on replacement even if the first child died before ready', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, {
+      role: 'runtime',
+      restartBaseDelayMs: 250
+    })
+    expect(state.children[0].posted[0].message).toMatchObject({ windowRestoresTerminals: true })
+    state.children[0].emit('exit', 1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(state.children[1].posted[0].message).toMatchObject({ windowRestoresTerminals: false })
+    emitRuntimeReady(state.children[1], 'replacement')
+    await stopSupervisorWithFakeTimers(supervisor)
   })
 
   it('keeps backing off across crashes even when a window requests a port during recovery', async () => {
