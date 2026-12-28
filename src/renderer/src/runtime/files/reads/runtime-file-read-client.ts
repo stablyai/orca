@@ -141,6 +141,7 @@ export async function readRuntimeFilePreview(
   )
   const remoteArgs = getRemoteFileArgs(context, filePath)
   const { target: runtimeTarget, worktreeId } = context
+  const chatImage = access?.kind === 'chat-image'
   // Paired-server chat attachments live outside worktrees; the owning server reads them.
   if (
     !remoteArgs &&
@@ -150,11 +151,12 @@ export async function readRuntimeFilePreview(
     return readRuntimeAttachmentPreview(
       runtimeTarget,
       filePath,
-      context.expectedEnvironmentPairingRevision
+      context.expectedEnvironmentPairingRevision,
+      chatImage
     )
   }
   if (!remoteArgs) {
-    if (access?.kind === 'chat-image' && runtimeTarget.kind === 'environment' && worktreeId) {
+    if (chatImage && runtimeTarget.kind === 'environment' && worktreeId) {
       return readHostFilePreview({
         target: runtimeTarget,
         worktreeId,
@@ -178,7 +180,8 @@ export async function readRuntimeFilePreview(
       relativePath: remoteArgs.relativePath,
       expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
     },
-    { pageOversized: true, preferBinaryBytes: options?.preferBinaryBytes }
+    { pageOversized: true, preferBinaryBytes: options?.preferBinaryBytes },
+    chatImage
   )
 }
 

@@ -213,17 +213,10 @@ export function retryLocalImage(key: string, url: string | undefined): void {
 
 /** Drops cached images and running reads, keeping dropped URLs displayable for the grace period. */
 function dropLocalImages(shouldDrop: (key: string) => boolean, keepFirstReads = false): string[] {
-  // Before the cached pixels go: a read without any is the image's first, and restarting it wastes it.
-  for (const key of inFlightBlobUrlLoads.keys()) {
-    if (shouldDrop(key) && !(keepFirstReads && !blobUrlCache.has(key))) {
-      inFlightBlobUrlLoads.delete(key)
-    }
-  }
-  for (const key of changedImageKeys) {
-    if (shouldDrop(key) && !inFlightBlobUrlLoads.has(key)) {
-      changedImageKeys.delete(key)
-    }
-  }
+  // A read of an image with nothing cached is its first: restarting it only wastes what arrived.
+  const kept = new Set(
+    keepFirstReads ? [...inFlightBlobUrlLoads.keys()].filter((key) => !blobUrlCache.has(key)) : []
+  )
   const staleEntries: [string, string, number][] = []
   for (const [key, url] of blobUrlCache) {
     if (shouldDrop(key)) {
@@ -231,6 +224,16 @@ function dropLocalImages(shouldDrop: (key: string) => boolean, keepFirstReads = 
       blobUrlCache.delete(key)
       blobUrlCacheBytes.delete(key)
       clearLocalImageGrace(key)
+    }
+  }
+  for (const key of inFlightBlobUrlLoads.keys()) {
+    if (shouldDrop(key) && !kept.has(key)) {
+      inFlightBlobUrlLoads.delete(key)
+    }
+  }
+  for (const key of changedImageKeys) {
+    if (shouldDrop(key) && !kept.has(key)) {
+      changedImageKeys.delete(key)
     }
   }
   if (staleEntries.length > 0) {
@@ -248,9 +251,7 @@ export function invalidateLocalImageCache(keepFirstReads = false): void {
   notifyKeysListeners(staleKeys)
 }
 
-function refreshLocalImagesOnFocus(): void {
-  invalidateLocalImageCache(true)
-}
+const refreshLocalImagesOnFocus = (): void => invalidateLocalImageCache(true)
 
 /** An export pins the image it is reading without listening to it. */
 export function isLocalImageInUse(key: string): boolean {

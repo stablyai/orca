@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readRuntimeFileContent } from './runtime-file-read-client'
+import { readRuntimeFileContent, readRuntimeFilePreview } from './runtime-file-read-client'
 import { readFileInChunks } from './runtime-paged-file-read'
 import { streamDownloadedFile } from './runtime-remote-file-download'
 import {
@@ -180,6 +180,29 @@ describe('remote reads larger than one RPC reply', () => {
     )
 
     await expect(read).rejects.toThrow('File changed on disk')
+  })
+
+  it('shows one version of a chat picture rewritten between its pieces', async () => {
+    const before = Buffer.alloc(200_000, 1)
+    const after = Buffer.alloc(200_000, 2)
+    serveRemoteFile('plot.png', {
+      bytes: after,
+      readChunk: (params) => ({
+        ...sliceChunk(params, params.offset === 0 ? before : after),
+        size: 200_000,
+        mtime: params.offset === 0 ? 10 : 20
+      })
+    })
+
+    const picture = await readRuntimeFilePreview(
+      { ...remote('plot.png'), settings: null, worktreePath: '/remote/repo' },
+      '/remote/repo/plot.png',
+      { kind: 'chat-image' },
+      { preferBinaryBytes: true }
+    )
+
+    const bytes = picture.binaryBytes ?? Buffer.from(picture.content, 'base64')
+    expect(Buffer.compare(bytes, after)).toBe(0)
   })
 
   it('rejects a chunk whose payload does not match its byte count', async () => {

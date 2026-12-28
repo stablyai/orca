@@ -28,6 +28,7 @@ import {
   isRenewableGrantError,
   renewTerminalArtifactGrant
 } from '../grants/runtime-terminal-artifact-grant'
+import { readChatImageInPieces } from './runtime-chat-image-pieces'
 
 // Why: under files.readChunk's 512 KiB cap, and a multiple of 3 so its base64 has no padding.
 const PAGED_READ_CHUNK_BYTES = 384 * 1024
@@ -228,9 +229,26 @@ function readFileBytesOnce(
 /** `files.readPreview`, falling back to a chunked read when the file is too large for one reply. */
 export async function readRemoteFilePreview(
   address: RuntimeRemoteFileAddress,
-  options: { pageOversized: boolean; preferBinaryBytes?: boolean; maxPagedBytes?: number }
+  options: { pageOversized: boolean; preferBinaryBytes?: boolean; maxPagedBytes?: number },
+  chatImage = false
 ): Promise<RendererRuntimeFilePreviewResult> {
   const remote = pinRemoteFileAddress(address)
+  if (chatImage && previewableBinaryMimeType(remoteFilePath(remote))) {
+    const bytes = await readChatImageInPieces(
+      remote.target.environmentId,
+      options.maxPagedBytes ?? PAGED_REMOTE_FILE_MAX_BYTES,
+      async (offset, length) => {
+        const piece = await readRemoteRuntimeFileChunk(remote, offset, length)
+        // A grant pins its file's version on the host; other files name theirs in every piece.
+        const { fileIdentity, size, mtime, ctime } = piece
+        const stamp = mtime === undefined ? undefined : [fileIdentity, size, mtime, ctime].join()
+        return { ...piece, version: remote.grantId ?? stamp }
+      }
+    )
+    if (bytes) {
+      return pagedFilePreviewResult(remoteFilePath(remote), bytes, options)
+    }
+  }
   try {
     const { method, params } = remoteFileRequest(remote.worktree, remote, 'preview')
     return await callRuntimeRpc<RuntimeFilePreviewResult>(remote.target, method, params, {

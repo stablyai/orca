@@ -104,11 +104,9 @@ async function readThroughGrant(
   }
   if (options === 'chat-image') {
     // The image cache needs bytes, while editor previews can stream a media URL.
-    return readRemoteFilePreview(address, {
-      pageOversized: true,
-      preferBinaryBytes: true,
-      maxPagedBytes: CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
-    })
+    const maxPagedBytes = CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
+    const imageOptions = { pageOversized: true, preferBinaryBytes: true, maxPagedBytes }
+    return readRemoteFilePreview(address, imageOptions, true)
   }
   const content = await readRemoteFileContent(address, options)
   return {
