@@ -212,6 +212,16 @@ function wwwNames(linkify: Linkify, source: string): Map<number, string> {
 
 export function configureProseLinkify(markdown: MarkdownIt): void {
   const { linkify } = markdown
+  // Without a scheme, GFM links only www. hosts and emails, whatever their ending; linkify-it lists a few.
+  linkify.onCompile = () => {
+    const { re } = linkify
+    const beforeHost = `(^|(?![\\\\./@_-])(?:[$+<=>^\`|\uff5c]|${re.src_ZPCc}))`
+    Object.assign(re, {
+      tpl_link_no_ip_fuzzy: `${beforeHost}((?=www\\.)${re.tpl_host_port_no_ip_fuzzy_strict}${re.src_path})`,
+      tpl_email_fuzzy: '(^|[^\\w.+/-])([\\w.+-]+@(?:[\\w-]+\\.)+[\\w-]*[a-z](?![\\w-]|\\.\\w))'
+    })
+  }
+  linkify.tlds('[a-z]{2,63}', true)
   // An underscore at the end of a URL may close emphasis but cannot start it between links.
   markdown.inline.ruler2.before('balance_pairs', 'url-underscore', (state) => {
     let start = -1
