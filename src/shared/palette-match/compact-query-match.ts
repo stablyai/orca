@@ -179,15 +179,18 @@ export function toCompactMatch(
   }
 }
 
+/** -1 when `unitIndex` splits a surrogate pair, so a lone-surrogate query never spans half a code point. */
 function pointIndexAt(compact: CompactText, unitIndex: number): number {
   if (compact.text.length === compact.points.length) {
     return unitIndex
   }
   let point = 0
-  for (let units = 0; units < unitIndex; point += 1) {
+  let units = 0
+  while (units < unitIndex) {
     units += compact.points[point].length
+    point += 1
   }
-  return point
+  return units === unitIndex ? point : -1
 }
 
 const compactByField = new WeakMap<PaletteIndexedField, CompactText>()
@@ -236,11 +239,17 @@ export function matchPaletteDocumentCompactQuery(
 ): PaletteDocumentMatch | null {
   for (const field of searchableFields(document, 'compact')) {
     const compact = compactField(field)
-    const index = compact.text.indexOf(query.text)
-    if (index !== -1) {
+    for (
+      let index = compact.text.indexOf(query.text);
+      index !== -1;
+      index = compact.text.indexOf(query.text, index + 1)
+    ) {
       const start = pointIndexAt(compact, index)
-      const span = { start, end: start + query.points.length, distance: 0 }
-      return toCompactMatch([{ field, spans: [compactSpanToText(compact, span)] }], 0)
+      const end = pointIndexAt(compact, index + query.text.length)
+      if (start !== -1 && end !== -1) {
+        const span = { start, end, distance: 0 }
+        return toCompactMatch([{ field, spans: [compactSpanToText(compact, span)] }], 0)
+      }
     }
   }
   return null
