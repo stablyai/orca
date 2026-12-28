@@ -56,7 +56,11 @@ export function startBackendBrowserStartup(
     () =>
       areBackendTeamCapabilitiesKnown() &&
       confirmedAgentBrowserUseEnabled === true &&
-      nativeSettings.getSettings().agentBrowserUseEnabled === true
+      nativeSettings.getSettings().agentBrowserUseEnabled === true,
+    {
+      ensureReady: () =>
+        areBackendTeamCapabilitiesKnown() ? null : whenBackendTeamCapabilitiesReady()
+    }
   )
 
   configureBrowserHubStartup({

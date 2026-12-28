@@ -2,7 +2,10 @@ import type { BackendCoreHost } from '../../backend/core-runtime'
 import { createProfileStateStoreForStartup } from '../../persistence/profile-state/startup/profile-state-startup-authority'
 import type { ProfileStateStoreFactoryResult } from '../../persistence/profile-state/startup/profile-state-store-factory'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
-import { initializeTeamCapabilities } from '../../orca-profiles/cloud-auth/initialize-team-capabilities'
+import {
+  createTeamCapabilitiesTracker,
+  type TeamCapabilitiesTracker
+} from '../../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { initSshHostKeyStoreFile } from '../../ssh/host-keys/ssh-host-key-store'
 import { initOrcadHeldFenceTokenFile } from '../../managed-server/activation/orcad-held-fence-tokens'
@@ -40,7 +43,7 @@ export function setDesktopCoreWslStartup(steps: ProfileStateWslStartup | undefin
 
 type OrcadProfileStateStartup = {
   store: ProfileStateStoreFactoryResult['store']
-  teamCapabilitiesKnown: boolean
+  teamCapabilities: TeamCapabilitiesTracker
   authority: {
     backend: ProfileStateStoreFactoryResult['backend']
     classification: ProfileStateStoreFactoryResult['classification']
@@ -64,8 +67,8 @@ export async function createOrcadProfileStateStartup(
   const wsl = desktopCoreWslStartup
   initOrcaProfilePaths()
   const profile = ensureActiveOrcaProfile(userDataPath)
-  const teamCapabilitiesKnown =
-    (await initializeTeamCapabilities(userDataPath, profile.profile)) === 'known'
+  const teamCapabilities = createTeamCapabilitiesTracker()
+  await teamCapabilities.start(userDataPath, profile.profile)
   await wsl?.beforeDriveAnswers(profile.profile.id)
   // As main does: install the access gate's mapped-drive checks, then seed saved drive answers,
   // before the store loads, so a backend or orcad core gates a WSL-mapped project like main.
@@ -110,7 +113,7 @@ export async function createOrcadProfileStateStartup(
     recordOrcadServedProfile(profile.profile.id)
     // Restart recovery reads an existing orchestration database synchronously during construction.
     await loadOrchestrationDbClassIfPresent(result.store, userDataPath)
-    return { store: result.store, authority, teamCapabilitiesKnown }
+    return { store: result.store, authority, teamCapabilities }
   } catch (error) {
     try {
       await result.store.freezeWritesAsync()

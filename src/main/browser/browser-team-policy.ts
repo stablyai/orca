@@ -86,13 +86,38 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
 ])
 
 let agentBrowserUseEnabledResolver: (() => boolean) | null = null
+let agentBrowserPolicyReadyLoader: (() => Promise<unknown> | null) | null = null
 
-export function setAgentBrowserUseEnabledResolver(resolver: (() => boolean) | null): void {
+export function setAgentBrowserUseEnabledResolver(
+  resolver: (() => boolean) | null,
+  options?: { ensureReady?: (() => Promise<unknown> | null) | null }
+): void {
   agentBrowserUseEnabledResolver = resolver
+  agentBrowserPolicyReadyLoader = resolver ? (options?.ensureReady ?? null) : null
 }
 
 export function isAgentBrowserUseDisabledBySetting(): boolean {
   return agentBrowserUseEnabledResolver !== null && !agentBrowserUseEnabledResolver()
+}
+
+function isHumanViewerBrowserRpc(method: string, caller: RpcCallerIdentity | undefined): boolean {
+  return !isAgentRpcCaller(caller) && HUMAN_VIEWER_BROWSER_RPC_METHODS.has(method)
+}
+
+/** Retries unknown stored team policy once for an agent need; returns null immediately when already known. */
+export function ensureAgentBrowserPolicyReady(): Promise<unknown> | null {
+  return agentBrowserPolicyReadyLoader?.() ?? null
+}
+
+/** Retries unknown stored team policy for agent browser RPCs without delaying human browsing. */
+export function ensureTeamAllowsBrowserRpcReady(
+  method: string,
+  caller: RpcCallerIdentity | undefined
+): Promise<unknown> | null {
+  if (!method.startsWith('browser.') || isHumanViewerBrowserRpc(method, caller)) {
+    return null
+  }
+  return ensureAgentBrowserPolicyReady()
 }
 
 const AGENT_COOKIE_RPC_METHODS = new Set([
@@ -164,17 +189,18 @@ export function assertTeamAllowsBrowserRpc(
       'Agent cookie access is turned off by your team.'
     )
   }
+  if (isHumanViewerBrowserRpc(method, caller)) {
+    return
+  }
   const blockedByTeam = isTeamBrowserUseBlocked()
   const blockedBySetting = !blockedByTeam && isAgentBrowserUseDisabledBySetting()
   if (!blockedByTeam && !blockedBySetting) {
     return
   }
-  if (isAgentRpcCaller(caller) || !HUMAN_VIEWER_BROWSER_RPC_METHODS.has(method)) {
-    throw new BrowserError(
-      'browser_use_disabled',
-      blockedByTeam
-        ? 'Browser Use is turned off by your team.'
-        : 'Agent Browser Use is turned off in Settings > Browser.'
-    )
-  }
+  throw new BrowserError(
+    'browser_use_disabled',
+    blockedByTeam
+      ? 'Browser Use is turned off by your team.'
+      : 'Agent Browser Use is turned off in Settings > Browser.'
+  )
 }

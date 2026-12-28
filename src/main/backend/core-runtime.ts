@@ -7,6 +7,7 @@ import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { CodexRuntimeAuthSync } from '../providers/accounts/agent-auth-restart-preservation'
+import type { TeamCapabilitiesTracker } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import type { StatsCollector } from '../stats/collector'
 import { activateBackendServices, type BackendServiceCleanup } from './service-composition'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
@@ -40,7 +41,7 @@ export type BackendCoreHost = {
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(
     store: Store,
-    startup: { teamCapabilitiesKnown: boolean }
+    startup: { teamCapabilities: TeamCapabilitiesTracker }
   ): Promise<void> | void
   startSkillTransactionRecovery?(): Promise<unknown>
   onPersistenceSaveDelayChanged?(delayed: boolean): void
