@@ -45,6 +45,9 @@ async function connectPinnedTo(
       | 'user-revoked'
       | 'conflict'
       | 'same-key'
+      | 'empty-user'
+      | 'bare-server'
+      | 'bare-other'
     pickerAlias?: boolean
     inaccessibleStore?: boolean
     disabledUserFile?: 'none' | '/dev/null /dev/null' | 'disabled-first'
@@ -201,6 +204,14 @@ fi\n`
     initialOptions = '-o GlobalKnownHostsFile=none'
   } else if (options.initial === 'ask-original') {
     initialOptions = '-o StrictHostKeyChecking=ask'
+  } else if (options.initial === 'empty-user') {
+    initialOptions = '-o UserKnownHostsFile=none'
+  } else if (options.initial === 'bare-server' || options.initial === 'bare-other') {
+    writeFileSync(
+      otherFile,
+      keyLine(options.initial === 'bare-server' ? 'server-key' : 'other-key', '127.0.0.1')
+    )
+    initialOptions = `-o 'UserKnownHostsFile="${otherFile}"'`
   } else if (options.initial === 'conflict' || options.initial === 'same-key') {
     writeFileSync(otherFile, keyLine(options.initial === 'conflict' ? 'other-key' : 'server-key'))
     initialOptions = `-o 'UserKnownHostsFile="${otherFile}"'`
@@ -300,7 +311,7 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
     ).rejects.toThrow('Cannot isolate')
   }
   if (options.updateTrust && result === 'system ssh connected') {
-    // The existing master stays authenticated. Any new handshake must see the new key.
+    // Do not tear down running channels, or admit new work under retired trust.
     const run = async (): Promise<void> => {
       if (options.updateTrust === 'transfer') {
         return connection.writeBuffer('/fixture', Buffer.from('fixture'))
@@ -346,7 +357,6 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
       expect(observed.logins).toBe(2)
       return result
     }
-    writeFileSync(knownHosts, keyLine('other-key'))
     if (options.updateTrust === 'master') {
       const master = connection.sharedLoginSocketPath()!
       cleanups.push(() => {
@@ -357,8 +367,16 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
         }
       })
       await run()
-    } else {
-      await expect(run()).rejects.toThrow('Host key verification failed')
+      expect(observed.logins).toBe(1)
+    }
+    writeFileSync(knownHosts, keyLine('other-key'))
+    await expect(run()).rejects.toThrow('Host key verification failed')
+    if (options.updateTrust === 'master') {
+      execFileSync(
+        realSsh!,
+        ['-F', config, '-S', connection.sharedLoginSocketPath()!, '-O', 'check', 'pinned'],
+        { stdio: 'ignore' }
+      )
     }
     expect(observed.logins).toBe(1)
   }
@@ -456,6 +474,24 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
         )
       }
     )
+
+    it('keeps a valid store pin when only the selected client lists a conflicting key', async () => {
+      expect(
+        await connectPinnedTo('server-key', { initial: 'empty-user', known: 'other-key' })
+      ).toBe('system ssh connected')
+      expect(
+        await connectPinnedTo('other-key', { initial: 'empty-user', known: 'server-key' })
+      ).toContain('Host key verification failed')
+    })
+
+    it('does not let a selected port entry shadow the original strict bare-host key', async () => {
+      expect(
+        await connectPinnedTo(null, { strict: 'yes', initial: 'bare-other', known: 'server-key' })
+      ).toContain('Host key verification failed')
+      expect(
+        await connectPinnedTo(null, { strict: 'yes', initial: 'bare-server', known: 'other-key' })
+      ).toBe('system ssh connected')
+    })
 
     it('does not start an implicit LocalForward on a rerouted login', async () => {
       // The test server already owns the configured port. An implicit forward would fail.

@@ -251,7 +251,7 @@ export async function isTrusted(
 export async function trustHostKey(
   query: KnownHostsQuery,
   file?: string,
-  options?: { onlyIfUnknown: true; signal?: AbortSignal }
+  options?: { onlyIfUnknown: true; signal?: AbortSignal; onPublication?: () => void }
 ): Promise<TrustedHostKeyRecord | undefined> {
   const storeFile = requireStoreFile(file)
   const record: TrustedHostKeyRecord = {
@@ -294,6 +294,7 @@ export async function trustHostKey(
         existing.port !== record.port ||
         existing.keyType !== record.keyType
     )
+    options?.onPublication?.()
     try {
       await persist(storeFile, [...kept, record], options?.signal)
     } catch (error) {

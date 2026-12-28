@@ -11,6 +11,7 @@ import {
   startSystemSshDynamicForwardProcess,
   type SystemSshDynamicForwardProcess
 } from '../../../ssh/system-transport/forwarding/system-ssh-dynamic-forward-process'
+import { ConfiguredForwardError } from '../../../ssh/system-transport/forwarding/system-ssh-forward-process'
 import { BrowserNetworkDeferredSocket } from './browser-network-deferred-socket'
 import { browserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type {
@@ -185,6 +186,14 @@ async function createSystemSshExecutionRoute(
   try {
     forward = await startDynamicForward(base.connection, base.invalidation.signal)
   } catch (error) {
+    // A configured listener prevents an isolated -D. Use the authenticated
+    // command channel for this case only, never after a trust or login failure.
+    if (error instanceof ConfiguredForwardError && isSshBrowserNetworkRouteBaseCurrent(base)) {
+      const relay = await createSshHostRelayRoute(base, launchHostRelay)
+      if (relay) {
+        return relay
+      }
+    }
     base.releaseInvalidation()
     base.invalidation.abort()
     throw error

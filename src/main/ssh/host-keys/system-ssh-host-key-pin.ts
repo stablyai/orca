@@ -7,6 +7,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import {
@@ -15,32 +16,24 @@ import {
   type SshResolvedConfig
 } from '../config/ssh-g-config-resolution'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
-import {
-  boundSshHostKeyStoreFile,
-  loadTrustedHostKeys,
-  matchTrustedHostKeys,
-  trustHostKey,
-  trustedHostKeysForEndpoint
-} from './ssh-host-key-store'
+import { boundSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
 import { hostKeyFingerprintOf } from './ssh-host-key-verifier'
+import { entryMatchesCandidate } from './ssh-known-hosts'
 import {
-  entryMatchesCandidate,
-  hostCandidatePasses,
-  matchKnownHosts,
-  type KnownHostsEntry
-} from './ssh-known-hosts'
+  projectClientTrust,
+  type TrustEndpoint,
+  type OriginalTrust
+} from './system-ssh-client-trust'
 import {
   defaultKnownHostsFiles,
   HOST_KEY_SOURCE_READ_TIMEOUT_MS,
   loadKnownHostsEvidence,
-  resolveKnownHostsFileList,
-  resolveKnownHostsLookupHost
+  resolveKnownHostsFileList
 } from './ssh-known-hosts-source'
 
 export type CurrentSshTrust = {
   files: readonly string[]
   changed: boolean
-  pinsChanged: boolean
 }
 
 export type SystemSshHostKeyPolicy = {
@@ -54,6 +47,7 @@ export type SystemSshHostKeyPolicy = {
   sessionFile?: string
   ephemeral?: boolean
   acceptNew?: boolean
+  nativeApproval?: { candidate: string; remember: (fingerprint: string) => void }
   enrollment?: TrustEndpoint & {
     candidate: string
     storeFile: string
@@ -63,8 +57,6 @@ export type SystemSshHostKeyPolicy = {
   /** Scope shared logins to the trust seen on this attempt, including revocations. */
   knownHostsKey: string
 }
-
-type TrustEndpoint = { host: string; port: number }
 
 /** Share the askpass directory where possible. Otherwise give the session its own files. */
 export async function createSessionHostKeyFile(): Promise<{
@@ -76,17 +68,6 @@ export async function createSessionHostKeyFile(): Promise<{
     sessionKnownHostsFile: join(dir, 'known_hosts'),
     dispose: () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
-}
-
-type OriginalTrust = TrustEndpoint & {
-  resolved: SshResolvedConfig | null
-  configFile: string | null
-  ephemeral: boolean
-}
-
-function trustCandidates(endpoint: TrustEndpoint, resolved: SshResolvedConfig | null): string[] {
-  const { host, isHostKeyAlias } = resolveKnownHostsLookupHost(resolved, endpoint.host)
-  return hostCandidatePasses(host, endpoint.port, isHostKeyAlias).flat()
 }
 
 async function defaultGlobalFiles(sshPath: string, signal: AbortSignal): Promise<string[]> {
@@ -109,9 +90,14 @@ export async function rememberApprovedHostKey(
   signal: AbortSignal
 ): Promise<void> {
   const { enrollment, sessionFile } = policy
-  if (!enrollment || !sessionFile) {
+  if (!enrollment) {
+    policy.nativeApproval?.remember(fingerprint)
     return
   }
+  if (!sessionFile) {
+    return
+  }
+  let publishing = false
   await withTrustDeadline(signal, async (preparation) => {
     const { entries } = await loadKnownHostsEvidence([sessionFile])
     preparation.throwIfAborted()
@@ -127,13 +113,19 @@ export async function rememberApprovedHostKey(
     const saved = await trustHostKey(
       { host: enrollment.host, port: enrollment.port, key: entry.key, keyType: entry.keyType },
       enrollment.storeFile,
-      { onlyIfUnknown: true, signal: preparation }
+      {
+        onlyIfUnknown: true,
+        signal: preparation,
+        onPublication: () => {
+          publishing = true
+        }
+      }
     )
     if (saved) {
       enrollment.didStore(saved.fingerprint)
     }
   }).catch((error: unknown) => {
-    if (!(error instanceof TrustDeadlineError)) {
+    if (!publishing || !(error instanceof TrustDeadlineError)) {
       throw error
     }
     // OpenSSH already verified the key. Keep the private entry for this login only.
@@ -225,126 +217,6 @@ async function readTrustFiles(
   }
 }
 
-/** Compare only this endpoint. A new algorithm need not invalidate an exact pin. */
-function projectedTrust(
-  endpoint: TrustEndpoint,
-  resolved: SshResolvedConfig | null,
-  known: KnownHostsEntry[],
-  pinned: ReturnType<typeof trustedHostKeysForEndpoint>,
-  denied: string
-) {
-  const { port } = endpoint
-  const { host, isHostKeyAlias } = resolveKnownHostsLookupHost(resolved, endpoint.host)
-  const candidates = trustCandidates(endpoint, resolved)
-  const entries = known.filter((entry) =>
-    candidates.some((candidate) => entryMatchesCandidate(entry, candidate))
-  )
-  const primary = candidates[0]!
-  const knownPrimary = entries.some(
-    (entry) => !entry.marker && entryMatchesCandidate(entry, primary)
-  )
-  // A port-qualified pin would prevent OpenSSH from trying a valid bare-host key.
-  const bare = candidates[1]
-  const name = bare && !knownPrimary && entries.some((entry) => !entry.marker) ? bare : primary
-  const lines = pinned
-    .filter(({ keyType, key }) => {
-      const query = { host, port, keyType, key: Buffer.from(key, 'base64'), isHostKeyAlias }
-      const outcome = matchKnownHosts(entries, query)
-      // OpenSSH already has an exact match. A different key type alone cannot overrule
-      // an exact Orca pin, but a same-type change or revocation always does.
-      return outcome === 'unknown-type-known-host' || outcome === 'unknown' || outcome === 'ca-only'
-    })
-    .map(({ keyType, key }) => `${name} ${keyType} ${key}\n`)
-    .join('')
-  const key = createHash('sha256')
-    .update(JSON.stringify([candidates, entries]))
-    .update(denied)
-    .digest('hex')
-  return { entries, primary, knownPrimary, lines: denied + lines, key }
-}
-
-type TrustedRecords = ReturnType<typeof trustedHostKeysForEndpoint>
-
-function deniedClientKeys(
-  endpoint: TrustEndpoint,
-  resolved: SshResolvedConfig | null,
-  original: OriginalTrust,
-  sources: Awaited<ReturnType<typeof readTrustFiles>>,
-  records: TrustedRecords
-): string {
-  const { host, isHostKeyAlias } = resolveKnownHostsLookupHost(resolved, endpoint.host)
-  const previous = resolveKnownHostsLookupHost(original.resolved, original.host)
-  if (
-    previous.host.toLowerCase() !== host.toLowerCase() ||
-    original.port !== endpoint.port ||
-    (endpoint.port !== 22 && previous.isHostKeyAlias !== isHostKeyAlias)
-  ) {
-    const before = trustCandidates(original, original.resolved)
-    if (
-      trustedHostKeysForEndpoint(records, previous.host, original.port).length ||
-      [...sources.before, ...sources.added].some((entry) =>
-        before.some((name) => entryMatchesCandidate(entry, name))
-      )
-    ) {
-      throw new Error(
-        'Host key verification failed: SSH clients disagree on a trusted host. Check HostName, Port and HostKeyAlias.'
-      )
-    }
-  }
-
-  // OpenSSH takes any exact match across its inputs. Veto only conflicting keys
-  // in this login's private file, leaving other original matches available.
-  const names = trustCandidates(endpoint, resolved)
-  const primary = names[0]!
-  const hasPortEntry =
-    names.length > 1 &&
-    [...sources.before, ...sources.added].some(
-      (entry) => !entry.marker && entryMatchesCandidate(entry, primary)
-    )
-  const prior = sources.before.filter((entry) =>
-    names.some((name) => entryMatchesCandidate(entry, name))
-  )
-  const hasTrust =
-    prior.length > 0 || trustedHostKeysForEndpoint(records, host, endpoint.port).length > 0
-  const denied = new Set<string>()
-  for (const entry of sources.added) {
-    if (entry.marker === 'revoked' || !names.some((name) => entryMatchesCandidate(entry, name))) {
-      continue
-    }
-    if (entry.marker === 'cert-authority') {
-      // Reject grants from a new issuer, preserving any CA the original policy already trusts.
-      if (
-        hasTrust &&
-        !prior.some((old) => old.marker === 'cert-authority' && old.key.equals(entry.key))
-      ) {
-        denied.add(`${entry.keyType} ${entry.key.toString('base64')}`)
-      }
-      continue
-    }
-    if (hasPortEntry && !entryMatchesCandidate(entry, primary)) {
-      continue
-    }
-    const query = {
-      host,
-      port: endpoint.port,
-      isHostKeyAlias,
-      key: entry.key,
-      keyType: entry.keyType
-    }
-    const known = matchKnownHosts(sources.before, query)
-    const saved = matchTrustedHostKeys(records, query)
-    if (
-      known === 'mismatch' ||
-      known === 'revoked' ||
-      (known === 'unknown-type-known-host' && saved !== 'match') ||
-      (known !== 'match' && (saved === 'mismatch' || saved === 'unknown-type-known-host'))
-    ) {
-      denied.add(`${entry.keyType} ${entry.key.toString('base64')}`)
-    }
-  }
-  return [...denied].map((key) => `@revoked ${names.join(',')} ${key}\n`).join('')
-}
-
 async function readTrust(
   endpoint: TrustEndpoint,
   selected: SshResolvedConfig | null,
@@ -354,39 +226,27 @@ async function readTrust(
   original?: OriginalTrust
 ) {
   const resolved = selected ?? original?.resolved ?? null
-  const { host } = resolveKnownHostsLookupHost(resolved, endpoint.host)
   const [sources, trusted] = await Promise.all([
     readTrustFiles(selected, sshPath, signal, original),
     storeFile ? loadTrustedHostKeys(storeFile) : { records: [], unreadable: true }
   ])
   signal.throwIfAborted()
-  const denied = original
-    ? deniedClientKeys(endpoint, resolved, original, sources, trusted.records)
-    : ''
-  const pinned = trustedHostKeysForEndpoint(trusted.records, host, endpoint.port)
-  const view = projectedTrust(
-    endpoint,
-    resolved,
-    [...sources.before, ...sources.added],
-    pinned,
-    denied
-  )
+  const view = projectClientTrust(endpoint, resolved, sources, trusted.records, original)
   const known = view.entries.some((entry) => !entry.marker)
   if (trusted.unreadable && !known) {
     throw new Error('Host key verification failed: could not read the SSH host key store.')
   }
   return {
     ...view,
-    host,
     // Never drop a veto if publication fails, even with another known_hosts entry.
-    independent: known && !denied,
+    independent: known && !view.hasVeto,
     files: sources.files,
     userFiles: sources.userFiles,
     globalFiles:
       sources.globalFiles.length > sources.selectedGlobalFiles.length
         ? sources.globalFiles
         : undefined,
-    pins: pinned
+    pins: view.pinned
       .map((record) => record.fingerprint)
       .sort()
       .join(','),
@@ -395,6 +255,21 @@ async function readTrust(
 }
 
 type TrustView = Awaited<ReturnType<typeof readTrust>>
+
+/** Allow only the target key explicitly confirmed in this probe to extend the master's trust. */
+function isApprovedAddition(initial: TrustView, current: TrustView, approved: string): boolean {
+  const other = current.entries.filter(
+    (line) =>
+      line.marker ||
+      !entryMatchesCandidate(line, initial.primary) ||
+      hostKeyFingerprintOf(line.key) !== approved
+  )
+  return (
+    !current.hasVeto &&
+    other.length < current.entries.length &&
+    isDeepStrictEqual(other, initial.entries)
+  )
+}
 
 /** Each revision has its own filename, so concurrent handshakes cannot replace each other's keys. */
 async function publishPins(
@@ -455,9 +330,11 @@ export async function pinSystemSshHostKey(
     initial.unreadable ||
     !!initial.pins ||
     initial.knownPrimary ||
+    initial.hasVeto ||
     initial.entries.some((entry) => entry.marker === 'revoked')
   const published = new Set<string>()
   let expectedPins = initial.pins
+  let nativeApproval: string | undefined
   const policy: SystemSshHostKeyPolicy = {
     strict,
     ephemeral: original?.ephemeral,
@@ -474,15 +351,18 @@ export async function pinSystemSshHostKey(
       const signal = operation ? AbortSignal.any([session, operation]) : session
       const deadline = AbortSignal.timeout(HOST_KEY_SOURCE_READ_TIMEOUT_MS)
       const current = await withTrustDeadline(signal, read, deadline)
-      const pinsChanged = current.pins !== expectedPins
       const changed =
-        pinsChanged || current.key !== initial.key || current.unreadable !== initial.unreadable
-      // An approval recorded by this session still has its exact private key file.
-      if (!changed && !initial.lines) {
+        current.pins !== expectedPins ||
+        (nativeApproval
+          ? !isApprovedAddition(initial, current, nativeApproval)
+          : current.key !== initial.key) ||
+        current.unreadable !== initial.unreadable
+      // A native enrollment can reuse its login, but a new handshake must verify the file.
+      if (!changed && !initial.lines && !nativeApproval) {
         return undefined
       }
       const files = await publishPins(current, sessionFile, signal, deadline, published)
-      return { files, changed, pinsChanged }
+      return { files, changed }
     }
   }
   const { userFiles } = initial
@@ -499,6 +379,13 @@ export async function pinSystemSshHostKey(
       secondaryFiles: policy.ephemeral ? [] : userFiles.slice(1),
       didStore: (fingerprint) => {
         expectedPins = fingerprint
+      }
+    }
+  } else if (policy.ask && !policy.ephemeral) {
+    policy.nativeApproval = {
+      candidate: initial.primary,
+      remember: (fingerprint) => {
+        nativeApproval = fingerprint
       }
     }
   }

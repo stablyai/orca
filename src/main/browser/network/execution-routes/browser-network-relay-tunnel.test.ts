@@ -13,6 +13,9 @@ import {
 } from '../tunnels/browser-network-tunnel-stream-state'
 import type { BrowserNetworkRelayChild } from './browser-network-relay-launch'
 import { attachBrowserNetworkRelayTunnel } from './browser-network-relay-tunnel'
+import { SshConnection } from '../../../ssh/connection/ssh-connection'
+import { ConfiguredForwardError } from '../../../ssh/system-transport/forwarding/system-ssh-forward-process'
+import { resolveSshBrowserNetworkExecutionRoute } from './ssh-browser-network-execution-route'
 
 let sink: Server | undefined
 
@@ -59,7 +62,7 @@ function relayOverPausablePipe() {
     stdin,
     stdout,
     stderr: new PassThrough(),
-    kill: () => {}
+    kill: () => session.close()
   })
   return {
     child,
@@ -75,6 +78,71 @@ function relayOverPausablePipe() {
     }
   }
 }
+
+it('uses the SSH host relay for conflicting configured listeners but never for a failed key check', async () => {
+  const connection = new SshConnection(
+    { id: 'target', host: 'fixture', label: 'fixture', port: 22, username: 'test' },
+    { onStateChange: () => {} }
+  )
+  vi.spyOn(connection, 'getState').mockReturnValue({
+    ...connection.getState(),
+    status: 'connected'
+  })
+  vi.spyOn(connection, 'usesSystemSshTransport').mockReturnValue(true)
+  const resolveRoute = (failure: Error, relayAvailable = true) =>
+    resolveSshBrowserNetworkExecutionRoute(
+      {
+        runtimeId: 'runtime',
+        runtimeRevision: 1,
+        executionHost: {
+          kind: 'ssh',
+          targetId: 'target',
+          providerEpoch: 'epoch',
+          connectionGeneration: 1
+        }
+      },
+      {
+        connectionManager: { getConnection: () => connection },
+        isCurrentAuthority: () => true,
+        registerAuthorityAbort: () => () => {},
+        readHostProxyEnvironment: async () => ({}),
+        startDynamicForward: async () => {
+          throw failure
+        },
+        launchHostRelay: async () => {
+          if (!relayAvailable) {
+            throw new Error('Relay unavailable')
+          }
+          return relayOverPausablePipe().child
+        }
+      }
+    )
+  const denied = new Error('Host key verification failed')
+  await expect(resolveRoute(denied)).rejects.toBe(denied)
+  const conflict = new ConfiguredForwardError()
+  await expect(resolveRoute(conflict, false)).rejects.toBe(conflict)
+  sink = createServer((socket) => socket.end('through relay'))
+  await new Promise<void>((resolve) => sink!.listen(0, '127.0.0.1', resolve))
+  const address = sink.address()
+  if (!address || typeof address === 'string') {
+    throw new Error('sink did not bind')
+  }
+  const route = await resolveRoute(conflict)
+  try {
+    const socket = route.connect({ host: '127.0.0.1', port: address.port })
+    const response = await new Promise<string>((resolve, reject) => {
+      const chunks: Uint8Array[] = []
+      socket.on('error', reject)
+      socket.on('data', (bytes) => chunks.push(bytes))
+      socket.on('end', () => resolve(Buffer.concat(chunks).toString()))
+    })
+    expect(response).toBe('through relay')
+  } finally {
+    await route.close()
+    await connection.disconnect()
+  }
+  expect(route.isValid()).toBe(false)
+})
 
 it('keeps every stream alive while a slow pipe backs up many concurrent uploads', async () => {
   let received = 0

@@ -24,9 +24,9 @@ export async function findLiveControlMaster(
   options?: SystemSshBuildArgsOptions
 ): Promise<LiveControlMaster | null> {
   // A silent login may have failed after verifying a replacement host. Its
-  // forward must not fall back to a master authenticated with the former pin.
+  // forward must not fall back to a master authenticated under the former trust.
   const login = await refreshSystemSshTrust(options)
-  if (login?.currentKnownHosts?.pinsChanged) {
+  if (login?.currentKnownHosts?.changed) {
     return null
   }
   const socket = await findControlMasterSocket(target, login)

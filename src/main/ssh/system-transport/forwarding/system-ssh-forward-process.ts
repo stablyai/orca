@@ -99,7 +99,10 @@ export async function prepareForwardLogin(
     })
     const config = await runSshG(args, signal, options.sshPath)
     signal?.throwIfAborted()
-    if (!config?.hostname || config.hasConfiguredForwards) {
+    if (!config?.hostname) {
+      throw new Error('Could not verify the selected SSH forwarding configuration.')
+    }
+    if (config.hasConfiguredForwards) {
       throw new ConfiguredForwardError(
         'Cannot isolate the requested SSH forward. Check the forwarding directives in the selected SSH configuration.'
       )

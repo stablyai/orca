@@ -362,10 +362,11 @@ export class SystemSshSession {
         // Host verification precedes login. A rejected credential does not undo a confirmed key.
         attempts.assertCurrent(connectGeneration)
         const policy = this.hostKeyPolicy
-        if (!policy?.enrollment || policy.ephemeral || !askpassBridge) {
+        const candidate = policy?.enrollment?.candidate ?? policy?.nativeApproval?.candidate
+        if (!policy || !candidate || policy.ephemeral || !askpassBridge) {
           return
         }
-        const approved = askpassBridge.approvedFingerprintForHost(policy.enrollment.candidate)
+        const approved = askpassBridge.approvedFingerprintForHost(candidate)
         if (approved) {
           await rememberApprovedHostKey(policy, approved, this.operationSignal)
         }

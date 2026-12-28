@@ -88,22 +88,18 @@ export function buildSshArgs(
   const controlPath = getOrcaControlSocketPath(target, options)
   const forceDisableControlMaster =
     options?.disableControlMaster === true ||
-    options?.currentKnownHosts?.pinsChanged === true ||
+    options?.currentKnownHosts?.changed === true ||
     target.systemSshConnectionReuse === false ||
     (controlPath === null && (options?.gssapiOnly === true || options?.hostKeyPolicy !== undefined))
   if (forceDisableControlMaster) {
     // Mux forwards outlive their client; also honor the target opt-out over broad Host * multiplexing.
     args.push('-S', 'none')
   } else if (controlPath) {
-    // An already authenticated master may finish its work. Never start a replacement
-    // under its old trust identity if OpenSSH has to fall back to a fresh handshake.
-    args.push('-o', options?.currentKnownHosts?.changed ? 'ControlMaster=no' : 'ControlMaster=auto')
+    // Leave existing channels alone. Only unchanged trust may reuse this socket.
+    args.push('-o', 'ControlMaster=auto')
     args.push('-o', `ControlPath=${controlPath}`)
     // Retain the idle master for reconnects without keeping a client process open.
-    args.push(
-      '-o',
-      options?.currentKnownHosts?.changed ? 'ControlPersist=no' : 'ControlPersist=300'
-    )
+    args.push('-o', 'ControlPersist=300')
   }
   if (options?.keepAlive || (!forceDisableControlMaster && controlPath)) {
     args.push('-o', 'ServerAliveInterval=15')

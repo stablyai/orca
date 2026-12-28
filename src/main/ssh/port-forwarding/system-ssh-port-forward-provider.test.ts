@@ -111,7 +111,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     expect(masterRequests()).toEqual([])
   })
 
-  it('does not attach a new forward to the former login when saved pins rotate', async () => {
+  it('does not attach a new forward to the former login after a trust change', async () => {
     const conn = connection()
     const config = conn.getSystemSshBuildArgsOptions()
     vi.spyOn(conn, 'sharedLoginSocketPath').mockReturnValue(sshPath)
@@ -120,7 +120,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       hostKeyPolicy: {
         strict: true,
         knownHostsKey: 'earlier',
-        refreshTrust: async () => ({ files: [], changed: true, pinsChanged: true })
+        refreshTrust: async () => ({ files: [], changed: true })
       }
     })
     await expect(new SharedLoginPortForwardProvider().start(conn, request)).rejects.toThrow(

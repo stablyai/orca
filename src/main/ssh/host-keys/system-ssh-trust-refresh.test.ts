@@ -72,6 +72,34 @@ it('cancels an operation blocked on live trust independently of its session', as
   await expect(refreshSystemSshTrust({ hostKeyPolicy })).resolves.toEqual({ hostKeyPolicy })
 })
 
+it('keeps the verified master only for the approved native known_hosts addition', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-native-approval-'))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  initSshHostKeyStoreFile(join(dir, 'data.json'))
+  const file = join(dir, 'known_hosts')
+  const config = parseSshGOutput(
+    `userknownhostsfile ${file}\nglobalknownhostsfile none\nstricthostkeychecking ask`
+  )
+  const signal = new AbortController().signal
+  const policy = await pinSystemSshHostKey({ host: 'fixture', port: 2222 }, config, 'ssh', signal)
+  const fresh = () => ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).public
+  const key = fresh()
+  const approved = hostKeyFingerprintOf(Buffer.from(key.split(' ')[1]!, 'base64'))
+  writeFileSync(file, `[fixture]:2222 ${key}\n`)
+  expect((await policy.refreshTrust())?.changed).toBe(true)
+  await rememberApprovedHostKey(policy, approved, signal)
+  expect(await policy.refreshTrust()).toEqual({ files: [file], changed: false })
+  expect((await loadTrustedHostKeys()).records).toEqual([])
+  for (const contents of [
+    '',
+    `[fixture]:2222 ${fresh()}\n`,
+    `[fixture]:2222 ${key}\n@revoked [fixture]:2222 ${key}\n`
+  ]) {
+    writeFileSync(file, contents)
+    expect((await policy.refreshTrust())?.changed).toBe(true)
+  }
+})
+
 it('does not store a session key that differs from the approved fingerprint', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-approval-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
@@ -180,6 +208,34 @@ it('does not confuse an alias with the same name under a port-qualified lookup',
   writeFileSync(extra, `fixture ${fresh()}\n`)
   selected.hostKeyAlias = 'fixture'
   await expect(prepare()).rejects.toThrow('Host key verification failed')
+})
+
+it('fails on a deadline before a competing pin could be checked', async () => {
+  const { sessionFile } = fixture()
+  const config = parseSshGOutput('userknownhostsfile none\nglobalknownhostsfile none')
+  const signal = new AbortController().signal
+  const endpoint = { host: 'fixture', port: 22 }
+  const policy = await pinSystemSshHostKey(endpoint, config, 'ssh', signal)
+  const key = fresh()
+  const competing = Buffer.from(fresh().split(' ')[1]!, 'base64')
+  await trustHostKey({ ...endpoint, keyType: 'ecdsa-sha2-nistp256', key: competing })
+  writeFileSync(sessionFile, `fixture ${key}\n`)
+  const approved = hostKeyFingerprintOf(Buffer.from(key.split(' ')[1]!, 'base64'))
+  const deadline = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+  const enqueue = sidecars.withSidecarSnapshotQueue
+  vi.spyOn(sidecars, 'withSidecarSnapshotQueue').mockImplementation((file, task) =>
+    enqueue(file, async () => {
+      deadline.abort()
+      return task()
+    })
+  )
+  await expect(
+    rememberApprovedHostKey({ ...policy, sessionFile }, approved, signal)
+  ).rejects.toThrow('timed out')
+  expect((await loadTrustedHostKeys()).records.map((record) => record.key)).toEqual([
+    competing.toString('base64')
+  ])
 })
 
 it('keeps an approved login when publishing the durable approval exceeds the deadline', async () => {
