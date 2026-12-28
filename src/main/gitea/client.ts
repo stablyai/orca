@@ -5,8 +5,8 @@ import {
   type RawGiteaCombinedStatus,
   type RawGiteaPullRequest
 } from './pull-request-mappers'
-import { findPullRequestByHeadFilter } from './pull-request-head-filter'
-import { matchesBranch } from './pull-request-head-ownership'
+import { findPullRequestByHeadFilter, supportsHeadFilter } from './pull-request-head-filter'
+import { matchesBranch, readGiteaPushRepoNames } from './pull-request-head-ownership'
 import {
   findVisibleBranchPullRequest,
   type BranchLookupOptions
@@ -107,7 +107,6 @@ async function findPullRequestByHead(
     sort: 'recentupdate',
     limit: 1
   })
-  // Servers without the filter ignore `head`. An empty list is authoritative either way.
   const first = list[0]
   // A recent comment on an old merged or closed PR can push the open PR past the one-item limit.
   if (first && (first.merged || first.state?.trim().toLowerCase() === 'closed')) {
@@ -254,6 +253,18 @@ export async function getGiteaPullRequestForBranch(
         })
       : byHead
     direct = isUnverified ? undefined : visible
+    if (byHead === null) {
+      // Gitea's head filter omits fork PRs, unlike Forgejo's, so a branch pushed to a fork needs the scan.
+      const pushesTo = await readGiteaPushRepoNames({
+        repoPath,
+        branchName,
+        connectionId,
+        localGitOptions: getHostedReviewLocalGitOptions(options)
+      })
+      const base = `${repo.owner}/${repo.repo}`.toLowerCase()
+      const pushesToFork = pushesTo?.some((name) => name !== base)
+      direct = pushesToFork && !(await supportsHeadFilter(apiBase)) ? undefined : null
+    }
   } else if (branchName && isInspected) {
     // Background cards share the one bounded scan instead of sending a request per branch.
     direct = await findByHeadFilter()

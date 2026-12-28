@@ -72,7 +72,7 @@ export async function findOwnedBranchPullRequests(
   if (matching.every((raw) => !isFromFork(raw))) {
     return selectCurrent(matching)
   }
-  const pushesTo = await readReviewPushRepoNames(args, giteaFullName)
+  const pushesTo = await readGiteaPushRepoNames(args)
   if (pushesTo !== null) {
     const owned = matching.filter((raw) => {
       if (!isFromFork(raw)) {
@@ -86,6 +86,12 @@ export async function findOwnedBranchPullRequests(
   // An unreadable push source proves nothing; never promote an unverified fork PR over a newer one.
   const current = matching.find((raw) => !isFromFork(raw) && isOpenOrDraft(raw)) ?? matching[0]
   return { current, isUnverifiedFork: isFromFork(current) }
+}
+
+export function readGiteaPushRepoNames(
+  args: ReviewPushRepoArgs
+): Promise<readonly string[] | null> {
+  return readReviewPushRepoNames(args, giteaFullName)
 }
 
 function giteaFullName(url: string): string | null {
