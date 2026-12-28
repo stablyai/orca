@@ -59,7 +59,7 @@ afterEach(async () => {
 
 it('preserves Vibe unsent text across live and restored screens without treating an unknown frame as empty', async () => {
   const providerFrames = new Map<string, string>()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => 'vibe',
