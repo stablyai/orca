@@ -10,8 +10,12 @@ const mocks = vi.hoisted(() => ({
   gitLabApiFor: vi.fn(),
   closeMR: vi.fn(),
   reopenMR: vi.fn(),
-  updateMR: vi.fn()
+  updateMR: vi.fn(),
+  toastError:
+    vi.fn<(title: string, opts?: { action?: { label: string; onClick: () => void } }) => void>()
 }))
+
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 
 vi.mock('@/runtime/source-control/reviews/hosted-review-properties-client', () => ({
   markGitHubHostedReviewDraft: mocks.markGitHubHostedReviewDraft
@@ -30,38 +34,44 @@ vi.mock('@/runtime/repository-gitlab/gitlab-owner-api', () => ({
   gitLabApiFor: mocks.gitLabApiFor
 }))
 
-import { writeHostedReviewStatus } from './use-hosted-review-status-action'
+import {
+  executeHostedReviewStatusAction,
+  writeHostedReviewStatus
+} from './use-hosted-review-status-action'
+import { createHostedReviewWriteLockStore } from './use-hosted-review-write-lock'
 
 const repo: Repo = {
   id: 'repo-1',
   displayName: 'orca',
   path: '/repos/orca',
-  badgeColor: '#000000',
+  badgeColor: '#000',
   addedAt: 0,
   executionHostId: 'runtime:env-9'
 }
-
-function githubReview(state: HostedReviewActionInfo['state']): HostedReviewActionInfo {
-  return {
-    provider: 'github',
-    number: 123,
-    state,
-    status: 'success',
-    mergeable: 'MERGEABLE',
-    githubRepository: { host: 'github.com', owner: 'stablyai', repo: 'orca' }
-  }
-}
-
-function gitlabReview(state: HostedReviewActionInfo['state']): HostedReviewActionInfo {
-  return {
-    provider: 'gitlab',
-    number: 77,
-    state,
-    status: 'success',
-    mergeable: 'MERGEABLE',
-    gitlabProject: { host: 'gitlab.example.com', path: 'group/orca' }
-  }
-}
+const prRepo = { host: 'github.com', owner: 'stablyai', repo: 'orca' }
+const projectRef = { host: 'gitlab.example.com', path: 'group/orca' }
+const glArgs = { repoPath: '/repos/orca', repoId: 'repo-1', iid: 77, projectRef }
+const base = { status: 'success', mergeable: 'MERGEABLE' } as const
+const ghReview = (state: HostedReviewActionInfo['state']): HostedReviewActionInfo => ({
+  ...base,
+  provider: 'github',
+  number: 123,
+  state,
+  githubRepository: prRepo
+})
+const glReview = (state: HostedReviewActionInfo['state']): HostedReviewActionInfo => ({
+  ...base,
+  provider: 'gitlab',
+  number: 77,
+  state,
+  gitlabProject: projectRef
+})
+const transitions = [
+  ['open', 'draft'],
+  ['draft', 'open'],
+  ['open', 'closed'],
+  ['closed', 'open']
+] as const
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -77,60 +87,50 @@ describe('writeHostedReviewStatus', () => {
     mocks.markGitHubHostedReviewDraft.mockResolvedValue({ ok: true })
     mocks.markGitHubHostedReviewReadyForReview.mockResolvedValue({ ok: true })
     mocks.updateGitHubHostedReviewState.mockResolvedValue({ ok: true })
-
-    await expect(
-      writeHostedReviewStatus({ review: githubReview('open'), repo, isGitLab: false }, 'draft')
-    ).resolves.toEqual({ ok: true })
+    for (const [state, target] of transitions) {
+      await expect(
+        writeHostedReviewStatus({ review: ghReview(state), repo, isGitLab: false }, target)
+      ).resolves.toEqual({ ok: true })
+    }
     expect(mocks.markGitHubHostedReviewDraft).toHaveBeenCalledWith(repo, {
       provider: 'github',
       number: 123,
-      prRepo: { host: 'github.com', owner: 'stablyai', repo: 'orca' }
+      prRepo
     })
-
-    await expect(
-      writeHostedReviewStatus({ review: githubReview('draft'), repo, isGitLab: false }, 'open')
-    ).resolves.toEqual({ ok: true })
     expect(mocks.markGitHubHostedReviewReadyForReview).toHaveBeenCalledWith({
       repo,
       prNumber: 123,
-      prRepo: { host: 'github.com', owner: 'stablyai', repo: 'orca' }
+      prRepo
     })
-
-    await expect(
-      writeHostedReviewStatus({ review: githubReview('open'), repo, isGitLab: false }, 'closed')
-    ).resolves.toEqual({ ok: true })
-    expect(mocks.updateGitHubHostedReviewState).toHaveBeenCalledWith({
+    expect(mocks.updateGitHubHostedReviewState).toHaveBeenNthCalledWith(1, {
       repo,
       prNumber: 123,
-      prRepo: { host: 'github.com', owner: 'stablyai', repo: 'orca' },
+      prRepo,
       nextState: 'closed'
     })
-
-    await expect(
-      writeHostedReviewStatus({ review: githubReview('closed'), repo, isGitLab: false }, 'open')
-    ).resolves.toEqual({ ok: true })
-    expect(mocks.updateGitHubHostedReviewState).toHaveBeenCalledWith({
+    expect(mocks.updateGitHubHostedReviewState).toHaveBeenNthCalledWith(2, {
       repo,
       prNumber: 123,
-      prRepo: { host: 'github.com', owner: 'stablyai', repo: 'orca' },
+      prRepo,
       nextState: 'open'
     })
   })
 
-  it('refuses GitHub convert-to-draft cleanly without an exact repository and forwards errorCode', async () => {
-    const noRepoReview = { ...githubReview('open'), githubRepository: undefined }
+  it('refuses GitHub convert-to-draft without an exact repo and forwards errorCode', async () => {
     await expect(
-      writeHostedReviewStatus({ review: noRepoReview, repo, isGitLab: false }, 'draft')
+      writeHostedReviewStatus(
+        { review: { ...ghReview('open'), githubRepository: undefined }, repo, isGitLab: false },
+        'draft'
+      )
     ).resolves.toEqual({ ok: false, error: '' })
     expect(mocks.markGitHubHostedReviewDraft).not.toHaveBeenCalled()
-
     mocks.updateGitHubHostedReviewState.mockResolvedValue({
       ok: false,
       error: 'Denied',
       errorCode: 'github.pullRequestPermissionDenied'
     })
     await expect(
-      writeHostedReviewStatus({ review: githubReview('open'), repo, isGitLab: false }, 'closed')
+      writeHostedReviewStatus({ review: ghReview('open'), repo, isGitLab: false }, 'closed')
     ).resolves.toEqual({
       ok: false,
       error: "You don't have permission to edit this pull request. Check your GitHub token scopes.",
@@ -143,49 +143,107 @@ describe('writeHostedReviewStatus', () => {
     mocks.markGitLabHostedReviewReadyForReview.mockResolvedValue({ ok: true })
     mocks.closeMR.mockResolvedValue({ ok: true })
     mocks.reopenMR.mockResolvedValue({ ok: true })
-
-    await expect(
-      writeHostedReviewStatus({ review: gitlabReview('open'), repo, isGitLab: true }, 'draft')
-    ).resolves.toEqual({ ok: true })
+    for (const [state, target] of transitions) {
+      await expect(
+        writeHostedReviewStatus({ review: glReview(state), repo, isGitLab: true }, target)
+      ).resolves.toEqual({ ok: true })
+    }
     expect(mocks.gitLabApiFor).toHaveBeenCalledWith({
       repoPath: '/repos/orca',
       repoOwnerExecutionHostId: 'runtime:env-9'
     })
-    expect(mocks.updateMR).toHaveBeenCalledWith({
-      repoPath: '/repos/orca',
-      repoId: 'repo-1',
-      iid: 77,
-      projectRef: { host: 'gitlab.example.com', path: 'group/orca' },
-      updates: { draft: true }
-    })
-
-    await expect(
-      writeHostedReviewStatus({ review: gitlabReview('draft'), repo, isGitLab: true }, 'open')
-    ).resolves.toEqual({ ok: true })
+    expect(mocks.updateMR).toHaveBeenCalledWith({ ...glArgs, updates: { draft: true } })
     expect(mocks.markGitLabHostedReviewReadyForReview).toHaveBeenCalledWith({
       repo,
       mrNumber: 77,
-      projectRef: { host: 'gitlab.example.com', path: 'group/orca' }
+      projectRef
     })
+    expect(mocks.closeMR).toHaveBeenCalledWith(glArgs)
+    expect(mocks.reopenMR).toHaveBeenCalledWith(glArgs)
+  })
+})
 
-    await expect(
-      writeHostedReviewStatus({ review: gitlabReview('open'), repo, isGitLab: true }, 'closed')
-    ).resolves.toEqual({ ok: true })
-    expect(mocks.closeMR).toHaveBeenCalledWith({
-      repoPath: '/repos/orca',
-      repoId: 'repo-1',
-      iid: 77,
-      projectRef: { host: 'gitlab.example.com', path: 'group/orca' }
-    })
+describe('executeHostedReviewStatusAction retry and read recovery', () => {
+  const key = 'host::wt::github::123'
+  const toastRetry = (i: number) =>
+    mocks.toastError.mock.calls[i]?.[1]?.action?.onClick ?? (() => {})
+  const makeRunner = (
+    overrides: Partial<Parameters<typeof executeHostedReviewStatusAction>[0]>
+  ) => {
+    const store = createHostedReviewWriteLockStore()
+    const lock = { take: () => store.take(key), release: () => void store.release(key) }
+    const run = (): ReturnType<typeof executeHostedReviewStatusAction> =>
+      executeHostedReviewStatusAction({
+        target: 'closed',
+        blocked: false,
+        lock,
+        isSameReview: () => true,
+        stillAllowed: () => true,
+        retryAction: () => void run(),
+        write: async () => ({ ok: true as const }),
+        refresh: async () => true,
+        setPending: () => {},
+        setActionError: () => {},
+        reviewLabel: 'pull request',
+        hostName: 'GitHub',
+        ...overrides
+      })
+    return { store, run }
+  }
 
-    await expect(
-      writeHostedReviewStatus({ review: gitlabReview('closed'), repo, isGitLab: true }, 'open')
-    ).resolves.toEqual({ ok: true })
-    expect(mocks.reopenMR).toHaveBeenCalledWith({
-      repoPath: '/repos/orca',
-      repoId: 'repo-1',
-      iid: 77,
-      projectRef: { host: 'gitlab.example.com', path: 'group/orca' }
+  it('offers write Retry only after recovery read and lock release, and rechecks eligibility', async () => {
+    let releaseRead!: (ok: boolean) => void
+    const write = vi
+      .fn<() => Promise<{ ok: true } | { ok: false; error: string }>>()
+      .mockResolvedValueOnce({ ok: false, error: 'ETIMEDOUT' })
+      .mockResolvedValueOnce({ ok: true })
+    const refresh = vi
+      .fn<() => Promise<boolean>>()
+      .mockImplementationOnce(() => new Promise<boolean>((r) => (releaseRead = r)))
+      .mockResolvedValue(true)
+    let sameReview = true
+    let allowed = true
+    const { store, run } = makeRunner({
+      isSameReview: () => sameReview,
+      stillAllowed: () => allowed,
+      write,
+      refresh
     })
+    const first = run()
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+    expect([store.isHeld(key), mocks.toastError.mock.calls.length]).toEqual([true, 0])
+    releaseRead(true)
+    await expect(first).resolves.toBe('write-failed')
+    expect(store.isHeld(key)).toBe(false)
+    allowed = false
+    toastRetry(0)()
+    allowed = true
+    sameReview = false
+    toastRetry(0)()
+    expect(write).toHaveBeenCalledTimes(1)
+    sameReview = true
+    toastRetry(0)()
+    await vi.waitFor(() => expect([write.mock.calls.length, store.isHeld(key)]).toEqual([2, false]))
+  })
+
+  it('reports repeated false or rejected read-only Retry failures without replaying the write', async () => {
+    const write = vi.fn(async () => ({ ok: true as const }))
+    const refresh = vi
+      .fn<() => Promise<boolean>>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error('offline'))
+    const { store, run } = makeRunner({ write, refresh })
+    await expect(run()).resolves.toBe('read-failed')
+    expect(store.isHeld(key)).toBe(false)
+    toastRetry(0)()
+    await vi.waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(2))
+    toastRetry(1)()
+    await vi.waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(3))
+    expect([store.isHeld(key), write.mock.calls.length, refresh.mock.calls.length]).toEqual([
+      false,
+      1,
+      3
+    ])
   })
 })

@@ -1,19 +1,33 @@
 import { useAppStore } from '@/store/index'
 
-/** Whether reads after a write published fresh data: a swallowed PR failure or a cached card reply leaves the old state. */
+/** Whether reads after a write published fresh data: a swallowed PR failure, removed entry, or cached card reply fails confirmation. */
 export function watchPostWriteReadFreshness(
   prCacheKey: string,
   hostedReviewCacheKey: string
 ): { pr: () => boolean; card: () => boolean } {
   const before = useAppStore.getState()
   const prFetchedAt = before.prCache[prCacheKey]?.fetchedAt
-  const cardGeneration = before.hostedReviewCache[hostedReviewCacheKey]?.providerReadGeneration ?? 0
+  const beforeCard = before.hostedReviewCache[hostedReviewCacheKey]
+  const cardProviderGeneration = beforeCard?.providerReadGeneration ?? 0
+  const cardReadGeneration = beforeCard?.readGeneration ?? 0
   return {
-    pr: () => !prCacheKey || useAppStore.getState().prCache[prCacheKey]?.fetchedAt !== prFetchedAt,
-    // Older servers never report provider reads, so a zero generation can't prove staleness.
-    card: () =>
-      cardGeneration === 0 ||
-      (useAppStore.getState().hostedReviewCache[hostedReviewCacheKey]?.providerReadGeneration ??
-        0) > cardGeneration
+    pr: () => {
+      const after = prCacheKey ? useAppStore.getState().prCache[prCacheKey] : undefined
+      return (
+        !prCacheKey ||
+        (after !== undefined && (prFetchedAt === undefined || after.fetchedAt > prFetchedAt))
+      )
+    },
+    card: () => {
+      const after = hostedReviewCacheKey
+        ? useAppStore.getState().hostedReviewCache[hostedReviewCacheKey]
+        : undefined
+      return (
+        !hostedReviewCacheKey ||
+        (after !== undefined &&
+          ((after.providerReadGeneration ?? 0) > cardProviderGeneration ||
+            (after.readOutcome === 'legacy' && (after.readGeneration ?? 0) > cardReadGeneration)))
+      )
+    }
   }
 }

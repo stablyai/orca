@@ -32,6 +32,7 @@ import {
   ClosedReviewActions,
   DraftReviewActions,
   HostedReviewActionError,
+  isHostedReviewWriteBusy,
   MergedReviewActions
 } from './HostedReviewStateActions'
 import { useHostedReviewActions, type HostedReviewActionInfo } from './use-hosted-review-actions'
@@ -219,7 +220,7 @@ export default function HostedReviewActions(props: {
   const t = useTranslate()
   const model: HostedReviewActionModel = useHostedReviewActionModel(props)
   const { mergePresentation, mergeMethods } = model
-  const writeBusy = model.merging || model.stateUpdating !== null || model.writing
+  const writeBusy = isHostedReviewWriteBusy(model)
   const primaryMergeDisabled =
     writeBusy || (!mergePresentation.directMergeAvailable && !mergePresentation.autoMergeAction)
   const directMergeDisabled = writeBusy || !mergePresentation.directMergeAvailable
@@ -238,6 +239,7 @@ export default function HostedReviewActions(props: {
         isGitLab={model.isGitLab}
         readying={model.readying}
         stateUpdating={model.stateUpdating}
+        writing={writeBusy}
         actionError={model.actionError}
         onMarkReadyForReview={() => void model.handleMarkReadyForReview()}
         onCloseReview={() => void model.handleCloseReview()}
@@ -389,6 +391,7 @@ export default function HostedReviewActions(props: {
       <ClosedReviewActions
         shortLabel={model.shortLabel}
         stateUpdating={model.stateUpdating}
+        writing={writeBusy}
         actionError={model.actionError}
         onReopenReview={() => void model.handleReopenReview()}
       />
