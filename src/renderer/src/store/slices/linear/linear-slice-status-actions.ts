@@ -15,7 +15,11 @@ import {
   nextLinearStatusReadGeneration,
   setInflightStatusRequest
 } from './linear-slice-request-state'
-import { linearStatusScopeSignature, withoutLinearAccountWorkspaces } from './linear-cache'
+import {
+  linearStatusScopeSignature,
+  linearWorkspacesWith,
+  withoutLinearAccountWorkspaces
+} from './linear-cache'
 import {
   getLinearReadScope,
   isCurrentLinearRuntimeContext,
@@ -46,7 +50,8 @@ export function publishLinearAccountStatus(
       if (
         !next ||
         next.credentialRevision !== workspace.credentialRevision ||
-        next.organizationId !== workspace.organizationId
+        next.organizationId !== workspace.organizationId ||
+        next.viaClaude !== workspace.viaClaude
       ) {
         affected.add(id)
       }
@@ -103,12 +108,10 @@ export function acknowledgeLinearAccount(
           : previous?.credentialError,
       ...(workspace
         ? {
-            workspaces: [
-              ...(previous?.workspaces ?? []).filter((item) => item.id !== workspace.id),
-              workspace
-            ],
+            workspaces: linearWorkspacesWith(previous?.workspaces, workspace),
             selectedWorkspaceId: workspace.id,
-            activeWorkspaceId: workspace.id
+            activeWorkspaceId: workspace.id,
+            ...(workspace.viaClaude ? { connectionChoice: 'claude' } : {})
           }
         : {})
     },

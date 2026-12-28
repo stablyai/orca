@@ -101,12 +101,13 @@ export async function linearTestConnection(
 
 export async function linearConnect(
   settings: RuntimeLinearSettings,
-  apiKey: string
+  access: string | { viaClaude: true }
 ): Promise<LinearConnectResult> {
+  const args = typeof access === 'string' ? { apiKey: access } : access
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRuntimeRpc(target, 'linear.connect', { apiKey }, { timeoutMs: 30_000 })
-    : window.api.linear.connect({ apiKey })
+    ? callRuntimeRpc(target, 'linear.connect', args, { timeoutMs: 30_000 })
+    : window.api.linear.connect(args)
 }
 
 export async function linearDisconnect(settings: RuntimeLinearSettings): Promise<void> {

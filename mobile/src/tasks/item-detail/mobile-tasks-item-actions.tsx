@@ -79,7 +79,7 @@ export function mobileTasksItemMenuActions(
       onPress: () => setMergeMethodTaskItem(actionItem)
     })
   }
-  if (actionItem.provider === 'linear') {
+  if (actionItem.provider === 'linear' && !actionItem.source.readOnly) {
     actions.push({
       label: t('tasks.itemActions.changeStatus', 'Change status'),
       icon: GitBranch,

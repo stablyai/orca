@@ -10,6 +10,7 @@ import type {
 } from '../../../shared/linear/project-types'
 import type {
   LinearCollectionResult,
+  LinearConnectArgs,
   LinearConnectionStatus,
   LinearLabel,
   LinearMember,
@@ -26,9 +27,9 @@ export type LinearLinkedIssueUpdated = Extract<
 
 export type LinearApi = {
   onLinkedIssueUpdated?: (callback: (event: LinearLinkedIssueUpdated) => void) => () => void
-  connect: (args: {
-    apiKey: string
-  }) => Promise<{ ok: true; viewer: LinearViewer } | { ok: false; error: string }>
+  connect: (
+    args: LinearConnectArgs
+  ) => Promise<{ ok: true; viewer: LinearViewer } | { ok: false; error: string }>
   disconnect: (args?: { workspaceId?: string }) => Promise<void>
   selectWorkspace: (args: {
     workspaceId: LinearWorkspaceSelection

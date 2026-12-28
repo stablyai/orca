@@ -1,13 +1,59 @@
+import { CLAUDE_LINEAR_ERRORS } from '#shared/linear/claude-linear-errors'
 import type { TaskProviderErrorCode } from '../../../../shared/work-items/task-provider-failure'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { displayIpcErrorMessage } from '../../runtime/errors/ipc-error'
 
 const COPY: Record<TaskProviderErrorCode, () => string> = {
+  'linear.claudeMissing': () =>
+    translate(
+      'taskProviders.errors.linear.claudeMissing',
+      'Claude Code is not installed on this host. Install it, add Linear to it, then check again.'
+    ),
+  'linear.claudeNoServer': () =>
+    translate(
+      'taskProviders.errors.linear.claudeNoServer',
+      'Claude Code has no usable Linear MCP server. Add Linear to Claude Code, then try again.'
+    ),
+  'linear.claudeSignIn': () =>
+    translate(
+      'taskProviders.errors.linear.claudeSignIn',
+      'Claude Code is not signed in to Linear. Run /mcp in Claude Code to sign in, then try again.'
+    ),
+  'linear.claudeRefused': () =>
+    translate(
+      'taskProviders.errors.linear.claudeRefused',
+      'Claude Code’s permission rules refused this Linear request.'
+    ),
+  'linear.claudeOtherWorkspace': () =>
+    translate(
+      'taskProviders.errors.linear.claudeOtherWorkspace',
+      'Claude Code now uses a different Linear workspace. To use it, disconnect and connect again in Settings > Integrations > Linear.'
+    ),
+  'linear.claudeUnsupported': () =>
+    translate(
+      'taskProviders.errors.linear.claudeUnsupported',
+      'The Linear MCP server in Claude Code does not offer this. Add a Linear API key to use it.'
+    ),
+  'linear.claudeReadOnly': () =>
+    translate(
+      'taskProviders.errors.linear.claudeReadOnly',
+      'Orca can only read Linear through Claude Code, so nothing was changed. To make changes, choose API key in Settings > Integrations > Linear.'
+    ),
+  'linear.claudeFailed': () =>
+    translate(
+      'taskProviders.errors.linear.claudeFailed',
+      'Could not read from Linear through Claude Code. Try again.'
+    ),
   'linear.issuesLoadFailed': () =>
     translate('taskProviders.linear.issuesLoadFailed', 'Failed to load Linear issues.'),
   'linear.notConnected': () =>
     translate('taskProviders.errors.linear.notConnected', 'Not connected to Linear'),
+  'linear.otherConnectionPicked': () =>
+    translate(
+      'taskProviders.errors.linear.otherConnectionPicked',
+      'Orca is set to connect to Linear another way. Change it in Settings > Integrations > Linear.'
+    ),
   'linear.createFailed': () =>
     translate('taskProviders.errors.linear.createFailed', 'Linear create failed'),
   'linear.createdButUnavailable': () =>
@@ -135,8 +181,18 @@ const COPY: Record<TaskProviderErrorCode, () => string> = {
 }
 
 const LEGACY_CODES: Record<string, TaskProviderErrorCode> = {
+  [CLAUDE_LINEAR_ERRORS['linear.claudeMissing']]: 'linear.claudeMissing',
+  [CLAUDE_LINEAR_ERRORS['linear.claudeNoServer']]: 'linear.claudeNoServer',
+  [CLAUDE_LINEAR_ERRORS['linear.claudeSignIn']]: 'linear.claudeSignIn',
+  [CLAUDE_LINEAR_ERRORS['linear.claudeRefused']]: 'linear.claudeRefused',
+  [CLAUDE_LINEAR_ERRORS['linear.claudeOtherWorkspace']]: 'linear.claudeOtherWorkspace',
+  [CLAUDE_LINEAR_ERRORS['linear.claudeUnsupported']]: 'linear.claudeUnsupported',
+  [CLAUDE_LINEAR_ERRORS['linear.claudeReadOnly']]: 'linear.claudeReadOnly',
+  [CLAUDE_LINEAR_ERRORS['linear.claudeFailed']]: 'linear.claudeFailed',
   'Failed to load Linear issues.': 'linear.issuesLoadFailed',
   'Not connected to Linear': 'linear.notConnected',
+  'Orca is set to connect to Linear another way. Change it in Settings > Integrations > Linear.':
+    'linear.otherConnectionPicked',
   'Linear create failed': 'linear.createFailed',
   'Issue was created but could not be retrieved': 'linear.createdButUnavailable',
   'Linear update failed': 'linear.updateFailed',

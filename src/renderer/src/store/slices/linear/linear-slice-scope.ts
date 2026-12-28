@@ -30,6 +30,7 @@ export function normalizeListAttributeFilter(
 
 export type LinearReadScope = {
   settings: RowLessSource
+  target: RuntimeClientTarget
   contextKey: string
   runtimeContextKey: string
   cachePrefix: string | null
@@ -68,6 +69,10 @@ export function getLinearSourceScope(source: RowLessSource): LinearReadScope {
   return buildLinearReadScope(source, rowLessSourceTarget(source))
 }
 
+export function linearHostScope(target: RuntimeClientTarget): LinearReadScope {
+  return buildLinearReadScope(target, target)
+}
+
 export function getLinearTaskSourceScope(source: TaskSourceContext): LinearReadScope {
   return buildLinearReadScope(source, taskSourceRuntimeTarget(source))
 }
@@ -78,6 +83,7 @@ function buildLinearReadScope(source: RowLessSource, target: RuntimeClientTarget
   const cachePrefix = source.kind === 'task-source' ? getTaskSourceCacheScope(source) : null
   return {
     settings: source,
+    target,
     runtimeContextKey: runtimeKey,
     contextKey: cachePrefix ? `${runtimeKey}::${cachePrefix}` : runtimeKey,
     cachePrefix,

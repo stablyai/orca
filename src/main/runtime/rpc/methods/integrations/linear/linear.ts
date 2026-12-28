@@ -1,9 +1,11 @@
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
-import { defineMethod } from '../../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { LINEAR_PROJECT_CREATE_METHOD } from './linear-project-create'
 import { LINEAR_ISSUE_LIST_METHOD, LINEAR_MCP_ISSUE_LIST_METHOD } from './linear-issue-list-method'
 import {
+  ChooseConnection,
   Connect,
   CreateIssue,
   CustomViewContents,
@@ -26,6 +28,18 @@ import {
 const LINEAR_ACCESS_CHANGE_REFUSAL =
   "An agent's CLI cannot change this server's Linear access over a pairing. On the server itself, run the Orca CLI's `linear connect --environment local` with the API key on stdin."
 
+function assertPersonChoosesConnection(context: RpcContext): void {
+  if (
+    !isPersonRpcCaller(context) ||
+    context.orchestrationCaller !== undefined ||
+    context.callerScope?.kind === 'mobile'
+  ) {
+    throw new InvalidArgumentError(
+      'Only the user can choose how Orca connects to Linear, on a computer in Settings > Integrations > Linear.'
+    )
+  }
+}
+
 export const LINEAR_METHODS = [
   defineMethod({
     name: 'linear.connect',
@@ -35,7 +49,22 @@ export const LINEAR_METHODS = [
     params: Connect,
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, LINEAR_ACCESS_CHANGE_REFUSAL)
+      if ('viaClaude' in params) {
+        assertPersonChoosesConnection(context)
+        return context.runtime.linearConnectViaClaude()
+      }
       return context.runtime.linearConnect(params.apiKey.trim())
+    }
+  }),
+  defineMethod({
+    name: 'linear.chooseConnection',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChooseConnection,
+    handler: async (params, context) => {
+      assertPersonChoosesConnection(context)
+      return context.runtime.linearChooseConnection(params.choice)
     }
   }),
   defineMethod({

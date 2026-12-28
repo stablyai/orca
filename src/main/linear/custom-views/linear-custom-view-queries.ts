@@ -12,7 +12,8 @@ import type {
 import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
-import { getClients, isAuthError } from '../accounts/linear-account-client'
+import { isAuthError } from '../accounts/linear-account-client'
+import { getChosenClients } from '../accounts/linear-connection-choice'
 import {
   CUSTOM_VIEW_ISSUES_QUERY,
   CUSTOM_VIEW_PROJECTS_QUERY,
@@ -31,6 +32,12 @@ import {
   mapProjectForWorkspace,
   normalizeConcreteWorkspaceId
 } from '../collections/linear-collection-models'
+import {
+  getClaudeLinearView,
+  listClaudeLinearViewIssues,
+  listClaudeLinearViewProjects,
+  listClaudeLinearViews
+} from '../claude-mcp/claude-linear-browse'
 import { readCollection, readConcreteCollection } from '../projects/linear-project-collection-read'
 import { readIssueConnectionPages } from '../projects/linear-project-issue-queries'
 import { linearConnectionHasNextPage } from '../issues/context/linear-connection-pages'
@@ -60,7 +67,9 @@ export async function listCustomViews(
         hasMore: linearConnectionHasNextPage(connection)
       }
     },
-    force
+    force,
+    undefined,
+    (scope) => listClaudeLinearViews(scope, model, first)
   )
 }
 
@@ -75,15 +84,15 @@ export async function getCustomView(
   if (!id) {
     throw new Error('Custom view ID is required')
   }
+  // Chosen before sharing a request, so a read started on the other connection is never joined.
+  const entry = (await getChosenClients(concreteWorkspaceId))[0]
+  if (!entry) {
+    return getClaudeLinearView({ workspaceId: concreteWorkspaceId }, id, model)
+  }
   const key = `getCustomView:${concreteWorkspaceId}:${model}:${id}`
   return coalesce(
     key,
     async () => {
-      const entries = await getClients(concreteWorkspaceId)
-      const entry = entries[0]
-      if (!entry) {
-        return null
-      }
       await acquire()
       try {
         const result = await entry.client.client.rawRequest<
@@ -134,7 +143,8 @@ export async function listCustomViewIssues(
         return view?.issues
       })
     },
-    force
+    force,
+    (scope) => listClaudeLinearViewIssues(scope, { type: 'CustomView', id }, first)
   )
 }
 
@@ -168,6 +178,7 @@ export async function listCustomViewProjects(
         hasMore: linearConnectionHasNextPage(connection)
       }
     },
-    force
+    force,
+    (scope) => listClaudeLinearViewProjects(scope, id, first)
   )
 }

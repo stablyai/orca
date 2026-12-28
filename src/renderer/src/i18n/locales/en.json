@@ -27307,7 +27307,22 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Couldn't disconnect Linear.",
-        "updateHostToChange": "Update Orca on {{host}} to change its Linear access from here."
+        "updateHostToChange": "Update Orca on {{host}} to change its Linear access from here.",
+        "choiceNeedsUpdate": "Update Orca on {{host}} to choose between Claude and an API key.",
+        "choiceFailed": "Couldn't change the Linear connection.",
+        "choiceTitle": "Connect through",
+        "choiceHost": "Applies to Linear in Tasks on {{host}}. Switching never deletes a saved key.",
+        "choiceThisApp": "Applies to Linear in Tasks in this Orca app. Switching never deletes a saved key.",
+        "choiceLabel": "Linear connection",
+        "choiceClaude": "Claude",
+        "choiceApiKey": "API key",
+        "claudeLimits": "Uses the Linear connection set up in Claude Code. Orca never sees its sign-in. This connection only reads. Creating, editing and commenting, and updating an issue when its workspace card moves, need an API key or Linear sign-in. So do agents, bots and the orca linear command. To add a key, switch to API key, add it, then switch back.",
+        "apiKeyScope": "Uses the API key or Linear sign-in saved in Orca.",
+        "claudeWorks": "Connected to {{workspace}} through Claude Code.",
+        "checkAgain": "Check again",
+        "claudeNotWorking": "Claude cannot reach Linear yet. Orca does not switch to a saved key by itself.",
+        "connect": "Connect",
+        "disconnect": "Disconnect"
       },
       "jira": {
         "disconnectFailed": "Couldn't disconnect Jira.",
@@ -30811,7 +30826,16 @@
         "issues_one": "Showing the first {{count}} issue. Search or open Linear for the full set.",
         "issues_other": "Showing the first {{count}} issues. Search or open Linear for the full set."
       },
-      "hostKeyStorage": "This key is stored on {{host}}."
+      "hostKeyStorage": "This key is stored on {{host}}.",
+      "claudeConnecting": "Checking Claude Code...",
+      "claudeConnect": "Use Claude Code’s connection",
+      "claudeConnectHint": "Uses the Linear MCP server set up in Claude Code, so no API key is needed. You can read issues, projects and views, but not change them.",
+      "claudeSource": "{{workspace}}, through Claude Code. Read only: creating, editing and commenting need an API key or Linear sign-in.",
+      "changeConnection": "Change in Settings",
+      "claudeNotConnected": "Claude is not connected to Linear",
+      "restoredIssueFailed": "Couldn't open {{issue}}.",
+      "restoredIssueMissing": "The current Linear connection cannot find it.",
+      "cardMoveReadOnly": "Linear issue {{issue}} was not updated: the connection through Claude only reads."
     },
     "jira": {
       "hostTokenStorage": "This token is stored on {{host}}.",
@@ -30834,7 +30858,16 @@
         "projectNotFound": "Project was not found",
         "viewIdRequired": "Custom view ID is required",
         "viewHasNoIssues": "Custom view does not contain issues",
-        "viewHasNoProjects": "Custom view does not contain projects"
+        "viewHasNoProjects": "Custom view does not contain projects",
+        "claudeMissing": "Claude Code is not installed on this host. Install it, add Linear to it, then check again.",
+        "claudeNoServer": "Claude Code has no usable Linear MCP server. Add Linear to Claude Code, then try again.",
+        "claudeSignIn": "Claude Code is not signed in to Linear. Run /mcp in Claude Code to sign in, then try again.",
+        "claudeRefused": "Claude Code’s permission rules refused this Linear request.",
+        "claudeOtherWorkspace": "Claude Code now uses a different Linear workspace. To use it, disconnect and connect again in Settings > Integrations > Linear.",
+        "claudeUnsupported": "The Linear MCP server in Claude Code does not offer this. Add a Linear API key to use it.",
+        "claudeReadOnly": "Orca can only read Linear through Claude Code, so nothing was changed. To make changes, choose API key in Settings > Integrations > Linear.",
+        "claudeFailed": "Could not read from Linear through Claude Code. Try again.",
+        "otherConnectionPicked": "Orca is set to connect to Linear another way. Change it in Settings > Integrations > Linear."
       },
       "jira": {
         "notConnected": "Not connected to Jira.",

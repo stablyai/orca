@@ -78,6 +78,7 @@ export function TaskPageLinearIssueBoardColumns({
             {section.issues.map((issue) => {
               const selected = issue.id === selectedLinearIssueId
               const dragging = linearBoardDraggingIssueId === issue.id
+              const draggable = linearStatusBoardEnabled && !issue.readOnly
               const updating = linearBoardUpdatingIssueIds.has(issue.id)
               const teamLabel =
                 selectedLinearWorkspaceId === 'all' && issue.workspaceName
@@ -99,7 +100,7 @@ export function TaskPageLinearIssueBoardColumns({
                   key={issue.id}
                   role="button"
                   tabIndex={0}
-                  draggable={linearStatusBoardEnabled && !updating}
+                  draggable={draggable && !updating}
                   aria-current={selected ? 'true' : undefined}
                   data-current={selected ? 'true' : undefined}
                   aria-disabled={updating ? 'true' : undefined}
@@ -120,7 +121,7 @@ export function TaskPageLinearIssueBoardColumns({
                   }}
                   className={cn(
                     'group/row cursor-pointer rounded-md border border-border/50 bg-background px-3 py-2 text-left transition hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-                    linearStatusBoardEnabled && !updating && 'cursor-grab active:cursor-grabbing',
+                    draggable && !updating && 'cursor-grab active:cursor-grabbing',
                     selected && 'bg-accent',
                     dragging && 'opacity-50',
                     updating && 'cursor-wait opacity-70'

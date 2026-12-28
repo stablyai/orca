@@ -14,6 +14,8 @@ import type {
   LinearViewer,
   LinearWorkspaceSelection
 } from '../../../../../shared/linear/workspace-types'
+import type { LinearConnectionChoice } from '#shared/linear/connection-choice'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { CacheEntry } from '../../github/cache/cache-model'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { LinearIssueAttributeFilter } from '../../../../../shared/linear/issue-attribute-filter'
@@ -65,8 +67,11 @@ export type LinearSlice = {
 
   checkLinearConnection: (force?: boolean) => Promise<void>
   connectLinear: (
-    apiKey: string
+    access: string | { viaClaude: true }
   ) => Promise<{ ok: true; viewer: LinearViewer } | { ok: false; error: string }>
+  chooseLinearConnection: (choice: LinearConnectionChoice) => Promise<LinearConnectionStatus>
+  /** Drops what was read from a host whose Linear connection changed outside this slice. */
+  forgetLinearReads: (target: RuntimeClientTarget) => void
   testLinearConnection: (
     workspaceId?: string | null
   ) => Promise<{ ok: true; viewer: LinearViewer } | { ok: false; error: string }>

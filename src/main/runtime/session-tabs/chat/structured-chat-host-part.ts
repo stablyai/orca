@@ -1,6 +1,7 @@
 import type { AccountMove } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { installClaudeLinearInvocation } from '../../../linear/claude-mcp/claude-linear-invocation'
 import type { AgentModelCatalogService } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import type { StructuredAgentCliSourceRoute } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import {
@@ -98,7 +99,13 @@ export class StructuredChatHostPart implements StructuredChatHost {
     return this.chatWorkerEvents.beginChatWorkerMove(input)
   }
 
-  constructor(private readonly deps: StructuredChatHostDeps) {}
+  constructor(private readonly deps: StructuredChatHostDeps) {
+    installClaudeLinearInvocation(async () =>
+      (await import('./claude-mcp-invocation')).claudeMcpInvocation(
+        agentModelCatalogDeps(this.deps, this.hostOwner())
+      )
+    )
+  }
 
   ensureStructuredAgentSessionHost(request?: StructuredAgentSessionHostRequest): Promise<void> {
     return startStructuredChatHost(this.deps, this.hostOwner(), request)

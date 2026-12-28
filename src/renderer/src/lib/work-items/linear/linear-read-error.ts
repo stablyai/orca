@@ -6,6 +6,9 @@ import {
   credentialDecryptionMessage,
   isIntegrationCredentialDecryptionError
 } from '../../../../../shared/secure-storage/integration-credential-errors'
+import { CLAUDE_LINEAR_ERRORS } from '#shared/linear/claude-linear-errors'
+import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { isLinearIssueAttributeFilterUnsupportedError } from '@/runtime/linear/runtime-linear-client'
 
 export function linearIssueReadError(error: unknown, t: Translate = translate): string {
@@ -14,6 +17,10 @@ export function linearIssueReadError(error: unknown, t: Translate = translate): 
   }
   if (isLinearIssueAttributeFilterUnsupportedError(error)) {
     return error.message
+  }
+  const detail = readIpcErrorDetail(error)
+  if (Object.values<unknown>(CLAUDE_LINEAR_ERRORS).includes(detail)) {
+    return taskProviderErrorText(detail)
   }
   return `${t('auto.components.TaskPage.cc8795e07c', 'Unable to load Linear issues')}. ${t('auto.store.slices.runtime.status.tryAgain', 'Try again')}.`
 }

@@ -5,6 +5,8 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
+import { getChosenClients } from '../accounts/linear-connection-choice'
+import { linearWriteUnavailable } from '../claude-mcp/claude-linear-source'
 import {
   ISSUE_BY_UUID_QUERY,
   type LinearIssueByUuidResponse,
@@ -38,9 +40,9 @@ export async function createIssue(
   | { ok: true; id: string; identifier: string; title: string; url: string }
   | { ok: false; error: string }
 > {
-  const entry = (await getClients(workspaceId))[0]
+  const entry = (await getChosenClients(workspaceId))[0]
   if (!entry) {
-    return taskProviderFailure('linear.notConnected', 'Not connected to Linear')
+    return linearWriteUnavailable()
   }
 
   await acquire()
@@ -182,9 +184,9 @@ export async function updateIssue(
   updates: LinearIssueUpdate,
   workspaceId?: string | null
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const entry = (await getClients(workspaceId))[0]
+  const entry = (await getChosenClients(workspaceId))[0]
   if (!entry) {
-    return taskProviderFailure('linear.notConnected', 'Not connected to Linear')
+    return linearWriteUnavailable()
   }
 
   await acquire()

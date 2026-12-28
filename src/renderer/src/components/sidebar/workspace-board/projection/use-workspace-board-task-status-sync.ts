@@ -33,6 +33,12 @@ function formatTaskStatusSyncMessage(message: WorkspaceBoardTaskStatusSyncMessag
         'Linear issue {{value0}} could not be read.',
         { value0: message.issueIdentifier }
       )
+    case 'issue-read-only':
+      return translate(
+        'taskProviders.linear.cardMoveReadOnly',
+        'Linear issue {{issue}} was not updated: the connection through Claude only reads.',
+        { issue: message.issueIdentifier }
+      )
     case 'missing-workflow-state':
       return translate(
         'auto.components.sidebar.WorkspaceKanbanDrawer.d2e3f4a5b6',

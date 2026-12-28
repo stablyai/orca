@@ -1,6 +1,9 @@
 import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
+import type { LinearConnectionChoice } from '#shared/linear/connection-choice'
+import type { LinearApiKeyDialogHost } from './linear-api-key-dialog'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { linearWorkspacesWith } from '@/store/slices/linear/linear-cache'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { HostSettingsReply } from '../../settings/host-scope/use-host-setting'
 import {
@@ -33,6 +36,7 @@ export type IntegrationCardConnection<
   DisconnectId = string,
   DialogHost = undefined
 > = {
+  hostLabel?: string
   /** Changes with the owning host; the open dialog and test results belong to one host. */
   hostKey: string
   status: Status
@@ -51,6 +55,18 @@ export type IntegrationCardConnection<
   disconnect: (id: DisconnectId) => Promise<void>
   /** Set when credentials go to an explicitly picked host rather than the default one. */
   dialogHost?: DialogHost
+}
+
+export type LinearCardConnection = IntegrationCardConnection<
+  LinearConnectionStatus,
+  string,
+  string,
+  LinearApiKeyDialogHost
+> & {
+  /** False while the status is a stand-in, so nothing is said about what the host supports. */
+  statusKnown: boolean
+  choose: (choice: LinearConnectionChoice) => Promise<LinearConnectionStatus>
+  connectViaClaude: () => Promise<{ ok: boolean; error?: string }>
 }
 
 export function isSameHost(a: RuntimeClientTarget, b: RuntimeClientTarget): boolean {
@@ -72,11 +88,9 @@ export function linearStatusWithAccess(
     ...previous,
     connected: true,
     viewer,
-    workspaces: [
-      ...(previous.workspaces ?? []).filter((item) => item.id !== workspace.id),
-      workspace
-    ],
+    workspaces: linearWorkspacesWith(previous.workspaces, workspace),
     selectedWorkspaceId: workspace.id,
-    activeWorkspaceId: workspace.id
+    activeWorkspaceId: workspace.id,
+    ...(workspace.viaClaude ? { connectionChoice: 'claude' } : {})
   }
 }

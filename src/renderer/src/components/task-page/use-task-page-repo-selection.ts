@@ -136,19 +136,21 @@ export function useTaskPageRepoSelection(
     [settings?.visibleTaskProviders]
   )
   const defaultTaskSource = settings?.defaultTaskSource ?? 'github'
+  // A picked connection stays in view when it fails, so Tasks can say so.
+  const linearOffered = linearConnected || Boolean(linearStatus.connectionChoice)
   const visibleTaskProviders = useMemo(
     () =>
       restoreAvailableDefaultTaskProvider(
         preferredVisibleTaskProviders,
         {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
-          linearConnected: linearConnected === true
+          linearConnected: linearOffered
         },
         defaultTaskSource
       ),
     [
       defaultTaskSource,
-      linearConnected,
+      linearOffered,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,
       preflightStatus?.glab?.installed

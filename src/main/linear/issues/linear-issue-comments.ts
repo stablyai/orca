@@ -5,8 +5,10 @@ import type { LinearClient } from '../requests/linear-sdk'
 import type { LinearComment } from '../../../shared/linear/issue-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
+import { getClaudeLinearComments, linearWriteUnavailable } from '../claude-mcp/claude-linear-source'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, getPublicFileUrlClient, isAuthError } from '../accounts/linear-account-client'
+import { getChosenClients } from '../accounts/linear-connection-choice'
 import {
   ATTACHMENT_BY_UUID_QUERY,
   COMMENT_BY_UUID_QUERY,
@@ -35,9 +37,9 @@ export async function addIssueComment(
   | { ok: true; id: string; url?: string | null; parentId?: string | null }
   | { ok: false; error: string }
 > {
-  const entry = (await getClients(workspaceId))[0]
+  const entry = (await getChosenClients(workspaceId))[0]
   if (!entry) {
-    return taskProviderFailure('linear.notConnected', 'Not connected to Linear')
+    return linearWriteUnavailable()
   }
 
   await acquire()
@@ -258,9 +260,9 @@ export async function getIssueComments(
   issueId: string,
   workspaceId?: string | null
 ): Promise<LinearComment[]> {
-  const entry = (await getClients(workspaceId))[0]
+  const entry = (await getChosenClients(workspaceId))[0]
   if (!entry) {
-    return []
+    return getClaudeLinearComments({ workspaceId }, issueId)
   }
 
   await acquire()

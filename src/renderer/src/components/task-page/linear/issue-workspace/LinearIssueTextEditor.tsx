@@ -7,6 +7,7 @@ import { flushSync } from 'react-dom'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
+import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { LinearIssueMarkdownDescriptionEditor } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownDescriptionEditor'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
@@ -134,6 +135,9 @@ export function LinearIssueTextEditor({
 
   const saveField = useCallback(
     async (field: LinearIssueTextField, descriptionOverride?: string) => {
+      if (issue.readOnly) {
+        return
+      }
       const savePlan = getLinearIssueTextSavePlan({
         descriptionDraft: descriptionOverride ?? descriptionDraft,
         field,
@@ -246,6 +250,16 @@ export function LinearIssueTextEditor({
     density === 'page'
       ? 'text-[28px] font-semibold leading-tight'
       : 'text-[15px] font-semibold leading-tight'
+  if (issue.readOnly) {
+    return (
+      <div className="min-w-0 space-y-4">
+        {fields !== 'description' ? <h1 className={titleClass}>{issue.title}</h1> : null}
+        {fields !== 'title' && issue.description ? (
+          <CommentMarkdown content={issue.description} className="text-[14px] leading-7" />
+        ) : null}
+      </div>
+    )
+  }
   return (
     <div className="min-w-0">
       {fields !== 'description' ? (

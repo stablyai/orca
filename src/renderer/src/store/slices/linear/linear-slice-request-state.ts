@@ -1,5 +1,4 @@
 import { invalidateLinearIssueReads, type LinearIssueRequest } from './linear-issue-read-lifecycle'
-import { rowLessSourceTarget } from '@/runtime/hosts/selection/default-creation-host'
 import { taskSourceCacheScopeHostId } from '../../../../../shared/work-items/task-source-context'
 import type { LinearSlice } from './linear-slice-contract'
 import type { LinearReadScope } from './linear-slice-scope'
@@ -135,7 +134,7 @@ export function evictLinearScopeCaches(
   scope: LinearReadScope,
   affectedWorkspaces?: ReadonlySet<string>
 ) {
-  const target = rowLessSourceTarget(scope.settings)
+  const { target } = scope
   const host = target.kind === 'environment' ? `runtime:${target.environmentId}` : 'local'
   const prefix = `linear:${encodeURIComponent(host)}:`
   const retain = <T extends { fetchedAt: number }>(cache: Record<string, T>): Record<string, T> => {

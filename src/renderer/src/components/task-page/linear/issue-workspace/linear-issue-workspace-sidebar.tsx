@@ -138,13 +138,15 @@ export function LinearIssueWorkspaceSidebar({
 }): React.JSX.Element {
   return (
     <aside className="space-y-3 lg:sticky lg:top-6 lg:self-start">
-      <LinearIssueEditSection
-        issue={issue}
-        editState={editState}
-        layout="properties"
-        sourceContext={sourceContext}
-      />
-      <LinearIssueProjectSelector issue={issue} sourceContext={sourceContext} />
+      <fieldset disabled={issue.readOnly} className="min-w-0 space-y-3 disabled:opacity-60">
+        <LinearIssueEditSection
+          issue={issue}
+          editState={editState}
+          layout="properties"
+          sourceContext={sourceContext}
+        />
+        <LinearIssueProjectSelector issue={issue} sourceContext={sourceContext} />
+      </fieldset>
       <LinearIssueWorkspaceAttachmentCard
         label={attachedWorkspaceLabel}
         onOpen={onOpenAttachedWorkspace}

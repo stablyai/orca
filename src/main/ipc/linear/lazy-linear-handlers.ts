@@ -29,7 +29,7 @@ export const LINEAR_IPC_CHANNELS = [
 
 export function registerLazyLinearHandlers(): void {
   registerLazyIpcHandleGroup(['linear:status'], async (ipc) => {
-    const { getStatus } = await import('../../linear/accounts/linear-account-client')
+    const { getStatus } = await import('../../linear/claude-mcp/linear-connection')
     ipc.handle('linear:status', () => getStatus())
   })
   registerLazyIpcHandleGroup(

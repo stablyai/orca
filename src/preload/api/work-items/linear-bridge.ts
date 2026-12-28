@@ -2,6 +2,7 @@ import type { LinearLinkedIssueUpdated } from './linear-api'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { LinearProjectDetail } from '../../../shared/linear/project-types'
+import type { LinearConnectArgs } from '#shared/linear/workspace-types'
 import type { PreloadApi } from '../../api-types'
 
 export const linearApi = {
@@ -10,7 +11,7 @@ export const linearApi = {
       callback(update)
     return subscribeToIpc('linear:linkedIssueUpdated', listener)
   },
-  connect: (args: { apiKey: string }) => ipcRenderer.invoke('linear:connect', args),
+  connect: (args: LinearConnectArgs) => ipcRenderer.invoke('linear:connect', args),
 
   disconnect: (args?: { workspaceId?: string }): Promise<void> =>
     ipcRenderer.invoke('linear:disconnect', args),

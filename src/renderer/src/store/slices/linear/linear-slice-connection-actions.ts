@@ -6,6 +6,7 @@ import {
   linearSelectWorkspace,
   linearTestConnection
 } from '@/runtime/linear/runtime-linear-client'
+import { linearChooseConnectionForTarget } from '@/runtime/linear/runtime-linear-account-client'
 import {
   beginLinearMutation,
   isCurrentLinearMutation,
@@ -27,6 +28,7 @@ import type { AppStoreGet, AppStoreSet } from '../../types'
 type LinearConnectionAction =
   | 'testLinearConnection'
   | 'connectLinear'
+  | 'chooseLinearConnection'
   | 'selectLinearWorkspace'
   | 'disconnectLinear'
   | 'disconnectLinearWorkspace'
@@ -73,10 +75,10 @@ export function createLinearConnectionActions(
         return { ok: false as const, error: error instanceof Error ? error.message : 'Test failed' }
       }
     },
-    connectLinear: async (scope, apiKey) => {
+    connectLinear: async (scope, access) => {
       const { current } = begin(scope)
       try {
-        const result = await linearConnect(scope.settings, apiKey)
+        const result = await linearConnect(scope.settings, access)
         if (current()) {
           if (result.ok) {
             acknowledgeLinearAccount(set, get, scope, result.viewer, result.workspace)
@@ -95,6 +97,15 @@ export function createLinearConnectionActions(
         }
       }
     },
+    chooseLinearConnection: async (scope, choice) => {
+      const { current } = begin(scope)
+      const status = await linearChooseConnectionForTarget(scope.target, choice)
+      if (current()) {
+        detachLinearIssuePublication(scope, true)
+        publishLinearAccountStatus(set, get, scope, status)
+      }
+      return status
+    },
     selectLinearWorkspace: async (scope, workspaceId) => {
       const { current } = begin(scope)
       const status = await linearSelectWorkspace(scope.settings, workspaceId)
@@ -107,7 +118,11 @@ export function createLinearConnectionActions(
       detachLinearIssuePublication(scope, true)
       await linearDisconnect(scope.settings)
       if (current()) {
-        publishLinearAccountStatus(set, get, scope, { connected: false, viewer: null })
+        publishLinearAccountStatus(set, get, scope, {
+          connected: false,
+          viewer: null,
+          connectionChoice: get().linearStatus.connectionChoice
+        })
       }
     },
     disconnectLinearWorkspace: async (scope, workspaceId) => {

@@ -114,7 +114,12 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     t('tasks.pickerProjection.selectTarget', 'Select target')
   const providerLabel = PROVIDER_LABELS[provider]
   // Jira issues are filed on its site.
-  const createSources = shownSources.filter((source) => source !== 'jira')
+  // Only the Linear list loads teams ahead, so elsewhere no teams means not read yet.
+  const linearNotWritable =
+    linearTeams.length === 0 ? provider === 'linear' : linearTeams[0].readOnly === true
+  const createSources = shownSources.filter(
+    (source) => source !== 'jira' && !(source === 'linear' && linearNotWritable)
+  )
   const jiraSiteOptions = useMemo<PickerOption<string>[]>(
     () => [
       { value: 'all', label: t('tasks.pickerProjection.allSites', 'All sites') },

@@ -6,7 +6,9 @@ import {
 } from '@/runtime/jira/runtime-jira-client'
 import { jiraStatusForTarget } from '@/runtime/jira/runtime-jira-project-client'
 import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
+import { appStoreActions } from '@/store/actions'
 import {
+  linearChooseConnectionForTarget,
   linearConnectForTarget,
   linearDisconnectForTarget,
   linearStatusOfHost,
@@ -20,10 +22,10 @@ import type { JiraConnectArgs, JiraConnectionStatus } from '../../../../../share
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { JiraConnectDialogHost } from './jira-connect-dialog'
-import type { LinearApiKeyDialogHost } from './linear-api-key-dialog'
 import {
   linearStatusWithAccess,
-  type IntegrationCardConnection
+  type IntegrationCardConnection,
+  type LinearCardConnection
 } from './integration-card-connection'
 import {
   useHostIntegrationConnection,
@@ -33,7 +35,7 @@ import {
 
 export type HostLinearConnection = HostIntegrationConnection<
   LinearConnectionStatus,
-  string,
+  string | { viaClaude: true },
   LinearConnectResult,
   string,
   string
@@ -76,7 +78,7 @@ function withoutJiraSite(previous: JiraConnectionStatus, siteId?: string): JiraC
 
 const LINEAR_ADAPTER: HostIntegrationAdapter<
   LinearConnectionStatus,
-  string,
+  string | { viaClaude: true },
   LinearConnectResult,
   string,
   string
@@ -170,6 +172,7 @@ function toPickedCardConnection<
 ): IntegrationCardConnection<Status, TestArg, DisconnectArg, DialogHost> {
   return {
     // A removed host closes its open dialog like a host switch does.
+    hostLabel: host.hostLabel,
     hostKey: hostScope.available ? host.hostKey : 'unavailable',
     status: host.status,
     checking: host.checking,
@@ -185,15 +188,24 @@ function toPickedCardConnection<
   }
 }
 
-export function usePickedHostLinearConnection(
-  hostScope: SettingsHostScope
-): IntegrationCardConnection<LinearConnectionStatus, string, string, LinearApiKeyDialogHost> {
+export function usePickedHostLinearConnection(hostScope: SettingsHostScope): LinearCardConnection {
   const host = useHostLinearConnection(hostScope)
-  return toPickedCardConnection(hostScope, host, {
-    label: host.hostLabel,
-    remote: host.remote,
-    connect: host.connect
-  })
+  return {
+    ...toPickedCardConnection(hostScope, host, {
+      label: host.hostLabel,
+      remote: host.remote,
+      connect: host.connect
+    }),
+    statusKnown: true,
+    choose: async (choice) => {
+      const status = await host.change((target, pin) =>
+        linearChooseConnectionForTarget(target, choice, pin)
+      )
+      appStoreActions.forgetLinearReads(hostScope.target)
+      return status
+    },
+    connectViaClaude: () => host.connect({ viaClaude: true })
+  }
 }
 
 export function usePickedHostJiraConnection(

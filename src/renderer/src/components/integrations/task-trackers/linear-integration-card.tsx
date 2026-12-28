@@ -4,10 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { AlertCircle, CheckCircle2, LoaderCircle, Unlink } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
-import {
-  LinearApiKeyDialog,
-  type LinearApiKeyDialogHost
-} from '@/components/integrations/task-trackers/linear-api-key-dialog'
+import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
 import { SettingsGroupScrollRows } from '@/components/settings/section-layout/SettingsGroup'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -26,25 +23,24 @@ import { useIntegrationSubordinateRowClass } from '../presentation/integration-c
 import { LinearAgentSkillInstallCta } from '../../skills/setup/linear-agent-skill-install-cta'
 import { RecheckButton } from '../source-control/cli-source-control-integration-cards'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   isSameHost,
   NO_PICKED_HOST,
-  type IntegrationCardConnection
+  type LinearCardConnection
 } from './integration-card-connection'
+import {
+  LinearConnectionChoiceSetting,
+  useClaudeLinearCheck
+} from './linear-connection-choice-setting'
 import { usePickedHostLinearConnection } from './task-tracker-host-adapters'
 import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
+import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
 type VerificationResult = { state: 'ok' | 'error'; error?: string }
-type LinearCardConnection = IntegrationCardConnection<
-  LinearConnectionStatus,
-  string,
-  string,
-  LinearApiKeyDialogHost
->
 
 /** `hostScope`: the host the Settings Host menu names owns the card; without it, the default host does. */
 export function LinearIntegrationCard({
@@ -61,7 +57,7 @@ export function LinearIntegrationCard({
   // The default host's Linear access is the app's own (Tasks shows it), so picking that host
   // changes it exactly as before; only another host needs its own reads and writes.
   const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
-  const ofDefault = useDefaultHostLinearConnection()
+  const ofDefault = useDefaultHostLinearConnection(defaultHost)
   const ofPicked = usePickedHostLinearConnection(
     pickedIsDefault || pickedConnection ? NO_PICKED_HOST : hostScope
   )
@@ -73,10 +69,11 @@ export function LinearIntegrationCard({
   )
 }
 
-function useDefaultHostLinearConnection(): LinearCardConnection {
+function useDefaultHostLinearConnection(defaultHost: RuntimeClientTarget): LinearCardConnection {
   const linearStatus = useAppStoreKey('linearStatus')
   const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
+  const linearStatusObserved = useAppStoreKey('linearStatusObserved')
   const disconnectLinearWorkspace = appStoreActions.disconnectLinearWorkspace
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const testLinearConnection = appStoreActions.testLinearConnection
@@ -85,8 +82,10 @@ function useDefaultHostLinearConnection(): LinearCardConnection {
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
   )
+  const serverName = useScopeServerName(defaultHost)
   const contextMatches = linearStatusContextKey === providerRuntimeContextKey
   return {
+    hostLabel: serverName ?? undefined,
     hostKey: 'default',
     status: linearStatus,
     checking: !contextMatches || !linearStatusChecked,
@@ -95,7 +94,10 @@ function useDefaultHostLinearConnection(): LinearCardConnection {
     writeBlockedNote: null,
     recheck: () => void checkLinearConnection(true),
     test: testLinearConnection,
-    disconnect: disconnectLinearWorkspace
+    disconnect: disconnectLinearWorkspace,
+    statusKnown: contextMatches && linearStatusObserved,
+    choose: appStoreActions.chooseLinearConnection,
+    connectViaClaude: () => appStoreActions.connectLinear({ viaClaude: true })
   }
 }
 
@@ -106,13 +108,12 @@ function LinearIntegrationCardView({
 }): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const {
-    status: linearStatus,
-    checking,
-    connected,
-    unreachableNote,
-    writeBlockedNote
-  } = connection
+  const { status: linearStatus, unreachableNote, writeBlockedNote } = connection
+  const { claudeCheck, connectViaClaude } = useClaudeLinearCheck(connection)
+  const claudePicked = linearStatus.connectionChoice === 'claude'
+  const checking = connection.checking || claudeCheck?.state === 'checking'
+  // A saved Claude workspace alone does not show that Claude still reaches Linear.
+  const connected = connection.connected && (!claudeCheck || claudeCheck.state === 'ok')
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [testingWorkspaceId, setTestingWorkspaceId] = useState<string | null>(null)
@@ -192,7 +193,16 @@ function LinearIntegrationCardView({
           'Your Linear API token'
         )}
       />
-      {connected ? (
+      {connection.checking ? null : (
+        <LinearConnectionChoiceSetting
+          key={hostKey}
+          connection={connection}
+          claudeCheck={claudeCheck}
+          onConnectViaClaude={connectViaClaude}
+          onDisconnect={(workspaceId) => void handleDisconnect(workspaceId)}
+        />
+      )}
+      {claudePicked ? null : connected ? (
         <div className="space-y-2">
           <SettingsGroupScrollRows
             rowCount={workspaces.length}
@@ -307,10 +317,15 @@ function LinearIntegrationCardView({
                   'auto.components.settings.task.tracker.integration.cards.fe9231215b',
                   'Checking Linear access before showing setup actions.'
                 )
-              : t(
-                  'auto.components.settings.task.tracker.integration.cards.eae4a9f16b',
-                  'Add Linear access to browse and link issues.'
-                )
+              : claudePicked
+                ? t(
+                    'components.integrations.linear.claudeNotWorking',
+                    'Claude cannot reach Linear yet. Orca does not switch to a saved key by itself.'
+                  )
+                : t(
+                    'auto.components.settings.task.tracker.integration.cards.eae4a9f16b',
+                    'Add Linear access to browse and link issues.'
+                  )
       }
       checking={checking}
       statusTone={connected ? 'connected' : 'attention'}
@@ -330,7 +345,7 @@ function LinearIntegrationCardView({
       actions={
         unreachableNote ? (
           <RecheckButton onClick={connection.canRecheck === false ? null : connection.recheck} />
-        ) : !checking ? (
+        ) : !checking && !claudePicked ? (
           <Button
             variant={connected ? 'outline' : 'default'}
             size="sm"

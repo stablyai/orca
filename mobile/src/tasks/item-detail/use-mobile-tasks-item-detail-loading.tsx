@@ -297,6 +297,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           const currentChildren = current.source.subIssues ?? []
           const nextChildren = issue.subIssues ?? []
           const alreadyHydrated =
+            current.source.readOnly === issue.readOnly &&
             current.source.project?.id === issue.project?.id &&
             currentChildren.length === nextChildren.length &&
             currentChildren.every((child, index) => child.id === nextChildren[index]?.id)

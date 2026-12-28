@@ -19,6 +19,8 @@ import {
   type TaskPageLinearIssueBoardColumnsGroups
 } from './IssueBoardColumns'
 import { TaskPageLinearIssueTable } from './IssueTable'
+import { openLinearSettings } from '@/components/integrations/task-trackers/open-linear-settings'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 export type TaskPageLinearIssueBoardGroups = Pick<
   TaskPageGroups,
@@ -39,6 +41,7 @@ export function TaskPageLinearIssueBoard({
   const t = useTranslate()
   const { setLinearIssueLimit, linearIssuesHasMore, linearError } = groups.linearIssueList
   const { linearAttributeFilter } = groups.linearFilterState
+  const { connectionChoice } = useAppStoreKey('linearStatus')
   const { linearMode, linearViewMode, linearGroupBy } = groups.linearView
   const {
     activeLinearIssues,
@@ -112,6 +115,16 @@ export function TaskPageLinearIssueBoard({
       ) : activeLinearIssueError ? (
         <div className="border-b border-border px-4 py-4 text-sm text-destructive">
           {activeLinearIssueError}
+          {connectionChoice ? (
+            <Button
+              variant="link"
+              size="inlineText"
+              className="ml-2"
+              onClick={() => openLinearSettings(groups.sourceHosts.linearTaskSourceContext)}
+            >
+              {t('taskProviders.linear.changeConnection', 'Change in Settings')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

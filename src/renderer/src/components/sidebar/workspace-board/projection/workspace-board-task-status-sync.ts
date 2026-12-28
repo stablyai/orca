@@ -22,6 +22,7 @@ export type WorkspaceBoardTaskStatusSyncResult = {
 
 export type WorkspaceBoardTaskStatusSyncMessage =
   | { kind: 'issue-read-failed'; issueIdentifier: string }
+  | { kind: 'issue-read-only'; issueIdentifier: string }
   | { kind: 'missing-workflow-state'; statusLabel: string }
   | { kind: 'ambiguous-workflow-state'; statusLabel: string }
   | { kind: 'update-failed'; issueIdentifier: string; detail?: string }
@@ -200,6 +201,16 @@ async function syncLinearWorktreeStatus(
         kind: 'issue-read-failed',
         issueIdentifier: worktree.linkedLinearIssue
       })
+    }
+
+    if (issue.readOnly) {
+      const settled =
+        normalizeStateName(issue.state.name) === normalizeStateName(args.targetStatus.label) ||
+        args.getLatestWorkspaceStatus(worktreeKey) !== args.targetStatus.id
+      return skipped(
+        result,
+        settled ? undefined : { kind: 'issue-read-only', issueIdentifier: issue.identifier }
+      )
     }
 
     const workspaceId = linkedWorkspaceId ?? issue.workspaceId

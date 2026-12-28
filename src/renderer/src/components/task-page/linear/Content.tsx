@@ -8,6 +8,9 @@ import { TaskPageLinearProjectList } from './projects/ProjectList'
 import { TaskPageLinearCustomViewList } from './views/CustomViewList'
 import { TaskPageLinearCustomViewProjects } from './views/CustomViewProjects'
 import { TaskPageLinearIssueList, type TaskPageLinearIssueListGroups } from './issues/IssueList'
+import { ClaudeLinearConnect } from './ClaudeLinearConnect'
+import { openLinearSettings } from '@/components/integrations/task-trackers/open-linear-settings'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 export type TaskPageLinearContentGroups = Pick<
   TaskPageGroups,
@@ -26,6 +29,7 @@ export function TaskPageLinearContent({
   groups: TaskPageLinearContentGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { connectionChoice } = useAppStoreKey('linearStatus')
   const { linearStatusReady, linearConnected } = groups.providerStatus
   const { taskSource } = groups.sourceState
   const { closeTaskDetailPage } = groups.detailPage
@@ -36,7 +40,7 @@ export function TaskPageLinearContent({
   const { selectedLinearCustomView } = groups.linearCustomViews
   const { activeLinearIssueContextLabel } = groups.activeLinearList
   const { setLinearConnectOpen } = groups.connectDialogs
-  const { handleUseLinearItem } = groups.composerActions
+  const { handleUseLinearItem, handleLinearAccessConnected } = groups.composerActions
   return taskSource === 'linear' && selectedLinearIssue ? (
     <LinearIssueWorkspace
       issue={selectedLinearIssue}
@@ -57,7 +61,9 @@ export function TaskPageLinearContent({
     <div className="mt-4 flex flex-col items-center justify-center rounded-md border border-border/50 bg-muted/50 px-6 py-14 text-center shadow-sm">
       <LinearIcon className="mb-4 size-8 text-muted-foreground/60" />
       <p className="text-base font-medium text-foreground">
-        {t('auto.components.TaskPage.6d56559467', 'Connect your Linear account')}
+        {connectionChoice === 'claude'
+          ? t('taskProviders.linear.claudeNotConnected', 'Claude is not connected to Linear')
+          : t('auto.components.TaskPage.6d56559467', 'Connect your Linear account')}
       </p>
       <p className="mt-2 max-w-sm text-sm text-muted-foreground">
         {t(
@@ -65,14 +71,30 @@ export function TaskPageLinearContent({
           'Browse and start work on your assigned Linear issues directly from here.'
         )}
       </p>
-      <Button
-        className="mt-5"
-        onClick={() => {
-          setLinearConnectOpen(true)
-        }}
-      >
-        {t('auto.components.TaskPage.851017590d', 'Add Linear access')}
-      </Button>
+      {connectionChoice === 'claude' ? null : (
+        <Button
+          className="mt-5"
+          onClick={() => {
+            setLinearConnectOpen(true)
+          }}
+        >
+          {t('auto.components.TaskPage.851017590d', 'Add Linear access')}
+        </Button>
+      )}
+      {/* COMPAT(linear-connection-choice): undefined on older hosts, which cannot connect this way. */}
+      {connectionChoice === null || connectionChoice === 'claude' ? (
+        <ClaudeLinearConnect onConnected={handleLinearAccessConnected} />
+      ) : null}
+      {connectionChoice ? (
+        <Button
+          variant="link"
+          size="sm"
+          className="mt-3"
+          onClick={() => openLinearSettings(groups.sourceHosts.linearTaskSourceContext)}
+        >
+          {t('taskProviders.linear.changeConnection', 'Change in Settings')}
+        </Button>
+      ) : null}
     </div>
   ) : selectedLinearProject && linearProjectTab === 'overview' ? (
     <TaskPageLinearProjectOverview groups={groups} />

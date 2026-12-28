@@ -53,7 +53,11 @@ export function renderMobileTasksSearchControl(
     taskUiReady
   } = model
   const newIssueSource =
-    provider === 'linear' ? 'linear' : isGithubProjectSearch ? undefined : createSources[0]
+    provider === 'linear'
+      ? createSources.find((source) => source === 'linear')
+      : isGithubProjectSearch
+        ? undefined
+        : createSources[0]
   return (
     <BottomSearchBar
       grouped

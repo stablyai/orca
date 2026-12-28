@@ -6305,7 +6305,8 @@
       "checksPassed": "All passed",
       "labels": "Labels",
       "checksCancelled": "Cancelled",
-      "checksUnresolved": "Unresolved"
+      "checksUnresolved": "Unresolved",
+      "linearReadOnly": "Read only: this computer reads Linear through Claude Code. To make changes, choose API key in Orca on the computer."
     },
     "itemFieldEditors": {
       "title": "Title",

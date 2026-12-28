@@ -5,6 +5,7 @@ import { useRef } from 'react'
 import { RailPagePrimaryButton, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
 import { RailPageViews } from '@/components/rail-page/RailPageToolbar'
+import { ClaudeLinearNotice } from './ClaudeLinearNotice'
 import { TaskPageListBands, type TaskPageListBandsGroups } from '../ListBands'
 import { useAppStore } from '@/store/index'
 import { Plus, Search, X } from 'lucide-react'
@@ -34,6 +35,7 @@ export function TaskPageLinearFilters({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { settings } = groups.taskPage
+  const { selectedLinearWorkspace } = groups.accountScope
   const { linearModeOptions } = groups.listOptions
   const { linearTaskSourceContext } = groups.sourceHosts
   const { linearLoading, linearSearchInput, setLinearSearchInput, setAppliedLinearSearch } =
@@ -73,7 +75,7 @@ export function TaskPageLinearFilters({
     setNewLinearIssueTeamId,
     setNewLinearIssueProjectId
   } = groups.newLinearIssue
-  const { setTaskResumeState } = appStoreActions
+  const { setTaskResumeState, checkLinearConnection } = appStoreActions
   const inputRef = useRef<HTMLInputElement>(null)
   const issueMode = linearMode === 'issues' || linearMode === 'in-orca'
   const busy = issueMode
@@ -105,12 +107,16 @@ export function TaskPageLinearFilters({
       <RailPageRefreshButton
         label={t('auto.components.TaskPage.8964184a8b', 'Refresh Linear')}
         busy={busy}
-        onRefresh={() => setLinearRefreshNonce((n) => n + 1)}
+        onRefresh={() => {
+          // The connection may have been changed from another device.
+          void checkLinearConnection(true)
+          setLinearRefreshNonce((n) => n + 1)
+        }}
       />
       <RailPagePrimaryButton
         icon={<Plus className="size-3.5" />}
         label={t('common.new', 'New')}
-        disabled={availableTeams.length === 0}
+        disabled={availableTeams.length === 0 || availableTeams[0].readOnly}
         aria-label={
           linearMode === 'projects' && !selectedLinearProject
             ? t('auto.components.TaskPage.1361275ec3', 'New Linear project')
@@ -280,7 +286,19 @@ export function TaskPageLinearFilters({
               {search}
             </>
           }
-          notices={pills}
+          notices={
+            selectedLinearWorkspace?.viaClaude ? (
+              <>
+                <ClaudeLinearNotice
+                  workspace={selectedLinearWorkspace.organizationName}
+                  sourceContext={linearTaskSourceContext}
+                />
+                {pills}
+              </>
+            ) : (
+              pills
+            )
+          }
         />
       )}
     />

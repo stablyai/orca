@@ -44,6 +44,9 @@ export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg
   connect: (arg: ConnectArg) => Promise<ConnectResult>
   test: (arg: TestArg) => Promise<ConnectResult>
   disconnect: (arg: DisconnectArg) => Promise<void>
+  change: (
+    send: (target: RuntimeClientTarget, pin?: IntegrationHostWritePin) => Promise<Status>
+  ) => Promise<Status>
 }
 
 type PinnedCall<Arg, Result> = (
@@ -137,6 +140,8 @@ export function useHostIntegrationConnection<
   // the latest is shown; `visit` drops every answer for a host the card has left.
   const issued = useRef(0)
   const visit = useRef(0)
+  // A change may be answered before a connect or test that began earlier and saw older access.
+  const changes = useRef(0)
   const left = useRef(new AbortController())
   // Reads and changes of this visit still out; a read never starts beside either.
   const [out, setOut] = useState(0)
@@ -170,6 +175,10 @@ export function useHostIntegrationConnection<
     options?: { shouldReread?: (answer: T) => boolean; supersedesReads?: boolean }
   ): Promise<T> => {
     const startedVisit = visit.current
+    if (options?.supersedesReads) {
+      changes.current += 1
+    }
+    const startedChange = changes.current
     track(1)
     const settled = (): boolean => {
       const current = startedVisit === visit.current
@@ -183,7 +192,7 @@ export function useHostIntegrationConnection<
         if (!settled()) {
           return answer
         }
-        if (options?.shouldReread?.(answer)) {
+        if (startedChange !== changes.current || options?.shouldReread?.(answer)) {
           await readStatus(true)
           return answer
         }
@@ -306,6 +315,13 @@ export function useHostIntegrationConnection<
       return applyChange(adapter.test(target, arg, admission.pin), (result, status) =>
         adapter.afterTest(result, arg, status)
       ).catch((error) => adapter.failedResult(errorMessage(error)))
+    },
+    change: async (send) => {
+      const admission = admit()
+      if (typeof admission === 'string') {
+        throw new Error(admission)
+      }
+      return applyChange(send(target, admission.pin), (status) => status, { supersedesReads: true })
     },
     disconnect: async (arg) => {
       const admission = admit()

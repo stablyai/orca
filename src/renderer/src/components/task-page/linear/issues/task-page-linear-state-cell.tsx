@@ -88,6 +88,23 @@ export function LinearStateCell({
     },
     [currentStateId, issue, pending, providerSettings, states.data]
   )
+  if (issue.readOnly) {
+    return (
+      <span
+        className={cn(
+          'inline-flex min-w-0 items-center gap-1 rounded-full border text-[11px] font-medium',
+          className
+        )}
+        style={getLinearStatePillStyle(issue.state.color)}
+      >
+        <span
+          className="size-1.5 shrink-0 rounded-full"
+          style={getLinearStateMarkerStyle(issue.state.color)}
+        />
+        <span className="truncate">{issue.state.name}</span>
+      </span>
+    )
+  }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>

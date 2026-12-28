@@ -11,6 +11,14 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
+import { getChosenClients } from '../accounts/linear-connection-choice'
+import type { ClaudeLinearScope } from '../claude-mcp/claude-linear-source'
+import {
+  getClaudeLinearTeamLabels,
+  getClaudeLinearTeamMembers,
+  getClaudeLinearTeamStates,
+  listClaudeLinearTeams
+} from '../claude-mcp/claude-linear-browse'
 import {
   fetchAllTeamLabels,
   fetchAllTeamMembers,
@@ -21,9 +29,9 @@ import {
 export async function listTeams(
   workspaceId?: LinearWorkspaceSelection | null
 ): Promise<LinearTeam[]> {
-  const entries = await getClients(workspaceId)
+  const entries = await getChosenClients(workspaceId)
   if (entries.length === 0) {
-    return []
+    return listClaudeLinearTeams({ workspaceId })
   }
 
   let completed = false
@@ -126,11 +134,12 @@ async function readTeamResource<T>(
   workspaceId: string | null | undefined,
   fetchAll: (team: LinearTeamHandle, signal?: AbortSignal) => Promise<T[]>,
   fallbackWarning?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  viaClaude?: (scope: ClaudeLinearScope, teamId: string) => Promise<T[]>
 ): Promise<T[]> {
-  const entry = (await getClients(workspaceId, signal))[0]
+  const entry = (await (viaClaude ? getChosenClients : getClients)(workspaceId, signal))[0]
   if (!entry) {
-    return []
+    return viaClaude ? viaClaude({ workspaceId, signal }, teamId) : []
   }
 
   await acquire(signal)
@@ -158,7 +167,14 @@ export async function getTeamStates(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearWorkflowState[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamStates, 'getTeamStates')
+  return readTeamResource(
+    teamId,
+    workspaceId,
+    fetchAllTeamStates,
+    'getTeamStates',
+    undefined,
+    getClaudeLinearTeamStates
+  )
 }
 
 export async function getTeamStatesOrThrow(
@@ -173,7 +189,14 @@ export async function getTeamLabels(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearLabel[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamLabels, 'getTeamLabels')
+  return readTeamResource(
+    teamId,
+    workspaceId,
+    fetchAllTeamLabels,
+    'getTeamLabels',
+    undefined,
+    getClaudeLinearTeamLabels
+  )
 }
 
 export async function getTeamLabelsOrThrow(
@@ -188,7 +211,14 @@ export async function getTeamMembers(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearMember[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamMembers, 'getTeamMembers')
+  return readTeamResource(
+    teamId,
+    workspaceId,
+    fetchAllTeamMembers,
+    'getTeamMembers',
+    undefined,
+    getClaudeLinearTeamMembers
+  )
 }
 
 export async function getTeamMembersOrThrow(

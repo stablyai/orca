@@ -261,14 +261,23 @@ export function MobileTasksItemDetailContent({
               onSubmit: () => void addHostedItemComment(actionItem)
             })
           : null}
-        {detailPayload.provider === 'linear' && actionItem.provider === 'linear'
-          ? renderCommentComposer({
+        {detailPayload.provider === 'linear' && actionItem.provider === 'linear' ? (
+          actionItem.source.readOnly ? (
+            <Text style={legacyStyles.detailMuted}>
+              {t(
+                'tasks.itemDetailContent.linearReadOnly',
+                'Read only: this computer reads Linear through Claude Code. To make changes, choose API key in Orca on the computer.'
+              )}
+            </Text>
+          ) : (
+            renderCommentComposer({
               value: linearCommentDraft,
               onChangeText: setLinearCommentDraft,
               disabled: mutatingStatus,
               onSubmit: () => void addLinearComment(actionItem)
             })
-          : null}
+          )
+        ) : null}
       </View>
     </>
   )

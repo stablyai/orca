@@ -1,5 +1,7 @@
 import type { TaskPageGroups } from './task-page-groups'
+import { linearConnectionOf, linearStatusConnection } from '#shared/linear/connection-choice'
 import { appStoreActions } from '@/store/actions'
+import { useRestoredLinearIssueRead } from './linear/use-restored-linear-issue-read'
 import { useLinearCommittedState } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import {
@@ -51,7 +53,16 @@ export function useTaskPageDetailRouting(
   const saved = useLinearCommittedState(target, seed, scope)
   const { publish, committed } = saved
   const linearSelection = saved.value
-  const selectedLinearIssueId = linearSelection.id
+  const connection = useAppStoreFields(['linearStatusContextKey', 'linearStatus'], (state) =>
+    state.linearStatusContextKey === scope.runtimeContextKey
+      ? linearStatusConnection(state.linearStatus)
+      : null
+  )
+  const fromOtherConnection =
+    connection !== null &&
+    linearSelection.fallback !== null &&
+    connection !== linearConnectionOf(linearSelection.fallback)
+  const selectedLinearIssueId = fromOtherConnection ? null : linearSelection.id
   const selectedLinearIssueFallback = linearSelection.fallback
   const selectedLinearIssueCanFloat = linearSelection.canFloat
   const selectedLinearIssue = selectedLinearIssueId ? selectedLinearIssueFallback : null
@@ -136,6 +147,12 @@ export function useTaskPageDetailRouting(
     },
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Why: publish captures the full source/runtime target; committed is the stable current reducer pointer.
     [publish, committed]
+  )
+  useRestoredLinearIssueRead(
+    fromOtherConnection ? linearSelection : null,
+    connection,
+    linearDetailSourceContext,
+    setSelectedLinearIssue
   )
   const clearSelectedLinearIssue = useCallback(
     () => setSelectedLinearIssue(null),

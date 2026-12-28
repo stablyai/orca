@@ -17,6 +17,7 @@ import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-c
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { ClaudeLinearNotice } from '../ClaudeLinearNotice'
 import { LinearIssueActivity } from './linear-issue-activity'
 import { LinearIssueSubIssues } from './linear-issue-sub-issues'
 import { useLinearIssueWorkspaceDetail } from './linear-issue-workspace-detail-state'
@@ -111,6 +112,14 @@ function LinearIssueWorkspaceIssue({
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
         <div className="mx-auto grid w-full grid-cols-1 gap-10 px-7 py-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:px-10 xl:px-12">
           <main className="min-w-0">
+            {detail.displayed.readOnly ? (
+              <div className="mb-6">
+                <ClaudeLinearNotice
+                  workspace={detail.displayed.workspaceName ?? 'Linear'}
+                  sourceContext={sourceContext}
+                />
+              </div>
+            ) : null}
             <LinearIssueTextEditor issue={detail.displayed} sourceContext={sourceContext} />
             <LinearIssueSubIssues
               issue={detail.displayed}

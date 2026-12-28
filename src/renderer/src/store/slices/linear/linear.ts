@@ -51,6 +51,7 @@ function createDeferredLinearActions(set: AppStoreSet, get: AppStoreGet) {
     [
       'testLinearConnection',
       'connectLinear',
+      'chooseLinearConnection',
       'selectLinearWorkspace',
       'disconnectLinear',
       'disconnectLinearWorkspace',
@@ -77,6 +78,7 @@ function createDeferredLinearActions(set: AppStoreSet, get: AppStoreGet) {
     ...deferred,
     testLinearConnection: (workspaceId) => deferred.testLinearConnection(scope(), workspaceId),
     connectLinear: (apiKey) => deferred.connectLinear(scope(), apiKey),
+    chooseLinearConnection: (choice) => deferred.chooseLinearConnection(scope(), choice),
     selectLinearWorkspace: (workspaceId) => deferred.selectLinearWorkspace(scope(), workspaceId),
     disconnectLinear: () => deferred.disconnectLinear(scope()),
     disconnectLinearWorkspace: (workspaceId) =>

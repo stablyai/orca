@@ -5,6 +5,8 @@ import {
   linearTeamStates
 } from '@/runtime/linear/runtime-linear-project-client'
 import { getLinearRuntimeTarget } from '@/runtime/linear/runtime-linear-client'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { taskProviderErrorText } from '../task-provider-error-copy'
 import type { RowLessSource as RuntimeLinearSettings } from '@/runtime/hosts/selection/default-creation-host'
 import type {
   LinearLabel,
@@ -171,7 +173,7 @@ function useTeamsMetadataList<T extends { id: string }>(
         setState((s) => ({
           ...s,
           loading: false,
-          error: err instanceof Error ? err.message : errorFallback
+          error: taskProviderErrorText(readIpcErrorDetail(err) ?? errorFallback)
         }))
       })
   }, [requestKey, stableTeamIds, workspaceId, store, loadTeam, errorFallback])

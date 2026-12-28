@@ -19,6 +19,7 @@ import {
   mapIssueForWorkspace,
   normalizeConcreteWorkspaceId
 } from '../collections/linear-collection-models'
+import { listClaudeLinearViewIssues } from '../claude-mcp/claude-linear-browse'
 import { readConcreteCollection } from './linear-project-collection-read'
 import { linearConnectionHasNextPage } from '../issues/context/linear-connection-pages'
 
@@ -80,6 +81,7 @@ export async function listProjectIssues(
         return project.issues
       })
     },
-    force
+    force,
+    (scope) => listClaudeLinearViewIssues(scope, { type: 'Project', projectId: id }, first)
   )
 }

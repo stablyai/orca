@@ -71,6 +71,7 @@ export type LinearRpcResults = {
   'linear.agentTeamList': LinearTeamListResult
   'linear.agentTeamMembers': LinearTeamMembersResult
   'linear.agentTeamStates': LinearTeamStatesResult
+  'linear.chooseConnection': LinearConnectionStatus
   'linear.commentDelete': LinearCommentDeleteResult
   'linear.commentEdit': LinearCommentEditResult
   'linear.connect': LinearConnectResult

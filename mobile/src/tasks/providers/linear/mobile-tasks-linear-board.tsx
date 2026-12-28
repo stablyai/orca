@@ -78,7 +78,7 @@ export function renderMobileTasksLinearBoard(
                       styles.linearStatePill,
                       pressed && pressedStyle
                     ]}
-                    disabled={mutatingStatus}
+                    disabled={mutatingStatus || issue.readOnly}
                     accessibilityRole="button"
                     accessibilityLabel={t(
                       'tasks.linearList.changeStatusFrom',
@@ -103,7 +103,7 @@ export function renderMobileTasksLinearBoard(
                     <Text style={[styles.statusText, styles.statusTextFlex]} numberOfLines={1}>
                       {issue.state.name}
                     </Text>
-                    <ChevronDown size={12} color={colors.textSecondary} />
+                    {issue.readOnly ? null : <ChevronDown size={12} color={colors.textSecondary} />}
                   </Pressable>
                 ) : null}
               </Pressable>
