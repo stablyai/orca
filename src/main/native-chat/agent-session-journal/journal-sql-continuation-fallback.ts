@@ -18,7 +18,7 @@ import {
   readLatestDeliveredPrompt
 } from './history/journal-sql-history-existence'
 import {
-  CLIPPED_DSH_SNAPSHOT_SQL,
+  clipDshSnapshots,
   CONTINUED_ROW_BYTES,
   EXPORT_BOUNDED_PAYLOAD,
   fitOversizedItemToBudget,
@@ -93,7 +93,6 @@ const HANDOFF_COLUMNS = `item_id, sequence, ordinal, kind, message_role, item_ow
     WHEN kind='message' THEN CASE WHEN octet_length(payload_json)<=? THEN payload_json END
     ELSE ${EXPORT_BOUNDED_PAYLOAD} END AS payload_json,
   CASE WHEN kind NOT IN ('status','message') THEN ${ITEM_CLIPPED_SQL} ELSE 0 END AS clipped,
-  ${CLIPPED_DSH_SNAPSHOT_SQL} AS dsh_snapshot,
   CASE WHEN kind IN ('tool-call','diff') THEN ${EXPORT_STORED_BLOB} END AS output_blob`
 
 export function readHandoffContinuation(
@@ -113,6 +112,8 @@ export function readHandoffContinuation(
   const scanLimit = boundary.maxScanRows ?? 256
   const hydrated = new Map<string, Candidate | null>()
 
+  const clipDsh = clipDshSnapshots(db, prefix)
+  let needsPairing = false
   const hydrate = (row: SqliteRow): Candidate | null => {
     const id = String(row.item_id)
     const json = typeof row.payload_json === 'string' ? row.payload_json : null
@@ -123,7 +124,8 @@ export function readHandoffContinuation(
       return null
     }
     const jsonSize = json === null ? 0 : Buffer.byteLength(json)
-    const clipped = excerptLargeHandoffProse(parsed, jsonSize)
+    const clipped = clipDsh(parsed, row.clipped === 1) || excerptLargeHandoffProse(parsed, jsonSize)
+    needsPairing ||= needsDshResultPairing(parsed)
     const stored = json !== null && hasJournalStoredOutput(parsed)
     const { item, taken } = stored
       ? resolveStoredContinuationItem(db, prefix, json, parsed, row)
@@ -143,9 +145,7 @@ export function readHandoffContinuation(
           : undefined,
       taskList:
         row.task_list_frame === 1 ||
-        (call !== null &&
-          (row.dsh_snapshot === 1 ||
-            nativeChatTaskListTool(journalTaskCall(item.itemId, call).name) !== null)),
+        (call !== null && nativeChatTaskListTool(journalTaskCall(item.itemId, call).name) !== null),
       ordinal: Number(row.ordinal)
     }
     hydrated.set(id, candidate)
@@ -217,24 +217,8 @@ export function readHandoffContinuation(
     truncated ||= scanned >= scanLimit
   }
 
-  // Pair older imports before fitting the tail can separate an error from its call.
-  if (tail.some(({ item }) => needsDshResultPairing(item))) {
-    const items = tail.toReversed().map(({ item }) => item)
-    reconcileDshTaskFailures(items)
-    for (const [index, item] of items.entries()) {
-      const candidate = tail[tail.length - 1 - index]!
-      if (candidate.item === item) {
-        continue
-      }
-      const bytes = jsonBytes(item) + 1
-      remaining += candidate.bytes - bytes
-      candidate.item = item
-      candidate.bytes = bytes
-      if (item.body.kind === 'tool-call' && item.body.state === 'failed') {
-        candidate.taskList = false
-      }
-    }
-    truncated ||= remaining < 0
+  if (needsPairing && reconcileTailTasks(tail) > remaining) {
+    truncated = true
   }
 
   let byId: ReturnType<Database.Database['prepare']> | undefined
@@ -312,6 +296,27 @@ export function readHandoffContinuation(
     ),
     truncated
   }
+}
+
+// Pair older imports before fitting the tail can separate an error from its call.
+function reconcileTailTasks(tail: Candidate[]): number {
+  let delta = 0
+  const items = tail.toReversed().map(({ item }) => item)
+  reconcileDshTaskFailures(items)
+  for (const [index, item] of items.entries()) {
+    const candidate = tail[tail.length - 1 - index]!
+    if (candidate.item === item) {
+      continue
+    }
+    const bytes = jsonBytes(item) + 1
+    delta += bytes - candidate.bytes
+    candidate.item = item
+    candidate.bytes = bytes
+    if (item.body.kind === 'tool-call' && item.body.state === 'failed') {
+      candidate.taskList = false
+    }
+  }
+  return delta
 }
 
 /** The candidate within `allowance`, its message trimmed when it is larger. */
@@ -407,7 +412,8 @@ function selectHandoffTail(
       (dropped ||
         (row.clipped &&
           row.item.body.kind === 'tool-call' &&
-          journalTaskList(row.item.itemId, row.item.body) === null))
+          (row.item.body.input === null ||
+            journalTaskList(row.item.itemId, row.item.body) === null)))
     ) {
       taskListDropped = true
     }

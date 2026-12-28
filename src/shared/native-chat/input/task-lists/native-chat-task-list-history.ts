@@ -67,6 +67,14 @@ export function nativeChatTaskListPredecessors(
   const previous: NativeChatTaskListPredecessors = {}
   const activeByKey = new Map<string, NativeChatToolCallBlock>()
   for (const message of messages) {
+    const first = message.blocks[0]
+    if (first?.type === 'text' && first.harnessSwitch) {
+      const { fromAgent, toAgent } = first.harnessSwitch
+      if ((fromAgent === 'dsh') !== (toAgent === 'dsh')) {
+        delete previous.todowrite
+        snapshot = undefined
+      }
+    }
     const clearedPlanId = removedTaskListPlanId(message)
     if (clearedPlanId) {
       const key = `plan:${clearedPlanId}`

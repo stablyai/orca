@@ -5,6 +5,8 @@ import {
 } from '../../native-chat/input/task-lists/native-chat-task-list'
 import { asPlainRecord } from '../../validation/plain-record'
 
+export const DSH_SNAPSHOT_LIMIT = 20
+
 export function isDshTodoWriteName(name: string): boolean {
   return name.trim().toLowerCase() === 'todo_write'
 }

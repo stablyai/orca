@@ -1,3 +1,4 @@
+import { spelledProviderTimelineItemKey } from './provider-timeline-item-key'
 import type { AgentJournalItemIdentity } from './agent-session-journal-identity'
 import { parseAgentJournalItemKey } from './agent-session-journal-item-key'
 import { dshTodoInput, isDshTodoWriteName } from './agent-session-journal-task-list'
@@ -16,53 +17,57 @@ function toolResult(body: AgentJournalItemBody) {
   return result?.type === 'tool-result' ? result : undefined
 }
 
-export function needsDshResultPairing(item: AgentJournalRenderItem): boolean {
-  const { body } = item
-  return (
-    (body.kind === 'tool-call' ? !!body.dshPrecedingCalls : !!toolResult(body)?.isError) &&
-    item.itemId.startsWith('legacy:dsh:')
-  )
+function isAcpTool(id: AgentJournalItemIdentity | null) {
+  const key = id?.provider === 'legacy' ? spelledProviderTimelineItemKey(id.recordId) : null
+  return key?.startsWith('tool%3A')
+}
+
+export function needsDshResultPairing({ itemId, body, turnScope }: AgentJournalRenderItem) {
+  if (turnScope?.kind === 'turn' || !itemId.startsWith('legacy:dsh:')) {
+    return false
+  }
+  if (body.kind !== 'tool-call') {
+    return !!toolResult(body)?.isError
+  }
+  return body.dshPrecedingCalls === undefined
+    ? body.state !== 'running' && !body.output && !isAcpTool(parseAgentJournalItemKey(itemId))
+    : body.dshPrecedingCalls > 0 || body.state === 'failed'
 }
 
 // Count before the import retains just its newest rows. Never retain an evicted tool payload.
 export function trackDshImportOrder(limit: number) {
   const open = new Map<string, number>()
   let used = 0
-  let untracked = 0
+  let saturated = false
   return (body: AgentJournalItemBody): void => {
-    const call = body.kind === 'tool-call' ? body : undefined
-    const id = call?.callId ?? toolResult(body)?.callId
+    const id = body.kind === 'tool-call' ? body.callId : toolResult(body)?.callId
     if (!id) {
       return
     }
     const depth = open.get(id) ?? 0
     // Charge the UTF-16 key and an entry allowance even for tiny IDs.
     const cost = id.length * 2 + 64
-    if (call) {
+    if (body.kind === 'tool-call') {
       if (depth === 0) {
-        if (untracked || used + cost > limit) {
-          // Until the overflow drains, an unseen ID may still owe an earlier call its result.
-          if (untracked && isDshTodoWriteName(call.name)) {
-            call.state = 'failed'
-          }
-          untracked++
+        if (saturated || used + cost > limit) {
+          // Unknown IDs must use the retained suffix, as in older imports.
+          saturated = true
           return
         }
         used += cost
       }
-      call.dshPrecedingCalls = depth
+      body.dshPrecedingCalls = depth
       open.set(id, depth + 1)
     } else if (depth > 1) {
       open.set(id, depth - 1)
     } else if (open.delete(id)) {
       used -= cost
-    } else if (untracked) {
-      untracked--
     }
   }
 }
 
 type CallGroup<T> = {
+  scoped: boolean
   preceding: number
   results: { index: number; failed: boolean }[]
   calls: { task?: T; index: number; answered: number; depth?: number }[]
@@ -77,20 +82,23 @@ export function trackDshTasks<T extends Row>(
     const { body } = item
     const result = toolResult(body)
     const callId = body.kind === 'tool-call' ? body.callId : result?.callId
-    if (!callId) {
+    const identity =
+      callId && ('identity' in item ? item.identity : parseAgentJournalItemKey(item.itemId))
+    if (!callId || !identity || identity.provider !== 'legacy' || identity.agent !== 'dsh') {
       return
     }
-    const identity = 'identity' in item ? item.identity : parseAgentJournalItemKey(item.itemId)
-    if (identity?.provider !== 'legacy' || identity.agent !== 'dsh') {
+    // ACP settles the call itself, even when its ID reuses an unanswered import.
+    if (body.kind === 'tool-call' && body.dshPrecedingCalls === undefined && isAcpTool(identity)) {
       return
     }
     const key = JSON.stringify([identity.sessionId, callId])
     let group = groups.get(key)
     if (!group) {
-      group = { preceding: 0, results: [], calls: [] }
+      group = { scoped: false, preceding: 0, results: [], calls: [] }
       groups.set(key, group)
     }
     if (body.kind === 'tool-call') {
+      group.scoped ||= body.dshPrecedingCalls !== undefined && /^dsh:\d+:\d+:/.test(callId)
       const slot = group.calls.length
       const answered = group.results.length
       if (body.dshPrecedingCalls) {
@@ -109,34 +117,41 @@ export function trackDshTasks<T extends Row>(
     }
   }
   function finish(completeImport = false, pair?: (call: number, result?: number) => void): void {
-    for (const { calls, results, preceding } of groups.values()) {
+    for (const { calls, results, preceding, scoped } of groups.values()) {
       if (!calls.some(({ task }) => task)) {
+        for (let i = Math.max(0, results.length - preceding); pair && i < calls.length; i++) {
+          pair(calls[i]!.index)
+        }
         continue
       }
-      for (const [slot, { task: item, index, answered, depth }] of calls.entries()) {
-        // Only older imports need to infer missing calls from surplus results.
+      // Raw IDs can span steps. Only attach a result if every valid ordering pairs it here.
+      let needed = scoped ? preceding + calls.length : results.length
+      let lastSuccess = needed < preceding + calls.length ? results.length - 1 : -1
+      for (let slot = calls.length - 1; slot >= 0; slot--) {
+        const { task: item, index, answered, depth } = calls[slot]!
         const position = depth === undefined ? preceding + slot : answered + depth
-        const result = results[position]
+        const result = needed > position ? results[position] : undefined
+        needed = Math.max(answered, needed - 1)
+        while (lastSuccess >= 0 && (lastSuccess > position || results[lastSuccess]!.failed)) {
+          lastSuccess--
+        }
         const failed = result?.failed
         if (item && item.body.kind === 'tool-call' && item.body.state !== 'failed') {
           const { body } = item
+          const inferredDepth = depth === undefined ? position - answered : 0
           if (
             failed ||
             (completeImport &&
               failed === undefined &&
+              lastSuccess < needed &&
               (body.taskInputShortened || dshTodoInput(body.input)))
           ) {
             report(item, { ...body, state: 'failed' }, index)
-          } else if (
-            completeImport &&
-            failed === false &&
-            position > answered &&
-            depth === undefined
-          ) {
-            report(item, { ...body, dshPrecedingCalls: position - answered }, index)
+          } else if (completeImport && failed === false && inferredDepth > 0) {
+            report(item, { ...body, dshPrecedingCalls: inferredDepth }, index)
           }
         }
-        if (pair && (preceding || calls.length > 1)) {
+        if (pair && (!result || preceding || calls.length > 1)) {
           pair(index, result?.index)
         }
       }
@@ -150,11 +165,7 @@ export function reconcileDshTaskFailures<T extends Row>(items: T[]): void {
     items[index] = { ...item, body }
   })
   items.forEach(tracker.observe)
-  if (items[0] && 'identity' in items[0]) {
-    tracker.finish(true)
-    return
-  }
-  tracker.finish(false, (index, matching) => {
+  tracker.finish(items[0] && 'identity' in items[0], (index, matching) => {
     // Keep an overlapping pair together across handoff trimming and prose-separated tool groups.
     const call = items[index]!
     if (!('itemId' in call) || call.body.kind !== 'tool-call') {

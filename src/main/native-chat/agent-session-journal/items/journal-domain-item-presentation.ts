@@ -3,7 +3,6 @@ import {
   isDshTaskItem
 } from '#shared/agent-session/journal/agent-session-journal-task-list'
 import { BoundedMap } from '#shared/collections/bounded-map'
-import { JOURNAL_READER_REPLY_BYTE_LIMIT } from '../sql-reader/journal-sql-reader-reply-limit'
 import { boundedStoredJson, boundedStoredJsonSql } from '../output/journal-stored-json-bounds'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
@@ -44,7 +43,7 @@ export function possibleShortenedDshSql(alias: string): string {
   return `(${alias}.wire_bytes IS NOT NULL AND ${alias}.kind='tool-call' AND ${alias}.item_id GLOB 'legacy:dsh:*'
     AND octet_length(${alias}.payload_json) BETWEEN
       CASE WHEN ${alias}.output_blob IS NOT NULL THEN ${lower} ELSE ${HISTORY_PAGE_CONTENT_BUDGET_BYTES + 1} END
-      AND ${JOURNAL_READER_REPLY_BYTE_LIMIT})`
+      AND ${JOURNAL_ITEM_DETAIL_MAX_BYTES})`
 }
 
 type PresentationTarget = JournalDomainItemTarget & { bounded?: boolean }
