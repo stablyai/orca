@@ -11,6 +11,8 @@ import type {
 } from './native-chat-composer-notice'
 import type { NativeChatComposerErrorDetail } from './native-chat-composer-error-detail'
 import { useNativeChatNotesNotice } from '../../media/notes/native-chat-notes-notice'
+import { nativeChatPasteNotSavedNotice } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
+import { nativeChatHasUnsavedPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import type { StructuredConversationCommandCauses } from '../../session/structured/writes/structured-conversation-command-send'
 
@@ -72,47 +74,73 @@ export function useNativeChatComposerNotice(
     content: NativeChatComposerNoticeContent | null
   }>({ scopeKey, content: null })
   const notice = noticeState.scopeKey === scopeKey ? noticeState.content : null
+  const pasteNotSaved = nativeChatPasteNotSavedNotice()
+  const clearNotice = useCallback(() => setNoticeState({ scopeKey, content: null }), [scopeKey])
   const setNotice = useCallback(
     (text: string | null, errorText?: string, mode?: 'if-empty') =>
       setNoticeState((current) =>
-        mode === 'if-empty' && current.scopeKey === scopeKey && current.content
+        (mode === 'if-empty' && current.scopeKey === scopeKey && current.content) ||
+        (text === null &&
+          scopeKey !== undefined &&
+          current.scopeKey === scopeKey &&
+          current.content?.text === pasteNotSaved &&
+          nativeChatHasUnsavedPastedText(scopeKey))
           ? current
           : {
               scopeKey,
               content: text === null ? null : { text, ...(errorText ? { errorText } : {}) }
             }
       ),
-    [scopeKey]
+    [pasteNotSaved, scopeKey]
   )
   const notesNotice = useNativeChatNotesNotice(scopeKey)
   const hiddenCharactersNotice = useNativeChatHiddenCharactersNotice(scopeKey, draft)
-  // A paste refused for the reason a live row already gives leaves with that row.
-  const echoed =
+  const chatPaste = chatNotices?.find((line) => line.text === pasteNotSaved)
+  const noUnsavedPaste =
+    (chatPaste !== undefined || notice?.text === pasteNotSaved) &&
+    scopeKey !== undefined &&
+    !nativeChatHasUnsavedPastedText(scopeKey, draft)
+  const staleChatPaste = noUnsavedPaste ? chatPaste : undefined
+  // A paste refused for the reason a live row already gives leaves with that row; an unsaved-paste refusal leaves once none remain.
+  const dropped =
     notice !== null &&
-    [...(chatNotices ?? []), holdNotice].some((line) => line?.text === notice.text)
+    ((noUnsavedPaste && notice.text === pasteNotSaved) ||
+      [...(chatNotices ?? []), holdNotice].some((line) => line?.text === notice.text))
+  if (dropped) {
+    setNoticeState({ scopeKey, content: null })
+  }
   useEffect(() => {
-    if (echoed) {
-      setNotice(null)
-    }
-  }, [echoed, setNotice])
+    staleChatPaste?.onDismiss?.()
+  }, [staleChatPaste])
   const notices = useMemo(
     () => [
-      ...(chatNotices ?? []),
+      ...(staleChatPaste
+        ? (chatNotices ?? []).filter((line) => line !== staleChatPaste)
+        : (chatNotices ?? [])),
       ...(holdNotice ? [holdNotice] : []),
       ...(notesNotice ? [notesNotice] : []),
       ...(hiddenCharactersNotice ? [hiddenCharactersNotice] : []),
-      ...(notice && !echoed
+      ...(notice && !dropped
         ? [
             {
               key: 'composer-attachment',
               kind: 'attachment' as const,
               ...notice,
-              onDismiss: () => setNotice(null)
+              onDismiss: clearNotice
             }
           ]
         : [])
     ],
-    [chatNotices, holdNotice, notesNotice, hiddenCharactersNotice, notice, echoed, setNotice]
+    [
+      chatNotices,
+      clearNotice,
+      dropped,
+      hiddenCharactersNotice,
+      holdNotice,
+      notesNotice,
+      notice,
+      staleChatPaste
+    ]
   )
   return { notices, setNotice }
 }

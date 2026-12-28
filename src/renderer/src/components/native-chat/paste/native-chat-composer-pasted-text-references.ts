@@ -113,17 +113,25 @@ function projectPastedText<T>(
   return resolved
 }
 
+function pastedTextStates(scope: string, candidate = ''): (string | null)[] {
+  return [readNativeChatComposerDraft(scope).text, candidate]
+    .join('\n')
+    .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
+    .filter((_, index) => index % 2 === 1)
+    .map((token) => nativeChatPastedTextState(scope, token))
+}
+
 /** Both the actual candidate and its original scope must be free of unavailable identities. */
 export function nativeChatPastedTextAdmission(
   scope: string,
   candidate = ''
 ): 'saving' | 'unsaved' | null {
-  const states = [readNativeChatComposerDraft(scope).text, candidate]
-    .join('\n')
-    .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
-    .filter((_, index) => index % 2 === 1)
-    .map((token) => nativeChatPastedTextState(scope, token))
+  const states = pastedTextStates(scope, candidate)
   return states.includes('saving') ? 'saving' : states.includes('unsaved') ? 'unsaved' : null
+}
+
+export function nativeChatHasUnsavedPastedText(scope: string, candidate = ''): boolean {
+  return pastedTextStates(scope, candidate).includes('unsaved')
 }
 
 export function admitNativeChatPastedText(
