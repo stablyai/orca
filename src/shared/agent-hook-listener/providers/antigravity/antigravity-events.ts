@@ -243,7 +243,7 @@ export function normalizeAntigravityEvent(
     return null
   }
   if (conversationId) {
-    reconcileAntigravityRootConversation(state, paneKey, conversationId, lastStatus)
+    reconcileAntigravityRootConversation(state, paneKey, eventName, conversationId, lastStatus)
   }
   reopenParentRun(state, paneKey, eventName, hookPayload)
   if (replaced || eventName === 'PreInvocation') {
