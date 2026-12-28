@@ -12,6 +12,7 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
     "This automation's project now runs on its WSL host, which runs this automation there. Orca no longer runs this local copy.",
   managedHostServer: 'Needs migration to {{host}}',
   missedGraceWindow: 'This run was past its missed-run grace window when Orca next checked.',
+  newerOccurrenceDue: 'Orca skipped this because a newer scheduled run was due.',
   targetMissing:
     'The automation host is no longer registered, so this automation has nowhere to run.',
   targetReplaced:

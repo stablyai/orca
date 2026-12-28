@@ -131,7 +131,15 @@ export function createAutomationRunWriter(
     recordMissedGap: async (automation, before) => {
       const run = store.parts.automations.recordMissedAutomationGap(automation, before)
       if (run) {
-        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+        try {
+          await store.flushPendingOrThrowAsync({
+            drainToStableGeneration: false,
+            trackedOnly: true
+          })
+        } catch (error) {
+          // The row stays pending for the next save; the latest slot must still run.
+          console.warn('[automations] could not save missed runs yet:', error)
+        }
         announce(automation.id, 'run')
       }
       return run

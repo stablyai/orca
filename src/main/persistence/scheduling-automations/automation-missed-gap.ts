@@ -1,5 +1,6 @@
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import { nextAutomationOccurrenceAfter } from '#shared/automations/scheduling/automation-schedule-occurrences'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
 import { replaceAutomationRunById } from '../loading-store/automation-state/automation-runs-change-tracker'
@@ -12,9 +13,6 @@ import {
 /** Keeps a per-minute schedule cheap after weeks offline; a longer gap shows this count. */
 const MAX_COUNTED_MISSED_OCCURRENCES = 1_000
 
-const SUPERSEDED_OCCURRENCE =
-  'Orca skipped this occurrence because a newer scheduled occurrence was due.'
-
 /** One missed row for the slots from the saved next run up to `before`, in the save that moves that next run there. */
 export function recordMissedAutomationGap(
   operations: AutomationRunOperations,
@@ -26,40 +24,44 @@ export function recordMissedAutomationGap(
   if (automation.nextRunAt >= before) {
     return null
   }
-  // A crash between a run's row and the schedule's advance leaves its slot behind nextRunAt.
+  // The due pass lists automations up front, so one may be edited or removed before its turn.
+  const live = state.automations.find((entry) => entry.id === automation.id)
+  if (live?.nextRunAt !== automation.nextRunAt) {
+    return null
+  }
+  // A crash between a run's row and the schedule's advance leaves its slot after nextRunAt.
   const recorded = (state.automationRuns ?? [])
     .filter((run) => run.automationId === automation.id && run.trigger === 'scheduled')
-    .reduce(
-      (latest, run) => Math.max(latest, run.lastOccurrenceAt ?? run.scheduledFor),
-      automation.nextRunAt - 1
-    )
+    .map((run) => ({ from: run.scheduledFor, to: run.lastOccurrenceAt ?? run.scheduledFor }))
+    .filter(({ to }) => to >= automation.nextRunAt)
   const zone = automationScheduleZone(automation, authority)
   const next = (after: number) =>
     nextAutomationOccurrenceAfter(automation.rrule, automation.dtstart, after, zone)
-  const first = next(recorded)
-  if (first >= before) {
+  let first: number | null = null
+  let last = 0
+  let count = 0
+  let slot = next(automation.nextRunAt - 1)
+  while (slot < before && count < MAX_COUNTED_MISSED_OCCURRENCES) {
+    const row = recorded.find(({ from, to }) => from <= slot && slot <= to)
+    if (!row) {
+      first ??= slot
+      last = slot
+      count += 1
+    }
+    slot = next(row?.to ?? slot)
+  }
+  if (first === null) {
     return null
   }
-  let count = 1
-  for (
-    let slot = next(first);
-    slot < before && count < MAX_COUNTED_MISSED_OCCURRENCES;
-    slot = next(slot)
-  ) {
-    count += 1
+  if (slot < before) {
+    last = getLatestAutomationOccurrence(automation, authority, before - 1) ?? last
   }
   const created = createAutomationRun({ ...operations, flush: () => {} }, automation, first)
   const missed: AutomationRun = {
     ...created,
     status: 'skipped_missed',
-    error: SUPERSEDED_OCCURRENCE,
-    ...(count > 1
-      ? {
-          occurrenceCount: count,
-          lastOccurrenceAt:
-            getLatestAutomationOccurrence(automation, authority, before - 1) ?? first
-        }
-      : {})
+    ...automationRunFailure('newerOccurrenceDue'),
+    ...(count > 1 ? { occurrenceCount: count, lastOccurrenceAt: last } : {})
   }
   const previousRuns = state.automationRuns
   const { nextRuns, delta } = replaceAutomationRunById(previousRuns, created.id, missed)

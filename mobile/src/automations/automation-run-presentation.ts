@@ -241,6 +241,8 @@ const COPY: Record<
       ? t('automations.runFailures.botPaused', EN.botPaused, { bot })
       : null
   },
+  newerOccurrenceDue: (_params, t) =>
+    t('automations.runFailures.newerOccurrenceDue', EN.newerOccurrenceDue),
   earlierRunQueued: (_params, t) =>
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),

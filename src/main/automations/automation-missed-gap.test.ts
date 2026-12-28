@@ -8,6 +8,7 @@ import {
   makeRepo,
   testState
 } from '../persistence/persistence-test-harness'
+import type { Automation } from '#shared/automations/automation-definition'
 import { AutomationService } from './automation-service'
 
 let service: AutomationService | undefined
@@ -19,7 +20,14 @@ afterEach(async () => {
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
-async function historyAfterClosing(rrule: string, closedAt: string, reopenedAt: string) {
+type Store = ReturnType<typeof createStore>
+
+async function historyAfterClosing(
+  rrule: string,
+  closedAt: string,
+  reopenedAt: string,
+  beforeClosing?: (store: Store, automation: Automation) => void
+) {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-missed-gap-'))
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   vi.setSystemTime(new Date(closedAt))
@@ -37,6 +45,7 @@ async function historyAfterClosing(rrule: string, closedAt: string, reopenedAt: 
     enabled: true,
     missedRunGraceMinutes: 30
   })
+  beforeClosing?.(store, automation)
   await store.flushPendingOrThrowAsync()
   await closeTestStores()
 
@@ -94,4 +103,40 @@ it('stops counting a long gap at the limit and still shows when it ended', async
     count: 1_000,
     last: '2026-11-21T23:59:00.000Z'
   })
+})
+
+it('still records older slots when a crash left a newer run saved', async () => {
+  const history = await historyAfterClosing(
+    '*/2 * * * *',
+    '2026-11-23T15:38:00Z',
+    '2026-11-23T15:48:00Z',
+    (store, automation) =>
+      store.parts.automations.createAutomationRun(automation, Date.parse('2026-11-23T15:44:00Z'))
+  )
+  expect(history.filter((run) => run.missed)).toEqual([
+    {
+      missed: true,
+      first: '2026-11-23T15:40:00.000Z',
+      count: 3,
+      last: '2026-11-23T15:46:00.000Z'
+    }
+  ])
+})
+
+it('records nothing for an automation edited or removed since it was listed', async () => {
+  const due = Date.parse('2026-11-23T15:46:00Z')
+  const history = await historyAfterClosing(
+    '*/2 * * * *',
+    '2026-11-23T15:38:00Z',
+    '2026-11-23T15:39:00Z',
+    (store, listed) => {
+      const { automations } = store.parts
+      store.updateAutomation(listed.id, { rrule: '0 9 * * *' })
+      expect(automations.recordMissedAutomationGap(listed, due)).toBeNull()
+      store.deleteAutomation(listed.id)
+      expect(automations.recordMissedAutomationGap(listed, due)).toBeNull()
+      store.createAutomation({ ...listed, name: 'kept' })
+    }
+  )
+  expect(history).toEqual([])
 })
