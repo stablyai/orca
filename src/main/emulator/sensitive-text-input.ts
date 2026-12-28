@@ -7,7 +7,7 @@ const CLEAR_FIELD =
 
 /** Only an exact id: a name can match another device, and the active device can change. */
 export async function assertExactRunningDevice(
-  backend: Pick<EmulatorBackend, 'listDevices'>,
+  backend: Pick<EmulatorBackend, 'kind' | 'listDevices'>,
   device: string | undefined
 ): Promise<void> {
   const devices = device ? await backend.listDevices() : []
