@@ -10158,7 +10158,8 @@
           "toastMissingSkill": "Linear becerisi eksik",
           "toastInstallSkillDescription": "Ajanlarınızın Orca CLI aracılığıyla Linear görevlerini okuyup düzenleyebilmesi için Linear becerisini yükleyin.",
           "toastRemoteDescription": "{{value0}} Uzak ajan ortamlarının kendi kurulumuna ihtiyacı olabilir.",
-          "toastWslDescription": "{{value0}} Bu kurulum, seçili WSL ajan çalışma zamanında çalışır."
+          "toastWslDescription": "{{value0}} Bu kurulum, seçili WSL ajan çalışma zamanında çalışır.",
+          "modalInstallDescription": "Ajanlarınız için Linear becerisini yükleyin."
         },
         "FolderWorkspaceComposerDialog": {
           "title": "Klasör Çalışma Alanı Oluştur",

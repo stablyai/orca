@@ -8965,7 +8965,8 @@
           "toastMissingSkill": "Linear 스킬이 없습니다",
           "toastInstallSkillDescription": "Linear 스킬을 설치하여 에이전트가 Orca CLI를 통해 Linear 작업을 읽고 편집할 수 있게 하세요.",
           "toastRemoteDescription": "{{value0}} 원격 에이전트 환경에는 자체 설정이 필요할 수 있습니다.",
-          "toastWslDescription": "{{value0}} 이 설정은 선택한 WSL 에이전트 런타임에서 실행됩니다."
+          "toastWslDescription": "{{value0}} 이 설정은 선택한 WSL 에이전트 런타임에서 실행됩니다.",
+          "modalInstallDescription": "에이전트용 Linear 스킬을 설치합니다."
         },
         "FolderWorkspaceComposerDialog": {
           "title": "폴더 워크스페이스 만들기",

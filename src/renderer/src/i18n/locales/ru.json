@@ -10641,7 +10641,8 @@
           "toastMissingSkill": "Навык Linear отсутствует",
           "toastInstallSkillDescription": "Установите навык Linear, чтобы агенты могли читать и редактировать задачи Linear через Orca CLI.",
           "toastRemoteDescription": "{{value0}} Удалённым окружениям агентов может потребоваться собственная настройка.",
-          "toastWslDescription": "{{value0}} Эта настройка выполняется в выбранной среде агента WSL."
+          "toastWslDescription": "{{value0}} Эта настройка выполняется в выбранной среде агента WSL.",
+          "modalInstallDescription": "Установите навык Linear для своих агентов."
         },
         "FolderWorkspaceComposerDialog": {
           "title": "Создать рабочее пространство папки",

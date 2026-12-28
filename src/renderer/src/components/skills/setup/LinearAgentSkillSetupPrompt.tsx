@@ -162,6 +162,8 @@ export function LinearAgentSkillSetupPrompt({
     setSetupDialogOpen(false)
   }
 
+  const missingLabel = getLinearAgentSkillSetupMissingLabel(t)
+
   const toastTitle = getLinearAgentSkillSetupToastTitle(t)
 
   const toastDescription = getLinearAgentSkillSetupToastDescription(remote, agentRuntime, t)
@@ -249,8 +251,7 @@ export function LinearAgentSkillSetupPrompt({
             )}
           </div>
           <p className="leading-snug">
-            {getLinearAgentSkillSetupMissingLabel(t)}{' '}
-            {getLinearAgentSkillSetupInlineRuntimeCopy(remote, agentRuntime, t)}
+            {missingLabel} {getLinearAgentSkillSetupInlineRuntimeCopy(remote, agentRuntime, t)}
           </p>
         </div>
         <Button

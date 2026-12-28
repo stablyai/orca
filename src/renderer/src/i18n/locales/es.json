@@ -9148,7 +9148,8 @@
           "toastMissingSkill": "Falta la habilidad de Linear",
           "toastInstallSkillDescription": "Instala la habilidad de Linear para permitir que tus agentes lean y editen tareas de Linear a través de la CLI de Orca.",
           "toastRemoteDescription": "{{value0}} Los entornos de agentes remotos pueden necesitar su propia configuración.",
-          "toastWslDescription": "{{value0}} Esta configuración se ejecuta en el entorno seleccionado para los agentes de WSL."
+          "toastWslDescription": "{{value0}} Esta configuración se ejecuta en el entorno seleccionado para los agentes de WSL.",
+          "modalInstallDescription": "Instala la habilidad de Linear para tus agentes."
         },
         "FolderWorkspaceComposerDialog": {
           "title": "Crear espacio de trabajo de carpeta",

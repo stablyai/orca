@@ -82,20 +82,28 @@ export function LinearAgentSkillSetupDialog({
           <>
             <div className="px-6 pt-6 pr-20">
               <DialogHeader>
-                <DialogTitle>
-                  <Info className="mr-2 inline-block size-4 align-middle text-muted-foreground" />
+                <DialogTitle className="sr-only">
                   {t(
-                    'auto.components.settings.TaskSourceLinearSetup.skillPanelTitle',
-                    'Linear skill'
+                    'auto.components.sidebar.LinearAgentSkillSetupPrompt.modalTitle',
+                    'Enable Linear ticket access'
                   )}
                 </DialogTitle>
                 <DialogDescription className="sr-only">
                   {t(
-                    'auto.components.sidebar.LinearAgentSkillSetupPrompt.modalPrompt',
-                    'Enable agents to read and edit the attached Linear ticket.'
+                    'auto.components.sidebar.LinearAgentSkillSetupPrompt.modalInstallDescription',
+                    'Install the Linear skill for your agents.'
                   )}
                 </DialogDescription>
               </DialogHeader>
+              <div className="flex items-start gap-2 text-base font-semibold leading-snug text-foreground">
+                <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <p>
+                  {t(
+                    'auto.components.sidebar.LinearAgentSkillSetupPrompt.modalPrompt',
+                    'Enable agents to read and edit the attached Linear ticket.'
+                  )}
+                </p>
+              </div>
             </div>
             <AgentSkillSetupPanel
               className="px-6 pt-4 pb-6"
