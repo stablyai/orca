@@ -20,6 +20,16 @@ describe('resolveWorkspaceIssueReferenceProps', () => {
     ).toEqual({ githubRepo: { owner: 'acme', repo: 'old', host: 'github.com' } })
   })
 
+  it('keeps a Codeberg issue saved under the GitHub provider on its own repository', () => {
+    const linkedWorkItem = { ...githubItem, url: 'https://codeberg.org/acme/old/issues/12' }
+    expect(
+      resolveWorkspaceIssueReferenceProps(
+        { linkedIssue: 12, linkedGitLabIssue: null, linkedWorkItem },
+        null
+      )
+    ).toEqual({ githubRepo: { owner: 'acme', repo: 'old', host: 'codeberg.org' } })
+  })
+
   it('ignores a GitHub creation item once the workspace links a GitLab issue', () => {
     const workspace = { linkedIssue: null, linkedGitLabIssue: 7, linkedWorkItem: githubItem }
     expect(resolveWorkspaceIssueReferenceProps(workspace, null)).toEqual({})

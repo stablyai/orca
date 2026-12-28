@@ -1,4 +1,4 @@
-import { parseGitHubIssueOrPRLink, type RepoSlug } from '#shared/github/repositories/links'
+import { parseSavedGitHubItemLink, type RepoSlug } from '#shared/github/repositories/links'
 import { parseGitLabIssueOrMRLink, type ProjectSlug } from '#shared/new-workspace/gitlab-links'
 import { isLinkedIssueNumber } from '#shared/source-control/ai/recipes/source-control-ai-action-variables'
 import type { Worktree } from '#shared/worktree/types'
@@ -45,7 +45,7 @@ function propsFromLink(
     return null
   }
   if (link.provider === 'github') {
-    const parsed = parseGitHubIssueOrPRLink(link.url)?.slug
+    const parsed = parseSavedGitHubItemLink(link.url)?.slug
     const slug = parsed && decodeGitHubSlug(parsed)
     return slug ? { githubRepo: slug } : null
   }
