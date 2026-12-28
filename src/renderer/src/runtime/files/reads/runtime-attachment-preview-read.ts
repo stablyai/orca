@@ -8,10 +8,10 @@ import { IMAGE_FILE_MIME_TYPES } from '../../../../../shared/file-preview/image-
 import { filePreviewExtension } from '../../../../../shared/file-preview/file-preview-kind'
 import type { AttachmentTextChunk } from '#shared/attachment-text/attachment-text-source'
 import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
+import { readChatImageInPieces, type ChatImageRead } from './runtime-chat-image-pieces'
+import type { RendererRuntimeFilePreviewResult } from './runtime-paged-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
-import { readChatImageInPieces } from './runtime-chat-image-pieces'
-import type { RendererRuntimeFilePreviewResult } from './runtime-paged-file-read'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 
 type EnvironmentTarget = Extract<RuntimeClientTarget, { kind: 'environment' }>
@@ -22,7 +22,7 @@ export async function readRuntimeAttachmentPreview(
   target: EnvironmentTarget,
   path: string,
   pairingRevision: number | undefined,
-  chatImage: boolean
+  chatImage: ChatImageRead | undefined
 ): Promise<RendererRuntimeFilePreviewResult> {
   // Why: pinned before the first call, so a re-pair cannot move later ranges to another host.
   const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
@@ -32,19 +32,25 @@ export async function readRuntimeAttachmentPreview(
   const options = { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
   const mimeType = IMAGE_FILE_MIME_TYPES[filePreviewExtension(path)]
   if (chatImage && mimeType) {
-    const binaryBytes = await readChatImageInPieces(
-      target.environmentId,
-      AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-      async (offset, length) => {
+    let first: AttachmentTextChunk | undefined
+    const binaryBytes = await readChatImageInPieces({
+      ...chatImage,
+      environmentId: target.environmentId,
+      maxBytes: AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+      readPiece: async (offset, wanted) => {
+        const length = Math.min(wanted, MAX_FILE_RANGE_READ_BYTES)
         const piece = await callRuntimeRpc<AttachmentTextChunk>(
           target,
           'agentSessionAttachment.readTextChunk',
-          { path, offset, length: Math.min(length, MAX_FILE_RANGE_READ_BYTES) },
-          { timeoutMs: 60_000, expectedEnvironmentPairingRevision }
+          { path, offset, length, ...(first ? { expectedSnapshot: first.snapshot } : {}) },
+          { timeoutMs: 60_000, chatImage: true, expectedEnvironmentPairingRevision }
         )
-        return { ...piece, version: piece.snapshot }
-      }
-    )
+        first ??= piece
+        return piece
+      },
+      // The host refuses a piece of any other version, checked on both sides of its read.
+      look: async () => (first ? { size: first.size, mtime: 0, isDirectory: false } : null)
+    })
     if (binaryBytes) {
       return { content: '', binaryBytes, isBinary: true, isImage: true, mimeType }
     }

@@ -1,9 +1,7 @@
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../../shared/clipboard/clipboard-image'
 import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
-import {
-  readRemoteFilePreview,
-  type RendererRuntimeFilePreviewResult
-} from '../reads/runtime-paged-file-read'
+import type { RendererRuntimeFilePreviewResult } from '../reads/runtime-paged-file-read'
+import { readRemoteChatImage, type ChatImageRead } from '../reads/runtime-chat-image-pieces'
 import type { RuntimeReadableFileContent } from '../runtime-file-client-types'
 import { readRemoteFileContent } from '../reads/runtime-remote-file-content'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -18,10 +16,11 @@ import {
   type TerminalArtifactGrantTarget
 } from './runtime-terminal-artifact-grant'
 
-type GrantReadOptions = 'chat-image' | { pageOversizedBinary: boolean }
+type GrantReadOptions = { chatImage: ChatImageRead } | { pageOversizedBinary: boolean }
 
 export async function readHostFilePreview(
-  unpinned: TerminalArtifactGrantTarget
+  unpinned: TerminalArtifactGrantTarget,
+  chatImage: ChatImageRead
 ): Promise<RendererRuntimeFilePreviewResult> {
   const pinned = pinTerminalArtifactGrantTarget(unpinned)
   const granted = await acquireTerminalArtifactGrant(pinned)
@@ -31,7 +30,7 @@ export async function readHostFilePreview(
   return readRuntimeTerminalArtifactContent(
     { ...pinned, absolutePath: granted.absolutePath, grantId: granted.grantId },
     filePreviewForPath(granted.absolutePath)?.kind === 'image'
-      ? 'chat-image'
+      ? { chatImage }
       : { pageOversizedBinary: false }
   )
 }
@@ -102,11 +101,9 @@ async function readThroughGrant(
     absolutePath: args.absolutePath,
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
   }
-  if (options === 'chat-image') {
+  if ('chatImage' in options) {
     // The image cache needs bytes, while editor previews can stream a media URL.
-    const maxPagedBytes = CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
-    const imageOptions = { pageOversized: true, preferBinaryBytes: true, maxPagedBytes }
-    return readRemoteFilePreview(address, imageOptions, true)
+    return readRemoteChatImage(address, options.chatImage, CLIPBOARD_IMAGE_MAX_SOURCE_BYTES)
   }
   const content = await readRemoteFileContent(address, options)
   return {

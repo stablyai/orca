@@ -180,7 +180,12 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   expectedEnvironmentPairingRevision?: number,
   expectedEnvironmentRuntimeId?: string,
   forceStatusProbe?: true,
-  callOptions?: { signal?: AbortSignal; onDispatched?: () => void; responseTimeoutMs?: number }
+  callOptions?: {
+    signal?: AbortSignal
+    onDispatched?: () => void
+    responseTimeoutMs?: number
+    chatImage?: boolean
+  }
 ): Promise<RuntimeRpcResponse<TResult>> {
   const environment = resolveEnvironment(selector)
   const assertPairing = () => assertEnvironmentPairing(selector, expectedEnvironmentPairingRevision)
@@ -208,7 +213,8 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
     },
     0,
     callOptions?.signal,
-    params
+    params,
+    callOptions?.chatImage
   )
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
@@ -314,6 +320,7 @@ export const callWebRuntimeEnvironment: PreloadApi['runtimeEnvironments']['call'
   params,
   timeoutMs,
   responseTimeoutMs,
+  chatImage,
   expectedEnvironmentPairingRevision,
   expectedEnvironmentRuntimeId
 }) =>
@@ -325,7 +332,7 @@ export const callWebRuntimeEnvironment: PreloadApi['runtimeEnvironments']['call'
     expectedEnvironmentPairingRevision,
     expectedEnvironmentRuntimeId,
     undefined,
-    responseTimeoutMs !== undefined ? { responseTimeoutMs } : undefined
+    { responseTimeoutMs, chatImage }
   )
 
 export const getWebRuntimeStatus: PreloadApi['runtimeEnvironments']['getStatus'] = ({

@@ -174,7 +174,7 @@ export function useLocalImageSrcResult(
   return { src: externalSrc ?? cachedSrc ?? retainedSrc, status, cacheKey, retry }
 }
 
-// Chat reads only tiles asked for: one nobody shows by its turn in the queue is skipped.
+// Chat reads only tiles asked for: one nobody shows any more is skipped, or stops between pieces.
 const tileOnlyReads = new WeakSet<Promise<string | null>>()
 
 /** Load through the same IPC/blob cache outside React, including ProseMirror node views. */
@@ -254,9 +254,10 @@ export function loadLocalImageAbsolutePath(
   const unwanted = () =>
     superseded() ||
     (loadPromise !== undefined && tileOnlyReads.has(loadPromise) && !isLocalImageInUse(cacheKey))
+  const source = { rootPath, isWanted: () => !unwanted() }
   loadPromise = enqueueLocalImageLoad(() => {
     beginLocalImageRead(cacheKey)
-    return readLocalImagePreview(absolutePath, connectionId, runtimeContext, access, rootPath).then(
+    return readLocalImagePreview(absolutePath, connectionId, runtimeContext, access, source).then(
       async (result) => {
         if (superseded()) {
           return null
@@ -291,7 +292,9 @@ export function loadLocalImageAbsolutePath(
     )
   }, unwanted)
     .catch((error: unknown) => {
-      logLocalImageReadFailure(cacheKey, absolutePath, 'read-error', error)
+      if (!unwanted()) {
+        logLocalImageReadFailure(cacheKey, absolutePath, 'read-error', error)
+      }
       return null
     })
     .then((url) => {

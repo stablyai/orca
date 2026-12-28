@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readRuntimeFileContent, readRuntimeFilePreview } from './runtime-file-read-client'
 import { readFileInChunks } from './runtime-paged-file-read'
+import {
+  getLocalImageCacheKey,
+  loadLocalImageAbsolutePath
+} from '@/components/editor/document-images/useLocalImageSrc'
+import { subscribeToLocalImageCacheKey } from '@/components/editor/document-images/local-image-src-cache'
 import { streamDownloadedFile } from './runtime-remote-file-download'
 import {
   fsCancelDownloadedFile,
@@ -129,6 +134,14 @@ function htmlBytes(length: number): Buffer {
   return Buffer.from(body.padEnd(length - Buffer.byteLength(body) + body.length, 'x'))
 }
 
+const readChatPicture = (relativePath: string) =>
+  readRuntimeFilePreview(
+    { ...remote(relativePath), worktreePath: '/remote/repo' },
+    `/remote/repo/${relativePath}`,
+    { kind: 'chat-image' },
+    { preferBinaryBytes: true }
+  )
+
 const remote = (relativePath: string) => ({
   target: { kind: 'environment' as const, environmentId: 'env-1' },
   filePath: `/remote/repo/${relativePath}`,
@@ -182,27 +195,89 @@ describe('remote reads larger than one RPC reply', () => {
     await expect(read).rejects.toThrow('File changed on disk')
   })
 
-  it('shows one version of a chat picture rewritten between its pieces', async () => {
-    const before = Buffer.alloc(200_000, 1)
-    const after = Buffer.alloc(200_000, 2)
+  it('never joins two versions of a chat picture rewritten during its last read', async () => {
+    const before = Buffer.alloc(4 * MB, 1)
+    const after = Buffer.alloc(4 * MB, 2)
+    const stats = [{ size: 4 * MB, mtime: 10 }]
+    // The host takes a piece's times before it reads, so the torn last piece still carries the old ones.
     serveRemoteFile('plot.png', {
       bytes: after,
-      readChunk: (params) => ({
-        ...sliceChunk(params, params.offset === 0 ? before : after),
-        size: 200_000,
-        mtime: params.offset === 0 ? 10 : 20
-      })
+      stats,
+      readChunk: (params) => {
+        const { mtime } = stats[0]
+        const last = params.offset + params.length >= 4 * MB
+        if (last) {
+          stats[0] = { size: 4 * MB, mtime: 20 }
+        }
+        const page = sliceChunk(params, last || mtime === 20 ? after : before)
+        return { ...page, size: 4 * MB, mtime }
+      }
     })
 
-    const picture = await readRuntimeFilePreview(
-      { ...remote('plot.png'), worktreePath: '/remote/repo' },
-      '/remote/repo/plot.png',
-      { kind: 'chat-image' },
-      { preferBinaryBytes: true }
-    )
+    const picture = await readChatPicture('plot.png')
 
-    const bytes = picture.binaryBytes ?? Buffer.from(picture.content, 'base64')
-    expect(Buffer.compare(bytes, after)).toBe(0)
+    expect(Buffer.compare(picture.binaryBytes ?? Buffer.alloc(0), after)).toBe(0)
+  })
+
+  it('starts small again after a chat picture timed out', async () => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 1 }])
+    const lengths: number[] = []
+    const bytes = Buffer.alloc(2 * MB, 1)
+    serveRemoteFile('quick.png', {
+      bytes,
+      readChunk: (params) => {
+        lengths.push(params.length)
+        return { ...sliceChunk(params, bytes), size: bytes.length, mtime: 1 }
+      }
+    })
+    await readChatPicture('quick.png')
+    await readChatPicture('quick.png')
+    expect(lengths.slice(0, 2)).toEqual([64 * 1024, 512 * 1024])
+
+    const answer = runtimeEnvironmentCall.getMockImplementation()
+    runtimeEnvironmentCall.mockResolvedValueOnce(fail('runtime_timeout', 'Timed out'))
+    await expect(readChatPicture('quick.png')).rejects.toThrow('Timed out')
+    expect(runtimeEnvironmentCall.getMockImplementation()).toBe(answer)
+    lengths.length = 0
+    await readChatPicture('quick.png')
+    expect(lengths[0]).toBe(64 * 1024)
+  })
+
+  it('stops a chat picture nobody shows between pieces, unless someone else waits for it', async () => {
+    const context = { target: remote('').target, worktreeId: 'wt-1', worktreePath: '/remote/repo' }
+    const read = (forTile: boolean) =>
+      loadLocalImageAbsolutePath(
+        '/remote/repo/far.png',
+        undefined,
+        context,
+        { kind: 'chat-image' },
+        null,
+        forTile
+      )
+    const show = () =>
+      subscribeToLocalImageCacheKey(
+        getLocalImageCacheKey('/remote/repo/far.png', undefined, context, { kind: 'chat-image' }),
+        () => {}
+      )
+    let hide = show()
+    const offsets: number[] = []
+    const bytes = Buffer.alloc(100_000, 1)
+    serveRemoteFile('far.png', {
+      bytes,
+      readChunk: (params) => {
+        offsets.push(params.offset)
+        hide()
+        return { ...sliceChunk(params, bytes), size: bytes.length, mtime: 1 }
+      }
+    })
+
+    expect(await read(true)).toBeNull()
+    expect(offsets).toEqual([0])
+
+    hide = show()
+    const tile = read(true)
+    expect(await read(false)).toMatch(/^blob:/)
+    expect(await tile).toMatch(/^blob:/)
   })
 
   it('rejects a chunk whose payload does not match its byte count', async () => {

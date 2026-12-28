@@ -76,7 +76,8 @@ export function statRemoteRuntimeFile(
 export function readRemoteRuntimeFileChunk(
   remote: RuntimeRemoteFileAddress,
   offset: number,
-  length: number
+  length: number,
+  chatImage = false
 ): Promise<RuntimeFileReadChunkResult> {
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'readChunk')
   return callRuntimeRpc<RuntimeFileReadChunkResult>(
@@ -85,6 +86,7 @@ export function readRemoteRuntimeFileChunk(
     { ...params, offset, length },
     {
       timeoutMs: 60_000,
+      chatImage,
       expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
     }
   )
