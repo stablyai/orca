@@ -55,7 +55,8 @@ const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
 )
 const FULL_TRUST_ACCOUNT_IPC_CHANNELS = new Set<string>([
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
-  ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS
+  ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
+  'slackHandOff:redeem'
 ])
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {

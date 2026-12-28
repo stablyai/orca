@@ -151,20 +151,13 @@ export function registerLazySecondaryIpcHandlers(
       watchRendererGone: abortWhenRendererGone
     })
   })
-  registerLazyIpcHandleGroup(TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS, async (ipc) => {
-    const { registerTerminalRenderDesyncEvidenceHandler } =
-      await import('../terminal-views/terminal-render-desync-evidence')
-    registerTerminalRenderDesyncEvidenceHandler(ipc)
-  })
+  registerLazyTerminalRenderDesyncEvidenceHandlers()
   registerLazyServerDownloadCopyHandlers()
   registerLazyIpcHandleGroup(MEMORY_IPC_CHANNELS, async (ipc) => {
     const { registerMemoryHandlers } = await import('../memory')
     registerMemoryHandlers(store, ipc)
   })
-  registerLazyIpcHandleGroup(GOOGLE_SETUP_IPC_CHANNELS, async (ipc) => {
-    const { registerGoogleSetupHandlers } = await import('../google-setup')
-    registerGoogleSetupHandlers(ipc)
-  })
+  registerLazyGoogleSetupHandlers()
   registerLazyIpcHandleGroup(SLACK_HAND_OFF_IPC_CHANNELS, async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../slack-hand-off')
     registerSlackHandOffHandlers(() => runtime.getConnectorCloud(), ipc)
@@ -173,5 +166,20 @@ export function registerLazySecondaryIpcHandlers(
     const { registerAvatarGenerationHandlers } =
       await import('../../avatar-generation/avatar-generation-ipc')
     registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers(), ipc)
+  })
+}
+
+export function registerLazyTerminalRenderDesyncEvidenceHandlers(): void {
+  registerLazyIpcHandleGroup(TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS, async (ipc) => {
+    const { registerTerminalRenderDesyncEvidenceHandler } =
+      await import('../terminal-views/terminal-render-desync-evidence')
+    registerTerminalRenderDesyncEvidenceHandler(ipc)
+  })
+}
+
+export function registerLazyGoogleSetupHandlers(): void {
+  registerLazyIpcHandleGroup(GOOGLE_SETUP_IPC_CHANNELS, async (ipc) => {
+    const { registerGoogleSetupHandlers } = await import('../google-setup')
+    registerGoogleSetupHandlers(ipc)
   })
 }
