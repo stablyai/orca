@@ -131,7 +131,15 @@ const annotatedBlockComponents = {
       'blockquote',
       node as MarkdownPreviewPositionNode,
       calloutKind ? (
-        <MarkdownGitHubCallout kind={calloutKind}>{children}</MarkdownGitHubCallout>
+        <MarkdownGitHubCallout
+          kind={calloutKind}
+          data-first-paragraph-offset={
+            node?.children.find((child) => child.type === 'element' && child.tagName === 'p')
+              ?.position?.start.offset
+          }
+        >
+          {children}
+        </MarkdownGitHubCallout>
       ) : (
         <blockquote {...props}>{children}</blockquote>
       )
