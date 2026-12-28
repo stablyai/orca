@@ -10,13 +10,6 @@ export type WorktreeDrift = {
 } | null
 
 export type CoordinatorRuntime = {
-  listTerminals(
-    worktreeSelector?: string,
-    limit?: number,
-    opts?: { includeVisualLayouts?: boolean }
-  ): Promise<{
-    terminals: { handle: string; worktreeId: string; connected: boolean; writable: boolean }[]
-  }>
   parts: {
     input: {
       sendTerminalAgentPrompt(
@@ -31,9 +24,20 @@ export type CoordinatorRuntime = {
         opts?: { command?: string; title?: string }
       ): Promise<{ handle: string; worktreeId: string }>
     }
+    queries: {
+      listTerminals(
+        worktreeSelector?: string,
+        limit?: number,
+        opts?: { includeVisualLayouts?: boolean }
+      ): Promise<{
+        terminals: { handle: string; worktreeId: string; connected: boolean; writable: boolean }[]
+      }>
+    }
+    workspaces: {
+      // Resolves repositories and fetches; the coordinator only knows handles and specs.
+      probeWorktreeDrift(worktreeSelector: string): Promise<WorktreeDrift>
+    }
   }
-  // The runtime resolves repositories and fetches; the coordinator only knows handles and specs.
-  probeWorktreeDrift(worktreeSelector: string): Promise<WorktreeDrift>
   // Pane-only fallback retains reservation identity in lightweight fakes.
   getTerminalPaneKey?(handle: string): string | null
   // Omitted by lightweight fakes; absence uses the fail-closed default.

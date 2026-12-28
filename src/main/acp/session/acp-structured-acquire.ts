@@ -144,6 +144,14 @@ export async function acquireAcpStructuredSession(input: {
               onTitleChanged: deps.onTitleChanged
             })
           }
+        } else {
+          const isReplay =
+            '_meta' in event.raw &&
+            typeof event.raw._meta === 'object' &&
+            event.raw._meta !== null &&
+            'isReplay' in event.raw._meta &&
+            event.raw._meta.isReplay === true
+          slot.observeChildUpdate(event.raw.update, isReplay)
         }
         if (
           event.kind === 'known' &&
@@ -214,6 +222,7 @@ export async function acquireAcpStructuredSession(input: {
       lane,
       providerSessionId,
       attaching,
+      reopening,
       now,
       onChildNotification: () => session?.turns?.syncQueueBoundary(),
       onReplayOverflow: () =>

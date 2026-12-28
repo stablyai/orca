@@ -92,7 +92,7 @@ describe('Dispatch mail and the terminal that holds its worker', () => {
     await driveToLiveIdle(harness.runtime)
 
     const reply = insertDispatchReply(db, foreign.id, foreign.run_id)
-    harness.runtime.notifyMessageArrived(`dispatch:${foreign.id}`, reply.type)
+    harness.runtime.parts.mail.notifyMessageArrived(`dispatch:${foreign.id}`, reply.type)
     await vi.advanceTimersByTimeAsync(500)
 
     const typed = harness.write.mock.calls.map(([, payload]) => String(payload)).join('\n')
@@ -155,7 +155,7 @@ describe('Dispatch mail and the terminal that holds its worker', () => {
       await call(runtime, 'orchestration.workerStop', { dispatch: dispatch.id })
     ).toMatchObject({ ok: true, result: { state: 'stop_unknown', processAction: 'none' } })
     await driveToLiveIdle(runtime)
-    runtime.notifyMessageArrived(`dispatch:${dispatch.id}`, queued.type)
+    runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatch.id}`, queued.type)
     await vi.advanceTimersByTimeAsync(500)
 
     expect(write).not.toHaveBeenCalled()

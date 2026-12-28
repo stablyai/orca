@@ -1,5 +1,4 @@
 import { expect, it, vi } from 'vitest'
-import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../../../../mobile-web-shell/page-storage/page-storage-keys'
 import {
   loadMobileNativeChatDrafts,
   persistMobileNativeChatDrafts,
@@ -29,10 +28,15 @@ it('does not acknowledge a durable handoff when fitting discards the receiving d
     files: [],
     inFlight: []
   })
-  setMobileNativeChatDraftSource({ saved: () => drafts, restore: () => {} })
+  setMobileNativeChatDraftSource({
+    saved: () => drafts,
+    restore: () => {},
+    move: () => {},
+    held: () => []
+  })
   await loadMobileNativeChatDrafts('paired', 'workspace')
   drafts.set('paired\0workspace\0first', row('first draft'))
-  drafts.set('paired\0workspace\0reply', row('r'.repeat(PAGE_STORAGE_MAX_VALUE_CHARS)))
+  drafts.set('paired\0workspace\0reply', row('r'.repeat(1024 * 1024)))
   expect(await persistMobileNativeChatDrafts('paired', 'workspace')).toBe(false)
   drafts.set('paired\0workspace\0reply', row('recovered reply'))
   expect(await persistMobileNativeChatDrafts('paired', 'workspace')).toBe(true)

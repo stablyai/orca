@@ -15,14 +15,13 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 
 type HomePermissionRuntime = Pick<
   OrcaRuntimeService,
-  | 'bots'
-  | 'ensureStructuredAgentSessionHost'
-  | 'getExistingOrchestrationDbForReceipts'
-  | 'requireStore'
->
+  'bots' | 'getExistingOrchestrationDbForReceipts' | 'requireStore'
+> &
+  ChatHostRuntime
 
 const permissionSyncQueues = new Map<string, Promise<void>>()
 const defaultPassQueue = new Map<string, Promise<void>>()

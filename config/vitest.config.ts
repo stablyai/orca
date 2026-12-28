@@ -44,6 +44,7 @@ const testEnv = {
   ORCA_BACKGROUND_LAUNCH: '1'
 }
 const moduleCachePath = process.env.ORCA_UNIT_MODULE_CACHE_PATH
+const localeUrlPrefix = '\0orca-locale:'
 const phoneContractPattern = /\/mobile\/src\/.*\.(?:ts|tsx)(?:\?.*)?$/
 const patchedNoTestFoundLoggers = new WeakSet<object>()
 const transforms = {
@@ -111,6 +112,18 @@ const transforms = {
       // Unit tests have no asset server; retain real catalog parsing through fetch(data:).
       name: 'locale-catalog-test-assets',
       enforce: 'pre' as const,
+      resolveId(source, importer) {
+        if (
+          !source.endsWith('.json?url') ||
+          !importer ||
+          !normalizePath(importer).endsWith('/src/renderer/src/i18n/i18n.ts')
+        ) {
+          return null
+        }
+        // Keep Vite from hashing every JSON file and caching its multi-megabyte data URL.
+        const locale = /^\.\/locales\/([A-Za-z-]+)\.json\?url$/.exec(source)
+        return locale ? `${localeUrlPrefix}${locale[1]}` : null
+      },
       load(id: string) {
         const normalized = normalizePath(id)
         if (normalized.endsWith('/@pierre/highlights/dist/highlights.wasm?url')) {
@@ -125,7 +138,17 @@ const transforms = {
             `export default require.resolve(${JSON.stringify(`@vscode/tree-sitter-wasm/wasm/${fileName}`)})`
           ].join('\n')
         }
-        if (/\/i18n\/locales\/[A-Za-z-]+\.json\?url$/.test(id)) {
+        if (id.startsWith(localeUrlPrefix)) {
+          const file = `${id.slice(localeUrlPrefix.length)}.json`
+          this.addWatchFile(resolve('src/renderer/src/i18n/locales', file))
+          return [
+            `import { readFileSync } from 'node:fs'`,
+            `import { join } from 'node:path'`,
+            `const file = join(process.cwd(), 'src/renderer/src/i18n/locales', ${JSON.stringify(file)})`,
+            `export default 'data:application/json;base64,' + readFileSync(file, 'base64')`
+          ].join('\n')
+        }
+        if (/\/i18n\/locales\/[A-Za-z-]+\.json\?url$/.test(normalized)) {
           const catalog = readFileSync(id.slice(0, -4)).toString('base64')
           return `export default ${JSON.stringify(`data:application/json;base64,${catalog}`)}`
         }
@@ -142,7 +165,7 @@ const transforms = {
         }
         return null
       }
-    }
+    } satisfies Plugin
   ],
   define: {
     ORCA_FEATURE_WALL_ENABLED: 'true',

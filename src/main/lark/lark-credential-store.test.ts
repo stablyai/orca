@@ -8,6 +8,7 @@ import { CredentialDecryptionError } from '../credentials/integration-credential
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { completeLarkOwnerPairing } from './lark-identity-lookup'
+import { recordLarkSendOutcome } from './lark-send-permission'
 
 const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
@@ -278,6 +279,43 @@ describe('LarkCredentialStore', () => {
       expect(sendMessage).not.toHaveBeenCalled()
     } finally {
       service.stop()
+    }
+  })
+
+  it('swallows store read rejections in recordLarkSendOutcome without leaving an unhandled rejection', async () => {
+    const { store, filePath } = makeStore()
+    const saved = await store.saveApp({
+      appId: 'cli_testapp00000005',
+      appSecret: 'sec_five',
+      region: 'lark',
+      botId: 'bot-five'
+    })
+    writeFileSync(filePath, Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe]))
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      let settled!: () => void
+      const done = new Promise<void>((resolve) => {
+        settled = resolve
+      })
+      recordLarkSendOutcome(
+        (appId, patch, expected) =>
+          store.updateApp(appId, patch, expected).finally(() => {
+            settled()
+          }),
+        saved,
+        'missing_permission'
+      )
+      await done
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(unhandled).toEqual([])
+      expect(saved.canSendReplies).toBeUndefined()
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
     }
   })
 })

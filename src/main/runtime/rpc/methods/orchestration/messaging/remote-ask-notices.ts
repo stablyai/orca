@@ -3,6 +3,7 @@
  *  to the worker's Dispatch, and its outcome is recorded once the computer has taken it. */
 
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { getRemoteOwnedQuestion } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
@@ -47,8 +48,7 @@ export function remoteAskNotices(
     | 'callOrchestrationWorkerServer'
     | 'readMachineName'
     | 'getRuntimeId'
-    | 'notifyMessageArrived'
-  >,
+  > & { parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived'> } },
   taker: string
 ): QuestionNoticeWriter {
   const db = runtime.getOrchestrationDb()

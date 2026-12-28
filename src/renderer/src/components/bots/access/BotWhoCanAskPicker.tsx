@@ -58,7 +58,7 @@ export function useMemberSearch(
 }
 
 const matches = (name: string, needle: string): boolean =>
-  needle === '' || name.toLowerCase().includes(needle)
+  needle === '' || name.toLowerCase().normalize('NFC').includes(needle.normalize('NFC'))
 
 function PersonLabel({
   name,

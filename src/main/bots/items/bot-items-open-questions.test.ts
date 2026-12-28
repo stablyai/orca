@@ -1,3 +1,5 @@
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -132,7 +134,10 @@ it('closes the questions an answer skips, so the set is finished and its mail na
   expect(entry).toMatchObject({ waiting: false, ended: 'skipped' })
   expect(entry?.answers.map(Boolean)).toEqual([true, false, false])
   expect(view().replyingTo).toBeNull()
-  const mail = botItemChangeMail([{ event: lastComment(), item: store.get(uid)! }])
+  const mail = botItemChangeMail(
+    [{ event: lastComment(), item: store.get(uid)! }],
+    botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS)
+  )
   expect(mail?.body).toContain(
     `[Orca: they skipped the rest of that set, so these questions are closed unanswered: "${GO}", "${MERGE}". If any still matter, re-ask only those with one short --comment line saying what you took from the answers — don't re-ask answered ones.]`
   )

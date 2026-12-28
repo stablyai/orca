@@ -91,7 +91,7 @@ export function listTerminalPrompts(runtime: AgentPromptRuntime): LocatedAgentPr
     }
     let ptyId: string
     try {
-      ptyId = runtime.parts.input.getTerminalPromptRequestBinding(handle).ptyId
+      ptyId = runtime.getTerminalPromptRequestBinding(handle).ptyId
     } catch {
       continue
     }
@@ -123,7 +123,7 @@ export function terminalPtyExists(runtime: AgentPromptRuntime, ptyId: string): b
       continue
     }
     try {
-      if (runtime.parts.input.getTerminalPromptRequestBinding(handle).ptyId === ptyId) {
+      if (runtime.getTerminalPromptRequestBinding(handle).ptyId === ptyId) {
         return true
       }
     } catch {

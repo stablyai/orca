@@ -78,6 +78,8 @@ export function normalizePaletteText(original: string): NormalizedText {
     normalized += folded
     index = end
   }
+  // Fold ς to σ so a typed ς also finds Σ; one pass over the result is cheaper than one per chunk.
+  normalized = normalized.replaceAll('\u03c2', '\u03c3')
 
   if (identity) {
     return { original, normalized, starts: null, ends: null }

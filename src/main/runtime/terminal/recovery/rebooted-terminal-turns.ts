@@ -151,7 +151,7 @@ async function recoverTurn(
   }
   // A new turn, a permission request, or a different conversation supersedes the cut turn.
   if (
-    runtime
+    runtime.parts.agents
       .getAgentStatusRowsForPane(paneKey)
       .some(
         (now) =>

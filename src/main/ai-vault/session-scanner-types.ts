@@ -69,6 +69,7 @@ export type AiVaultScanOptions = {
   clineSessionsDir?: string
   kimiSessionsDir?: string
   museSessionsDir?: string
+  museAccountSessionsDirs?: readonly string[]
   jcodeSessionsDir?: string
   kiroSessionsDir?: string
   kiroV3SessionsDir?: string

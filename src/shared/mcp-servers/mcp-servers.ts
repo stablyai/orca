@@ -63,7 +63,8 @@ export const MCP_SERVER_AGENTS = [
   'grok',
   'cursor',
   'droid',
-  'antigravity'
+  'antigravity',
+  'muse'
 ] as const
 /** Maps versioned agent ids to the canonical agent id stored in `agentsOff`. */
 export function normalizeMcpAgentId(agent: string): string {

@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
@@ -118,6 +119,22 @@ describe('workspace cleanup terminal recheck at removal', () => {
       ptysStopped: false
     })
     expect(existsSync(result.worktreePath)).toBe(true)
+  })
+
+  it('keeps edits hidden from Git while removal is queued', async () => {
+    const result = await runCleanupScenario({
+      branch: 'bot/late-hidden-edit',
+      pr: makePR({ state: 'merged' }),
+      beforeRemove: ({ worktreePath }) => {
+        git(worktreePath, ['update-index', '--skip-worktree', 'file.txt'])
+        writeFileSync(join(worktreePath, 'file.txt'), 'local edit\n')
+      }
+    })
+    expect(result).toMatchObject({
+      outcome: { outcome: 'kept', keepCause: 'uncommitted-changes', keptOnRecheck: true },
+      ptysStopped: false
+    })
+    expect(readFileSync(join(result.worktreePath, 'file.txt'), 'utf8')).toBe('local edit\n')
   })
 
   it('keeps a checkout whose editor gains unsaved changes after the decision', async () => {

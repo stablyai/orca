@@ -15,7 +15,8 @@ import type { EmulatorKeyboardCapture } from './input/emulator-keyboard-submenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { EmulatorStreamOrientation, StreamSize } from './frame/emulator-device-frame-layout'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
 
@@ -31,6 +32,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   useUiLanguageRevision()
   const {
     devices,
+    listingDevices,
     selectedUdid,
     setSelectedUdid,
     loading,
@@ -104,6 +106,37 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     return () => window.removeEventListener(EMULATOR_STREAM_LOST_EVENT, onLost)
   }, [markStreamLost, worktreeId])
 
+  const noticeError = [repairError, error ?? inputError].filter(Boolean).join('\n') || null
+  const openingMessage =
+    !isLive && !listingDevices && devices.length === 0 && !noticeError
+      ? t(
+          'emulator.pane.noDevices',
+          'No emulator devices found. Add an iOS Simulator in Xcode, or an Android Virtual Device in Android Studio.'
+        )
+      : selectionRequired
+        ? emulatorOpeningMessage(selectionRequired, t, serverLabel)
+        : null
+  const paneMessage =
+    loading || repairing || listingDevices
+      ? null
+      : (openingMessage ??
+        (!isLive
+          ? t('auto.components.emulator.pane.EmulatorPane.59b08fa031', 'No emulator connected')
+          : null))
+  const [lastPaneMessage, setLastPaneMessage] = useState<{
+    text: string
+    isOpening: boolean
+  } | null>(() => (paneMessage ? { text: paneMessage, isOpening: Boolean(openingMessage) } : null))
+  if (
+    paneMessage &&
+    (lastPaneMessage?.text !== paneMessage || lastPaneMessage.isOpening !== Boolean(openingMessage))
+  ) {
+    setLastPaneMessage({ text: paneMessage, isOpening: Boolean(openingMessage) })
+  }
+  const displayedPaneMessage = paneMessage
+    ? { text: paneMessage, isOpening: Boolean(openingMessage) }
+    : lastPaneMessage
+
   return (
     <div
       data-emulator-pane
@@ -111,9 +144,9 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
       className="flex h-full min-h-0 flex-col bg-background text-sm text-foreground"
     >
       <EmulatorPaneToolbar
-        displayName={displayName}
         isLive={isLive}
         loading={loading || repairing}
+        listingDevices={listingDevices}
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
@@ -152,13 +185,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         }}
       />
 
-      {selectionRequired && (
-        <p role="status" className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
-          {emulatorOpeningMessage(selectionRequired, t, serverLabel)}
-        </p>
-      )}
       <EmulatorPaneNotice
-        error={[repairError, error ?? inputError].filter(Boolean).join('\n') || null}
+        error={noticeError}
         repairing={repairing}
         onRepairInput={!error && inputError && !loading ? () => void repairInput() : undefined}
       />
@@ -171,11 +199,16 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onPasteCapture={checkOnInteraction}
       >
         <MobileEmulatorAgentSetupGuideLayer isActive={isActive}>
-          {!isLive && !loading && !repairing ? (
-            <p className="mb-4 text-center text-xs text-muted-foreground">
-              {t('auto.components.emulator.pane.EmulatorPane.59b08fa031', 'No emulator connected')}
-            </p>
-          ) : null}
+          <Collapse open={Boolean(paneMessage)} className="shrink-0">
+            {displayedPaneMessage ? (
+              <p
+                role={displayedPaneMessage.isOpening ? 'status' : undefined}
+                className="pb-4 text-center text-xs text-balance text-muted-foreground"
+              >
+                {displayedPaneMessage.text}
+              </p>
+            ) : null}
+          </Collapse>
           <EmulatorDeviceFrame
             worktreeId={worktreeId}
             deviceId={deviceId}
@@ -183,7 +216,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             wsUrl={wsUrl}
             streamKey={streamKey}
             deviceName={displayName}
-            loading={loading}
+            loading={loading && !listingDevices}
             isLive={isLive}
             visualOrientation={visualOrientation}
             reportedOrientationRef={reportedOrientationRef}

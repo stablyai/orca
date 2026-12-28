@@ -6,9 +6,8 @@ import {
   bumpKeyMutationRevision,
   clearAccessibilityMigrationMarker,
   getKeyMutationRevision,
+  keychainAccessibleFor,
   maybeMigrateToAfterFirstUnlock,
-  pairingKeychainOptionsForGeneration as optionsForGeneration,
-  resolvePairingKeychainAccessibility,
   syncAccessibilityMigrationMarker,
   type PairingKeychainAccessibility,
   type PairingKeychainOptions
@@ -18,8 +17,24 @@ export type { PairingKeychainAccessibility, PairingKeychainOptions }
 
 const GENERATION_STORAGE_KEY = 'orca:pairing-keychain-generation'
 const PRESENCE_STORAGE_PREFIX = 'orca:pairing-keychain-presence:'
+const SERVICE_PREFIX = 'orca.pairing.v'
 // Why: every generation adds one read probe per miss; bound pathological recovery cost.
 const MAX_GENERATION = 8
+
+// A new keychain service selects a fresh Android alias to recover alias-local encryption faults (#6600).
+function serviceForGeneration(generation: number): string | undefined {
+  // Why: generation 0 must keep expo's default service so existing credentials stay readable.
+  return generation <= 0 ? undefined : `${SERVICE_PREFIX}${generation}`
+}
+
+function optionsForGeneration(
+  generation: number,
+  accessibility: PairingKeychainAccessibility = 'when-unlocked'
+): SecureStore.SecureStoreOptions {
+  const keychainAccessible = keychainAccessibleFor(accessibility)
+  const keychainService = serviceForGeneration(generation)
+  return keychainService ? { keychainAccessible, keychainService } : { keychainAccessible }
+}
 
 type LoadedGeneration =
   | { generation: number; pending: boolean; reliable: true }
@@ -29,7 +44,10 @@ type GenerationState = { generation: number; pending: boolean }
 type PresenceChange = { storageKey: string; previousRaw: string | null }
 
 let cachedGeneration: GenerationState | null = null
+let inflightGenerationLoad: Promise<LoadedGeneration> | null = null
 let keychainMutation: Promise<void> = Promise.resolve()
+// Per-key write/delete tails so reading host B never stalls behind host A's background scrub or cleanup.
+const pendingMutationsByKey = new Map<string, Promise<void>>()
 
 function parseGeneration(raw: string | null): LoadedGeneration {
   if (raw === null) {
@@ -108,16 +126,26 @@ async function loadGeneration(): Promise<LoadedGeneration> {
   if (cachedGeneration !== null) {
     return { ...cachedGeneration, reliable: true }
   }
-  try {
-    const loaded = parseGeneration(await AsyncStorage.getItem(GENERATION_STORAGE_KEY))
-    if (loaded.reliable) {
-      cachedGeneration = { generation: loaded.generation, pending: loaded.pending }
-    }
-    return loaded
-  } catch (error) {
-    // Why: don't cache or rotate from a guess; a later read may recover the durable pointer.
-    return { generation: 0, pending: false, reliable: false, error }
-  }
+  const load =
+    inflightGenerationLoad ??
+    (async (): Promise<LoadedGeneration> => {
+      try {
+        const loaded = parseGeneration(await AsyncStorage.getItem(GENERATION_STORAGE_KEY))
+        if (loaded.reliable) {
+          cachedGeneration = { generation: loaded.generation, pending: loaded.pending }
+        }
+        return loaded
+      } catch (error) {
+        // Why: don't cache or rotate from a guess; a later read may recover the durable pointer.
+        return { generation: 0, pending: false, reliable: false, error }
+      }
+    })().finally(() => {
+      if (inflightGenerationLoad === load) {
+        inflightGenerationLoad = null
+      }
+    })
+  inflightGenerationLoad = load
+  return load
 }
 
 // Why: reads only walk back from the recorded generation, so persist before writing under it.
@@ -127,9 +155,16 @@ async function commitGeneration(generation: number, pending: boolean): Promise<v
   cachedGeneration = { generation, pending }
 }
 
-function enqueueKeychainMutation(operation: () => Promise<void>): Promise<void> {
+function enqueueKeychainMutation(key: string, operation: () => Promise<void>): Promise<void> {
   const mutation = keychainMutation.then(operation)
-  keychainMutation = mutation.catch(() => {})
+  const settled = mutation.catch(() => {})
+  keychainMutation = settled
+  pendingMutationsByKey.set(key, settled)
+  void settled.finally(() => {
+    if (pendingMutationsByKey.get(key) === settled) {
+      pendingMutationsByKey.delete(key)
+    }
+  })
   return mutation
 }
 
@@ -175,34 +210,17 @@ async function setItemAtGeneration(
   }
 }
 
-async function finishRead(
-  key: string,
-  value: string,
-  generation: number,
-  accessibility: PairingKeychainAccessibility,
-  revisionBeforeRead: number,
-  signal?: AbortSignal
-): Promise<string> {
-  if (accessibility === 'after-first-unlock' && !signal?.aborted) {
-    await maybeMigrateToAfterFirstUnlock({
-      key,
-      value,
-      revisionBeforeRead,
-      enqueue: enqueueKeychainMutation,
-      writeMigrated: () =>
-        SecureStore.setItemAsync(key, value, optionsForGeneration(generation, 'after-first-unlock'))
-    })
-  }
-  return value
-}
-
+// signal: a caller that stopped waiting skips the native read once queued mutations clear.
 export async function readPairingKeychainItem(
   key: string,
   signal?: AbortSignal,
   options?: PairingKeychainOptions
 ): Promise<string | null> {
-  const accessibility = resolvePairingKeychainAccessibility(key, options)
-  await keychainMutation
+  const accessibility = options?.accessibility ?? 'when-unlocked'
+  const pendingForKey = pendingMutationsByKey.get(key)
+  if (pendingForKey) {
+    await pendingForKey
+  }
   if (signal?.aborted) {
     return null
   }
@@ -211,14 +229,29 @@ export async function readPairingKeychainItem(
   if (signal?.aborted) {
     return null
   }
+  const migrate = (value: string, generation: number) =>
+    maybeMigrateToAfterFirstUnlock({
+      key,
+      value,
+      revisionBeforeRead,
+      enqueue: (operation) => enqueueKeychainMutation(key, operation),
+      writeMigrated: () =>
+        SecureStore.setItemAsync(key, value, optionsForGeneration(generation, 'after-first-unlock'))
+    })
   if (presenceGeneration !== null) {
     const value = await SecureStore.getItemAsync(
       key,
       optionsForGeneration(presenceGeneration, accessibility)
     )
-    return value === null
-      ? null
-      : finishRead(key, value, presenceGeneration, accessibility, revisionBeforeRead, signal)
+    if (value === null) {
+      // Treat Android’s absent/undecryptable null as absent so orphan cleanup remains reachable.
+      // Keep presence to prevent resurrecting an older secret; delete or re-pair clears it.
+      return null
+    }
+    if (accessibility === 'after-first-unlock' && !signal?.aborted) {
+      await migrate(value, presenceGeneration)
+    }
+    return value
   }
   const loaded = loadedGeneration ?? (await loadGeneration())
   const firstCandidate = loaded.reliable ? loaded.generation : MAX_GENERATION
@@ -228,7 +261,10 @@ export async function readPairingKeychainItem(
       optionsForGeneration(candidate, accessibility)
     )
     if (value !== null) {
-      return finishRead(key, value, candidate, accessibility, revisionBeforeRead, signal)
+      if (accessibility === 'after-first-unlock' && !signal?.aborted) {
+        await migrate(value, candidate)
+      }
+      return value
     }
   }
   return null
@@ -292,8 +328,8 @@ export function writePairingKeychainItem(
   value: string,
   options?: PairingKeychainOptions
 ): Promise<void> {
-  const accessibility = resolvePairingKeychainAccessibility(key, options)
-  return enqueueKeychainMutation(() => writePairingKeychainItemImpl(key, value, accessibility))
+  const accessibility = options?.accessibility ?? 'when-unlocked'
+  return enqueueKeychainMutation(key, () => writePairingKeychainItemImpl(key, value, accessibility))
 }
 
 async function deletePairingKeychainItemImpl(key: string): Promise<void> {
@@ -318,5 +354,5 @@ async function deletePairingKeychainItemImpl(key: string): Promise<void> {
 }
 
 export function deletePairingKeychainItem(key: string): Promise<void> {
-  return enqueueKeychainMutation(() => deletePairingKeychainItemImpl(key))
+  return enqueueKeychainMutation(key, () => deletePairingKeychainItemImpl(key))
 }

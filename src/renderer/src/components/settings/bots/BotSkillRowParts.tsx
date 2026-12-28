@@ -144,6 +144,8 @@ export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React
 export function FolderLine(props: {
   folder: string
   hostId: ExecutionHostId
+  /** Not there yet, so there is nothing to open. */
+  missing?: boolean
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -152,7 +154,7 @@ export function FolderLine(props: {
       <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
         {props.folder}
       </p>
-      {props.hostId === LOCAL_EXECUTION_HOST_ID ? (
+      {props.hostId === LOCAL_EXECUTION_HOST_ID && !props.missing ? (
         <Button
           variant="ghost"
           size="xs"
