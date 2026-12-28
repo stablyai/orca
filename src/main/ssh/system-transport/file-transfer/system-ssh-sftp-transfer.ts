@@ -135,6 +135,8 @@ export async function runSftpBatch(
       // Large healthy uploads may be slow; ServerAlive detects dead peers without a wall-clock cap.
       timeoutMs: null,
       signal: options?.signal,
+      // Cancellation must also stop sftp's ssh, or it can recreate the receipt released below.
+      terminationBarrier: true,
       env: createSystemSshEnv(options?.env)
     })
   } catch (error) {
