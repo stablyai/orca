@@ -1,6 +1,7 @@
 import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { csvSelectionBounds, type CsvCellSelection } from '../grid/csv-cell-selection'
 import { uiCollator } from '@/i18n/ui-intl-formatters'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
@@ -56,25 +57,31 @@ function swapCsvSeparators(cell: string): string {
   return cell.replace(/[.,]/g, (mark) => (mark === ',' ? '.' : ','))
 }
 
-/** A numeric cell without rounding: `digits` shifted `scale` places right of the point. */
-function exactAmount(cell: string): { digits: bigint; scale: number } {
+// Count places before the decimal point without expanding a potentially huge power of ten.
+function exactAmount(cell: string): { sign: number; digits: string; point: bigint } {
   const [, whole = '', part = '', exponent = '0'] =
-    /(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(cell.replaceAll(',', '')) ?? []
-  const digits = BigInt(whole + part)
-  // Doubles end near e±324; a larger exponent would only build a huge integer.
-  const shift = Math.max(-400, Math.min(400, Number(exponent)))
-  return { digits: /^[^\d.]*-/.test(cell) ? -digits : digits, scale: part.length - shift }
+    /^[+-]?(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(cell.replaceAll(',', '')) ?? []
+  const digits = (whole + part).replace(/^0+/, '')
+  const sign = digits === '' ? 0 : cell.startsWith('-') ? -1 : 1
+  return { sign, digits, point: BigInt(exponent) + BigInt(digits.length - part.length) }
 }
 
 function compareExactly(a: string, b: string): number {
   if (a === b) {
     return 0
   }
-  const [left, right] = [exactAmount(a), exactAmount(b)]
-  const scale = Math.max(left.scale, right.scale)
-  const x = left.digits * 10n ** BigInt(scale - left.scale)
-  const y = right.digits * 10n ** BigInt(scale - right.scale)
-  return x === y ? 0 : x < y ? -1 : 1
+  const left = exactAmount(a)
+  const right = exactAmount(b)
+  if (left.sign !== right.sign || left.sign === 0) {
+    return left.sign - right.sign
+  }
+  if (left.point !== right.point) {
+    return left.point < right.point ? -left.sign : left.sign
+  }
+  const width = Math.max(left.digits.length, right.digits.length)
+  const x = left.digits.padEnd(width, '0')
+  const y = right.digits.padEnd(width, '0')
+  return x === y ? 0 : x < y ? -left.sign : left.sign
 }
 
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
@@ -164,10 +171,10 @@ export function csvInspectionRows(
   if (!filter && !sort) {
     return null
   }
-  const query = filter.toLocaleLowerCase()
+  const query = foldSearchText(filter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
-    if (!query || rows[row]!.some((cell) => cell.toLocaleLowerCase().includes(query))) {
+    if (!query || rows[row]!.some((cell) => foldSearchText(cell).includes(query))) {
       result.push(row)
     }
   }

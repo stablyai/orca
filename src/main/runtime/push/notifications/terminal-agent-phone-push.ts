@@ -26,8 +26,7 @@ import {
   type BotWorkspacePlace
 } from '../../../../shared/bots/work/bot-spawned-agent-mute'
 import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
-import { agentPushTurnId } from '../mobile-push-delivery-policy'
-import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
+import { PhoneAlertFanout } from '../mobile-push-delivery-policy'
 import {
   isNotificationSourceEnabled,
   mobileNotificationKind
@@ -90,8 +89,7 @@ export type TerminalAgentPhonePushDeps = {
 }
 
 export class TerminalAgentPhonePush {
-  // The burst gate the window's fan-out applies, per workspace.
-  private readonly recentDispatches = new Map<string, number>()
+  private readonly mobileFanout = new PhoneAlertFanout()
   private readonly turnNews: TerminalAgentTurnNews<TurnNews>
   private readonly hooklessNews: TerminalHooklessNews
   isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
@@ -261,8 +259,14 @@ export class TerminalAgentPhonePush {
     // The window's own fan-out gates the phone on these same preferences.
     const desktopAllowed = !settings || isNotificationSourceEnabled(settings, source, agentState)
     const now = this.deps.now()
-    const burstKey = JSON.stringify([desktopAllowed, source, agentState, worktreeId])
-    if (!reserveNotificationCooldown(this.recentDispatches, burstKey, now)) {
+    const kind = mobileNotificationKind(source, agentState)
+    const mobile = this.mobileFanout.prepare(
+      worktreeId,
+      { ...request, ...kind },
+      desktopAllowed,
+      now
+    )
+    if (!mobile) {
       return
     }
     const { title, body } = buildNotificationOptions(request, this.deps.translate)
@@ -275,13 +279,13 @@ export class TerminalAgentPhonePush {
     this.deps.dispatch({
       type: 'notification',
       ...(workspaceExecutionHostId ? { workspaceExecutionHostId } : {}),
-      ...mobileNotificationKind(source, agentState),
+      ...kind,
       title,
       body,
       worktreeId,
       paneKey,
       ...(notificationId ? { notificationId } : {}),
-      ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
+      ...mobile,
       emittedAt: now,
       ...(!desktopAllowed ? { desktopAllowed: false } : {})
     })

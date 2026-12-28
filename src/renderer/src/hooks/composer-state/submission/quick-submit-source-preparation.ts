@@ -10,18 +10,17 @@ import { isExplicitWorkspaceNameInput, resolveSmartGitHubCreateNames } from '../
 export function useQuickSubmitSourcePreparation(
   groups: Pick<
     ComposerGroups,
-    'sourceContextState' | 'workspaceIdentityState' | 'asyncComposerState' | 'derivedComposerState'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'disabledTuiAgents'
+    | 'asyncComposerState'
+    | 'derivedComposerState'
   >
 ) {
   const { linkedWorkItem, name } = groups.sourceContextState
-  const {
-    baseBranch,
-    branchNameOverride,
-    compareBaseRef,
-    disabledTuiAgents,
-    linkedGitLabMR,
-    pushTarget
-  } = groups.workspaceIdentityState
+  const { baseBranch, branchNameOverride, compareBaseRef, linkedGitLabMR, pushTarget } =
+    groups.workspaceIdentityState
+  const { disabledTuiAgents } = groups
   const { lastAutoNameRef } = groups.asyncComposerState
   const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
     groups.derivedComposerState

@@ -2,7 +2,6 @@
 import { useContext } from 'react'
 import type React from 'react'
 import { cn } from '@/lib/class-names'
-import { SyntaxColorSchemeContext } from '@/lib/syntax-highlighting/syntax-color-scheme'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPlanApprovalSubject } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
@@ -134,16 +133,13 @@ export function NativeChatApprovalRequest({
   const t = useTranslate()
   return isPlanApprovalSubject(approval.subject) ? (
     <div data-native-chat-approval-plan="true">
-      {/* The security surface follows the app's scheme, so its syntax colors do too. */}
-      <SyntaxColorSchemeContext.Provider value={null}>
-        <NativeChatMarkdown
-          content={approval.subject.text}
-          variant="document"
-          className="text-sm text-chat-foreground"
-          renderCodeBlock={NativeChatCodeBlock}
-          linkifyFilePaths
-        />
-      </SyntaxColorSchemeContext.Provider>
+      <NativeChatMarkdown
+        content={approval.subject.text}
+        variant="document"
+        className="text-sm text-chat-foreground"
+        renderCodeBlock={NativeChatCodeBlock}
+        linkifyFilePaths
+      />
       {approval.subject.filePath ? (
         <p className="mt-2 break-all">
           <span className="font-medium text-foreground">
@@ -156,7 +152,7 @@ export function NativeChatApprovalRequest({
   ) : url !== null ? (
     <NativeChatUrlTarget url={url} />
   ) : quietDetail.text !== null ? (
-    <div className={cn('space-y-1', roomy && 'rounded-md bg-foreground/5 px-3 py-2.5')}>
+    <div className={cn('space-y-1', roomy && 'rounded-lg bg-foreground/5 px-3 py-2.5')}>
       <div
         ref={quietDetailRef}
         data-native-chat-approval-detail="true"
