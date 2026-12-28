@@ -13,7 +13,7 @@ const STRUCTURE = [
   /`[^`\n]+`|^\s{0,3}(?:```|~~~)/m, // code
   /\[[^[\]\n]+\]\([^)\s]{1,2000}\)|<https?:\/\/[^<>\s]+>/, // link
   /\r?\n[ \t]*\r?\n/, // paragraphs
-  /^(?: {4}| {0,3}\t)[ \t]*\S/ // indented code; later ones follow a blank line, which paragraphs catch
+  /^(?:[ \t]*\r?\n)*(?: {4}| {0,3}\t)[ \t]*\S/ // opening indented code; later ones follow a blank line, which paragraphs catch
 ]
 
 function hasMarkdownStructure(text: string): boolean {

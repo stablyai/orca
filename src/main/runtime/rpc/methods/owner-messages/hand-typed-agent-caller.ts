@@ -7,6 +7,7 @@ import {
   unreadableArgvName,
   type ProcessTableRow
 } from '#shared/process-observation/tables/process-table-snapshot'
+import { childrenByParent, descendants } from '#shared/process-observation/tables/process-tree-walk'
 import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { readLocalPtyRootPid } from '../../../terminal/wait/launched-agent-foreground'
 import type { RpcContext } from '../../core'
@@ -16,14 +17,20 @@ export type ReadProcessTable = () => Promise<readonly ProcessTableRow[]>
 const MAX_ANCESTRY_DEPTH = 64
 
 // Hidden argv or a zombie proves nothing about who runs there; nor does a name ordinary tools share, such
-// as the `orca` launcher itself. The foreground recognizer also proves a native Claude's versioned binary.
+// as the `orca` launcher itself. The foreground recognizer also proves a native Claude's versioned binary,
+// over the pane's own tree: Orca's processes above the root hold no terminal and would refute its claim.
 function foregroundAgentPids(
   rows: readonly ProcessTableRow[],
+  rootPid: number,
   foregroundGroup: number
 ): ReadonlySet<number> {
-  const group = rows.filter((row) => row.pgid === foregroundGroup)
+  const below = new Set(
+    descendants(childrenByParent(rows.map((row) => [row.pid, row.ppid])), rootPid)
+  )
+  const pane = rows.filter((row) => row.pid === rootPid || below.has(row.pid))
+  const group = pane.filter((row) => row.pgid === foregroundGroup)
   return new Set(
-    recognizeForegroundCandidates(group, rows)
+    recognizeForegroundCandidates(group, pane)
       .filter(
         ({ candidate, recognized }) =>
           unreadableArgvName(candidate.command) === null &&
@@ -64,7 +71,7 @@ export function callerRunsUnderPaneAgent(
     }
     if (
       parent.pgid === foregroundGroup &&
-      (agentPids ??= foregroundAgentPids(rows, foregroundGroup)).has(parent.pid)
+      (agentPids ??= foregroundAgentPids(rows, rootPid, foregroundGroup)).has(parent.pid)
     ) {
       agentAbove = true
     }

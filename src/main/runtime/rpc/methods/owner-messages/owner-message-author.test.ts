@@ -25,6 +25,8 @@ const root = (pid: number, foreground: number): ProcessTableRow => ({
 // (`acli`) an agent shares; an editor 700 that left the pane.
 // Pane B: login 500 > zsh 510 > claude 600 (in front) > orca 620.
 const TABLE: ProcessTableRow[] = [
+  // Above every pane: a process that holds no terminal, as Orca's own do.
+  row(1, 0, 1, '/sbin/launchd'),
   root(100, 200),
   row(110, 100, 110, '-zsh'),
   row(200, 110, 200, 'claude'),
