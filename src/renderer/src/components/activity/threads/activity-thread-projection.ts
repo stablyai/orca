@@ -13,6 +13,7 @@ import {
   createActivityEventBuildCache,
   resetActivityEventBuildCache
 } from '../events/activity-event-build-cache'
+import { activityCatalogConnections } from '../events/activity-catalog-connections'
 import { standaloneActivityWorktreeScope } from '../events/activity-standalone-worktree'
 import { buildAgentPaneThreads, createAgentPaneThreadReuseCache } from './activity-thread-builder'
 import type { AgentPaneThread } from './activity-thread-types'
@@ -23,7 +24,6 @@ import {
 } from './activity-inbox-overflow-threads'
 import {
   subscribeActivityProjectionStore,
-  activityCatalogConnections,
   activityEventsArgsFromStoreData,
   releaseActivityTabProjection,
   sameActivityProjectionStoreInputs,

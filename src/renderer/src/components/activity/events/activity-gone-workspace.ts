@@ -26,6 +26,7 @@ import {
   type AgentStatusEntry,
   type AgentStatusOrchestrationContext
 } from '#shared/agent-status/contracts/agent-status-types'
+import { activityCatalogConnections } from './activity-catalog-connections'
 
 export function activityCatalogConfirmsAbsence(
   state: WorkspaceCatalogAbsenceState,
@@ -101,7 +102,8 @@ export function isAbandonedActivityRow(
   )
 }
 
-/** Everything `isAbandonedActivityRow` reads, for a memo that the status epoch alone would leave stale. */
+/** Everything `isAbandonedActivityRow` reads, for a memo that the status epoch alone would leave stale.
+ *  Its connections change with host statuses, so a hook must subscribe to those too. */
 export function abandonedActivityRowInputs(state: AppState): readonly unknown[] {
   return [
     selectWorktreesByRepo(state),
@@ -109,6 +111,7 @@ export function abandonedActivityRowInputs(state: AppState): readonly unknown[] 
     selectFolderWorkspaces(state),
     state.folderWorkspaceCatalogByHost,
     state.worktreeCatalogAuthorityByRepoHost,
+    activityCatalogConnections(state),
     state.repos,
     state.projectGroups,
     state.unifiedTabsByWorktree,

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
-import { useAppStore } from '@/store'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import type { AppState } from '@/store/types'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
@@ -101,7 +101,7 @@ const createActivityUnreadCountSelector = () =>
 export function useActivityUnreadCount(): number {
   const [selectActivityUnreadCount] = useState(createActivityUnreadCountSelector)
   const othersPaneKeys = useAllBotOthersWorkPaneKeys()
-  return useAppStore((state) =>
+  return useAppStoreWithHostStatuses((state) =>
     selectActivityUnreadCount(
       state,
       state.migrationUnsupportedByPtyId,

@@ -112,7 +112,7 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   const botWorkspaceKey = useAppStoreWithHostStatuses((s, statuses) =>
     bots ? selectBotWorkspaceIdsKey(s, statuses, bots) : ''
   )
-  const agents = useAppStore((state) =>
+  const agents = useAppStoreWithHostStatuses((state) =>
     selectAgentAttention(
       state,
       state.migrationUnsupportedByPtyId,
