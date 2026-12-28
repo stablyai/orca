@@ -246,16 +246,17 @@ export class OrcaAccountService {
       listener()
     }
     this.hooks.onBeforeSignOut?.()
+    let pending: Promise<SignOutCurrentOrcaProfileResult>
     try {
       // Local unlink runs synchronously. Only the captured session's remote cleanup remains.
-      const pending = signOutCurrentOrcaProfile(this.userDataPath())
+      pending = signOutCurrentOrcaProfile(this.userDataPath())
       this.pendingSignOuts.add(pending)
       const remove = (): boolean => this.pendingSignOuts.delete(pending)
       void pending.then(remove, remove)
-      return pending
     } finally {
       this.hooks.onAfterSignOut?.()
     }
+    return pending
   }
 }
 
