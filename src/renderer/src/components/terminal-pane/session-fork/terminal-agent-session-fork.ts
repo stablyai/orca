@@ -8,8 +8,13 @@ import {
   resolveCreatedWorkspaceOtherOwner
 } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { findRepoOfWorktree, repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
+import {
+  isLocalExecutionHost,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { TUI_AGENT_CONFIG } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -130,10 +135,35 @@ function forkCreationHostId(
   return endpoint.kind === 'environment' ? toRuntimeExecutionHostId(endpoint.environmentId) : at
 }
 
+type StoreState = ReturnType<typeof useAppStore.getState>
+type KnownWorktree = NonNullable<ReturnType<StoreState['getKnownWorktreeById']>>
+
+/** Match the source worktree's own host repo; only legacy unstamped rows fall back by host. */
+function resolveForkSourceRepo(
+  store: StoreState,
+  sourceWorktree: KnownWorktree,
+  creationHostId: ExecutionHostId | undefined
+) {
+  if (sourceWorktree.hostId || sourceWorktree.runtimeOwnerEnvironmentId) {
+    return findRepoOfWorktree(store.repos, sourceWorktree)
+  }
+  const rows = getIndexedReposById(store.repos, sourceWorktree.repoId)
+  if (creationHostId) {
+    const matching = rows.filter((repo) =>
+      repoMatchesHostIdentity(repo, sourceWorktree.repoId, creationHostId)
+    )
+    return matching.length === 1 ? matching[0] : undefined
+  }
+  return rows.length === 1 ? rows[0] : undefined
+}
+
 export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Promise<boolean> {
   refreshGitBashBeforeCreate()
   const store = useAppStore.getState()
-  const sourceWorktree = store.getKnownWorktreeById(fork.worktreeId)
+  const creationHostId = forkCreationHostId(store, fork.worktreeId)
+  const sourceWorktree =
+    (creationHostId ? store.getKnownWorktreeById(fork.worktreeId, creationHostId) : undefined) ??
+    store.getKnownWorktreeById(fork.worktreeId)
   if (!sourceWorktree) {
     toast.error(
       translate(
@@ -143,8 +173,14 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     )
     return false
   }
-  const sourceRepo = store.repos.find((repo) => repo.id === sourceWorktree.repoId)
-  const sourceProjectRuntime = getLocalProjectExecutionRuntimeContext(store, fork.worktreeId)
+  const sourceRepo = resolveForkSourceRepo(store, sourceWorktree, creationHostId)
+  const sourceProjectRuntime =
+    sourceRepo && (!creationHostId || isLocalExecutionHost(creationHostId))
+      ? getLocalProjectExecutionRuntimeContext(store, fork.worktreeId, undefined, undefined, {
+          worktree: sourceWorktree,
+          repo: sourceRepo
+        })
+      : undefined
   const sourceBranch = getUsableForkBase(sourceWorktree, sourceRepo, fork.worktreeId)
   if (!sourceBranch) {
     toast.error(
@@ -156,7 +192,6 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   const forkName = buildForkWorkspaceName(sourceWorktree.displayName || sourceBranch)
-  const creationHostId = forkCreationHostId(store, fork.worktreeId)
   const confirmedSetup = await confirmWorkspaceSetupDecision(
     useAppStore.getState,
     sourceWorktree.repoId,
@@ -233,7 +268,10 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
   }
 
   if (!fork.agent) {
-    activateAndRevealWorktree(forkWorktreeId, { sidebarRevealBehavior: 'auto' })
+    activateAndRevealWorktree(forkWorktreeId, {
+      sidebarRevealBehavior: 'auto',
+      ...(creationHostId ? { executionHostId: creationHostId } : {})
+    })
     return copyAgentSessionForkContext(fork)
   }
   const launchPlatform = getForkAgentLaunchPlatform({
@@ -244,6 +282,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
   return await launchSessionForkInWindow({
     requestId: createNonSecureContextUuid(),
     worktreeId: forkWorktreeId,
+    ...(creationHostId ? { executionHostId: creationHostId } : {}),
     agent: fork.agent,
     prompt: fork.prompt,
     launchPlatform,
