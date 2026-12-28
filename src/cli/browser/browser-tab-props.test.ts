@@ -14,7 +14,11 @@ function reply<T>(result: T): RuntimeRpcSuccess<T> {
   return { id: '1', ok: true, result, _meta: { runtimeId: 'rt-1' } }
 }
 
-async function runCli(argv: string[], calls: RpcCall[]): Promise<string[]> {
+async function runCli(
+  argv: string[],
+  calls: RpcCall[],
+  options: { failProps?: boolean } = {}
+): Promise<string[]> {
   const lines: string[] = []
   const client = new RuntimeClient()
   vi.spyOn(client, 'call').mockImplementation(async (method: string, params?: unknown) => {
@@ -36,6 +40,9 @@ async function runCli(argv: string[], calls: RpcCall[]): Promise<string[]> {
       })
     }
     if (method === 'session.tabs.setTabProps') {
+      if (options.failProps) {
+        throw new Error('setTabProps failed')
+      }
       return reply({ updated: true })
     }
     throw new Error(`unexpected RPC ${method}`)
@@ -66,6 +73,7 @@ describe('browser tab color and pin CLI', () => {
     expect(parseBrowserTabColor('#1F6feb')).toBe('#1f6feb')
     expect(parseBrowserTabColor('none')).toBeNull()
     expect(() => parseBrowserTabColor('mauve')).toThrow('--color must be')
+    expect(() => parseBrowserTabColor('toString')).toThrow('--color must be')
     expect(parseBrowserTabPinned('true')).toBe(true)
     expect(parseBrowserTabPinned('false')).toBe(false)
     expect(() => parseBrowserTabPinned('yes')).toThrow('--pinned must be true or false')
@@ -113,7 +121,7 @@ describe('browser tab color and pin CLI', () => {
         'tab',
         'set',
         '--page',
-        'page-1',
+        'page-alias',
         '--color',
         'none',
         '--pinned',
@@ -127,6 +135,7 @@ describe('browser tab color and pin CLI', () => {
       'browser.tabShow',
       'session.tabs.setTabProps'
     ])
+    expect(calls[0]?.params).toEqual({ page: 'page-alias' })
     expect(calls[1]?.params).toEqual({
       worktree: 'wt-1',
       tabId: 'tab-1',
@@ -138,6 +147,15 @@ describe('browser tab color and pin CLI', () => {
       color: null,
       isPinned: false
     })
+  })
+
+  it('reports the created page when applying properties fails', async () => {
+    const calls: RpcCall[] = []
+    await expect(
+      runCli(['browser', 'tab', 'create', '--worktree', 'wt-1', '--color', 'red'], calls, {
+        failProps: true
+      })
+    ).rejects.toThrow('The tab was created as page-1')
   })
 
   it('rejects an empty tab set and headless tab color before sending RPC', async () => {

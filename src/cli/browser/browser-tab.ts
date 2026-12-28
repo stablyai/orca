@@ -120,10 +120,14 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       { timeoutMs: 60_000 }
     )
     if (color !== undefined || pinned !== undefined) {
-      await applyBrowserTabProps(client, result.result.browserPageId, worktree, {
-        ...(color !== undefined ? { color } : {}),
-        ...(pinned !== undefined ? { isPinned: pinned } : {})
-      })
+      try {
+        await applyBrowserTabProps(client, result.result.browserPageId, worktree, {
+          ...(color !== undefined ? { color } : {}),
+          ...(pinned !== undefined ? { isPinned: pinned } : {})
+        })
+      } catch (error) {
+        throw withCreatedTabReceipt(error, result.result.browserPageId)
+      }
     }
     printBrowserResult(result, json, (v) => `Created tab ${v.browserPageId}`)
   },
@@ -175,6 +179,14 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     })
     printBrowserResult(result, json, (v) => JSON.stringify(v, null, 2))
   }
+}
+
+function withCreatedTabReceipt(error: unknown, browserPageId: string): Error {
+  const message = `${error instanceof Error ? error.message : String(error)}\nThe tab was created as ${browserPageId}; set its properties with \`orca browser tab set --page ${browserPageId}\`.`
+  if (error instanceof RuntimeClientError) {
+    return new RuntimeClientError(error.code, message, error.data)
+  }
+  return new RuntimeClientError('runtime_error', message)
 }
 
 // Why: BROWSER callers are often phone-only or headless sessions; when no desktop opens the page, the URL is their way on (#48645).

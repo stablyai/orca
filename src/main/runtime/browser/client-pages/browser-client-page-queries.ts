@@ -84,7 +84,7 @@ export class BrowserClientPageQueries {
           active: clientPageActive ? false : tab.active
         }))
       : []
-    const barTabIds = tabBarUnifiedIds(
+    const barEntries = tabBarEntriesByPage(
       params.tabBar ?? this.host.readBrowserTabBar?.(workspaceId) ?? []
     )
     const tabs = [
@@ -93,7 +93,7 @@ export class BrowserClientPageQueries {
         clientPageTabRow(
           page,
           this.profileFor(page.browserProfileId),
-          barTabIds.get(page.browserPageId)
+          barEntries.get(page.browserPageId)
         )
       )
     ]
@@ -238,21 +238,22 @@ export class BrowserClientPageQueries {
   }
 }
 
-function tabBarUnifiedIds(entries: readonly BrowserTabBarEntry[]): Map<string, string> {
-  const ids = new Map<string, string>()
+function tabBarEntriesByPage(
+  entries: readonly BrowserTabBarEntry[]
+): Map<string, BrowserTabBarEntry> {
+  const byPage = new Map<string, BrowserTabBarEntry>()
   for (const entry of entries) {
-    if (entry.unifiedTabId) {
-      ids.set(entry.browserPageId, entry.unifiedTabId)
-    }
+    byPage.set(entry.browserPageId, entry)
   }
-  return ids
+  return byPage
 }
 
 function clientPageTabRow(
   page: RuntimeBrowserClientPage,
   profile: BrowserProfileLabel,
-  unifiedTabId?: string
+  barEntry?: BrowserTabBarEntry
 ): BrowserTabInfo {
+  const unifiedTabId = barEntry?.unifiedTabId
   return {
     browserPageId: page.browserPageId,
     ...(unifiedTabId ? { unifiedTabId } : {}),
@@ -264,7 +265,9 @@ function clientPageTabRow(
     certificateFailure: null,
     worktreeId: toWireWorkspaceId(page.workspaceId),
     profileId: profile.id,
-    profileLabel: profile.label
+    profileLabel: profile.label,
+    ...(barEntry?.color !== undefined ? { color: barEntry.color } : {}),
+    ...(barEntry?.isPinned !== undefined ? { isPinned: barEntry.isPinned } : {})
   }
 }
 

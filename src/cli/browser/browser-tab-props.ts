@@ -20,7 +20,7 @@ export function parseBrowserTabColor(raw: string): string | null {
   if (value === 'none') {
     return null
   }
-  if (value in TAB_COLOR_PRESETS) {
+  if (Object.hasOwn(TAB_COLOR_PRESETS, value)) {
     return TAB_COLOR_PRESETS[value as TabColorPresetName]
   }
   if (HEX_COLOR.test(value)) {
@@ -79,7 +79,7 @@ export async function applyBrowserTabProps(
   return {
     ...response,
     result: {
-      browserPageId: page,
+      browserPageId: tab.browserPageId,
       ...(props.color !== undefined ? { color: props.color } : {}),
       ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {})
     }
