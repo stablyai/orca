@@ -3,6 +3,7 @@ import type { MobileNativeChatSavedDraft } from './mobile-native-chat-saved-draf
 export type RekeyedDraftEntry = {
   sourceTabId: string
   draft: MobileNativeChatSavedDraft
+  incorporatedClearSeq: number
 }
 
 export type ClearedTextSnapshot = {
@@ -29,10 +30,16 @@ export function resolveMovedTab(
 
 export function rekeyMovedEntries(
   movedTabs: ReadonlyMap<string, string>,
-  drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>
+  drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>,
+  incorporatedClearSeq = 0
 ): Map<string, RekeyedDraftEntry> {
   if (movedTabs.size === 0) {
-    return new Map([...drafts].map(([tabId, draft]) => [tabId, { sourceTabId: tabId, draft }]))
+    return new Map(
+      [...drafts].map(([tabId, draft]) => [
+        tabId,
+        { sourceTabId: tabId, draft, incorporatedClearSeq }
+      ])
+    )
   }
   const rekeyed = new Map<string, RekeyedDraftEntry>()
   const bestHops = new Map<string, number>()
@@ -40,7 +47,7 @@ export function rekeyMovedEntries(
     const { target, hops } = resolveMovedTab(movedTabs, tabId)
     if (hops < (bestHops.get(target) ?? Infinity)) {
       bestHops.set(target, hops)
-      rekeyed.set(target, { sourceTabId: tabId, draft })
+      rekeyed.set(target, { sourceTabId: tabId, draft, incorporatedClearSeq })
     }
   }
   return rekeyed
@@ -83,10 +90,11 @@ function latestClearOnPath(
   sourceTabId: string,
   movedTabs: ReadonlyMap<string, string>,
   movedAtClearSeq: ReadonlyMap<string, number>,
-  clearedTextAt: ReadonlyMap<string, number>
+  clearedTextAt: ReadonlyMap<string, number>,
+  minClearSeq = 0
 ): number {
   let current = sourceTabId
-  let arrivedAfter = 0
+  let arrivedAfter = minClearSeq
   let latest = 0
   const seen = new Set<string>()
   while (true) {
@@ -107,9 +115,10 @@ export function isPathCleared(
   sourceTabId: string,
   movedTabs: ReadonlyMap<string, string>,
   movedAtClearSeq: ReadonlyMap<string, number>,
-  clearedTextAt: ReadonlyMap<string, number>
+  clearedTextAt: ReadonlyMap<string, number>,
+  minClearSeq = 0
 ): boolean {
-  return latestClearOnPath(sourceTabId, movedTabs, movedAtClearSeq, clearedTextAt) > 0
+  return latestClearOnPath(sourceTabId, movedTabs, movedAtClearSeq, clearedTextAt, minClearSeq) > 0
 }
 
 export type PersistedDraftTracker = {
@@ -214,13 +223,14 @@ export function createPersistedDraftTracker(): PersistedDraftTracker {
     }),
     clearedTabsFor: (snapshot, unmigratedLegacy) => {
       const cleared = new Set<string>()
-      for (const [target, { sourceTabId }] of persistedEntries) {
+      for (const [target, { sourceTabId, incorporatedClearSeq }] of persistedEntries) {
         if (
           isPathCleared(
             sourceTabId,
             snapshot.movedTabs,
             snapshot.movedAtClearSeq,
-            snapshot.clearedTextAt
+            snapshot.clearedTextAt,
+            incorporatedClearSeq
           )
         ) {
           cleared.add(target)
@@ -251,8 +261,17 @@ export function createPersistedDraftTracker(): PersistedDraftTracker {
         return true
       }
       for (const tabId of omittedText) {
-        const sourceTabId = persistedEntries.get(tabId)?.sourceTabId ?? tabId
-        if (isPathCleared(sourceTabId, movedTabs, movedAtClearSeq, clearedTextAt)) {
+        const entry = persistedEntries.get(tabId)
+        const sourceTabId = entry?.sourceTabId ?? tabId
+        if (
+          isPathCleared(
+            sourceTabId,
+            movedTabs,
+            movedAtClearSeq,
+            clearedTextAt,
+            entry?.incorporatedClearSeq ?? 0
+          )
+        ) {
           return true
         }
       }
@@ -274,7 +293,7 @@ export function createPersistedDraftTracker(): PersistedDraftTracker {
     commit: (seq, kept, observedClearSeq = 0, keepClearedForLegacy = null) => {
       if (seq > persistedWriteSeq && seq >= ambiguousWriteSeq) {
         persistedWriteSeq = seq
-        setPersisted(rekeyMovedEntries(movedTabs, kept))
+        setPersisted(rekeyMovedEntries(movedTabs, kept, observedClearSeq))
         clearObservedClears(observedClearSeq, undefined, keepClearedForLegacy)
         return true
       }

@@ -1,3 +1,5 @@
+import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { draftTextHash } from '../../../../drafts/durable-draft-rows'
 import {
   isPathCleared,
   rekeyMovedDrafts,
@@ -8,7 +10,9 @@ import {
   isSavedDraftKept,
   parseSavedDrafts,
   savedDraftsValue,
-  type MobileNativeChatSavedDraft
+  unconfirmedPostImagesHash,
+  type MobileNativeChatSavedDraft,
+  type MobileNativeChatSavedImage
 } from './mobile-native-chat-saved-drafts'
 
 const draftContentKey = ({ sessionId: _sessionId, ...rest }: MobileNativeChatSavedDraft): string =>
@@ -39,13 +43,70 @@ function retainStillPresent<T>(
   return kept
 }
 
-// Keep the last confirmed draft as fallback without resurrecting cleared text or settled sends.
+function isRetiredConfirmedPost(
+  previous: MobileNativeChatSavedDraft,
+  current: MobileNativeChatSavedDraft
+): boolean {
+  const previousUnconfirmed = previous.unconfirmedPost
+  if (
+    previousUnconfirmed === undefined ||
+    current.unconfirmedPost?.id === previousUnconfirmed.id ||
+    unconfirmedPostImagesHash(previous.images) !== previousUnconfirmed.imagesHash ||
+    unconfirmedPostImagesHash(current.images) !== previousUnconfirmed.imagesHash
+  ) {
+    return false
+  }
+  const previousTrimmed = previous.text.trim()
+  return previousUnconfirmed.restoredHash
+    ? draftTextHash(previousTrimmed) === previousUnconfirmed.restoredHash
+    : previousTrimmed.length === previousUnconfirmed.textLength &&
+        draftTextHash(previousTrimmed) === previousUnconfirmed.textHash
+}
+
+function retainStillPresentImages(
+  previous: readonly MobileNativeChatSavedImage[],
+  current: readonly MobileNativeChatSavedImage[]
+): { images: MobileNativeChatSavedImage[]; retainedImageIds: string[] } {
+  const images: MobileNativeChatSavedImage[] = []
+  const retainedImageIds: string[] = []
+  if (previous.length === 0 || current.length === 0) {
+    return { images, retainedImageIds }
+  }
+  const remainingPaths = new Map<string, number>()
+  for (const image of current) {
+    remainingPaths.set(image.path, (remainingPaths.get(image.path) ?? 0) + 1)
+  }
+  for (let index = 0; index < previous.length; index += 1) {
+    const image = previous[index]!
+    const count = remainingPaths.get(image.path) ?? 0
+    if (count > 0) {
+      remainingPaths.set(image.path, count - 1)
+      images.push(image)
+      retainedImageIds.push(String(index))
+    }
+  }
+  return { images, retainedImageIds }
+}
+
+// Keep the last confirmed draft as fallback without resurrecting cleared text, confirmed posts, or superseded targets.
 function fallbackSavedDraft(
   previous: MobileNativeChatSavedDraft,
   current: MobileNativeChatSavedDraft,
   textCleared: boolean
 ): MobileNativeChatSavedDraft | null {
-  const text = current.text === '' || textCleared ? '' : previous.text
+  const retiredConfirmedPost = isRetiredConfirmedPost(previous, current)
+  const { images, retainedImageIds } = retiredConfirmedPost
+    ? { images: [], retainedImageIds: [] }
+    : retainStillPresentImages(previous.images, current.images)
+  const rawText = current.text === '' || textCleared || retiredConfirmedPost ? '' : previous.text
+  const text =
+    rawText !== '' && images.length < previous.images.length
+      ? queuedEditTextForKeptImages(
+          rawText,
+          previous.images.map((_, index) => String(index)),
+          retainedImageIds
+        )
+      : rawText
   const skills =
     text === '' ? [] : retainStillPresent(previous.skills, current.skills, JSON.stringify)
   const originSkillName = previous.skillOrigin?.slice(1)
@@ -57,17 +118,21 @@ function fallbackSavedDraft(
     text === '' || originSkillDropped || current.skillOrigin !== previous.skillOrigin
       ? undefined
       : previous.skillOrigin
-  const images = retainStillPresent(previous.images, current.images, (image) => image.path)
   const files = retainStillPresent(previous.files, current.files, JSON.stringify)
   const inFlight = retainStillPresent(previous.inFlight, current.inFlight, (send) => send.id)
   const queued = retainStillPresent(previous.queued ?? [], current.queued ?? [], JSON.stringify)
   const targetSelection =
-    current.targetSelection !== undefined ? previous.targetSelection : undefined
+    previous.targetSelection !== undefined &&
+    current.targetSelection !== undefined &&
+    JSON.stringify(previous.targetSelection) === JSON.stringify(current.targetSelection)
+      ? previous.targetSelection
+      : undefined
+  const previousUnconfirmed = previous.unconfirmedPost
   const unconfirmedPost =
-    text !== '' &&
-    previous.unconfirmedPost !== undefined &&
-    current.unconfirmedPost?.id === previous.unconfirmedPost.id
-      ? previous.unconfirmedPost
+    previousUnconfirmed !== undefined &&
+    current.unconfirmedPost?.id === previousUnconfirmed.id &&
+    (text !== '' || (previousUnconfirmed.textLength === 0 && images.length > 0))
+      ? previousUnconfirmed
       : undefined
   const candidate: MobileNativeChatSavedDraft = {
     ...(previous.sessionId !== undefined ? { sessionId: previous.sessionId } : {}),
