@@ -48,6 +48,7 @@ export class BackendSupervisor {
   private disposeFailedStartup?: () => boolean
   private desiredRunning = true
   private firstStart = true
+  private coreWasReady = false
   private startsWithoutReady = 0
   private readonly waitingReads = new Set<(retry: boolean) => void>()
   private stopChild: ((deadlineMs: number) => Promise<void>) | null = null
@@ -422,6 +423,7 @@ export class BackendSupervisor {
     this.firstStart = false
     return spawnBackendChild({
       windowRestoresTerminals,
+      coreWasReady: this.coreWasReady,
       role: this.role,
       store: this.store,
       options: this.options,
@@ -438,6 +440,7 @@ export class BackendSupervisor {
       },
       onReady: (candidate, incarnation) => {
         if (this.child === candidate) {
+          this.coreWasReady = this.role === 'runtime'
           this.startsWithoutReady = 0
           this.incarnation = incarnation
           this.connectionTracker.update(

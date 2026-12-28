@@ -337,6 +337,13 @@ export async function handleDesktopHostAction(
       browserPids: [...(env.getBrowserRendererPids?.() ?? [])]
     }
   }
+  if (parsed.op === 'restartToFinishMove') {
+    const { restartToFinishMove } = await import('../wsl/restart-to-finish-move')
+    if (!signal?.aborted) {
+      restartToFinishMove(undefined, parsed.reason)
+    }
+    return null
+  }
   if (parsed.op === 'desktopAway') {
     return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null
   }

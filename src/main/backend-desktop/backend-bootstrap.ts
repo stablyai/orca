@@ -61,7 +61,8 @@ export function sendBackendBootstrap(
   role: BackendSupervisorRole,
   options: BackendSupervisorOptions | undefined,
   onFailure: () => void,
-  windowRestoresTerminals: boolean
+  windowRestoresTerminals: boolean,
+  coreWasReady: boolean
 ): () => void {
   const backendRestarted = role === 'runtime' && hasBootstrappedRuntime
   const restartElevatedTerminals =
@@ -110,6 +111,7 @@ export function sendBackendBootstrap(
                 orcaRootTrace: orcaRootTraceAtEntry(),
                 desktopPid: process.pid,
                 windowRestoresTerminals,
+                ...(coreWasReady ? { coreWasReady } : {}),
                 windowRestore: options?.readWindowRestore?.(),
                 pluginShortcuts: options?.readPluginShortcuts?.()
               }

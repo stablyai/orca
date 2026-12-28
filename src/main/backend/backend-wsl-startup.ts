@@ -6,7 +6,16 @@ import type { WslMoveBrowserCookieCopyDependencies } from '../persistence/moving
 import type { ProfileStateWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
 import type { BackendBootstrap } from '#shared/backend/backend-service-contract'
 import { finishJournaledProjectMoves } from '../startup/wsl-startup/journaled-project-moves'
-import { adoptWslHostsGate, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
+import {
+  isDistroWorktreeMoveSettled,
+  listDistroWorktreeMoves
+} from '../wsl/filesystem/distro-worktree-move/distro-worktree-move-journal'
+import { listWslDriveUncConversionsForProfile } from '../wsl/filesystem/wsl-drive-unc-conversion-journal'
+import {
+  adoptWslHostsGate,
+  wslHostsGateOpen,
+  wslHostsServing
+} from '../wsl/host-lifecycle/wsl-host-gate'
 
 const sessionsNotReady = (): never => {
   throw new Error('wsl_move_browser_sessions_not_ready')
@@ -50,16 +59,58 @@ export async function configureBackendWslHostsGate(
   })
 }
 
+type MoveRestartReason = 'wsl-drive-conversion' | 'distro-worktree-move'
+
+function pendingMoveRestart(
+  userDataPath: string,
+  profileId: string
+): MoveRestartReason | undefined {
+  try {
+    if (
+      wslHostsGateOpen() &&
+      listWslDriveUncConversionsForProfile(userDataPath, profileId).some(
+        ({ phase }) => phase === 'prepared'
+      )
+    ) {
+      return 'wsl-drive-conversion'
+    }
+  } catch (error) {
+    console.warn('[wsl-drive-unc] Could not check for a pending conversion:', error)
+  }
+  // A branch can be between folders even with the gate closed.
+  try {
+    if (
+      listDistroWorktreeMoves(userDataPath).some(
+        (move) => move.profileId === profileId && !isDistroWorktreeMoveSettled(move)
+      )
+    ) {
+      return 'distro-worktree-move'
+    }
+  } catch (error) {
+    console.warn('[wsl-move] Could not check for a pending worktree move:', error)
+  }
+  return undefined
+}
+
 /**
  * `progress` re-arms the supervisor's 30 s no-progress kill: before each step and each conversion
  * store, so a slow conversion or move pass reads as progress rather than a stuck startup.
  */
 export function createBackendWslStartup(
-  userDataPath: string,
-  progress: (stage: string) => void
+  { paths, coreWasReady }: Pick<BackendBootstrap, 'paths' | 'coreWasReady'>,
+  progress: (stage: string) => void,
+  restartToFinishMove: (reason: MoveRestartReason) => void
 ): ProfileStateWslStartup {
+  const userDataPath = paths.userData
   return {
     async beforeDriveAnswers(profileId) {
+      if (coreWasReady) {
+        const reason = pendingMoveRestart(userDataPath, profileId)
+        if (reason) {
+          restartToFinishMove(reason)
+        }
+        return
+      }
       await finishJournaledProjectMoves(userDataPath, profileId, progress)
     },
     async beforeStore() {
@@ -76,6 +127,24 @@ export function createBackendWslStartup(
       progress('wsl-move-startup')
       const { startWslMoveStartup } =
         await import('../persistence/moving-wsl-projects/startup/wsl-move-startup')
+      if (coreWasReady) {
+        // Until the window relay takes over, a surviving page cannot confirm a safe rewrite.
+        const { setWslMoveReloadableWindows } =
+          await import('../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold')
+        const noop = () => {}
+        setWslMoveReloadableWindows(() => [
+          {
+            isDestroyed: () => false,
+            lockAndSave: async () => ({ saved: false, unsavedFiles: [] }),
+            unsavedFiles: async () => [],
+            unlock: noop,
+            reload: noop,
+            allowUnload: () => noop,
+            onPageLeft: () => noop,
+            onLoadedOrGone: () => noop
+          }
+        ])
+      }
       await startWslMoveStartup(userDataPath, store, backendWslMoveBrowserCookies(userDataPath))
     }
   }

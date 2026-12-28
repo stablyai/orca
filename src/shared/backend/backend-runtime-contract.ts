@@ -259,6 +259,10 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       ids: z.array(z.string()).readonly().optional()
     }),
     z.object({ op: z.literal('appMetrics') }),
+    z.object({
+      op: z.literal('restartToFinishMove'),
+      reason: z.enum(['wsl-drive-conversion', 'distro-worktree-move'])
+    }),
     z.object({ op: z.literal('desktopAway') }),
     z.object({ op: z.literal('plugin'), action: z.unknown() }),
     z.object({
