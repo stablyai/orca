@@ -21,9 +21,6 @@ export const hostScreenSecondaryStylesSheet = themedStyleSheet((colors) => ({
   optionSearch: {
     marginBottom: spacing.sm
   },
-  optionSegmented: {
-    marginBottom: spacing.md
-  },
   filterRepoDot: {
     width: 8,
     height: 8,

@@ -1,11 +1,23 @@
 import { build } from 'esbuild'
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 
-import { openProfileStateDatabase } from '../database/profile-state-database'
+import Database from '../../../sqlite/sync-database'
+import {
+  openProfileStateDatabase,
+  openProfileStateDatabaseReadOnly
+} from '../database/profile-state-database'
 import { readProfileStateSnapshot } from '../documents/profile-state-documents'
 import { ProfileStateWriteWorkerClient } from './profile-state-writer-worker-client'
 import { profileStateWriterFailureOutcome } from './profile-state-writer-errors'
@@ -387,6 +399,71 @@ describe('persistent profile state write worker', () => {
     } finally {
       await store?.freezeWritesAsync().catch(() => {})
       closeSpy.mockRestore()
+    }
+  })
+
+  it('reopens after a read-only write failure so the next save commits once', async (context) => {
+    const f = fixture()
+    chmodSync(f.path, 0o444)
+    let blocksWrites = false
+    const probe = new Database(f.path)
+    try {
+      probe.exec('UPDATE profile_state_meta SET value = value WHERE 0')
+    } catch {
+      blocksWrites = true
+    } finally {
+      probe.close()
+    }
+    if (!blocksWrites) {
+      chmodSync(f.path, 0o644)
+      context.skip()
+    }
+
+    const restoreWritable = (): void => {
+      for (const path of [f.path, `${f.path}-wal`, `${f.path}-shm`]) {
+        if (existsSync(path)) {
+          chmodSync(path, 0o644)
+        }
+      }
+    }
+    const client = clientFor(f.initialization)
+    try {
+      await client.ready
+      // Re-apply 0o444 after the initial normal open ran POSIX hardenSqliteDatabaseFiles.
+      chmodSync(f.path, 0o444)
+      await expect(
+        client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
+      ).rejects.toMatchObject({ code: 'profile-state-write-failed' })
+      // Writing the value already on disk succeeds via the read-only fallback; file stays 0o444 and revision stays 1.
+      expect(
+        await client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"dark"}' }])
+      ).toBe(1)
+      await expect(
+        client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
+      ).rejects.toMatchObject({ code: 'profile-state-write-failed' })
+      expect(await client.assertCurrentRevision()).toBe(1)
+      const readOnlyCheck = openProfileStateDatabaseReadOnly(f.path, f.profileId)
+      try {
+        expect(readProfileStateSnapshot(readOnlyCheck.db).revision).toBe(1)
+      } finally {
+        readOnlyCheck.db.close()
+      }
+
+      restoreWritable()
+      expect(
+        await client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
+      ).toBe(2)
+      await client.close()
+      const finalCheck = openProfileStateDatabaseReadOnly(f.path, f.profileId)
+      try {
+        const snapshot = readProfileStateSnapshot(finalCheck.db)
+        expect(snapshot.revision).toBe(2)
+        expect(JSON.parse(snapshot.json)).toEqual({ settings: { theme: 'light' } })
+      } finally {
+        finalCheck.db.close()
+      }
+    } finally {
+      restoreWritable()
     }
   })
 })

@@ -71,11 +71,9 @@ it('fails closed without calling the app-wide route when the settings proxy is d
       proxySession: () => null
     })
     const first = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     const second = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     expect(first.status).toBe('error')
@@ -86,7 +84,6 @@ it('fails closed without calling the app-wide route when the settings proxy is d
 
     vi.advanceTimersByTime(61_000)
     const third = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     expect(third.status).toBe('error')
@@ -96,7 +93,6 @@ it('fails closed without calling the app-wide route when the settings proxy is d
     // Headless hosts without fetchThroughProxy must also fail closed instead of bypassing the proxy.
     setMainHttpClient({ fetch: directFetch, proxySession: () => null })
     const headless = await fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: { configDir, envPatch: {}, provenance: 'system' }
     })
     expect(headless.status).toBe('error')

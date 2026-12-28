@@ -58,15 +58,16 @@ function createFixture(stopReceipt: unknown) {
   })
   const callOrchestrationWorkerServer = vi.fn().mockResolvedValue(stopReceipt)
   const runtime: RemoteOwnedRuntime & {
-    getPeerServerAnswerStatus: () => undefined
+    parts: { mail: { getPeerServerAnswerStatus: () => undefined } }
   } = {
     getOrchestrationDb: () => db,
     getRuntimeId: () => 'rt_home',
     resolveOrchestrationWorkerServer: async () => SERVER,
     callOrchestrationWorkerServer,
-    notifyMessageArrived: vi.fn(),
     readMachineName: () => 'home-a',
-    getPeerServerAnswerStatus: () => undefined
+    parts: {
+      mail: { notifyMessageArrived: vi.fn(), getPeerServerAnswerStatus: () => undefined }
+    }
   }
   return { db, run, link, taskId, dispatchId, runtime }
 }

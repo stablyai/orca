@@ -112,7 +112,7 @@ export async function closeMobileStructuredSessionPresentation(input: {
         (row) => row.type === 'agent-session' && row.sessionId === input.tab.sessionId
       )
       if (rows && (!current || current.id === input.tab.id)) {
-        input.runtime.retireStructuredAgentSessionTabFromSnapshot(
+        input.runtime.parts.chats.retireStructuredAgentSessionTabFromSnapshot(
           input.tab.sessionId,
           input.tab.id,
           input.worktreeId

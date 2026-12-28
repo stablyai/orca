@@ -14,6 +14,10 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { NATIVE_CHAT_INITIAL_LIMIT } from './native-chat-pagination'
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES,
+  nativeChatUsageLimitCutNeedsOlderRows
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 export function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
@@ -71,22 +75,17 @@ export function createStructuredAgentSessionReadHydrate({
     const hostReportsWholeJournalState =
       result.page.latestTurn !== undefined || result.page.working !== undefined
     if (hostReportsWholeJournalState) {
-      // Load at most one extra page only when the tail held only provider-frame status rows; older turns page on demand.
-      const restored = getState().items.filter(countsTowardInitialHistory).length
-      if (restored === 0 && getState().hasOlder) {
+      // Older turns page on demand, except to reach a turn the tail cannot show: past a tail of only
+      // provider-frame status rows (one page), or past a no-work wake turn to the turn its limit ended.
+      const readOlderPage = async (limit: number): Promise<boolean> => {
         const oldest = oldestStructuredAgentSessionCursor(getState())
         if (!oldest || shouldStop()) {
-          return
+          return false
         }
         const older = await callStructuredAgentSession<AgentSessionHistoryResult>(
           target,
           'agentSession.history',
-          {
-            sessionId,
-            direction: 'before',
-            cursor: oldest,
-            limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
-          }
+          { sessionId, direction: 'before', cursor: oldest, limit }
         )
         if (
           shouldStop() ||
@@ -94,9 +93,34 @@ export function createStructuredAgentSessionReadHydrate({
           older.page.window.oldest?.sequence === oldest.sequence ||
           oldestStructuredAgentSessionCursor(getState())?.sequence !== oldest.sequence
         ) {
-          return
+          return false
         }
         apply({ type: 'older-page', requestedCursor: oldest, page: older.page })
+        // An empty page moves nothing, so another read would ask for it again.
+        return oldestStructuredAgentSessionCursor(getState())?.sequence !== oldest.sequence
+      }
+      const restored = getState().items.filter(countsTowardInitialHistory).length
+      if (
+        restored === 0 &&
+        getState().hasOlder &&
+        !(await readOlderPage(AGENT_SESSION_INITIAL_HISTORY_LIMIT))
+      ) {
+        return
+      }
+      for (
+        let pages = 0;
+        pages < NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES &&
+        getState().hasOlder &&
+        nativeChatUsageLimitCutNeedsOlderRows(
+          getState().items,
+          getState().submissions,
+          getState().latestTurn
+        );
+        pages += 1
+      ) {
+        if (!(await readOlderPage(AGENT_SESSION_HISTORY_MAX_LIMIT))) {
+          return
+        }
       }
       return
     }

@@ -17,6 +17,7 @@ import {
   type NativeChatBotAskedItem
 } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NATIVE_CHAT_ONE_LINE_ROW_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
+import { nativeChatBotFoldDisclosureKey } from '../../messages/disclosure/native-chat-disclosure-keys'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import { timedSlotMessages } from './native-chat-timed-slot-messages'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
@@ -86,7 +87,7 @@ export function botUpdateMemberIds(message: NativeChatMessage): string[] {
 
 /** What a fold's open state is kept by: its oldest row, which no later arrival or merge replaces. */
 export function nativeChatBotFoldKey(updates: readonly NativeChatMessage[]): string {
-  return `bot-fold:${oldestId(updates[0]!)}`
+  return nativeChatBotFoldDisclosureKey(oldestId(updates[0]!))
 }
 
 /** How many rows a fold stands for, the ones the Dispatch merge already folded into its members too. */

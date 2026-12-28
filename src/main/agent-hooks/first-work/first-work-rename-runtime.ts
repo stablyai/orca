@@ -15,6 +15,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeEvents } from '../../runtime/events/runtime-events-contract'
+import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import type { SessionTabEdits } from '../../runtime/session-tabs/session-tab-edits-contract'
 import { resolveWorktreeMetaOwner } from '../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
@@ -258,7 +259,9 @@ export function firstWorkDismissDeps(
 export function firstWorkRetryDeps(
   store: Parameters<typeof firstWorkRenameDeps>[0],
   runtime: Parameters<typeof firstWorkRenameDeps>[1] &
-    Pick<OrcaRuntimeService, 'workspaceChatRecords' | 'openAgentSessionRecordStore'>
+    Pick<OrcaRuntimeService, 'openAgentSessionRecordStore'> & {
+      parts: { chats: Pick<ChatTabsPart, 'workspaceChatRecords'> }
+    }
 ): FirstWorkRetryDeps {
   const localMeta = (worktreeId: string) =>
     store.getWorktreeMetaForHost?.(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
@@ -281,7 +284,7 @@ export function firstWorkRetryDeps(
         : localMeta(worktreeId)?.createdWithAgent
     },
     nativeReads: (worktreeId) => ({
-      listSessions: () => runtime.workspaceChatRecords.ofWorkspace(worktreeId),
+      listSessions: () => runtime.parts.chats.workspaceChatRecords.ofWorkspace(worktreeId),
       readFirst: async (sessionId, sinceMs) =>
         (await runtime.openAgentSessionRecordStore()).firstSubmittedUserPrompt(sessionId, sinceMs)
     })

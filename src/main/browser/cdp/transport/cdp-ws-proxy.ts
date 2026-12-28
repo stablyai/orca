@@ -1,4 +1,4 @@
-import { WebSocketServer, type WebSocket } from 'ws'
+import { WebSocket, WebSocketServer } from 'ws'
 import { createServer, type Server } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import type { WebContents } from 'electron'
@@ -82,6 +82,10 @@ export class CdpWsProxy {
   /** Shows the agent cursor on the next node the helper resolves: its fill/check/select target. */
   pointAtNextNode(enabled: boolean): void {
     this.pointAtNextResolvedNode = enabled
+  }
+
+  hasActiveClient(): boolean {
+    return !this.stopped && this.clientUsed && this.client?.readyState === WebSocket.OPEN
   }
 
   withDevicePreset<T>(run: () => Promise<T>): Promise<DevicePresetResult<T>> {
@@ -221,8 +225,6 @@ export class CdpWsProxy {
       }
       return
     }
-    // The helper opens a short-lived version probe before connecting for real.
-    this.clientUsed ||= envelope.command.method !== 'Browser.getVersion'
     const clientId = envelope.command.id
     this.responder.recordRequestSessionId(client, clientId, envelope.command)
     // Refuse every step of a revoked helper, including reads.
@@ -238,6 +240,8 @@ export class CdpWsProxy {
       this.responder.sendError(clientId, screened.refusal, client)
       return
     }
+    // The helper opens a short-lived version probe before connecting for real.
+    this.clientUsed ||= envelope.command.method !== 'Browser.getVersion'
     const msg = { ...envelope.command, params: screened.params }
 
     if (this.discovery.handleCommand(client, clientId, msg)) {

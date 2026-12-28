@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -121,6 +122,7 @@ async function turnText(
         sessionAgent
       ),
     activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId
@@ -171,7 +173,16 @@ it('keeps a saved idle reminder through later comments, until the item goes In p
   }).items
   const reminded = async (saved: string) => {
     const { idle } = await readBotActiveWork(runtime(), BOT, scope)
-    return botIdleItemsNote(new Map(), OWNER_CHAT, idle ?? [], (chat) => chat, saved) !== null
+    return (
+      botIdleItemsNote(
+        new Map(),
+        OWNER_CHAT,
+        idle ?? [],
+        (chat) => chat,
+        saved,
+        'set Needs you'
+      ) !== null
+    )
   }
   // As saved by hosts that remembered only the item's newest event.
   const savedNow = () => JSON.stringify([[item.number, `e${items.get(item.uid)?.lastEventId}`]])
