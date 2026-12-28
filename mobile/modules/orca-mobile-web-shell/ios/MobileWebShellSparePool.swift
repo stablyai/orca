@@ -24,7 +24,7 @@ final class MobileWebShellSpare: MobileWebShellDocumentSink {
   /// The app's answer to the page's ready, when it is known before the app runs.
   private let initFrame: String?
   private var loadStates: [[String: Any]] = []
-  /// In order, each once: the page repeats itself until it is answered.
+  /// Each once, in the order last sent: the page repeats itself until it is answered, and its last place counts.
   private var frames: [String] = []
 
   init(directory: String, sessionId: String, pathname: String?, initFrame: String?) {
@@ -44,7 +44,8 @@ final class MobileWebShellSpare: MobileWebShellDocumentSink {
 
   /// A page's first frame is its ready; one that was answered goes on to draw, and the app hears the rest later.
   func documentBridgeMessage(_ json: String) {
-    if !frames.contains(json) {
+    if json != frames.first {
+      frames.removeAll { $0 == json }
       frames.append(json)
     }
     guard frames.count <= maximumKeptFrames else {
