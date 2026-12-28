@@ -48,7 +48,7 @@ export function BotItemHoverCard({
   waitingCard: BotItemWaitingCard | null
   runLabel: string | null
   runStarts?: number[]
-  wait: NonNullable<BotItem['wait']> | null
+  wait: BotItem['wait']
   onOpen: () => void
   onClose: () => void
 }): React.JSX.Element {

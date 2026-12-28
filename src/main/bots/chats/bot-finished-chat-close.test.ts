@@ -107,13 +107,15 @@ describe('closeFinishedBotChat', () => {
         assertEnabled: () => {},
         workChoices: () => choices
       },
-      requireStore: () =>
-        withCatalogReads({
-          getFolderWorkspaces: () => bg.folders,
-          getBots: () => bg.bots,
-          getBotsIncludingPending: () => bg.bots
-        }),
       parts: {
+        host: {
+          requireStore: () =>
+            withCatalogReads({
+              getFolderWorkspaces: () => bg.folders,
+              getBots: () => bg.bots,
+              getBotsIncludingPending: () => bg.bots
+            })
+        },
         orchestration: {
           getExistingOrchestrationDb: () => d,
           getOrchestrationDb: () => d
