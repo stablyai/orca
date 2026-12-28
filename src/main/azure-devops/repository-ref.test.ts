@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { buildComparePrUrl } from '../runtime/workspaces/task-folder/companion-compare-url'
 import {
   getAzureDevOpsRepoRef,
   parseAzureDevOpsRepoRef,
@@ -53,4 +54,53 @@ it('reads a _git path on the dev.azure.com SSH host', () => {
   expect(parseAzureDevOpsRepoRef('ssh://git@dev.azure.com/acme/platform/_git/web-app')).toEqual(
     cloudRef
   )
+})
+
+it('parses Azure DevOps SCP SSH remotes with spaces in project or repository names', async () => {
+  const spacedCloudRef = {
+    host: 'dev.azure.com',
+    organization: 'acme',
+    project: 'My Project',
+    repository: 'Web App',
+    apiBaseUrl: 'https://dev.azure.com/acme/My%20Project',
+    webBaseUrl: 'https://dev.azure.com/acme/My%20Project/_git/Web%20App'
+  }
+
+  expect(parseAzureDevOpsRepoRef('git@ssh.dev.azure.com:v3/acme/My Project/Web App')).toEqual(
+    spacedCloudRef
+  )
+  expect(parseAzureDevOpsRepoRef('git@ssh.dev.azure.com:v3/acme/My Project/Web App.git')).toEqual(
+    spacedCloudRef
+  )
+  expect(
+    parseAzureDevOpsRepoRef('acme@vs-ssh.visualstudio.com:v3/acme/My Project/Web App')
+  ).toEqual({
+    host: 'acme.visualstudio.com',
+    organization: 'acme',
+    project: 'My Project',
+    repository: 'Web App',
+    apiBaseUrl: 'https://acme.visualstudio.com/My%20Project',
+    webBaseUrl: 'https://acme.visualstudio.com/My%20Project/_git/Web%20App'
+  })
+  expect(
+    await resolveAzureDevOpsRepoRef('git@ADO-Work:v3/acme/My Project/Web App', {
+      repoPath: '/repo',
+      wslDistro: 'Ubuntu'
+    })
+  ).toEqual(spacedCloudRef)
+
+  expect(
+    buildComparePrUrl('git@ssh.dev.azure.com:v3/acme/My Project/Web App', 'feature/login')
+  ).toBe(
+    'https://dev.azure.com/acme/My%20Project/_git/Web%20App/pullrequestcreate?sourceRef=feature%2Flogin'
+  )
+
+  for (const invalid of [
+    'git@ssh.dev.azure.com:v3/acme/My Project/Web App?foo=1',
+    'git@ssh.dev.azure.com:v3/acme/My Project/Web App#frag',
+    'git@ssh.dev.azure.com:v3/acme/My Project/Web App\nextra'
+  ]) {
+    expect(parseAzureDevOpsRepoRef(invalid), invalid).toBeNull()
+  }
+  expect(buildComparePrUrl('git@github.com:acme/my repo', 'feature/login')).toBeNull()
 })
