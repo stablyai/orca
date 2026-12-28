@@ -2470,6 +2470,9 @@
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
+      "reasoning": "추론",
+      "thought": "생각함",
+      "thoughtForDuration": "{{duration}} 동안 생각함",
       "botRuns": {
         "today": "오늘",
         "yesterday": "어제",

@@ -2039,6 +2039,9 @@
       "viewedFile": "{{path}} viewed"
     },
     "native-chat": {
+      "reasoning": "Reasoning",
+      "thought": "Thought",
+      "thoughtForDuration": "Thought for {{duration}}",
       "botFold": {
         "count": "{{count}} updates",
         "memoryUpdated": "Memory updated",

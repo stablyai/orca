@@ -2521,6 +2521,9 @@
       "label": "Diagrama Mermaid"
     },
     "native-chat": {
+      "reasoning": "Raciocínio",
+      "thought": "Raciocínio",
+      "thoughtForDuration": "Pensou por {{duration}}",
       "botRuns": {
         "today": "Hoje",
         "yesterday": "Ontem",
