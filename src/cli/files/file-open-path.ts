@@ -1,4 +1,4 @@
-import { resolve as resolvePath } from 'node:path'
+import { dirname, resolve as resolvePath } from 'node:path'
 import {
   isRuntimePathAbsolute,
   relativePathInsideRoot
@@ -34,21 +34,73 @@ function worktreeRootTargetError(): RuntimeClientError {
   )
 }
 
-// cwd may be the physical spelling while a registered root keeps a symlinked one.
+function isWorktreeOnCallerFilesystem(
+  ctx: HandlerContext,
+  worktree: { hostId?: string | null; identity?: { executionHostId?: string } }
+): boolean {
+  // Remote servers, SSH relays, and SSH/remote worktrees name paths on another host's filesystem.
+  if (ctx.client.isRemote || getCallerExecutionHostId() !== LOCAL_EXECUTION_HOST_ID) {
+    return false
+  }
+  const hostId = worktree.identity?.executionHostId ?? worktree.hostId
+  return !hostId || hostId === LOCAL_EXECUTION_HOST_ID
+}
+
+// Walk outermost prefixes first so symlinked roots match without dereferencing in-worktree symlinks or failing on deleted diff targets.
+function relativePathViaRealPrefix(realRoot: string, candidatePath: string): string | null {
+  const direct = relativePathInsideRoot(realRoot, candidatePath)
+  if (direct !== null) {
+    return direct
+  }
+  const prefixes: string[] = []
+  let current = candidatePath
+  while (true) {
+    prefixes.push(current)
+    const parent = dirname(current)
+    if (parent === current) {
+      break
+    }
+    current = parent
+  }
+  for (const prefix of prefixes.toReversed()) {
+    const realPrefix = resolveRealPathSync(prefix)
+    const prefixInsideRealRoot = realPrefix ? relativePathInsideRoot(realRoot, realPrefix) : null
+    if (prefixInsideRealRoot !== null) {
+      const tail = relativePathInsideRoot(prefix, candidatePath)
+      if (tail === null) {
+        return null
+      }
+      if (!prefixInsideRealRoot) {
+        return tail
+      }
+      return tail ? `${prefixInsideRealRoot}/${tail}` : prefixInsideRealRoot
+    }
+  }
+  return null
+}
+
+// Root, cwd, or an absolute argument may cross a symlink while the other keeps the physical spelling.
 function relativePathInsideRealRoot(
   rootPath: string,
+  candidatePath: string,
   cwd: string,
-  typedPath: string
+  typedPath: string,
+  cwdRelative: boolean
 ): string | null {
-  // An SSH caller's cwd names a directory on its own host, not this filesystem.
-  if (getCallerExecutionHostId() !== LOCAL_EXECUTION_HOST_ID) {
+  const realRoot = resolveRealPathSync(rootPath)
+  if (!realRoot) {
     return null
   }
-  const realRoot = resolveRealPathSync(rootPath)
+  const viaPrefix = relativePathViaRealPrefix(realRoot, candidatePath)
+  if (viaPrefix !== null) {
+    return viaPrefix
+  }
+  if (!cwdRelative) {
+    return null
+  }
+  // A cwd reached through an external symlink to a subdirectory needs realCwd before applying `../`.
   const realCwd = resolveRealPathSync(cwd)
-  return realRoot && realCwd
-    ? relativePathInsideRoot(realRoot, resolvePath(realCwd, typedPath))
-    : null
+  return realCwd ? relativePathInsideRoot(realRoot, resolvePath(realCwd, typedPath)) : null
 }
 
 // `./`, `../` and `.\` (PowerShell completion) are cwd-relative; the runtime rejects `.` and `..` segments.
@@ -77,10 +129,14 @@ export async function resolveFilePath(
     worktree
   })
 
-  const rootPath = result.result.worktree.taskFolderRoot ?? result.result.worktree.path
+  const shown = result.result.worktree
+  const rootPath = shown.taskFolderRoot ?? shown.path
+  const candidatePath = toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)
   const relativePath =
-    relativePathInsideRoot(rootPath, toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)) ??
-    (cwdRelative ? relativePathInsideRealRoot(rootPath, ctx.cwd, typedPath) : null)
+    relativePathInsideRoot(rootPath, candidatePath) ??
+    (isWorktreeOnCallerFilesystem(ctx, shown)
+      ? relativePathInsideRealRoot(rootPath, candidatePath, ctx.cwd, typedPath, cwdRelative)
+      : null)
   if (relativePath === '') {
     throw worktreeRootTargetError()
   }
