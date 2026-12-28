@@ -57,6 +57,28 @@ ADD = {
     ("      onError(error)", "labNote('A failed', this.raw.pid, error)"),
   ],
 }
+D = 'src/shared/process-observation/darwin/'
+if 'reads' in sys.argv[2:]:
+  # Each single process read of the ownership check, and why it took another way.
+  ADD['src/main/provider-process/provider-process-row-read.ts'] = [
+    ("  const deadline = monotonicNow() + PROCESS_ROW_TIMEOUT_MS", "labNote('R row', pid, { preciseOnly, healthy: isNativeReaderHealthy() })"),
+    ("  if (addon?.isTableStalled?.()) {", "labNote('R row-fallback', pid, { preciseOnly, healthy: isNativeReaderHealthy() })"),
+  ]
+  ADD[D + 'libproc-native-reads.ts'] = [
+    ("        addon.readProcessTable(query).then(resolve, reject)", "labNote('R submit', JSON.stringify(query.pids ?? 'all'), { outstanding: outstandingReads })"),
+    ("      noteSettled(true)", "labNote('R settled', JSON.stringify(query.pids ?? 'all'), 'ok')"),
+    ("      noteSettled(false, isProcessQueryStalledError(error))", "labNote('R settled', JSON.stringify(query.pids ?? 'all'), error)"),
+    ("    if (settled === DEADLINE_PASSED) {", "labNote('R waited', JSON.stringify(query.pids ?? 'all'), settled === DEADLINE_PASSED ? 'deadline' : { ok: settled.ok })"),
+    ("          console.warn('[process-table] libuv pool stalled; using ps for 30s')", "labNote('R pool-stalled', '-')"),
+  ]
+  ADD[D + 'libproc-ps-fallback.ts'] = [
+    ("        const spawnedAtMs = monotonicNow()", "labNote('R ps-fork', spec.args.at(-1), { live: liveFallbackPs })"),
+    ("      if (!served) {", "labNote('R ps-turn', spec.args.at(-1), served ? 'got one' : 'none before the deadline')"),
+  ]
+  # Lets one build run with and without the reuse of a version answer (#85760).
+  p = os.path.join(root, 'src/main/runtime/agent-session/launch/structured-agent-launch-support.ts'); t = open(p).read()
+  assert t.count('const READY_REUSE_MS = 2_000') == 1
+  open(p, 'w').write(t.replace('const READY_REUSE_MS = 2_000', "const READY_REUSE_MS = Number(process.env.LAB_READY_REUSE_MS ?? 2_000)"))
 open(os.path.join(root, 'src/shared/lab-note.ts'), 'w').write(NOTE)
 for path, notes in ADD.items():
     full = os.path.join(root, path); text = open(full).read()

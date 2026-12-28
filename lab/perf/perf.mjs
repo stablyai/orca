@@ -48,7 +48,12 @@ const ARMS = {
   a324: { slot: 'v324', node: true },
   b324: { slot: 'v324', node: true },
   a325: { slot: 'v325', node: true },
-  b325: { slot: 'v325', node: true }
+  b325: { slot: 'v325', node: true },
+  // The cause run (lab/stuck/RULE.md): one build of v1.4.325, one thing changed in each.
+  plain: { slot: 'v325', node: true },
+  helper: { slot: 'v325', node: true, env: { ORCA_DARWIN_PROCESS_QUERY_BIN: join(W, 'orca-process-query') } },
+  threads: { slot: 'v325', node: true, env: { UV_THREADPOOL_SIZE: '16' } },
+  noreuse: { slot: 'v325', node: true, env: { LAB_READY_REUSE_MS: '0' } }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   root = join(W, 'runs/perf'),
@@ -618,8 +623,8 @@ const load = () => {
   ]
   return () => busy.forEach((c) => c.pid && c.kill('SIGKILL'))
 }
-const makeRound = async (r, count, loaded = false) => {
-  const op = loaded ? 'makeload' : 'make'
+const makeRound = async (r, count, loaded = false, sampled = false) => {
+  const op = sampled ? 'makesample' : loaded ? 'makeload' : 'make'
   const order = orderFor(op)
   for (const v of order) {
     const x = await bootChat(v)
@@ -627,8 +632,13 @@ const makeRound = async (r, count, loaded = false) => {
     const ids = [],
       made = [],
       unload = loaded ? load() : () => {},
-      t0 = performance.now()
+      t0 = performance.now(),
+      sampleFile = join(W, `sample-${r}-${v}.txt`)
     for (let i = 0; i < count; i++) {
+      if (sampled && i === 1) {
+        // What every thread of the server is doing while the ownership checks run.
+        spawn('/usr/bin/sudo', ['-n', '/usr/bin/sample', String(x.c.pid), '3', '5', '-file', sampleFile], { stdio: 'ignore' })
+      }
       ids.push(await makeChat(x, wt))
       made.push([Math.round(performance.now() - t0), new Date().toISOString().slice(11, 23), ids.at(-1)])
     }
@@ -636,10 +646,15 @@ const makeRound = async (r, count, loaded = false) => {
       await waitTurns(x, count, loaded ? 120 : 60)
       unload()
       const log = join(x.home, 'orca-lab.log')
-      put({ r, op, v, order, a: [performance.now() - t0], made, log: existsSync(log) ? readFileSync(log, 'utf8') : null })
+      const took = performance.now() - t0
+      if (sampled) {
+        await sleep(4000)
+      }
+      put({ r, op, v, order, a: [took], made, log: existsSync(log) ? readFileSync(log, 'utf8') : null })
     } catch (e) {
       unload()
-      put({ r, op, v, order, err: e.message, made })
+      const failedLog = join(x.home, 'orca-lab.log')
+      put({ r, op, v, order, err: e.message, made, log: existsSync(failedLog) ? readFileSync(failedLog, 'utf8') : null })
       await stuckFacts(x, ids, made)
       // Does it answer later by itself, and does a second message wake it?
       await sleep(180000)
@@ -793,8 +808,8 @@ for (; r < total && !code && Date.now() < stopAt; r++) {
         put({ r, kind, p, op, v, ...res, order, cpu: c1[0] - c0[0], dcpu: c1[1] - c0[1], ms: Math.round(performance.now() - t0) })
       }
     }
-    if (kind === 'make' || kind === 'makeload') {
-      await makeRound(r, 5, kind === 'makeload')
+    if (kind === 'make' || kind === 'makeload' || kind === 'makesample') {
+      await makeRound(r, 5, kind === 'makeload', kind === 'makesample')
     } else if (kind.startsWith('chat')) {
       await chatRound(r, Number(kind.slice(4)))
     } else if (kind === 'type') {

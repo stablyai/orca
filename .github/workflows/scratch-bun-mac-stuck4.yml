@@ -1,0 +1,82 @@
+# SCRATCH, never merged: why the ownership check of a chat start takes seconds on a Mac Node server. Rule: lab/stuck/RULE.md
+name: scratch failed chat start cause
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck4.yml]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  turn-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '1' }
+  build:
+    needs: turn-build
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: refs/tags/v1.4.325 }
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab/stuck }
+      - name: Add the log lines
+        run: |
+          set -euo pipefail
+          mv lab-src/lab/stuck/notes.py "$RUNNER_TEMP/notes.py"; rm -rf lab-src
+          python3 -I "$RUNNER_TEMP/notes.py" . reads
+      - uses: ./.github/actions/install-node-dependencies
+        with: { cache-pnpm-store: 'false' }
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build the Node server and the helper
+        run: |
+          set -euo pipefail
+          [ "$(node -p 'require("./package.json").version')" = 1.4.325 ]; T=$(node -p '`darwin-${process.arch}`'); (cd native && rustup toolchain install)
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
+          node config/scripts/native-build/macos/build-process-query-macos.mjs --target "$T"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
+          pnpm build:orcad-template --targets "$T"
+          O=$PWD/lab-out; mkdir "$O"
+          node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$T" --expected-runtime node --out-dir "$O"
+          cp "native/process-query-macos/.build/$T/orca-process-query" "$O/"; cd "$O"; shasum -a 256 *.tar.gz orca-process-query | tee SHA256
+      - uses: actions/upload-artifact@v7
+        with: { name: cause-v325, path: lab-out, retention-days: 30 }
+  turn-rounds:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '2' }
+  rounds:
+    needs: turn-rounds
+    strategy: { fail-fast: false, matrix: { n: [1, 2] } }
+    runs-on: macos-15
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: cause-v325, path: '${{ runner.temp }}/v325' }
+      - name: Rounds
+        env: { STOP_AFTER_MIN: '120', JOB_N: 'cause-${{ matrix.n }}', VS: v325 }
+        run: |
+          set -euo pipefail
+          mkdir -p ~/lab; mv "$RUNNER_TEMP/v325" ~/lab/; bash lab/stuck/slots.sh "$HOME/lab"; cp ~/lab/v325/orca-process-query ~/lab/; chmod +x ~/lab/orca-process-query; sw_vers
+          cd ~/lab && node perf.mjs makesample:3 sample.jsonl plain,helper,threads,noreuse
+          node perf.mjs make:60,makeload:60 result.jsonl plain,helper,threads,noreuse
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'cause-${{ matrix.n }}', path: "~/lab/*.jsonl\n~/lab/sample-*.txt", retention-days: 30 }
