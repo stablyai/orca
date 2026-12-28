@@ -226,7 +226,7 @@ export function useMobileScreenDictation(
     if (!dictationCanStart) {
       return
     }
-    if (dictationNeedsSetupRef.current && !phoneDictation.readyRef.current) {
+    if (dictationNeedsSetupRef.current && phoneDictation.usesHostRef.current) {
       // Explain setup before the OS microphone prompt: mic access cannot help until the host can transcribe.
       setShowDictationSetup(true)
       return
@@ -270,7 +270,7 @@ export function useMobileScreenDictation(
     route.href,
     startHost,
     instance,
-    phoneDictation.readyRef,
+    phoneDictation.usesHostRef,
     removeFillerWords,
     dictationTerms,
     silenceSeconds,

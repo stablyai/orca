@@ -1,20 +1,25 @@
 import { useCallback, useRef, useState } from 'react'
 import { useOnDeviceSpeech } from '../../platform/speech/on-device-speech'
-import { chooseMobileDictationRoute } from './mobile-dictation-device-engine'
+import {
+  chooseMobileDictationRoute,
+  type MobileDictationRoute
+} from './mobile-dictation-device-engine'
 
-// Whether a tap now would dictate on the phone itself. The ref answers inside a tap; the state re-renders the mic.
+// A busy phone is not ready, but "This phone" still must not send a tap to computer setup.
 export function usePhoneDictationReady() {
   const speech = useOnDeviceSpeech()
-  const [ready, setReady] = useState(false)
-  const readyRef = useRef(false)
+  const [route, setRoute] = useState<MobileDictationRoute>({ kind: 'host' })
+  const usesHostRef = useRef(true)
   const readRef = useRef(0)
   const refresh = useCallback(async () => {
     const read = ++readRef.current
-    const route = await chooseMobileDictationRoute(speech)
+    const next = await chooseMobileDictationRoute(speech)
     if (read === readRef.current) {
-      readyRef.current = route.kind === 'device'
-      setReady(readyRef.current)
+      usesHostRef.current = next.kind === 'host'
+      setRoute(next)
     }
   }, [speech])
-  return { ready, readyRef, refresh }
+  const phoneOnly =
+    route.kind === 'phone-unavailable' || (route.kind === 'device' && !route.fallback)
+  return { ready: route.kind === 'device', phoneOnly, usesHostRef, refresh }
 }
