@@ -93,7 +93,7 @@ describe('editor saves guarded by the disk precondition', () => {
       expect(disk.files.get(PATH)).toBe('someone else')
       expect(store.getState().openFiles[0]?.externalMutation).toBe('changed')
 
-      expect(await overwriteDiskWithTabEdits(store.getState().openFiles[0])).toBe(true)
+      expect(await overwriteDiskWithTabEdits(store.getState().openFiles[0], null)).toBe(true)
       expect(disk.files.get(PATH)).toBe('mine')
     } finally {
       cleanup()
