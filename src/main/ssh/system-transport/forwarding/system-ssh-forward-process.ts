@@ -5,6 +5,7 @@ import { StringDecoder } from 'node:string_decoder'
 import { runSshG } from '../../config/ssh-g-config-resolution'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
 import {
+  appendSshTargetDestinationArgs,
   buildForwardProcessSshArgs,
   refreshSystemSshTrust,
   type SystemSshBuildArgsOptions
@@ -91,11 +92,12 @@ export async function prepareForwardLogin(
   signal?: AbortSignal
 ): Promise<SystemSshBuildArgsOptions | undefined> {
   if (options?.hostKeyPolicy) {
-    const config = await runSshG(
-      ['-G', '-N', ...buildForwardProcessSshArgs(target, options)],
-      signal,
-      options.sshPath
-    )
+    // Match the standalone destination without resolving any command socket or loopback route.
+    const args = options.configFile ? ['-F', options.configFile, '-G', '-N'] : ['-G', '-N']
+    appendSshTargetDestinationArgs(args, target, {
+      aliasClaimedByConfig: options.aliasClaimedByConfig
+    })
+    const config = await runSshG(args, signal, options.sshPath)
     signal?.throwIfAborted()
     if (!config?.hostname || config.hasConfiguredForwards) {
       throw new ConfiguredForwardError(
