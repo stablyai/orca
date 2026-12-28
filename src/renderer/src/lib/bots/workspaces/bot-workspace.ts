@@ -2,7 +2,7 @@
 import { readBots, readBotsEnabled, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useShallow } from '@/store/shallow'
 import { groupedBy } from '../../../../../shared/collections/grouped-by'
-import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   hostlessChatsAreLocal,
   workspaceIsProvenLocal
@@ -157,6 +157,16 @@ export function useBotForChatTab(
   const bots = useWorkspaceAgents(workspaceId)
   const hostlessLocal = useHostlessChatsAreLocal(tabHostId ? NO_BOTS : bots, workspaceId)
   return findBotForChatTab(bots, workspaceId, tabHostId, () => hostlessLocal)
+}
+
+/** Whether bot chat tabs omit their leading bot avatar (subscribed only for bot tabs). */
+export function useHideBotChatTabAvatar(isBotTab: boolean): boolean {
+  return useAppStoreKeyWhen(
+    isBotTab,
+    'settings',
+    (settings) => settings?.showBotAvatarInChatTabs === false,
+    false
+  )
 }
 
 /** The group whose room lives in this folder workspace; like a bot's home, only with bots on. */

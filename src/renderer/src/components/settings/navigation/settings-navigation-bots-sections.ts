@@ -18,7 +18,8 @@ import {
 
 /** The Bots page, under Set Up. */
 export function buildBotsPageSettingsSections({
-  isWebClient
+  isWebClient,
+  botsEnabled
 }: SettingsNavigationBuildOptions): SettingsNavSection[] {
   // Shown with bots off too: it holds the switch that turns them back on.
   if (isWebClient) {
@@ -47,6 +48,20 @@ export function buildBotsPageSettingsSections({
           ),
           keywords: botsSearchKeywords()
         },
+        ...(botsEnabled
+          ? [
+              {
+                title: translate(
+                  'settings.bots.showChatTabAvatars',
+                  'Show bot avatar in chat tabs'
+                ),
+                description: translate(
+                  'settings.bots.showChatTabAvatarsDescription',
+                  'Show the bot’s picture on each of its chat tabs. Turn off to leave more room for tab titles.'
+                )
+              }
+            ]
+          : []),
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'

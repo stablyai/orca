@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DndContext } from '@dnd-kit/core'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -174,6 +175,20 @@ export const homeWithSideChats = defineFixture({
 export const homeOverflowing = defineFixture({
   width: 620,
   store: STORE,
+  setup,
+  render: () => <BotHomeTabsFixture sideChats={12} />
+})
+
+// Same overflowing strip with bot chat tab avatars hidden, leaving more room for tab titles.
+export const homeOverflowingHiddenAvatars = defineFixture({
+  width: 620,
+  store: {
+    ...STORE,
+    settings: {
+      ...getDefaultSettings('/Users/test'),
+      showBotAvatarInChatTabs: false
+    }
+  },
   setup,
   render: () => <BotHomeTabsFixture sideChats={12} />
 })

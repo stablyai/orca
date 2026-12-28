@@ -23,6 +23,7 @@ import {
 } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import type { Bot } from '../../../../../shared/bot-types'
+import { useHideBotChatTabAvatar } from '@/lib/bots/workspaces/bot-workspace'
 import {
   isBotHomeTab,
   isPinRefusedSideChatTab
@@ -109,6 +110,7 @@ function TabBarItemRow({
     hasLiveLabel ? item.data.label : ''
   )
   const chatTabItem = item.type === 'agent-session' ? item.data : undefined
+  const hideBotTabAvatar = useHideBotChatTabAvatar(bot !== null)
   // `bot` is the tab's own host's, or for a tab saved without a host the local bot once this app's
   // records own the workspace; the session then names its Home, as the close command tests it.
   const isBotChat = chatTabItem !== undefined && isBotHomeTab(chatTabItem, bot)
@@ -281,6 +283,7 @@ function TabBarItemRow({
         identityIcon={
           bot ? <BotAvatar bot={bot} className="size-3 rounded-[3px] text-3xs" /> : undefined
         }
+        hideIdentityIcon={hideBotTabAvatar}
         identityDetail={
           isBotChat
             ? sharedBot || bot?.shareViewer
