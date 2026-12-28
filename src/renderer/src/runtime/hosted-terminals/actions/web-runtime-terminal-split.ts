@@ -1,9 +1,14 @@
+import {
+  notifyEqualizedTerminalSplit,
+  shouldEqualizeTerminalSplits
+} from '@/lib/terminal/layout/terminal-split-preference'
 import { toast } from 'sonner'
 import type { TerminalPaneSplitSource } from '../../../../../shared/feature-education/feature-education-telemetry'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeTerminalSplit } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -16,6 +21,7 @@ import {
   focusSplitWebRuntimeTerminalPane,
   type WebRuntimeSplitSource
 } from './web-runtime-split-focus'
+import { expectOwnSplitPane } from '../../workspace-layout/intents/layout-owner-pane-intents'
 
 const pendingWebRuntimeSplitMirrorTelemetry = new Map<string, Set<string>>()
 
@@ -45,12 +51,14 @@ export function splitWebRuntimeTerminal(
     direction,
     pendingMirrorSuppressionId
   )
+  const equalize = shouldEqualizeTerminalSplits()
   const intentOwner = captureWebSessionIntentOwner(environmentId)
   const focusTarget = source ? captureWebRuntimeSplitFocusTarget(ptyId, source) : null
   // Advance the fence for every source-bearing gesture, even when its pane metadata is stale.
   const focusRequest = source
     ? beginWebRuntimeSplitFocusRequest(intentOwner, source.worktreeId)
     : null
+  const settleOwnSplit = source ? expectOwnSplitPane(source.tabId, source.leafId) : null
   void captureRuntimeEnvironmentCall(
     environmentId,
     intentOwner.pairingRevision
@@ -59,19 +67,32 @@ export function splitWebRuntimeTerminal(
     params: {
       terminal: remote.handle,
       direction,
+      equalize,
       telemetrySource
     },
     timeoutMs: 15_000
   })
     .then(async (response) => {
       const result = unwrapRuntimeRpcResult(
-        response as RuntimeRpcResponse<{ split: RuntimeTerminalSplit }>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal.split returns RuntimeTerminalSplit plus optional frameSeq from defineLayoutWriteMethod.
+        response as RuntimeRpcResponse<{ split: RuntimeTerminalSplit; frameSeq?: number }>
       )
-      await focusSplitWebRuntimeTerminalPane(intentOwner, focusTarget, focusRequest, result?.split)
+      if (equalize && result?.split) {
+        notifyEqualizedTerminalSplit()
+      }
+      settleOwnSplit?.(result?.split?.leafId)
+      await focusSplitWebRuntimeTerminalPane(
+        intentOwner,
+        focusTarget,
+        focusRequest,
+        result?.split,
+        result?.frameSeq
+      )
     })
     .catch((error) => {
+      settleOwnSplit?.()
       releasePendingMirrorSuppression()
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       // Report failed splits visibly or the requested pane silently never appears.
       toast.error(message)
       console.warn('[web-runtime-session] failed to split terminal:', message)

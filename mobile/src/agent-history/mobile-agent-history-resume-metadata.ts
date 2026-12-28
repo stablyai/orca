@@ -1,3 +1,4 @@
+import { translate } from '../i18n/mobile-i18n'
 import { optionalSettingsRead } from '../settings/mobile-settings-read-operations'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
 import { rpcPayloadMember } from '../transport/rpc/rpc-reader-payload'
@@ -25,7 +26,11 @@ export async function loadMobileResumeMetadata(client: RpcClient): Promise<
   // Fetch repo-enriching metadata only on resume intent; RESUME_RPC_TIMEOUT_MS prevents dropped sockets parking spinner on multi-minute reconnect waiter.
   const [repoReply, folderWorkspaceReply, projectGroupReply, settingsReply, worktreeReply] =
     await Promise.all([
-      resumeRepoListRead.request(client, undefined, { timeoutMs: RESUME_RPC_TIMEOUT_MS }),
+      resumeRepoListRead.request(
+        client,
+        { deferInlineIcons: true },
+        { timeoutMs: RESUME_RPC_TIMEOUT_MS }
+      ),
       resumeFolderWorkspaceListRead
         .request(client, undefined, { timeoutMs: RESUME_RPC_TIMEOUT_MS })
         .catch(() => null),
@@ -41,7 +46,7 @@ export async function loadMobileResumeMetadata(client: RpcClient): Promise<
     ])
   const repoResult = interpretOrThrowRefusalMessage(
     () => resumeRepoListRead.interpret(repoReply),
-    'Unable to load workspace metadata.'
+    translate('agentHistory.resume.metadataFailed', 'Unable to load workspace metadata.')
   )
   const folderWorkspaceResult =
     folderWorkspaceReply && resumeFolderWorkspaceListRead.interpret(folderWorkspaceReply)

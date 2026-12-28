@@ -1,4 +1,4 @@
-import { useCallback, type RefObject } from 'react'
+import { useCallback } from 'react'
 import {
   classifyNativeChatSend,
   type NativeChatSendClassification,
@@ -8,7 +8,7 @@ import {
 /** How Enter would send a draft; `peekSendClassification` asks without starting a send. */
 export function useNativeChatSendClassification(
   agentCommands: readonly SlashCommandSuggestion[],
-  skillOriginRef: RefObject<string | null>,
+  readSkillOrigin: (draft: string) => string | null,
   skillPrefix: Parameters<typeof classifyNativeChatSend>[3]
 ): {
   classifySend: (draft: string) => NativeChatSendClassification
@@ -16,8 +16,8 @@ export function useNativeChatSendClassification(
 } {
   const peekSendClassification = useCallback(
     (value: string) =>
-      classifyNativeChatSend(value, agentCommands, skillOriginRef.current, skillPrefix),
-    [agentCommands, skillOriginRef, skillPrefix]
+      classifyNativeChatSend(value, agentCommands, readSkillOrigin(value), skillPrefix),
+    [agentCommands, readSkillOrigin, skillPrefix]
   )
   return { classifySend: peekSendClassification, peekSendClassification }
 }

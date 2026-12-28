@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
@@ -12,19 +11,19 @@ import {
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { parseWorktreeId } from '../paths/worktree-logic'
-import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
+import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
+import type { RemoveWorktreeArgs } from '../../../workspaces/removal/execution/worktree-removal-request'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
-import { executeWorktreeRemoval } from './execute-worktree-removal'
+import { executeWorktreeRemoval } from '../../../workspaces/removal/execution/execute-worktree-removal'
 import {
   previewNestedWorktreeRemoval,
   removeApprovedNestedWorktrees
-} from './nested-worktree-removal'
+} from '../../../workspaces/removal/execution/nested-worktree-removal'
 import {
   getWorktreeRemovalInFlightKey,
   getWorktreeRemovalOptionsKey
-} from './worktree-removal-coordinator'
-import { resolveRepoForExecutionHost } from '../repo-host-ownership'
+} from '../../../workspaces/removal/execution/worktree-removal-coordinator'
+import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
 import { withNestedPreservedBranches } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import {
   finishAcceptedWorktreeRemoval,
@@ -43,7 +42,7 @@ import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-id
 
 export function registerWorktreeRemovalHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, options, worktreeRemovalsInFlight } = context
 
@@ -66,7 +65,7 @@ export function registerWorktreeRemovalHandlers(
     // Legacy callers omit hostId; the resolved repo supplies removal ownership.
     const removalHostId = getRepoExecutionHostId(repo)
     if (!args.approvedNestedWorktrees) {
-      context.runtime.assertNoLiveChildWorker(args.worktreeId, removalHostId)
+      context.runtime.parts.workspaces.assertNoLiveChildWorker(args.worktreeId, removalHostId)
     }
     const pending = waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)
     if (pending) {
@@ -171,7 +170,7 @@ export function registerWorktreeRemovalHandlers(
       try {
         return await (repo
           ? runWorkspaceLifecycleCommand(
-              context.runtime.workspaceLifecycle,
+              context.runtime.parts.workspaces.workspaceLifecycle,
               workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
               {
                 kind: 'delete',

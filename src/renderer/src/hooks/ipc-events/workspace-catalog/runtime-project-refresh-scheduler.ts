@@ -1,3 +1,4 @@
+import { nextVisibleRuntimeProject } from './runtime-project-viewport'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -41,27 +42,37 @@ export async function refreshRuntimeProjectWorktrees(
   ) => Promise<unknown>,
   concurrency = DEFAULT_REFRESH_CONCURRENCY
 ): Promise<void> {
-  let nextIndex = 0
   const failures: { repoId: string; error: unknown }[] = []
-  const repoIds = [...new Set(repos.map((repo) => repo.id))]
-  const workerCount = Math.min(concurrency, repoIds.length)
+  const pending = new Set(repos.map((repo) => repo.id))
+  const workerCount = Math.min(Math.max(1, Math.floor(concurrency)), pending.size)
+  if (workerCount === 0) {
+    return
+  }
   const executionHostId = toRuntimeExecutionHostId(environmentId)
+  const catalogOrder = pending.values()
 
-  // Why: one coalesced event can represent many repos; bound probes without dropping host identity.
+  async function fetchNext(): Promise<void> {
+    const repoId = nextVisibleRuntimeProject(executionHostId, pending) ?? catalogOrder.next().value
+    if (repoId === undefined) {
+      return
+    }
+    pending.delete(repoId)
+    try {
+      await fetchWorktrees(repoId, { executionHostId, suppressRemoteLineageRefresh: true })
+    } catch (error) {
+      failures.push({ repoId, error })
+    }
+  }
+
+  // Give the first rows a head start on the shared connection without waiting for the slowest repo.
+  const starters = Math.min(DEFAULT_REFRESH_CONCURRENCY, workerCount)
+  const first = Array.from({ length: starters }, fetchNext)
+  const firstReply = Promise.race(first)
   await Promise.all(
-    Array.from({ length: workerCount }, async () => {
-      while (nextIndex < repoIds.length) {
-        const index = nextIndex
-        nextIndex += 1
-        const repoId = repoIds[index]
-        try {
-          await fetchWorktrees(repoId, {
-            executionHostId,
-            suppressRemoteLineageRefresh: true
-          })
-        } catch (error) {
-          failures.push({ repoId, error })
-        }
+    Array.from({ length: workerCount }, async (_, index) => {
+      await (first[index] ?? firstReply)
+      while (pending.size) {
+        await fetchNext()
       }
     })
   )

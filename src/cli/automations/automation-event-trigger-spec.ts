@@ -39,17 +39,33 @@ const FILTER_KEYS = [
 ] as const
 type FilterKey = (typeof FILTER_KEYS)[number]
 
-// A word, or key="quoted value" where \" and \\ stand for themselves.
+// A word, or key="quoted value" where \", \\ and \! drop the backslash (interactive bash keeps the one in \!).
 const TOKEN = /([a-z-]+)="((?:[^"\\]|\\.)*)"|(\S+)/g
 
 function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
 }
 
+function tokensOf(spec: string): RegExpMatchArray[] {
+  const tokens = [...spec.matchAll(TOKEN)]
+  for (const token of tokens) {
+    if (token.index > 0 && !/\s/.test(spec[token.index - 1])) {
+      throw invalid(`--on "${spec}" needs whitespace between filters.`)
+    }
+    // An unfinished quoted value must not fall through to the bare-word alternative.
+    if (token[3] && /^[a-z-]+="/.test(token[3])) {
+      throw invalid(`--on "${spec}" needs a closing double quote for its filter value.`)
+    }
+  }
+  return tokens
+}
+
 const EVENTS: Pick<AutomationConnectorEventTrigger, 'source' | 'event'>[] = [
   ...AUTOMATION_EVENT_KINDS.slack.map((event) => ({ source: 'slack' as const, event })),
   ...AUTOMATION_EVENT_KINDS.github.map((event) => ({ source: 'github' as const, event })),
-  ...AUTOMATION_EVENT_KINDS.linear.map((event) => ({ source: 'linear' as const, event }))
+  ...AUTOMATION_EVENT_KINDS.linear.map((event) => ({ source: 'linear' as const, event })),
+  ...AUTOMATION_EVENT_KINDS.lark.map((event) => ({ source: 'lark' as const, event })),
+  ...AUTOMATION_EVENT_KINDS.telegram.map((event) => ({ source: 'telegram' as const, event }))
 ]
 
 function eventOf(head: string): Pick<AutomationConnectorEventTrigger, 'source' | 'event'> {
@@ -69,7 +85,7 @@ function entriesOf(
 ): [key: string, value: string, written: string][] {
   return tokens.map(([, quotedKey, quoted, word]) => {
     if (quotedKey !== undefined) {
-      return [quotedKey, quoted.replace(/\\(.)/g, '$1'), quotedKey]
+      return [quotedKey, quoted.replace(/\\(["\\!])/g, '$1'), quotedKey]
     }
     if (!word.includes('=')) {
       throw invalid(`Unknown filter "${word}" in --on "${spec}". Filters are written key=value.`)
@@ -121,7 +137,7 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
 }
 
 export function parseAutomationEventTrigger(spec: string): AutomationEventTrigger {
-  const [head, ...rest] = [...spec.matchAll(TOKEN)]
+  const [head, ...rest] = tokensOf(spec)
   if (!head || head[3] === undefined) {
     throw invalid(`--on needs an event such as slack.mentioned, not "${spec}".`)
   }
@@ -138,11 +154,14 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
   if (onSubject === '') {
     throw invalid(`--on "${spec}" needs one value for subject=.`)
   }
+  // The host looks up a place in its own chat apps by what was written.
+  const cloudSource =
+    sourceEvent.source === 'lark' || sourceEvent.source === 'telegram' ? null : sourceEvent.source
   // An id or key in its one spelling, so one rule has one id; the host looks the rest up as refs.
   const ids = filters
     .get('in')
     ?.split(',')
-    .map((place) => legacyPlaceOf(sourceEvent.source, place) ?? place.trim())
+    .map((place) => (cloudSource && legacyPlaceOf(cloudSource, place)) || place.trim())
   // A blank place would silently widen the rule to everywhere.
   if (ids?.some((place) => !place)) {
     throw invalid(`--on "${spec}" needs in= to list places, separated by commas.`)
@@ -184,7 +203,9 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
     filters.has('contains') ? { textContains: filters.get('contains') } : {},
     label ? { label } : {},
     waited.run ? { run: waited.run } : {},
-    onSubject ? { subject: legacySubjectOf(sourceEvent.source, onSubject) ?? onSubject } : {},
+    onSubject
+      ? { subject: (cloudSource && legacySubjectOf(cloudSource, onSubject)) || onSubject }
+      : {},
     others?.length ? { from: [...new Set(others)].sort() } : {},
     except ? { exceptFrom: except } : {},
     onMine ? { onOwnerMessage: true as const } : {},

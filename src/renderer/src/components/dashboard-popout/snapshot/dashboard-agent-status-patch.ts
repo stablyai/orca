@@ -1,3 +1,5 @@
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
+import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { interactivePromptLabel } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from '../../native-chat/prompts/native-chat-interactive-prompt'
@@ -8,8 +10,8 @@ import {
   type DashboardCardSubagent,
   type DashboardSnapshot
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import { dashboardBucketForDotState } from '../../dashboard/snapshot/dashboard-card-bucket'
-import { dashboardCardDotState } from '../../dashboard/rows/dashboard-row-bucket'
+import { dashboardBucketForDotState } from '@/store/slices/agent-status/projection/dashboard-card-bucket'
+import { dashboardCardDotState } from '@/store/slices/agent-status/projection/dashboard-row-bucket'
 import { isAgentTurnUnacknowledged } from '@/attention/agent-attention-acknowledgement'
 import {
   dashboardCardIndex,
@@ -68,7 +70,7 @@ export function patchDashboardSnapshotFromAgentStatus(
     ...(event.agentType ? { agentType: event.agentType } : {}),
     ...(event.prompt ? { task: event.prompt, lastUserMessage: event.prompt } : {}),
     ...(event.lastAssistantMessage !== undefined
-      ? { lastAgentMessage: event.lastAssistantMessage || undefined }
+      ? { lastAgentMessage: agentShownMessage(event.lastAssistantMessage) || undefined }
       : {}),
     ...(event.orchestration?.parentPaneKey
       ? { parentPaneKey: event.orchestration.parentPaneKey }
@@ -80,6 +82,15 @@ export function patchDashboardSnapshotFromAgentStatus(
     unseen,
     stateChangedAt: stateChanged ? event.stateStartedAt : card.stateChangedAt,
     statusUpdatedAt: event.receivedAt,
+    statusDecaysAt: agentRowStateDecaysAfter({
+      state: event.state,
+      agentType: event.agentType ?? card.agentType,
+      workingMode: event.workingMode,
+      mainAgent: event.mainAgent,
+      restoredUnconfirmed: event.restoredUnconfirmed,
+      updatedAt: event.receivedAt,
+      evidenceObservedAt: event.evidenceObservedAt
+    }),
     finishedAt:
       dotState === 'done' && stateChanged && !restatesTurn ? event.stateStartedAt : card.finishedAt,
     askSummary:

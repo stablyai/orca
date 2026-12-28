@@ -1,20 +1,32 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { toast } from 'sonner'
 import { nativeChatNotesCloseBlockedText } from './native-chat-notes-reasons'
-import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesPanel'
+import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesStatus'
 import { useTranslate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { showNativeChatNotesNotice } from './native-chat-notes-notice'
+import {
+  copyNativeChatNotesIfUnchanged,
+  nativeChatNotesCopiedText,
+  useNativeChatNotesSnapshot
+} from './native-chat-notes-copy'
+import type { NativeChatMediaViewerProps } from './native-chat-media-viewer-props'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
-import type { PanZoomSize } from '../../../../../../shared/document-preview/pan-zoom-view'
-import type { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
-import { observeNativeChatPrimaryComposerIn } from '../../composer/focus/native-chat-composer-destination'
+import type {
+  NativeChatNotesStatus,
+  useNativeChatNotesEditor
+} from './use-native-chat-notes-editor'
+import { observeNativeChatPrimaryComposerIn } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import {
   attachNativeChatNotes,
   nativeChatNotesCloseErrorText,
   nativeChatNotesDestinationStatus,
   nativeChatNotesPrimaryDestination,
+  type NativeChatMediaLoaded,
   type NativeChatNotesDestination
 } from './native-chat-notes-handoff'
+
+const NOTES_ROOT = '[data-native-chat-notes-root], [data-native-chat-root]'
 
 type Editor = ReturnType<typeof useNativeChatNotesEditor>
 
@@ -43,25 +55,26 @@ function resolvePrimaryForScope(
  *  can't go to the message box now, Close says why and offers Discard. */
 export function useNativeChatNotesDelivery({
   opener,
+  videoTab,
   loaded,
   editor,
   title,
   onOpenChange,
-  showPanel,
   onRestored
 }: {
+  videoTab?: NativeChatMediaViewerProps['videoTab']
   opener: React.RefObject<Element | null>
-  loaded: { size: PanZoomSize; image: HTMLImageElement } | null
+  loaded: NativeChatMediaLoaded | null
   editor: Editor
   title: string
   onOpenChange: (open: boolean) => void
-  /** Brings the notes panel back, for a question the user must answer there. */
-  showPanel: () => void
   /** Notes need the user again (a hand-off failed): resume annotating. */
   onRestored: () => void
 }) {
   const t = useTranslate()
-  const { notes } = editor
+  const notes = useNativeChatNotesSnapshot(editor)
+  // A refresh or rename can remount the tab without going through Close.
+  useLayoutEffect(() => videoTab?.onDraft(notes), [videoTab, notes])
   // One hand-off at a time: Esc or × while Close is still preparing must not start a second one.
   const busyRef = useRef(false)
   // One remembered chat root + original draft scope for the viewer's whole lifetime: captured from
@@ -72,9 +85,14 @@ export function useNativeChatNotesDelivery({
   const unsubscribeObserverRef = useRef<(() => void) | null>(null)
   // Closed through Close or Discard: nothing left to keep, and no retained Close callback may run.
   const settled = useRef(false)
+  // Where the user goes once the viewer has closed: Open in editor closes through Close first.
+  const afterClose = useRef<(() => void) | null>(null)
   const closeViewer = useCallback((): void => {
     settled.current = true
     onOpenChange(false)
+    const then = afterClose.current
+    afterClose.current = null
+    then?.()
   }, [onOpenChange])
   // Discard while a second Close is still adding the notes would leave two outcomes: it waits.
   const discard = useCallback((): void => {
@@ -87,8 +105,7 @@ export function useNativeChatNotesDelivery({
     unsubscribeObserverRef.current = null
   }
   const resolveDestination = (): NativeChatNotesDestination | null => {
-    const root =
-      opener.current?.closest<HTMLElement>('[data-native-chat-root]') ?? chatRootRef.current
+    const root = opener.current?.closest<HTMLElement>(NOTES_ROOT) ?? chatRootRef.current
     if (root) {
       chatRootRef.current = root
     }
@@ -103,23 +120,15 @@ export function useNativeChatNotesDelivery({
   // replaced as output arrives), or something closes it past the guard. Its added notes then go to
   // the chat's message box as Close would put them, or the box says they couldn't. A note still
   // being typed goes with them: nothing the user wrote is dropped without a word.
-  const latest = useRef<GoneViewer>({
-    notes: nativeChatNotesWithUnadded(editor),
-    loaded,
-    title
-  })
+  const snapshot = { notes, loaded, title, status: editor.status }
+  const latest = useRef(snapshot)
   useLayoutEffect(() => {
-    latest.current = {
-      notes: nativeChatNotesWithUnadded(editor),
-      loaded,
-      title
-    }
-    if (scopeKeyRef.current !== null) {
+    latest.current = snapshot
+    if (videoTab || scopeKeyRef.current !== null) {
       stopObservingPrimary()
       return
     }
-    const root =
-      opener.current?.closest<HTMLElement>('[data-native-chat-root]') ?? chatRootRef.current
+    const root = opener.current?.closest<HTMLElement>(NOTES_ROOT) ?? chatRootRef.current
     if (!root) {
       return
     }
@@ -164,13 +173,23 @@ export function useNativeChatNotesDelivery({
   }, [])
   const showError = useCallback(
     (message: string, discard?: () => void): void => {
-      editor.setStatus({ kind: 'error', message, ...(discard ? { discard } : {}) })
-      // The failure is shown where the notes are: back to annotating, the panel open, the error focused.
+      const line = (text: string): NativeChatNotesStatus => ({
+        kind: 'error',
+        message: text,
+        ...(discard ? { discard, copy } : {})
+      })
+      // Wherever Discard is offered, Copy notes is too: their text leaves with the user.
+      const copy = (): void =>
+        copyNativeChatNotesIfUnchanged(
+          () => latest.current,
+          (copied) => editor.setStatus(line(nativeChatNotesCopiedText(translate, copied)))
+        )
+      editor.setStatus(line(message))
+      // The failure is shown where the notes are: back to annotating, the error by the toolbar, focused.
       onRestored()
-      showPanel()
       requestAnimationFrame(() => document.getElementById(NATIVE_CHAT_NOTES_ERROR_ID)?.focus())
     },
-    [editor, onRestored, showPanel]
+    [editor, onRestored]
   )
   const handOff = async (destination: NativeChatNotesDestination): Promise<boolean> => {
     if (!loaded || notes.length === 0 || busyRef.current || settled.current || gone.current) {
@@ -185,7 +204,8 @@ export function useNativeChatNotesDelivery({
         destination,
         mediaName: title,
         notes,
-        frame: async () => ({ image: loaded.image, ...loaded.size })
+        frame: loaded.frame,
+        hold: loaded.hold
       })
       handed = true
     } catch (error) {
@@ -200,19 +220,27 @@ export function useNativeChatNotesDelivery({
     }
     busyRef.current = false
     editor.setLocked(false)
+    if (handed && !gone.current && notes[0]?.time !== undefined && !afterClose.current) {
+      toast.success(t('components.native-chat.notes.savedToDraft', 'Video notes saved to draft'))
+    }
     return handed
   }
 
-  const close = async (): Promise<void> => {
-    if (busyRef.current || settled.current || gone.current) {
+  /** Close as the user asked it: × and Esc go nowhere after, Open in editor goes to the editor.
+   *  Asked while notes are being handed off, Open in editor runs once that hand-off closes the
+   *  viewer, and a × or Esc meanwhile doesn't cancel it. If the hand-off fails the viewer stays
+   *  with the error, and Discard still goes to the editor. */
+  const close = async (then: (() => void) | null = null): Promise<void> => {
+    if (settled.current || gone.current) {
       return
     }
-    if (editor.hasUnadded) {
-      showPanel()
-      editor.setConfirm({ reason: 'close' })
+    if (then || !busyRef.current) {
+      afterClose.current = then
+    }
+    if (busyRef.current) {
       return
     }
-    if (notes.length > 0) {
+    if (!videoTab && notes.length > 0) {
       const destination = resolveDestination()
       const status = nativeChatNotesDestinationStatus(destination)
       if (!status.ok) {
@@ -232,12 +260,12 @@ export function useNativeChatNotesDelivery({
     }
     closeViewer()
   }
-  return { close }
+  return { close, sendNotes: notes }
 }
 
 type GoneViewer = {
   notes: readonly NativeChatMediaNote[]
-  loaded: { size: PanZoomSize; image: HTMLImageElement } | null
+  loaded: NativeChatMediaLoaded | null
   title: string
 }
 
@@ -269,7 +297,8 @@ async function handOffFromGoneViewer(
       destination,
       mediaName: title,
       notes,
-      frame: async () => ({ image: loaded.image, ...loaded.size })
+      frame: loaded.frame,
+      hold: loaded.hold
     })
   } catch (error) {
     console.error('[native-chat] notes hand-off failed', error)
@@ -285,21 +314,4 @@ function showGoneNotAdded(scopeKey: string, title: string, t: typeof translate):
       name: title
     })
   })
-}
-
-/** The viewer's notes with the one still being typed (a new note, or a changed one) as written. */
-export function nativeChatNotesWithUnadded(
-  editor: Pick<Editor, 'notes' | 'pending' | 'editing' | 'draftText' | 'hasUnadded'>
-): readonly NativeChatMediaNote[] {
-  if (!editor.hasUnadded) {
-    return editor.notes
-  }
-  const text = editor.draftText.trim()
-  if (editor.pending) {
-    return [...editor.notes, { ...editor.pending, text }]
-  }
-  const editing = editor.editing
-  return editing
-    ? editor.notes.map((note) => (note.id === editing.id ? { ...note, text } : note))
-    : editor.notes
 }

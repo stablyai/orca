@@ -1,6 +1,5 @@
 import { useRef } from 'react'
 import { ArrowLeft, ArrowRight, RefreshCw, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -18,8 +17,6 @@ import {
   type BrowserChromeMarkupTool,
   type BrowserChromeNoteActions
 } from './browser-annotate-tool-button'
-import { resolveBrowserSourceUnifiedTab } from '@/lib/browser/workspace/browser-workspace-source-resolution'
-import { useFloatingSplitTabClose } from '@/components/floating-terminal/workspace/use-floating-split-tab-close'
 import { MarkupDrawButton } from '../../annotate/markup-tools/MarkupDrawButton'
 
 const BASE_FOLD_STAGES: readonly BrowserChromeFoldStage[] = [
@@ -58,7 +55,6 @@ export function BrowserChromeToolbar({
   notes,
   shareControl,
   overflowMenu,
-  closeTabOwner,
   showTourAnchors = false
 }: {
   controls: BrowserNavigationControls
@@ -82,15 +78,10 @@ export function BrowserChromeToolbar({
   /** Share beside a document chip, which can't hold a nested button the way the address field does. */
   shareControl?: React.ReactNode
   overflowMenu: (props: BrowserChromeOverflowMenuProps) => React.ReactNode
-  /** The page whose tab the toolbar X closes in a floating split, where the panel's one tab row may be showing another split. */
-  closeTabOwner: { worktreeId: string; browserPageId: string }
   /** Only the browsing pane anchors the contextual tour; a second anchor would steal its steps. */
   showTourAnchors?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const closeTab = useFloatingSplitTabClose(closeTabOwner.worktreeId, (state) =>
-    resolveBrowserSourceUnifiedTab(state, closeTabOwner.browserPageId, closeTabOwner.worktreeId)
-  )
   const rowRef = useRef<HTMLDivElement>(null)
   const overflowTriggerRef = useRef<HTMLButtonElement>(null)
   const folded = useBrowserChromeToolFold(
@@ -196,20 +187,6 @@ export function BrowserChromeToolbar({
           )
         })}
       </span>
-      {closeTab ? (
-        <>
-          <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden />
-          <Button
-            size="icon-xs"
-            variant="muted-field-icon"
-            onClick={closeTab.onSelect}
-            title={closeTab.label}
-            aria-label={closeTab.label}
-          >
-            <X className="size-3.5" />
-          </Button>
-        </>
-      ) : null}
     </BrowserNavigationControlRow>
   )
 }

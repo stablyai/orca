@@ -23,6 +23,7 @@ const COHORT_EXTENDED_EVENTS = [
   'add_repo_nested_scan_result',
   'add_repo_nested_import_action',
   'add_repo_nested_import_result',
+  'multi_repo_project_changed',
   'workspace_created',
   'workspace_create_failed',
   'setup_script_prompt_shown',

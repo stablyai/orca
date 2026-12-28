@@ -1,4 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../profile-index-store', () => ({
+  ensureActiveOrcaProfile: () => ({ profile: { cloud: { userId: 'usr_1' } } })
+}))
+vi.mock('../cloud-session/profile-cloud-session-refresh', () => ({
+  runWithFreshOrcaCloudSession: async (
+    _config: unknown,
+    _active: unknown,
+    _path: string,
+    operation: (session: unknown) => Promise<unknown>
+  ) => ({
+    status: 'ok',
+    value: await operation({ accessToken: 'access-1', capabilities: {} })
+  })
+}))
 import { acceptedTicketUrl } from './cloud-console-link'
 
 describe('acceptedTicketUrl', () => {

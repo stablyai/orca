@@ -8,7 +8,7 @@ import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fi
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { StructuredAgentSessionTransitionStep } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
 import { AcpStructuredTurns } from './acp-structured-turns'
-import type { AcpDispatchSettlement } from './acp-turn-dispatch-contract'
+import type { AcpDispatchSettlement, AcpTurnSend } from './acp-turn-dispatch-contract'
 
 const PROVIDER_SESSION_ID = 'acp-sess-1'
 const disposals: (() => void)[] = []
@@ -110,36 +110,36 @@ export async function createAgyHarness({ answersEarlier = true } = {}) {
           settlement.clientMessageId,
           'state' in settlement
             ? settlement.state
-            : settlement.answeredInTurn
-              ? `in ${decodeURIComponent(JSON.stringify(settlement.answeredInTurn.turn)).match(/prompt:(m\d)/)?.[1]}`
-              : 'sent'
+            : settlement.notAnswered
+              ? `not answered (${settlement.notAnswered})`
+              : settlement.answeredInTurn
+                ? `in ${decodeURIComponent(JSON.stringify(settlement.answeredInTurn.turn)).match(/prompt:(m\d)/)?.[1]}`
+                : 'sent'
         ])
       ),
-    send: (clientMessageId: string, text: string) =>
+    send: (clientMessageId: string, text: string, extra?: Partial<AcpTurnSend>) =>
       turns.dispatch(
         {
           clientMessageId,
           prompt: [{ type: 'text', text }],
-          requestedAt: ++clock
+          requestedAt: ++clock,
+          ...extra
         },
         'steer'
       ),
     reply: (text: string) => chunk('agent_message_chunk', text),
+    /** A chunk of the agent's message `messageId`, which keeps the turn it first joined. */
+    replyAs: (messageId: string, text: string) =>
+      update({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } }),
     thought: (text: string) => chunk('agent_thought_chunk', text),
     usage: () => update({ sessionUpdate: 'usage_update', used: 1_000, size: 1_048_576 }),
-    toolCall: () =>
-      update({
-        sessionUpdate: 'tool_call',
-        toolCallId: 'call-1',
-        title: 'ls',
-        status: 'pending'
-      }),
-    toolDone: () =>
-      update({
-        sessionUpdate: 'tool_call_update',
-        toolCallId: 'call-1',
-        status: 'completed'
-      }),
+    toolCall: (toolCallId = 'call-1') =>
+      update({ sessionUpdate: 'tool_call', toolCallId, title: 'ls', status: 'pending' }),
+    toolDone: (toolCallId = 'call-1') =>
+      update({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' }),
+    /** A card the agent opens for this session, as the translator reports it. */
+    request: (method: string, params: Record<string, unknown>) =>
+      lane.translator.request(method, { sessionId: PROVIDER_SESSION_ID, ...params }, ++clock),
     notify: (params: Record<string, unknown>, text: string) =>
       lane.apply(
         lane.translator.notification(

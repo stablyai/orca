@@ -1,6 +1,7 @@
 import React from 'react'
 import { Minus, Plus, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
@@ -14,7 +15,7 @@ import {
 import { ActionButton } from './action-button'
 import { SectionHeader } from './section-header'
 import { SourceControlSectionFileList } from './section-file-list'
-import { useSourceControlScope } from '../panel/worktree-scope'
+import { useIsSourceControlCard } from '../panel/worktree-scope'
 import {
   getSourceControlSectionViewAction,
   type SourceControlDisplaySection,
@@ -88,9 +89,10 @@ export function SourceControlUncommittedSections(props: {
   handleResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
   requestDiscardEntry: (entry: GitStatusEntry) => void
-  diffCommentCountByPath: Map<string, number>
+  getDiffCommentCount: (path: string) => number
+  workingTreeAbsentPaths: ReadonlySet<string>
 }): React.JSX.Element {
-  const embedded = useSourceControlScope() !== null
+  const embedded = useIsSourceControlCard()
   const t = useTranslate()
   return (
     <>
@@ -182,7 +184,7 @@ export function SourceControlUncommittedSections(props: {
                 </div>
               }
             />
-            {!isCollapsed && (
+            <Collapse open={!isCollapsed}>
               <div className={embedded ? 'py-px' : undefined}>
                 <SourceControlSectionFileList
                   treeRows={props.visibleTreeRowsBySection[id] ?? []}
@@ -211,10 +213,11 @@ export function SourceControlUncommittedSections(props: {
                   handleResolveConflict={props.handleResolveConflict}
                   handleUnstage={props.handleUnstage}
                   requestDiscardEntry={props.requestDiscardEntry}
-                  diffCommentCountByPath={props.diffCommentCountByPath}
+                  getDiffCommentCount={props.getDiffCommentCount}
+                  workingTreeAbsentPaths={props.workingTreeAbsentPaths}
                 />
               </div>
-            )}
+            </Collapse>
           </div>
         )
       })}

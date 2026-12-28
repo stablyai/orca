@@ -11,7 +11,7 @@ export type MobileSessionTabCloseOptions = {
    *  for its own terminals. A teammate's in their own Home closes in their own list. */
   person: TabPerson
   reason?: RuntimeSessionTabCloseReason
-  // COMPAT(layout-owner): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
+  // COMPAT(session-tabs-clients): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
   expectedPublicationEpoch?: string
   expectedTerminalHandle?: string
   clientNavigationId?: string

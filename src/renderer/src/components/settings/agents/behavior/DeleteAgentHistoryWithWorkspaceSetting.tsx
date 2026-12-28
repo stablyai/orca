@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { HostOwnedSettingKey } from '../../../../../../shared/settings/host-owned-settings'
@@ -17,7 +16,7 @@ import {
 import { SettingsBadge, SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useHostSetting, useSettingsHostLabel } from '../../host-scope/use-host-setting'
 import { formatBytes } from '../../../../../../shared/text/format-bytes'
 import {
@@ -27,6 +26,7 @@ import {
 import { useCodexHistoryDiskUsage } from './use-codex-history-disk-usage'
 import { useOrcaChatHistoryDiskUsage } from './use-orca-chat-history-disk-usage'
 import { matchesSettingsSearch } from '../../search/settings-search'
+import { appStoreActions } from '@/store/actions'
 
 type HistorySettingProps = { hostScope: SettingsHostScope; settings: GlobalSettings }
 
@@ -81,7 +81,7 @@ function DeleteOrcaChatsSwitch(props: HistorySettingProps): React.JSX.Element {
             <TooltipContent side="bottom" className="max-w-72">
               {t(
                 'components.settings.agents.deleteHistoryWithWorkspace.orcaChatHistoryTooltip',
-                'Space Orca uses for its chat history on {{host}}, including chats from workspaces you still have.',
+                'Total Orca chat history on {{host}}, including current workspaces.',
                 { host: hostLabel }
               )}
             </TooltipContent>
@@ -145,12 +145,12 @@ function DeleteCliHistorySwitch(props: HistorySettingProps): React.JSX.Element {
               {diskUsage.complete
                 ? t(
                     'components.settings.agents.deleteHistoryWithWorkspace.codexHistoryTooltip',
-                    'Space Codex uses for its own chat history on {{host}}, including chats from workspaces you still have.',
+                    'Total Codex history on {{host}}, including current workspaces.',
                     { host: hostLabel }
                   )
                 : t(
                     'components.settings.agents.deleteHistoryWithWorkspace.codexHistoryTooltipAtLeast',
-                    'Codex uses at least this much space for its own chat history on {{host}}, including chats from workspaces you still have.',
+                    'Minimum space used by Codex history on {{host}}, including current workspaces.',
                     { host: hostLabel }
                   )}
             </TooltipContent>
@@ -181,11 +181,11 @@ function LegacyCombinedHistorySwitch(props: HistorySettingProps): React.JSX.Elem
         ...search,
         title: t(
           'components.settings.agents.deleteHistoryWithWorkspace.legacyTitle',
-          'Delete agent history when a workspace is deleted'
+          'Delete agent chats with workspaces'
         ),
         description: t(
           'components.settings.agents.deleteHistoryWithWorkspace.legacyDescription',
-          "Orca, Claude Code and Codex chats from deleted workspaces are removed automatically to free disk space. They can't be recovered."
+          'Permanently delete Orca, Claude Code and Codex chats when you delete a workspace.'
         )
       }}
       confirmTitle={t(
@@ -226,7 +226,7 @@ function HistoryDeletionSwitch({
   confirmDescription: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const updateSettingsOrThrow = useAppStore((state) => state.updateSettingsOrThrow)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const { setting, update } = useHostSetting({
     owner: hostScope.target,

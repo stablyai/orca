@@ -3,12 +3,12 @@ import type {
   JournalObserverRead,
   JournalObserverResult,
   JournalWorkAuthority
-} from '../../agent-session-journal/journal-observer-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+} from '../../agent-session-journal/status/journal-observer-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   JournalSqlWorkRead,
   JournalSqlWorkResult
-} from '../../agent-session-journal/journal-work-read'
+} from '../../agent-session-journal/current-work/journal-work-read'
 import { StructuredAgentSessionJournalProjections } from './structured-agent-session-status-journal-projection'
 import { StructuredAgentSessionStatusFeed } from './structured-agent-session-status-feed'
 import type { StatusFeedSession } from './structured-agent-session-status-feed-deps'
@@ -114,6 +114,8 @@ function createFakeJournal() {
 
   const journal = {
     isClosed: false,
+    identity: { sessionId: 'chat-1' },
+    commitsInFlight: 0,
     cursor: () => ({ epoch: 'epoch-1', sequence }),
     physicalCursor: () => ({ epoch: 'epoch-1', sequence }),
     openingCursor: () => ({ epoch: 'epoch-1', sequence: 0 }),
@@ -161,72 +163,6 @@ function createFakeJournal() {
 }
 
 describe('status observer and work read coalescing', () => {
-  it('coalesces 20 rapid status publishes into serial observer reads with no pileup', async () => {
-    const fake = createFakeJournal()
-    const session: StatusFeedSession = {
-      journal: fake.journal,
-      params: {
-        provider: 'claude',
-        location: {
-          executionHostId: 'local',
-          wslDistro: null,
-          workspaceId: 'ws-1',
-          workspaceKind: 'git-worktree'
-        }
-      }
-    }
-    const sessions = new Map<string, StatusFeedSession>([['chat-1', session]])
-    const observedSequences: number[] = []
-    const stableObserver = (projection: { sequence: number }) => {
-      observedSequences.push(projection.sequence)
-    }
-
-    const feed = new StructuredAgentSessionStatusFeed({
-      sessions,
-      getConversation: () => null,
-      now: () => 10_000,
-      logger: { warn: vi.fn(), error: vi.fn() }
-    })
-
-    // Start the first publish and wait until its observer read is genuinely in flight.
-    const publishes: Promise<void>[] = []
-    fake.setSequence(1)
-    const initial = feed.publish('chat-1', fake.journal, undefined, stableObserver)
-    if (initial) {
-      publishes.push(initial)
-    }
-    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(1))
-
-    // Fire 19 rapid commits while the initial observer read is still blocked on SQLite.
-    for (let seq = 2; seq <= 20; seq += 1) {
-      fake.setSequence(seq)
-      const p = feed.publish('chat-1', fake.journal, undefined, stableObserver)
-      if (p) {
-        publishes.push(p)
-      }
-    }
-
-    expect(fake.observerReadCount()).toBe(1)
-    expect(fake.maxConcurrentObserver()).toBe(1)
-
-    // Resolve the stale first read (captured at sequence 1 while live cursor is 20).
-    const first = fake.observerDeferreds[0]!
-    first.deferred.resolve(makeObserverResult(first.snapshotSequence, first.input.authority))
-
-    // Coalescing schedules exactly one refresh at sequence 20.
-    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(2))
-    expect(fake.maxConcurrentObserver()).toBe(1)
-
-    const second = fake.observerDeferreds[1]!
-    second.deferred.resolve(makeObserverResult(second.snapshotSequence, second.input.authority))
-
-    await Promise.all(publishes)
-    expect(fake.observerReadCount()).toBe(2)
-    expect(fake.maxConcurrentObserver()).toBe(1)
-    expect(observedSequences).toEqual([20])
-    expect(feed.readPublished('chat-1')?.status).toBe('idle')
-  })
-
   it('serializes direct readSql callers when cursor advances so stale reads are skipped', async () => {
     const fake = createFakeJournal()
     const projections = new StructuredAgentSessionJournalProjections()

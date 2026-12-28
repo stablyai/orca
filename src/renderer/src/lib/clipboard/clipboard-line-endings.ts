@@ -11,6 +11,11 @@ export function toCodeClipboardText(text: string, isWindows = isWindowsUserAgent
     : text
 }
 
+// Markdown rendering ends every code block with one newline the author did not write.
+export function withoutRenderedCodeNewline(code: string): string {
+  return code.endsWith('\n') ? code.slice(0, -1) : code
+}
+
 // A prompt splits lines on LF only, so a pasted CRLF would leave a hidden CR in the draft.
 // A lone CR is kept: terminal output uses it for progress redraws, not line breaks.
 export function toLfPastedText(text: string): string {

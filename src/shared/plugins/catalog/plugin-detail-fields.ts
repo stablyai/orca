@@ -57,7 +57,7 @@ export const pluginCatalogReleaseDetailFields = {
     .catch(undefined)
     .meta(
       pluginFieldDoc(
-        "Source repository page, https only. Orca links it when it is a github.com or gitlab.com repository of the plugin's publisher.",
+        "Source repository page, https only. Orca links it, and its README at the release `commit` and `source.path`, when it is a github.com or gitlab.com repository of the plugin's publisher, so it must contain that commit.",
         NEXT,
         ['https://github.com/acme/orca-gleam-syntax']
       )

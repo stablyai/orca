@@ -2,7 +2,10 @@ import { useCallback } from 'react'
 import type React from 'react'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { removeDiffSectionMeasuredHeight } from '../../diff/sections/diff-section-height-cache'
-import { shouldRequestCombinedDiffSectionLoad } from './combined-diff-section-load-state'
+import {
+  hasUnsavedEdit,
+  shouldRequestCombinedDiffSectionLoad
+} from './combined-diff-section-load-state'
 import {
   COMBINED_DIFF_SECTION_RELOAD_COALESCE_MS,
   type CombinedDiffSectionLoadRegistry
@@ -10,7 +13,7 @@ import {
 
 export type CombinedDiffSectionRetryActions = {
   ensureSectionLoaded: (index: number) => void
-  requestSectionReload: (index: number) => void
+  requestSectionReload: (index: number, pinnedIndexOid?: string) => void
   retrySection: (index: number) => void
 }
 
@@ -29,6 +32,7 @@ export function useCombinedDiffSectionRetry({
     loadSchedulerRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    pendingIndexOidReloadsRef,
     reloadTimersRef,
     renderedIndicesRef,
     requestSectionReloadRef,
@@ -42,6 +46,7 @@ export function useCombinedDiffSectionRetry({
       const collapsed = sectionsRef.current[index]?.collapsed ?? false
       loadedIndicesRef.current.delete(index)
       loadingIndicesRef.current.delete(index)
+      pendingIndexOidReloadsRef.current.delete(index)
       invalidateViewStateCache()
       // Use per-section tokens: global generation is in virtualizer keys and would remount every visible Monaco editor.
       sectionLoadTokensRef.current.set(index, (sectionLoadTokensRef.current.get(index) ?? 0) + 1)
@@ -80,6 +85,7 @@ export function useCombinedDiffSectionRetry({
       loadSchedulerRef,
       loadedIndicesRef,
       loadingIndicesRef,
+      pendingIndexOidReloadsRef,
       reloadTimersRef,
       sectionLoadTokensRef,
       sectionsRef,
@@ -91,10 +97,24 @@ export function useCombinedDiffSectionRetry({
 
   // Revalidate in place; clearing content first rebuilds Monaco even for identical refetches and stalls rebases.
   const requestSectionReload = useCallback(
-    (index: number): void => {
+    (index: number, pinnedIndexOid?: string): void => {
       const section = sectionsRef.current[index]
-      if (!section || section.dirty) {
+      if (!section) {
         return
+      }
+      if (hasUnsavedEdit(section)) {
+        // Disk changed under the edit; reload once the edit is gone (see use-combined-diff-stale-baseline-refresh).
+        if (!section.baselineStale) {
+          setSections((prev) =>
+            prev.map((item, i) => (i === index ? { ...item, baselineStale: true } : item))
+          )
+        }
+        return
+      }
+      if (pinnedIndexOid === undefined) {
+        pendingIndexOidReloadsRef.current.delete(index)
+      } else {
+        pendingIndexOidReloadsRef.current.set(index, pinnedIndexOid)
       }
       loadedIndicesRef.current.delete(index)
       invalidateViewStateCache()
@@ -124,10 +144,12 @@ export function useCombinedDiffSectionRetry({
       loadSchedulerRef,
       loadedIndicesRef,
       loadingIndicesRef,
+      pendingIndexOidReloadsRef,
       reloadTimersRef,
       renderedIndicesRef,
       sectionLoadTokensRef,
-      sectionsRef
+      sectionsRef,
+      setSections
     ]
   )
   requestSectionReloadRef.current = requestSectionReload

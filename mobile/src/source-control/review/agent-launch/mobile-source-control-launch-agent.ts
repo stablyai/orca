@@ -9,10 +9,8 @@ import {
   pickSourceControlLaunchAgent,
   readSourceControlLaunchRecipeAgentId
 } from '../../../../../src/shared/source-control/ai/source-control-launch-agent-selection'
-import {
-  filterEnabledTuiAgents,
-  isTuiAgentEnabled
-} from '../../../../../src/shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgentEnabled } from '../../../../../src/shared/agent-launch/catalog/tui-agent-selection'
+import { listedAgentIds } from '../../../../../src/shared/agent-launch/picker/agent-launch-picker-listing'
 import {
   resolveSourceControlActionPreferredSurface,
   resolveSourceControlActionRequestedSurface
@@ -83,7 +81,10 @@ export function resolveMobileSourceControlLaunchAgent(
     ((recipe !== null && resolveSourceControlActionPreferredSurface(recipe, agent) === 'chat') ||
       hostStartsAgentAsChat(settings?.nativeChatDefaults, agent)) &&
     registeredAgentChatInstallable(chatHost.registeredAgents, agent, chatHost.hostCapabilities)
-  const enabledDetected = filterEnabledTuiAgents(detectedAgents, settings?.disabledTuiAgents)
+  const enabledDetected = listedAgentIds({
+    detected: detectedAgents,
+    disabled: settings?.disabledTuiAgents
+  })
   // No pre-launch dialog can show a substitution; fail an unavailable saved agent instead of silently swapping it.
   if (
     savedAgent &&

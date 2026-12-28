@@ -1,24 +1,23 @@
+import { useBrowserCertificateFailure } from '../navigate/use-browser-certificate-failure'
 import { useWebviewInputLock } from '../host-guest/input/use-webview-input-lock'
 import { useBrowserPageAnnotateTools } from '../annotate/palette/use-browser-page-annotate-tools'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/class-names'
-import '@/lib/workspace/ownership/connection-context'
-import { useAppStore } from '@/store/index'
-import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import { normalizeExternalBrowserUrl } from '../../../../../shared/browser/navigation/browser-url'
-import { getLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
+import { getLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import { getBrowserViewportPreset } from '../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
 import {
   ensureBrowserPageViewport,
   scrollBrowserPageViewport,
   setBrowserPageViewportPresetSize
-} from '../host-guest/viewport/browser-page-viewport'
+} from '@/lib/browser/guest/browser-page-viewport'
 import { isBrowserPagePanePaintable } from '../host-guest/retention/browser-page-paintability'
 import { getShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import {
   createBrowserPageExternalOpeners,
+  getBrowserPageAddress,
   toDisplayUrl
 } from '../describe-page/browser-page-url-display'
 import { useSshRoutedPagePortForwards } from './profile-routing/use-ssh-workspace-browser-route'
@@ -45,6 +44,7 @@ import { BrowserPageDevToolsDock } from '../devtools-dock/BrowserDevToolsDock'
 import { openSshRoutedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useBrowserPageViewportSizeFeedback } from '../host-guest/viewport/use-browser-page-viewport-size-feedback'
+import { useHasFixedPageViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 
 export function BrowserPagePane({
   browserTab,
@@ -123,9 +123,7 @@ export function BrowserPagePane({
   }, [isActive])
   const [findOpen, setFindOpen] = useState(false)
 
-  const certificateFailure = useAppStore(
-    (s) => s.browserCertificateFailuresByPageId[browserTab.id] ?? null
-  )
+  const certificateFailure = useBrowserCertificateFailure(browserTab.id)
   const webviewPartition = useBrowserPageWebviewPartition({
     sessionProfileId,
     sessionPartition
@@ -133,10 +131,11 @@ export function BrowserPagePane({
   const slotViewport = useBrowserPageSlotViewport(workspaceId)
 
   const zoom = useBrowserPageZoomFeedback()
-  // Why: presets and remote viewers override the guest's metrics, so the box no longer is its viewport.
+  // Why: presets, agent viewports and remote viewers override the guest's metrics, so the box no longer is its viewport.
+  const hasFixedViewport = useHasFixedPageViewport(browserTab.id, browserTab.viewportPresetId)
   useBrowserPageViewportSizeFeedback(
     pageViewport?.content ?? null,
-    isActive && !browserTab.viewportPresetId && !isMobileDriven && !isRemotelyViewed,
+    isActive && !hasFixedViewport && !isMobileDriven && !isRemotelyViewed,
     webviewRef,
     zoom
   )
@@ -194,8 +193,7 @@ export function BrowserPagePane({
     focusWebviewNow,
     setResourceNotice,
     addressBarValueRef,
-    addressBarInputRef,
-    browserTabUrl: browserTab.url
+    browserTabUrl: getBrowserPageAddress(browserTab)
   })
   const { documentGeneration } = useBrowserPageWebviewLifecycle({
     browserTabId: browserTab.id,
@@ -397,10 +395,8 @@ export function BrowserPagePane({
               isBlankTab={isBlankTab}
               containerRef={containerRef}
               markupPortalContainer={pageViewport?.content ?? null}
-              // Why: a preset page box keeps its size, so a footer below it can take pane height without relayout.
-              markupControlsContainer={
-                browserTab.viewportPresetId ? (pageViewport?.shell ?? null) : null
-              }
+              // Why: a fixed-size page box keeps its size, so a footer below it can take pane height without relayout.
+              markupControlsContainer={hasFixedViewport ? (pageViewport?.shell ?? null) : null}
               browserOverlayViewport={browserOverlayViewport}
               worktreeId={worktreeId}
               importProfileId={sessionProfileId}

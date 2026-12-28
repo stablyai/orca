@@ -1,6 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React from 'react'
-import { Check, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { DiscordIcon } from '@/components/icons/DiscordIcon'
 import { Button } from '@/components/ui/button'
@@ -8,15 +7,15 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { DiscordAwait } from '@/lib/bot-discord-state'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
-import { cn } from '@/lib/class-names'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
+  ConnectorDiscordGuild,
   ConnectorDiscordGuildListEntry,
   ConnectorDiscordInstallResponse
 } from '../../../../../shared/connector-bot-discord-contract'
-import { ConnectWaiting } from '../connector-connect-parts'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
+import { ConnectWaiting, StepCard } from '../connectors/connector-connect-parts'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 import type { BotDiscordSetupStep } from './discord-setup-step'
 
@@ -36,38 +35,6 @@ export const INITIAL_DISCORD_INSTALL_UI: DiscordInstallUiState = {
   waiting: false,
   joinable: [],
   joiningGuildId: null
-}
-
-const STEP_STYLE = {
-  done: ['bg-muted/40 px-3 py-2.5', 'bg-status-success text-white'],
-  active: ['gap-2.5 bg-card px-3.5 py-3', 'bg-primary text-primary-foreground'],
-  upcoming: ['gap-2 bg-muted/40 px-3.5 py-3 opacity-70', 'border border-border bg-card']
-} as const
-
-function StepCard(p: {
-  n: 1 | 2
-  title: string
-  state: keyof typeof STEP_STYLE
-  children?: React.ReactNode
-}) {
-  const [frame, badge] = STEP_STYLE[p.state]
-  return (
-    <div className={cn('flex flex-col rounded-[10px] border border-border', frame)}>
-      <div className="flex items-center gap-2.5">
-        <span
-          aria-hidden
-          className={cn(
-            'flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
-            badge
-          )}
-        >
-          {p.state === 'done' ? <Check className="size-3 stroke-[2.75]" /> : p.n}
-        </span>
-        <span className="min-w-0 flex-1 text-[13px] font-medium">{p.title}</span>
-      </div>
-      {p.children}
-    </div>
-  )
 }
 
 function InviteUrlRow({
@@ -109,11 +76,52 @@ function InviteUrlRow({
   )
 }
 
+function ServerAddList<T extends { guildId: string; name: string }>({
+  label,
+  servers,
+  joiningGuildId,
+  onAdd
+}: {
+  label: string
+  servers: readonly T[]
+  joiningGuildId: string | null
+  onAdd: (server: T) => void
+}) {
+  const t = useTranslate()
+  if (servers.length === 0) {
+    return null
+  }
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      {servers.map((s) => (
+        <div
+          key={s.guildId}
+          className="flex items-center gap-2.5 rounded-md border border-border bg-background px-2.5 py-1.5"
+        >
+          <DiscordIcon className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{s.name}</span>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={joiningGuildId !== null}
+            onClick={() => onAdd(s)}
+          >
+            {joiningGuildId === s.guildId && <Loader2 className="size-3 animate-spin" />}
+            {t('bots.discord.setup.addToServer', 'Add')}
+          </Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function DiscordTwoStepView({
   bot,
   hostName,
   step,
   ui,
+  offered,
   discordAwait,
   actions
 }: {
@@ -121,10 +129,13 @@ export function DiscordTwoStepView({
   hostName: string | null
   step: Extract<BotDiscordSetupStep, { kind: 'link' | 'install' }>
   ui: DiscordInstallUiState
+  /** Connected while setup was closed. */
+  offered: ConnectorDiscordGuild[]
   discordAwait: DiscordAwait
   actions: {
     close: () => void
     link: (d: ConnectorBrowser) => void
+    addOffered: (entry: ConnectorDiscordGuild) => void
     join: (entry: ConnectorDiscordGuildListEntry) => void
     beforeInviteOpen: (
       d: ConnectorBrowser,
@@ -197,33 +208,20 @@ export function DiscordTwoStepView({
             </p>
           ) : (
             <div className="space-y-3 pl-7">
-              {ui.joinable.length > 0 && (
-                <div className="space-y-1.5">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    {t('bots.discord.setup.existingServers', 'Already installed in')}
-                  </p>
-                  {ui.joinable.map((s) => (
-                    <div
-                      key={s.guildId}
-                      className="flex items-center gap-2.5 rounded-md border border-border bg-background px-2.5 py-1.5"
-                    >
-                      <DiscordIcon className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{s.name}</span>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        disabled={ui.joiningGuildId !== null}
-                        onClick={() => actions.join(s)}
-                      >
-                        {ui.joiningGuildId === s.guildId && (
-                          <Loader2 className="size-3 animate-spin" />
-                        )}
-                        {t('bots.discord.setup.addToServer', 'Add')}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <ServerAddList
+                label={t('bots.discord.setup.newServers', 'New since your invite')}
+                servers={offered}
+                joiningGuildId={ui.joiningGuildId}
+                onAdd={actions.addOffered}
+              />
+              <ServerAddList
+                label={t('bots.discord.setup.existingServers', 'Already installed in')}
+                servers={ui.joinable.filter(
+                  (s) => !offered.some((entry) => entry.guildId === s.guildId)
+                )}
+                joiningGuildId={ui.joiningGuildId}
+                onAdd={actions.join}
+              />
               {canInstall ? (
                 <>
                   <p className="text-xs leading-relaxed text-muted-foreground">

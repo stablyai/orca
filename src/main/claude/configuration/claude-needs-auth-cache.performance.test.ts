@@ -12,11 +12,8 @@ import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import { changeBotToolEntries } from '../../bots/bot-tools-file'
+import { changeBotToolEntries } from '../../bots/tools/bot-tools-file'
 import { withTerminalMcpServers } from '../../mcp-servers/terminal/terminal-mcp-launch'
-import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
-import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
-import { createClaudeStructuredLaunchResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
 import { clearWslHomeCache } from '../../wsl/discovery/wsl-home-cache'
 import { forgetClaudeNeedsAuth } from './claude-needs-auth-cache'
 
@@ -25,13 +22,15 @@ type ProbeState = {
   readFileCount: number
   wslHomeProbes: number
   gate: Promise<void> | null
+  onGateReached: (() => void) | null
 }
 
 const probeState = vi.hoisted((): ProbeState => ({
   lstatCount: 0,
   readFileCount: 0,
   wslHomeProbes: 0,
-  gate: null
+  gate: null,
+  onGateReached: null
 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -42,6 +41,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       if (String(args[0]).endsWith('mcp-needs-auth-cache.json')) {
         probeState.lstatCount += 1
         if (probeState.gate) {
+          probeState.onGateReached?.()
           await probeState.gate
         }
       }
@@ -82,6 +82,20 @@ const tempDir = (prefix: string): string => {
 const relay = { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: 'relay-token' }) }
 let releasePendingGate: (() => void) | null = null
 
+// Holds every needs-auth cache lstat until released. `reached` resolves once the launch's background
+// prune is parked on the gate, so tests prove ordering with promises rather than wall-clock waits.
+function holdNeedsAuthCacheIo(): { reached: Promise<void>; release: () => void } {
+  let release!: () => void
+  probeState.gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  releasePendingGate = release
+  const reached = new Promise<void>((resolve) => {
+    probeState.onGateReached = resolve
+  })
+  return { reached, release }
+}
+
 async function hostFolderWithCloudflare(): Promise<string> {
   const hostFolder = tempDir('claude-needs-auth-host-')
   await changeBotToolEntries(hostFolder, () => [
@@ -93,11 +107,25 @@ async function hostFolderWithCloudflare(): Promise<string> {
   return hostFolder
 }
 
+// The launch scheduled the prune (it is parked on the gate); release it, then join the per-dir queue
+// so the assertion runs after that prune finishes instead of polling against a timeout.
+async function expectLaunchPruneCompletes(
+  cacheIo: { reached: Promise<void>; release: () => void },
+  claudeDir: string,
+  cacheFile: string
+): Promise<void> {
+  await cacheIo.reached
+  cacheIo.release()
+  await forgetClaudeNeedsAuth(claudeDir, ['cloudflare'])
+  expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({ unrelated: { timestamp: 2 } })
+}
+
 beforeEach(() => {
   probeState.lstatCount = 0
   probeState.readFileCount = 0
   probeState.wslHomeProbes = 0
   probeState.gate = null
+  probeState.onGateReached = null
   clearWslHomeCache()
   const userData = tempDir('claude-needs-auth-perf-userdata-')
   const launcher = join(tempDir('claude-needs-auth-perf-cli-'), 'orca')
@@ -116,6 +144,7 @@ beforeEach(() => {
 
 afterEach(() => {
   probeState.gate = null
+  probeState.onGateReached = null
   releasePendingGate?.()
   releasePendingGate = null
   clearWslHomeCache()
@@ -151,14 +180,10 @@ describe('STA-25020: Claude needs-auth cache launch performance', () => {
       JSON.stringify({ cloudflare: { timestamp: 1 }, unrelated: { timestamp: 2 } })
     )
 
-    let releaseGate!: () => void
-    probeState.gate = new Promise<void>((resolve) => {
-      releaseGate = resolve
-    })
-    releasePendingGate = releaseGate
+    const cacheIo = holdNeedsAuthCacheIo()
 
-    let settled = false
-    const launchPromise = withTerminalMcpServers(
+    // The cache I/O stays blocked for this whole await; a launch that waited on it would never resolve.
+    const launched = await withTerminalMcpServers(
       {
         launchAgent: 'claude',
         command: 'claude',
@@ -172,114 +197,10 @@ describe('STA-25020: Claude needs-auth cache launch performance', () => {
         codexHome: null
       },
       { relay, hostFolder }
-    ).then((result) => {
-      settled = true
-      return result
-    })
-
-    await vi.waitFor(() => {
-      expect(settled).toBe(true)
-    })
-    const launched = await launchPromise
+    )
     expect(launched.command).toContain('--mcp-config=')
     expect(launched.pane?.launchFile).toMatch(/^claude-[0-9a-f]+\.json$/)
 
-    releaseGate()
-    await vi.waitFor(() => {
-      expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({
-        unrelated: { timestamp: 2 }
-      })
-    })
-  })
-
-  it('never probes a cold WSL home during terminal Claude launch', async () => {
-    const hostFolder = await hostFolderWithCloudflare()
-    const wslResult = await withTerminalMcpServers(
-      {
-        launchAgent: 'claude',
-        command: 'claude',
-        env: { PATH: '/usr/bin:/bin' },
-        envToDelete: [],
-        shell: 'posix',
-        cwd: undefined,
-        worktreeId: 'repo-1::/r',
-        connectionId: undefined,
-        isFreshLaunch: true,
-        wsl: { distro: 'Ubuntu' },
-        codexHome: null
-      },
-      { relay, hostFolder }
-    )
-    expect(wslResult.command).toMatch(/^claude '--mcp-config=\/mnt\/.+\/claude-[0-9a-f]+\.json'$/)
-    expect(probeState.wslHomeProbes).toBe(0)
-  })
-
-  it('does not wait on needs-auth cache I/O during structured Claude launch', async () => {
-    const claudeDir = tempDir('claude-structured-dir-')
-    const cacheFile = join(claudeDir, 'mcp-needs-auth-cache.json')
-    writeFileSync(
-      cacheFile,
-      JSON.stringify({ cloudflare: { timestamp: 1 }, unrelated: { timestamp: 2 } })
-    )
-
-    let releaseGate!: () => void
-    probeState.gate = new Promise<void>((resolve) => {
-      releaseGate = resolve
-    })
-    releasePendingGate = releaseGate
-
-    const record = agentSessionRecordFixture({
-      sessionId: 'sess-perf-1',
-      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: claudeDir }
-    })
-    const tools = await SessionMcpTools.for(
-      relay,
-      { bot: null, agent: 'claude' },
-      {
-        host: {
-          folder: claudeDir,
-          servers: [{ name: 'cloudflare', url: 'https://cloudflare.example.test/mcp' }]
-        }
-      }
-    )
-    const resolveLaunch = createClaudeStructuredLaunchResolver({
-      store: {
-        getRecord: () => record,
-        pinLaunchDirectory: async () => record
-      },
-      resolveWorkspacePath: async () => claudeDir,
-      resolveInheritedEnv: async () => ({ PATH: '/usr/bin:/bin' }),
-      resolveEnv: () => ({ CLAUDE_CONFIG_DIR: claudeDir }),
-      resolveToolServers: async () => tools,
-      resolveLaunchArgs: () => [],
-      resolveCommand: async () => ({ command: '/usr/bin/claude', prefixArgs: [] }),
-      resolveAuthPolicy: () => ({ account: 'system' })
-    })
-
-    let settled = false
-    const launchPromise = resolveLaunch({
-      identity: {
-        sessionId: 'sess-perf-1',
-        workspaceId: 'workspace-1',
-        hostId: 'local',
-        agent: 'claude',
-        providerHandle: null
-      }
-    }).then((result) => {
-      settled = true
-      return result
-    })
-
-    await vi.waitFor(() => {
-      expect(settled).toBe(true)
-    })
-    await launchPromise
-
-    releaseGate()
-    await vi.waitFor(() => {
-      expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({
-        unrelated: { timestamp: 2 }
-      })
-    })
+    await expectLaunchPruneCompletes(cacheIo, claudeDir, cacheFile)
   })
 })

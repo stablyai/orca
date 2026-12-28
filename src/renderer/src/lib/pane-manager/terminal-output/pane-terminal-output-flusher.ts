@@ -88,7 +88,7 @@ export function flushTerminalOutputImpl(
                 queuedWrite.onParsed,
                 ackCreditsParsed,
                 undefined,
-                queuedWrite.data
+                queuedWrite.data.length > 0
               ),
               onWriteFailure: composeWriteFailureCallback(terminal, ackCreditsParsed)
             }
@@ -101,7 +101,7 @@ export function flushTerminalOutputImpl(
               queuedWrite.onParsed,
               ackCreditsParsed,
               undefined,
-              queuedWrite.data
+              queuedWrite.data.length > 0
             ),
             composeWriteFailureCallback(terminal, ackCreditsParsed)
           )

@@ -4,7 +4,7 @@ import { AllAgentsPermissionSetting } from '../permissions/AllAgentsPermissionSe
 
 export function AgentLaunchSettingsLoading(): React.JSX.Element {
   return (
-    <fieldset data-agent-settings-state="pending" disabled className="min-w-0 space-y-8">
+    <fieldset data-agent-settings-state="pending" disabled className="min-w-0 space-y-10">
       <AgentLaunchDefaultsGroup
         defaultAgent={<DefaultAgentSetting value={null} loading agents={[]} onChange={() => {}} />}
         permissions={

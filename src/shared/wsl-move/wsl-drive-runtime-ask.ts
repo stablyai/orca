@@ -3,6 +3,7 @@ import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../execution-ho
 import { resolveProjectExecutionRuntime } from '../execution-host/project-execution-runtime'
 import {
   normalizeGlobalWindowsRuntimeDefault,
+  normalizeProjectRuntimePreference,
   type GlobalWindowsRuntimeDefault
 } from '../execution-host/project-runtime-preference'
 import { parseWslUncPath } from '../file-access/wsl-paths'
@@ -19,6 +20,8 @@ export type WslDriveRuntimeAskState = {
   accountHold?: { distro: string; previousWslDistro: string | null }
   /** Projects whose own card was answered (Not now, Clone), so they no longer hold the global ask back. */
   answeredProjectIds?: string[]
+  /** "Don't ask again" on the global default card; never lapses, unlike `notNowUntil`. */
+  globalDefaultDeclined?: boolean
 }
 
 export type WslDriveRuntimeAskSetting = {
@@ -41,6 +44,8 @@ export type WslDriveRuntimeAskProject = {
   hasWslFolder: boolean
   /** Another distro one of its workspaces runs in, by its `\\wsl.localhost` path; null when none. */
   otherDistro: string | null
+  /** Orca's Git already runs on Windows; only its terminals and agents are in WSL. */
+  runsWindowsGit: boolean
 }
 
 export type AskProject = Pick<
@@ -106,6 +111,12 @@ export function wslDistroOf(
   return resolution.runtime.kind === 'wsl' ? resolution.runtime.distro : undefined
 }
 
+function runsWindowsGit(project: AskProject): boolean {
+  // Normalized, as the runtime reads it: a malformed WSL pin runs Git in WSL after all.
+  const preference = normalizeProjectRuntimePreference(project.localWindowsRuntimePreference)
+  return preference.kind === 'wsl' && preference.git === 'windows-host'
+}
+
 /** Projects to ask about: every folder on a local Windows drive, runtime WSL, no "Not now" holding. */
 export function wslDriveRuntimeAskProjects(input: {
   isWindows: boolean
@@ -144,11 +155,17 @@ export function wslDriveRuntimeAskProjects(input: {
         distro,
         cloneUrl: remote?.remoteUrl ?? null,
         hasWslFolder: inWsl.length > 0,
-        otherDistro: otherInferredDistro(local, input.worktreePathsByRepo ?? {}, distro)
+        otherDistro: otherInferredDistro(local, input.worktreePathsByRepo ?? {}, distro),
+        runsWindowsGit: runsWindowsGit(project)
       })
     }
   }
-  return asks
+  // An answered card (Not now, Clone) never shadows one not yet asked; stable, so each group keeps its order.
+  const answered = new Set(input.settings.wslDriveRuntimeAsk?.answeredProjectIds ?? [])
+  return [
+    ...asks.filter((ask) => !answered.has(ask.projectId)),
+    ...asks.filter((ask) => answered.has(ask.projectId))
+  ]
 }
 
 function otherInferredDistro(
@@ -224,17 +241,32 @@ export function markWslDriveRuntimeAskAnswered(
   return { ...state, answeredProjectIds: [...kept, projectId] }
 }
 
-/** Whether to ask about a WSL global default; one without a distro has nothing to switch from. */
+/** Whether to ask about a WSL global default: only once a Windows-drive project runs in WSL, so a WSL-only setup is never asked. */
 export function wslDriveRuntimeAsksGlobalDefault(input: {
   isWindows: boolean
   settings: WslDriveRuntimeAskSettings | null | undefined
   now: number
+  /** From wslDriveRuntimeAskProjects: local Windows-drive projects that run in WSL. */
+  askable: readonly WslDriveRuntimeAskProject[]
 }): boolean {
-  if (!input.isWindows || !input.settings || wslDriveRuntimeAskSnoozed(input.settings, input.now)) {
+  if (
+    !input.isWindows ||
+    !input.settings ||
+    input.askable.length === 0 ||
+    input.settings.wslDriveRuntimeAsk?.globalDefaultDeclined === true ||
+    wslDriveRuntimeAskSnoozed(input.settings, input.now)
+  ) {
     return false
   }
   const normalized = normalizeGlobalWindowsRuntimeDefault(input.settings.localWindowsRuntimeDefault)
   return normalized.kind === 'wsl' && normalized.distro !== null
+}
+
+/** "Don't ask again" on the global card: kept for good; project cards still ask on their own schedule. */
+export function declineWslDriveRuntimeGlobalAsk(
+  state: WslDriveRuntimeAskState | undefined
+): WslDriveRuntimeAskState {
+  return { ...state, globalDefaultDeclined: true }
 }
 
 /** "Not now": the only write is the snooze itself. */

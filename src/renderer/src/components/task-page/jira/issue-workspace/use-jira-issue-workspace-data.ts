@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import type { JiraComment, JiraIssue, JiraPriority } from '../../../../../../shared/jira/jira-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -26,10 +27,10 @@ export function useJiraIssueWorkspaceData({
   const [issueLoading, setIssueLoading] = useState(false)
   const [priorities, setPriorities] = useState<JiraPriority[]>([])
   const [pendingField, setPendingField] = useState<string | null>(null)
-  const [titleDraft, setTitleDraft] = useState('')
   const [labelsDraft, setLabelsDraft] = useState('')
-  const [commentDraft, setCommentDraft] = useState('')
-  const [commentSubmitting, setCommentSubmitting] = useState(false)
+  // The labels as last filled in, so a label a teammate adds later never counts as removed here.
+  const [labelsSource, setLabelsSource] = useState('')
+  const unsentComment = useUnsentReviewText(`jira\0${requestKey}\0comment`)
   const requestIdRef = useRef(0)
   const optimisticCommentsRef = useRef<JiraComment[]>([])
   const editedFieldsRef = useRef(new Set<EditableJiraIssueField>())
@@ -44,18 +45,17 @@ export function useJiraIssueWorkspaceData({
     setTransitionsError,
     setTransitionsLoading
   } = remoteDetails
-  const loadedRequestKeyRef = useRef<string | null>(null)
+  // Null means closed. An invalidated effect must resync even if it resumes closed.
+  const loadedRequestKeyRef = useRef<string | null | undefined>(null)
 
   // oxlint-disable-next-line react-doctor/no-derived-state-effect -- Why: seeds editable issue drafts while IPC hydration runs and invalidates obsolete requests.
   useEffect(() => {
-    if (issue && loadedRequestKeyRef.current === requestKey) {
+    if (loadedRequestKeyRef.current === requestKey) {
       return
     }
     loadedRequestKeyRef.current = requestKey
     requestIdRef.current += 1
     setPendingField(null)
-    setCommentSubmitting(false)
-    setCommentDraft('')
     if (!issue) {
       setFullIssue(null)
       setIssueLoading(false)
@@ -74,7 +74,6 @@ export function useJiraIssueWorkspaceData({
     optimisticCommentsRef.current = []
     editedFieldsRef.current = new Set()
     setFullIssue(issue)
-    setTitleDraft(issue.title)
     setLabelsDraft(issue.labels.join(', '))
     setComments([])
     setCommentsError(null)
@@ -89,9 +88,6 @@ export function useJiraIssueWorkspaceData({
         }
         const edited = new Set(editedFieldsRef.current)
         setFullIssue((current) => mergeJiraIssueHydration(result, current, edited))
-        if (!edited.has('title')) {
-          setTitleDraft((draft) => (draft === issue.title ? result.title : draft))
-        }
         if (!edited.has('labels')) {
           setLabelsDraft((draft) =>
             draft === issue.labels.join(', ') ? result.labels.join(', ') : draft
@@ -132,30 +128,28 @@ export function useJiraIssueWorkspaceData({
   useEffect(
     () => () => {
       requestIdRef.current += 1
-      loadedRequestKeyRef.current = null
+      loadedRequestKeyRef.current = undefined
     },
     []
   )
 
   return {
     ...remoteDetails,
-    commentDraft,
-    commentSubmitting,
     editedFieldsRef,
     fullIssue,
     issueLoading,
     labelsDraft,
+    labelsSource,
+    loadedRequestKeyRef,
     optimisticCommentsRef,
     pendingField,
     priorities,
     requestIdRef,
-    setCommentDraft,
-    setCommentSubmitting,
     setFullIssue,
     setLabelsDraft,
+    setLabelsSource,
     setPendingField,
     setPriorities,
-    setTitleDraft,
-    titleDraft
+    unsentComment
   }
 }

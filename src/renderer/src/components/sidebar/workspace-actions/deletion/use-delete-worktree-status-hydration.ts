@@ -1,11 +1,15 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { useAppStore } from '@/store'
-import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
+import {
+  getTaskFolderStatus,
+  taskFolderSourceControlTarget
+} from '@/runtime/source-control/git/runtime-task-folder-client'
+import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
+import { parseStatusChar } from '../../../../../../shared/git/status/git-status-porcelain-parser'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { catalogRemovalHostId } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { GitStatusResult } from '../../../../../../shared/git/status/git-status-types'
@@ -21,22 +25,63 @@ export function resolveDeleteTargetGitContext(
   target: Worktree,
   repos: readonly Repo[]
 ): RuntimeGitContext | null {
-  const owner = target.hostId
-    ? findRepoForHost(repos, target.repoId, { hostId: target.hostId })
-    : undefined
-  const ownerTarget = target.hostId
-    ? ipcOrRuntimeTargetForHostId(target.hostId)
-    : runtimeTargetForWorkspaceOwner(useAppStore.getState(), { workspaceId: target.id })
-  if (!ownerTarget) {
+  const copy = resolveWorktreeGitCopyNow(target.id, catalogRemovalHostId({ repos }, target))
+  if (!copy) {
     return null
   }
   return {
-    target: ownerTarget,
+    target: copy.transport,
     worktreeId: target.id,
     worktreePath: target.path,
-    connectionId: target.hostId
-      ? (owner?.connectionId ?? undefined)
-      : (getConnectionId(target.id) ?? undefined)
+    connectionId: copy.connectionId
+  }
+}
+
+// Each task fans out to four Git reads. Keep the cap across dialog restarts.
+const taskStatusSlots = new PrioritySemaphore(2)
+
+async function readTaskChanges(
+  worktree: Worktree,
+  signal: AbortSignal
+): Promise<GitStatusResult['entries'] | null> {
+  const {
+    id: worktreeId,
+    hostId,
+    taskFolderRoot: workspaceRoot,
+    taskFolderMembers: members
+  } = worktree
+  const target = taskFolderSourceControlTarget(hostId)
+  if (!target || !workspaceRoot || !members?.length) {
+    return null
+  }
+  const release = await taskStatusSlots.acquire(0, signal)
+  try {
+    signal.throwIfAborted()
+    const { repositories } = await getTaskFolderStatus(
+      { target, worktreeId, hostId: hostId ?? null },
+      { workspaceRoot, members }
+    )
+    signal.throwIfAborted()
+    // A missing checkout or partial response must never appear clean.
+    const checked = new Set(repositories.map((repo) => repo.memberId))
+    if (
+      repositories.some((repo) => repo.error !== undefined) ||
+      members.some((member) => member.kind === 'git' && !checked.has(member.memberId))
+    ) {
+      return null
+    }
+    return repositories.flatMap((repo) =>
+      repo.changes.map((change): GitStatusResult['entries'][number] => ({
+        path: `${repo.relativePath}/${change.path}`,
+        ...(change.unmerged ? { conflictStatus: 'unresolved' as const } : {}),
+        status: change.untracked
+          ? 'untracked'
+          : parseStatusChar(change.staged ? change.indexStatus : change.worktreeStatus),
+        area: change.untracked ? 'untracked' : change.staged ? 'staged' : 'unstaged'
+      }))
+    )
+  } finally {
+    release()
   }
 }
 
@@ -46,21 +91,25 @@ export function useDeleteWorktreeStatusHydration({
   isOpen,
   deleteTargets,
   visibleTargets,
-  repoMap
+  repos
 }: {
   isOpen: boolean
   deleteTargets: readonly Worktree[]
   visibleTargets: readonly Worktree[]
-  repoMap: ReadonlyMap<string, Repo>
+  repos: readonly Repo[]
 }): ReadonlyMap<string, GitStatusResult['entries'] | null> {
-  const repos = useAppStore((state) => state.repos)
   const generation = isOpen
     ? deleteTargets
         .map((target) =>
           JSON.stringify({
             identity: getWorktreeHostIdentity(target),
             isMainWorktree: target.isMainWorktree,
-            isFolderWorkspace: isFolderWorkspaceDelete(repoMap, target),
+            taskFolderRoot: target.taskFolderRoot,
+            members: target.taskFolderMembers?.map(({ memberId, checkoutPath }) => [
+              memberId,
+              checkoutPath
+            ]),
+            isFolderWorkspace: isFolderWorkspaceDelete(repos, target),
             context: resolveDeleteTargetGitContext(target, repos)
           })
         )
@@ -75,7 +124,7 @@ export function useDeleteWorktreeStatusHydration({
     const currentState = useAppStore.getState()
     const targets = orderDeleteWorktreeStatusHydrationTargets({
       targets: deleteTargets.filter(
-        (target) => !target.isMainWorktree && !isFolderWorkspaceDelete(repoMap, target)
+        (target) => !target.isMainWorktree && !isFolderWorkspaceDelete(repos, target)
       ),
       visibleTargets,
       activeWorktreeId: currentState.activeWorktreeId,
@@ -91,6 +140,16 @@ export function useDeleteWorktreeStatusHydration({
             entries
           )
         }))
+      if (target.taskFolderRoot) {
+        void readTaskChanges(target, signal)
+          .catch(() => null)
+          .then((entries) => {
+            if (!signal.aborted) {
+              publish(entries)
+            }
+          })
+        continue
+      }
       const existingStatus = getTrustedStoreGitStatus(target, currentState)
       if (existingStatus) {
         publish(existingStatus)
@@ -104,6 +163,7 @@ export function useDeleteWorktreeStatusHydration({
       void getRuntimeGitStatus(gitContext, {
         admissionTier: 'background',
         includeLineStats: false,
+        includeUpstreamStatus: false,
         signal
       })
         .then((status) => {

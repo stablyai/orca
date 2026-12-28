@@ -1,4 +1,7 @@
+import type { SqliteRow } from '../sqlite/sqlite-statement'
 import type Database from '../sqlite/sync-database'
+import { extractString } from '../../shared/text/trimmed-string'
+import { ensureNumber } from '../usage/source-input/usage-record-coercion'
 import { columnExists, tableExists } from './schema-helpers'
 
 export type OpenCodeUsageRow = {
@@ -6,7 +9,7 @@ export type OpenCodeUsageRow = {
   session_id: string
   time_created: number
   time_updated: number | null
-  data: string
+  data: string | Record<string, unknown>
   directory: string | null
   title: string | null
   worktree: string | null
@@ -22,6 +25,7 @@ type OpenCodeSessionUsageRow = OpenCodeSessionTokens & {
   title: string | null
   worktree: string | null
   session_model: string | null
+  fork_session_id: string | null
   cost: number
 }
 
@@ -34,6 +38,7 @@ const SESSION_METADATA_COLUMNS: Record<string, string> = {
   directory: 'NULL',
   title: 'NULL',
   model: 'NULL',
+  fork_session_id: 'NULL',
   time_created: '0',
   time_updated: 'NULL'
 }
@@ -56,7 +61,7 @@ export function sessionTokenTotal(row: OpenCodeSessionTokens): number {
 // Merge usage per column, not per row.
 const SESSION_USAGE_COLUMNS = ['cost', ...SESSION_TOKEN_COLUMNS] as const
 
-const SESSION_TOKEN_TOTAL = SESSION_TOKEN_COLUMNS.map((name) => `s.${name}`).join(' + ')
+const HAS_SESSION_USAGE = `(${SESSION_TOKEN_COLUMNS.map((name) => `s.${name}`).join(' + ')} > 0 OR s.cost > 0)`
 
 type SessionContributor = { table: string; alias: string }
 
@@ -81,8 +86,7 @@ function buildMetadataExpression(
   if (refs.length === 0 || contributors.length === 1) {
     return refs[0] ?? fallback
   }
-  const tail = fallback === 'NULL' ? [] : [fallback]
-  return `COALESCE(${[...refs, ...tail].join(', ')})`
+  return `COALESCE(${[...refs, fallback].join(', ')})`
 }
 
 // Migration may drop undecodable messages, then live totals grow: each column’s MAX preserves
@@ -153,13 +157,19 @@ function getProjectJoin(db: Database.Database): string {
     : 'LEFT JOIN (SELECT NULL AS id, NULL AS worktree) p ON 1 = 0'
 }
 
+// json_valid guard: json_extract raises on malformed JSON, which would fail the whole scan.
+function jsonExtractIfValid(column: string, path: string): string {
+  return `CASE WHEN json_valid(${column}) THEN json_extract(${column}, '${path}') END`
+}
+
 function getAssistantSessionMessageCount(db: Database.Database): number {
   if (!tableExists(db, 'session_message')) {
     return 0
   }
+  const hasInputTokens = `${jsonExtractIfValid('data', '$.tokens.input')} IS NOT NULL`
   const assistantPredicate = columnExists(db, 'session_message', 'type')
-    ? "type = 'assistant' AND json_extract(data, '$.tokens.input') IS NOT NULL"
-    : "json_extract(data, '$.tokens.input') IS NOT NULL"
+    ? `type = 'assistant' AND ${hasInputTokens}`
+    : hasInputTokens
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite aggregate rows are validated by the typed count field below.
   const row = db
     .prepare(`SELECT COUNT(*) AS count FROM session_message WHERE ${assistantPredicate}`)
@@ -182,7 +192,7 @@ function getSessionUsageRowCount(db: Database.Database, sessionSource: string): 
     .prepare(
       `SELECT COUNT(*) AS count
        FROM ${sessionSource} s
-       WHERE ${SESSION_TOKEN_TOTAL} > 0`
+       WHERE ${HAS_SESSION_USAGE}`
     )
     .get() as { count?: number } | undefined
   return row?.count ?? 0
@@ -194,8 +204,7 @@ function getLatestAssistantModelExpression(db: Database.Database): string {
   if (!tableExists(db, 'session_message') || !columnExists(db, 'session_message', 'type')) {
     return 'NULL'
   }
-  // json_valid guard: json_extract raises on malformed JSON, which would fail the whole scan.
-  const model = "CASE WHEN json_valid(sm.data) THEN json_extract(sm.data, '$.model') END"
+  const model = jsonExtractIfValid('sm.data', '$.model')
   // Correlated on purpose: OpenCode indexes (session_id, time_created, id), so each session stops
   // at its newest usable row, and COALESCE skips sessions that already name a model. A join over
   // every assistant row would parse every message blob on each scan.
@@ -206,55 +215,172 @@ function getLatestAssistantModelExpression(db: Database.Database): string {
            ORDER BY sm.time_created DESC, sm.id DESC LIMIT 1)`
 }
 
-function selectSessionUsageRows(db: Database.Database, sessionSource: string): OpenCodeUsageRow[] {
+// Bounds memory on indexed databases and full table scans on unindexed ones.
+const MESSAGE_SESSION_BATCH_SIZE = 500
+
+type MessageUsageReader = (sessions: readonly OpenCodeSessionUsageRow[]) => Map<string, SqliteRow[]>
+
+/** Reads each session's messages; SQLite picks the fields, so tool output never reaches JS. */
+function createMessageUsageReader(db: Database.Database): MessageUsageReader {
+  const usage = SESSION_USAGE_COLUMNS.map(
+    (name) => `json_extract(m.data, '$.${name.replaceAll('_', '.')}') AS ${name}`
+  )
+  const prepareRead = (table: string, isUsage: string, model: string) => {
+    if (!tableExists(db, table)) {
+      return () => []
+    }
+    const statement = db.prepare(
+      `SELECT m.session_id, m.time_created, ${model} AS model, ${usage.join(', ')}
+       FROM ${table} m
+       WHERE m.session_id IN (SELECT value FROM json_each(?))
+         AND ${isUsage} AND ${jsonExtractIfValid('m.data', '$.tokens')} IS NOT NULL`
+    )
+    return (sessionIds: string): SqliteRow[] => statement.all(sessionIds)
+  }
+  const legacyModel = `CASE WHEN json_extract(m.data, '$.modelID') IS NOT NULL
+         THEN json_object('id', json_extract(m.data, '$.modelID'),
+                          'providerID', json_extract(m.data, '$.providerID')) END`
+  const liveModel = "json_extract(m.data, '$.model')"
+  const isLiveUsage = columnExists(db, 'session_message', 'type')
+    ? "m.type IN ('assistant', 'compaction')"
+    : 'TRUE'
+  const isLegacyUsage = `${jsonExtractIfValid('m.data', '$.role')} = 'assistant'`
+  const readLegacy = prepareRead('message', isLegacyUsage, legacyModel)
+  const readLive = prepareRead('session_message', isLiveUsage, liveModel)
+  return (sessions) => {
+    const sessionIds = JSON.stringify(sessions.map((session) => session.id))
+    const forkStarts = new Map(
+      sessions
+        .filter((session) => session.fork_session_id !== null)
+        .map((session) => [session.id, session.time_created])
+    )
+    // OpenCode 2 forks start at zero, so like its own stats skip the history copied into them.
+    const group = (rows: SqliteRow[]): Map<string, SqliteRow[]> =>
+      Map.groupBy(
+        rows.filter(
+          (row) =>
+            ensureNumber(row.time_created) >= (forkStarts.get(String(row.session_id)) ?? -Infinity)
+        ),
+        (row) => String(row.session_id)
+      )
+    // Migration leaves a frozen copy in `message`; a session's live rows replace it.
+    return new Map([...group(readLegacy(sessionIds)), ...group(readLive(sessionIds))])
+  }
+}
+
+/** OpenCode 1 forks copy older messages, time and usage included. */
+function readCopiedMessageTimes(
+  db: Database.Database,
+  sessionSource: string
+): Set<SqliteRow[string]> {
+  const rows = ['message', 'session_message']
+    .filter((table) => tableExists(db, table))
+    .flatMap((table) =>
+      db
+        .prepare(
+          `SELECT DISTINCT m.time_created
+           FROM ${table} m
+           JOIN ${sessionSource} s ON s.id = m.session_id
+           WHERE s.fork_session_id IS NULL AND m.time_created < s.time_created`
+        )
+        .all()
+    )
+  return new Set(rows.map((row) => row.time_created))
+}
+
+/** Messages name the day and model; the session keeps what none of them holds, e.g. undone turns. */
+function splitSessionUsage(
+  session: OpenCodeSessionUsageRow,
+  messages: readonly SqliteRow[],
+  copiedTimes: ReadonlySet<SqliteRow[string]>,
+  counted: Set<string>
+): OpenCodeSessionUsageRow[] {
+  // Which day is unknown, and only the first one never moves.
+  const rest = { ...session, time_updated: session.time_created || session.time_updated }
+  const rows = [rest]
+  for (const message of messages) {
+    const time = ensureNumber(message.time_created)
+    const model = extractString(message.model) ?? session.session_model
+    const row = { ...session, time_created: time, time_updated: time, session_model: model }
+    for (const column of SESSION_USAGE_COLUMNS) {
+      row[column] = ensureNumber(message[column])
+      rest[column] = Math.max(0, rest[column] - row[column])
+    }
+    if (copiedTimes.has(message.time_created)) {
+      const key = JSON.stringify({ ...message, session_id: null })
+      if (time < session.time_created && counted.has(key)) {
+        continue
+      }
+      counted.add(key)
+    }
+    rows.push(row)
+  }
+  // Subtracting float costs can leave a trace that is no real cost.
+  rest.cost = rest.cost < 1e-6 ? 0 : rest.cost
+  return rows
+}
+
+function* selectSessionUsageRows(
+  db: Database.Database,
+  sessionSource: string
+): Generator<OpenCodeUsageRow> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT aliases match OpenCodeSessionUsageRow across supported schemas.
   const rows = db
     .prepare(
       `SELECT s.id, s.id AS session_id, s.time_created, s.time_updated,
-              s.directory, s.title, p.worktree,
+              s.directory, s.title, p.worktree, s.fork_session_id,
               COALESCE(NULLIF(TRIM(s.model), ''), ${getLatestAssistantModelExpression(db)}) AS session_model,
               s.cost, s.tokens_input, s.tokens_output, s.tokens_reasoning, s.tokens_cache_read,
               s.tokens_cache_write
        FROM ${sessionSource} s
        ${getProjectJoin(db)}
-       WHERE ${SESSION_TOKEN_TOTAL} > 0
+       WHERE ${HAS_SESSION_USAGE}
        ORDER BY s.time_created, s.id`
     )
     .all() as OpenCodeSessionUsageRow[]
 
-  return rows.map((row) => ({
-    id: row.id,
-    session_id: row.session_id,
-    time_created: row.time_created,
-    time_updated: row.time_updated,
-    directory: row.directory,
-    title: row.title,
-    worktree: row.worktree,
-    session_model: row.session_model,
-    data: JSON.stringify({
-      cost: row.cost,
-      tokens: {
-        input: row.tokens_input,
-        output: row.tokens_output,
-        reasoning: row.tokens_reasoning,
-        total: sessionTokenTotal(row),
-        cache: {
-          read: row.tokens_cache_read,
-          write: row.tokens_cache_write
+  const readMessages = createMessageUsageReader(db)
+  const copiedTimes = readCopiedMessageTimes(db, sessionSource)
+  const counted = new Set<string>()
+  for (let start = 0; start < rows.length; start += MESSAGE_SESSION_BATCH_SIZE) {
+    const batch = rows.slice(start, start + MESSAGE_SESSION_BATCH_SIZE)
+    const messages = readMessages(batch)
+    for (const session of batch) {
+      for (const row of splitSessionUsage(
+        session,
+        messages.get(session.id) ?? [],
+        copiedTimes,
+        counted
+      )) {
+        yield {
+          ...row,
+          data: {
+            cost: row.cost,
+            tokens: {
+              input: row.tokens_input,
+              output: row.tokens_output,
+              reasoning: row.tokens_reasoning,
+              total: sessionTokenTotal(row),
+              cache: {
+                read: row.tokens_cache_read,
+                write: row.tokens_cache_write
+              }
+            }
+          }
         }
       }
-    })
-  }))
+    }
+  }
 }
 
-export function selectUsageRows(db: Database.Database): OpenCodeUsageRow[] {
+export function selectUsageRows(db: Database.Database): Iterable<OpenCodeUsageRow> {
   const sessionTables = listSessionTables(db)
   if (sessionTables.length === 0) {
     return []
   }
   const sessionSource = buildSessionSource(db, sessionTables)
 
-  // Session aggregates avoid parsing every message blob.
+  // Session totals also hold usage that no message explains.
   if (hasSessionUsageColumns(db, sessionTables) && getSessionUsageRowCount(db, sessionSource) > 0) {
     return selectSessionUsageRows(db, sessionSource)
   }
@@ -264,7 +390,7 @@ export function selectUsageRows(db: Database.Database): OpenCodeUsageRow[] {
   if (getAssistantSessionMessageCount(db) > 0) {
     const assistantPredicate = columnExists(db, 'session_message', 'type')
       ? "sm.type = 'assistant'"
-      : "json_extract(sm.data, '$.tokens.input') IS NOT NULL"
+      : `${jsonExtractIfValid('sm.data', '$.tokens.input')} IS NOT NULL`
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT aliases match OpenCodeUsageRow across supported schemas.
     return db
       .prepare(
@@ -291,7 +417,7 @@ export function selectUsageRows(db: Database.Database): OpenCodeUsageRow[] {
        FROM message m
        JOIN ${sessionSource} s ON s.id = m.session_id
        ${projectJoin}
-       WHERE json_extract(m.data, '$.role') = 'assistant'
+       WHERE ${jsonExtractIfValid('m.data', '$.role')} = 'assistant'
        ORDER BY m.time_created, m.id`
     )
     .all() as OpenCodeUsageRow[]

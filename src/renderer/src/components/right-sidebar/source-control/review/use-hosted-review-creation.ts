@@ -52,16 +52,12 @@ export function useSourceControlHostedReviewCreation({
   prGenerating,
   prTitle,
   pullRequestFieldsInitialized,
+  remoteStatus,
   worktreePath
 }: Pick<
   SourceControlCreateReviewComposer,
-  | 'prAiGenerationEnabled'
-  | 'prBase'
-  | 'prBody'
-  | 'prDraft'
   | 'prFieldRevisions'
   | 'prFieldsAreSeedPlaceholders'
-  | 'prTitle'
   | 'pullRequestFieldsInitialized'
   | 'handleGeneratePullRequestFields'
 > & {
@@ -77,7 +73,13 @@ export function useSourceControlHostedReviewCreation({
   hostedReviewCreation: SourceControlHostedReviewState['hostedReviewCreation']
   operationStore: SourceControlWorktreeOperationState['operationStore']
   prImageUploadPendingRef?: React.RefObject<boolean>
+  prAiGenerationEnabled: boolean
+  prBase: string
+  prBody: string
+  prDraft: boolean
   prGenerating: boolean
+  prTitle: string
+  remoteStatus?: SourceControlWorktreeContext['remoteStatus']
   worktreePath: string | null
 }) {
   const createPullRequest = useCallback(
@@ -95,7 +97,11 @@ export function useSourceControlHostedReviewCreation({
 
       if (!hostedReviewCreation.canCreate) {
         // Blocked clicks show inline prerequisite guidance.
-        const message = resolveBlockedCreateReviewNoticeMessage(hostedReviewCreation)
+        const message = resolveBlockedCreateReviewNoticeMessage(
+          hostedReviewCreation,
+          undefined,
+          remoteStatus
+        )
         if (message) {
           setCreatePrIntentNotice(operationStore, {
             tone: 'destructive',
@@ -236,7 +242,7 @@ export function useSourceControlHostedReviewCreation({
 
         setCreatePrIntentNotice(operationStore, {
           tone: 'destructive',
-          message: localizedCreateFailure(result, hostedReviewCreateProvider)
+          message: localizedCreateFailure(result, hostedReviewCreateProvider, remoteStatus)
         })
       } catch (error) {
         setCreatePrIntentNotice(operationStore, {
@@ -264,14 +270,20 @@ export function useSourceControlHostedReviewCreation({
       prGenerating,
       prTitle,
       operationStore,
+      remoteStatus,
       worktreePath
     ]
   )
 
+  const clearCreatePrIntentNotice = useCallback(
+    () => setCreatePrIntentNotice(operationStore, null),
+    [operationStore]
+  )
   const { handleCreatePullRequest: generateThenCreatePullRequest } =
     useGenerateBeforeCreatePullRequest({
       aiGenerationEnabled: prAiGenerationEnabled,
       canCreate: hostedReviewCreation?.canCreate === true,
+      clearCreateError: clearCreatePrIntentNotice,
       createPullRequest,
       fields: { base: prBase, title: prTitle, body: prBody, draft: prDraft },
       fieldRevisions: prFieldRevisions,

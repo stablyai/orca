@@ -1,4 +1,4 @@
-import type { JournalForkInstall } from '../../agent-session-journal/journal-fork-stages'
+import type { JournalForkInstall } from '../../agent-session-journal/forks/journal-fork-stages'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import {
   agentSessionRefusalError,
@@ -11,14 +11,21 @@ import type { AgentSessionAttachParams, AttachedJournal } from './structured-age
 import type { JournalReplacementItem } from '../../agent-session-journal/context-epochs/journal-epoch-replacement'
 import { prepareLegacyTranscriptImport } from '../../agent-session-journal/history-import/journal-legacy-import'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { copyNativeChatScratchFolder } from '../../conversation-files/native-chat-scratch-folder-copy'
 
+type AdoptedTranscript = { items: JournalReplacementItem[] | null; conversationName?: string }
+
+type PreparedAdoptedTranscript =
+  | ({ ok: true } & AdoptedTranscript)
+  | { ok: false; refusal: AgentSessionWireRefusal }
+
 export async function prepareCreateTranscript(
   context: StructuredAgentSessionAttachContext,
   params: AgentSessionAttachParams
-) {
+): Promise<PreparedAdoptedTranscript> {
   const acquisition = context.runtimeState.acquireAborts.begin(params.envelope.sessionId)
   try {
     return await prepareAdoptedTranscript(params, acquisition.signal)
@@ -30,10 +37,7 @@ export async function prepareCreateTranscript(
 export async function prepareAdoptedTranscript(
   params: AgentSessionAttachParams,
   signal?: AbortSignal
-): Promise<
-  | { ok: true; items: JournalReplacementItem[] | null }
-  | { ok: false; refusal: AgentSessionWireRefusal }
-> {
+): Promise<PreparedAdoptedTranscript> {
   if (params.fork) {
     return { ok: true, items: null }
   }
@@ -42,9 +46,9 @@ export async function prepareAdoptedTranscript(
   }
   try {
     throwIfSignalAborted(signal)
-    const items = await readAdoptedTranscript(params, signal)
+    const transcript = await readAdoptedTranscript(params, signal)
     throwIfSignalAborted(signal)
-    return { ok: true, items }
+    return { ok: true, ...transcript }
   } catch (error) {
     return {
       ok: false,
@@ -53,7 +57,7 @@ export async function prepareAdoptedTranscript(
         : refuse(
             'agent_session_identity_required',
             { reason: 'transcriptUnreadable' },
-            error instanceof Error ? error.message : String(error)
+            errorMessage(error)
           )
     }
   }
@@ -63,10 +67,10 @@ export async function prepareAdoptedTranscript(
 async function readAdoptedTranscript(
   params: AgentSessionAttachParams,
   signal?: AbortSignal
-): Promise<JournalReplacementItem[] | null> {
+): Promise<AdoptedTranscript> {
   const adopt = params.adopt
   if (!adopt) {
-    return null
+    return { items: null }
   }
   if (!adopt.transcriptPath) {
     throw agentSessionRefusalError('agent_session_identity_required', {
@@ -86,7 +90,7 @@ async function readAdoptedTranscript(
       reason: prepared.sourceEmpty ? 'transcriptNotFound' : 'transcriptUnreadable'
     })
   }
-  return prepared.items
+  return { items: prepared.items, conversationName: prepared.conversationName }
 }
 
 // Import before publication so visible history agrees with resumed provider context.
@@ -107,7 +111,8 @@ export async function importAdoptedTranscript(
       fence: record.lease.runtimeFence,
       operationId: params.envelope.clientOperationId,
       fingerprint: params.envelope.payloadFingerprint,
-      historyOrigin: params.fork.historyOrigin
+      historyOrigin: params.fork.historyOrigin,
+      sourceKeepsSchedules: params.fork.sourceKeepsSchedules
     })
     if (options.uncommittedCreate) {
       return installation
@@ -191,11 +196,11 @@ async function applyAdoptedTranscript(
       reason: 'transcriptNotFound'
     })
   }
-  const read = await readAdoptedTranscript(params)
-  if (!read?.length) {
+  const { items } = await readAdoptedTranscript(params)
+  if (!items?.length) {
     throw agentSessionRefusalError('agent_session_identity_required', {
       reason: 'transcriptUnreadable'
     })
   }
-  await applyAdoptedTranscript(params, attached, record, read, store)
+  await applyAdoptedTranscript(params, attached, record, items, store)
 }

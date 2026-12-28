@@ -1,11 +1,11 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
-import { fsErrorCode } from './git-checkpoint-attributes-guard'
 import {
   type BlockingAncestor,
   createBlockingAncestorFinder,
   refuseIgnoredBlockingAncestors
 } from './git-checkpoint-blocking-ancestor'
+import type { FindOlderFiles } from './git-checkpoint-clean-older-files'
 import {
   checkpointWslDistro,
   runCheckpointGit,
@@ -15,14 +15,16 @@ import { snapshotDirectoryTree, snapshotPolicyFilesForPath } from './git-checkpo
 import { chunkPathspecs, listUnionLfsFilteredPaths } from './git-checkpoint-lfs-filters'
 import {
   isSafeWslHostPosixPath,
-  resolveContainedHostTarget
+  resolveContainedHostTarget,
+  toHostFsPath
 } from './git-checkpoint-path-containment'
 import type { ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
-import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
+import { isLocalLinkedWorktree, resolveCheckpointCommit } from './git-checkpoint-repo-probe'
 import {
   listCheckpointGitlinkPaths,
   listPopulatedSubmodules
 } from './git-checkpoint-restore-inspect'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
 
@@ -54,7 +56,8 @@ async function hasGitEntry(hostDirPath: string): Promise<boolean> {
 
 /**
  * Validate path safety (including WSL host-path aliasing) and refuse before mutation if any
- * checkpoint file path is currently occupied by a directory holding ignored files, nested repos, or LFS files.
+ * checkpoint file path is currently occupied by a directory holding files that were ignored at the
+ * checkpoint or are now, nested repos, or LFS files.
  */
 export async function preflightRestoreTargets(input: {
   target: CheckpointGitTarget
@@ -69,16 +72,12 @@ export async function preflightRestoreTargets(input: {
   syncLiveAttributes?: (attrPathsFromTop: readonly string[]) => Promise<void>
   gitInfoExcludePath?: string | null
   extraPolicyFiles?: readonly string[]
+  findOlderFiles?: FindOlderFiles
 }): Promise<Map<string, ApprovedDirectorySnapshot>> {
   const approvedDirs = new Map<string, ApprovedDirectorySnapshot>()
   const collidingDirs: CollidingDirectory[] = []
-  const blockingFiles = new Map<string, BlockingAncestor>()
+  const possiblyBlockedPaths: string[] = []
   const seen = new Set<string>()
-  const findBlockingAncestor = createBlockingAncestorFinder(
-    input.topLevel,
-    input.wslDistro,
-    process.platform === 'win32' && !input.wslDistro
-  )
   for (const relPath of input.relPaths) {
     if (seen.has(relPath)) {
       continue
@@ -92,13 +91,12 @@ export async function preflightRestoreTargets(input: {
     try {
       info = await lstat(resolved.hostPath, { bigint: true })
     } catch (error) {
-      const code = fsErrorCode(error)
       // Windows lstat reports a path under a file as ENOENT, never ENOTDIR.
-      if (code === 'ENOTDIR' || (code === 'ENOENT' && process.platform === 'win32')) {
-        const blocking = await findBlockingAncestor(relPath)
-        if (blocking) {
-          blockingFiles.set(blocking.path, blocking)
-        }
+      if (
+        hasErrorCode(error, 'ENOTDIR') ||
+        (isFileMissing(error) && process.platform === 'win32')
+      ) {
+        possiblyBlockedPaths.push(relPath)
       }
       continue
     }
@@ -145,10 +143,25 @@ export async function preflightRestoreTargets(input: {
       liveAttrsGitArgs: input.liveAttrsGitArgs,
       syncLiveAttributes: input.syncLiveAttributes
     })
+  // Look up ancestors after the snapshot loop so the refusal sees their current kinds.
+  const findBlockingAncestor = createBlockingAncestorFinder(
+    input.topLevel,
+    input.wslDistro,
+    process.platform === 'win32' && !input.wslDistro
+  )
+  const blockingFiles = new Map<string, BlockingAncestor>()
+  for (const relPath of possiblyBlockedPaths) {
+    const blocking = await findBlockingAncestor(relPath)
+    if (blocking) {
+      blockingFiles.set(blocking.path, blocking)
+    }
+  }
   if (blockingFiles.size > 0) {
-    const deletableAncestors = await refuseIgnoredBlockingAncestors(topTarget, [
-      ...blockingFiles.values()
-    ])
+    const deletableAncestors = await refuseIgnoredBlockingAncestors(
+      topTarget,
+      [...blockingFiles.values()],
+      input.findOlderFiles
+    )
     if (input.lfsFilters.length > 0 && deletableAncestors.length > 0) {
       const firstLfsAnc = [...(await checkLfs(deletableAncestors))][0]
       if (firstLfsAnc) {
@@ -191,13 +204,6 @@ export async function preflightRestoreTargets(input: {
           'Could not inspect ignored files in colliding directories before restore.'
       )
     }
-    const ignoredEntry = ignored.stdout.split('\0').find((entry) => entry.length > 0)
-    if (ignoredEntry) {
-      const owner = findOwnerDirectory(collidingDirs, ignoredEntry)
-      throw new Error(
-        `Cannot restore checkpoint: directory "${owner}" contains ignored files that would be permanently deleted.`
-      )
-    }
     const untracked = await runCheckpointGit(
       topTarget,
       [...input.longPaths, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...pathspecs],
@@ -209,6 +215,13 @@ export async function preflightRestoreTargets(input: {
       )
     }
     const untrackedEntries = untracked.stdout.split('\0').filter((entry) => entry.length > 0)
+    const [olderEntry] = (await input.findOlderFiles?.(untrackedEntries)) ?? []
+    const ignoredEntry = ignored.stdout.split('\0').find(Boolean) ?? olderEntry
+    if (ignoredEntry) {
+      throw new Error(
+        `Cannot restore checkpoint: directory "${findOwnerDirectory(collidingDirs, ignoredEntry)}" contains ignored files that would be permanently deleted.`
+      )
+    }
     const nestedRepo = untrackedEntries.find((entry) => entry.endsWith('/'))
     if (nestedRepo) {
       const owner = findOwnerDirectory(collidingDirs, nestedRepo)
@@ -282,9 +295,23 @@ export async function preflightSubmoduleCheckpoints(
     if (required && !subCommitOid) {
       throw new Error(`Missing submodule checkpoint ref for ${subCwd}`)
     }
-    if (subCommitOid) {
-      submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
+    // Nested worktrees share the superproject's refs, so this is its checkpoint, not theirs.
+    if (!subCommitOid || subCommitOid === commitOid) {
+      continue
+    }
+    submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
+  }
+  // Likewise a submodule's worktree elsewhere resolves that submodule's checkpoint, not its own.
+  const nestedWorktrees = new Set<string>()
+  for (const { cwd, commitOid: subCommitOid } of submodulesToRestore) {
+    const sharesCheckpoint = submodulesToRestore.some(
+      (other) => other.cwd !== cwd && other.commitOid === subCommitOid
+    )
+    // Two submodules can also share a commit, so check the Git dir.
+    const hostCwd = cwd.startsWith('/') ? toHostFsPath(cwd, wslDistro) : cwd
+    if (sharesCheckpoint && !submodules.includes(cwd) && (await isLocalLinkedWorktree(hostCwd))) {
+      nestedWorktrees.add(cwd)
     }
   }
-  return submodulesToRestore
+  return submodulesToRestore.filter((sub) => !nestedWorktrees.has(sub.cwd))
 }

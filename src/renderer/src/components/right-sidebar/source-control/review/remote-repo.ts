@@ -1,6 +1,7 @@
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { normalizeForgeWebHost } from '../../../../../../shared/git/remotes/git-remote-host-alias'
 import { isAzureDevOpsOrganizationName } from '../../../../../../shared/git/remotes/azure-devops-organization-name'
+import { decodeURIComponentOrOriginal } from '../../../../../../shared/text/lenient-uri-decoding'
 
 export type ManualReviewProvider = Exclude<HostedReviewProvider, 'unsupported'>
 
@@ -8,14 +9,6 @@ export type RemoteRepoRef = {
   provider: ManualReviewProvider | null
   webBaseUrl: string
   path: string
-}
-
-function decodeSegment(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
 }
 
 function encodePath(path: string): string {
@@ -30,7 +23,7 @@ function cleanPath(path: string): string | null {
     .split('/')
     .map((part) => part.trim())
     .filter(Boolean)
-    .map(decodeSegment)
+    .map(decodeURIComponentOrOriginal)
   return parts.length >= 2 ? parts.join('/') : null
 }
 
@@ -145,7 +138,10 @@ export function parseRemoteRepo(
   remoteUrl: string,
   providerHint?: HostedReviewProvider | null
 ): RemoteRepoRef | null {
-  const trimmed = remoteUrl.trim().replace(/^git\+/, '')
+  const trimmed = remoteUrl
+    .trim()
+    .replace(/^git\+/, '')
+    .replace(/^ssh\+git:/i, 'ssh:')
   if (!trimmed || /^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.startsWith('/')) {
     return null
   }

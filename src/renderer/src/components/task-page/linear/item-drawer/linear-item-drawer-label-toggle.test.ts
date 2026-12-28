@@ -1,0 +1,37 @@
+// @vitest-environment happy-dom
+import { act, renderHook } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
+import { useLinearIssueEditController } from './linear-item-drawer-edit-controller'
+import { initLinearIssueEditState } from './linear-item-drawer-types'
+
+vi.mock('@/runtime/linear/runtime-linear-issue-client', () => ({ linearUpdateIssue: vi.fn() }))
+
+const issue: LinearIssue = {
+  id: 'issue-1',
+  identifier: 'ENG-1',
+  title: 'Refund',
+  url: 'https://linear.app/acme/issue/ENG-1',
+  state: { name: 'Todo', type: 'unstarted', color: '#888888' },
+  team: { id: '', name: 'Engineering', key: 'ENG' },
+  labels: ['backend'],
+  labelIds: ['backend'],
+  priority: 0,
+  updatedAt: '2026-01-01T00:00:00.000Z'
+}
+
+it('names the one label it adds or removes, so a label a teammate added stays', async () => {
+  vi.mocked(linearUpdateIssue).mockResolvedValue({ ok: true })
+  const { result } = renderHook(() =>
+    useLinearIssueEditController({ issue, editState: initLinearIssueEditState(issue) })
+  )
+
+  await act(async () => result.current.handleLabelToggle('frontend'))
+  await act(async () => result.current.handleLabelToggle('backend'))
+
+  expect(vi.mocked(linearUpdateIssue).mock.calls.map(([, , updates]) => updates)).toEqual([
+    { labelIds: ['backend', 'frontend'], addedLabelIds: ['frontend'] },
+    { labelIds: [], removedLabelIds: ['backend'] }
+  ])
+})

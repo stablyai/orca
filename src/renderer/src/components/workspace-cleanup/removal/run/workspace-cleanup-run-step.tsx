@@ -31,7 +31,8 @@ export function orderWorkspaceCleanupRunRows(
   }
   return [
     ...run.rows.filter((row) => row.status === 'failed'),
-    ...run.rows.filter((row) => row.status !== 'failed')
+    ...run.rows.filter((row) => row.status === 'kept'),
+    ...run.rows.filter((row) => row.status !== 'failed' && row.status !== 'kept')
   ]
 }
 
@@ -68,7 +69,10 @@ export function WorkspaceCleanupRunStep({
             })
           ) : (
             <span className="flex items-center gap-2">
-              <WorkspaceCleanupRunOutcomeIcon hasFailures={counts.failed > 0} />
+              <WorkspaceCleanupRunOutcomeIcon
+                hasFailures={counts.failed > 0}
+                keptOnly={counts.failed === 0 && counts.deleted === 0 && counts.kept > 0}
+              />
               {getWorkspaceCleanupRunFinishedTitle(t, counts)}
             </span>
           )
@@ -94,13 +98,29 @@ export function WorkspaceCleanupRunStep({
             className="mt-2 h-1.5"
           />
         </div>
-      ) : counts.failed > 0 ? (
-        <p className="border-b border-border px-4 py-3 text-sm text-destructive">
-          {t('components.workspace.cleanup.done.failedLine', "{{count}} couldn't be deleted.", {
-            count: counts.failed,
-            defaultValue_one: "{{count}} couldn't be deleted."
-          })}
-        </p>
+      ) : counts.failed > 0 || counts.kept > 0 ? (
+        <div className="flex flex-col gap-1 border-b border-border px-4 py-3 text-sm">
+          {counts.failed > 0 ? (
+            <p className="text-destructive">
+              {t('components.workspace.cleanup.done.failedLine', "{{count}} couldn't be deleted.", {
+                count: counts.failed,
+                defaultValue_one: "{{count}} couldn't be deleted."
+              })}
+            </p>
+          ) : null}
+          {counts.kept > 0 ? (
+            <p className="text-muted-foreground">
+              {t(
+                'workspaceCleanup.removal.toast.keptFolders',
+                '{{count}} folders kept for new checkouts',
+                {
+                  count: counts.kept,
+                  defaultValue_one: '{{count}} folder kept for new checkout'
+                }
+              )}
+            </p>
+          ) : null}
+        </div>
       ) : null}
       <ScrollArea className="min-h-0 flex-1" viewportRef={setScrollElement}>
         <WorkspaceCleanupCandidateList
@@ -152,6 +172,13 @@ function RunRowStatus({
       <span className={cn(base, 'text-muted-foreground')}>
         <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
         {t('components.workspace.cleanup.deleting.statusDeleting', 'Deleting…')}
+      </span>
+    )
+  }
+  if (status === 'kept') {
+    return (
+      <span className={cn(base, 'text-muted-foreground')}>
+        {t('components.workspace.cleanup.deleting.statusKept', 'Folder kept')}
       </span>
     )
   }

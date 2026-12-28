@@ -13,10 +13,10 @@ import {
 } from '../../../shared/browser/element-grab/browser-grab-native-keys'
 import { keybindingMatchesInput } from '../../../shared/keybindings/matching-input'
 import {
-  browserGuestToolKeyFromEvent,
   isBrowserGuestToolKey,
   isBrowserGrabActionKey
 } from '../../../shared/browser/element-grab/browser-grab-types'
+import { layoutLetterFromKeyEvent } from '../../../shared/keybindings/layout-letter'
 
 function pageHasTextSelection(): boolean {
   const selection = window.getSelection()
@@ -186,24 +186,22 @@ export function installBrowserGuestNativeToolKeys(port: {
       const isMac = chord?.platform === 'darwin'
       const primaryMod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
       if (primaryMod && !event.shiftKey && !event.repeat) {
-        const cutKey = browserGuestToolKeyFromEvent(event)
-        if (cutKey === 'x') {
-          if (!pageHasTextSelection()) {
-            event.preventDefault()
-            event.stopImmediatePropagation()
-            port.send(GRAB_NATIVE_KEY_REPORT, {
-              token: policy.token,
-              revision: policy.revision,
-              key: 'cut'
-            })
-          }
+        const cutKey = layoutLetterFromKeyEvent(event)
+        if (cutKey === 'x' && !pageHasTextSelection()) {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          port.send(GRAB_NATIVE_KEY_REPORT, {
+            token: policy.token,
+            revision: policy.revision,
+            key: 'cut'
+          })
         }
         return
       }
       if (event.ctrlKey || event.metaKey || event.shiftKey) {
         return
       }
-      const key = browserGuestToolKeyFromEvent(event)
+      const key = layoutLetterFromKeyEvent(event)
       if (
         !isBrowserGuestToolKey(key) ||
         (policy.paletteKeys === false && !isBrowserGrabActionKey(key))

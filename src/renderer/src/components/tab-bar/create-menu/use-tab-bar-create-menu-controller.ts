@@ -3,7 +3,7 @@ import { useAgentLaunchPickerInventorySource } from '../../agent/use-agent-launc
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { WindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { useTabAgentMenuLaunch } from '../../agent/launch-menu/use-tab-agent-menu-launch'
-import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useNewTabAgentMenuRows } from '../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import type { TabAgentLaunchOption } from '../create-entry/tab-agent-launch-options'
@@ -28,6 +28,7 @@ export function useTabBarCreateMenuController({
   newTabMenuOpen,
   terminalOnly,
   showAgentLaunchItems = true,
+  includeChatOnlyInstalled = false,
   mobileEmulatorEnabled,
   managedBrowserCreationEnabled,
   mobileEmulatorCreationEnabled,
@@ -53,6 +54,7 @@ export function useTabBarCreateMenuController({
   newTabMenuOpen: boolean
   terminalOnly: boolean
   showAgentLaunchItems?: boolean
+  includeChatOnlyInstalled?: boolean
   mobileEmulatorEnabled: boolean
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
@@ -69,7 +71,7 @@ export function useTabBarCreateMenuController({
   onNewTerminalTab: () => void
   onNewTerminalWithShell?: (shell: string) => void
   onNewBrowserTab: () => void
-  onNewSimulatorTab?: () => void
+  onNewSimulatorTab?: (options?: { chooseDevice?: boolean }) => void
   onNewFileTab?: () => void
   onOpenFileTab?: () => void
 } & Pick<
@@ -97,7 +99,7 @@ export function useTabBarCreateMenuController({
     worktreeId,
     newTabMenuOpen && showAgentLaunchItems,
     agentDetectionTarget,
-    { wakeOnOpen: true, observationGroup: { worktreeId, groupId: resolvedGroupId } }
+    { observationGroup: { worktreeId, groupId: resolvedGroupId }, includeChatOnlyInstalled }
   )
   const [selectedPickerAgent, selectPickerAgent] = useState<AgentPickerEntry['agent']>()
   // Why: subscribed inside the open menu only; catalog reads landing here would re-render the tab bar.
@@ -105,7 +107,8 @@ export function useTabBarCreateMenuController({
     worktreeId,
     agentMenu,
     newTabMenuOpen && showAgentLaunchItems,
-    selectedPickerAgent
+    selectedPickerAgent,
+    'chat'
   )
   const windowsShellEntries = useMemo(() => {
     if (hostShells) {
@@ -190,6 +193,9 @@ export function useTabBarCreateMenuController({
       case 'new-simulator':
       case 'go-to-simulator':
         onNewSimulatorTab?.()
+        break
+      case 'choose-simulator-device':
+        onNewSimulatorTab?.({ chooseDevice: true })
         break
       case 'new-plugin-file': // usePluginNewFileMenuOptions handles these first.
     }

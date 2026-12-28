@@ -1,6 +1,7 @@
 // Activity marks for agents that run on a paired host (a web client's host, a remote runtime) live on that host,
 // so every device sees the same read / clear / unread. This window sends its per-key changes for those panes to
 // their host and folds the host's changes back in, translating between the host's and this client's pane keys.
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import { createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -25,7 +26,7 @@ import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '../../../../shared/remo
 import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
 import { activityMarkSeedKey } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { provideQueuedWebReadCheck } from '@/store/slices/ui/activity-mark-write-rebase'
-import { requireActiveEnvironmentOrNull } from '@/web/runtime/client/web-runtime-session'
+import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
 
@@ -176,9 +177,10 @@ function flushHost(environmentId: string): void {
     return
   }
   pendingByHost.delete(environmentId)
+  const removed = useAppStore.getState().removedRuntimeEnvironmentIds
   if (
     !hostSupportsActivityMarks(environmentId) ||
-    useAppStore.getState().removedRuntimeEnvironmentIds?.has(environmentId)
+    (removed && isRemovedRuntimeEnvironmentId(environmentId, removed))
   ) {
     return
   }
@@ -290,7 +292,7 @@ function applyExact(marks: ActivityMarks, patch: ActivityMarkPatch): ActivityMar
 /** Starts sending this window's mark changes for hosted panes to their hosts; returns the stop. */
 export function startActivityMarkHostSync(onSent: (environmentId: string) => void): () => void {
   provideQueuedWebReadCheck((paneKey) => {
-    const environmentId = requireActiveEnvironmentOrNull()?.id
+    const environmentId = getActiveWebEnvironmentOrNull()?.id
     return (
       environmentId !== undefined &&
       hasQueuedActivityMark(environmentId, 'acknowledgedAgentsByPaneKey', paneKey)

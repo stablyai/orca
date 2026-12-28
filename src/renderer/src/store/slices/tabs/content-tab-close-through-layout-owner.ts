@@ -1,6 +1,7 @@
 // Main decides content closes; wait for its frame before cleanup and selection, preserving refused tabs and notifying close waiters.
 
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {
   afterPendingTab,
@@ -9,6 +10,7 @@ import {
   isTabClosePending
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState } from '../../types'
+import { isWslMovedFolderChat } from '../../repos/wsl-moved-folder-chats'
 import { pickNextActiveTab } from './tab-selection-history'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 
@@ -18,6 +20,7 @@ export function closesThroughLayoutOwner(contentType: Tab['contentType']): boole
     isEditorTabContentType(contentType) ||
     contentType === 'browser' ||
     contentType === 'agent-session' ||
+    contentType === 'room' ||
     contentType === 'simulator'
   )
 }
@@ -71,7 +74,7 @@ export type ContentTabClose = {
 /** Return false for kinds/layouts main does not own, allowing caller-local close. */
 export function closeContentTabThroughLayoutOwner(
   get: () => AppState,
-  tab: Pick<Tab, 'id' | 'entityId' | 'worktreeId' | 'groupId' | 'contentType'>,
+  tab: Pick<Tab, 'id' | 'entityId' | 'worktreeId' | 'groupId' | 'contentType' | 'executionHostId'>,
   close: ContentTabClose
 ): boolean {
   // Today's close of a twin's tab closes its tab-bar entry as today too.
@@ -145,6 +148,11 @@ export function closeContentTabThroughLayoutOwner(
   )
   if (!sent) {
     settle(null)
+    // The host owns this layout, but this computer saved the chat's tab, even one that never started.
+    if (isWslMovedFolderChat(get().wslMovedProjects, tab.worktreeId, tab)) {
+      const tabIds: [string] = [tab.id]
+      callLayoutApply({ kind: 'local' }, tab.worktreeId, { type: 'closeTabs', tabIds }, () => {})
+    }
   }
   return sent
 }

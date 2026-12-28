@@ -10,6 +10,7 @@ import {
   type WslProviderSelection,
   type WslProviderUsageEntry
 } from '@/runtime/provider-accounts/observations/wsl-owner-usage-store'
+import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget,
@@ -17,19 +18,37 @@ import type {
   RuntimeTargetUsageProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
-import type { OwnerUsageState } from './owner-usage-rate-limits'
-import { useWslAntigravityOwnerUsage } from './use-wsl-antigravity-owner-usage'
-import { wslOwnerRateLimits, type WslProviderState } from './wsl-owner-rate-limits'
+import { isFirstReadingPending, type OwnerUsageState } from './owner-usage-rate-limits'
+import {
+  isChatBillingOnlyPush,
+  useWslAntigravityOwnerUsage
+} from './use-wsl-antigravity-owner-usage'
+import {
+  wslOwnerRateLimits,
+  type WslProviderState,
+  type WslReadProvider
+} from './wsl-owner-rate-limits'
 
 // Why: a timer firing a hair early must still find the reading due.
 const EXPIRY_SLACK_MS = 50
+const WSL_READ_PROVIDERS = ['claude', 'codex', 'antigravity', 'copilot', 'grok'] as const
+const NO_PROVIDERS: readonly WslReadProvider[] = []
 
 function isDistroTarget(target: RateLimitRuntimeTarget | undefined, distro: string): boolean {
   return target?.runtime === 'wsl' && target.wslDistro?.toLowerCase() === distro.toLowerCase()
+}
+
+function isProviderDisabledSnapshot(provider: ProviderRateLimits | null | undefined): boolean {
+  return (
+    provider?.status === 'unavailable' &&
+    provider.updatedAt === 0 &&
+    provider.error === null &&
+    provider.usageMetadata === undefined
+  )
 }
 
 function selectedAccount(
@@ -89,6 +108,8 @@ export function useWslOwnerUsage(
   options?: { includeAntigravity?: boolean }
 ): {
   state: OwnerUsageState | null
+  /** Providers the distro has not answered for yet; the rest are settled. */
+  pendingProviders: readonly ProviderRateLimits['provider'][]
   refresh: (
     displayedAccounts?: readonly RuntimeTargetUsageProvider[],
     refreshProvider?: ProviderRateLimits['provider']
@@ -96,20 +117,54 @@ export function useWslOwnerUsage(
 } {
   const t = useTranslate()
   // Why: a switch changes these, so the distro re-reads without any switcher calling in.
-  const claudeAccount = useAppStore((s) =>
-    distro ? selectedAccount(s.settings, distro, 'claude') : null
+  const claudeAccount = useAppStoreKey('settings', (settings) =>
+    distro ? selectedAccount(settings, distro, 'claude') : null
   )
-  const codexAccount = useAppStore((s) =>
-    distro ? selectedAccount(s.settings, distro, 'codex') : null
+  const codexAccount = useAppStoreKey('settings', (settings) =>
+    distro ? selectedAccount(settings, distro, 'codex') : null
   )
   // Why: a provider the desktop already fetches for this distro uses its live state, not a copy.
   const claudeLive = distro !== null && isDistroTarget(local.claudeTarget, distro)
   const codexLive = distro !== null && isDistroTarget(local.codexTarget, distro)
+  // Why no key: dropping the subscription evicts a cached reading the moment OAuth usage is turned off.
+  const claudeOAuthUsageOff = useAppStoreKey(
+    'settings',
+    (settings) => settings?.claudeOAuthUsageEnabled === false
+  )
   const claudeKey =
-    distro && !claudeLive ? wslProviderUsageKey(distro, 'claude', claudeAccount) : null
+    distro && !claudeLive && !claudeOAuthUsageOff
+      ? wslProviderUsageKey(distro, 'claude', claudeAccount)
+      : null
   const codexKey = distro && !codexLive ? wslProviderUsageKey(distro, 'codex', codexAccount) : null
+  // Why: mirror main's Copilot usage policy so disabled Copilot neither sends IPC nor caches a 90s skipped null.
+  const copilotEnabled = useAppStoreFields(
+    ['settings', 'statusBarVisible', 'statusBarItems'],
+    (s) =>
+      (s.statusBarItems ? s.statusBarItems.includes('copilot') : true) &&
+      (isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) || s.statusBarVisible !== false)
+  )
+  // Why no isSetUpHere: Copilot and Grok are often signed in only inside the distro; without a
+  // sign-in there each read is one file check, then a 30-minute cooldown.
+  const copilotKey =
+    distro && copilotEnabled && !isProviderDisabledSnapshot(local.copilot)
+      ? wslProviderUsageKey(distro, 'copilot', null)
+      : null
+  const grokEnabled = useAppStoreFields(
+    ['settings', 'statusBarVisible', 'statusBarItems'],
+    (s) =>
+      s.statusBarVisible !== false &&
+      isTuiAgentEnabled('grok', s.settings?.disabledTuiAgents) &&
+      (s.statusBarItems ? s.statusBarItems.includes('grok') : true)
+  )
+  const grokKey =
+    distro && grokEnabled && !isProviderDisabledSnapshot(local.grok)
+      ? wslProviderUsageKey(distro, 'grok', null)
+      : null
   const claudeEntry = useEntry(claudeKey)
   const codexEntry = useEntry(codexKey)
+  const copilotEntry = useEntry(copilotKey)
+  const grokEntry = useEntry(grokKey)
+  const anyKey = Boolean(claudeKey || codexKey || copilotKey || grokKey)
   const antigravity = useWslAntigravityOwnerUsage(
     distro,
     local,
@@ -118,20 +173,22 @@ export function useWslOwnerUsage(
   const selection = useMemo<WslProviderSelection>(
     () => ({
       ...(claudeKey ? { claude: claudeAccount } : {}),
-      ...(codexKey ? { codex: codexAccount } : {})
+      ...(codexKey ? { codex: codexAccount } : {}),
+      ...(copilotKey ? { copilot: null } : {}),
+      ...(grokKey ? { grok: null } : {})
     }),
-    [claudeKey, codexKey, claudeAccount, codexAccount]
+    [claudeKey, codexKey, copilotKey, grokKey, claudeAccount, codexAccount]
   )
 
   useEffect(() => {
-    if (!distro || !(claudeKey || codexKey)) {
+    if (!distro || !anyKey) {
       return
     }
     const read = (): void => void requestWslOwnerUsage(distro, selection)
     read()
     window.addEventListener('focus', read)
     return () => window.removeEventListener('focus', read)
-  }, [distro, claudeKey, codexKey, selection])
+  }, [distro, anyKey, selection])
 
   // Why: piggyback on the desktop poller instead of running a separate idle timer. Every poll
   // cycle pushes a new state object even when provider stamps are gated or null (WSL-only
@@ -141,11 +198,12 @@ export function useWslOwnerUsage(
     if (local === lastLocalRef.current) {
       return
     }
+    const billingOnly = isChatBillingOnlyPush(lastLocalRef.current, local)
     lastLocalRef.current = local
-    if (distro && (claudeKey || codexKey) && isOrcaWindowForegroundFocused()) {
+    if (distro && anyKey && !billingOnly && isOrcaWindowForegroundFocused()) {
       void requestWslOwnerUsage(distro, selection)
     }
-  }, [distro, claudeKey, codexKey, selection, local])
+  }, [distro, anyKey, selection, local])
 
   // Why: retry only when main could not attribute a mid-switch read, never on a settled reading.
   const retryAt = Math.min(
@@ -167,14 +225,27 @@ export function useWslOwnerUsage(
     return () => clearTimeout(timer)
   }, [distro, selection, retryAt])
 
-  const state = useMemo<OwnerUsageState | null>(() => {
+  const { state, pendingProviders } = useMemo<{
+    state: OwnerUsageState | null
+    pendingProviders: readonly WslReadProvider[]
+  }>(() => {
     if (!distro) {
-      return null
+      return { state: null, pendingProviders: NO_PROVIDERS }
     }
-    const providers = {
-      claude: providerState(claudeLive, local.claude, claudeEntry),
+    const providers: Partial<Record<WslReadProvider, WslProviderState>> &
+      Record<'claude' | 'codex' | 'antigravity', WslProviderState> = {
+      claude:
+        claudeOAuthUsageOff && !claudeLive
+          ? { kind: 'value' as const, reading: null }
+          : providerState(claudeLive, local.claude, claudeEntry),
       codex: providerState(codexLive, local.codex, codexEntry),
-      antigravity: antigravity.provider
+      antigravity: antigravity.provider,
+      copilot: copilotKey
+        ? providerState(false, null, copilotEntry)
+        : { kind: 'value' as const, reading: null },
+      grok: grokKey
+        ? providerState(false, null, grokEntry)
+        : { kind: 'value' as const, reading: null }
     }
     const notShown = t(
       'auto.components.status.bar.UsageRosterPanel.wslUsageNotShown',
@@ -182,17 +253,32 @@ export function useWslOwnerUsage(
     )
     const copy = { ownerLabel, notShown }
     return {
-      kind: 'remote',
-      ownerLabel,
-      rateLimits: wslOwnerRateLimits(local, distro, providers, copy, t, antigravity.accounts)
+      state: {
+        kind: 'remote',
+        ownerLabel,
+        rateLimits: wslOwnerRateLimits(local, distro, providers, copy, t, antigravity.accounts)
+      },
+      pendingProviders: WSL_READ_PROVIDERS.filter((id) => {
+        const provider = providers[id]
+        return (
+          provider?.kind === 'pending' ||
+          (provider?.kind === 'value' && isFirstReadingPending(provider.reading))
+        )
+      })
     }
   }, [
     distro,
     local,
     claudeLive,
     codexLive,
+    claudeOAuthUsageOff,
     claudeEntry,
     codexEntry,
+    copilotEnabled,
+    copilotKey,
+    copilotEntry,
+    grokKey,
+    grokEntry,
     antigravity.provider,
     antigravity.accounts,
     ownerLabel,
@@ -200,8 +286,10 @@ export function useWslOwnerUsage(
   ])
 
   const { claudeTarget, codexTarget } = local
-  // Why: the GLM chip shows this desktop's saved-plan reading; a disabled one stays unfetched.
+  // Why: these chips show this desktop's saved-key reading; a disabled one stays unfetched.
   const refreshGlm = local.zcodePlanApiKeyConfigured === true && isProviderConfigured(local.zcode)
+  const refreshDeepSeek =
+    local.deepseekApiKeyConfigured === true && isProviderConfigured(local.deepseek)
   const { triggerRefresh: refreshAntigravity } = antigravity
   const refresh = useCallback(
     async (
@@ -215,17 +303,21 @@ export function useWslOwnerUsage(
       // Why: a live provider refreshes through the desktop's own poller; the rest re-read the distro.
       const showClaude = all ? displayedAccounts.includes('claude') : refreshProvider === 'claude'
       const showCodex = all ? displayedAccounts.includes('codex') : refreshProvider === 'codex'
+      const showCopilot = (all || refreshProvider === 'copilot') && copilotKey !== null
+      const showGrok = (all || refreshProvider === 'grok') && grokKey !== null
       // Antigravity runs on its own slow CLI lane; never block Claude/Codex/GLM refresh behind it.
       if (all || refreshProvider === 'antigravity') {
         refreshAntigravity()
       }
       await Promise.all([
-        (showClaude && claudeKey) || (showCodex && codexKey)
+        (showClaude && claudeKey) || (showCodex && codexKey) || showCopilot || showGrok
           ? requestWslOwnerUsage(
               distro,
               {
                 ...(showClaude && claudeKey ? { claude: claudeAccount } : {}),
-                ...(showCodex && codexKey ? { codex: codexAccount } : {})
+                ...(showCodex && codexKey ? { codex: codexAccount } : {}),
+                ...(showCopilot ? { copilot: null } : {}),
+                ...(showGrok ? { grok: null } : {})
               },
               true
             )
@@ -236,6 +328,9 @@ export function useWslOwnerUsage(
         codexLive && showCodex ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null,
         (all || refreshProvider === 'zcode') && refreshGlm
           ? window.api.rateLimits.refreshZcode()
+          : null,
+        (all || refreshProvider === 'deepseek') && refreshDeepSeek
+          ? window.api.rateLimits.refreshDeepSeek()
           : null
       ])
     },
@@ -243,6 +338,8 @@ export function useWslOwnerUsage(
       distro,
       claudeKey,
       codexKey,
+      copilotKey,
+      grokKey,
       claudeAccount,
       codexAccount,
       claudeLive,
@@ -250,9 +347,10 @@ export function useWslOwnerUsage(
       claudeTarget,
       codexTarget,
       refreshAntigravity,
-      refreshGlm
+      refreshGlm,
+      refreshDeepSeek
     ]
   )
 
-  return { state, refresh }
+  return { state, pendingProviders, refresh }
 }

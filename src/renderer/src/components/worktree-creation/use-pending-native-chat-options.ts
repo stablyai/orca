@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { firstFrameOptionState } from '@/components/native-chat/session/options/structured/structured-agent-session-option-first-frame'
+import { firstFrameOptionState } from '@/lib/agent-session/options/structured-agent-session-option-first-frame'
 import { structuredAgentSessionSeedCatalog } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import {
   applyStructuredAgentSessionModelCatalog,
@@ -25,7 +26,13 @@ import {
 } from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { encodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
-import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
+import {
+  pendingCreationChatAgent,
+  pendingCreationChatOptions,
+  type PendingWorktreeCreation
+} from '@/lib/workspace/creation/pending-worktree-creation'
+import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
+import { usePendingNativeChatHarnessSwitch } from './use-pending-native-chat-harness-switch'
 import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
 
 export function usePendingNativeChatOptions(
@@ -33,7 +40,7 @@ export function usePendingNativeChatOptions(
   executionHostId: string | undefined,
   worktreeId: string | undefined
 ) {
-  const agent = entry?.request.agent
+  const agent = pendingCreationChatAgent(entry)
   const target = useMemo(
     () => structuredAgentSessionTargetForHost(executionHostId),
     [executionHostId]
@@ -45,10 +52,12 @@ export function usePendingNativeChatOptions(
   } | null>(null)
   const [demand, setDemand] = useState(0)
   // A local chat seeds the saved selection and permission default, as its launch will; a paired host names its own.
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const launchSeed = useMemo(
     () =>
-      target?.kind === 'local' && agent ? structuredLaunchSeedOptions(settings, agent) : undefined,
+      target?.kind === 'local' && agent
+        ? structuredLaunchSeedOptions(settings, agent, 'chat')
+        : undefined,
     [agent, settings, target?.kind]
   )
   const seedsModel = launchSeed?.model !== undefined
@@ -63,8 +72,7 @@ export function usePendingNativeChatOptions(
         : null,
     [agent, seedsModel, target, worktreeId]
   )
-  const picks =
-    entry?.request.launchInputs?.chatSessionOptions ?? entry?.request.launchInputs?.sessionOptions
+  const picks = pendingCreationChatOptions(entry)
   const canDiscoverEfforts =
     useStructuredAgentSessionHostCapabilityState(
       agent && usesModelSpecificAcpEfforts(agent) ? target : null,
@@ -216,9 +224,11 @@ export function usePendingNativeChatOptions(
     [entry?.chatInputHandedOff, launchSeed, picks, state]
   )
   const creationId = entry?.creationId
+  const creating = entry?.status === 'creating'
   const surface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => snapshot,
+      admits: (id) => creating && snapshot.some((option) => option.id === id && option.settable),
       demandModelCatalog: () => setDemand((count) => count + 1),
       setOption: async (id, value) => {
         const store = useAppStore.getState()
@@ -226,20 +236,41 @@ export function usePendingNativeChatOptions(
         const encoded = encodeStructuredAgentSessionOptionValue(id, value)
         if (
           current &&
+          current.status === 'creating' &&
           !current.chatInputHandedOff &&
+          pendingCreationChatAgent(current) === agent &&
           encoded !== null &&
           snapshot.some((option) => option.id === id && option.settable)
         ) {
-          store.updatePendingWorktreeCreation(current.creationId, {
-            chatSessionOptions: { [id]: encoded }
-          })
+          if (current.chatLaunchPick) {
+            store.updatePendingWorktreeCreation(current.creationId, {
+              chatLaunchPick: {
+                agent: current.chatLaunchPick.agent,
+                options: { ...current.chatLaunchPick.options, [id]: encoded }
+              }
+            })
+          } else {
+            store.updatePendingWorktreeCreation(current.creationId, {
+              chatSessionOptions: { [id]: encoded }
+            })
+          }
+          if (agent && target && (id === 'model' || id === 'effort')) {
+            const model = picks?.model ?? launchSeed?.model
+            rememberChosenModel(
+              target,
+              agent,
+              { ...(model ? { model } : {}), [id]: encoded },
+              current.creationId
+            )
+          }
         }
         return { snapshot }
       },
       invokeAction: async () => ({ snapshot }),
       subscribe: () => () => {}
     }),
-    [creationId, snapshot]
+    [agent, creating, creationId, launchSeed, picks, snapshot, target]
   )
-  return { surface, snapshot }
+  const harnessSwitch = usePendingNativeChatHarnessSwitch(entry, target, worktreeId)
+  return { surface, snapshot, harnessSwitch }
 }

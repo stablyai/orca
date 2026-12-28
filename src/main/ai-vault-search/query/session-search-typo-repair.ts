@@ -1,6 +1,12 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { SessionSearchScope } from './session-search-engine-types'
-import { orExpression, planSessionSearchQuery, quoteFtsTerm } from './session-search-query-planner'
+import { sentenceEndExpression } from './session-search-inner-words'
+import {
+  orExpression,
+  planSessionSearchQuery,
+  quoteFtsTerm,
+  scopedExpression
+} from './session-search-query-planner'
 import { SessionSearchPostings } from './session-search-postings'
 
 const MIN_TERM_LENGTH = 4
@@ -29,25 +35,23 @@ export class SessionSearchVocabularyBudget {
   }
 }
 
-function commonSubsequenceLength(a: string, b: string): number {
-  let previous = Array.from<number>({ length: b.length + 1 }).fill(0)
-  let current = Array.from<number>({ length: b.length + 1 }).fill(0)
-  for (let i = 1; i <= a.length; i += 1) {
-    for (let j = 1; j <= b.length; j += 1) {
-      current[j] =
-        a.charCodeAt(i - 1) === b.charCodeAt(j - 1)
-          ? previous[j - 1] + 1
-          : Math.max(previous[j], current[j - 1])
-    }
-    ;[previous, current] = [current, previous]
+/** Normalized indel similarity. The common prefix contributes directly to the LCS. */
+function similarity(a: string, b: string, row: Uint8Array): number {
+  let start = 0
+  while (start < a.length && start < b.length && a.charCodeAt(start) === b.charCodeAt(start)) {
+    start++
   }
-  return previous[b.length]
-}
-
-/** Normalized indel similarity in [0, 1], the scale rapidfuzz's `fuzz.ratio` uses. */
-function similarity(a: string, b: string): number {
-  const total = a.length + b.length
-  return total === 0 ? 1 : (2 * commonSubsequenceLength(a, b)) / total
+  row.fill(0)
+  for (let i = start; i < b.length; i++) {
+    const code = b.charCodeAt(i)
+    let diagonal = 0
+    for (let j = start; j < a.length; j++) {
+      const above = row[j + 1]
+      row[j + 1] = a.charCodeAt(j) === code ? diagonal + 1 : Math.max(above, row[j])
+      diagonal = above
+    }
+  }
+  return (2 * (start + row[a.length])) / (a.length + b.length)
 }
 
 /** Validate against live scoped rows: vocabulary includes other columns and orphans. */
@@ -78,6 +82,7 @@ export class SessionSearchTypoRepair {
     term: string,
     scope: SessionSearchScope,
     postings = new SessionSearchPostings(this.db, scope),
+    endPostings = new SessionSearchPostings(this.db, 'all'),
     vocabulary = new SessionSearchVocabularyBudget()
   ): string | null {
     const lowered = term.toLowerCase()
@@ -87,7 +92,11 @@ export class SessionSearchTypoRepair {
     const ownExpression = orExpression(
       planSessionSearchQuery(term).terms.filter((spelling) => spelling.toLowerCase() === lowered)
     )
-    if (this.countRows(ownExpression, postings) > 0 || postings.exhausted) {
+    if (
+      this.countRows(ownExpression, postings) > 0 ||
+      this.countRows(scopedExpression(scope, sentenceEndExpression([term])), endPostings) > 0 ||
+      postings.exhausted
+    ) {
       return null
     }
     // Widen cautiously: common prefix, transposed pair, then first letter.
@@ -128,18 +137,10 @@ export class SessionSearchTypoRepair {
     prefix: string,
     vocabulary: SessionSearchVocabularyBudget
   ): { term: string; score: number }[] {
-    return this.candidates(prefix, lowered.length, vocabulary)
-      .map((row) => ({ term: row.term, score: similarity(lowered, row.term) }))
-      .filter((candidate) => candidate.score >= MIN_SIMILARITY)
-      .sort((left, right) => right.score - left.score || (left.term < right.term ? -1 : 1))
-  }
-
-  private candidates(
-    prefix: string,
-    length: number,
-    vocabulary: SessionSearchVocabularyBudget
-  ): { term: string }[] {
-    const terms: { term: string }[] = []
+    const length = lowered.length
+    const scores: { term: string; score: number }[] = []
+    // Each LCS length fits in one byte because the query is capped at MAX_TERM_LENGTH.
+    const row = new Uint8Array(length + 1)
     let next = prefix
     while (vocabulary.take()) {
       const term = this.candidatesByPrefix.get(next)?.term
@@ -153,9 +154,14 @@ export class SessionSearchTypoRepair {
         termLength >= Math.max(MIN_TERM_LENGTH - 1, length - LENGTH_SLACK) &&
         termLength <= length + LENGTH_SLACK
       ) {
-        terms.push({ term })
+        const score = similarity(lowered, term, row)
+        if (score >= MIN_SIMILARITY) {
+          scores.push({ term, score })
+        }
       }
     }
-    return terms
+    return scores.sort(
+      (left, right) => right.score - left.score || (left.term < right.term ? -1 : 1)
+    )
   }
 }

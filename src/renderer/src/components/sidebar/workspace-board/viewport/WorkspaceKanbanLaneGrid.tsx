@@ -47,7 +47,7 @@ type WorkspaceKanbanLaneGridProps = {
     event: React.MouseEvent<HTMLElement>,
     worktree: Worktree
   ) => readonly Worktree[]
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: WorkspaceStatus) => void
+  onAssignWorkspaceStatus?: (worktreeKeys: readonly string[], status: WorkspaceStatus) => void
   onCreateWorktree: (statusId: string) => void
   onColumnResizeStart: (event: React.PointerEvent<HTMLElement>) => void
   onColumnResizeKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
@@ -189,8 +189,6 @@ export default function WorkspaceKanbanLaneGrid({
         return (
           <div
             key={virtualLane.key}
-            ref={laneVirtualizer.measureElement}
-            data-index={virtualLane.index}
             className="absolute left-0 top-0 h-full"
             style={{
               width: `${columnWidth}px`,

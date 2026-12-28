@@ -1,5 +1,5 @@
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 // @protected-copy
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -95,8 +95,8 @@ function ToastPlugin({
   loading: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const floatingWorkspaceInSettings = useAppStore((state) =>
-    isFloatingWorkspaceInSettings(state.settings)
+  const floatingWorkspaceInSettings = useAppStoreKey('settings', (settings) =>
+    isFloatingWorkspaceInSettings(settings)
   )
   const { lines, compared } = update
     ? pluginUpdateAdditions(
@@ -109,7 +109,14 @@ function ToastPlugin({
   return (
     <div data-plugin-update-toast={notice.pluginKey} className="space-y-1.5">
       <div className="flex items-center gap-2">
-        {installed ? <PluginRowArt entry={pluginListEntryFromInstalled(installed)} /> : null}
+        {installed ? (
+          <PluginRowArt entry={pluginListEntryFromInstalled(installed)} />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="size-8 shrink-0 rounded-lg border border-border/60 bg-muted"
+          />
+        )}
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className="truncate text-sm font-medium">
             {notice.name}
@@ -250,6 +257,11 @@ export function PluginUpdateReviewToast({
           { value0: notices.length }
         )
 
+  const approveLabel =
+    notices.length === 1
+      ? t('auto.components.settings.PluginUpdateReviewToast.approveOne', 'Approve & update')
+      : t('auto.components.settings.PluginUpdateReviewToast.approveAll', 'Approve & update all')
+
   return (
     <SecuritySurface>
       <div
@@ -293,16 +305,25 @@ export function PluginUpdateReviewToast({
           </Button>
           {quick ? (
             <Button size="sm" disabled={busy} onClick={() => void update()}>
-              {busy ? <Loader2 className="animate-spin" /> : null}
-              {notices.length === 1
-                ? t(
-                    'auto.components.settings.PluginUpdateReviewToast.approveOne',
-                    'Approve & update'
-                  )
-                : t(
-                    'auto.components.settings.PluginUpdateReviewToast.approveAll',
-                    'Approve & update all'
-                  )}
+              <span className="inline-grid items-center justify-items-center">
+                <span
+                  aria-hidden={busy || undefined}
+                  className={busy ? 'invisible col-start-1 row-start-1' : 'col-start-1 row-start-1'}
+                >
+                  {approveLabel}
+                </span>
+                <span
+                  aria-hidden={!busy || undefined}
+                  className={
+                    busy
+                      ? 'col-start-1 row-start-1 inline-flex items-center gap-1.5'
+                      : 'invisible col-start-1 row-start-1 inline-flex items-center gap-1.5'
+                  }
+                >
+                  <Loader2 className={busy ? 'size-3.5 animate-spin' : 'size-3.5'} />
+                  {approveLabel}
+                </span>
+              </span>
             </Button>
           ) : null}
         </div>

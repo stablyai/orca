@@ -1,5 +1,9 @@
 import { useEffect, type RefObject } from 'react'
-import { geometryOf, type ScrollGeometry } from './native-chat-autoscroll'
+import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { distanceFromBottom, geometryOf, type ScrollGeometry } from './native-chat-autoscroll'
+
+// A typical image strip settles within a pixel in about 250 ms.
+const FOLLOW_TIME_MS = 36
 
 export function useNativeChatTranscriptResize({
   scrollRef,
@@ -7,7 +11,8 @@ export function useNativeChatTranscriptResize({
   isVisibleRef,
   observeResize,
   followingRef,
-  scrollToEndWhenMeasurable,
+  followTo,
+  animateGrowth,
   syncScrollState
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
@@ -15,22 +20,81 @@ export function useNativeChatTranscriptResize({
   isVisibleRef: RefObject<boolean>
   observeResize: (geometry: ScrollGeometry) => void
   followingRef: RefObject<boolean>
-  scrollToEndWhenMeasurable: () => void
-  syncScrollState: () => ScrollGeometry | null
+  followTo: (offset?: number) => boolean
+  animateGrowth: boolean
+  syncScrollState: (knownGeometry?: ScrollGeometry) => ScrollGeometry | null
 }) {
   useEffect(() => {
     const element = scrollRef.current
     if (!element || typeof ResizeObserver === 'undefined') {
       return
     }
+    let viewportHeight = 0
+    let frame: number | undefined
+    const stop = () => {
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame)
+        frame = undefined
+        element.removeAttribute('data-native-chat-following-growth')
+      }
+    }
+    const start = () => {
+      element.setAttribute('data-native-chat-following-growth', '')
+      let lastTime = performance.now()
+      let velocity = 0
+      let rounding = 0
+      const advance = (now: number) => {
+        if (!isVisibleRef.current || !followingRef.current || !element.clientHeight) {
+          stop()
+          return
+        }
+        const geometry = geometryOf(element)
+        const gap = distanceFromBottom(geometry) - rounding
+        // A critically damped spring can follow a moving end without restarting or overshooting.
+        const dt = Math.max(0, Math.min(now - lastTime, 32))
+        lastTime = now
+        const decay = Math.exp(-dt / FOLLOW_TIME_MS)
+        const slope = gap / FOLLOW_TIME_MS - velocity
+        const remaining = (gap + slope * dt) * decay
+        if (remaining <= 1 || readPrefersReducedMotion()) {
+          stop()
+          followTo()
+          return
+        }
+        velocity = (velocity + (slope * dt) / FOLLOW_TIME_MS) * decay
+        const next = geometry.scrollHeight - geometry.clientHeight - remaining
+        if (followTo(next)) {
+          // Retain subpixel progress even when the browser rounds each scroll write.
+          rounding = next - element.scrollTop
+          frame = requestAnimationFrame(advance)
+        } else {
+          stop()
+        }
+      }
+      frame = requestAnimationFrame(advance)
+    }
     const observer = new ResizeObserver(() => {
       if (!isVisibleRef.current) {
         return
       }
-      observeResize(geometryOf(element))
-      // Growth, an opened row included, keeps a following reader at the end.
+      const geometry = geometryOf(element)
+      observeResize(geometry)
+      const stableViewport = viewportHeight === geometry.clientHeight && viewportHeight > 0
+      viewportHeight = geometry.clientHeight
       if (followingRef.current) {
-        scrollToEndWhenMeasurable()
+        if (
+          animateGrowth &&
+          stableViewport &&
+          distanceFromBottom(geometry) > 1 &&
+          !readPrefersReducedMotion()
+        ) {
+          if (frame === undefined) {
+            start()
+          }
+        } else {
+          stop()
+          followTo()
+        }
       }
       syncScrollState()
     })
@@ -44,11 +108,15 @@ export function useNativeChatTranscriptResize({
         observer.observe(frame, { box: 'border-box' })
       }
     }
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      stop()
+    }
   }, [
+    animateGrowth,
     contentRef,
     scrollRef,
-    scrollToEndWhenMeasurable,
+    followTo,
     syncScrollState,
     isVisibleRef,
     observeResize,

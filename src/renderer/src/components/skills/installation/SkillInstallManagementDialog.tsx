@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Dialog } from '@/components/ui/dialog'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   ManagedSkillInstall,
   SkillInstallResult
@@ -10,7 +11,10 @@ import type { SkillCloudPackageDetails } from '../../../../../shared/skills/shar
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import { skillInstallManagementCopy } from './skill-install-management-copy'
 import { useSkillInstallProgress } from './skill-install-progress-state'
-import { summarizeManagedSkillRemoval } from './skill-managed-removal-summary'
+import {
+  managedRemovalKeptForHost,
+  summarizeManagedSkillRemoval
+} from './skill-managed-removal-summary'
 import {
   groupManagedSkillInstalls,
   type SkillManagedInstallGroup
@@ -29,7 +33,7 @@ export function SkillInstallManagementDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const copy = skillInstallManagementCopy(t)
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const [environmentId, setEnvironmentId] = useState('local')
   const [installs, setInstalls] = useState<ManagedSkillInstall[]>([])
   const [selectedKey, setSelectedKey] = useState('')
@@ -41,7 +45,7 @@ export function SkillInstallManagementDialog({
   const [bundleResult, setBundleResult] = useState<SkillBundleInstallResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const installProgress = useSkillInstallProgress()
+  const installProgress = useSkillInstallProgress(open)
   const loadGeneration = useRef(0)
   const detailGeneration = useRef(0)
 
@@ -309,8 +313,12 @@ export function SkillInstallManagementDialog({
       if (summary.removed > 0) {
         notifyInstalledAgentSkillsChanged()
       }
-      if (summary.complete) {
+      const kept = operations.find((operation) => operation.status === 'kept-for-host')
+      if (summary.complete || kept) {
         await load()
+      }
+      if (kept?.status === 'kept-for-host') {
+        setError(managedRemovalKeptForHost(kept, t))
       }
     } catch (cause) {
       console.warn('[skills] managed removal failed:', cause)
@@ -322,14 +330,30 @@ export function SkillInstallManagementDialog({
     }
   }
 
-  const close = (): void => {
-    loadGeneration.current += 1
+  const resetSelection = (): void => {
     detailGeneration.current += 1
     setSelectedKey('')
     setDetails(null)
+    setVersionId('')
+    setConfirmRemove(false)
     setError(null)
     setNotice(null)
     setResult(null)
+    setBundleResult(null)
+  }
+
+  const changeEnvironment = (nextEnvironmentId: string): void => {
+    if (nextEnvironmentId === environmentId) {
+      return
+    }
+    resetSelection()
+    setInstalls([])
+    setEnvironmentId(nextEnvironmentId)
+  }
+
+  const close = (): void => {
+    loadGeneration.current += 1
+    resetSelection()
     onOpenChange(false)
   }
 
@@ -354,7 +378,7 @@ export function SkillInstallManagementDialog({
         versionId={versionId}
         onCancelInstall={() => void cancelInstall()}
         onClose={close}
-        onEnvironmentChange={setEnvironmentId}
+        onEnvironmentChange={changeEnvironment}
         onInstall={(discardLocal) => void installVersion(discardLocal)}
         onOpenChange={(group, next) => (next ? void selectInstall(group) : collapse())}
         onRemove={(discardLocal) => void remove(discardLocal)}

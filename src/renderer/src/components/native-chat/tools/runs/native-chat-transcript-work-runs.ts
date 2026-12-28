@@ -1,5 +1,10 @@
 // Combine calls/thoughts after slot selection so every intervening visible row ends the run.
 
+import {
+  nativeChatSharesPause,
+  type NativeChatShownPauses
+} from '../../conversation/turns/NativeChatLiveClock'
+import { isNativeChatThought } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { agentJournalItemSubagentId } from '../../../../../../shared/agent-session/journal/agent-session-journal-producer'
 import {
   nativeChatWorkRunMember,
@@ -46,10 +51,12 @@ function workRunSlot(
     turnDiff,
     openedPullRequests,
     estimatedHeight: estimateNativeChatRowHeight(
-      nativeChatWorkRunContentMetrics(
-        nativeChatRowContentMetrics(head.message, typography),
-        headIsLead
-      ),
+      members.every(({ message }) => isNativeChatThought(message))
+        ? nativeChatRowContentMetrics(head.message, typography)
+        : nativeChatWorkRunContentMetrics(
+            nativeChatRowContentMetrics(head.message, typography),
+            headIsLead
+          ),
       {
         hasReceipt: false,
         hasStatus: head.status !== undefined,
@@ -64,12 +71,23 @@ function workRunSlot(
 
 export function nativeChatTranscriptWorkRuns(
   slots: readonly NativeChatTranscriptSlot[],
-  typography?: NativeChatRowTypography
+  typography?: NativeChatRowTypography,
+  shownPauses: NativeChatShownPauses = new Map()
 ): NativeChatTranscriptSlot[] {
   const rows = slots.map(workRunRow)
+  const idAt = (index: number): string => {
+    const slot = slots[index]
+    return slot?.kind === 'message' ? slot.message.id : ''
+  }
+  const spans = nativeChatWorkRunSpans(rows, (above, below) =>
+    nativeChatSharesPause(shownPauses, idAt(above), idAt(below))
+  )
+  if (spans.length === 0) {
+    return [...slots]
+  }
   const runAt = new Map<number, NativeChatMessageSlot[]>()
   const joined = new Set<number>()
-  for (const span of nativeChatWorkRunSpans(rows)) {
+  for (const span of spans) {
     runAt.set(
       span[0]!,
       span.flatMap((index) => {

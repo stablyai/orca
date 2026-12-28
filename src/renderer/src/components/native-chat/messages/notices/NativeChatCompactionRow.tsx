@@ -28,7 +28,7 @@ export function NativeChatCompactionRow({
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
       className={cn(
-        'flex items-center justify-center gap-2.5 py-1 text-xs',
+        'flex items-center justify-center gap-2.5 py-3 text-sm',
         failed ? 'text-destructive' : 'text-chat-foreground-faint'
       )}
     >
@@ -37,11 +37,11 @@ export function NativeChatCompactionRow({
         className={cn('h-px w-7 shrink-0 bg-linear-to-r from-transparent rtl:bg-linear-to-l', rule)}
       />
       <span className="inline-flex min-w-0 items-center gap-1.5">
-        <Icon aria-hidden className="size-3 shrink-0" />
+        <Icon aria-hidden className="size-3.5 shrink-0" />
         <span
           className={cn(
             failed ? 'text-pretty break-words' : 'truncate',
-            state === 'running' && 'shimmer motion-reduce:animate-none'
+            state === 'running' && 'shimmer shimmer-steps-30 motion-reduce:animate-none'
           )}
         >
           {label}

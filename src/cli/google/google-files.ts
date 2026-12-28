@@ -1,16 +1,6 @@
 // `orca drive|docs|sheets`: Drive, Docs and Sheets as the Google account the host has connected;
 // this reads the command's files and text here and prints the host's answer.
 import { basename } from 'node:path'
-import type {
-  DocsReadView,
-  DocsWriteView,
-  DriveDownload,
-  DriveListView,
-  DriveReadView,
-  DriveWriteView,
-  SheetsReadView,
-  SheetsWriteView
-} from '../../shared/google/google-files-types'
 import { DRIVE_UPLOAD_MAX_BYTES } from '../../shared/rpc-contract/google-files-params'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -18,8 +8,10 @@ import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { printResult } from '../output/command-result-output'
 import {
   formatDocsRead,
@@ -30,9 +22,11 @@ import {
   formatSheetsRead,
   formatSheetsWrite
 } from './google-files-format'
+import { cliFlagArgument, cliPositionalArgument } from './google-read-format'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callGoogle, googleCallParams } from './google-call'
+import { callGoogle, downloadFromGoogle, googleCallParams } from './google-call'
 import { attachedFile, refuseForwardedShell, saveDownload } from '../slack/slack-action-files'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 type Flags = HandlerContext['flags']
 
@@ -40,8 +34,11 @@ type Flags = HandlerContext['flags']
 function optional(flags: Flags, names: Record<string, string>) {
   return Object.fromEntries(
     Object.entries(names).flatMap(([flag, param]) => {
-      const value = getOptionalStringFlag(flags, flag)
-      return value ? [[param, value]] : []
+      const value = getPresentStringFlag(flags, flag)
+      if (value?.trim() === '') {
+        invalid(`Missing value for --${flag}`)
+      }
+      return value !== undefined ? [[param, value]] : []
     })
   )
 }
@@ -91,7 +88,9 @@ async function pairs(flags: Flags, cwd: string) {
   }
   const replacement = flags.get('new')
   if (typeof replacement !== 'string') {
-    invalid('Give the exact old text and the new text: orca docs replace <doc> "<old>" "<new>".')
+    invalid(
+      `Give the exact old text and the new text: ${resolveInvokedCliCommand()} docs replace <doc> "<old>" "<new>".`
+    )
   }
   return [{ old: getRequiredStringFlag(flags, 'old'), new: replacement }]
 }
@@ -107,31 +106,39 @@ const sheetValues = async (flags: Flags, cwd: string) => ({
 export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
   'drive search': async ({ flags, client, json }) => {
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+    // Why: empty words list the newest files and an empty --page is page one; neither is an error.
     const query = getOptionalStringFlag(flags, 'query')
-    const result = await callGoogle<DriveListView>(client, 'google.drive.search', {
+    const page = getOptionalStringFlag(flags, 'page')
+    const result = await callGoogle(client, 'google.drive.search', {
       ...googleCallParams(flags),
-      ...optional(flags, { query: 'query', in: 'in', page: 'pageToken' }),
+      ...(query ? { query } : {}),
+      ...optional(flags, { in: 'in' }),
+      ...(page ? { pageToken: page } : {}),
       ...(limit !== undefined ? { limit } : {})
     })
     const inFolder = getOptionalStringFlag(flags, 'in')
     const again = [
-      'orca drive search',
-      ...(query ? [JSON.stringify(query)] : []),
-      ...(inFolder ? [`--in ${JSON.stringify(inFolder)}`] : [])
+      `${resolveInvokedCliCommand()} drive search`,
+      ...(query ? [cliPositionalArgument('query', query)] : []),
+      ...(inFolder ? [cliFlagArgument('in', inFolder)] : [])
     ]
-    printResult(result, json, (view) => formatDriveList(view, again.join(' ')))
+    printResult(result, json, (view) =>
+      formatDriveList(view, again.join(' '), limit, followUpServerFlag(flags))
+    )
   },
   'drive list': async ({ flags, client, json }) => {
     const folder = getRequiredStringFlag(flags, 'folder')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const result = await callGoogle<DriveListView>(client, 'google.drive.list', {
+    const page = getOptionalStringFlag(flags, 'page')
+    const result = await callGoogle(client, 'google.drive.list', {
       ...googleCallParams(flags),
       folder,
-      ...optional(flags, { page: 'pageToken' }),
+      ...(page ? { pageToken: page } : {}),
       ...(limit !== undefined ? { limit } : {})
     })
+    const more = `${resolveInvokedCliCommand()} drive list ${cliPositionalArgument('folder', folder)}`
     printResult(result, json, (view) =>
-      formatDriveList(view, `orca drive list ${JSON.stringify(folder)}`)
+      formatDriveList(view, more, limit, followUpServerFlag(flags))
     )
   },
   'drive read': async ({ flags, client, json, cwd }) => {
@@ -139,18 +146,15 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     const download = flags.get('download')
     if (download !== undefined) {
       refuseForwardedShell()
-      const result = await callGoogle<DriveDownload>(client, 'google.drive.download', {
+      const out = getPresentStringFlag(flags, 'out')
+      const { reply, data } = await downloadFromGoogle(client, 'google.drive.download', {
         ...googleCallParams(flags),
         ref: typeof download === 'string' ? download : getRequiredStringFlag(flags, 'ref')
       })
-      const { data, ...file } = result.result
-      const savedTo = await saveDownload(cwd, getOptionalStringFlag(flags, 'out'), {
-        id: file.file.id,
-        name: file.name,
-        data
-      })
+      const file = reply.result
+      const savedTo = await saveDownload(cwd, out, { id: file.file.id, name: file.name, data })
       printResult(
-        { ...result, result: { ...file, savedTo } },
+        { ...reply, result: { ...file, savedTo } },
         json,
         () => `Saved ${file.name} to ${savedTo}`
       )
@@ -158,19 +162,19 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     }
     const ref = getRequiredStringFlag(flags, 'ref')
     const offset = getOptionalNonNegativeIntegerFlag(flags, 'offset')
-    const result = await callGoogle<DriveReadView>(client, 'google.drive.read', {
+    const result = await callGoogle(client, 'google.drive.read', {
       ...googleCallParams(flags),
       ref,
       ...(offset !== undefined ? { offset } : {})
     })
-    printResult(result, json, formatDriveRead)
+    printResult(result, json, (view) => formatDriveRead(view, followUpServerFlag(flags)))
   },
   'drive upload': async ({ flags, client, json, cwd }) => {
     const file = await attachedFile(cwd, getRequiredStringFlag(flags, 'path'), {
       maxBytes: DRIVE_UPLOAD_MAX_BYTES,
       verb: 'upload'
     })
-    const result = await callGoogle<DriveWriteView>(client, 'google.drive.upload', {
+    const result = await callGoogle(client, 'google.drive.upload', {
       ...googleCallParams(flags),
       name: basename(file.name),
       data: file.data,
@@ -180,7 +184,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatDriveWrite)
   },
   'drive mkdir': async ({ flags, client, json }) => {
-    const result = await callGoogle<DriveWriteView>(client, 'google.drive.mkdir', {
+    const result = await callGoogle(client, 'google.drive.mkdir', {
       ...googleCallParams(flags),
       name: getRequiredStringFlag(flags, 'name'),
       ...optional(flags, { in: 'in' })
@@ -188,7 +192,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatDriveWrite)
   },
   'drive move': async ({ flags, client, json }) => {
-    const result = await callGoogle<DriveWriteView>(client, 'google.drive.move', {
+    const result = await callGoogle(client, 'google.drive.move', {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       folder: getRequiredStringFlag(flags, 'folder')
@@ -199,26 +203,31 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     const people = getRequiredStringFlag(flags, 'with')
       .split(/[\s,]+/)
       .filter(Boolean)
-    const result = await callGoogle<DriveWriteView>(client, 'google.drive.share', {
-      ...googleCallParams(flags),
-      ref: getRequiredStringFlag(flags, 'ref'),
-      with: people,
-      role: getOptionalStringFlag(flags, 'role') ?? 'reader',
-      ...(flags.get('no-notify') === true ? { notify: false } : {})
-    })
+    const result = await callGoogle<'google.drive.share', Record<string, unknown>>(
+      client,
+      'google.drive.share',
+      {
+        ...googleCallParams(flags),
+        ref: getRequiredStringFlag(flags, 'ref'),
+        with: people,
+        // Why: `--role ""` must fail instead of silently sharing as reader.
+        role: getPresentStringFlag(flags, 'role') ?? 'reader',
+        ...(flags.get('no-notify') === true ? { notify: false } : {})
+      }
+    )
     printResult(result, json, formatDriveWrite)
   },
   'docs read': async ({ flags, client, json }) => {
     const offset = getOptionalNonNegativeIntegerFlag(flags, 'offset')
-    const result = await callGoogle<DocsReadView>(client, 'google.docs.read', {
+    const result = await callGoogle(client, 'google.docs.read', {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       ...(offset !== undefined ? { offset } : {})
     })
-    printResult(result, json, formatDocsRead)
+    printResult(result, json, (view) => formatDocsRead(view, followUpServerFlag(flags)))
   },
   'docs create': async ({ flags, client, json, cwd }) => {
-    const result = await callGoogle<DocsWriteView>(client, 'google.docs.create', {
+    const result = await callGoogle(client, 'google.docs.create', {
       ...googleCallParams(flags),
       title: getRequiredStringFlag(flags, 'title'),
       markdown: await body(flags, cwd),
@@ -227,7 +236,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatDocsWrite)
   },
   'docs append': async ({ flags, client, json, cwd }) => {
-    const result = await callGoogle<DocsWriteView>(client, 'google.docs.append', {
+    const result = await callGoogle(client, 'google.docs.append', {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       markdown: await body(flags, cwd)
@@ -235,7 +244,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatDocsWrite)
   },
   'docs replace': async ({ flags, client, json, cwd }) => {
-    const result = await callGoogle<DocsWriteView>(client, 'google.docs.replace', {
+    const result = await callGoogle(client, 'google.docs.replace', {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       pairs: await pairs(flags, cwd),
@@ -246,7 +255,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatDocsWrite)
   },
   'docs comment': async ({ flags, client, json, cwd }) => {
-    const result = await callGoogle<DocsWriteView>(client, 'google.docs.comment', {
+    const result = await callGoogle(client, 'google.docs.comment', {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       text: await body(flags, cwd),
@@ -255,29 +264,33 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatDocsWrite)
   },
   'sheets create': async ({ flags, client, json }) => {
-    const result = await callGoogle<SheetsWriteView>(client, 'google.sheets.create', {
+    const result = await callGoogle(client, 'google.sheets.create', {
       ...googleCallParams(flags),
       title: getRequiredStringFlag(flags, 'title')
     })
     printResult(result, json, formatSheetsWrite)
   },
   'sheets read': async ({ flags, client, json }) => {
-    const result = await callGoogle<SheetsReadView>(client, 'google.sheets.read', {
+    const result = await callGoogle(client, 'google.sheets.read', {
       ...googleCallParams(flags),
       ref: getRequiredStringFlag(flags, 'ref'),
       ...optional(flags, { tab: 'tab', range: 'range' })
     })
-    printResult(result, json, formatSheetsRead)
+    printResult(result, json, (view) => formatSheetsRead(view, followUpServerFlag(flags)))
   },
   'sheets write': async ({ flags, client, json, cwd }) => {
-    const result = await callGoogle<SheetsWriteView>(client, 'google.sheets.write', {
-      ...(await sheetValues(flags, cwd)),
-      range: getRequiredStringFlag(flags, 'range')
-    })
+    const result = await callGoogle<'google.sheets.write', Record<string, unknown>>(
+      client,
+      'google.sheets.write',
+      {
+        ...(await sheetValues(flags, cwd)),
+        range: getRequiredStringFlag(flags, 'range')
+      }
+    )
     printResult(result, json, formatSheetsWrite)
   },
   'sheets append': async ({ flags, client, json, cwd }) => {
-    const result = await callGoogle<SheetsWriteView>(
+    const result = await callGoogle<'google.sheets.append', Record<string, unknown>>(
       client,
       'google.sheets.append',
       await sheetValues(flags, cwd)
@@ -285,10 +298,14 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatSheetsWrite)
   },
   'sheets upsert': async ({ flags, client, json, cwd }) => {
-    const result = await callGoogle<SheetsWriteView>(client, 'google.sheets.upsert', {
-      ...(await sheetValues(flags, cwd)),
-      key: getRequiredStringFlag(flags, 'key')
-    })
+    const result = await callGoogle<'google.sheets.upsert', Record<string, unknown>>(
+      client,
+      'google.sheets.upsert',
+      {
+        ...(await sheetValues(flags, cwd)),
+        key: getRequiredStringFlag(flags, 'key')
+      }
+    )
     printResult(result, json, formatSheetsWrite)
   }
 }

@@ -1,28 +1,31 @@
-import { legacyProofReply } from './journal-legacy-proof-reply'
-import { measureJournalConversionStorage } from './journal-conversion-storage'
-import { JournalForkPreparation } from './journal-fork-preparation'
+import { JournalProviderHistoryPages } from './provider-history/journal-provider-history-pages'
+import { legacyProofReply } from './legacy-retirement/journal-legacy-proof-reply'
+import { measureJournalConversionStorage } from './conversion/journal-conversion-storage'
+import { JournalForkPreparation } from './forks/journal-fork-preparation'
 import { parentPort, workerData } from 'node:worker_threads'
 import { existsSync } from 'node:fs'
+import { dirname } from 'node:path'
 import Database from '../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
-import { journalSqlFailure, journalSqlSourceFailure } from './journal-sql-failure'
+import { journalSqlSourceFailure } from './journal-sql-failure'
+import { journalSqlStorageFailure } from './sql-writer/journal-sql-full-disk'
 import type { JournalSqlReaderRequest, JournalSqlReaderReply } from './journal-sql-reader-protocol'
 import { prepareJournalDomainImport, type JournalDomainImport } from './journal-domain-import'
-import { readJournalSqlDatabase } from './journal-sql-database-read'
+import { readJournalSqlDatabase } from './chat-reads/journal-sql-database-read'
 import { readJournalSqlFindTexts, readJournalSqlPoint } from './journal-sql-point-read'
-import { readJournalDomainHistoryFrame } from './journal-domain-history-page'
-import { journalDomainImportState } from './journal-domain-import-rows'
+import { readJournalDomainHistoryFrame } from './history/journal-domain-history-page'
+import { journalDomainImportState } from './history-import/journal-domain-import-rows'
 import * as LegacySource from './database/journal-legacy-source'
-import { prepareEmptyConversion } from './journal-sql-reader-empty-conversion'
+import { prepareEmptyConversion } from './conversion/journal-sql-reader-empty-conversion'
 import { compareJournalLegacyChat } from './database/journal-legacy-compare'
-import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
-import { settleJournalLazyOutputs } from './journal-stored-output'
-import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
-import * as ReplyCredit from './journal-sql-reader-reply-credit'
-import { SlowSnapshotTimer } from './journal-read-snapshot-span'
-import { JournalSqlReaderWalGap } from './journal-sql-reader-wal-gap'
+import * as WorkerLedger from '../../worker-threads/worker-send-ledger'
+import { settleJournalLazyOutputs } from './output/journal-stored-output'
+import { measureJournalReaderReply } from './sql-reader/journal-sql-reader-reply-limit'
+import * as ReplyCredit from './sql-reader/journal-sql-reader-reply-credit'
+import { SlowSnapshotTimer } from './sql-reader/journal-read-snapshot-span'
+import { JournalSqlReaderWalGap } from './sql-reader/journal-sql-reader-wal-gap'
 
-installWorkerSendLedger('orca-journal-sql-reader')
+WorkerLedger.installWorkerSendLedger('orca-journal-sql-reader')
 
 if (
   !parentPort ||
@@ -32,11 +35,13 @@ if (
   throw new Error('journal SQL reader requires a database path and parent port')
 }
 const port = parentPort
+const databaseDirectory = dirname(workerData.filename)
 const idleShrink = new SqliteIdleShrinkTimer()
 const walGap = new JournalSqlReaderWalGap(workerData.filename)
 let db: Database.Database | undefined
 let original: Database.Database | undefined
 let fork: { id: number; preparation: JournalForkPreparation } | undefined
+const historyPages = new JournalProviderHistoryPages()
 const conversions = new Map<number, JournalDomainImport['pages']>()
 const replyCredit = ReplyCredit.parseJournalReaderReplyCreditGrant(workerData.replyCredit)
 let requests = Promise.resolve()
@@ -107,7 +112,7 @@ try {
   }
   reply({ type: 'ready' })
 } catch (error) {
-  reply({ type: 'failed', error: journalSqlFailure(error) })
+  reply({ type: 'failed', error: journalSqlStorageFailure(error, databaseDirectory) })
   db?.close()
   db = undefined
   port.close()
@@ -141,6 +146,10 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
   try {
     if (!db) {
       throw new Error('journal SQL reader is unavailable')
+    }
+    if (operation.kind === 'history-page' || operation.kind === 'history-release') {
+      reply(historyPages.next(id, operation))
+      return
     }
     if (fork && !operation.kind.startsWith('fork-')) {
       throw new Error('fork reader is exclusively reserved')
@@ -186,10 +195,9 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         })
         break
       case 'point':
-        reply({
-          type: 'point',
-          id,
-          result:
+        reply(
+          historyPages.start(
+            id,
             operation.request.operation.kind === 'find-texts'
               ? await readJournalSqlFindTexts(
                   db,
@@ -197,7 +205,8 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
                   operation.request.operation
                 )
               : readJournalSqlPoint(db, operation.request)
-        })
+          )
+        )
         break
       case 'database':
         reply({ type: 'database', id, result: readJournalSqlDatabase(db, operation.operation) })
@@ -265,7 +274,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     }
   } catch (error) {
     let retire = operation.kind === 'fork-prepare'
-    if (fork) {
+    if (fork && operation.kind !== 'history-page' && operation.kind !== 'history-release') {
       try {
         fork.preparation.close()
       } catch {
@@ -274,7 +283,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     }
     if (retire) {
       idleShrink.clear()
-      reply({ type: 'failed', error: journalSqlFailure(error) })
+      reply({ type: 'failed', error: journalSqlStorageFailure(error, databaseDirectory) })
       closeOriginal()
       try {
         db?.close()
@@ -286,7 +295,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     const failed =
       operation.kind === 'conversion-prepare' || operation.kind === 'conversion-storage'
         ? journalSqlSourceFailure(error)
-        : journalSqlFailure(error)
+        : journalSqlStorageFailure(error, databaseDirectory)
     reply({ type: 'failed', id, error: failed })
   }
 }
@@ -304,3 +313,5 @@ function openOriginal(): Database.Database | undefined {
     ? LegacySource.openJournalLegacySource(workerData.originalFilename, { timeout: 5000 })
     : undefined)
 }
+
+WorkerLedger.signalHostedUtilityWorkerLoaded()

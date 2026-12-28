@@ -27,6 +27,9 @@ import { modelUnavailableSentence } from './agent-session-model-failure-words'
 import { quotingPersonDetail } from './agent-session-failure-quoted-detail'
 import { requestTimeoutSeconds } from './agent-session-request-timeout'
 import { namingAgent, SETUP_REFUSAL_SENTENCES } from './agent-session-setup-refusal-words'
+import { HOST_STOP_SENTENCES } from './agent-session-host-stop-words'
+import { wslOfflineSentence } from './agent-session-wsl-offline'
+import { mcpServerFailureLead } from './agent-session-mcp-server-failure'
 import {
   DISPATCH_REJECTED_CANCELLED,
   DISPATCH_REJECTED_CODEX_QUEUE_FULL,
@@ -58,7 +61,7 @@ export type AgentSessionFailureSurface = 'row' | 'rejection' | 'answer'
 export type AgentSessionFailureWordsContext = {
   /** The chat's agent, when the writer knows it. */
   agentName?: string
-  stopNotice?: 'pauseUnconfirmed' | 'stopUnconfirmed'
+  stopNotice?: 'pauseUnconfirmed' | 'stopUnconfirmed' | 'workloadUnconfirmed'
   /** Names the legacy queue-full marker; without it a full queue is worded as a sentence. */
   provider?: 'claude' | 'codex'
   /** Retry the failed start's conversation command instead of sending a message. */
@@ -154,10 +157,19 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
     return joinSentences(
       code && !START_REFUSAL_RESUMABLE[code]
         ? [failed, say('startNewChat')]
-        : [failed, ...startRetry(say, context)]
+        : [...mcpServerFailureLead(fact, say, failed), ...startRetry(say, context)]
     )
   }
 }
+
+/** Claude Code names why it could not compact with a code word, which stays under Details. */
+const CLAUDE_COMPACTION_REASONS = new Map<string, AgentSessionFailureCopyId>([
+  ['exhausted', 'compactionNotEnoughFreed'],
+  ['too_few_groups', 'compactionTooFewMessages'],
+  ['media_unstrippable', 'compactionMediaTooLarge'],
+  ['aborted', 'compactionFailed'],
+  ['error', 'compactionFailed']
+])
 
 const FAILURE_SENTENCES = {
   ...SETUP_REFUSAL_SENTENCES,
@@ -169,12 +181,15 @@ const FAILURE_SENTENCES = {
     joinSentences([say('claudeBackgroundSessionOwned'), ...startRetry(say, context)]),
   startFailed: couldNot('couldNotStart'),
   notSignedIn: (context, fact, surface, say) => notSignedInSentence(context, fact, say, surface),
+  antigravityAuthUnreachable: (context, _fact, _surface, say) =>
+    joinSentences([say('antigravityAuthUnreachable'), ...startRetry(say, context)]),
   cliMissing: (context, _fact, _surface, say) => cliMissingSentence(context, say),
   historyTooLarge: (_context, _fact, _surface, say) =>
     joinSentences([say('historyTooLarge'), say('startNewChat')]),
   // A Command that failed names the program it ran and what it said.
   agentCommandNotRunnable: quotingForAgent('agentCommandNotRunnable', 'agentCommandFailed'),
-  launchPreparationFailed: (context, _fact, _surface, say) =>
+  launchPreparationFailed: (context, { wslOffline }, _surface, say) =>
+    wslOfflineSentence(wslOffline, say) ??
     joinSentences([
       say('launchPreparationFailed', agent(say, context)),
       ...startRetry(say, context)
@@ -198,14 +213,17 @@ const FAILURE_SENTENCES = {
       agent(say, context)
     ),
   restartFailed: couldNot('couldNotRestart'),
-  claudeEffortInvalid: (_context, _fact, _surface, say) => say('claudeEffortInvalid'),
   modelUnavailable: modelUnavailableSentence,
   modelNotSelected: (context, _fact, _surface, say) => say('modelNotSelected', agent(say, context)),
   providerUnavailable: namingAgent('providerUnavailable'),
   providerSafetyStopped: namingAgent('providerSafetyStopped'),
   providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
   permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
-  contextFull: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
+  contextFull: (_context, fact, _surface, say) =>
+    // Only Claude Code reports `exhausted`, so only its sentence may name CLAUDE.md.
+    fact.detail?.text === 'exhausted'
+      ? say('contextFullNotFreed')
+      : joinSentences([say('contextFull'), say('startNewChat')]),
   providerRejected: quotingForAgent('providerRejected', 'providerRejectedQuoted'),
   pluginInputRequired: (context, fact, _surface, say) =>
     say('pluginInputRequired', {
@@ -230,8 +248,12 @@ const FAILURE_SENTENCES = {
   commandRefused: (context, fact, _surface, say) =>
     commandRefusedByReason(say, context, fact) ??
     say(context.retryControl ? 'commandRefused' : 'commandRefusedTryAgain'),
-  compactionFailed: (_context, fact, _surface, say) =>
-    quotingPersonDetail(say, 'compactionFailed', 'compactionFailedQuoted', fact.detail),
+  compactionFailed: (_context, fact, _surface, say) => {
+    const reason = fact.detail && CLAUDE_COMPACTION_REASONS.get(fact.detail.text)
+    return reason
+      ? say(reason)
+      : quotingPersonDetail(say, 'compactionFailed', 'compactionFailedQuoted', fact.detail)
+  },
   compactionUnconfirmed: (_context, _fact, _surface, say) => say('compactionUnconfirmed'),
   cancelUnconfirmed: ({ stopNotice }, _fact, _surface, say) =>
     stopNotice ? AGENT_SESSION_GOAL_CONTROL_COPY[stopNotice] : say('cancelUnconfirmed'),
@@ -252,9 +274,7 @@ const FAILURE_SENTENCES = {
   backgroundTaskNotStopped: (_context, fact, _surface, say) =>
     say(fact.backgroundStop === 'task' ? 'backgroundTaskNotStopped' : 'backgroundTasksNotStopped'),
   answerUnconfirmed: (_context, _fact, _surface, say) => say('answerUnconfirmed'),
-  hostFault: ({ agentName, retryControl }, _fact, _surface, say) =>
-    (agentName ? `${agentName}: ` : '') + say(retryControl ? 'hostFault' : 'hostFaultTryAgain'),
-  hostStopped: (context, _fact, _surface, say) => say('hostStopped', agent(say, context)),
+  ...HOST_STOP_SENTENCES,
   // A provider that says how its retry is going, for a person, is quoted: that is the progress.
   providerRetrying: (context, { retry, detail }, _surface, say) =>
     detail?.audience === 'person'
@@ -276,7 +296,9 @@ const FAILURE_SENTENCES = {
   previousExitUnverifiable: namingAgent('previousExitUnverifiable'),
   sessionNotRestored: namingAgent('sessionNotRestored'),
   sessionRestoredWithHistory: namingAgent('sessionRestoredWithHistory'),
-  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged')
+  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged'),
+  sessionReplacedForMcpServers: (_context, _fact, _surface, say) =>
+    say('sessionReplacedForMcpServers')
 } satisfies Record<AgentSessionFailureKind, Sentence>
 
 /** The sentence a person reads for this fact on this surface; never a marker. */

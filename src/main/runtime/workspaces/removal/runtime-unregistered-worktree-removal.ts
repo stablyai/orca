@@ -22,7 +22,7 @@ import {
   type ProvenOrphanCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
-import { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   canCleanupUnregisteredOrcaWorktreeDirectory,
@@ -36,6 +36,7 @@ import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-s
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
 import { isLocalRuntimeWorktreePathMissing } from '../catalog/runtime-worktree-filesystem'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
+import type { CallerStopAccepted, CallerStopAcceptedFields } from './reply-before-caller-stop'
 
 type RemovalGate = { finish: (removed: boolean) => Promise<void> }
 
@@ -53,7 +54,9 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   localOptions: LocalProjectWorktreeGitOptions
   store: RuntimeStore
   acquireWatcherRemoval: (path: string) => Promise<RemovalGate>
-  stopPtys: (worktreeId: string, allow: boolean) => Promise<void>
+  /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
+  stopPtys: (worktreeId: string, allow: boolean, accepted?: CallerStopAccepted) => Promise<void>
+  retirePreservedBranch?: () => void
   finishRemoval: () => void | Promise<void>
 }): Promise<RemoveWorktreeResult> {
   const { repo, target, registeredWorktrees, removedMeta, route } = args
@@ -61,13 +64,12 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   let orphanGuard: ProvenOrphanCheckoutGuard | null = null
   if (
     !args.requireMissingCheckout &&
-    canCleanupUnregisteredOrcaWorktreeDirectory({ meta: removedMeta })
+    canCleanupUnregisteredOrcaWorktreeDirectory({ meta: removedMeta }) &&
+    !isDangerousWorktreeRemovalPath(target.path, repo.path, removalHome)
   ) {
-    if (!isDangerousWorktreeRemovalPath(target.path, repo.path, removalHome)) {
-      orphanGuard = await proveOrphanedCheckoutGuard(target.path, args.localOptions, () =>
-        provesLocalOrphanedWorktree(target.path, repo.path, args.localOptions, removalHome)
-      )
-    }
+    orphanGuard = await proveOrphanedCheckoutGuard(target.path, args.localOptions, () =>
+      provesLocalOrphanedWorktree(target.path, repo.path, args.localOptions, removalHome)
+    )
   }
   const canCleanOrphanedDirectory = orphanGuard !== null
   const native = usesNativeWindowsRemoval(target.path, args.localOptions)
@@ -107,17 +109,21 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     const gate = await args.acquireWatcherRemoval(target.path)
     let finalized = false
     try {
-      if (args.requireMissingCheckout) {
-        await args.stopPtys(target.id, args.allowUnverifiedPtyStop)
-        if ((await readCheckoutRootState(target.path, args.localOptions)).kind !== 'absent') {
-          return { replacementCheckoutAtPath: true }
-        }
+      await args.stopPtys(target.id, args.allowUnverifiedPtyStop, () =>
+        archiveSkippedFields(repo, 'checkout-missing')
+      )
+      if (
+        args.requireMissingCheckout &&
+        (await readCheckoutRootState(target.path, args.localOptions)).kind !== 'absent'
+      ) {
+        return { replacementCheckoutAtPath: true }
       }
       if (removedMeta?.taskFolderRoot && removedMeta.taskFolderMembers) {
         await cleanupCompanionMembersForWorktree({
           taskFolderRoot: removedMeta.taskFolderRoot,
           members: removedMeta.taskFolderMembers,
           anchorCheckoutPath: target.path,
+          discardSubmoduleWork: args.allowUnverifiedPtyStop,
           force: args.force,
           deleteBranch: removedMeta.preserveBranchOnDelete !== true,
           isRetry: true,
@@ -161,7 +167,9 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     const gate = await args.acquireWatcherRemoval(target.path)
     let completed = false
     try {
-      await args.stopPtys(target.id, args.allowUnverifiedPtyStop)
+      await args.stopPtys(target.id, args.allowUnverifiedPtyStop, () =>
+        archiveSkippedFields(repo, 'checkout-missing')
+      )
       await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, target)
       await tryRemoveEmptyHostDirectory(target.path, args.localOptions)
       if ((await readCheckoutMarkerState(target.path, args.localOptions)).kind !== 'absent') {
@@ -197,8 +205,11 @@ async function deleteUnregisteredDirectory(
   const gate = await args.acquireWatcherRemoval(args.target.path)
   let completed = false
   try {
-    await args.stopPtys(args.target.id, args.allowUnverifiedPtyStop)
+    await args.stopPtys(args.target.id, args.allowUnverifiedPtyStop, () =>
+      archiveSkippedFields(args.repo, 'not-attempted')
+    )
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.target)
+    args.retirePreservedBranch?.()
     await (usesNativeWindowsRemoval(args.target.path, args.localOptions)
       ? removeWorktree(args.repo.path, args.target.path, args.force, {
           ...args.localOptions,
@@ -226,8 +237,19 @@ async function cleanupPushTarget(
   await cleanupUnusedWorktreePushTargetRemote(
     args.repo.path,
     args.target.id,
-    args.removedPushTarget,
+    {
+      pushTarget: args.removedPushTarget,
+      instanceId: args.target.instanceId ?? args.removedMeta?.instanceId
+    },
     args.store,
     args.localOptions
   )
+}
+
+/** The archive warning this path reports at the end, read early only for an early reply. */
+async function archiveSkippedFields(
+  repo: Parameters<typeof hasEffectiveArchiveScriptAsync>[0],
+  reason: 'not-attempted' | 'checkout-missing'
+): Promise<CallerStopAcceptedFields> {
+  return (await hasEffectiveArchiveScriptAsync(repo)) ? { archiveHookSkipped: { reason } } : {}
 }

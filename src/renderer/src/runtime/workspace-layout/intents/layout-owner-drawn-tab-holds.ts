@@ -61,10 +61,6 @@ export function isDrawnGroupLayoutHeld(workspace: string): boolean {
   return isDrawnTabHeld(workspace, GROUP_LAYOUT)
 }
 
-export function holdsDrawnTabs(workspace: string): boolean {
-  return held.has(workspace)
-}
-
 export function onDrawnTabsRedraw(listener: (workspaces: readonly string[]) => void): () => void {
   redrawListeners.add(listener)
   return () => redrawListeners.delete(listener)

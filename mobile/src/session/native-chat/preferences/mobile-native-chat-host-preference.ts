@@ -1,4 +1,5 @@
 import {
+  botQueueFollowUpsRead,
   nativeChatCiResultLinesRead,
   nativeChatQueueFollowUpsRead
 } from './mobile-native-chat-host-preference-operations'
@@ -13,11 +14,22 @@ import { nativeChatQueueFollowUps } from '../../../../../src/shared/native-chat/
 
 /** A desktop chat setting the host pushes live: its read, its change event and its ready-snapshot field. */
 export type MobileNativeChatHostPreferenceKind = {
-  read: typeof nativeChatQueueFollowUpsRead | typeof nativeChatCiResultLinesRead
+  read:
+    | typeof botQueueFollowUpsRead
+    | typeof nativeChatQueueFollowUpsRead
+    | typeof nativeChatCiResultLinesRead
   changed: (event: SharedClientEvent) => unknown
-  snapshotKey: 'nativeChatQueueFollowUps' | 'nativeChatCiResultLines'
+  snapshotKey: 'botQueueFollowUps' | 'nativeChatQueueFollowUps' | 'nativeChatCiResultLines'
   /** What the phone uses while this host hasn't reported the value. */
   unreported: boolean
+}
+
+export const BOT_FOLLOW_UPS_PREFERENCE: MobileNativeChatHostPreferenceKind = {
+  read: botQueueFollowUpsRead,
+  changed: (event) =>
+    event.type === 'botQueueFollowUpsChanged' ? event.queueFollowUps : undefined,
+  snapshotKey: 'botQueueFollowUps',
+  unreported: true
 }
 
 export const QUEUE_FOLLOW_UPS_PREFERENCE: MobileNativeChatHostPreferenceKind = {

@@ -1,13 +1,30 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
-import { afterEach, describe, expect, it } from 'vitest'
-import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
   DESKTOP_SECRETS_STATUS_METHOD,
   DESKTOP_SECRETS_UNSEAL_METHOD
-} from '../../shared/backend/desktop-secrets-contract'
-import { _resetSecretStoreForTests, getSecretStore } from '../../shared/secure-storage/secret-store'
+} from '#shared/backend/desktop-secrets-contract'
+import {
+  _resetSecretStoreForTests,
+  getSecretStore,
+  setSecretStore
+} from '#shared/secure-storage/secret-store'
+import { hardenedDaclSddl } from '#shared/secure-storage/windows-secure-dacl'
+import {
+  resetWindowsSecurityLoadForTests,
+  setWindowsSecurityForTests
+} from '#shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
+import { createEncryptedAntigravityAccountStore } from '../antigravity/accounts/native-account-store'
+import { AntigravityAccountService } from '../antigravity/accounts/native-account-service'
+import { harness } from '../antigravity/accounts/native-account-test-fixtures'
+import { ElectronSecretStore } from '../host/electron-secret-store'
 import { createDesktopSecretsHost, type DesktopSecretsHostDeps } from '../host/desktop-secrets-host'
 import {
   PROTECTED_SECRET_SLOT,
@@ -21,6 +38,21 @@ import {
   retainLegacyOpenCodeGoApiKey
 } from '../persistence/loading-store/profile-loading/legacy-opencode-go-api-key-migration'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
+
+const safeStorage = vi.hoisted(() => ({
+  isEncryptionAvailable: () => true,
+  isAsyncEncryptionAvailable: async () => true,
+  encryptString: vi.fn<(value: string) => Buffer>(),
+  decryptString: vi.fn<(cipher: Buffer) => string>(),
+  encryptStringAsync: vi.fn<(value: string) => Promise<Buffer>>(),
+  decryptStringAsync:
+    vi.fn<(cipher: Buffer) => Promise<{ result: string; shouldReEncrypt: boolean }>>()
+}))
+
+vi.mock('electron', () => ({
+  app: { commandLine: { hasSwitch: () => false } },
+  safeStorage
+}))
 
 function wrapNodePort(port: MessagePort): BackendPort {
   return {
@@ -61,7 +93,7 @@ function createRealAesCipher() {
   }
 }
 
-function createControlPair(deps: DesktopSecretsHostDeps) {
+function createControlPair(deps?: DesktopSecretsHostDeps) {
   const host = createDesktopSecretsHost(deps)
   const { port1, port2 } = new MessageChannel()
   const mainRpc = new BackendPortRpc(wrapNodePort(port1), 'desktop', async (method, params) => {
@@ -139,6 +171,51 @@ describe('desktop secrets host channel and async Store hydration', () => {
     const tampered = Buffer.from(sealed)
     tampered[tampered.length - 1] ^= 0xff
     await expect(store.decryptStringAsync(tampered)).rejects.toThrow('secrets_unseal_failed')
+  })
+
+  it('keeps a Windows Antigravity vault readable when switching to the backend and back', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-agy-vault-'))
+    const path = join(dir, 'vault')
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    try {
+      const security = createFakeWindowsSecurity()
+      security.dacls.set(path, hardenedDaclSddl(security.currentUserSid(), false))
+      setWindowsSecurityForTests(security)
+      const aes = createRealAesCipher()
+      safeStorage.encryptString.mockImplementation(aes.encrypt)
+      safeStorage.decryptString.mockImplementation(aes.decrypt)
+      const { backend } = harness()
+      const open = () =>
+        new AntigravityAccountService(createEncryptedAntigravityAccountStore(path), backend)
+
+      setSecretStore(new ElectronSecretStore())
+      const main = open()
+      const id = (await main.addCurrentAccount()).activeAccountId!
+      await main.selectAccount(id)
+      const before = await readFile(path)
+      const pair = createControlPair()
+      closers.push(pair.close)
+      await prepareDesktopBackendSecrets((m, p, s) => pair.backendRpc.call(m, p, s))
+      const service = open()
+      expect(await service.listAccounts()).toMatchObject({
+        selectedAccountId: id,
+        activeAccountId: id
+      })
+      expect((await readFile(path)).equals(before)).toBe(true)
+      await service.renameAccount(id, 'Work')
+
+      setSecretStore(new ElectronSecretStore())
+      expect(await open().listAccounts()).toMatchObject({
+        selectedAccountId: id,
+        accounts: [{ displayName: 'Work', email: 'a@example.invalid' }]
+      })
+    } finally {
+      platform.mockRestore()
+      safeStorage.encryptString.mockReset()
+      safeStorage.decryptString.mockReset()
+      resetWindowsSecurityLoadForTests()
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('hydrates all protected Store slots asynchronously without synchronous crypto calls', async () => {

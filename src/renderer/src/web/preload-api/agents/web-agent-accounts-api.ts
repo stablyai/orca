@@ -145,13 +145,6 @@ function rejectHostOnlySignIn(): Promise<never> {
   )
 }
 
-function servingHostLabel(): string {
-  return translate(
-    'auto.components.settings.AccountsPane.remoteServerFallback',
-    'the remote server'
-  )
-}
-
 // Paired server owns accounts; list/select/remove use accounts.* RPCs, while sign-in requires the host login flow.
 export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
   return {
@@ -161,18 +154,14 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
     reauthenticate: rejectHostOnlySignIn,
     waitForSignInLink: () => Promise.resolve(null),
     remove: ({ accountId }) =>
-      callRuntimeResult<ClaudeRateLimitAccountsState>(
-        'accounts.removeClaude',
-        { accountId },
-        ACCOUNT_MUTATION_TIMEOUT_MS
-      ),
+      callRuntimeResult('accounts.removeClaude', { accountId }, ACCOUNT_MUTATION_TIMEOUT_MS),
     rename: ({ accountId, displayName }) =>
       callRuntimeResult<ClaudeRateLimitAccountsState>(
         'accounts.renameClaude',
         { accountId, displayName },
         ACCOUNT_MUTATION_TIMEOUT_MS
       ).catch((error: unknown) => {
-        throw renameUnsupportedOnOldHost(error, servingHostLabel())
+        throw renameUnsupportedOnOldHost(error, null)
       }),
     select: ({ accountId, runtime }) => {
       // No targeted Claude select RPC; null would clear host lane, while concrete account IDs identify their lane.
@@ -186,7 +175,7 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
           )
         )
       }
-      return callRuntimeResult<ClaudeRateLimitAccountsState>(
+      return callRuntimeResult(
         'accounts.selectClaude',
         // This window's switcher moves running sessions itself; the host window must not too.
         { accountId, movesRunningSessions: true },
@@ -206,32 +195,24 @@ export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
     onPendingLoginUrlChanged: () => () => {},
     reauthenticate: rejectHostOnlySignIn,
     remove: ({ accountId }) =>
-      callRuntimeResult<CodexRateLimitAccountsState>(
-        'accounts.removeCodex',
-        { accountId },
-        ACCOUNT_MUTATION_TIMEOUT_MS
-      ),
+      callRuntimeResult('accounts.removeCodex', { accountId }, ACCOUNT_MUTATION_TIMEOUT_MS),
     rename: ({ accountId, displayName }) =>
       callRuntimeResult<CodexRateLimitAccountsState>(
         'accounts.renameCodex',
         { accountId, displayName },
         ACCOUNT_MUTATION_TIMEOUT_MS
       ).catch((error: unknown) => {
-        throw renameUnsupportedOnOldHost(error, servingHostLabel())
+        throw renameUnsupportedOnOldHost(error, null)
       }),
     // Why: a WSL lane needs the targeted RPC, or a null selection would clear the host lane.
     select: ({ accountId, runtime, wslDistro }) =>
       runtime === 'wsl'
-        ? callRuntimeResult<CodexRateLimitAccountsState>(
+        ? callRuntimeResult(
             'accounts.selectCodexForTarget',
             { accountId, target: { runtime: 'wsl', wslDistro: wslDistro ?? null } },
             ACCOUNT_MUTATION_TIMEOUT_MS
           )
-        : callRuntimeResult<CodexRateLimitAccountsState>(
-            'accounts.selectCodex',
-            { accountId },
-            ACCOUNT_MUTATION_TIMEOUT_MS
-          ),
+        : callRuntimeResult('accounts.selectCodex', { accountId }, ACCOUNT_MUTATION_TIMEOUT_MS),
     // PTY host owns launch-account records; return no stale panes instead of rejecting the sweep.
     listStalePanes: () => Promise.resolve([]),
     // No web-owned lane records; empty results let every pane use derivation.

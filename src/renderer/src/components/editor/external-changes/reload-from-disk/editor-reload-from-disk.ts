@@ -3,7 +3,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { FileContent } from '../../loading/editor-panel-content-types'
 import { isEditorModelDirty } from '../../save/queue/editor-save-disk-precondition'
-import { flushEditorFrames } from '../../save/flush/editor-pending-flush'
+import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { isPathSpecificMissingFileError } from '../editor-deleted-file-reload'
 import { reconcileDirtyModel, reconcileDirtyModelWithDisk } from './editor-reload-dirty-model'
 import {
@@ -79,7 +79,16 @@ async function reconcileAfterFlush(
   }
   // Content the decision read can't compare: reload it the way a watcher event would.
   if (!comparable) {
-    reloadEditorFileThroughWatcherPath(file)
+    let settled: OpenFile | null = file
+    if (shown?.mediaUrl) {
+      // Best effort: a viewer that failed on its own only restarts on a new URL.
+      await window.api.fs.forgetPreviewRevision({ url: shown.mediaUrl }).catch(() => undefined)
+      settled = stillSameTab(file)
+      if (deps.isSuperseded?.() || !settled) {
+        return { kind: 'skipped' }
+      }
+    }
+    reloadEditorFileThroughWatcherPath(settled)
     return { kind: 'reloaded' }
   }
   const baselineAtStart = modelBaseline(state, decider)
@@ -103,8 +112,8 @@ async function reconcileAfterFlush(
     if (!stillSameTab(file) || !stillSameTab(decider)) {
       return { kind: 'skipped' }
     }
-    const missing = isPathSpecificMissingFileError(error, file.filePath)
-    if (!missing && !isAbsolutePathTab(file)) {
+    const missing = isPathSpecificMissingFileError(error, decider.filePath)
+    if (!missing && !isAbsolutePathTab(decider)) {
       return { kind: 'read-failed', error }
     }
     // The loader owns deleted tombstones and grant renewal for files outside the workspace, but an

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useRef } from 'react'
+import React, { createContext, useContext } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,7 +8,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderPanel } from './provider-usage-panel'
@@ -18,14 +18,10 @@ import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
 import { UsageDisplayToggle } from './usage-meter'
 import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
+import { useUsageAfterReset } from './useResetCountdownClock'
 import { canRefreshProviderUsage } from './usage-row-actions'
-
-export function isUsageDialogTarget(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element &&
-    target.closest('[data-slot="dialog-content"], [data-slot="dialog-overlay"]') !== null
-  )
-}
+import { appStoreActions } from '@/store/actions'
+import { isUsageDialogTarget, useStatusBarMenuFocusHandoff } from './status-bar-menu-handoff'
 
 export type UsageProviderRefresh = {
   onRefreshProvider: (provider: ProviderRateLimits['provider']) => void
@@ -71,12 +67,13 @@ export function ProviderDetailsMenu({
   dialog?: React.ReactNode
   variant?: 'default' | 'account'
 }): React.JSX.Element {
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
-    useAppStore((s) => s.usagePercentageDisplay)
+    useAppStoreKey('usagePercentageDisplay')
   )
   const menuFocusHandoff = useStatusBarMenuFocusHandoff()
   const refreshContext = useContext(UsageProviderRefreshContext)
+  const { limits: chipLimits } = useUsageAfterReset(asSubmenu ? null : provider)
 
   const handleOpenChange = (nextOpen: boolean): void => {
     if (nextOpen) {
@@ -152,7 +149,7 @@ export function ProviderDetailsMenu({
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
           collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
           scrollable
-          className="w-[440px] max-w-[calc(100vw-1rem)]"
+          className="w-[440px] max-w-(--radix-dropdown-menu-content-available-width)"
           onInteractOutside={(event) => {
             if (isUsageDialogTarget(event.target)) {
               event.preventDefault()
@@ -175,10 +172,10 @@ export function ProviderDetailsMenu({
             className="inline-flex items-center cursor-pointer rounded px-1 py-0.5 hover:bg-accent/70"
             aria-label={ariaLabel}
           >
-            {!provider ? null : iconOnly ? (
-              <ProviderLetterBadge p={provider} />
+            {!chipLimits ? null : iconOnly ? (
+              <ProviderLetterBadge p={chipLimits} />
             ) : (
-              <ProviderSegment p={provider} display={usagePercentageDisplay} />
+              <ProviderSegment p={chipLimits} display={usagePercentageDisplay} />
             )}
           </button>
         )}
@@ -208,28 +205,4 @@ export function ProviderDetailsMenu({
       {dialog}
     </DropdownMenu>
   )
-}
-
-export function useStatusBarMenuFocusHandoff(): {
-  reset: () => void
-  onPointerDownOutside: () => void
-  onCloseAutoFocus: (event: Event) => void
-} {
-  const skipCloseAutoFocusRef = useRef(false)
-  return {
-    reset: () => {
-      skipCloseAutoFocusRef.current = false
-    },
-    onPointerDownOutside: () => {
-      skipCloseAutoFocusRef.current = true
-    },
-    onCloseAutoFocus: (event) => {
-      if (!skipCloseAutoFocusRef.current) {
-        return
-      }
-      skipCloseAutoFocusRef.current = false
-      // Why: Radix trigger restoration steals the first click from surfaces such as xterm.
-      event.preventDefault()
-    }
-  }
 }

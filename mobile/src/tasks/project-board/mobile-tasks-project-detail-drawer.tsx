@@ -1,7 +1,12 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { SendToBotMenuButton } from '../../bots/send-to-bot/SendToBotMenuButton'
+import { projectRowSendTarget } from '../../bots/send-to-bot/send-task-target'
+import type { SendTaskToBot } from '../../bots/send-to-bot/use-send-task-to-bot'
 import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { openExternalLink } from '../../platform/external-links/external-link'
+import { localizeGitHubTargetError } from '../../source-control/review/github-operations/github-target-invocation'
 import { ExternalLink, Copy, Plus, RefreshCw, X, GitBranch } from 'lucide-react-native'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
@@ -23,7 +28,11 @@ import {
 } from './mobile-tasks-project-metadata-editors'
 import { renderMobileTasksProjectLoadedDetail } from './mobile-tasks-project-detail-content'
 
-export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentationModel) {
+export function renderMobileTasksProjectDetailDrawer(
+  model: ConnectionPresentationModel,
+  creatingKey: WorkspaceCreation['creatingKey'],
+  sendToBot: SendTaskToBot
+) {
   const {
     colors,
     styles,
@@ -32,7 +41,6 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
     copiedLinkKey,
     copyTaskLink,
     createWorkspaceFromProjectRow,
-    creatingKey,
     mutateProjectRowIssueType,
     projectIssueTypes,
     projectIssueTypesError,
@@ -47,6 +55,19 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
     taskUiReady
   } = model
   const projectNumber = projectRowItem?.content.number
+  const createRow = projectRowItem ? (
+    <ListRow
+      key="create"
+      title={t('tasks.projectDetailDrawer.createWorkspace', 'Create Workspace')}
+      leading={<Plus size={16} color={colors.textPrimary} />}
+      disabled={creatingKey === `github-project:${projectRowItem.id}`}
+      onPress={() =>
+        projectRowHandoff.closeThen(() => void createWorkspaceFromProjectRow(projectRowItem))
+      }
+    />
+  ) : null
+  const sendTarget =
+    projectRowItem && sendToBot.offered ? projectRowSendTarget(projectRowItem) : null
   return (
     <BottomDrawer
       visible={taskUiReady && projectRowItem != null}
@@ -93,7 +114,9 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
                 <Text style={styles.detailMetaLabel}>
                   {t('tasks.projectDetailDrawer.status', 'Status')}
                 </Text>
-                <Text style={styles.detailMetaValue}>{projectRowStatusLabel(projectRowItem)}</Text>
+                <Text style={styles.detailMetaValue}>
+                  {projectRowStatusLabel(projectRowItem, t)}
+                </Text>
               </View>
             </View>
             {SHOW_MOBILE_DETAIL_LABEL_CHIPS &&
@@ -133,7 +156,9 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
                     </Text>
                   </View>
                 ) : projectIssueTypesError ? (
-                  <Text style={styles.detailError}>{projectIssueTypesError}</Text>
+                  <Text style={styles.detailError}>
+                    {localizeGitHubTargetError(projectIssueTypesError, t) ?? projectIssueTypesError}
+                  </Text>
                 ) : projectIssueTypes.length === 0 ? (
                   <Text style={styles.detailMuted}>
                     {t(
@@ -193,17 +218,14 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
 
           <ListGroup separatorInset={LIST_LEADING_INSET}>
             {canCreateWorkspaceFromProjectRow(projectRowItem) ? (
-              <ListRow
-                key="create"
-                title={t('tasks.projectDetailDrawer.createWorkspace', 'Create Workspace')}
-                leading={<Plus size={16} color={colors.textPrimary} />}
-                disabled={creatingKey === `github-project:${projectRowItem.id}`}
-                onPress={() =>
-                  projectRowHandoff.closeThen(
-                    () => void createWorkspaceFromProjectRow(projectRowItem)
-                  )
-                }
-              />
+              sendTarget ? (
+                <View key="create" style={{ flexDirection: 'row' }}>
+                  <View style={{ flex: 1 }}>{createRow}</View>
+                  <SendToBotMenuButton attachedTo="row" onSend={() => sendToBot.open(sendTarget)} />
+                </View>
+              ) : (
+                createRow
+              )
             ) : (
               <Text key="create-note" style={styles.groupNote}>
                 {t(

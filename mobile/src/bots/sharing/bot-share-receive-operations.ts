@@ -1,6 +1,6 @@
 // Receiving a shared bot on the phone: the link's review, read on the computer the bot will live on.
 import * as z from 'zod'
-import { BOT_SHARE_RECEIVE_ERRORS } from '../../../../src/shared/bots/bot-share-received'
+import { BOT_SHARE_RECEIVE_ERRORS } from '../../../../src/shared/bots/sharing/bot-share-received'
 import { salvagingArray } from '../../../../src/shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'

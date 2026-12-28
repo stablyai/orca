@@ -17,6 +17,10 @@ import {
   type SessionSearchTransport
 } from '../../shared/ai-vault/search/ai-vault-search-transport'
 import type { SessionSearchService } from './session-search-service'
+import {
+  AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
+  type AiVaultSearchNamedSession
+} from '../../shared/ai-vault/search/ai-vault-search-title-match'
 import { AI_VAULT_AGENTS } from '../../shared/ai-vault/contracts/ai-vault-types'
 import { compatibleSearchAgents } from '../../shared/ai-vault/search/ai-vault-search-agent-compatibility'
 
@@ -30,7 +34,11 @@ export async function searchSessionService(
   raw: unknown,
   transport: SessionSearchTransport,
   freshnessTimeoutMs = 5_000,
-  options?: { redact?: boolean }
+  options?: {
+    redact?: boolean
+    /** This host's chats whose name matches the query, added to the caller's own. */
+    chatNamed?: readonly AiVaultSearchNamedSession[]
+  }
 ): Promise<AiVaultSearchResponse> {
   const parsed = AiVaultSearchRequestSchema.parse(raw)
   const current = service
@@ -54,16 +62,28 @@ export async function searchSessionService(
           supportsJcodeHistory
         }
   )
-  const compatibleRequest =
-    compatibleAgents.length === 0 || compatibleAgents.length === agents.length
-      ? request
-      : {
-          ...request,
-          filters: {
-            ...request.filters,
-            agents: compatibleAgents
-          }
-        }
+  const searchedAgents = new Set<string>(compatibleAgents)
+  const chatNamed = (options?.chatNamed ?? []).filter(
+    // The child parser refuses the whole search over one out-of-range entry.
+    ({ agent, sessionId }) =>
+      agent.length <= 64 && sessionId.length <= 512 && searchedAgents.has(agent)
+  )
+  // Chat names take at most half the list, so neither source can crowd the other out.
+  const named = [
+    ...chatNamed.slice(0, AI_VAULT_SEARCH_NAMED_SESSIONS_MAX / 2),
+    ...(request.namedSessions ?? [])
+  ]
+  const namedSessions = named.slice(0, AI_VAULT_SEARCH_NAMED_SESSIONS_MAX)
+  // Names past a cap were never looked up, so the answer says it may be missing sessions.
+  const namesCut =
+    chatNamed.length > AI_VAULT_SEARCH_NAMED_SESSIONS_MAX / 2 || named.length > namedSessions.length
+  const compatibleRequest = {
+    ...request,
+    ...(namedSessions.length > 0 ? { namedSessions } : {}),
+    ...(compatibleAgents.length === 0 || compatibleAgents.length === agents.length
+      ? {}
+      : { filters: { ...request.filters, agents: compatibleAgents } })
+  }
   const hostScope = within
     ? resolveSessionSearchScope(within, sessionSearchScopeCatalog())
     : undefined
@@ -89,7 +109,11 @@ export async function searchSessionService(
     hits: result.hits
       .filter((hit) => compatibleAgents.includes(hit.agent))
       .map((hit) => (shouldRedact ? redactForTransport(hit, transport) : hit)),
-    truncated: { ...result.truncated, freshness: result.truncated.freshness || freshness },
+    truncated: {
+      ...result.truncated,
+      candidates: result.truncated.candidates || namesCut,
+      freshness: result.truncated.freshness || freshness
+    },
     ...(request.debug && debug ? { debug } : {})
   }
 }

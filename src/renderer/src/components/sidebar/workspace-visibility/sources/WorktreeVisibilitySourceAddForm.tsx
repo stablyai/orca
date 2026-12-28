@@ -32,6 +32,15 @@ export function WorktreeVisibilitySourceAddForm({
   const handleAdd = async (event: React.FormEvent) => {
     event.preventDefault()
     setInputError(null)
+    if (!rootPath.trim()) {
+      setInputError(
+        t(
+          'auto.components.sidebar.WorktreeVisibilitySourceList.invalidPath',
+          'Enter an absolute path for this host.'
+        )
+      )
+      return
+    }
     const result = await onAdd(rootPath)
     if (result === 'added') {
       setRootPath('')
@@ -121,7 +130,7 @@ export function WorktreeVisibilitySourceAddForm({
           <Button type="button" variant="ghost" size="xs" onClick={cancel}>
             {t('settings.general.worktrees.cancelAdd', 'Cancel')}
           </Button>
-          <Button type="submit" size="xs" disabled={disabled || !rootPath.trim()}>
+          <Button type="submit" size="xs" disabled={disabled}>
             {t('auto.components.sidebar.WorktreeVisibilitySourceList.add', 'Add')}
           </Button>
         </div>
@@ -162,7 +171,7 @@ export function WorktreeVisibilitySourceAddForm({
             setInputError(null)
           }}
         />
-        <Button type="submit" size="sm" disabled={disabled || !rootPath.trim()}>
+        <Button type="submit" size="sm" disabled={disabled}>
           {t('auto.components.sidebar.WorktreeVisibilitySourceList.add', 'Add')}
         </Button>
       </div>

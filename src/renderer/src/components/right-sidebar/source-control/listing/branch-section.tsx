@@ -1,5 +1,6 @@
 import React from 'react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   GitBranchChangeEntry,
@@ -12,7 +13,11 @@ import { BranchEntryRow } from './branch-entry-row'
 import { SectionHeader } from './section-header'
 import { formatSourceControlRefLabel } from '../panel/branch-context-stats'
 import { SourceControlBranchTreeDirectoryRow } from './tree-directory-rows'
-import { VirtualizedList } from '../../../ui/virtualized-list'
+import { SourceControlFileList } from './file-list'
+
+const getTreeRowKey = (node: SourceControlTreeNode<GitBranchChangeEntry, 'branch'>): string =>
+  node.key
+const getListRowKey = (entry: GitBranchChangeEntry): string => `branch::${entry.path}`
 
 /** Count title for Committed on Branch: what its file count measures against the compare base. */
 export function branchSectionCountTitle(
@@ -56,7 +61,8 @@ export function SourceControlBranchSection({
   revealInExplorer,
   activeConnectionId,
   openEntry,
-  diffCommentCountByPath,
+  getDiffCommentCount,
+  workingTreeAbsentPaths,
   headerButtonRef,
   children
 }: {
@@ -79,7 +85,8 @@ export function SourceControlBranchSection({
   revealInExplorer: (worktreeId: string, absolutePath: string) => void
   activeConnectionId: string | null
   openEntry: (entry: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => void
-  diffCommentCountByPath: Map<string, number>
+  getDiffCommentCount: (path: string) => number
+  workingTreeAbsentPaths: ReadonlySet<string>
   headerButtonRef?: React.Ref<HTMLButtonElement>
   /** Replaces the rows, for loading/error/empty states. */
   children?: React.ReactNode
@@ -113,13 +120,16 @@ export function SourceControlBranchSection({
           ) : undefined
         }
       />
-      {!collapsed &&
-        (children ??
+      <Collapse open={!collapsed}>
+        {children ??
           (sourceControlViewMode === 'tree' ? (
-            <VirtualizedList
+            <SourceControlFileList
+              worktreeId={currentWorktreeId}
+              connectionId={activeConnectionId}
               rows={visibleBranchTreeRows}
               scrollElement={fileListScrollElement}
-              getRowKey={(node) => node.key}
+              fixedRowHeight
+              getRowKey={getTreeRowKey}
               renderRow={(node) => {
                 if (node.type === 'directory') {
                   return (
@@ -140,19 +150,22 @@ export function SourceControlBranchSection({
                     depth={node.depth}
                     isOpenFile={activeOpenRowKeys.has(node.key)}
                     onRevealInExplorer={revealInExplorer}
-                    connectionId={activeConnectionId}
-                    onOpen={(event) => openEntry(node.entry, event)}
-                    commentCount={diffCommentCountByPath.get(node.entry.path) ?? 0}
+                    onOpen={openEntry}
+                    commentCount={getDiffCommentCount(node.entry.path)}
+                    workingFileAbsent={workingTreeAbsentPaths.has(node.entry.path)}
                     showPathHint={false}
                   />
                 )
               }}
             />
           ) : (
-            <VirtualizedList
+            <SourceControlFileList
+              worktreeId={currentWorktreeId}
+              connectionId={activeConnectionId}
               rows={filteredBranchEntries}
               scrollElement={fileListScrollElement}
-              getRowKey={(entry) => `branch::${entry.path}`}
+              fixedRowHeight
+              getRowKey={getListRowKey}
               renderRow={(entry) => (
                 <BranchEntryRow
                   key={`branch::${entry.path}`}
@@ -161,13 +174,14 @@ export function SourceControlBranchSection({
                   currentWorktreeId={currentWorktreeId}
                   worktreePath={worktreePath}
                   onRevealInExplorer={revealInExplorer}
-                  connectionId={activeConnectionId}
-                  onOpen={(event) => openEntry(entry, event)}
-                  commentCount={diffCommentCountByPath.get(entry.path) ?? 0}
+                  onOpen={openEntry}
+                  commentCount={getDiffCommentCount(entry.path)}
+                  workingFileAbsent={workingTreeAbsentPaths.has(entry.path)}
                 />
               )}
             />
-          )))}
+          ))}
+      </Collapse>
     </div>
   )
 }

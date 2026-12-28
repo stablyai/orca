@@ -17,15 +17,14 @@ import { checkSetup } from './environment-doctor-setup'
 
 export type {
   EnvironmentDoctorCommandResult,
-  EnvironmentDoctorDeps,
-  EnvironmentDoctorOptions
+  EnvironmentDoctorDeps
 } from './environment-doctor-check'
 
 const GIB = 1024 ** 3
 const DISK_FAIL_BYTES = 1 * GIB
 const DISK_WARN_BYTES = 5 * GIB
 
-// Exit codes only: CLI status wording changes between releases (skill §4).
+// Exit codes only: CLI status wording changes between releases.
 const AGENT_SIGN_IN_PROBES: Readonly<
   Record<string, { command: string; args: string[]; signIn: string }>
 > = {

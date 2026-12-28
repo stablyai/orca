@@ -1,8 +1,8 @@
-import { captureNativeChatStagedInput } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import { returnMessageToComposer } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-hand-back'
-import { STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
+import { captureNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
+import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
+import { STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
 import {
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
@@ -19,9 +19,22 @@ import {
   captureNativeChatComposerSubmission,
   releaseNativeChatComposerSubmission,
   type DraftSubmission
-} from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { getStructuredAgentSessionLaunchOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
-import type { PendingQueuedChatMessage, PendingWorktreeCreation } from './pending-worktree-creation'
+import {
+  MAX_BLOCKS,
+  MAX_SKILL_REFS,
+  structuredAgentSessionBlocksTooLarge
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import {
+  offsetSentImagePromptMarkers,
+  sentImagePromptMarkers
+} from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import {
+  pendingCreationHeldChatMessage,
+  type PendingQueuedChatMessage,
+  type PendingWorktreeCreation
+} from './pending-worktree-creation'
 
 const SLOT_POLL_MS = 200
 
@@ -34,16 +47,15 @@ type QueuedInput = {
 }
 
 export type PendingCreationQueuedChatDelivery = {
-  count: number
   /** Lets go of the staged files when the messages will not be delivered. */
   release: () => void
   /** The first message's images, as its send takes them. */
   heldAttachments: StructuredAgentSessionAttachment[] | undefined
-  /** Starts delivery to the chat this tab opened; it outlives the launch that calls it. */
+  /** Starts delivery to the chat this tab opened; resolves true once all messages recorded. */
   deliverToTab: (
     tabId: string | null,
     firstMessage: Promise<{ delivered: boolean }> | undefined
-  ) => void
+  ) => Promise<boolean>
   /** Sends them in order right after the first message; what the chat does not take goes to its composer. */
   deliver: (args: {
     sessionId: string
@@ -55,7 +67,7 @@ export type PendingCreationQueuedChatDelivery = {
     isLive: () => boolean
     /** Leave to write the chat's draft, taken while its tab is open; removing its workspace revokes it. */
     draftClaim?: DraftSubmission
-  }) => Promise<void>
+  }) => Promise<boolean>
 }
 
 function sendAttachments(
@@ -66,6 +78,59 @@ function sendAttachments(
     previewUri: '',
     ...(connectionId ? { connectionId } : {})
   }))
+}
+
+export function batchPendingChatMessages(
+  pending: PendingWorktreeCreation | undefined
+): PendingWorktreeCreation | undefined {
+  const queued = pending?.queuedChatMessages
+  if (!pending || !queued?.length) {
+    return pending
+  }
+  const first = pendingCreationHeldChatMessage(pending)
+  if (first === null) {
+    return pending
+  }
+  const attachments = [...(pending.heldChatAttachments ?? [])]
+  const queuedTexts = queued.map((message) => {
+    const images = message.attachments ?? []
+    const numbered = offsetSentImagePromptMarkers(message.text, images.length, attachments.length)
+    attachments.push(...images)
+    return numbered
+  })
+  // A typed marker matching no picture of its own message would pass for one of the joined pictures.
+  const typedMarkerWouldMatchPicture = [
+    { text: first, attachments: pending.heldChatAttachments },
+    ...queued
+  ].some((message) =>
+    sentImagePromptMarkers(message.text).some(
+      ({ number }) => number > (message.attachments?.length ?? 0) && number <= attachments.length
+    )
+  )
+  if (typedMarkerWouldMatchPicture) {
+    return pending
+  }
+  const text = [first, ...queuedTexts].filter(Boolean).join('\n\n')
+  const skills = [
+    ...(pending.heldChatSkills ?? []),
+    ...queued.flatMap((message) => message.skills ?? [])
+  ]
+  // Keep separate delivery when one send would exceed the host's limits.
+  const { blocks } = structuredAgentSessionSendBody(text, sendAttachments(attachments))
+  if (
+    skills.length > MAX_SKILL_REFS ||
+    blocks.length > MAX_BLOCKS ||
+    structuredAgentSessionBlocksTooLarge(blocks)
+  ) {
+    return pending
+  }
+  return {
+    ...pending,
+    heldChatMessage: text,
+    heldChatAttachments: attachments.length ? attachments : undefined,
+    heldChatSkills: skills.length ? skills : undefined,
+    queuedChatMessages: undefined
+  }
 }
 
 /** Whether the agent always takes a message mid-turn without cancelling that turn. Only Claude and
@@ -104,17 +169,24 @@ export function capturePendingCreationQueuedChatMessages(
   })
   const delivery: PendingCreationQueuedChatDelivery = {
     heldAttachments: pending?.heldChatAttachments && sendAttachments(pending.heldChatAttachments),
-    count: inputs.length,
     deliverToTab: (tabId, firstMessage) => {
       if (tabId === null) {
         // No chat opened: the pending creation keeps the messages and their files for Retry.
-        return
+        return Promise.resolve(false)
       }
       const state = useAppStore.getState()
       const tab = state.getTab(tabId)
       if (tab?.contentType !== 'agent-session' || inputs.length === 0) {
         delivery.release()
-        return
+        if (tab?.contentType !== 'agent-session') {
+          return Promise.resolve(false)
+        }
+        return (
+          firstMessage?.then(
+            ({ delivered }) => delivered,
+            () => false
+          ) ?? Promise.resolve(true)
+        )
       }
       const target = structuredAgentSessionTargetForTab(state, tab)
       // The tab's own host, not the active route: the same workspace id can be open on two hosts.
@@ -124,7 +196,7 @@ export function capturePendingCreationQueuedChatMessages(
         structuredAgentSessionDraftScopeKey(tab.entityId),
         executionHostId ? { workspaceId: tab.worktreeId, executionHostId } : undefined
       )
-      void delivery
+      return delivery
         .deliver({
           sessionId: tab.entityId,
           target: target ?? { kind: 'local' },
@@ -143,9 +215,10 @@ export function capturePendingCreationQueuedChatMessages(
           isLive: () => useAppStore.getState().getTab(tab.id) !== null,
           draftClaim
         })
-        .catch((error: unknown) =>
+        .catch((error: unknown) => {
           console.error('worktree create: queued messages were not delivered', error)
-        )
+          return false
+        })
     },
     release: () => inputs.forEach((input) => input.files.release()),
     deliver: async ({ sessionId, target, joinsTurn, firstMessage, isLive, draftClaim }) => {
@@ -174,7 +247,7 @@ export function capturePendingCreationQueuedChatMessages(
       }
       try {
         if (inputs.length === 0) {
-          return
+          return true
         }
         const first = await firstMessage.catch(() => false)
         if (!isLive()) {
@@ -182,11 +255,11 @@ export function capturePendingCreationQueuedChatMessages(
           if (first) {
             handBack(inputs)
           }
-          return
+          return false
         }
         if (!first) {
           handBack(inputs)
-          return
+          return false
         }
         // Written before the agent started, they belong to its opening turn: a plain send joins that
         // turn now. An agent that would cancel its turn for it gets them queued behind it instead;
@@ -207,18 +280,19 @@ export function capturePendingCreationQueuedChatMessages(
           )
           if (sent === 'closed') {
             handBack(inputs.slice(index))
-            return
+            return false
           }
           const outcome = sent === null ? null : await sent.outcome
           if (outcome === 'dropped') {
-            return
+            return false
           }
           if (outcome !== 'recorded') {
             // A returned send already put its own message back; one never sent goes back here.
             handBack(inputs.slice(sent === null ? index : index + 1))
-            return
+            return false
           }
         }
+        return true
       } finally {
         // Whatever came back is the composer's now; a lease kept here would pin its files.
         delivery.release()
@@ -245,7 +319,7 @@ async function sendWhenSlotFree(
     const sent = sendStructuredAgentSessionMessage({
       sessionId: chat.sessionId,
       target: chat.target,
-      text: input.text,
+      text: runtimeEnvironmentId ? input.text : input.files.localInput(input).text,
       attachments: input.attachments,
       ...(input.skills?.length ? { skills: input.skills } : {}),
       ...(chat.queues ? { delivery: 'queue-if-active' as const } : {}),

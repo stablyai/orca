@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { ProjectThreadReplyActionsModel } from './use-mobile-tasks-project-thread-reply-actions'
 import { useCallback } from 'react'
@@ -8,27 +9,32 @@ import type {
   GitHubProjectRow
 } from '../mobile-tasks-view-state-types'
 import { optimisticProjectFieldValue } from './mobile-tasks-project-fields'
-import { splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
+import { projectRowType, splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import {
   githubProjectFieldClear,
   githubProjectFieldUpdate,
   githubProjectIssueTypeUpdate,
   githubProjectIssueUpdate
 } from './mobile-task-project-board-operations'
+import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
 export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyActionsModel) {
   const {
     activeGitHubProjectHost,
     client,
+    findProjectRowRepo,
     githubProjectTable,
+    isProjectRowOpen,
+    patchOpenProjectRowDetail,
     projectMutating,
+    reportProjectRowError,
     setGithubProjectTable,
     setProjectFieldDrafts,
     setProjectMutating,
-    setProjectRowDetail,
     setProjectRowDetailError,
     setProjectRowItem
   } = model
+  const captureProjectBoardTaskSync = useProjectBoardTaskSync(model)
   const mutateProjectRowMetadata = useCallback(
     async (
       row: GitHubProjectRow,
@@ -44,9 +50,15 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
       }
       const slug = splitRepositorySlug(row.content.repository)
       if (!slug || !row.content.number) {
-        setProjectRowDetailError('This project item cannot be edited from mobile.')
+        setProjectRowDetailError(
+          translate(
+            'tasks.projectBoard.itemNotEditableOnMobile',
+            'This project item cannot be edited from mobile.'
+          )
+        )
         return
       }
+      const syncTaskLists = captureProjectBoardTaskSync()
       setProjectMutating(true)
       try {
         const reply = await githubProjectIssueUpdate.request(
@@ -62,8 +74,21 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
         )
         const result = githubProjectIssueUpdate.interpret(reply)
         if (result.ok === false) {
-          throw new Error(result.error?.message ?? 'Failed to update GitHub item')
+          throw new Error(
+            result.error?.message ??
+              translate('tasks.projectBoard.updateGitHubItemFailed', 'Failed to update GitHub item')
+          )
         }
+        const type = projectRowType(row)
+        const mutatedItem = type
+          ? projectRowTaskItem(
+              row,
+              findProjectRowRepo(row, activeGitHubProjectHost),
+              type,
+              activeGitHubProjectHost
+            )
+          : undefined
+        syncTaskLists(mutatedItem ? { mutatedItem } : undefined)
         const applyContentUpdate = (candidate: GitHubProjectRow): GitHubProjectRow => {
           const labels = new Map(candidate.content.labels.map((label) => [label.name, label]))
           for (const label of updates.addLabels ?? []) {
@@ -107,37 +132,42 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
               }
             : table
         )
-        setProjectRowDetail((current) =>
-          current?.provider === 'github'
-            ? {
-                ...current,
-                labels: [
-                  ...new Set([
-                    ...current.labels.filter(
-                      (label) => !(updates.removeLabels ?? []).includes(label)
-                    ),
-                    ...(updates.addLabels ?? [])
-                  ])
-                ],
-                assignees: [
-                  ...new Set([
-                    ...current.assignees.filter(
-                      (login) => !(updates.removeAssignees ?? []).includes(login)
-                    ),
-                    ...(updates.addAssignees ?? [])
-                  ])
-                ]
-              }
-            : current
-        )
+        patchOpenProjectRowDetail(row, (detail) => ({
+          ...detail,
+          labels: [
+            ...new Set([
+              ...detail.labels.filter((label) => !(updates.removeLabels ?? []).includes(label)),
+              ...(updates.addLabels ?? [])
+            ])
+          ],
+          assignees: [
+            ...new Set([
+              ...detail.assignees.filter(
+                (login) => !(updates.removeAssignees ?? []).includes(login)
+              ),
+              ...(updates.addAssignees ?? [])
+            ])
+          ]
+        }))
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to update item')
+        reportProjectRowError(
+          row,
+          err instanceof Error
+            ? err.message
+            : translate('tasks.projectBoard.updateItemFailed', 'Failed to update item')
+        )
       } finally {
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, projectMutating]
+    [
+      activeGitHubProjectHost,
+      captureProjectBoardTaskSync,
+      client,
+      findProjectRowRepo,
+      projectMutating
+    ]
   )
 
   const mutateProjectRowField = useCallback(
@@ -180,7 +210,13 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
               )
         const result = written
         if (result.ok === false) {
-          throw new Error(result.error?.message ?? 'Failed to update project field')
+          throw new Error(
+            result.error?.message ??
+              translate(
+                'tasks.projectBoard.updateProjectFieldFailed',
+                'Failed to update project field'
+              )
+          )
         }
         const patchRow = (candidate: GitHubProjectRow): GitHubProjectRow => {
           const fieldValuesByFieldId = { ...candidate.fieldValuesByFieldId }
@@ -204,13 +240,19 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
               }
             : table
         )
-        if (value === null) {
+        if (value === null && isProjectRowOpen(row)) {
           setProjectFieldDrafts((current) => ({ ...current, [field.id]: '' }))
         }
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(
-          err instanceof Error ? err.message : 'Failed to update project field'
+        reportProjectRowError(
+          row,
+          err instanceof Error
+            ? err.message
+            : translate(
+                'tasks.projectBoard.updateProjectFieldFailed',
+                'Failed to update project field'
+              )
         )
       } finally {
         setProjectMutating(false)
@@ -226,7 +268,12 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
       }
       const slug = splitRepositorySlug(row.content.repository)
       if (row.itemType !== 'ISSUE' || !slug || !row.content.number) {
-        setProjectRowDetailError('This project issue type cannot be edited from mobile.')
+        setProjectRowDetailError(
+          translate(
+            'tasks.projectBoard.issueTypeNotEditableOnMobile',
+            'This project issue type cannot be edited from mobile.'
+          )
+        )
         return
       }
       setProjectMutating(true)
@@ -244,7 +291,10 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
         )
         const result = githubProjectIssueTypeUpdate.interpret(reply)
         if (result.ok === false) {
-          throw new Error(result.error?.message ?? 'Failed to update issue type')
+          throw new Error(
+            result.error?.message ??
+              translate('tasks.projectBoard.updateIssueTypeFailed', 'Failed to update issue type')
+          )
         }
         const patchRow = (candidate: GitHubProjectRow): GitHubProjectRow => ({
           ...candidate,
@@ -265,7 +315,12 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
         )
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(err instanceof Error ? err.message : 'Failed to update issue type')
+        reportProjectRowError(
+          row,
+          err instanceof Error
+            ? err.message
+            : translate('tasks.projectBoard.updateIssueTypeFailed', 'Failed to update issue type')
+        )
       } finally {
         setProjectMutating(false)
       }

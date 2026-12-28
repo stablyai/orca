@@ -136,13 +136,21 @@ function characterAt(text: string, index: number): string | undefined {
   return index < text.length ? String.fromCodePoint(text.codePointAt(index)!) : undefined
 }
 
+/** The draft either side of where new text goes; the direction check reads the whole draft only when called. */
+type TextAround = {
+  before?: string
+  after?: string
+  surroundingIsRightToLeft: () => boolean
+}
+
 /** The characters either side of `text.slice(start, end)`, for text going in there. */
-export function textAround(
-  text: string,
-  start: number,
-  end: number
-): { before?: string; after?: string } {
-  return { before: characterBefore(text, start), after: characterAt(text, end) }
+export function textAround(text: string, start: number, end: number): TextAround {
+  return {
+    before: characterBefore(text, start),
+    after: characterAt(text, end),
+    surroundingIsRightToLeft: () =>
+      RTL_SCRIPT.test(text.slice(0, start)) || RTL_SCRIPT.test(text.slice(end))
+  }
 }
 
 const HIDDEN_OR_FLAG = new RegExp(`(${SUBDIVISION_FLAG.source})|${INVISIBLE.source}`, 'gu')
@@ -153,10 +161,10 @@ export function mayHideCharacters(text: string): boolean {
 }
 
 /** Removes characters that hide text from the person reading it; `removed` is null when nothing went.
- *  `around` is the text on either side when `raw` goes in between, so a joiner at an edge keeps its context. */
+ *  `around` is the text on either side when `raw` goes in between, so a joiner or direction mark at an edge keeps its context. */
 export function stripHiddenPromptCharacters(
   raw: string,
-  around: { before?: string; after?: string } = {}
+  around?: TextAround
 ): { text: string; removed: HiddenCharacterRemoval | null } {
   const normalized = raw.replace(LINE_BREAKS, '\n')
   if (!INVISIBLE.test(normalized)) {
@@ -167,19 +175,23 @@ export function stripHiddenPromptCharacters(
   let rightToLeft: boolean | undefined
   // Read only when a direction mark comes up, since only marks depend on it.
   const isRightToLeft = (): boolean =>
-    (rightToLeft ??= [normalized, around.before, around.after].some(
-      (text) => text !== undefined && RTL_SCRIPT.test(text)
-    ))
+    (rightToLeft ??=
+      RTL_SCRIPT.test(normalized) || (around !== undefined && around.surroundingIsRightToLeft()))
   // What a match follows is the last character kept, so removed characters never bridge a run.
-  let previousKept = around.before
+  let previousKept = around?.before
   let scanned = 0
   // Matches only candidates, so a long paste costs one scan plus work per hidden character.
-  const text = normalized.replace(HIDDEN_OR_FLAG, (match, flag: string | undefined, at: number) => {
+  let text = normalized.replace(HIDDEN_OR_FLAG, (match, flag: string | undefined, at: number) => {
     const previous = at > scanned ? characterBefore(normalized, at) : previousKept
     scanned = at + match.length
     const kind = flag
       ? null
-      : hiddenKind(previous, match, characterAt(normalized, scanned) ?? around.after, isRightToLeft)
+      : hiddenKind(
+          previous,
+          match,
+          characterAt(normalized, scanned) ?? around?.after,
+          isRightToLeft
+        )
     if (!kind) {
       previousKept = flag ? '\u{1F3F4}' : match
       return match
@@ -189,6 +201,12 @@ export function stripHiddenPromptCharacters(
     kinds.add(kind)
     return ''
   })
+  // A kept trailing mark must not sit before any invisible draft character, a selector included.
+  if (DIRECTION_MARK.test(text.slice(-1)) && invisible(around?.after)) {
+    text = text.slice(0, -1)
+    count++
+    kinds.add('direction')
+  }
   return { text, removed: count === 0 ? null : { count, kinds: [...kinds] } }
 }
 

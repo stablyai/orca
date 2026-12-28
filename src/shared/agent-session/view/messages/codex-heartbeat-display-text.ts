@@ -11,7 +11,7 @@ const HEARTBEAT_END = '</heartbeat>'
 const HEARTBEAT_HEADER =
   /^(?:<heartbeat>\s*)?<automation_id>[ \t]*[\w.:-]{1,128}(?:<\/automation_id>\s*|\s+)(?:<decision>\s*(NOTIFY|DONT_NOTIFY)\s*<\/decision>|(NOTIFY|DONT_NOTIFY)(?=\s|<message>|$))/
 
-function isCodexJournalItemId(itemId: string): boolean {
+export function isCodexJournalItemId(itemId: string): boolean {
   const identity = parseAgentJournalItemKey(itemId)
   return (
     identity?.provider === 'codex' ||
@@ -22,7 +22,7 @@ function isCodexJournalItemId(itemId: string): boolean {
   )
 }
 
-function trimBlankLines(value: string): string {
+export function trimBlankLines(value: string): string {
   const start = value.replace(/^(?:[ \t]*\r?\n)+/, '')
   let end = start.length
   let scan = end

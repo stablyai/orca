@@ -11,18 +11,18 @@ import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { mobileBotAccessCopy } from '../mobile-bot-access-copy'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileBotAccessDecisionContent } from '../MobileBotAccessDecision'
+import { mobileBotAccessCopy } from '../access/mobile-bot-access-copy'
+import type { PhoneBot } from '../core/host-bots-operations'
+import type { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDecision'
 import {
-  MobileWhoCanAskOwnerFace,
+  MobileWhoCanAskOwnerRow,
   MobileWhoCanAskPersonRow,
   MobileWhoCanAskRequestRow,
   MobileWhoCanAskReview,
   WHO_FACE_INSET,
   whoCanAskName
-} from '../MobileWhoCanAskRows'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+} from '../access/MobileWhoCanAskRows'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /**
@@ -79,7 +79,7 @@ export function useConnectorPeople(props: {
   const deciding = access?.deciding === true || !props.online
   const section = (
     <>
-      {props.requests.length > 0 && access ? (
+      {props.requests.length > 0 && access && !bot.shareViewer ? (
         <SettingsSection title={mobileBotAccessCopy(t, 'heading')} separatorInset={WHO_FACE_INSET}>
           {props.requests.map((request) => (
             <MobileWhoCanAskRequestRow
@@ -96,17 +96,13 @@ export function useConnectorPeople(props: {
         title={t('bots.settings.whoCanAskName', 'Who can ask {{name}}', { name: bot.name })}
         separatorInset={WHO_FACE_INSET}
       >
-        <ListRow
-          leading={<MobileWhoCanAskOwnerFace />}
-          title={t('bots.settings.you', 'You')}
-          value={t('bots.settings.owner', 'Owner')}
-        />
+        <MobileWhoCanAskOwnerRow bot={bot} />
         {props.people.map((member) => (
           <MobileWhoCanAskPersonRow
             key={`${member.id}:${member.workspaceId ?? ''}`}
             member={member}
             busy={!props.online}
-            onRemove={() => setRemoving(member)}
+            onRemove={bot.shareViewer ? undefined : () => setRemoving(member)}
           />
         ))}
       </SettingsSection>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { redactSpan, redactString, redactValue } from './redactor'
+import { redactProviderTokens, redactSpan, redactString, redactValue } from './redactor'
 
 describe('redactor — labeled key-value', () => {
   it.each([
@@ -22,6 +22,12 @@ describe('redactor — labeled key-value', () => {
       keep: ['harness unavailable tokenCount=4']
     },
     {
+      name: 'short password aliases in inline assignments and JSON',
+      text: 'connect DB_PASS=synthetic-pass DB_PASSWD=synthetic-passwd MYSQL_PWD=synthetic-pwd {"DB_PASS":"synthetic-json"} then retry',
+      secrets: ['synthetic-pass', 'synthetic-passwd', 'synthetic-pwd', 'synthetic-json'],
+      keep: ['connect', 'then retry']
+    },
+    {
       name: 'complete authorization schemes and standalone Bearer',
       text: 'denied Authorization: Basic c3ludGhldGlj next Authorization=Token synthetic-token next Bearer opaque~+/=; harness unavailable; token expired',
       secrets: ['c3ludGhldGlj', 'synthetic-token', 'opaque~+/='],
@@ -35,6 +41,28 @@ describe('redactor — labeled key-value', () => {
     for (const evidence of keep) {
       expect(out).toContain(evidence)
     }
+  })
+
+  it.each([
+    ['DB_PASS: Authorization: Basic abc123==', 'DB_PASS: [redacted:labeled-kv]'],
+    ['x DB_PASS: password: "hunter2 two"', 'x DB_PASS: [redacted:labeled-kv]'],
+    ['NOTE="first secret\nsecond DB_PASS=x"', 'NOTE=[redacted:env-value]'],
+    ['second pass: password: "hunter2 two"', 'second pass: [redacted:labeled-kv]'],
+    ['pwd: Authorization: Basic abc123==', 'pwd: [redacted:labeled-kv]']
+  ])('hides the whole secret behind a short password label %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+  })
+
+  it.each([
+    'tests pass: 5 fail: 2',
+    'first pass: 12 ok',
+    'pwd: /work/app not found',
+    'in PWD=/work/app OLDPWD=/home',
+    'render-pass=3 first_pass=4 old_pwd=/work',
+    'cat: /etc/passwd: Permission denied'
+  ])('keeps ordinary words readable: %s', (text) => {
+    expect(redactString(text)).toBe(text)
   })
 })
 
@@ -84,6 +112,36 @@ describe('redactor — complete credential spans', () => {
   })
 })
 
+describe('redactor — JSON web tokens', () => {
+  // The token shape the scan must keep matching exactly.
+  const JWT_SHAPE = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g
+
+  it('matches the same spans as the token shape', () => {
+    // No ':', '=' or labels in this alphabet, so only the token rule can change the text.
+    const alphabet = ['eyJ', 'e', 'y', 'J', '.', 'a', '0', '_', '-', ' ', 'é']
+    let seed = 7
+    const next = () => {
+      seed = (seed * 48271) % 2147483647
+      return seed
+    }
+    let redacted = 0
+    for (let sample = 0; sample < 5000; sample++) {
+      let text = ''
+      const length = next() % 120
+      for (let index = 0; index < length; index++) {
+        text +=
+          next() % 2 === 0 ? 'abcdefghij'.slice(0, next() % 11) : alphabet[next() % alphabet.length]
+      }
+      const expected = text.replace(JWT_SHAPE, '[redacted:jwt]')
+      expect(redactString(text)).toBe(expected)
+      redacted += expected === text ? 0 : 1
+    }
+    expect(redacted).toBeGreaterThan(100)
+    const fakeToken = `eyJ${'FAKEheader'.repeat(2)}.${'FAKEpayload'.repeat(2)}.${'FAKEsig'.repeat(2)}`
+    expect(redactString(`aeyJx ${fakeToken}.tail`)).toBe('aeyJx [redacted:jwt].tail')
+  })
+})
+
 describe('redactor — attribute-key blocklist', () => {
   it('drops compound structured secret-bearing keys with plain values', () => {
     const out = redactValue({
@@ -100,6 +158,9 @@ describe('redactor — attribute-key blocklist', () => {
       sessionToken: 'plain-session',
       githubToken: 'plain-github',
       DB_PASSWORD: 'plain-db',
+      DB_PASS: 'plain-db-pass',
+      DB_PASSWD: 'plain-db-passwd',
+      MYSQL_PWD: 'plain-mysql-pwd',
       serverSecretKey: 'plain-server',
       keep: 'ok'
     })
@@ -116,8 +177,16 @@ describe('redactor — attribute-key blocklist', () => {
     expect(out).not.toHaveProperty('sessionToken')
     expect(out).not.toHaveProperty('githubToken')
     expect(out).not.toHaveProperty('DB_PASSWORD')
+    expect(out).not.toHaveProperty('DB_PASS')
+    expect(out).not.toHaveProperty('DB_PASSWD')
+    expect(out).not.toHaveProperty('MYSQL_PWD')
     expect(out).not.toHaveProperty('serverSecretKey')
     expect(out).toHaveProperty('keep', 'ok')
+  })
+
+  it('keeps attributes that only look like short password names', () => {
+    const attributes = { pass: 5, pwd: '/work', oldPwd: '/home', stopWdMs: 3, bypass: 'yes' }
+    expect(redactValue(attributes)).toEqual(attributes)
   })
 })
 
@@ -184,6 +253,46 @@ describe('redactor — server-mode path redaction', () => {
     expect(span.exit.cause).toBe('Error: spawn git ENOENT in [redacted:path]')
   })
 
+  it.each([
+    {
+      name: 'unquoted //wsl.localhost and //wsl$ roots',
+      input: 'open //wsl.localhost/Ubuntu/home/alice/secret.txt and //wsl$/Debian/home/bob/x now',
+      expected: 'open [redacted:path] and [redacted:path] now'
+    },
+    {
+      name: "Orca's own //wsl/<distro> alias",
+      input: 'remap //wsl/ubuntu/home/alice/repo done',
+      expected: 'remap [redacted:path] done'
+    },
+    {
+      name: 'quoted roots with spaces',
+      input:
+        'read "//wsl.localhost/Ubuntu/My Docs/alice/secret.txt" and \'//wsl/ubuntu/My Docs/b.txt\' done',
+      expected: 'read [redacted:path] and [redacted:path] done'
+    },
+    {
+      name: 'escaped spaces',
+      input: 'read //wsl.localhost/Ubuntu/My\\ Docs/alice/secret.txt done',
+      expected: 'read [redacted:path] done'
+    },
+    {
+      name: 'label:// refusal codes',
+      input: 'folder_workspace_path_missing://wsl.localhost/Ubuntu/home/alice/repo',
+      expected: 'folder_workspace_path_missing:[redacted:path]'
+    },
+    {
+      name: 'lookalike hosts and https URLs',
+      input:
+        'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca',
+      expected:
+        'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca'
+    }
+  ])('redacts forward-slash WSL paths in server mode: $name', ({ input, expected }) => {
+    const once = redactString(input, 'server')
+    expect(once).toBe(expected)
+    expect(redactString(once, 'server')).toBe(once)
+  })
+
   it('redacts whole Windows and space-containing home paths without touching tilde prose', () => {
     const input =
       'read ~\\acme\\secret.txt and "~/My Notes/a.txt", \'~\\My Docs\\b.txt\', `~/My Notes/c.txt` and ~/My\\ Notes/d.txt'
@@ -196,4 +305,102 @@ describe('redactor — server-mode path redaction', () => {
     const prose = 'bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
     expect(redactString(prose, 'server')).toBe(prose)
   })
+})
+
+describe('redactor — environment lines', () => {
+  it.each([
+    [
+      'HTTP_PROXY=\nError: ECONNREFUSED 127.0.0.1:8080',
+      'HTTP_PROXY=\nError: ECONNREFUSED 127.0.0.1:8080'
+    ],
+    ['EMPTY_VAR=   \nError: missing config', 'EMPTY_VAR=   \nError: missing config'],
+    ['FOO=\nBAR=secret2', 'FOO=\nBAR=[redacted:env-value]'],
+    [
+      'API_FOO=secret1\r\nAPI_BAR=secret2',
+      'API_FOO=[redacted:env-value]\r\nAPI_BAR=[redacted:env-value]'
+    ],
+    [
+      'API_FOO=secret1\rAPI_BAR=secret2',
+      'API_FOO=[redacted:env-value]\rAPI_BAR=[redacted:env-value]'
+    ],
+    ['ok\n   \nSECRET_VALUE=topsecret', 'ok\n   \nSECRET_VALUE=[redacted:env-value]'],
+    ['ok\n\nSECRET_VALUE=topsecret', 'ok\n\nSECRET_VALUE=[redacted:env-value]'],
+    ['\nSECRET_VALUE=topsecret', '\nSECRET_VALUE=[redacted:env-value]'],
+    ['FOO\n=not_an_env_assignment', 'FOO\n=not_an_env_assignment'],
+    ['\u00a0SECRET_VALUE=topsecret', 'SECRET_VALUE=[redacted:env-value]'],
+    ['ok\u2028SECRET_VALUE=topsecret', 'ok\u2028SECRET_VALUE=[redacted:env-value]']
+  ])('keeps line boundaries and skips empty .env assignments %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+  })
+})
+
+describe('redactor — quoted multiple-line environment values', () => {
+  it.each([
+    [
+      'DB_PASSWORD="first line\nsecond line"\nnext line',
+      'DB_PASSWORD=[redacted:env-value]\nnext line'
+    ],
+    ['CERT_JSON=\'{"a":\n1}\'\nnext line', 'CERT_JSON=[redacted:env-value]\nnext line'],
+    ['FOO_VALUE="abc"def-tail\nnext line', 'FOO_VALUE=[redacted:env-value]\nnext line'],
+    ['FOO_VALUE="abc" "second-value"\nnext line', 'FOO_VALUE=[redacted:env-value]\nnext line'],
+    [
+      'FOO_VALUE="open\nBAR_VALUE="secret2',
+      'FOO_VALUE=[redacted:env-value]\nBAR_VALUE=[redacted:env-value]'
+    ],
+    [
+      "NOTE='tis broken\nError: can't open file",
+      "NOTE=[redacted:env-value]\nError: can't open file"
+    ],
+    ['API_TOKEN="unfinished\nharness evidence', 'API_TOKEN=[redacted:env-value]\nharness evidence']
+  ])('removes the whole value and keeps the evidence after it %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+  })
+})
+
+describe('redactor — URL userinfo', () => {
+  it.each([
+    [
+      'fatal: unable to access https://alice:p@ssword@github.com/org/repo',
+      'fatal: unable to access https://[redacted]@github.com/org/repo'
+    ],
+    ['https://alice@corp.com:s3cret@gitlab.com/org/repo', 'https://[redacted]@gitlab.com/org/repo'],
+    ['HTTPS://alice:secret@example.com/repo', 'HTTPS://[redacted]@example.com/repo'],
+    ['https://user:pa#ss@host/r', 'https://[redacted]@host/r'],
+    ['https://user:pa?ss@host/r', 'https://[redacted]@host/r'],
+    ['https://user:pa"ss@host/r', 'https://[redacted]@host/r'],
+    [
+      'GET https://api.example.com?email=alice@example.com {"endpoint":"https://orca.dev","email":"alice@corp.com"} https://docs.example.com#section@v2',
+      'GET https://api.example.com?email=alice@example.com {"endpoint":"https://orca.dev","email":"alice@corp.com"} https://docs.example.com#section@v2'
+    ]
+  ])(
+    'redacts full HTTP(S) userinfo without crossing authority delimiters %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactor — Slack tokens', () => {
+  it.each([
+    [
+      'socket mode xapp-1-A0123456789-1234567890123-abcdef0123456789 failed',
+      'socket mode [redacted:slack-token] failed'
+    ],
+    ['bot token xoxb-1234567890-abcdef123456 failed', 'bot token [redacted:slack-token] failed'],
+    [
+      'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev',
+      'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev'
+    ]
+  ])(
+    'redacts Slack app-level and xox tokens without touching ordinary names %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
 })

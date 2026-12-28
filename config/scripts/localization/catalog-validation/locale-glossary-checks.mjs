@@ -37,7 +37,7 @@ function compileRules(locale) {
 function readableCopy(value) {
   let copy = value.replace(EXEMPT_SPAN_RE, ' ')
   for (const name of PRODUCT_NAMES) {
-    copy = copy.split(name).join(' ')
+    copy = copy.replaceAll(name, ' ')
   }
   return copy
 }
@@ -87,14 +87,18 @@ export function collectGenericTermRegressions(enEntries, localeEntries, localeNa
     if (typeof enValue !== 'string' || typeof localeValue !== 'string') {
       continue
     }
+    const present = renderings.filter(({ form }) => localeValue.includes(form))
+    if (present.length === 0) {
+      continue
+    }
     const repaired = repairTranslatedValue({ key, enValue, localeValue, locale: localeName })
     if (repaired === localeValue) {
       continue
     }
     // Why: {{agent}} is an interpolation name, not English copy the reader sees.
     const repairedCopy = repaired.replace(PLACEHOLDER_RE, '')
-    for (const { form, terms } of renderings) {
-      if (!localeValue.includes(form) || repaired.includes(form)) {
+    for (const { form, terms } of present) {
+      if (repaired.includes(form)) {
         continue
       }
       if (

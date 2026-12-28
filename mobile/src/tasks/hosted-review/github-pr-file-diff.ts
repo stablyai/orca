@@ -18,11 +18,11 @@ type DiffOperation =
 
 const EXACT_DIFF_CELL_LIMIT = 160_000
 
-function splitContentLines(value: string | undefined): string[] {
+function splitContentLines(value: string | undefined, separator: RegExp | string): string[] {
   if (!value) {
     return []
   }
-  const lines = value.split(/\r?\n/)
+  const lines = value.split(separator)
   return lines.at(-1) === '' ? lines.slice(0, -1) : lines
 }
 
@@ -109,20 +109,16 @@ function appendMiddleDiff(
   }
 }
 
-export function buildGitHubPrFileDiffLines(
-  originalContent: string,
-  modifiedContent: string
-): GitHubPrFileDiffLine[] {
-  return buildGitHubPrFileDiffPreview(originalContent, modifiedContent).lines
-}
-
 export function buildGitHubPrFileDiffPreview(
   originalContent: string | undefined,
   modifiedContent: string | undefined,
   maxLines = Number.POSITIVE_INFINITY
 ): GitHubPrFileDiffPreview {
-  const originalLines = splitContentLines(originalContent)
-  const modifiedLines = splitContentLines(modifiedContent)
+  // Git counts lines by LF only, so a lone CR ends a line only when neither side has LF.
+  const hasLf = originalContent?.includes('\n') || modifiedContent?.includes('\n')
+  const separator = hasLf ? /\r?\n/ : '\r'
+  const originalLines = splitContentLines(originalContent, separator)
+  const modifiedLines = splitContentLines(modifiedContent, separator)
   let prefixLength = 0
   while (
     prefixLength < originalLines.length &&

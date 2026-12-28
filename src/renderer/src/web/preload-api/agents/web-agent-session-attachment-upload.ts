@@ -27,6 +27,8 @@ import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-f
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
 import { resolveEnvironment } from '../../runtime/client/web-runtime-session'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { translate } from '@/i18n/i18n'
 
 const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
 const SERVER_CHANGED = 'The paired Orca server changed while the request was in progress.'
@@ -215,13 +217,21 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
         const file = readBrowserAttachmentFile(sourcePath)
         if (!file) {
           return () =>
-            result.failed.push({ sourcePath, reason: 'Attach the file again.', sourceIndex })
+            result.failed.push({
+              sourcePath,
+              reason: translate('auto.web.preloadApi.attachFileAgain', 'Attach the file again.'),
+              sourceIndex
+            })
         }
         if (file.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
           return () =>
             result.failed.push({
               sourcePath,
-              reason: `'${file.name}' is over the ${MAX_MEGABYTES} MB chat attachment limit`,
+              reason: translate(
+                'auto.web.preloadApi.attachmentOverLimit',
+                "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
+                { fileName: file.name, maxMb: MAX_MEGABYTES }
+              ),
               sourceIndex
             })
         }
@@ -241,7 +251,11 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
             return () =>
               result.failed.push({
                 sourcePath,
-                reason: `'${file.name}' is over the ${MAX_MEGABYTES} MB chat attachment limit`,
+                reason: translate(
+                  'auto.web.preloadApi.attachmentOverLimit',
+                  "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
+                  { fileName: file.name, maxMb: MAX_MEGABYTES }
+                ),
                 sourceIndex
               })
           }
@@ -280,7 +294,7 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
           }
           return () => result.uploaded.push({ sourcePath, path: stored.path, sourceIndex })
         } catch (error) {
-          const reason = error instanceof Error ? error.message : String(error)
+          const reason = errorMessage(error)
           return () => result.failed.push({ sourcePath, reason, sourceIndex })
         }
       }

@@ -50,15 +50,12 @@ export type NewWorktreeModalProps = {
   client: RpcClient | null
   /** The desktop's servers this phone can reach now; their repos are offered and created there. */
   serverClients?: ReadonlyMap<ExecutionHostId, RpcClient>
-  /** False while relay server discovery is still loading its first snapshot. */
-  relayHostsLoaded?: boolean
   hostId?: string
   /** The paired computer's capabilities: whether it takes new projects from the phone, and relays them. */
   hostCapabilities?: readonly string[]
   /** The host list's badge labels, so a run target reads as its row does. */
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
-  existingWorktreePaths?: readonly string[]
-  existingWorktrees?: readonly { repoId: string; branch: string }[]
+  existingWorktrees?: readonly { repoId: string; branch: string; path: string }[]
   openExternalUrl: (url: string) => void
   /** `executionHost` names the server the workspace was created on; absent for the desktop's own. */
   onCreated: (

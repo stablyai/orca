@@ -1,15 +1,16 @@
 // The capsule's file: bounded reads, and durable replace-on-write so a crash leaves the old or the new file.
 
 import { rm } from 'node:fs/promises'
-import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { stringifyJsonWithinByteLimit } from '../../../../shared/json-stream/node-bounded-json-stringify'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { stringifyJsonWithinByteLimit } from '#shared/json-stream/node-bounded-json-stringify'
 import {
   durableWriteTempPath,
   removeStaleDurableWriteTempFiles,
   renameDurable,
   writeTempFileDurable
 } from '../../../filesystem/durable-file-write'
-import { storedAgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
+import { storedAgentSessionResumeMarker } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   normalizeState,
   parseState,
@@ -36,15 +37,21 @@ export async function readRecoveryCapsuleState(filePath: string): Promise<Recove
 
 export async function writeRecoveryFileDurable(
   filePath: string,
-  serialized: string
+  serialized: string,
+  mode: 'publish' | 'probe' = 'publish'
 ): Promise<void> {
-  await removeStaleDurableWriteTempFiles(filePath, { minimumAgeMs: STALE_WRITE_TEMP_FILE_AGE_MS })
+  if (mode === 'publish') {
+    await removeStaleDurableWriteTempFiles(filePath, { minimumAgeMs: STALE_WRITE_TEMP_FILE_AGE_MS })
+  }
   const tempPath = durableWriteTempPath(filePath)
   try {
     await writeTempFileDurable(tempPath, serialized, 0o600)
-    await renameDurable(tempPath, filePath)
+    if (mode === 'publish') {
+      await renameDurable(tempPath, filePath)
+    }
   } finally {
-    await rm(tempPath, { force: true }).catch(() => {})
+    const cleanup = rm(tempPath, { force: true })
+    await (mode === 'probe' ? cleanup : cleanup.catch(() => {}))
   }
 }
 
@@ -54,6 +61,14 @@ export async function publishRecoveryCapsuleState(
   now: number,
   dismissedAt: number | undefined
 ): Promise<void> {
+  await writeRecoveryFileDurable(filePath, serializeRecoveryCapsule(records, now, dismissedAt))
+}
+
+export function serializeRecoveryCapsule(
+  records: Pick<RecoveryCapsuleState, 'entries' | 'failed'>,
+  now: number,
+  dismissedAt: number | undefined
+): string {
   const { entries, failed } = normalizeState(records, now)
   const { serialized } = stringifyJsonWithinByteLimit(
     {
@@ -77,5 +92,20 @@ export async function publishRecoveryCapsuleState(
     },
     MAX_CAPSULE_BYTES
   )
-  await writeRecoveryFileDurable(filePath, serialized)
+  return serialized
+}
+
+// Serialize same-capsule calls ahead of the cross-process file lock so reads and writes never self-contend.
+export function createRecoveryCapsuleLock(
+  filePath: string
+): <T>(apply: () => Promise<T>) => Promise<T> {
+  let tail: Promise<void> = Promise.resolve()
+  return <T>(apply: () => Promise<T>): Promise<T> => {
+    const run = tail.then(() => withFileTransactionLock(filePath, apply))
+    tail = run.then(
+      () => {},
+      () => {}
+    )
+    return run
+  }
 }
