@@ -31,12 +31,14 @@ let can: string[]
 /** Before the app takes a post, a change or a removal. */
 let app: (call: 'send' | 'edit' | 'remove') => Promise<ChatSendResult | void> | void
 let quit: () => void
+let clock: number
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'orca-chat-working-'))
   saved = makeFakeJournal()
   shown = new Map()
   gone = 0
+  clock = 1_800_000_000_000
   can = ['edit', 'remove']
   app = () => undefined
   quit = () => undefined
@@ -59,7 +61,7 @@ async function startOrca() {
     answered: (externalId, ids) => working.answered(externalId, ids),
     drained: (account) => working.sweep(account)
   })
-  const working = new ChatAppWorkingPosts({ state, outbox, journal })
+  const working = new ChatAppWorkingPosts({ state, outbox, journal, now: () => clock })
   const connection: PluginChatConnection = {
     me: { id: 'scout' },
     can,
@@ -161,6 +163,18 @@ it.each(['turn-ended', 'unlinked'])('leaves no post after %s without an answer',
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
   working.handle({ kind, conversation } as ConversationEvent)
   await expect.poll(texts).toEqual([])
+})
+
+it('says what the assistant does as plain words that ring nobody', async () => {
+  const { ask, working } = await startOrca()
+  ask('q1')(true)
+  await expect.poll(texts).toEqual([WORKING])
+  clock += 3_000
+  const conversation = { source: 'plugin', externalId: ROOM }
+  const text = 'Reading *a*.ts for @all'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
+  working.handle({ kind: 'activity', conversation, text } as ConversationEvent)
+  await expect.poll(texts).toEqual(['Reading \\*a\\*.ts for @\u200ball'])
 })
 
 it('takes away after a restart what the last run left, but not what is still worked on', async () => {

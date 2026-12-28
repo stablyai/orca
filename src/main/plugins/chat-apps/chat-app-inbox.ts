@@ -205,27 +205,41 @@ export class ChatAppInbox {
     )
     const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
     const mayAnswer = canActOnLocalConversation(bot, 'plugin', account.id, account.owner, sender.id)
-    const answered =
-      !seam.receipts.known(key, delivery) &&
-      (await this.deps.questions.answered(seam, key, delivery, input, message, mayAnswer))
-    if (!answered) {
-      const taken = seam.receipts.known(key, delivery)
-        ? undefined
-        : this.deps.working.begin(account.id, externalId, delivery, message.id)
-      try {
-        await this.deliver(seam, key, bot.id, delivery, input)
-        taken?.(true)
-      } catch (error) {
-        taken?.(false)
-        throw error
-      }
-    }
+    await this.handOver(seam, { account, bot, message, mayAnswer, delivery, input }, key)
     if (isGroup && inChain) {
       this.hear(account.id, place, message)
     } else {
       this.recent.get(account.id)?.places.delete(place)
     }
     state.take(account.id, chat.id, message.id, inChain || known ? externalId : null, now())
+  }
+
+  /** To the question it answers, else to the chat. */
+  private async handOver(
+    seam: ExternalConversationSeam,
+    asked: Pick<Asked, 'account' | 'bot' | 'message'> & {
+      mayAnswer: boolean
+      delivery: string
+      input: ConnectorStartInput
+    },
+    key: { source: 'plugin'; externalId: string }
+  ): Promise<void> {
+    const { account, bot, message, mayAnswer, delivery, input } = asked
+    const { questions, working } = this.deps
+    const isNew = !seam.receipts.known(key, delivery)
+    if (isNew && (await questions.answered(seam, key, delivery, input, message, mayAnswer))) {
+      return
+    }
+    const taken = isNew
+      ? working.begin(account.id, key.externalId, delivery, message.id)
+      : undefined
+    try {
+      await this.deliver(seam, key, bot.id, delivery, input)
+      taken?.(true)
+    } catch (error) {
+      taken?.(false)
+      throw error
+    }
   }
 
   /** `known`: it goes on in a chain, or in a thread that the app opened for one. */
