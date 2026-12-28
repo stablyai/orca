@@ -19,7 +19,7 @@ type SwitchingSnapshot = { automaticAccountSwitching: true; pausedAccounts: Paus
 
 function getSwitchingStore(runtime: RpcContext['runtime']) {
   try {
-    return typeof runtime.requireStore === 'function' ? runtime.requireStore() : undefined
+    return runtime.parts.host.requireStore()
   } catch {
     return undefined
   }

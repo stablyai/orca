@@ -122,15 +122,13 @@ export function useBotConnectorAvailable(
   return (connector) =>
     connector.available &&
     connector.add === 'link' &&
-    (connector.id === 'google'
-      ? !teammate
-      : connector.id === 'linear' ||
-          connector.id === 'github' ||
-          connector.id === 'discord' ||
-          connector.id === 'telegram' ||
-          connector.id === 'lark'
-        ? cloudOn[connector.id]
-        : true)
+    (connector.id === 'linear' ||
+    connector.id === 'github' ||
+    connector.id === 'discord' ||
+    connector.id === 'telegram' ||
+    connector.id === 'lark'
+      ? cloudOn[connector.id]
+      : true)
 }
 
 /** The same test the bot's Connectors settings use, for connectors a bot's own record shows. */

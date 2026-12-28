@@ -33,7 +33,7 @@ export type ResolvedAgentConversation =
  *  store alone, then this host's terminal agent ids. Resolution reads records only; it never
  *  needs, starts or wakes a running agent. */
 export async function resolveAgentConversation(
-  runtime: { openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> },
+  host: { openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> },
   input: string
 ): Promise<ResolvedAgentConversation> {
   const text = input.trim()
@@ -46,7 +46,7 @@ export async function resolveAgentConversation(
   const id = orcaSessionIdOf(text)
   const store =
     readAgentSessionRecordStore() ??
-    (await runtime
+    (await host
       .openAgentSessionRecordStore()
       .then(conversationRecordReader)
       .catch(() => null))
