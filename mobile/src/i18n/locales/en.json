@@ -878,6 +878,9 @@
       "relayDialBeforeCell": "The Relay dial failed before the cell answered."
     },
     "hostReachability": {
+      "routesUnavailable": "Couldn’t read network choices. Tap Retry in Settings → Tailscale.",
+      "nodeUnavailable": "Built-in Tailscale is unavailable. Check Settings → Tailscale.",
+      "routeChanged": "Network changed during the check. Run it again.",
       "invalidEndpoint": "invalid endpoint",
       "cannotReachTailscale": "Cannot reach {{host}} — check Tailscale",
       "cannotReach": "Cannot reach {{host}}"

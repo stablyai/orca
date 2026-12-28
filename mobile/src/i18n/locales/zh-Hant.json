@@ -2894,6 +2894,9 @@
       "relayDialBeforeCell": "Relay 節點回應前撥號即告失敗。"
     },
     "hostReachability": {
+      "routesUnavailable": "無法讀取網路選擇。請前往「設定 → Tailscale」點一下「重試」。",
+      "nodeUnavailable": "內建 Tailscale 無法使用。請檢查「設定 → Tailscale」。",
+      "routeChanged": "檢查期間網路已切換，請重新檢查。",
       "invalidEndpoint": "無效的端點",
       "cannotReachTailscale": "無法連線至 {{host}}。請檢查 Tailscale。",
       "cannotReach": "無法連線至 {{host}}"

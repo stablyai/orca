@@ -40,7 +40,9 @@ export const readSystemRoutes = () => systemRoutes
 
 function loadSystemRoutes(): ReadonlySet<string> | null {
   try {
-    return new Set(native?.systemRoutes?.() ?? [])
+    const peers = native?.systemRoutes ? native.systemRoutes() : []
+    // A truncated fingerprint would silently switch its computer to the embedded node.
+    return peers.every((peer) => /^[A-Za-z0-9_-]{43}$/.test(peer)) ? new Set(peers) : null
   } catch {
     // An unreadable selection must not silently move a computer to another network.
     return null
@@ -84,15 +86,10 @@ function writeSystemRoutes(change: ((next: Set<string>) => void) | null): Promis
     if (module !== native || !module?.setSystemRoutes) {
       throw new Error('Tailscale unavailable')
     }
-    if (!change) {
-      retrySystemRoutes()
-      if (systemRoutes) {
-        return
-      }
-    } else if (!systemRoutes) {
+    if (change && !systemRoutes) {
       throw new Error('Tailscale network choices unavailable')
     }
-    const next = new Set(systemRoutes)
+    const next = change ? new Set(systemRoutes) : new Set<string>()
     change?.(next)
     await module.setSystemRoutes([...next])
     if (module === native) {

@@ -1,56 +1,59 @@
 import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { translate } from '../i18n/mobile-i18n'
-import { directSocketUrl } from '../tailscale/tailscale'
+import {
+  directSocketUrl,
+  readSystemRoutes,
+  TailscaleRouteError,
+  watchDirectRoute
+} from '../tailscale/tailscale'
 
 const HOST_REACHABILITY_TIMEOUT_MS = 4000
+type Reachability =
+  | 'reachable'
+  | 'unreachable'
+  | 'routes-unavailable'
+  | 'node-unavailable'
+  | 'route-changed'
 
 // Probe reachability without completing the encrypted runtime handshake.
-export async function testHostReachability(
+export function testHostReachability(
   endpoint: string,
-  publicKeyB64?: string
-): Promise<boolean> {
+  publicKeyB64: string
+): Promise<Reachability> {
   return new Promise((resolve) => {
     let ws: WebSocket
     try {
       ws = new WebSocket(directSocketUrl(endpoint, publicKeyB64))
-    } catch {
-      resolve(false)
+    } catch (error) {
+      if (error instanceof TailscaleRouteError) {
+        resolve(readSystemRoutes() ? 'node-unavailable' : 'routes-unavailable')
+      } else {
+        resolve('unreachable')
+      }
       return
     }
 
     let settled = false
-    let timeout: ReturnType<typeof setTimeout> | null = null
-
-    const finish = (reachable: boolean, closeSocket: boolean): void => {
+    const finish = (result: Reachability): void => {
       if (settled) {
         return
       }
       settled = true
-      if (timeout) {
-        clearTimeout(timeout)
-        timeout = null
+      unwatch?.()
+      clearTimeout(timeout)
+      try {
+        ws.close()
+      } catch {
+        // A close failure cannot change the result.
       }
-      if (closeSocket) {
-        try {
-          ws.close()
-        } catch {
-          // The probe is already complete; close failures should not change the diagnostic result.
-        }
-      }
-      resolve(reachable)
+      resolve(result)
     }
 
-    timeout = setTimeout(() => {
-      finish(false, true)
-    }, HOST_REACHABILITY_TIMEOUT_MS)
-
-    ws.onopen = () => {
-      finish(true, true)
-    }
-
-    ws.onerror = () => {
-      finish(false, true)
-    }
+    const unwatch = watchDirectRoute(endpoint, publicKeyB64, () => finish('route-changed'))
+    const timeout = setTimeout(() => finish('unreachable'), HOST_REACHABILITY_TIMEOUT_MS)
+    ws.onopen = () => finish('reachable')
+    ws.onerror = () => finish('unreachable')
+    ws.onclose = () => finish('unreachable')
   })
 }
 
@@ -72,7 +75,28 @@ function formatHostDisplay(endpoint: string): string {
   }
 }
 
-export function unreachableHostDetail(endpoint: string): string {
+export function unreachableHostDetail(
+  endpoint: string,
+  reason: Exclude<Reachability, 'reachable'>
+): string {
+  if (reason === 'routes-unavailable') {
+    return translate(
+      'diagnostics.hostReachability.routesUnavailable',
+      'Couldn’t read network choices. Tap Retry in Settings → Tailscale.'
+    )
+  }
+  if (reason === 'node-unavailable') {
+    return translate(
+      'diagnostics.hostReachability.nodeUnavailable',
+      'Built-in Tailscale is unavailable. Check Settings → Tailscale.'
+    )
+  }
+  if (reason === 'route-changed') {
+    return translate(
+      'diagnostics.hostReachability.routeChanged',
+      'Network changed during the check. Run it again.'
+    )
+  }
   const host = formatHostDisplay(endpoint)
   if (isTailscaleEndpoint(endpoint)) {
     return translate(
