@@ -3,10 +3,10 @@
 import { cn } from '@/lib/class-names'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
 import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
-import { openBotSession } from '../bots/bot-session-open'
+import { openBotSession } from '../bots/chats/bot-session-open'
 import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
@@ -14,13 +14,13 @@ import {
   botRequestCardRereads,
   type BotRequestCard,
   type BotRequestCardReading
-} from '../../../../shared/bots/bot-request-card'
+} from '../../../../shared/bots/requests/bot-request-card'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import {
   BOT_REQUEST_CARD_COPY,
   botRequestCardView,
   type BotRequestCardSay
-} from '../../../../shared/bots/bot-request-card-view'
+} from '../../../../shared/bots/requests/bot-request-card-view'
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 import { NativeChatClientAskRequestCard } from './NativeChatClientAskRequestCard'
@@ -92,7 +92,7 @@ export function NativeChatBotRequestCard({
   /** The host's line, for a bot this window doesn't list. */
   fallback: string
 }): React.JSX.Element {
-  useTranslation()
+  useUiLanguageRevision()
   const bot = useBots().find((entry) => entry.id === card.toBotId)
   // Asked of an agent on a computer paired to this chat's host: read from that host, not a bot's.
   if (card.client) {

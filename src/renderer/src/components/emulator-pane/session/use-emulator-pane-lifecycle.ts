@@ -3,7 +3,7 @@ import {
   cancelPendingSimulatorPaneShutdown,
   scheduleSimulatorPaneManagedShutdown
 } from '@/lib/simulator/tabs/simulator-pane-shutdown-scheduler'
-import type { SimulatorDeviceRow } from './emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 
 type UseEmulatorPaneLifecycleArgs = {
   mountedRef: { current: boolean }

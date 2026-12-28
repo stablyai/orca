@@ -2,6 +2,7 @@ import { Check, Copy } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { isLocalEnvironmentSelector } from '#shared/cli/local-environment-selector'
 import { useThisComputerName } from '../../../machine-identity/use-published-machine-name'
 
 export function GeneratedUrlRow({
@@ -41,6 +42,9 @@ export function GeneratedUrlRow({
         >
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
         </Button>
+        <span role="status" className="sr-only">
+          {copied && t('auto.components.editor.CheckRunCopyButton.copied', 'Copied')}
+        </span>
       </div>
     </div>
   )
@@ -58,11 +62,13 @@ export function NoWindowCommandRow({
 }): React.JSX.Element {
   const t = useTranslate()
   // Only what no shell reads inside double quotes: PowerShell also ends a string at curly quotes.
-  const name =
-    useThisComputerName()
-      ?.replace(/[^\p{L}\p{M}\p{N} '._-]/gu, '')
-      .trim() || 'my-computer'
-  const command = `orca environment add --name "${name}" --pairing-code "${link}"`
+  const typedName = useThisComputerName()
+    ?.replace(/[^\p{L}\p{M}\p{N} '._-]/gu, '')
+    .trim()
+  // `environment add` refuses the reserved name `local`.
+  const name = typedName && !isLocalEnvironmentSelector(typedName) ? typedName : 'my-computer'
+  // `=` keeps a name that starts with `--` a value.
+  const command = `orca environment add --name="${name}" --pairing-code "${link}"`
   return (
     <GeneratedUrlRow
       quiet

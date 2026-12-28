@@ -6,6 +6,7 @@ import type {
   GoogleSetupStep
 } from '../../../../../../src/shared/google/google-setup-run'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { formatList } from '../../../../i18n/list-format'
 
 export function googleSetupPathTitle(t: Translate, mode: GoogleSetupMode): string {
   switch (mode) {
@@ -23,9 +24,9 @@ export function googleSetupPathNote(t: Translate, mode: GoogleSetupMode, bot: st
     case 'do-it-for-me':
       return t('chat.botCards.google.path.doItNote', '{{bot}} clicks through it', { bot })
     case 'guide-here':
-      return t('chat.botCards.google.path.guideHereNote', 'You click, in Orca')
+      return t('chat.botCards.google.path.guideHereHow', 'You click, in Orca')
     case 'guide-browser':
-      return t('chat.botCards.google.path.guideBrowserNote', 'You click, in your browser')
+      return t('chat.botCards.google.path.guideBrowserHow', 'You click, with a step at a time here')
   }
 }
 
@@ -40,27 +41,16 @@ export function googleChoiceLabel(t: Translate, choice: GoogleServiceChoice): st
   }
 }
 
-export function googleChoiceDescription(t: Translate, choice: GoogleServiceChoice): string {
-  switch (choice) {
-    case 'gmail':
-      return t(
-        'chat.botCards.google.choice.gmailDescription',
-        'Search and read mail, write drafts, send when you say so'
-      )
-    case 'calendar':
-      return t('chat.botCards.google.choice.calendarDescription', 'See, create and move events')
-    case 'files':
-      return t('chat.botCards.google.choice.filesDescription', 'Find, read and edit files')
-  }
-}
-
 export function googleServicesList(
   t: Translate,
   locale: string,
   choices: readonly GoogleServiceChoice[]
 ): string {
-  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(
-    choices.map((choice) => googleChoiceLabel(t, choice))
+  return formatList(
+    t,
+    choices.map((choice) => googleChoiceLabel(t, choice)),
+    locale,
+    { type: 'conjunction' }
   )
 }
 
@@ -124,24 +114,21 @@ export function googleSetupStepNotes(
       ]
     case 'branding':
       return [
-        t('chat.botCards.google.notes.branding.start', 'Click <b>Get started</b>.'),
+        t('chat.botCards.google.notes.branding.begin', 'Click <b>Get started</b>'),
+        t('chat.botCards.google.notes.branding.app', 'App name <b>Orca</b>'),
         t(
-          'chat.botCards.google.notes.branding.name',
-          'App name <b>Orca</b>, and your email as the support email.'
+          'chat.botCards.google.notes.branding.emails',
+          'Your own email for <b>support</b> and <b>contact</b>'
         ),
         kind === 'personal'
-          ? t('chat.botCards.google.notes.branding.external', 'Audience: <b>External</b>.')
+          ? t('chat.botCards.google.notes.branding.isExternal', 'Audience <b>External</b>')
           : kind === 'work'
-            ? t('chat.botCards.google.notes.branding.internal', 'Audience: <b>Internal</b>.')
+            ? t('chat.botCards.google.notes.branding.isInternal', 'Audience <b>Internal</b>')
             : t(
-                'chat.botCards.google.notes.branding.either',
-                'Audience: <b>External</b> for a Gmail account, <b>Internal</b> for a work account.'
+                'chat.botCards.google.notes.branding.isEither',
+                'Audience <b>External</b> for Gmail, <b>Internal</b> for work'
               ),
-        t('chat.botCards.google.notes.branding.contact', 'Your email as the contact email.'),
-        t(
-          'chat.botCards.google.notes.branding.agree',
-          'Tick <b>I agree to the Google API Services: User Data Policy</b>, then <b>Create</b>.'
-        )
+        t('chat.botCards.google.notes.branding.accept', 'Tick <b>I agree</b>, then <b>Create</b>')
       ]
     case 'links':
       return [
@@ -182,9 +169,4 @@ export function googleSetupStepNotes(
         )
       ]
   }
-}
-
-/** The owner's three cards: how, which services, then their sign-in. */
-export function googleSetupOwnerStep(t: Translate, step: 1 | 2 | 3): string {
-  return t('chat.botCards.google.ownerStep', 'Step {{step}} of 3', { step })
 }

@@ -10,11 +10,11 @@ import {
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
-  structuredTargetSelectionsEqual,
+  stagedTargetSelectionsEqual,
   type AgentSessionHarnessSwitchRow,
-  type AgentSessionProviderHandoff
+  type AgentSessionProviderHandoff,
+  type StructuredAgentSessionStagedTargetSelection
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 
 export type AgentSessionProviderSwitchCommit = {
@@ -83,6 +83,7 @@ export function commitAgentSessionProviderSwitch(
     providerHandoff: previousHandoff,
     providerContextBoundary: _previousBoundary,
     launchedAccount: _launchedAccount,
+    pendingAccountMove: _pendingAccountMove,
     acquiredAccount: _acquiredAccount,
     launchArgs: _launchArgs,
     options: _previousOptions,
@@ -90,6 +91,8 @@ export function commitAgentSessionProviderSwitch(
     providerSwitchDivider: _previousDivider,
     providerConversationTitle: _previousProviderTitle,
     stagedTargetSelection: previousStaged,
+    defaultSwitchDismissedAt: _clearedDismissedAt,
+    pendingModelChange: _clearedPendingModelChange,
     ...kept
   } = withoutAgentSessionInstructionsKey(record)
   const keptStaged =
@@ -164,8 +167,9 @@ export type AgentSessionProviderSwitchCommand =
   | { kind: 'clear-provider-handoff'; now: number; expectedSwitchFence?: number | null }
   | {
       kind: 'staged-target-selection'
-      targetSelection: StructuredAgentSessionTargetSelection | null
+      targetSelection: StructuredAgentSessionStagedTargetSelection | null
       onlyIfAgent?: StructuredAgentId
+      dismissedAt?: number | null
       now: number
     }
 
@@ -186,28 +190,38 @@ export function applyAgentSessionProviderSwitchCommand(
     record,
     command.targetSelection,
     command.now,
-    command.onlyIfAgent
+    command.onlyIfAgent,
+    command.dismissedAt
   )
 }
 
 export function setAgentSessionStagedTargetSelection(
   record: AgentSessionRecord,
-  targetSelection: StructuredAgentSessionTargetSelection | null,
+  targetSelection: StructuredAgentSessionStagedTargetSelection | null,
   now: number,
-  onlyIfAgent?: StructuredAgentId
+  onlyIfAgent?: StructuredAgentId,
+  dismissedAt?: number | null
 ): AgentSessionRecord {
   if (onlyIfAgent !== undefined && record.stagedTargetSelection?.agent !== onlyIfAgent) {
     return record
   }
+  const nextDismissed =
+    dismissedAt === undefined ? record.defaultSwitchDismissedAt : (dismissedAt ?? undefined)
+  const { defaultSwitchDismissedAt: _oldDismissed, ...withoutDismissed } = record
+  const base =
+    nextDismissed !== undefined
+      ? { ...withoutDismissed, defaultSwitchDismissedAt: nextDismissed }
+      : withoutDismissed
+  const moved = nextDismissed !== record.defaultSwitchDismissedAt
   if (targetSelection === null || targetSelection.agent === record.provider) {
-    if (!record.stagedTargetSelection) {
+    if (!record.stagedTargetSelection && !moved) {
       return record
     }
-    const { stagedTargetSelection: _cleared, ...rest } = record
+    const { stagedTargetSelection: _cleared, ...rest } = base
     return { ...rest, updatedAt: now }
   }
-  if (structuredTargetSelectionsEqual(record.stagedTargetSelection, targetSelection)) {
+  if (stagedTargetSelectionsEqual(record.stagedTargetSelection, targetSelection) && !moved) {
     return record
   }
-  return { ...record, stagedTargetSelection: targetSelection, updatedAt: now }
+  return { ...base, stagedTargetSelection: targetSelection, updatedAt: now }
 }

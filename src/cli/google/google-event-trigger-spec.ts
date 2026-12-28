@@ -5,7 +5,7 @@ import {
   MAX_MINUTES_BEFORE,
   type AutomationGoogleTrigger,
   type GoogleEventSource
-} from '../../shared/automation-google-triggers'
+} from '#shared/automation-google-triggers'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 type Entry = readonly [key: string, value: string, ...written: string[]]

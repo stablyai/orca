@@ -2,20 +2,17 @@ import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { useMemo } from 'react'
 import { Activity, CalendarDays, Coins, DatabaseZap, RefreshCw, Sparkles } from 'lucide-react'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
-import { formatTokens } from './usage-formatters'
+import { formatTokens, formatUpdatedAt } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
-import { getIntlLocale, translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-
-const RECENT_DAY_COUNT = 42
 
 function formatPercent(value: number | null): string {
   if (value === null) {
@@ -24,38 +21,25 @@ function formatPercent(value: number | null): string {
   return `${Math.round(value * 100)}%`
 }
 
-function formatUpdatedAt(
-  timestamp: number | null,
-  t: Translate = translate,
-  intlLocale: string = getIntlLocale()
-): string {
-  if (!timestamp) {
-    return t('auto.components.stats.usageFormatters.notScannedYet', 'Not scanned yet')
-  }
-  return t('auto.components.stats.usageFormatters.updatedAt', 'Updated {{time}}', {
-    time: new Date(timestamp).toLocaleString(intlLocale)
-  })
-}
-
 export function UsageOverviewPane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const claudeFailure = useAppStore((state) => state.claudeUsageFailure)
-  const claudeScanState = useAppStore((state) => state.claudeUsageScanState)
-  const claudeSummary = useAppStore((state) => state.claudeUsageSummary)
-  const claudeDaily = useAppStore((state) => state.claudeUsageDaily)
-  const codexFailure = useAppStore((state) => state.codexUsageFailure)
-  const codexScanState = useAppStore((state) => state.codexUsageScanState)
-  const codexSummary = useAppStore((state) => state.codexUsageSummary)
-  const codexDaily = useAppStore((state) => state.codexUsageDaily)
-  const openCodeFailure = useAppStore((state) => state.openCodeUsageFailure)
-  const openCodeScanState = useAppStore((state) => state.openCodeUsageScanState)
-  const openCodeSummary = useAppStore((state) => state.openCodeUsageSummary)
-  const openCodeDaily = useAppStore((state) => state.openCodeUsageDaily)
-  const museFailure = useAppStore((state) => state.museUsageFailure)
-  const museScanState = useAppStore((state) => state.museUsageScanState)
-  const museSummary = useAppStore((state) => state.museUsageSummary)
-  const museDaily = useAppStore((state) => state.museUsageDaily)
+  const claudeFailure = useAppStoreKey('claudeUsageFailure')
+  const claudeScanState = useAppStoreKey('claudeUsageScanState')
+  const claudeSummary = useAppStoreKey('claudeUsageSummary')
+  const claudeDaily = useAppStoreKey('claudeUsageDaily')
+  const codexFailure = useAppStoreKey('codexUsageFailure')
+  const codexScanState = useAppStoreKey('codexUsageScanState')
+  const codexSummary = useAppStoreKey('codexUsageSummary')
+  const codexDaily = useAppStoreKey('codexUsageDaily')
+  const openCodeFailure = useAppStoreKey('openCodeUsageFailure')
+  const openCodeScanState = useAppStoreKey('openCodeUsageScanState')
+  const openCodeSummary = useAppStoreKey('openCodeUsageSummary')
+  const openCodeDaily = useAppStoreKey('openCodeUsageDaily')
+  const museFailure = useAppStoreKey('museUsageFailure')
+  const museScanState = useAppStoreKey('museUsageScanState')
+  const museSummary = useAppStoreKey('museUsageSummary')
+  const museDaily = useAppStoreKey('museUsageDaily')
   const observeClaudeUsage = appStoreActions.observeClaudeUsage
   const observeCodexUsage = appStoreActions.observeCodexUsage
   const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
@@ -114,10 +98,7 @@ export function UsageOverviewPane(): React.JSX.Element {
       openCodeSummary
     ]
   )
-  const recentDays = useMemo(
-    () => getRecentUsageDays(overview.daily, RECENT_DAY_COUNT),
-    [overview.daily]
-  )
+  const recentDays = useMemo(() => getRecentUsageDays(overview), [overview])
   const isScanning = overview.providers.some((provider) => provider.isScanning)
 
   const failures = [

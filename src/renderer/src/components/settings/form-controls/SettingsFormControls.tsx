@@ -5,6 +5,7 @@ import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { SettingsDisabledControlTooltip } from './SettingsDisabledControlTooltip'
+import { useSaveNumberBeforeWindowClose } from './use-save-number-before-window-close'
 import { normalizeColor } from '@/lib/terminal/appearance/terminal-theme'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,6 +23,7 @@ type SettingsRowProps = {
   descriptionId?: string
   htmlFor?: string
   labelAccessory?: React.ReactNode
+  note?: React.ReactNode
   alignTop?: boolean
   id?: string
   /** The setting the row edits; its declared scope labels the row while Settings shows another host. */
@@ -37,6 +39,7 @@ export function SettingsRow({
   descriptionId,
   htmlFor,
   labelAccessory,
+  note,
   alignTop,
   id,
   setting
@@ -73,6 +76,7 @@ export function SettingsRow({
             {description}
           </p>
         ) : null}
+        {note}
       </div>
       <div className="max-w-full shrink-0">{control}</div>
     </div>
@@ -82,8 +86,10 @@ export function SettingsRow({
 type SettingsSwitchRowProps = {
   label: React.ReactNode
   description?: React.ReactNode
+  labelAccessory?: React.ReactNode
+  note?: React.ReactNode
   checked: boolean
-  onChange: () => void
+  onChange: (checked: boolean) => void
   className?: string
   ariaLabel?: string
   disabled?: boolean
@@ -93,6 +99,8 @@ type SettingsSwitchRowProps = {
 export function SettingsSwitchRow({
   label,
   description,
+  labelAccessory,
+  note,
   checked,
   onChange,
   className,
@@ -109,6 +117,8 @@ export function SettingsSwitchRow({
       htmlFor={typeof label === 'string' || !ariaLabel ? switchId : undefined}
       description={description}
       descriptionId={descriptionId}
+      labelAccessory={labelAccessory}
+      note={note}
       className={className}
       setting={setting}
       control={
@@ -197,7 +207,9 @@ type NumberFieldProps = {
   max?: number
   step?: number
   integer?: boolean
-  onChange: (value: number) => void
+  onChange: (value: number) => void | Promise<void>
+  /** False when a change can need the user's confirmation, which a closing window can't ask for. */
+  saveOnWindowClose?: boolean
   /** When set, emptying the field clears the setting instead of snapping back to the current value. */
   onClear?: () => void
   /** With `onClear`, a typed 0 clears the setting like an empty field (0 means "automatic"). */
@@ -216,21 +228,25 @@ export function ColorField({
   fallback,
   onChange
 }: ColorFieldProps): React.JSX.Element {
+  const fieldId = useId()
   const normalized = normalizeColor(value, fallback)
 
   return (
     <SettingsRow
       label={label}
+      htmlFor={fieldId}
       description={description}
       control={
         <div className="flex items-center gap-2">
           <input
+            aria-label={label}
             type="color"
             value={normalized}
             onChange={(e) => onChange(e.target.value)}
-            className="h-8 w-10 rounded-md border border-input bg-transparent p-1"
+            className="h-8 w-10 rounded-md border border-input bg-transparent p-1 focus-visible:outline-hidden forced-colors:focus-visible:outline-[Highlight] focus-visible:ring-[3px] focus-visible:ring-ring/50"
           />
           <Input
+            id={fieldId}
             value={value}
             onChange={(e) => onChange(e.target.value)}
             placeholder={fallback}
@@ -252,6 +268,7 @@ export function NumberField({
   step = 1,
   integer = false,
   onChange,
+  saveOnWindowClose = true,
   onClear,
   clearOnZero = false,
   placeholder,
@@ -269,7 +286,7 @@ export function NumberField({
     setDraft(Number.isFinite(value) ? String(value) : '')
   }
 
-  const commit = (): void => {
+  const commit = (): void | Promise<void> => {
     if (disabled) {
       return
     }
@@ -291,14 +308,22 @@ export function NumberField({
     }
     if (Number.isFinite(next) && (!integer || Number.isSafeInteger(next))) {
       const clamped = max === undefined ? Math.max(min, next) : Math.min(max, Math.max(min, next))
-      if (clamped !== value) {
-        onChange(clamped)
-      }
       setDraft(String(clamped))
+      if (clamped !== value) {
+        return onChange(clamped)
+      }
     } else {
       revert()
     }
   }
+
+  useSaveNumberBeforeWindowClose({
+    draft,
+    value,
+    min,
+    max,
+    commit: () => (saveOnWindowClose ? commit() : undefined)
+  })
 
   return (
     <SettingsRow
@@ -330,10 +355,10 @@ export function NumberField({
               placeholder={placeholder}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onBlur={commit}
+              onBlur={() => void commit()}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
-                  commit()
+                  void commit()
                 }
               }}
               className="number-input-clean w-24 tabular-nums"

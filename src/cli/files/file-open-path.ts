@@ -1,5 +1,4 @@
 import { resolve as resolvePath } from 'node:path'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isRuntimePathAbsolute,
   relativePathInsideRoot
@@ -74,11 +73,11 @@ export async function resolveFilePath(
     return path
   }
   // Relativize only paths inside the worktree; leave others for the runtime guard.
-  const result = await ctx.client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+  const result = await ctx.client.call('worktree.show', {
     worktree
   })
 
-  const rootPath = result.result.worktree.path
+  const rootPath = result.result.worktree.taskFolderRoot ?? result.result.worktree.path
   const relativePath =
     relativePathInsideRoot(rootPath, toWorktreeRootPathFlavor(rootPath, ctx.cwd, path)) ??
     (cwdRelative ? relativePathInsideRealRoot(rootPath, ctx.cwd, typedPath) : null)

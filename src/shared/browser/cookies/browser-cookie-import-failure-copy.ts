@@ -1,6 +1,7 @@
 // One English table for cookie import refusals: main builds the wire `reason`, the renderer translates by code.
 export const BROWSER_COOKIE_IMPORT_FAILURE_COPY = {
   notAuthorized: 'Not authorized',
+  blockedByTeamPolicy: 'Cookie import is turned off by your team.',
   profileNotFound: 'Session profile not found.',
   invalidBrowserProfile: 'Invalid browser profile name.',
   browserNotFound: 'Browser not found on this system.',

@@ -4,12 +4,17 @@ import type {
   BrowserClientPageRetiredGuest
 } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 
+export type BrowserClientPageMountOptions = {
+  restoresHistory?: boolean
+}
+
 export type BrowserClientPageRenderer = {
   rendererWebContentsId: number
   isCurrent(): boolean
   mountPage(
     page: Readonly<BrowserClientPageRendererIdentity>,
-    signal: AbortSignal
+    signal: AbortSignal,
+    options?: BrowserClientPageMountOptions
   ): Promise<{ webContentsId: number }>
   rekeyPage?(
     previous: Readonly<BrowserClientPageRendererIdentity>,
@@ -19,6 +24,24 @@ export type BrowserClientPageRenderer = {
   retirePage(
     page: Readonly<BrowserClientPageRendererIdentity>
   ): void | BrowserClientPageRetiredGuest | Promise<void | BrowserClientPageRetiredGuest>
+}
+
+export function pickPageRenderer(
+  select: (id?: number) => BrowserClientPageRenderer,
+  preferredId: number | undefined,
+  targetId?: number
+): BrowserClientPageRenderer {
+  if (targetId !== undefined) {
+    return select(targetId)
+  }
+  try {
+    if (preferredId !== undefined) {
+      return select(preferredId)
+    }
+  } catch {
+    // Previous window closed; fall back to an active window.
+  }
+  return select()
 }
 
 export function browserClientPageIdentity(

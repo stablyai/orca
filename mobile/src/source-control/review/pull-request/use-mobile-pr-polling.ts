@@ -53,6 +53,8 @@ const REVALIDATION_RETRY_FLOOR_MS = 10_000
 const NO_HOST = { hostId: '', client: null }
 const NO_TARGET = { exec: 'local' as const }
 const noPendingWrites = () => false
+const selectPrAutoRefresh = (settings: { prAutoRefresh?: PRAutoRefreshCadence }) =>
+  settings.prAutoRefresh ?? 'default'
 
 function freshCadence(resource: string | null): Cadence {
   return {
@@ -153,9 +155,9 @@ export function useMobilePrPolling({
     host,
     { exec: target.exec },
     NO_SOURCE_CONTROL_SETTINGS_INPUT,
-    { enabled: running }
+    { enabled: running, select: selectPrAutoRefresh }
   )
-  const hostCadence = hostSettings.data?.prAutoRefresh ?? 'default'
+  const hostCadence = hostSettings.data ?? 'default'
   const delay = useMemo(
     () => (running && prState ? pollDelayMs(current, prState, checksStatus, hostCadence) : null),
     [running, current, prState, checksStatus, hostCadence]
@@ -163,6 +165,7 @@ export function useMobilePrPolling({
   const refetchInterval = delay ?? false
   useHostQuery(prBranchReviewQuery, host, target, queries?.branchInput ?? NO_BRANCH, {
     enabled: running && queries?.branchInput != null,
+    notifyOnChangeProps: [],
     // A host still revalidating the shown answer asks to be read again soon; "off" asks nothing.
     refetchInterval: (review) =>
       running && hostCadence !== 'off' && review?.retryAfterMs !== undefined
@@ -190,7 +193,8 @@ export function useMobilePrPolling({
   )
   const showComments = running && !isGitLab && live === 'details' && queries?.detailsInput != null
   useHostQuery(prDetailsQuery, host, target, queries?.detailsInput ?? NO_PR, {
-    enabled: showComments
+    enabled: showComments,
+    notifyOnChangeProps: []
   })
   // Thread resolution and comment edits can leave the PR's updatedAt alone.
   usePrCommentPolling(

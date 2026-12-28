@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { PreservedBranchBatchReviewDialog } from './PreservedBranchBatchReviewDialog'
 import {
   forceDeletePreservedBranchBatch,
@@ -27,8 +27,8 @@ function getModalBranches(value: unknown): PreservedBranchCleanup[] {
 }
 
 export default function PreservedBranchBatchReviewModal(): React.JSX.Element {
-  const activeModal = useAppStore((state) => state.activeModal)
-  const modalData = useAppStore((state) => state.modalData)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   const branches = useMemo(() => getModalBranches(modalData.branches), [modalData.branches])
   const open = activeModal === 'preserved-branch-review' && branches.length > 0

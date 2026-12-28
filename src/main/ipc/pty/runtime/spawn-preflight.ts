@@ -3,27 +3,28 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import { getProvider } from '../provider/registry'
+import { getProvider } from '../../../providers/pty/registry'
 import {
   isClaudeLaunchCommand,
   recoverFreshSpawnProviderRouting,
   routesFreshSpawnsToLocalProvider
-} from '../host-env/fresh-spawn-routing'
+} from '../../../pty/host-env/fresh-spawn-routing'
 import {
   mintPtySessionId,
   ptySessionIdForAgentCreateOperation
 } from '../../../daemon/sessions/pty-session-id'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
-import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
-import { localPtySpawnCwd } from '../host-env/spawn-cwd'
-import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
-import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
-import { droppedCodexResumeAgentCommand } from '../host-env/codex-resume'
 import {
+  isRuntimeWslBackgroundStart,
   markRuntimeWindowsFallbackSpawn,
-  takeRuntimeCodexAccountRestart
-} from '../host-env/codex-restart-runtime'
-import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
+  type RuntimePtySpawnState
+} from './spawn-state'
+import { localPtySpawnCwd } from '../../../pty/host-env/spawn-cwd'
+import { resolvePtySpawnStartupTarget } from '../../../pty/host-env/spawn-startup-target'
+import { resolvePtySpawnHostEnv } from '../spawn/spawn-host-env'
+import { droppedCodexResumeAgentCommand } from '../../../pty/host-env/codex-resume'
+import type { RuntimeCodexRestartEntry } from '../../../pty/host-env/codex-restart-runtime'
+import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../../../pty/host-env/spawn-pane-env'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   ensureJcodeRuntimeDir,
@@ -31,7 +32,8 @@ import {
 } from '../../../../shared/agent-launch/startup/jcode-runtime-dir'
 
 export async function prepareRuntimePtySpawn(
-  ctx: RuntimePtySpawnState
+  ctx: RuntimePtySpawnState,
+  codexAccountRestart?: RuntimeCodexRestartEntry
 ): Promise<PtySpawnResult | null> {
   const args = ctx.args
   if (!ctx.preAdoptedStablePane) {
@@ -39,12 +41,12 @@ export async function prepareRuntimePtySpawn(
       args.worktreeId,
       args.sessionId,
       localPtySpawnCwd(args),
-      // Main's background start must not stat a stopped distro's folder as a user act (E9).
+      // Main's background start must not stat a stopped distro's folder as a user act.
       args.wslUserAct !== true,
       args.connectionId
     )
     if (admission) {
-      await admission
+      ctx.startAdmission = await admission
     }
   }
   // SSH execution is rejected here; remaining preparation belongs to this machine.
@@ -151,10 +153,6 @@ export async function prepareRuntimePtySpawn(
       jcodeRuntimeDir: jcodeEnv?.[JCODE_RUNTIME_DIR_ENV_KEY]
     })
   }
-  const codexAccountRestart =
-    !args.connectionId && args.launchAgent === 'codex'
-      ? takeRuntimeCodexAccountRestart(ptySpawnPaneFromIds(args)?.paneKey)
-      : undefined
   const hostEnv = await resolvePtySpawnHostEnv({
     launchAgent: args.launchAgent,
     command: args.command,
@@ -165,13 +163,16 @@ export async function prepareRuntimePtySpawn(
     expectedWslDistro: ctx.expectedWslDistro,
     codexSelectionTarget: ctx.codexSelectionTarget,
     preAdopted: Boolean(ctx.preAdoptedStablePane),
+    reattachCandidate: Boolean(
+      ctx.callerRequestedSessionId !== undefined && args.isNewSession !== true
+    ),
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
     sessionId: ctx.sessionId,
     callerNamedSession: ctx.callerRequestedSessionId !== undefined,
     mintedSessionId: ctx.requestedSessionId === undefined,
     resumeOnSelectedAccount: codexAccountRestart?.resumeOnSelectedAccount === true,
     emptySessionIdSkipsHostEnv: true,
-    // The distro may stop after the hold read: a background start's prep must not wake it (E9).
+    // The distro may stop after the hold read: a background start's prep must not wake it.
     wslPassiveRestore: args.wslUserAct !== true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
@@ -199,6 +200,7 @@ export async function prepareRuntimePtySpawn(
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedOrcaCodexHome = hostEnv.stripInheritedOrcaCodexHome
+  ctx.validateCodexResumeDispatch = hostEnv.validateCodexResumeDispatch
 
   return null
 }

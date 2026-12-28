@@ -65,11 +65,11 @@ export const clearStreamedBrowserClipboardCreditForCaller = (
 export function armViewerClipboardCapture(
   guest: WebContents,
   capture?: StreamedBrowserClipboardCaptureOption
-): void {
+): Promise<void> | undefined {
   if (!capture || !isGuestClipboardEligible(guest.id)) {
-    return
+    return undefined
   }
-  ensureStreamedBrowserClipboardArmed(guest, watchStreamedClipboardGuestLifecycle)
+  return ensureStreamedBrowserClipboardArmed(guest, watchStreamedClipboardGuestLifecycle)
 }
 
 export const beginActiveViewerClipboardCapture = (

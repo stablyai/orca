@@ -1,10 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import {
-  PLUGIN_COMMAND_LIMIT,
-  PLUGIN_EVENT_NAMES,
-  pluginCommandIdSchema
-} from '../manifest/plugin-manifest'
+import { PLUGIN_COMMAND_LIMIT } from '../contributions/plugin-command-contribution'
+import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
+import { pluginCommandIdSchema } from '../manifest/plugin-manifest-fields'
 import { PLUGIN_CAPABILITY_KINDS } from '../capabilities/plugin-capabilities'
 import { pluginEvent, type PluginEvent } from '../frames/plugin-protocol'
 import { pluginWorkerPanelPostSchema } from './plugin-panel-bridge-protocol'
@@ -15,6 +13,8 @@ import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
  * third-party worker code cannot supply trusted structure. Host calls are the worker's `req`s;
  * the methods and events below are the host's lifecycle traffic.
  */
+
+export const PLUGIN_HOST_STRUCTURED_IPC_ENV = 'ORCA_PLUGIN_HOST_STRUCTURED_IPC'
 
 export const WORKER_EVENTS = {
   /** host → worker, {@link PluginWorkerInit}. */

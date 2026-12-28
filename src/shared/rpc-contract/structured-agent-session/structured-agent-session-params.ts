@@ -1,8 +1,12 @@
 import * as z from 'zod'
-import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
+import { BotLinkOpenTargetSchema } from '../../bots/links/bot-link-open-target'
 import { CompactInstructions } from './structured-agent-session-message-params'
-import { TerminalClose } from '../terminal/terminal-unary-params'
-import { Identifier, JournalCursor, SessionId } from './structured-agent-session-identifiers'
+import {
+  Identifier,
+  JournalCursor,
+  SessionId,
+  WorktreeIdentifier
+} from './structured-agent-session-identifiers'
 import {
   AGENT_SESSION_HISTORY_DIRECTIONS,
   AGENT_SESSION_HISTORY_MAX_LIMIT
@@ -11,12 +15,7 @@ import { AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH } from '../../agent-sess
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTextSearchQueryTooLarge } from '../../text-search/text-match-ranges'
-import {
-  CreateIntentParams,
-  OptionsParams,
-  PickedAgent,
-  StructuredAgent
-} from './structured-agent-session-core-params'
+import { OptionsParams, PickedAgent, StructuredAgent } from './structured-agent-session-core-params'
 
 export {
   ProviderHandle,
@@ -52,53 +51,6 @@ export const RevealParams = lazyZodSchema(() =>
   }).strict()
 )
 
-export const SwitchToChatParams = lazyZodSchema(() =>
-  OptionsParams.extend({
-    execution: z
-      .object({
-        invocationId: Identifier('Invalid invocation'),
-        observe: z.boolean().optional(),
-        receipt: z
-          .object({
-            generation: Identifier('Invalid generation'),
-            shown: z.boolean(),
-            retained: z.boolean().optional(),
-            converged: z.boolean().optional()
-          })
-          .strict()
-          .optional(),
-        create: CreateIntentParams.omit({ firstMessage: true }).optional(),
-        source: TerminalClose.required().optional()
-      })
-      .strict()
-      .optional()
-  }).strict()
-)
-
-export const SwitchToTerminalParams = lazyZodSchema(() =>
-  OptionsParams.extend({
-    execution: z
-      .object({
-        invocationId: Identifier('Invalid invocation'),
-        observe: z.boolean().optional(),
-        receipt: z
-          .object({
-            generation: Identifier('Invalid generation'),
-            shown: z.boolean(),
-            retained: z.boolean().optional(),
-            converged: z.boolean().optional()
-          })
-          .strict()
-          .optional(),
-        sourceTabId: Identifier('Invalid tab').optional(),
-        groupId: Identifier('Invalid group').optional(),
-        commandOverride: z.string().max(8192).optional()
-      })
-      .strict()
-      .optional()
-  }).strict()
-)
-
 export const ItemParams = lazyZodSchema(() =>
   OptionsParams.extend({ itemId: z.string().min(1) }).strict()
 )
@@ -113,6 +65,14 @@ export const BackgroundCommandParams = lazyZodSchema(() =>
         generation: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
       })
       .strict()
+  }).strict()
+)
+
+/** One workflow agent's own transcript; `revision` is the last read's, to skip an unchanged one. */
+export const WorkflowAgentTranscriptParams = lazyZodSchema(() =>
+  OptionsParams.extend({
+    agentId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+    revision: z.string().max(64).optional()
   }).strict()
 )
 
@@ -139,7 +99,7 @@ export const ModelCatalogParams = lazyZodSchema(() =>
   z.strictObject({
     agent: StructuredAgent,
     sessionId: SessionId.optional(),
-    worktree: Identifier('Invalid worktree selector').optional(),
+    worktree: WorktreeIdentifier.optional(),
     waitForListing: z.boolean().optional(),
     // Read saved data without starting a listing; gate on saved-only capability because older hosts refuse unknown keys.
     savedOnly: z.boolean().optional(),
@@ -206,7 +166,7 @@ export const RestartResumeParams = lazyZodSchema(() =>
 /** Waits for this start's own continuation of what the last run cut off; `taken` answers once it
  *  has reserved its chats, before any agent starts. */
 export const RestartLaunchSettledParams = lazyZodSchema(() =>
-  z.object({ until: z.literal('taken').optional() }).strict()
+  z.object({ until: z.enum(['taken', 'settled']).optional() }).strict()
 )
 
 export const HistoryParams = lazyZodSchema(() =>

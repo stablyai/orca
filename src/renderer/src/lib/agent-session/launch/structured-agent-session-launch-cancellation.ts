@@ -1,4 +1,4 @@
-// Hide/close late publication of canceled creates for paired hosts; they may not fence close-before-create. Local window-owned builds retain tombstones until layout-owner phase F.
+// Hide/close late publication of canceled creates for paired hosts; they may not fence close-before-create.
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   hasStructuredAgentLaunchCancellationTombstonePersisted,
@@ -30,11 +30,6 @@ function restoreCancellationRetirementFences(): void {
   }
 }
 
-export function resetStructuredAgentLaunchCancellationForTests(): void {
-  cancellationRetirementBySessionId.clear()
-  authoritativeInventorySequence = 0
-}
-
 /** Captured when an inventory request starts so a cancellation can reject older replies. */
 export function beginStructuredAgentSessionAuthoritativeInventory(): number {
   restoreCancellationRetirementFences()
@@ -42,7 +37,7 @@ export function beginStructuredAgentSessionAuthoritativeInventory(): number {
   return authoritativeInventorySequence
 }
 
-export function claimStructuredAgentLaunchCancellationCleanups(
+function claimStructuredAgentLaunchCancellationCleanups(
   executionHostId: ExecutionHostId
 ): readonly string[] {
   restoreCancellationRetirementFences()
@@ -57,7 +52,7 @@ export function claimStructuredAgentLaunchCancellationCleanups(
   return claimed
 }
 
-export function settleStructuredAgentLaunchCancellationCleanup(
+function settleStructuredAgentLaunchCancellationCleanup(
   sessionId: string,
   succeeded: boolean
 ): void {

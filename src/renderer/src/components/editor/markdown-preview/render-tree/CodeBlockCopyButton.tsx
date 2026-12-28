@@ -1,16 +1,21 @@
 import React, { useCallback, useRef, useState } from 'react'
 import { Copy, Check } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
+import {
+  toCodeClipboardText,
+  withoutRenderedCodeNewline
+} from '@/lib/clipboard/clipboard-line-endings'
 
 type CodeBlockCopyButtonProps = React.HTMLAttributes<HTMLPreElement> & {
   children?: React.ReactNode
   wrapInPre?: boolean
+  hasRenderedNewline: boolean
 }
 
 export default function CodeBlockCopyButton({
   children,
   wrapInPre = true,
+  hasRenderedNewline,
   ...props
 }: CodeBlockCopyButtonProps): React.JSX.Element {
   const t = useTranslate()
@@ -49,7 +54,9 @@ export default function CodeBlockCopyButton({
     })
 
     void window.api.ui
-      .writeClipboardText(toCodeClipboardText(text))
+      .writeClipboardText(
+        toCodeClipboardText(hasRenderedNewline ? withoutRenderedCodeNewline(text) : text)
+      )
       .then(() => {
         if (!isMountedRef.current) {
           return
@@ -64,7 +71,7 @@ export default function CodeBlockCopyButton({
       .catch(() => {
         // Clipboard permission failures must not disrupt the preview.
       })
-  }, [children, clearCopiedResetTimer])
+  }, [children, clearCopiedResetTimer, hasRenderedNewline])
 
   return (
     <div

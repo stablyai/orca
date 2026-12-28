@@ -1,0 +1,100 @@
+/* The intro card's hero: the rail slides in, then Activity rows arrive one by one, on a 7s loop. */
+@keyframes orca-app-rail-intro-rail-in {
+  0% {
+    transform: translateX(-100%);
+  }
+  10%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes orca-app-rail-intro-row-in {
+  0%,
+  14% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  22%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  96%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes orca-app-rail-intro-dot-ping {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  80%,
+  100% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+
+@keyframes orca-app-rail-intro-bar-pulse {
+  0%,
+  100% {
+    box-shadow:
+      var(--notice-shadow),
+      0 0 0 4px color-mix(in srgb, var(--unread) 12%, transparent);
+  }
+  40% {
+    box-shadow:
+      var(--notice-shadow),
+      0 0 0 10px color-mix(in srgb, var(--unread) 28%, transparent);
+  }
+}
+
+.orca-app-rail-intro-rail {
+  animation: orca-app-rail-intro-rail-in 7s cubic-bezier(0.32, 0.72, 0, 1) infinite;
+}
+
+.orca-app-rail-intro-row {
+  opacity: 0;
+  animation: orca-app-rail-intro-row-in 7s cubic-bezier(0.32, 0.72, 0, 1) infinite;
+}
+
+.orca-app-rail-intro-row:nth-child(3) {
+  animation-delay: 0.35s;
+}
+
+.orca-app-rail-intro-row:nth-child(4) {
+  animation-delay: 0.7s;
+}
+
+.orca-app-rail-intro-dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--unread);
+  opacity: 0;
+  animation: orca-app-rail-intro-dot-ping 2.2s ease-out infinite;
+}
+
+.orca-app-rail-intro-bar {
+  box-shadow:
+    var(--notice-shadow),
+    0 0 0 4px color-mix(in srgb, var(--unread) 12%, transparent);
+  animation: orca-app-rail-intro-bar-pulse 1.6s ease-out 0.45s 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orca-app-rail-intro-rail,
+  .orca-app-rail-intro-row,
+  .orca-app-rail-intro-dot::after,
+  .orca-app-rail-intro-bar {
+    animation: none;
+  }
+
+  .orca-app-rail-intro-row {
+    opacity: 1;
+  }
+}

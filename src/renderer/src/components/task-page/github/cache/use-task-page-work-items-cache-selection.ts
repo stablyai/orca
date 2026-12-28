@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { shallow } from '@/store/shallow'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getTaskPageRepoCacheRows,
   createTaskPageWorkItemsCacheSelector
@@ -15,7 +15,7 @@ export function useTaskPageWorkItemsCacheSelection(
   githubPerRepoPageLimit: number,
   appliedWorkItemsCacheQuery: string
 ) {
-  const collections = useAppStore((s) => s.githubSourceCollections)
+  const collections = useAppStoreKey('githubSourceCollections')
   // Why: only the selected owners' candidate references; another owner's publication keeps this snapshot.
   const selectCandidates = useMemo(() => {
     let last: ReturnType<typeof collections.candidate>[] = []
@@ -54,7 +54,9 @@ export function useTaskPageWorkItemsCacheSelection(
     [appliedWorkItemsCacheQuery, workItemsCacheRows, candidates]
   )
   const { current: selectedWorkItemsCacheEntries, display: sourceDisplayWorkItemsCacheEntries } =
-    useAppStore((s) => selectWorkItemsCacheEntries(s.workItemsCache))
+    useAppStoreKey('workItemsCache', (workItemsCache) =>
+      selectWorkItemsCacheEntries(workItemsCache)
+    )
   useEffect(() => {
     // After commit: a present current entry (even unresolved) becomes the row's display entry; rows that left drop theirs.
     const displayCacheKeys = sourceDisplayCacheKeysRef.current

@@ -1,3 +1,4 @@
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { MiniMaxCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 import type { ZcodePlanCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { DeepSeekCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
@@ -19,7 +20,7 @@ export class UsageCredentialsHostOutdatedError extends Error {
 
 async function callHost<TResult>(
   environmentId: string,
-  method: string,
+  method: RpcMethodName,
   params?: unknown
 ): Promise<TResult> {
   // Why never local on refusal: the key belongs to the host whose poller reads it.

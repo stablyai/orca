@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
@@ -144,7 +145,7 @@ export function WorkspaceFilterOptionRow({
 /** Main-window-only filter row for workspaces, folder workspaces, and projects owned by another window. */
 export function HidePoppedOutWorkspacesFilterRow(): React.JSX.Element | null {
   const t = useTranslate()
-  const hide = useAppStore((s) => s.hidePoppedOutWorkspaces)
+  const hide = useAppStoreKey('hidePoppedOutWorkspaces')
   const setHide = appStoreActions.setHidePoppedOutWorkspaces
   if (!canHidePoppedOut()) {
     return null

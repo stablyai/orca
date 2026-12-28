@@ -11,7 +11,7 @@ import {
   type FloatingTerminalPanelCommittedBounds
 } from './floating-terminal-panel-bounds'
 import { shouldRestoreMaximizedPanelBounds } from './floating-terminal-panel-restore-geometry'
-import { readPersistedFloatingTerminalPanelViewState } from '../state/floating-terminal-panel-view-state'
+import { readPersistedFloatingTerminalPanelViewState } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
 
 export type FloatingTerminalPanelBoundsState = {
   committedBounds: FloatingTerminalPanelCommittedBounds

@@ -2,21 +2,25 @@ import { memo, useCallback, useEffect, useMemo } from 'react'
 import {
   listBrowserPageViewportIdsInSlot,
   registerBrowserOverlaySlotViewport
-} from '../host-guest/viewport/browser-page-viewport'
-import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
+} from '@/lib/browser/guest/browser-page-viewport'
+import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import BrowserPane from './browser-workspace-pane'
-import { DeferredBrowserContent } from './DeferredBrowserContent'
+import {
+  DeferredBrowserContent,
+  DeferredBrowserWorkspace,
+  useBrowserOverlayPaintable
+} from './DeferredBrowserContent'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { tabGroupBodyAnchorName } from '../../tab-group/retained-pane/tab-group-body-anchor'
 import { useTabGroupOverlayFrame } from '../../tab-group/retained-pane/use-tab-group-overlay-frame'
 import { PaneCard } from '../../tab-group/panel/PaneCard'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { useBrowserGuestPaintRetention } from '../host-guest/retention/browser-guest-paint-retention'
 import {
   isClientHostedBrowserRowSelectionLive,
   useClientHostedBrowserRowSelection,
@@ -24,7 +28,6 @@ import {
 } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { ClientHostedBrowserHostRowPane } from './client-hosted/client-hosted-browser-host-row-pane'
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
-import { useAnyBrowserPageMountAdmission } from '../host-guest/retention/browser-page-mount-admission'
 import { BrowserExtensionSidePanelDock } from '../extension-side-panel/BrowserExtensionSidePanelDock'
 import { appStoreActions } from '@/store/actions'
 
@@ -82,13 +85,7 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
     [browserTab.id]
   )
   const anchorName = groupId !== undefined ? tabGroupBodyAnchorName(groupId) : undefined
-  const browserPageIds =
-    browserTab.pageIds && browserTab.pageIds.length > 0
-      ? browserTab.pageIds
-      : [browserTab.activePageId ?? browserTab.id]
-  const needsGuestPaint = useBrowserGuestPaintRetention(browserPageIds)
-  const isMountAdmitted = useAnyBrowserPageMountAdmission(browserPageIds)
-  const isPaintable = isActive || needsGuestPaint || isMountAdmitted
+  const isPaintable = useBrowserOverlayPaintable(browserTab, isActive)
   // Anchor changes move tabs without reparenting guests; unassigned orphans stay hidden.
   const style: React.CSSProperties = useMemo(
     () =>
@@ -115,11 +112,12 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
           },
     [anchorName, isActive, isPaintable]
   )
+  // Portaled content still bubbles React focus here, so an inert hidden slot must not claim its group.
   const handleFocus = useCallback(() => {
-    if (groupId !== undefined && onFocusOwningGroup) {
+    if (isActive && groupId !== undefined && onFocusOwningGroup) {
       onFocusOwningGroup(groupId)
     }
-  }, [groupId, onFocusOwningGroup])
+  }, [groupId, isActive, onFocusOwningGroup])
 
   return (
     <div
@@ -129,20 +127,22 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       data-browser-overlay-tab-id={browserTab.id}
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       {...paneFrame}
+      inert={!isActive}
+      aria-hidden={!isActive}
       onPointerDown={handleFocus}
       onFocusCapture={handleFocus}
     >
       <PaneCard clip="clip" surfaceClassName="bg-background">
         <div ref={setSlotViewportRef} className="absolute inset-0 flex min-h-0 flex-col" />
         <BrowserExtensionSidePanelDock workspace={browserTab} isPaintable={isPaintable} />
-        <DeferredBrowserContent mountEligible={isPaintable} retainMounted={isWorktreeActive}>
+        <DeferredBrowserWorkspace mountEligible={isPaintable} retainMounted={isWorktreeActive}>
           <BrowserPane
             browserTab={browserTab}
             isWorktreeActive={isWorktreeActive}
             isActive={isActive}
             chromeShortcutScope={chromeShortcutScope}
           />
-        </DeferredBrowserContent>
+        </DeferredBrowserWorkspace>
       </PaneCard>
     </div>
   )
@@ -156,7 +156,13 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
   worktreeId: string
   isWorktreeActive: boolean
 }): React.JSX.Element {
-  const { browserTabs, unifiedTabs, groups, focusedGroupId } = useAppStore(
+  const { browserTabs, unifiedTabs, groups, focusedGroupId } = useAppStoreFields(
+    [
+      'browserTabsByWorktree',
+      'unifiedTabsByWorktree',
+      'groupsByWorktree',
+      'activeGroupIdByWorktree'
+    ],
     useShallow((state) => ({
       browserTabs: state.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS,
       unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
@@ -340,7 +346,7 @@ export const RetainedBrowserPaneOverlayLayer = memo(function RetainedBrowserPane
   mountEligible: boolean
 }): React.JSX.Element | null {
   return (
-    <DeferredBrowserContent mountEligible={mountEligible}>
+    <DeferredBrowserContent mountEligible={mountEligible} retainMounted>
       <BrowserPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isWorktreeActive} />
     </DeferredBrowserContent>
   )
