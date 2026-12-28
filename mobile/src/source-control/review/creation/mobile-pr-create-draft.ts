@@ -5,11 +5,13 @@ import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidat
 import { resolveCreateReviewSeedFromCommits } from '../../../../../src/shared/source-control/hosted-review/hosted-review-create-seed'
 import {
   hostedReviewBaseForGeneration,
+  hostedReviewBaseMatchesHead,
   normalizeCreateReviewBaseSearchResults
 } from '../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../src/shared/text-generation/text-generation-client-timeout'
 import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
+import { readMobileSavedBaseRefs } from '../../branches/mobile-branch-base-ref'
 import { fetchMobileGitHistory } from '../../history/mobile-git-history'
 import type {
   MobileGitHistoryItem,
@@ -54,9 +56,11 @@ export async function loadMobilePrCreateDraft(
   const readHistory = () =>
     fetchMobileGitHistory(client, worktreeId, undefined, wakeWslDistro).catch(() => null)
   const historyRead = readHistory()
+  const base = await readSavedReviewBase(client, worktreeId, input.branch)
   const prefill = await resolveMobilePrPrefill(client, worktreeId, {
     branch: input.branch,
     title: '',
+    ...(base ? { base } : {}),
     ...getMobilePrEligibilityReadiness(input.status),
     wakeWslDistro
   })
@@ -84,6 +88,24 @@ export async function loadMobilePrCreateDraft(
     body: seed.body,
     base: prefill.base
   }
+}
+
+// Desktop's order; a base that is this very branch is skipped, so develop can still go into main.
+async function readSavedReviewBase(
+  client: UnvalidatedRpcRequestPort,
+  worktreeId: string,
+  branch: string
+): Promise<string | undefined> {
+  let saved = await readMobileSavedBaseRefs(client, worktreeId)
+  if (!saved.complete) {
+    saved = await readMobileSavedBaseRefs(client, worktreeId)
+  }
+  return (
+    [saved.worktreeBaseRef, saved.repoBaseRef]
+      // The full form can come back as a local branch this clone lacks, and creating saves it.
+      .map((ref) => ref?.replace(/^refs\/remotes\/(?=(?:origin|upstream)\/)/, ''))
+      .find((ref) => ref && !hostedReviewBaseMatchesHead(ref, branch))
+  )
 }
 
 function commitBody(message: string | undefined): string {

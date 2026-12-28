@@ -92,7 +92,7 @@ export async function resolveMobileHostedReviewPrefill(
 ): Promise<MobileHostedReviewPrefill> {
   const fallback: MobileHostedReviewPrefill = {
     provider: 'github',
-    base: 'main',
+    base: args.base || 'main',
     title: args.title,
     body: ''
   }

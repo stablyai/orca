@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { prepareMobileHostedReviewCreateIntent } from './mobile-hosted-review-create-intent'
+import { loadMobilePrCreateDraft } from './mobile-pr-create-draft'
 
 vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-US' }] }))
 
@@ -64,5 +65,37 @@ describe('Create PR with a capped change listing', () => {
 
     await expect(outcome).resolves.toEqual({ ok: false, error: 'Failed to stage changes' })
     expect(sendRequest.mock.calls.map((call) => call[0])).toEqual(['git.status', 'git.bulkStage'])
+  })
+})
+
+describe('Create PR base', () => {
+  it.each([
+    [{ baseRef: 'refs/remotes/origin/release/1' }, 'origin/develop', 'origin/release/1'],
+    [{}, 'origin/develop', 'origin/develop'],
+    [{ baseRef: 'origin/feature/x' }, undefined, 'origin/main']
+  ])('follows workspace %j, then project %s', async (worktree, worktreeBaseRef, expected) => {
+    const sendRequest = vi.fn<RpcClient['sendRequest']>(async (method, params) => {
+      switch (method) {
+        case 'worktree.show':
+          return ok({ worktree: { branch: 'feature/x', ...worktree } })
+        case 'repo.list':
+          return ok({ repos: [{ id: 'repo', path: '/repo', worktreeBaseRef }] })
+        case 'hostedReview.getCreationEligibility': {
+          const base = typeof params === 'object' && params && 'base' in params ? params.base : null
+          return ok({ provider: 'github', canCreate: true, defaultBaseRef: base ?? 'origin/main' })
+        }
+        default:
+          throw new Error(`unexpected ${method}`)
+      }
+    })
+
+    const draft = await loadMobilePrCreateDraft(
+      { sendRequest },
+      'repo::/wt',
+      { branch: 'feature/x', status: null },
+      false
+    )
+
+    expect(draft.base).toBe(expected)
   })
 })
