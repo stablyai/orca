@@ -5,6 +5,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAvatarRead, groupAvatarRead, type ListedBot } from '../core/host-bots-operations'
 
 const GROUP_PICTURE_RETRY_MS = 10_000
+type Upload = { uri: string | null; asked: Set<string>; latestBotVersion?: string }
 type GroupPicture = { groupId: string; avatar: string; retryAt?: number }
 
 // Groups can be drawn even on a host with no bots. Mounted waits outlive a dropped client.
@@ -23,7 +24,7 @@ const listedBy = new Map<string, { client: RpcClient; key: string }>()
 const waiting = new Map<string, string>()
 // Each bot's last picture and the upload versions already asked for; the host answers a bot's current
 // picture whichever version asks, so an older version drawn in a room shows it too. Least recently drawn first.
-const uploads = new Map<string, { uri: string | null; asked: Set<string> }>()
+const uploads = new Map<string, Upload>()
 // How many mounted avatars draw each bot: a drawn picture is never dropped.
 const drawn = new Map<string, number>()
 const listeners = createKeyedUpdateListeners()
@@ -166,6 +167,7 @@ function readUpload(id: string, botId: string, avatar: string): void {
     waiting.set(id, avatar)
     return
   }
+  waiting.delete(id)
   queueRead(id, client, botId, avatar)
 }
 
@@ -191,7 +193,10 @@ function queueRead(
   avatar: string,
   group?: { key: string; retryAt?: number }
 ): void {
-  const upload = uploads.get(id) ?? { uri: null, asked: new Set<string>() }
+  const upload: Upload = uploads.get(id) ?? { uri: null, asked: new Set() }
+  if (!group) {
+    upload.latestBotVersion = avatar
+  }
   upload.asked.add(avatar)
   uploads.set(id, upload)
   // One read at a time: a long list must not pull every multi-MB picture over the link at once.
@@ -215,7 +220,10 @@ function queueRead(
           return
         }
         if (!group) {
-          waiting.set(id, avatar)
+          // A newer version may already be queued or waiting for its host to reconnect.
+          if (upload.latestBotVersion === avatar && !waiting.has(id)) {
+            waiting.set(id, avatar)
+          }
           return
         }
         uploads.delete(id)

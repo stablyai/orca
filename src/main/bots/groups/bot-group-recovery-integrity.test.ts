@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { UnreadableBotGroupError } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { selectOwnedMail } from '../../runtime/orchestration/structured-mail-owner-narrowing'
 import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'

@@ -262,48 +262,58 @@ async function retireMembers(
   const leaving = botGroupRoomMembers(previous)
     .flat()
     .filter((old) => !kept.has(old.sessionId))
-  const save = async (commit: () => void) => {
-    // Publish the bytes before the label. Keep the old picture until the record commits.
-    if (avatarPng) {
-      await writeBotGroupAvatar(group, avatarPng)
-    }
-    const changed = group.avatar !== previous.avatar
-    try {
-      commit()
-    } catch (error) {
-      if (changed && avatarPng) {
-        await removeBotGroupAvatar(group)
+  // Session journals can advance during file I/O. Stage the picture before freezing any turns.
+  if (avatarPng) {
+    await writeBotGroupAvatar(group, avatarPng)
+  }
+  const changed = group.avatar !== previous.avatar
+  try {
+    if (leaving.length === 0) {
+      groups.store.put(group)
+    } else {
+      const leavingSessionIds = new Set(leaving.map((member) => member.sessionId))
+      const reads = botChatReads(groups.runtime)
+      const takesOver = groupTakesOver(groups, group.id)
+      const frozen = new Map<string, BotGroupTurnStretch>()
+      const leavingTurns = groups.store
+        .messages(group.id, Number.MAX_SAFE_INTEGER)
+        .flatMap((message) => message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId)))
+      for (const turn of leavingTurns) {
+        // One turn per read, as the room reads it, so a long chat never has to fit one reply.
+        const read = await reads.turnItems(turn.sessionId, [turn], undefined, takesOver)
+        for (const [operationId, { items, ...continuation }] of read) {
+          frozen.set(operationId, { ...continuation, items: frozenBotGroupTurnItems(items) })
+        }
       }
-      throw error
+      saveRemoval(groups, group, leavingSessionIds, frozen)
     }
-    joined?.save()
-    if (leaving.length) {
-      publishMembershipRevocation(leaving)
+  } catch (error) {
+    if (changed && avatarPng) {
+      await removeBotGroupAvatar(group)
     }
-    if (changed && previous.avatar) {
-      await removeBotGroupAvatar(previous)
-    }
+    throw error
   }
-  if (leaving.length === 0) {
-    await save(() => groups.store.put(group))
-    groups.changed()
-    return group
+  joined?.save()
+  if (leaving.length) {
+    publishMembershipRevocation(leaving)
   }
-  const leavingSessionIds = new Set(leaving.map((member) => member.sessionId))
-  const reads = botChatReads(groups.runtime)
-  const takesOver = groupTakesOver(groups, group.id)
-  const frozen = new Map<string, BotGroupTurnStretch>()
-  const leavingTurns = groups.store
-    .messages(group.id, Number.MAX_SAFE_INTEGER)
-    .flatMap((message) => message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId)))
-  for (const turn of leavingTurns) {
-    // One turn per read, as the room reads it, so a long chat never has to fit one reply.
-    const read = await reads.turnItems(turn.sessionId, [turn], undefined, takesOver)
-    for (const [operationId, { items, ...continuation }] of read) {
-      frozen.set(operationId, { ...continuation, items: frozenBotGroupTurnItems(items) })
-    }
+  if (changed && previous.avatar) {
+    await removeBotGroupAvatar(previous)
   }
-  const saveRemoval = () => {
+  if (leaving.length) {
+    await closeSessions(groups, leaving)
+  }
+  groups.changed()
+  return group
+}
+
+function saveRemoval(
+  groups: BotGroupRuntime,
+  group: BotGroup,
+  leavingSessionIds: ReadonlySet<string>,
+  frozen: ReadonlyMap<string, BotGroupTurnStretch>
+): void {
+  groups.store.transaction(() => {
     groups.store.put(group)
     for (const message of groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)) {
       const retired = message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId))
@@ -324,11 +334,7 @@ async function retireMembers(
         })
       })
     }
-  }
-  await save(() => groups.store.transaction(saveRemoval))
-  await closeSessions(groups, leaving)
-  groups.changed()
-  return group
+  })
 }
 
 /** Each room remembers the sessions that left it, so its Session History rows still open it. */
