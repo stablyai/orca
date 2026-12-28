@@ -26,6 +26,7 @@ describe('stripCredentialsFromMessage', () => {
     ['https://user:pa"ss@host/repo', 'https://host/repo'],
     ['https://to"ken@host/repo', 'https://host/repo'],
     ['https://user:pa<s>s@host/repo', 'https://host/repo'],
+    ["'https://user:pa'ss@host/repo'", "'https://host/repo'"],
     ['custom+git.1://user:sec:ret@host/repo', 'custom+git.1://host/repo'],
     ['SSH://git:secret@host/repo', 'SSH://host/repo'],
     ['HTTPS://token@host/repo', 'HTTPS://host/repo'],
