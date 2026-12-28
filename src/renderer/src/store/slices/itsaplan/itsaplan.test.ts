@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { create } from 'zustand'
 import type { AppState } from '../../types'
-import type { ItsaplanIssue } from '../../../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
 import { itsaplanIssueListCacheKey } from './itsaplan-slice-contract'
 import { createItsaplanSlice } from './itsaplan'
 

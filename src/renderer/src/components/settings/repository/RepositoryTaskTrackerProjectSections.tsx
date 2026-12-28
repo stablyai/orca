@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
 import { RepositoryItsaplanProjectSection } from './RepositoryItsaplanProjectSection'
 

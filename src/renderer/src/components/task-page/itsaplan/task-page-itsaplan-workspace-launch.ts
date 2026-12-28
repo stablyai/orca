@@ -3,9 +3,9 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
-import type { ItsaplanIssue } from '../../../../../shared/itsaplan/itsaplan-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { getItsaplanIssueWorkspaceSeed } from '../task-page-source-context'
 
 export function buildItsaplanLinkedWorkItem(issue: ItsaplanIssue): LinkedWorkItemSummary {

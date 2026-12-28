@@ -10,10 +10,10 @@ import type {
   ItsaplanProjectMetadata,
   ItsaplanResult,
   ItsaplanViewer
-} from '../../../shared/itsaplan/itsaplan-types'
+} from '#shared/itsaplan/itsaplan-types'
 
 // Read methods throw an Error whose message starts with the failure code; mutations return ItsaplanFailure.
-export type ItsaplanApi = {
+export type ItsaplanClient = {
   detectApiUrl: (args: {
     appUrl: string
   }) => Promise<ItsaplanResult<{ appUrl: string; apiUrl: string }>>

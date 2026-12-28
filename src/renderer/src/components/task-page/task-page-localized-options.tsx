@@ -21,7 +21,7 @@ import type { GitHubPRStateChip, GitHubPRWhoChip } from './github/listing/task-p
 import type { TaskProvider } from '../../../../shared/work-items/task-providers'
 import type { TaskViewPresetId } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { LinearIcon } from '@/components/icons/LinearIcon'
-import type { ItsaplanStateType } from '../../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanStateType } from '#shared/itsaplan/itsaplan-types'
 
 export type GitLabTaskFilter = 'opened' | 'merged' | 'closed' | 'all'
 export type GitLabIssueFilter = 'opened' | 'assigned-to-me'

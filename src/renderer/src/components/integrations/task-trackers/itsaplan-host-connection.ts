@@ -10,7 +10,7 @@ import {
 import {
   itsaplanRequestFailure,
   type ItsaplanConnectionStatus
-} from '../../../../../shared/itsaplan/itsaplan-types'
+} from '#shared/itsaplan/itsaplan-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { ItsaplanConnectDialogHost } from '../../itsaplan-connect-dialog'
 import type { IntegrationCardConnection } from './integration-card-connection'

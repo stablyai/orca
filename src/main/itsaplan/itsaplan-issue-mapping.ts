@@ -7,7 +7,7 @@ import {
   type ItsaplanProject,
   type ItsaplanProjectMetadata,
   type ItsaplanStateType
-} from '../../shared/itsaplan/itsaplan-types'
+} from '#shared/itsaplan/itsaplan-types'
 
 // List and search hits omit description; get-issue includes it.
 export type ItsaplanRawIssue = {

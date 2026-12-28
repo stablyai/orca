@@ -1,12 +1,9 @@
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import type { StateCreator } from 'zustand'
 import { createRuntimeItsaplanClient } from '@/runtime/itsaplan/runtime-itsaplan-client'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
-import type {
-  ItsaplanConnectionStatus,
-  ItsaplanIssueDetail
-} from '../../../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanConnectionStatus, ItsaplanIssueDetail } from '#shared/itsaplan/itsaplan-types'
 import type { AppState } from '../../types'
 import { itsaplanIssueListCacheKey, type ItsaplanSlice } from './itsaplan-slice-contract'
 import {

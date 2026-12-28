@@ -2,7 +2,7 @@ import type {
   ItsaplanIssue,
   ItsaplanIssueDetail,
   ItsaplanProjectMetadata
-} from '../../../shared/itsaplan/itsaplan-types'
+} from '#shared/itsaplan/itsaplan-types'
 import { defineFixture } from '../component-fixtures/component-fixture'
 import ItsaplanIssueWorkspace from './ItsaplanIssueWorkspace'
 

@@ -31,8 +31,8 @@ import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/c
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
 import { migratePortugueseUiLanguageOnLoad } from '#shared/settings/portuguese-ui-language-migration'
 import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
-import { normalizeVisibleTaskProviders } from '../../../../../shared/work-items/task-providers'
-import { migrateVisibleTaskProviders } from '../../../../../shared/work-items/task-provider-visibility-migration'
+import { normalizeVisibleTaskProviders } from '#shared/work-items/task-providers'
+import { migrateVisibleTaskProviders } from '#shared/work-items/task-provider-visibility-migration'
 
 /** A browser-saved settings blob with each load-time migration applied. */
 export function migrateStoredWebSettings(

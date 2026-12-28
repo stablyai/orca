@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createItsaplanClientForTarget } from '@/runtime/itsaplan/runtime-itsaplan-client'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
-import type { ItsaplanConnectionStatus } from '../../../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanConnectionStatus } from '#shared/itsaplan/itsaplan-types'
 import {
   buildTaskSourceContextFromRepo,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import type { RepoOption } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export type ItsaplanSourceConnection = {

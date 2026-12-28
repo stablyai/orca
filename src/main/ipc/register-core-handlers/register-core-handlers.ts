@@ -21,7 +21,6 @@ import { registerGitHubHandlers } from '../source-control/github'
 import { registerLazyGitLabHandlers } from '../source-control/lazy-gitlab-handlers'
 import { registerLazyLinearHandlers } from '../linear/lazy-linear-handlers'
 import { registerLazyJiraHandlers } from '../jira/lazy-jira-handlers'
-import { registerLazyItsaplanHandlers } from '../itsaplan/lazy-itsaplan-handlers'
 import { registerLazyCrashReportingHandlers } from '../crash-reporting/lazy-crash-reporting-handlers'
 import { registerLazyRateLimitHandlers } from '../lazy-rate-limits-handlers'
 import { registerRuntimeHandlers } from '../runtime'
@@ -137,7 +136,6 @@ export async function registerCoreHandlers(
     registerLazySecondaryIpcHandlers(store, stats, runtime, keybindings)
     registerLazyLinearHandlers()
     registerLazyJiraHandlers(store, commitMessageAgentEnv)
-    registerLazyItsaplanHandlers()
     if (crashReports) {
       registerLazyCrashReportingHandlers(crashReports)
     }

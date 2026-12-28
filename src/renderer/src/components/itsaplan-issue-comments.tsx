@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import type { ItsaplanComment } from '../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanComment } from '#shared/itsaplan/itsaplan-types'
 import { formatRelativeTime } from './task-page/task-page-source-context'
 
 export function ItsaplanIssueComments({

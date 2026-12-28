@@ -1,5 +1,5 @@
-import { normalizeJiraProjectReference } from '../../../../shared/jira/jira-project-reference'
-import { normalizeItsaplanProjectReference } from '../../../../shared/itsaplan/itsaplan-project-reference'
+import { normalizeJiraProjectReference } from '#shared/jira/jira-project-reference'
+import { normalizeItsaplanProjectReference } from '#shared/itsaplan/itsaplan-project-reference'
 import type { RepoUpdate } from './repo-state'
 
 export function sanitizeTrackerProjectDefaults(sanitized: RepoUpdate): void {

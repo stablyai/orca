@@ -2,7 +2,7 @@ import type {
   ItsaplanConnectionStatus,
   ItsaplanResult,
   ItsaplanViewer
-} from '../../shared/itsaplan/itsaplan-types'
+} from '#shared/itsaplan/itsaplan-types'
 import { ItsaplanApiError, verifyItsaplanKey } from './client'
 import {
   clearItsaplanInstance,

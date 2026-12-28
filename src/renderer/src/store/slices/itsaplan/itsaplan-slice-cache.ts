@@ -1,7 +1,4 @@
-import type {
-  ItsaplanConnectionStatus,
-  ItsaplanIssue
-} from '../../../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanConnectionStatus, ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
 import type { ItsaplanIssueListEntry } from './itsaplan-slice-contract'
 
 export const DISCONNECTED_STATUS: ItsaplanConnectionStatus = {

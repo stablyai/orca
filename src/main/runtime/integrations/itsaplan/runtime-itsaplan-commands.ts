@@ -2,7 +2,7 @@ import type {
   ItsaplanCreateIssueArgs,
   ItsaplanIssueListQuery,
   ItsaplanIssueUpdate
-} from '../../../../shared/itsaplan/itsaplan-types'
+} from '#shared/itsaplan/itsaplan-types'
 import {
   itsaplanConnect,
   itsaplanDetectApiUrl,

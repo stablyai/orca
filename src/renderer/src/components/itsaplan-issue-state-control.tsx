@@ -13,7 +13,7 @@ import type {
   ItsaplanColumn,
   ItsaplanIssue,
   ItsaplanIssueUpdate
-} from '../../../shared/itsaplan/itsaplan-types'
+} from '#shared/itsaplan/itsaplan-types'
 
 export function useItsaplanIssueUpdate(
   issue: Pick<ItsaplanIssue, 'id' | 'projectRef'>

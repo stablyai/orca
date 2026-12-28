@@ -1,5 +1,5 @@
 import { isIP } from 'node:net'
-import type { ItsaplanResult } from '../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanResult } from '#shared/itsaplan/itsaplan-types'
 import { getMainHttpClient } from '../network/http-client'
 
 const PROBE_TIMEOUT_MS = 5_000

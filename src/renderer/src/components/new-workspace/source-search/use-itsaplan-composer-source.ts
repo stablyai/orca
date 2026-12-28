@@ -5,13 +5,13 @@ import type {
   ItsaplanIssue,
   ItsaplanIssueListQuery,
   ItsaplanProject
-} from '../../../../../shared/itsaplan/itsaplan-types'
-import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
-import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+} from '#shared/itsaplan/itsaplan-types'
+import { isSmartWorkspaceSourceQueryWithinLimit } from '#shared/new-workspace/smart-workspace-source-query'
+import type { SmartNameMode } from '#shared/new-workspace/smart-workspace-source-results'
 import {
   buildTaskSourceContextFromRepo,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import {
   RESULT_LIMIT,
   type RepoOption

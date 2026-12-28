@@ -1,7 +1,7 @@
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { useEffect, useId, useRef, useState } from 'react'
 import { LoaderCircle, Lock } from 'lucide-react'
-import type { ItsaplanFailure, ItsaplanResult } from '../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanFailure, ItsaplanResult } from '#shared/itsaplan/itsaplan-types'
 import type {
   ItsaplanConnectArgs,
   ItsaplanConnectResult

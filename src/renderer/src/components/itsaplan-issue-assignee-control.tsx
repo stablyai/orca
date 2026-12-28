@@ -6,7 +6,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import type { ItsaplanIssue, ItsaplanMember } from '../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanIssue, ItsaplanMember } from '#shared/itsaplan/itsaplan-types'
 import { useItsaplanIssueUpdate } from './itsaplan-issue-state-control'
 
 const UNASSIGNED = '__unassigned__'

@@ -5,10 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getJiraStatusTone } from '@/components/task-page/jira/listing/task-page-jira-status-tone'
-import type {
-  ItsaplanIssue,
-  ItsaplanStateType
-} from '../../../../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanIssue, ItsaplanStateType } from '#shared/itsaplan/itsaplan-types'
 import { formatRelativeTime } from '../../task-page-source-context'
 
 export function getItsaplanStateTone(stateType: ItsaplanStateType): string {

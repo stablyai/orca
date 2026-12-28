@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import type { TaskPageGroups } from '../task-page-groups'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -9,8 +9,8 @@ import type {
   ItsaplanIssueListFilters,
   ItsaplanIssueListQuery,
   ItsaplanStateType
-} from '../../../../../shared/itsaplan/itsaplan-types'
-import { normalizeTaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/itsaplan/itsaplan-types'
+import { normalizeTaskSourceContext } from '#shared/work-items/task-source-context'
 import { useTaskSearchDebouncedApply } from '../use-task-search-debounced-apply'
 import { isItsaplanInvalidApiKeyError } from './task-page-itsaplan-load-error'
 

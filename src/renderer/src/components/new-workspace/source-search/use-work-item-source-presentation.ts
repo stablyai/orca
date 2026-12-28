@@ -21,7 +21,7 @@ import {
   type RowEntry
 } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
-import type { ItsaplanIssue } from '../../../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
 
 type Foundation = ReturnType<typeof useWorkItemSourceFoundation>
 

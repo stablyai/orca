@@ -3,7 +3,7 @@ import type {
   ItsaplanInstance,
   ItsaplanResult,
   ItsaplanViewer
-} from '../../shared/itsaplan/itsaplan-types'
+} from '#shared/itsaplan/itsaplan-types'
 import { getMainHttpClient } from '../network/http-client'
 import { readItsaplanApiKey, readItsaplanInstance } from './instance-credential-store'
 import { acquire, release } from './request-queue'

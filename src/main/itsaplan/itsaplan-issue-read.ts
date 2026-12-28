@@ -5,7 +5,7 @@ import {
   type ItsaplanIssueDetail,
   type ItsaplanIssueListQuery,
   type ItsaplanProjectMetadata
-} from '../../shared/itsaplan/itsaplan-types'
+} from '#shared/itsaplan/itsaplan-types'
 import { ItsaplanApiError, itsaplanRequest } from './client'
 import { itsaplanRequireViewerId } from './itsaplan-connection'
 import {

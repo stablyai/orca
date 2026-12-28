@@ -1,43 +1,37 @@
-import type { ItsaplanApi } from '../../../../preload/api/work-items/itsaplan-api'
+import type { ItsaplanClient } from './itsaplan-client-contract'
 import { rowLessSourceTarget } from '../hosts/selection/default-creation-host'
 import type { RowLessSource as RuntimeItsaplanSettings } from '../hosts/selection/default-creation-host'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 
 const REQUEST_TIMEOUT_MS = 30_000
 const ADMIN_TIMEOUT_MS = 15_000
 
-export function createRuntimeItsaplanClient(settings: RuntimeItsaplanSettings): ItsaplanApi {
+export function createRuntimeItsaplanClient(settings: RuntimeItsaplanSettings): ItsaplanClient {
   return createItsaplanClientForTarget(rowLessSourceTarget(settings))
 }
 
-export function createItsaplanClientForTarget(target: RuntimeClientTarget): ItsaplanApi {
-  const route = <T>(
-    method: keyof ItsaplanApi,
-    args: unknown,
-    local: () => Promise<T>,
+export function createItsaplanClientForTarget(target: RuntimeClientTarget): ItsaplanClient {
+  const call = <T>(
+    method: keyof ItsaplanClient,
+    args?: unknown,
     timeoutMs = REQUEST_TIMEOUT_MS
-  ): Promise<T> =>
-    target.kind === 'environment'
-      ? callRuntimeRpc<T>(target, `itsaplan.${method}`, args, { timeoutMs })
-      : local()
-  const api = () => window.api.itsaplan
+  ): Promise<T> => callRuntimeRpc<T>(target, `itsaplan.${method}`, args, { timeoutMs })
 
   return {
-    detectApiUrl: (args) => route('detectApiUrl', args, () => api().detectApiUrl(args)),
-    connect: (args) => route('connect', args, () => api().connect(args)),
+    detectApiUrl: (args) => call('detectApiUrl', args),
+    connect: (args) => call('connect', args),
     disconnect: async () => {
-      await route('disconnect', undefined, () => api().disconnect(), ADMIN_TIMEOUT_MS)
+      await call('disconnect', undefined, ADMIN_TIMEOUT_MS)
     },
-    status: () => route('status', undefined, () => api().status(), ADMIN_TIMEOUT_MS),
-    testConnection: () => route('testConnection', undefined, () => api().testConnection()),
-    listProjects: (args) => route('listProjects', args, () => api().listProjects(args)),
-    getProjectMetadata: (args) =>
-      route('getProjectMetadata', args, () => api().getProjectMetadata(args)),
-    listIssues: (args) => route('listIssues', args, () => api().listIssues(args)),
-    getIssue: (args) => route('getIssue', args, () => api().getIssue(args)),
-    createIssue: (args) => route('createIssue', args, () => api().createIssue(args)),
-    updateIssue: (args) => route('updateIssue', args, () => api().updateIssue(args)),
-    addComment: (args) => route('addComment', args, () => api().addComment(args))
+    status: () => call('status', undefined, ADMIN_TIMEOUT_MS),
+    testConnection: () => call('testConnection'),
+    listProjects: (args) => call('listProjects', args),
+    getProjectMetadata: (args) => call('getProjectMetadata', args),
+    listIssues: (args) => call('listIssues', args),
+    getIssue: (args) => call('getIssue', args),
+    createIssue: (args) => call('createIssue', args),
+    updateIssue: (args) => call('updateIssue', args),
+    addComment: (args) => call('addComment', args)
   }
 }

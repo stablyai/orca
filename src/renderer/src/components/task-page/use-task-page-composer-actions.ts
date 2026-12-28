@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
 import type { LinearWorkspaceSelection } from '../../../../shared/linear/workspace-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
-import type { ItsaplanIssue } from '../../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
 
 import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'

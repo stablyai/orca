@@ -10,7 +10,7 @@ import {
   ListProjects,
   ProjectRef,
   UpdateIssue
-} from '../../../../../../shared/rpc-contract/itsaplan/itsaplan-params'
+} from '#shared/rpc-contract/itsaplan/itsaplan-params'
 
 const ITSAPLAN_ACCESS_CHANGE_REFUSAL =
   "An agent's CLI cannot change this server's It's a Plan access over a pairing. Change It's a Plan access in Orca Settings > Integrations."

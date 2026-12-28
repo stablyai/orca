@@ -6,7 +6,7 @@ import type {
   ItsaplanIssueUpdate,
   ItsaplanProjectMetadata,
   ItsaplanResult
-} from '../../shared/itsaplan/itsaplan-types'
+} from '#shared/itsaplan/itsaplan-types'
 import { ItsaplanApiError, itsaplanRequest } from './client'
 import {
   mapItsaplanComment,

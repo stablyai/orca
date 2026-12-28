@@ -10,7 +10,7 @@ import type {
   ItsaplanProjectMetadata,
   ItsaplanResult,
   ItsaplanViewer
-} from '../../../../../shared/itsaplan/itsaplan-types'
+} from '#shared/itsaplan/itsaplan-types'
 
 export type ItsaplanIssueListEntry = {
   issues: ItsaplanIssue[]

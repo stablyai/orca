@@ -1,4 +1,4 @@
-import type { ItsaplanProject, ItsaplanProjectMetadata } from '../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanProject, ItsaplanProjectMetadata } from '#shared/itsaplan/itsaplan-types'
 import { ItsaplanApiError, itsaplanRequest } from './client'
 import {
   mapItsaplanProjectMetadata,

@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import type { ItsaplanProjectMetadata } from '../../../../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanProjectMetadata } from '#shared/itsaplan/itsaplan-types'
 
 const UNASSIGNED = '__unassigned__'
 

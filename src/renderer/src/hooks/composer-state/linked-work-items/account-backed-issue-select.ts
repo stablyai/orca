@@ -5,14 +5,14 @@ import { buildItsaplanLinkedWorkItem } from '@/components/task-page/itsaplan/tas
 import { getItsaplanIssueWorkspaceSeed } from '@/components/task-page/task-page-source-context'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { ItsaplanIssue } from '../../../../../shared/itsaplan/itsaplan-types'
-import type { JiraIssue } from '../../../../../shared/jira/jira-types'
+import type { ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import {
   buildJiraWorkspaceSource,
   shouldApplyWorkspaceSourceAutoName
-} from '../../../../../shared/new-workspace/workspace-source'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+} from '#shared/new-workspace/workspace-source'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
 
 export function useAccountBackedIssueSelect(
   groups: Pick<

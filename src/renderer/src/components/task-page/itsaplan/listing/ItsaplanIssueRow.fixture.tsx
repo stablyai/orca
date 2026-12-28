@@ -1,4 +1,4 @@
-import type { ItsaplanIssue } from '../../../../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { ItsaplanIssueRow } from './ItsaplanIssueRow'
 

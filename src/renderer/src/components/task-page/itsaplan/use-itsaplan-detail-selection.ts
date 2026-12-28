@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ItsaplanIssue } from '../../../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanIssue } from '#shared/itsaplan/itsaplan-types'
 
 /** Why: issue ids are per server, so a detail opened on another instance must not act on this one. */
 export function useItsaplanDetailSelection() {

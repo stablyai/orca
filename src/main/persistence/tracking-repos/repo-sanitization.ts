@@ -9,7 +9,7 @@ import {
   type GhAccountBinding
 } from '../../../shared/github/accounts/account-binding'
 import { normalizeJiraProjectReference } from '../../../shared/jira/jira-project-reference'
-import { normalizeItsaplanProjectReference } from '../../../shared/itsaplan/itsaplan-project-reference'
+import { normalizeItsaplanProjectReference } from '#shared/itsaplan/itsaplan-project-reference'
 
 import { sanitizeAgentWorkspaceTrustDecision } from '../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
 import {
