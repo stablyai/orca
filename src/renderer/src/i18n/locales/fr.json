@@ -8681,6 +8681,7 @@
         },
         "managedRemoval": {
           "hostOwns": "L’hôte {{distro}} gère désormais cette compétence. Supprimez-la depuis cet hôte.",
+          "recordUnreadable": "Orca ne peut pas lire cet enregistrement d’installation : {{path}}. Fermez le programme qui l’utilise ou réparez ses autorisations. Si cela ne résout pas le problème, supprimez ce fichier. Orca ne listera alors plus la compétence à laquelle il appartient, mais conservera les fichiers de cette compétence.",
           "removed": "Supprimés : {{removed}}.",
           "removedPreserved_one": "Supprimés : {{removed}} · {{count}} skill modifié conservé.",
           "removedPreserved_other": "Supprimés : {{removed}} · {{count}} skills modifiés conservés.",
@@ -9641,6 +9642,7 @@
               "0899ebdb28": "Git a déjà oublié cet espace de travail, mais son dossier est toujours sur le disque. Utilisez Forcer la suppression pour retirer le dossier orphelin.",
               "locked": "Cet espace de travail est verrouillé par Git. Exécutez git worktree unlock <worktree-path> depuis son dépôt, puis relancez la suppression.",
               "lockedReason": "Cet espace de travail est verrouillé par Git. Git a signalé : {{value0}}. Exécutez git worktree unlock <worktree-path> depuis son dépôt, puis relancez la suppression.",
+              "partialRemoval": "Orca a déplacé ce répertoire de travail et a peut-être déjà supprimé certains fichiers.",
               "unstoppedPty": "Orca n'a pas pu confirmer que tous les terminaux de cet espace de travail sont fermés, il s'est donc arrêté avant de supprimer des fichiers. Utilisez Forcer la suppression pour le retirer quand même.",
               "unstoppedPtyLive": "Cet espace de travail a encore des terminaux actifs, Orca s'est donc arrêté avant de supprimer des fichiers. Forcer la suppression les arrêtera et abandonnera tout travail non commité qu'ils contiennent.",
               "runningAgentSession": "Orca n'a pas pu confirmer que toutes les sessions d'agent de cet espace de travail sont fermées. Utilisez Forcer la suppression pour le supprimer quand même.",
@@ -16174,6 +16176,10 @@
           "noServers": "Aucun serveur",
           "makeLocalDefault": "Ouvrir les nouveaux projets sur cet ordinateur",
           "updateArrow": "→ {{version}}",
+          "wslProjectsMoved": "Certains projets WSL ne s’ouvrent que dans son application Orca",
+          "wslProjectsMovedHelp": "L’application Orca sur cet ordinateur a déplacé certains projets vers un hôte WSL, et orca serve ne peut pas les ouvrir. Arrêtez orca serve sur cet ordinateur et ouvrez l’application Orca pour les utiliser.",
+          "wslProjectsNeedApp": "Ses projets WSL nécessitent l’application Orca",
+          "wslProjectsNeedAppHelp": "Ce serveur a des projets dans une distribution WSL. Les hôtes WSL ne fonctionnent que dans l’application Orca ; pour ces projets, utilisez l’application Orca de cet ordinateur comme serveur plutôt qu’orca serve.",
           "sharedLinks_one": "Partagé · {{count}} lien",
           "sharedLinks_many": "Partagé · {{count}} liens",
           "sharedLinks_other": "Partagé · {{count}} liens"
@@ -23448,7 +23454,10 @@
         "uploadNotSent": "Non envoyé : impossible de joindre {{host}}.",
         "uploadHostUnreachable": "Impossible de joindre {{host}}.",
         "uploadIncomplete": "Le téléversement de {{name}} n’a pas abouti. {{reason}}",
-        "searchBotChats": "Rechercher un chat"
+        "searchBotChats": "Rechercher un chat",
+        "preparingDrop": "Préparation des fichiers déposés…",
+        "imageReorderHint": "Faites glisser pour réorganiser, ou appuyez sur Maj avec la flèche gauche ou droite.",
+        "imageMoved": "Image déplacée à la position {{position}} sur {{total}}."
       },
       "tool": {
         "result": "Résultat",

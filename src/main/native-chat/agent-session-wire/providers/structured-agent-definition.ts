@@ -43,6 +43,8 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
     effortDefaultsToModel: boolean
     /** Saved options as the chat's listing names them; null when it names them as saved. */
     listedSelection?: StructuredAgentListedSelection
+    /** Send a saved model#variant as one choice even when the picker shows two controls. */
+    chatModelSplitsVariant?: true
     /** The model a resume cursor names; cold resume restores it. */
     recordedModel?: (cursor: string | undefined) => string | undefined
     /** The level a chat runs once it leaves the recorded model for another listed row. */
