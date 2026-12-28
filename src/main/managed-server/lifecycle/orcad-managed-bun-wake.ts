@@ -1,6 +1,7 @@
 /** A Bun server that keeps failing moves to its Node partner one failure before the brake stops all starts. */
 import { isOrcadLaunchFailure } from '../activation/orcad-launch-failure'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
+import { canPairBunServer } from '../host-state/bun-server-host-support'
 import type { ManagedOrcadCrashLoopBrake } from './orcad-managed-crash-loop'
 
 const FAILED_RUNS_BEFORE_LEAVING_BUN = 2
@@ -35,7 +36,7 @@ async function leftFailingBunServer(
   { environmentId, hostLabel, slot }: FailingWake
 ): Promise<boolean> {
   const failures = brake.recentFailures(environmentId)
-  if (slot.host.os !== 'linux' || failures < FAILED_RUNS_BEFORE_LEAVING_BUN) {
+  if (!canPairBunServer(slot.host) || failures < FAILED_RUNS_BEFORE_LEAVING_BUN) {
     return false
   }
   const reason =

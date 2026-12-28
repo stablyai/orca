@@ -20,6 +20,7 @@ import {
   writeAtomicOrcadRemoteRecord
 } from '../install/orcad-remote-record-file'
 import type { OrcadRemoteExecTarget } from '../install/orcad-remote-runtime-control'
+import { canPairBunServer } from '../host-state/bun-server-host-support'
 import { withNodeFallbackVersion, type OrcadActivationRecord } from './orcad-activation-record'
 import {
   readOrcadActivationRecordStrict,
@@ -41,11 +42,11 @@ function statePath(target: FallbackTarget): string {
   )
 }
 
-/** Null when the file is damaged or newer than this build; absent means Bun never ran here. Linux only. */
+/** Null when the file is damaged or newer than this build; absent means Bun never ran here. POSIX hosts only. */
 export async function readOrcadRuntimeFallbackState(
   target: FallbackTarget
 ): Promise<OrcadRuntimeFallbackState | null> {
-  if (target.host.os !== 'linux') {
+  if (!canPairBunServer(target.host)) {
     return emptyOrcadRuntimeFallbackState()
   }
   let read
