@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -84,5 +86,8 @@ export function withKeepOpenDefault<T>(
     dispatchId,
     (sessionId) => botOfSession(runtime.bots, sessionId) !== null
   )
-  return { ...receipt, keepOpenByDefault }
+  return { ...receipt, keepOpenByDefault } satisfies AddedReplyField<
+    WorkerStartReceipt,
+    'keepOpenByDefault'
+  >
 }

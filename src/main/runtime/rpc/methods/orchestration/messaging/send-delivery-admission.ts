@@ -1,3 +1,5 @@
+import type { FinishPublication } from './sent-session-request-recovery'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -170,11 +172,11 @@ export function admitPointToPointDelivery(
 export function finishPointToPointReceipt(
   runtime: OrcaRuntimeService,
   to: string,
-  sent: { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> },
+  sent: { receipt: OrchestrationSendResult; finishPublication?: FinishPublication },
   takenByWaiter: boolean,
   federated: boolean,
   type?: string
-): unknown {
+): OrchestrationSendResult | Promise<OrchestrationSendResult> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const settled = type === 'worker_done' ? settledDispatchId(sent.receipt) : undefined
   followThroughWorkerReport(runtime, db, settled)

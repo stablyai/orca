@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
@@ -71,11 +73,11 @@ const EmptyRunCheck = lazyZodSchema(() =>
   })
 )
 
-export function withWorkerStartNext(
-  receipt: unknown,
+export function withWorkerStartNext<T>(
+  receipt: T,
   /** Set when an older execution host will not report this worker's turn stops. */
   silentHost?: { name: string; dispatchId: string; cli: string }
-): unknown {
+): T {
   const ready = ReadyWorkerStart.safeParse(receipt)
   if (!ready.success) {
     return receipt
@@ -83,20 +85,26 @@ export function withWorkerStartNext(
   const next = silentHost
     ? `${AWAIT_WAKE} ${silentHost.name} cannot report a worker that stops without worker_done, so if no report arrives, run \`${silentHost.cli} orchestration worker-show --dispatch ${silentHost.dispatchId}\`.`
     : AWAIT_WAKE
-  return { ...ready.data, next }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a loose schema's output keeps every field of `receipt`.
+  return { ...ready.data, next } satisfies AddedReplyField<WorkerStartReceipt, 'next'> as T &
+    typeof ready.data
 }
 
 /** Adds the one-time tip to a ready start's receipt, if `claim` wins it. */
-export async function withCodeWorkTipNext(
-  receipt: unknown,
+export async function withCodeWorkTipNext<T>(
+  receipt: T,
   claim: () => Promise<boolean>
-): Promise<unknown> {
+): Promise<T> {
   const ready = ReadyWorkerStart.safeParse(receipt)
   if (!ready.success || !(await claim())) {
     return receipt
   }
   const { next } = ready.data
-  return { ...ready.data, next: next ? `${next} ${CODE_WORK_TIP}` : CODE_WORK_TIP }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a loose schema's output keeps every field of `receipt`.
+  return {
+    ...ready.data,
+    next: next ? `${next} ${CODE_WORK_TIP}` : CODE_WORK_TIP
+  } satisfies AddedReplyField<WorkerStartReceipt, 'next'> as T & typeof ready.data
 }
 
 export async function withRunCheckNext(
