@@ -3,6 +3,7 @@ import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-ru
 import type { BackendWindowGraphLifecycleEvent } from '#shared/backend/backend-window-graph-ipc-channels'
 import {
   BackendWindowVisibilityStateSchema,
+  type BackendStatusBarVisibilitySnapshot,
   type BackendWindowTableRow
 } from '#shared/backend/backend-window-host-contract'
 import {
@@ -91,9 +92,20 @@ function createWindowDirectory(
       existing.row.windowId === row.windowId &&
       existing.row.rendererId === row.rendererId
     ) {
-      const wasCrashed = existing.row.crashed
+      const previous = existing.row
       existing.row = row
-      if (!wasCrashed && row.crashed) {
+      if (row.windowKey === MAIN_WINDOW_KEY) {
+        const wasVisible = previous.visible && !previous.minimized
+        const visible = row.visible && !row.minimized
+        if (visible && !wasVisible) {
+          existing.emitter.emit(previous.minimized ? 'restore' : 'show')
+        } else if (wasVisible && !visible) {
+          existing.emitter.emit(row.minimized ? 'minimize' : 'hide')
+        } else if (visible && previous.focused !== row.focused) {
+          existing.emitter.emit(row.focused ? 'focus' : 'blur')
+        }
+      }
+      if (!previous.crashed && row.crashed) {
         markCrashed(existing)
       } else if (row.loading && !row.crashed) {
         markReload(row.windowId)
@@ -226,6 +238,8 @@ export function installBackendWindowRelays(deps: {
   readonly coreIpcHost: BackendCoreIpcHost
   readonly callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
   readonly notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
+  readonly applyStatusBarVisibility?: (next: BackendStatusBarVisibilitySnapshot) => void
+  readonly syncLimitsWindows?: (main: RuntimeNotifierWindow | null, hasWindows: boolean) => void
   readonly setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
 }) {
   const { runtime, coreIpcHost, callHost, notifyHost, setWindowSurface } = deps
@@ -281,6 +295,7 @@ export function installBackendWindowRelays(deps: {
       } else {
         clearProcessRuntimeNotifier(runtime)
       }
+      deps.syncLimitsWindows?.(dir.byKey.get(MAIN_WINDOW_KEY)?.window ?? null, dir.byKey.size > 0)
       syncSleepingMail()
     }
   }
@@ -367,6 +382,9 @@ export function installBackendWindowRelays(deps: {
     if (parsed.data.reconnected && !restoreFinished) {
       awaitingRestore = true
     }
+    if (parsed.data.statusBarVisible) {
+      deps.applyStatusBarVisibility?.(parsed.data.statusBarVisible)
+    }
     dir.applyVisibility(parsed.data.windows, parsed.data.visible)
     syncNotifier()
   }
@@ -393,6 +411,7 @@ export function installBackendWindowRelays(deps: {
         clearProcessRuntimeNotifier(runtime)
         loggedFailures.clear()
         dir.dispose()
+        deps.syncLimitsWindows?.(null, false)
       }
     }
   }

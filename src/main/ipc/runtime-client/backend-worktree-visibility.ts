@@ -111,11 +111,11 @@ export function installBackendWorktreeVisibility(
 ) {
   const shown = new WeakSet<BrowserWindow>()
   const contents = new WeakMap<BrowserWindow, WebContents>()
-  let connected = false
+  let connection: AbortController | null = null
   let lastSerialized: string | null = null
   let publishSeq = 0
   const publish = (focusedWindow: BrowserWindow | null = null, reconnected = false): void => {
-    if (!connected) {
+    if (!connection) {
       return
     }
     const allFull = fullAppWindows()
@@ -161,13 +161,17 @@ export function installBackendWorktreeVisibility(
     const seq = ++publishSeq
     lastSerialized = serialized
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel: 'window:visibility',
-        senderId: 0,
-        args: [state]
-      })
+      .callRuntimeControl(
+        BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+        {
+          channel: 'window:visibility',
+          senderId: 0,
+          args: [state]
+        },
+        undefined,
+        { windowVisibility: true, waitSignal: connection.signal }
+      )
       .catch(() => {
-        // Refused only when 256+4,096 control calls are queued; the next window event reconciles.
         if (publishSeq === seq) {
           lastSerialized = null
         }
@@ -227,16 +231,19 @@ export function installBackendWorktreeVisibility(
       lastSerialized = null
     },
     connectionChanged(next: boolean, reconnected = false) {
-      connected = next
       if (!next) {
+        connection?.abort()
+        connection = null
         publishSeq += 1
         lastSerialized = null
         return
       }
+      connection ??= new AbortController()
       publish(null, reconnected)
     },
     dispose() {
-      connected = false
+      connection?.abort()
+      connection = null
       lastSerialized = null
       unsubscribe()
       unsubscribeWindowUI()
