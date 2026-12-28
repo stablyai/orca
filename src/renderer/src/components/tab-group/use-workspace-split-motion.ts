@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { findFirstLeaf } from '#shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { tabGroupLayoutEqual } from '@/runtime/web-session-tabs-sync/placement/tab-group-layout-tree'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveTabGroupEdgesById } from './panel/tab-group-frame'
 
@@ -27,11 +28,15 @@ function animateSplitChange(
   const oldIds = resolveTabGroupEdgesById(before)
   const newIds = resolveTabGroupEdgesById(layout)
   if (Math.abs(oldIds.size - newIds.size) !== 1) {
+    if (running.size && !tabGroupLayoutEqual(before, layout)) {
+      cancelMotion(running)
+    }
     return
   }
   const [smaller, larger] = oldIds.size < newIds.size ? [oldIds, newIds] : [newIds, oldIds]
   for (const id of smaller.keys()) {
     if (!larger.has(id)) {
+      cancelMotion(running)
       return
     }
   }
