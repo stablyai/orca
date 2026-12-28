@@ -2,6 +2,8 @@ import { MAX_DOC_COMMENT_LINES, finalizeDocComment } from './hover-doc-comment'
 import { blankNonCode } from './hover-signature-parens'
 
 const MAX_HEADER_CHARS = 2000
+// Far more than the card shows, so a huge string costs no more than a long docstring.
+const MAX_BODY_CHARS = 8000
 const DEFINITION = /^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]/
 const BEFORE_FIRST_STATEMENT = /(?:\s|#.*)*/y
 const STRING_START = /([rRuU]?)("""|'''|"|')/y
@@ -18,23 +20,28 @@ export function extractPythonDocstring(
     return null
   }
   const headerEnd = declarationStart + headerLength
-  const gap = matchAt(BEFORE_FIRST_STATEMENT, sourceText, headerEnd)?.[0] ?? ''
+  const body = sourceText.slice(headerEnd, headerEnd + MAX_BODY_CHARS)
+  const gap = matchAt(BEFORE_FIRST_STATEMENT, body, 0)?.[0] ?? ''
   const lineBreak = gap.lastIndexOf('\n')
   if (lineBreak !== -1 && gap.length - lineBreak - 1 <= header.search(/\S/)) {
     return null
   }
-  const open = matchAt(STRING_START, sourceText, headerEnd + gap.length)
+  const open = matchAt(STRING_START, body, gap.length)
   if (!open) {
     return null
   }
   const [opener, prefix, quote] = open
-  const textStart = headerEnd + gap.length + opener.length
-  const textEnd = stringEnd(sourceText, textStart, quote)
-  // `"a" % b` is an expression, not a docstring.
-  if (textEnd === null || !matchAt(STATEMENT_END, sourceText, textEnd + quote.length)) {
+  const textStart = gap.length + opener.length
+  const textEnd = stringEnd(body, textStart, quote)
+  if (textEnd === null) {
     return null
   }
-  const text = sourceText.slice(textStart, textEnd)
+  const isCut = textEnd === body.length
+  // `"a" % b` is an expression, not a docstring.
+  if (!isCut && !matchAt(STATEMENT_END, body, textEnd + quote.length)) {
+    return null
+  }
+  const text = body.slice(textStart, textEnd) + (isCut ? '…' : '')
   return cleanDocstring(
     /r/i.test(prefix) ? text : text.replace(/\\(?:\r?\n|([\\'"]))/g, (_match, char = '') => char)
   )
@@ -60,13 +67,14 @@ function definitionHeaderLength(header: string): number {
   return 0
 }
 
-function stringEnd(sourceText: string, start: number, quote: string): number | null {
+/** Index of the closing quote, `body.length` when the string runs past the cap, or null when unterminated. */
+function stringEnd(body: string, start: number, quote: string): number | null {
   const marks = new RegExp(
     String.raw`\\(?:\r\n|[\s\S])|${quote}${quote.length === 1 ? '|\\n' : ''}`,
     'g'
   )
   marks.lastIndex = start
-  for (let mark = marks.exec(sourceText); mark; mark = marks.exec(sourceText)) {
+  for (let mark = marks.exec(body); mark; mark = marks.exec(body)) {
     if (mark[0] === quote) {
       return mark.index
     }
@@ -74,7 +82,7 @@ function stringEnd(sourceText: string, start: number, quote: string): number | n
       return null
     }
   }
-  return null
+  return body.length === MAX_BODY_CHARS ? body.length : null
 }
 
 function cleanDocstring(text: string): string | null {
