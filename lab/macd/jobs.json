@@ -2,11 +2,85 @@
   "adhoc": "1.4.325-adhoc.20261228081208",
   "helper_run": "52259525350",
   "check": [
-    { "os": "macos-15", "part": "proof" },
-    { "os": "macos-15", "part": "privacy" },
-    { "os": "macos-15-intel", "part": "fresh reboot" },
-    { "os": "xcode-27", "part": "privacy" },
-    { "os": "xcode-27", "part": "fresh" },
-    { "os": "macos-26", "part": "performance", "pairs": 1 }
+    {
+      "os": "macos-15",
+      "part": "performance"
+    },
+    {
+      "os": "macos-26",
+      "part": "performance"
+    },
+    {
+      "os": "xcode-27",
+      "part": "performance"
+    },
+    {
+      "os": "macos-15-intel",
+      "part": "performance"
+    },
+    {
+      "os": "macos-15",
+      "part": "identity proof cold"
+    },
+    {
+      "os": "macos-26",
+      "part": "identity proof cold"
+    },
+    {
+      "os": "xcode-27",
+      "part": "identity proof cold"
+    },
+    {
+      "os": "macos-15-intel",
+      "part": "identity proof cold"
+    },
+    {
+      "os": "macos-15",
+      "part": "fresh update crash frozen reboot downloads"
+    },
+    {
+      "os": "macos-26",
+      "part": "fresh update crash frozen reboot downloads"
+    },
+    {
+      "os": "xcode-27",
+      "part": "fresh update crash frozen reboot downloads"
+    },
+    {
+      "os": "macos-15-intel",
+      "part": "fresh update crash frozen reboot downloads"
+    },
+    {
+      "os": "macos-15",
+      "part": "freeze"
+    },
+    {
+      "os": "macos-26",
+      "part": "freeze"
+    },
+    {
+      "os": "xcode-27",
+      "part": "freeze"
+    },
+    {
+      "os": "macos-15-intel",
+      "part": "freeze"
+    },
+    {
+      "os": "macos-15",
+      "part": "privacy"
+    },
+    {
+      "os": "macos-26",
+      "part": "privacy"
+    },
+    {
+      "os": "xcode-27",
+      "part": "privacy"
+    },
+    {
+      "os": "macos-15-intel",
+      "part": "privacy"
+    }
   ]
 }

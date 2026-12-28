@@ -41,7 +41,8 @@ NUMBERS   Bun against Node of the same build, alternating, 6 pairs per machine t
           Between "not worse" and these limits: reported as a cost, with the numbers. If the runner's own spread (first against last three
           Node samples) is wider than the limit, the answer is "undecided" and that is said. First start after the download (cold) is
           reported, 12 pairs; it blocks only above Node's by > 25 % and > 250 ms.
-          The Rust terminal host is part of the Bun side only: its own footprint is listed as a separate line.
+          Corrected 2026-12-28 after the smoke runs, before any judged run: both daemons start the Rust terminal host on Mac, not only Bun's.
+          Its own footprint is listed as a separate line for both.
 REAL MAC  One M4 Air with a normal Orca in use, which is not touched: PRIVACY as it stands there (no grant made, no prompt answered), launchd
           start, lifecycle, one crash, one hung start, memory. Its installed app, daemon, ~/.orca and launch agents are the same after.
 

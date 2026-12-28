@@ -98197,7 +98197,7 @@ init_app_environment();
 init_desktop_bun_aot_runtime();
 var [appPath = "", phase = "lifecycle", reportPath = ""] = process.argv.slice(2);
 var resourcesPath = (0, import_node_path70.join)(appPath, "Contents", "Resources");
-var INSTALLED_VERSION = "1.4.325-rc.0";
+var INSTALLED_VERSION = "1.4.325-adhoc.20260101000000";
 var JIT_VERSION = process.env.NEW ?? "";
 var assets = process.env.ORCA_PROOF_ASSETS ?? "";
 var report = {};

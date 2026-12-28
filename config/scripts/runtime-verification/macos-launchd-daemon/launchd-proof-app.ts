@@ -51,8 +51,8 @@ import {
 export const [appPath = '', phase = 'lifecycle', reportPath = ''] = process.argv.slice(2)
 export const resourcesPath = join(appPath, 'Contents', 'Resources')
 /** The app being updated, and the version whose JIT helper the release assets hold. */
-// Only an update within one channel fetches its helper ahead, and an adhoc version is not `stable`.
-export const INSTALLED_VERSION = '1.4.325-rc.0'
+// Only a newer version of the same channel is fetched ahead.
+export const INSTALLED_VERSION = '1.4.325-adhoc.20260101000000'
 export const JIT_VERSION = process.env.NEW ?? ''
 const assets = process.env.ORCA_PROOF_ASSETS ?? ''
 export const report: Record<string, unknown> = {}
