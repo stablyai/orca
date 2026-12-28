@@ -192,7 +192,9 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
             accent
             disabled={removing}
             onPress={() =>
-              host.openedBy ? renewComputer(router, host) : router.push('/pair-scan')
+              host.openedBy || host.openedByAccount
+                ? renewComputer(router, host)
+                : router.push('/pair-scan')
             }
           />
         ) : (
