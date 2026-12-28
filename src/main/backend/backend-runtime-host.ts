@@ -139,6 +139,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     createBackendWslStartup(
       config,
       progress,
+      callHost,
       (reason) => void notifyHost({ op: 'restartToFinishMove', reason })
     )
   )
