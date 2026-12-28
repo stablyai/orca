@@ -43,8 +43,15 @@ export function buildComparePrUrl(
   } else {
     // Reject `@`, `?`, `#`, `\` inside host/path so malformed SCP remotes cannot inject userinfo or queries.
     const sshMatch = /^[^@/\s]+@(\[[^\]]+\]|[^:@/?#\\\s]+):([^?#\\\s]+)$/.exec(trimmed)
-    host = sshMatch?.[1] ? normalizeForgeWebHost(sshMatch[1]) : undefined
-    repoPath = sshMatch?.[2] ? normalizeRepoPath(sshMatch[2]) : undefined
+    if (sshMatch) {
+      host = normalizeForgeWebHost(sshMatch[1])
+      repoPath = normalizeRepoPath(sshMatch[2])
+    } else {
+      // Azure DevOps cloud SCP remotes allow spaces in project and repository names.
+      const azureRef = parseAzureDevOpsRepoRef(trimmed)
+      host = azureRef?.host
+      repoPath = azureRef ? `${azureRef.project}/${azureRef.repository}` : undefined
+    }
   }
   if (!host || !repoPath) {
     return null
