@@ -1,6 +1,6 @@
 import { powerMonitor } from 'electron'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { GPU_PROCESS_CRASH_REASONS } from '../../shared/telemetry/schemas/telemetry-animation-offload-event-schemas'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { GPU_PROCESS_CRASH_REASONS } from '#shared/telemetry/schemas/telemetry-animation-offload-event-schemas'
 import type { Store } from '../persistence/loading-store/store'
 import { animationOffloadState } from '../startup/animation-offload/animation-offload-launch-state'
 import { runAfterFirstWindowShown } from '../startup/main-window/first-window-deferral'

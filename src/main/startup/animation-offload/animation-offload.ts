@@ -1,10 +1,10 @@
 import { app } from 'electron'
-import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import type {
   AnimationOffloadState,
   AnimationOffloadStatus
-} from '../../../shared/app-lifecycle/animation-offload-contract'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+} from '#shared/app-lifecycle/animation-offload-contract'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   latestRolloutConfig,
   loadCachedRolloutConfig,

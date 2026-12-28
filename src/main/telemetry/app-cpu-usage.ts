@@ -1,4 +1,4 @@
-import type { AppProcessMetric } from '../../shared/app-lifecycle/app-environment'
+import type { AppProcessMetric } from '#shared/app-lifecycle/app-environment'
 
 /** `createdAt` tells processes apart that got the same pid. */
 type ProcessCpu = { role: CpuRole; seconds: number; createdAt?: number }

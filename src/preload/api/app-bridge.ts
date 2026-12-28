@@ -3,7 +3,7 @@ import { subscribeToIpc } from './subscribe-to-ipc'
 import {
   ANIMATION_OFFLOAD_STATUS_CHANNEL,
   type AnimationOffloadStatus
-} from '../../shared/app-lifecycle/animation-offload-contract'
+} from '#shared/app-lifecycle/animation-offload-contract'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
 import type { MacosUpgradeSupport } from '../../shared/updater/requirements/macos-upgrade-support'
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'

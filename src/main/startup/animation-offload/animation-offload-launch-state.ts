@@ -1,4 +1,4 @@
-import type { AnimationOffloadState } from '../../../shared/app-lifecycle/animation-offload-contract'
+import type { AnimationOffloadState } from '#shared/app-lifecycle/animation-offload-contract'
 
 // Free of Electron, for telemetry code that the headless runtime loads too.
 let launchState: AnimationOffloadState = 'unsupported'
