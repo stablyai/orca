@@ -123,13 +123,13 @@ function approvalRequest(method: string, params: unknown): AcpRequestPresentatio
   if (!action) {
     return undefined
   }
-  if (isCommandToolName(request?.toolCall.title ?? '')) {
-    const { body, reply } = acpPermissionPresentation(params)
-    return body.kind === 'approval'
-      ? { body: { ...body, detail: truncateToolDetail(action) }, reply }
-      : undefined
+  const isCommand = isCommandToolName(request?.toolCall.title ?? '')
+  const about = isCommand ? undefined : sliceAtCodeUnitLimit(action.trim(), ACTION_MAX_CHARS)
+  const presented = acpPermissionPresentation(params, about)
+  if (isCommand && presented.body.kind === 'approval') {
+    presented.body.detail = truncateToolDetail(action)
   }
-  return acpPermissionPresentation(params, sliceAtCodeUnitLimit(action.trim(), ACTION_MAX_CHARS))
+  return presented
 }
 
 export const KIMI_ACP_DIALECT: AcpDialect = {

@@ -126,6 +126,9 @@ const requested = (toolCall: object) => ({
   ]
 })
 
+const savedInput = (body: object): { command?: string; otherArguments?: string } =>
+  JSON.parse('detail' in body ? String(body.detail) : '')
+
 it('shows a command exactly, whichever agent asks and whatever its description says', async () => {
   const command = "echo '**sample**' \\ "
   const codex = (params: object) =>
@@ -162,8 +165,20 @@ it('shows a command exactly, whichever agent asks and whatever its description s
     expect(await shownIn('imessage', body)).toContain(command.trim())
   }
   const lines = 'echo "**a**"\necho "b"'
-  const long = openCode({ why: 'x'.repeat(4100), command: lines })
-  expect(await shownIn('slack', long)).toMatch(/^```\necho "\*\*a\*\*"\necho "b"\n\{"why":"x+\n```/)
+  const long = openCode({ why: 'x'.repeat(131_072), command: lines })
+  const shown = await shownIn('slack', long)
+  expect(shown).toMatch(/^```\necho "\*\*a\*\*"\necho "b"\n\{"otherArguments":/)
+  expect(said(shown)).toBe(1)
+  // Saved for Orca's own card: the command whole, the rest cut as ever.
+  const saved = savedInput(long)
+  expect(saved.command).toBe(lines)
+  expect(saved.otherArguments).toMatch(/^\{"why":"x+\u2026$/)
+  expect(saved.otherArguments).toHaveLength(4001)
+  const huge = openCode({ command: `ls ${'x'.repeat(131_072)}` })
+  expect(savedInput(huge).command).toMatch(/x\n\[Orca: output truncated/)
+  expect(said(await shownIn('slack', huge))).toBe(1)
+  const other = acpPermissionPresentation(requested({ rawInput: { url: 'https://example.com' } }))
+  expect(other.body).not.toHaveProperty('toolName')
 })
 
 it('leaves plans and other approvals as they are', async () => {

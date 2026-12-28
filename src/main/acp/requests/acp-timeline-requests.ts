@@ -40,22 +40,19 @@ export function acpPermissionPresentation(
   if (!request) {
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
-  const { toolCall, options } = request
-  const plan = dialect?.planApproval?.(toolCall)
+  const { options, toolCall: sent } = request
+  const command = isPlainRecord(sent.rawInput) ? sent.rawInput.command : undefined
   // OpenCode's title is the command; its arguments say it too, and where it runs.
-  const { rawInput } = toolCall
-  const command = !plan && isPlainRecord(rawInput) ? rawInput.command : undefined
-  const isNamedByCommand = typeof command === 'string' && command.trim() === toolCall.title?.trim()
-  const untitled = !plan && (!toolCall.title || isNamedByCommand)
+  const isTitle = typeof command === 'string' && command.trim() === sent.title?.trim()
+  const toolCall = isTitle ? { ...sent, title: undefined, name: sent.name ?? 'shell' } : sent
+  const plan = dialect?.planApproval?.(toolCall)
+  const untitled = !plan && !toolCall.title
   const announced = untitled ? call?.() : undefined
   const toolName = untitled
-    ? (dialect?.toolName?.(toolCall) ??
-      toolCall.name ??
-      // The announced name can be that title again.
-      (isNamedByCommand ? 'shell' : announced?.name))
+    ? (dialect?.toolName?.(toolCall) ?? toolCall.name ?? announced?.name)
     : undefined
   const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
-  const input = untitled ? (rawInput ?? announced?.input) : plan?.text
+  const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
   const about =
     description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
   return {
@@ -65,11 +62,7 @@ export function acpPermissionPresentation(
       ...(toolName ? { toolName } : {}),
       ...(about ? { description: about } : {}),
       ...(plan ? { subject: plan } : {}),
-      // Cut by a long argument, it could no longer be read for the command.
-      detail:
-        (isNamedByCommand
-          ? boundJournalPromptText(formatToolInput(input))
-          : toolInputDetail(input)) ?? proposedEdits(toolCall),
+      detail: toolInputDetail(input) ?? proposedEdits(toolCall),
       options: options.map((option) => ({
         id: option.optionId,
         label: dialect?.permissionOptionLabel?.(option, toolCall) ?? option.name,
@@ -157,6 +150,13 @@ function permissionReason({ title, rawInput, content }: ToolCallUpdate): string 
 }
 
 function toolInputDetail(input: unknown): string | null {
+  if (isPlainRecord(input) && typeof input.command === 'string') {
+    // Whole and first: only the other arguments are cut, and the detail stays readable JSON.
+    const { command, ...others } = input
+    const rest = truncateToolDetail(JSON.stringify(others))
+    const shown = rest.endsWith('}') ? others : { otherArguments: rest }
+    return formatToolInput({ command: boundJournalPromptText(command), ...shown })
+  }
   const detail = truncateToolDetail(formatToolInput(input))
   return detail === '' || detail === '{}' || detail === '[]' ? null : detail
 }
