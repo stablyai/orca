@@ -52,6 +52,8 @@ export type NativeChatLiveSession = NativeChatSession & {
   readPhase: ReadState['phase']
   /** True only when caught up to host state; terminal-backed reads cannot prove what arrived while hidden. */
   readCurrent?: boolean
+  /** Catching up lost contact and is retrying, so older history is offered by hand meanwhile. */
+  catchUpFailed?: boolean
 }
 
 export type UseNativeChatLiveSessionArgs = {

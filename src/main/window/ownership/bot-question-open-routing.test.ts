@@ -92,6 +92,22 @@ it('drops a question a loading window still waits for once a newer open goes els
   expect(await taken).toBe(true)
 })
 
+it('keeps a waiting question from an item clicked before it but forwarded after it', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 1000 })
+  const main = addWindow(1, 'main')
+  const tab = addWindow(2, 'tab-window')
+  consumePendingBotOpen(main.window.webContents)
+  const { taken } = await leaveWaiting()
+  const item = { kind: 'item', uid: 'item' } as const
+  await routeBotOpenInMain(open({ ...item, forwardedClickAt: 999 }))
+  expect(main.send).not.toHaveBeenCalled()
+  expect(consumePendingBotOpen(tab.window.webContents)).toEqual(question)
+  expect(await taken).toBe(true)
+
+  await routeBotOpenInMain(open({ ...item, forwardedClickAt: 1001 }))
+  expect(main.send).toHaveBeenCalledOnce()
+})
+
 it('neither raises nor fills a reopened main window for a question a newer open replaced', async () => {
   owners.tab = 'main'
   const reopening = Promise.withResolvers<boolean>()

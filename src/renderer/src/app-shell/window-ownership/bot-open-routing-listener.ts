@@ -11,7 +11,10 @@ import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { startAndOpenBotChat } from '@/components/bots/chats/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { openBotItem, openBotItemNumber } from '@/components/bots/items/opening/bot-item-open'
+import {
+  openBotItemNumber,
+  runBotItemLinkOpen
+} from '@/components/bots/items/opening/bot-item-open'
 import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
@@ -52,7 +55,11 @@ import { openRequestedBotTarget, resolveTargetBot } from './open-requested-bot-t
 import { showRoutedGroupRoom } from './routed-group-room-open'
 
 /** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
-export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
+export async function applyBotOpenRequest(
+  request: BotOpenRequest,
+  order?: number,
+  lastInputAt?: () => number
+): Promise<void> {
   const { target } = request
   noteRoutedBotOpen(request, order)
   if (request.reviewId) {
@@ -144,6 +151,22 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
     // A window main just opened takes this at boot, before the home's folder is in the store.
     await waitForWorkspaceSessionReady()
   }
+  if (target.kind === 'item') {
+    if (
+      isBehindRoutedQuestion(order) ||
+      (target.forwardedClickAt !== undefined && (lastInputAt?.() ?? 0) >= target.forwardedClickAt)
+    ) {
+      return
+    }
+    // Session restore skips paired folders. A later selection must win while the owner loads one.
+    return runBotItemLinkOpen(
+      ['owner-item', request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
+      async (signal, openPage) => {
+        await openRequestedBotTarget(request, signal, openPage)
+      },
+      { ignoreAutomaticSelection: true }
+    )
+  }
   const bot = await resolveTargetBot(request)
   if (!bot || (target.kind !== 'chat' && isBehindRoutedQuestion(order))) {
     return
@@ -161,10 +184,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
       )
       return
     case 'home':
-    case 'item':
-      if (runFromOwnerRouting(() => openBotHome(bot)) && target.kind === 'item') {
-        runFromOwnerRouting(() => openBotItem(bot, target.uid))
-      }
+      runFromOwnerRouting(() => openBotHome(bot))
       return
     case 'itemNumber': {
       const outcome = await openBotItemNumber({ bot, group: false }, target.number, openBotHome, {
@@ -177,7 +197,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
       return
     }
     case 'settings':
-      runFromOwnerRouting(() => openBotSettings(bot.id, target.place))
+      runFromOwnerRouting(() => openBotSettings(bot, target.place))
       return
     case 'connectors':
       runFromOwnerRouting(() => openBotConnectorsTab(bot, target.entryKey))

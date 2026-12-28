@@ -1,10 +1,10 @@
-import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   waitForPromiseWithSignal,
   throwIfSignalAborted
-} from '../../../../../shared/concurrency/abort-signal-reason'
-import { buildWslExecArgs } from '../../../../../shared/shell/wsl/wsl-login-shell-command'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+} from '#shared/concurrency/abort-signal-reason'
+import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { resolveWslExecutablePathAsync } from '../../../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../../../wsl/execution/wsl-interop-spawn-directory'
 import { waitForWslProcessesInCloseGrace } from '../../../../wsl/execution/wsl-command-channel'
@@ -18,7 +18,7 @@ import { AiVaultScanIssueError } from '../../../parsing/session-scan-issues'
 import {
   AI_VAULT_SCAN_ISSUE_COPY,
   aiVaultScanIssueText
-} from '../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+} from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 
 const runtimes = new Map<string, OpenCodeWslRuntime>()
 const clients = new Map<string, OpenCodeSqliteWorkerClient>()

@@ -179,9 +179,17 @@ export function useNativeChatBotQuestionJump({
     return () => {
       stopOwnership()
       unsubscribe()
-      finishQuestionHistory(target, false)
     }
   }, [beginNavigation, finishCheckpoint, target])
+  // Not on a failed read: the search goes on, and its pages would count as the reader's own browsing.
+  useEffect(
+    () => () => {
+      if (shownTarget) {
+        finishQuestionHistory(shownTarget, false)
+      }
+    },
+    [shownTarget]
+  )
   // Claiming a question ends the store's own expiry, so a chat that never catches up ends it here.
   useEffect(() => {
     if (!shownTarget || !behind) {

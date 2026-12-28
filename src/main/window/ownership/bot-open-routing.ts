@@ -34,6 +34,7 @@ type PendingBotOpen = {
 const pendingByWebContentsId = new Map<number, PendingBotOpen>()
 
 let latestOpen = 0
+let latestQuestionAt = 0
 
 function questionOf(request: BotOpenRequest): BotOpenQuestion | undefined {
   return request.target.kind === 'chat' ? request.target.question : undefined
@@ -45,6 +46,9 @@ function beginBotOpen(request: BotOpenRequest): () => boolean {
     return () => true
   }
   const open = ++latestOpen
+  if (questionOf(request)) {
+    latestQuestionAt = Date.now()
+  }
   for (const [id, pending] of pendingByWebContentsId) {
     if (questionOf(pending.request)) {
       dropPendingBotOpen(id)
@@ -113,6 +117,7 @@ export function resetBotOpenRoutingState(): void {
   trackedWebContentsIds.clear()
   readyWebContentsIds.clear()
   pendingByWebContentsId.clear()
+  latestQuestionAt = 0
 }
 
 function isCrashedWithoutReload(entry: AppWindowEntry): boolean {
@@ -229,6 +234,12 @@ export async function routeBotOpenInMain(
 ): Promise<boolean> {
   const homeIdentity = workspaceIdentityOf(request.hostId, request.homeWorkspaceKey)
   const homeOwnerKey = ownerOf(homeIdentity)
+  const forwardedClickAt =
+    request.target.kind === 'item' ? request.target.forwardedClickAt : undefined
+  // Forwarding arrives late, so a question asked since that click is the newer action.
+  if (forwardedClickAt !== undefined && forwardedClickAt < latestQuestionAt) {
+    return true
+  }
   const isCurrent = beginBotOpen(request)
 
   if (request.target.kind === 'chat' && request.target.question && !request.reviewId) {
@@ -246,8 +257,11 @@ export async function routeBotOpenInMain(
     return true
   }
 
+  // The new owner may already have moved on while the previous window was reading the folder.
   return await deliverBotOpenToOwner(homeOwnerKey, request, {
-    focus: request.target.kind !== 'web' || !request.target.background,
+    focus:
+      forwardedClickAt === undefined &&
+      (request.target.kind !== 'web' || !request.target.background),
     beforeOpen
   })
 }

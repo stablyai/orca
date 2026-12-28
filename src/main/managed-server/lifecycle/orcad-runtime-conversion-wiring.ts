@@ -1,8 +1,8 @@
-import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import {
   getPreferredPairingOffer,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { disconnectRegisteredSshTarget } from '../../ssh/application/ssh-session-teardown'
 import type { OrcadMigrationDestinationCatalog } from '../migration/catalog/orcad-migration-destination-catalog'
 import {

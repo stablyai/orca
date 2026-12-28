@@ -1,8 +1,8 @@
 // A teammate's chat opens and closes in their own list take effect in call order, live at once and
 // saved in the order issued: under a main-owned layout a save lands later, and nothing waits on it.
 import { expect, it } from 'vitest'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import type { ChatTabChange } from '../chat/agent-session-tab-layout'
 import { PersonChatTabs } from './person-chat-tabs'
 import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'

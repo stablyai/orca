@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   formatNativeChatNoteTime,
@@ -20,6 +20,7 @@ export function NativeChatMediaNotesPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const rows = useRef<HTMLDivElement>(null)
+  const timeId = useId()
   useEffect(() => rows.current?.querySelector('button')?.focus(), [])
   return (
     <section
@@ -46,6 +47,8 @@ export function NativeChatMediaNotesPanel({
             number: note.number,
             text: note.text
           })}
+          // The label takes the place of what is inside, so the time is read as its description.
+          aria-describedby={note.time === undefined ? undefined : `${timeId}-${note.id}`}
           className="flex w-full items-start gap-2 rounded-md p-1.5 text-left text-sm hover:bg-media-paper-hover focus-visible:bg-media-paper-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-media-note"
         >
           <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-media-note px-1 text-2xs font-semibold text-media-note-foreground tabular-nums">
@@ -55,7 +58,10 @@ export function NativeChatMediaNotesPanel({
             {note.text}
           </span>
           {note.time === undefined ? null : (
-            <span className="shrink-0 text-xs leading-5 text-media-paper-muted">
+            <span
+              id={`${timeId}-${note.id}`}
+              className="shrink-0 text-xs leading-5 text-media-paper-muted"
+            >
               {t('components.native-chat.notes.atTime', 'at {{time}}', {
                 time: formatNativeChatNoteTime(note.time, timeDigits)
               })}

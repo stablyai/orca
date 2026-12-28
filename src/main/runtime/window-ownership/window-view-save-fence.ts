@@ -2,17 +2,17 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipView,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { getActiveSidebarWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-claims'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { buildCanDropHelpers } from './runtime-rehydration-write-gate'
 import type { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import {

@@ -168,6 +168,8 @@ export type WslHostAddResult =
       errorParams?: WslHostCopyParams
       /** Why the connect failed, for telemetry. */
       failureReason?: WslHostFailureReason
+      /** The full error behind a coded `message`, for Details and Copy. */
+      failureDetail?: string
       /** As WslHostStatus's: adding again with `setAsideLeftovers` may get past it. */
       leftoverServerFiles?: boolean
     }

@@ -2,7 +2,7 @@
 // whenever any client changes them, plus one problems check per page visit.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { BotToolProblem } from '../../../../../shared/bot-tools'
+import { sameBotToolSettings, type BotToolProblem } from '#shared/bot-tools'
 import type { DiscoveredMcpServer } from '../../../../../shared/mcp-servers/mcp-servers'
 import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
@@ -50,16 +50,14 @@ function pruneStaleProblems(
   if (keys.length === 0) {
     return problems
   }
-  const previousDetailById = new Map(
-    (previousList?.servers ?? []).map((server) => [server.id, server.detail])
-  )
+  const previousById = new Map((previousList?.servers ?? []).map((server) => [server.id, server]))
   const nextById = new Map(nextList.servers.map((server) => [server.id, server]))
   let changed = false
   const kept: Record<string, BotToolProblem> = {}
   for (const id of keys) {
     const server = nextById.get(id)
-    const previousDetail = previousDetailById.get(id)
-    if (server && (previousDetail === undefined || previousDetail === server.detail)) {
+    const previous = previousById.get(id)
+    if (server && (!previous || sameBotToolSettings(previous, server))) {
       kept[id] = problems[id]!
     } else {
       changed = true

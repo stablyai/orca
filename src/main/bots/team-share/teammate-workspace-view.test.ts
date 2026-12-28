@@ -97,7 +97,7 @@ beforeEach(() => {
   runtime = new OrcaRuntimeService(fake(withInMemorySessions(store)))
   // The host's cached worktree scan, which the set reads.
   vi.spyOn(
-    fake<{ snapshot: () => Promise<unknown> }>(runtime.worktreeCatalog),
+    fake<{ snapshot: () => Promise<unknown> }>(runtime.parts.catalog.worktreeCatalog),
     'snapshot'
   ).mockImplementation(async () => ({
     worktrees: scanned.map((id) => worktree(id, id.split('::')[0])),
@@ -127,8 +127,8 @@ beforeEach(() => {
     })
   )
   vi.spyOn(runtime.parts.chats, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
-  vi.spyOn(runtime.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
-  vi.spyOn(runtime.sessionTabsInventory, 'listAll').mockResolvedValue([
+  vi.spyOn(runtime.parts.tabs.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
+  vi.spyOn(runtime.parts.tabs.sessionTabsInventory, 'listAll').mockResolvedValue([
     tabs(HOME, [ALICES_CHAT, OWNERS_CHAT]),
     tabs(WORKER, [OWNERS_WORKSPACE_CHAT]),
     tabs(OWNERS, [])

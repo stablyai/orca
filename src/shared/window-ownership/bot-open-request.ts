@@ -49,7 +49,7 @@ export type BotOpenTarget =
   | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
   | { readonly kind: 'home' }
-  | { readonly kind: 'item'; readonly uid: string }
+  | { readonly kind: 'item'; readonly uid: string; readonly forwardedClickAt?: number }
   | { readonly kind: 'itemNumber'; readonly number: number }
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
   | { readonly kind: 'connectors'; readonly entryKey?: string }
@@ -157,7 +157,15 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
     case 'home':
       return { kind: 'home' }
     case 'item':
-      return isNonEmptyString(raw.uid) ? { kind: 'item', uid: raw.uid } : null
+      if (!isNonEmptyString(raw.uid)) {
+        return null
+      }
+      if (raw.forwardedClickAt === undefined) {
+        return { kind: 'item', uid: raw.uid }
+      }
+      return isPositiveSafeInteger(raw.forwardedClickAt)
+        ? { kind: 'item', uid: raw.uid, forwardedClickAt: raw.forwardedClickAt }
+        : null
     case 'itemNumber':
       return typeof raw.number === 'number' && Number.isSafeInteger(raw.number) && raw.number > 0
         ? { kind: 'itemNumber', number: raw.number }

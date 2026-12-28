@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   OrcadPreflightUnansweredError,
   preflightInstalledOrcad

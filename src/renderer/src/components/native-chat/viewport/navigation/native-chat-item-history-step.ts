@@ -16,7 +16,6 @@ type ItemOptions = Pick<
   | 'scrollRef'
   | 'readerLeavesEnd'
   | 'scrollMessageToTop'
-  | 'holdHistory'
   | 'expandFoldedItem'
 >
 
@@ -31,7 +30,6 @@ export function nativeChatItemHistoryStep(
     scrollRef,
     readerLeavesEnd,
     scrollMessageToTop,
-    holdHistory,
     expandFoldedItem
   }: ItemOptions
 ): ReturnType<NativeChatHistoryJumpStep> {
@@ -75,7 +73,6 @@ export function nativeChatItemHistoryStep(
     return 'stop'
   }
   if (index < 0) {
-    holdHistory()
     return 'page'
   }
   issue({

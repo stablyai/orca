@@ -11,6 +11,7 @@ import * as launchedChild from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemon-host-relocation'
 import { pruneDaemonHostStaging } from '../executable-host/windows/daemon-host-prune'
+import { watchBunDaemonCrashes } from './bun-daemon-crash'
 import * as serverHost from '../executable-host/linux/orcad-bun-daemon'
 import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch'
 import * as generationLaunch from '../executable-host/linux/daemon-appimage-generation-launch'
@@ -78,6 +79,14 @@ export function createOutOfProcessLauncher(
           { ...leaseBase, connectedClient: reusedClient ?? takeAdoptionClient() ?? undefined }
         )
       try {
+        const isTerminalDaemon = policy.entryFileName !== 'daemon-relay-entry.js'
+        const crashes = isTerminalDaemon
+          ? await watchBunDaemonCrashes(
+              runtimeDir,
+              Boolean(replaceReason || restartOwner),
+              onIncumbentReplaced
+            )
+          : null
         const environment = getAppEnvironment()
         const appVersion = environment.getVersion()
         const appImage = appImageLaunch.resolveAppImageDaemonLaunch({
@@ -223,7 +232,11 @@ export function createOutOfProcessLauncher(
                 }
               })
         signal?.throwIfAborted()
-        const hang = serverHost.watchForHang(server, replaceReason, onIncumbentReplaced)
+        const hang = serverHost.watchForHang(
+          server,
+          replaceReason,
+          crashes?.onIncumbentReplaced ?? onIncumbentReplaced
+        )
         const preservedHandle = await prepareDaemonReplacement({
           runtimeDir,
           socketPath,
@@ -253,6 +266,9 @@ export function createOutOfProcessLauncher(
           return preservedHandle
         }
         await guard.settle()
+        if (await crashes?.beforeSpawn(initialOwner)) {
+          generation = resolveGeneration()
+        }
 
         const launchGeneration = await refreshAppImageGeneration()
         generationLaunch.warnAppImageGenerationFallback(generation, appImage !== null)
