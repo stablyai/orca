@@ -19,6 +19,8 @@ export const NATIVE_CHAT_TOOL_OUTPUT_COPY = {
 // oxlint-disable-next-line no-control-regex -- ESC is the sequence being matched.
 const CURSOR_TO_LINE_START = /\u001b\[(?:[01]?G|\d{3,}D)/g
 
+// Comparing frames in a larger text could hold up the window for longer than a frame.
+const MAX_REDRAWN_OUTPUT = 256 * 1024
 const MAX_PROGRESS_LINE = 300
 // What changes between two frames: numbers with their units, rates, times, bars, spinners and padding.
 const FRAME_PROGRESS =
@@ -58,15 +60,16 @@ function withoutRedrawnFrames(output: string): string {
 }
 
 /** CSI and short escapes only: an output cap can cut an OSC/DCS string, which would then hide text up to a later terminator. */
+function withoutEscapes(output: string): string {
+  return ANSI_INTRODUCER_PATTERN.test(output)
+    ? output.replace(CSI_SEQUENCE_PATTERN, '').replace(ESCAPE_SEQUENCE_PATTERN, '')
+    : output
+}
+
 export function nativeChatToolOutputText(output: string): string {
-  return withoutRedrawnFrames(
-    ANSI_INTRODUCER_PATTERN.test(output)
-      ? output
-          .replace(CURSOR_TO_LINE_START, '\r')
-          .replace(CSI_SEQUENCE_PATTERN, '')
-          .replace(ESCAPE_SEQUENCE_PATTERN, '')
-      : output
-  )
+  return output.length > MAX_REDRAWN_OUTPUT
+    ? withoutEscapes(output)
+    : withoutRedrawnFrames(withoutEscapes(output.replace(CURSOR_TO_LINE_START, '\r')))
 }
 
 /** The full payload a tool row's detail read returns, if the item carries one. */
