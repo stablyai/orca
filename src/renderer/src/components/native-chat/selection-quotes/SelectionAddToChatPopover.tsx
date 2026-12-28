@@ -192,6 +192,8 @@ export function SelectionAddToChatPopover({
                   // Why: the write is async; a newer offer (another anchor) must not be touched.
                   const stillOffered = (current: QuoteRequest | null): current is QuoteRequest =>
                     current?.anchor === request.anchor
+                  // Why: an earlier Copy's timer would close the offer before this write reports back.
+                  window.clearTimeout(copiedTimerRef.current)
                   let failed = false
                   try {
                     await window.api.ui.writeClipboardText(text)
