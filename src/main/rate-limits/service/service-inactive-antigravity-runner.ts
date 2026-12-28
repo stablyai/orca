@@ -1,5 +1,5 @@
 import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-agent-proxy-env'
 import { ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION } from '../providers/antigravity/antigravity-inactive-account-usage'
 import {
   antigravityCommandName,
@@ -22,7 +22,7 @@ export const isWithinReadFloor = (
 }
 
 export async function prepareInactiveRunner(
-  host: { networkProxySettings: () => NetworkProxySettings | undefined },
+  host: { networkProxySettings: () => AntigravityUsageProxySettings | undefined },
   signal: AbortSignal,
   isCancelled: () => boolean,
   onVersionRejected?: (status: 'old-agy' | 'failed') => void

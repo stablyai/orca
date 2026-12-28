@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { buildWslCapturedLoginShellCommand } from '#shared/shell/wsl/wsl-login-shell-command'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
@@ -16,6 +16,10 @@ import {
   resolveWslHostProxyGateway,
   rewriteEnvLoopbackProxyUrls
 } from '../../../wsl/networking/wsl-host-proxy-gateway'
+import {
+  antigravityAgentProxyEnv,
+  type AntigravityUsageProxySettings
+} from './antigravity-usage-agent-proxy-env'
 import {
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES
@@ -68,7 +72,7 @@ export function prepareWslAntigravityRunner(options: {
   runWsl: WslAntigravityRunner
   cacheKeyRunner?: object
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: AntigravityUsageProxySettings
   refreshProxy?: boolean
   platform?: NodeJS.Platform
   signal?: AbortSignal
@@ -203,7 +207,15 @@ export function prepareWslAntigravityRunner(options: {
       return emptyWslProbeResult()
     }
     const resolved = await resolveWslHostProxyAttempts(
-      buildHostProxySeedEnv(rawHostEnv, platform, guestProxyEnv),
+      buildHostProxySeedEnv(
+        overlayEnvironmentVariables(
+          rawHostEnv,
+          antigravityAgentProxyEnv(options.networkProxySettings, platform),
+          platform
+        ),
+        platform,
+        guestProxyEnv
+      ),
       { settings: options.networkProxySettings, platform, signal, remainingMs: deadline - now() }
     )
     if (!resolved.ok) {

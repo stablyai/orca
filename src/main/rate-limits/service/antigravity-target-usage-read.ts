@@ -4,7 +4,7 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-agent-proxy-env'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   resolveWslDefaultDistro,
@@ -44,7 +44,7 @@ export type AntigravityTargetUsageExecutionContext = {
   fetchLiveLane: (force: boolean) => Promise<void>
   readLiveLaneSnapshot: () => AntigravityTargetUsageRead
   recorder: AntigravityAccountUsageRecorder | null
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: AntigravityUsageProxySettings
 }
 
 /** Rejects at the signal's deadline while removing the listener once the race settles. */

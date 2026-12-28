@@ -2,7 +2,7 @@ import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
 } from '../../../shared/agent-accounts/local-account-runtime'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-agent-proxy-env'
 import { antigravityAccountUnconfirmedUsage } from '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type {
   AntigravityAccountUsage,
@@ -250,7 +250,7 @@ export function fetchAntigravityReadingForTarget(options: {
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: AntigravityUsageProxySettings
   refreshProxy?: boolean
   isStillValid: () => boolean
   origin?: AntigravityUsageRefreshOrigin
