@@ -15,7 +15,8 @@ export async function closeCapturedStructuredSession(
   sessionId: string,
   cause: StructuredAgentSessionCloseCause,
   surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime & Partial<Pick<OrcaRuntimeService, 'bots'>>
+  runtime: StructuredSessionSurfaceRuntime & Partial<Pick<OrcaRuntimeService, 'bots'>>,
+  origin?: 'cancelled-create'
 ): Promise<boolean> {
   if (surface && !structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime)) {
     return false
@@ -31,7 +32,16 @@ export async function closeCapturedStructuredSession(
     keepRunning,
     false,
     cause
-  )
+  ).catch(async (error: unknown) => {
+    if (
+      origin === 'cancelled-create' &&
+      !keepRunning &&
+      structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime)
+    ) {
+      await host.close(sessionId, cause)
+    }
+    throw error
+  })
   if (
     surface &&
     !structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, result.committed)
