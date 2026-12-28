@@ -1,8 +1,8 @@
 import { stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { openDirectory } from '../../../../shared/open-directory'
-import { isLegacySharedCodexHome } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '#shared/open-directory'
+import { isLegacySharedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { readCodexGoneRunRolloutFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import {
   hostCodexSessionsDirs,

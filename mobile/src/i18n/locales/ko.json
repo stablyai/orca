@@ -29,7 +29,7 @@
       "unsureTitle": "삭제 여부를 확인하지 못했습니다",
       "unsureMessage": "인터넷 연결을 확인하고 다시 시도하거나 help@stably.ai로 이메일을 보내세요.",
       "failedTitle": "계정을 삭제하지 못했습니다",
-      "failedMessage": "변경된 사항은 없습니다. 다시 시도하거나 help@stably.ai로 이메일을 보내세요.",
+      "failedMessage": "다시 시도하거나 help@stably.ai로 이메일을 보내세요.",
       "failed": "계정을 삭제하지 못했습니다. 변경된 사항은 없습니다. 다시 시도하거나 help@stably.ai로 이메일을 보내세요."
     },
     "noComputer": {
@@ -54,6 +54,20 @@
       "placeholder": "이메일",
       "title": "회사 이메일을 입력하세요",
       "unknownCompany": "이 이메일은 회사 로그인용으로 설정되어 있지 않습니다."
+    },
+    "signedOut": {
+      "title": "로그아웃되었습니다",
+      "message": "컴퓨터를 보려면 다시 로그인하세요.",
+      "line": "Orca에서 로그아웃되었습니다.",
+      "signIn": "로그인"
+    },
+    "computers": {
+      "unreachable": "Orca에 연결할 수 없습니다",
+      "unreachableDetail": "인터넷 연결을 확인하세요.",
+      "tryAgain": "다시 시도",
+      "companyRule": "{{name}}을(를) 열 수 없습니다",
+      "companyRuleDetail": "회사에서 휴대폰으로 여는 것을 허용하지 않습니다.",
+      "online": "온라인"
     }
   },
   "accounts": {
@@ -132,17 +146,18 @@
       "all": "모두",
       "hideDetails": "세부 정보 숨기기",
       "showDetails": "세부 정보 표시",
-      "loading": "에이전트 세션 로드 중…",
+      "loading": "에이전트 스레드 로드 중…",
       "showAllAgents": "모든 에이전트 표시",
+      "showAllSessions": "모든 스레드 유형 표시",
       "needsNewerOrca": "에이전트 기록을 사용하려면 더 최신 버전이 필요합니다.",
-      "missingResumeId": "이 세션에는 재개 ID가 없습니다.",
-      "noSearchResults": "검색 조건에 맞는 세션이 없습니다.",
-      "noSessions": "에이전트 세션 없음",
+      "missingResumeId": "이 스레드에는 재개 ID가 없습니다.",
+      "noSearchResults": "검색 조건에 맞는 스레드가 없습니다.",
+      "noSessions": "에이전트 스레드 없음",
       "placeholder": "검색",
       "project": "프로젝트",
-      "refreshSessions": "에이전트 세션 새로고침",
-      "resumeFailed": "세션을 재개하지 못했습니다.",
-      "sessionQueued": "에이전트 세션이 대기열에 추가되었습니다.",
+      "refreshSessions": "에이전트 스레드 새로고침",
+      "resumeFailed": "스레드를 재개하지 못했습니다.",
+      "sessionQueued": "에이전트 스레드가 대기열에 추가되었습니다.",
       "skipped_one": "대화 기록 {{count}}개 건너뜀",
       "skipped_other": "대화 기록 {{count}}개 건너뜀",
       "title": "에이전트 기록",
@@ -151,23 +166,25 @@
       "workspace": "워크스페이스"
     },
     "resumeTarget": {
-      "differentHost": "이 세션은 다른 호스트에 속합니다. 재개하려면 같은 호스트의 워크스페이스를 여세요.",
-      "openWorkspace": "세션을 재개하기 전에 워크스페이스를 여세요.",
-      "runtimeUnavailable": "런타임에서 호스팅되는 워크스페이스에서는 기록에서 세션을 재개할 수 없습니다."
+      "differentHost": "이 스레드는 다른 호스트에 속합니다. 재개하려면 같은 호스트의 워크스페이스를 여세요.",
+      "openWorkspace": "스레드를 재개하기 전에 워크스페이스를 여세요.",
+      "runtimeUnavailable": "런타임에서 호스팅되는 워크스페이스에서는 기록에서 스레드를 재개할 수 없습니다."
     },
     "sessionCard": {
-      "untitledSession": "제목 없는 세션"
+      "untitledSession": "제목 없는 스레드"
     },
     "sessionHistoryList": {
+      "orcaWorker": "Orca 워커",
+      "subagent": "하위 에이전트",
       "messages_one": "메시지 {{count}}개",
       "messages_other": "메시지 {{count}}개",
-      "resumeSession": "에이전트 세션 재개",
+      "resumeSession": "에이전트 스레드 재개",
       "continueInCli": "CLI에서 계속",
       "thisWorkspace": "이 워크스페이스"
     },
     "useAgentHistoryState": {
       "hostUnreachable": "호스트에 연결할 수 없습니다.",
-      "loadFailed": "에이전트 세션을 불러올 수 없습니다.",
+      "loadFailed": "에이전트 스레드를 불러올 수 없습니다.",
       "waitingForHost": "호스트 대기 중…"
     },
     "worktreeNavigationActions": {
@@ -193,12 +210,16 @@
       "agents": "에이전트"
     },
     "filterSheet": {
+      "sessionType": "스레드 유형",
+      "allSessions": "모든 스레드",
+      "mainSessions": "메인 스레드만",
+      "subagents": "하위 에이전트만",
       "title": "필터 및 정렬",
       "activeLabel": "필터 및 정렬, {{count}}개 적용 중",
       "reset": "재설정",
       "done": "완료",
       "sortBy": "정렬 기준",
-      "scope": "세션 범위"
+      "scope": "스레드 범위"
     },
     "actions": {
       "resume": "재개"
@@ -208,8 +229,8 @@
       "context": "컨텍스트",
       "latestStatus": "최신 상태",
       "fullTranscript": "전체 기록",
-      "noContext": "새 세션에서 계속할 세션 컨텍스트가 없습니다.",
-      "launchFailed": "새 세션을 시작하지 못했습니다.",
+      "noContext": "새 스레드에서 계속할 스레드 컨텍스트가 없습니다.",
+      "launchFailed": "새 스레드를 시작하지 못했습니다.",
       "promptCopied": "프롬프트를 복사했습니다. 에이전트를 열고 붙여넣으세요."
     }
   },
@@ -888,7 +909,8 @@
       "sendQueueHint": "현재 턴이 끝난 뒤 실행됩니다",
       "sendSteerHint": "에이전트가 지금 하고 있는 작업에 들어갑니다",
       "promptSuggestionHint": "오른쪽으로 스와이프하여 제안 수락",
-      "acceptPromptSuggestion": "제안 수락"
+      "acceptPromptSuggestion": "제안 수락",
+      "draftNotSaved": "초안을 저장할 수 없습니다. 앱을 닫으면 사라질 수 있습니다."
     },
     "contextUsage": {
       "title": "컨텍스트",
@@ -1066,7 +1088,9 @@
       "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨",
       "changedFromCli": "명령줄에서 변경됨 · {{when}}",
       "changedInChat": "이 채팅에서 변경됨 · {{when}}",
-      "changedAt": "변경됨 · {{when}}"
+      "changedAt": "변경됨 · {{when}}",
+      "botOfflineSkillsInWsl": "오프라인 WSL 프로젝트의 스킬을 불러오지 않았습니다: {{projects}}. 사용하려면 컴퓨터에서 해당 스킬 폴더를 {{bot}}의 설정에 있는 자체 스킬로 복사하세요.",
+      "botOfflineSkillsOnDrive": "Windows 드라이브의 오프라인 프로젝트에서 스킬을 불러오지 않았습니다: {{projects}}. 컴퓨터의 사이드바에서 각 프로젝트를 여는 방법을 확인한 다음 새 채팅을 시작하세요."
     },
     "ciResultLine": {
       "failingLead": "CI 실패:",
@@ -1154,7 +1178,11 @@
       "couldNotSend": "보내지 못함",
       "couldNotSendRetryAfterTurn": "보내지 못함 · 이 턴이 끝난 뒤 다시 시도",
       "sendFailedWaitForAgent": "전송하지 못했습니다 — 에이전트가 완료되면 보내기를 탭하여 다시 시도하세요",
-      "stoppedBeforeSent": "전송되기 전에 중지됨"
+      "stoppedBeforeSent": "전송되기 전에 중지됨",
+      "stopCommands": "{{agent}}(으)로 전환하려면 모든 명령을 중지",
+      "stopCommandsTitle": "이 채팅을 {{agent}}(으)로 전환하려면 {{from}}의 백그라운드 명령을 모두 중지할까요?",
+      "stopCommandsWarning": "Codex가 요청을 처리하는 동안 실행 중인 모든 명령이 포함되며, 확인한 후에 시작된 명령도 포함됩니다. 개발 서버가 중지될 수 있고 자동으로 다시 시작되지 않습니다. 메시지는 대기열에 남아 있습니다.",
+      "stopCommandsConfirm": "모든 명령 중지"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
@@ -1513,7 +1541,6 @@
       "draftNotAdded": "새 채팅에 이미 입력 내용이 있어 메시지를 추가하지 못했습니다."
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} 오프라인 · {{time}} 기준",
       "reconnecting": "{{hostName}}에 다시 연결하는 중…",
       "stopped": "{{hostName}}이(가) 중지되었습니다. 컴퓨터에서 시작하세요.",
       "server": "서버",
@@ -2065,8 +2092,8 @@
       "discardTitle": "파일 변경 사항 버리기",
       "editNote": "메모 편집",
       "fileNote": "파일 메모",
-      "loadingSessions": "에이전트 세션 로드 중…",
-      "newAgentSession": "새 에이전트 세션",
+      "loadingSessions": "에이전트 스레드 로드 중…",
+      "newAgentSession": "새 에이전트 스레드",
       "openInSession": "세션에서 열기",
       "reviewNote": "리뷰 메모",
       "sendNotes": "메모 보내기",
@@ -3140,6 +3167,7 @@
       "retry": "공유 다시 시도",
       "savingVideo": "동영상 저장 중…",
       "saveVideoFailed": "동영상을 저장할 수 없습니다",
+      "videoSaveUnconfirmed": "동영상이 저장되었는지 확인하지 못했습니다. 다시 저장하기 전에 갤러리를 확인하세요.",
       "videoTooLarge": "256MB보다 큰 동영상은 휴대폰에 저장할 수 없습니다",
       "videoHostOutdated": "동영상을 저장하려면 이 워크스페이스가 실행되는 곳의 Orca를 업데이트하세요"
     },
@@ -3342,7 +3370,7 @@
       "chooseComputer": "{{desktop}}, 다른 컴퓨터 선택",
       "more": "더 보기",
       "activity": "활동",
-      "sessions": "세션"
+      "sessions": "스레드"
     },
     "usage": {
       "active": "사용 중",
@@ -3394,7 +3422,7 @@
     },
     "feed": {
       "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
-      "moreInSessions": "세션에 {{count}}개 더",
+      "moreInSessions": "스레드에 {{count}}개 더",
       "ask": {
         "plan": "계획 검토 대기 중",
         "runProgram": "{{program}} 실행 요청",
@@ -3612,7 +3640,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "에이전트 활동",
-      "agentActivityLayout": "에이전트 활동 레이아웃",
       "agentActivitySort": "에이전트 활동",
       "agentActivitySortDescription": "주의가 필요한 에이전트를 우선 표시한 뒤 최근 활동순으로 정렬합니다.",
       "agentStatuses": "에이전트 상태",
@@ -3623,11 +3650,9 @@
       "branchName": "브랜치 이름",
       "compact": "콤팩트",
       "detailed": "상세",
-      "fullList": "전체 목록",
       "githubIssues": "GitHub 이슈",
       "githubTicket": "GitHub 티켓",
       "host": "호스트",
-      "hover": "호버",
       "jiraIssue": "Jira 이슈",
       "jiraIssues": "Jira 이슈",
       "linearIssue": "Linear 이슈",
@@ -3788,8 +3813,8 @@
       "keepTerminal": "터미널 유지",
       "notNow": "나중에",
       "notificationsTitle": "에이전트의 요청을 놓치지 마세요",
-      "openInTerminal": "터미널에서 세션 열기",
-      "sessionViewTitle": "세션을 어떻게 열까요?",
+      "openInTerminal": "터미널에서 스레드 열기",
+      "sessionViewTitle": "스레드를 어떻게 열까요?",
       "skipNotifications": "지금은 알림 설정 건너뛰기",
       "sessionViewLine": "설정 → 채팅에서 언제든지 변경할 수 있습니다.",
       "notificationsLine": "컴퓨터가 유휴 상태일 때 에이전트가 작업을 마치거나 확인이 필요하면 Orca 푸시 서비스가 이 휴대폰에 알려 줍니다.",
@@ -4522,7 +4547,7 @@
     },
     "headerMoreActionsSheet": {
       "agentHistory": "에이전트 기록",
-      "agentHistoryHint": "에이전트 세션 탐색 및 재개",
+      "agentHistoryHint": "에이전트 스레드 탐색 및 재개",
       "checks": "체크"
     },
     "markdownReader": {
@@ -4696,7 +4721,7 @@
       "markdownNote": "Markdown 노트",
       "newTab": "새 탭",
       "notesCopied": "메모를 복사했습니다.",
-      "notesHint": "현재 메모를 보낼 에이전트 세션을 선택하세요.",
+      "notesHint": "현재 메모를 보낼 에이전트 스레드를 선택하세요.",
       "removeShortcutMessage": "이 사용자 지정 단축키를 제거하시겠습니까?",
       "renameTerminal": "터미널 이름 바꾸기",
       "sendReviewNotes": "리뷰 메모 보내기",
@@ -4769,6 +4794,7 @@
     "useCloseActions": {
       "closeFailed": "탭을 닫지 못했습니다. 다시 시도하세요.",
       "closeFailedDesktopNotReady": "탭을 닫지 못했습니다. 컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.",
+      "closeFailedPinned": "여기서 이 탭을 닫으려면 먼저 컴퓨터에서 탭 고정을 해제하세요.",
       "chatNameEmpty": "채팅 이름은 비워 둘 수 없습니다",
       "chatRenameChangedElsewhere": "채팅 이름이 다른 곳에서 변경되었습니다.",
       "chatRenameNotConfirmed": "다시 시도하세요."
@@ -4812,7 +4838,7 @@
       "sending": "전송 중…",
       "copyFailed": "리뷰 메모를 복사할 수 없습니다.",
       "inputLocked": "터미널 입력이 잠겨 있습니다.",
-      "loadSessionsFailed": "에이전트 세션을 로드할 수 없습니다.",
+      "loadSessionsFailed": "에이전트 스레드를 로드할 수 없습니다.",
       "notesCopied": "리뷰 메모 복사됨",
       "notesSent": "리뷰 메모 전송됨",
       "notesSentWithWarning": "리뷰 메모를 전송했습니다. {{warning}}",
@@ -4851,7 +4877,7 @@
       "checkHostHint": "호스트 연결을 확인하세요.",
       "copyNotesHint": "대신 메모를 복사하세요.",
       "detectingAgents": "에이전트 감지 중",
-      "newSessionHint": "새 에이전트 세션",
+      "newSessionHint": "새 에이전트 스레드",
       "noEnabledAgents": "활성화된 에이전트 없음",
       "otherServerAgents": "다른 서버의 에이전트",
       "pairServerHint": "해당 서버와 직접 페어링하세요.",
@@ -6888,7 +6914,8 @@
       "noFilterMatches": "필터에 맞는 워크스페이스가 없습니다.",
       "reopen": "업데이트하려면 다시 여세요",
       "reopenDetail": "이 페이지는 아직 이 호스트의 워크스페이스 목록 형식을 지원하지 않습니다.",
-      "loading": "워크스페이스를 불러오는 중…"
+      "loading": "워크스페이스를 불러오는 중…",
+      "computerOffline": "이 컴퓨터가 오프라인입니다"
     },
     "workspaceListSections": {
       "all": "모두",
@@ -6960,7 +6987,7 @@
       "host": "호스트",
       "pending": "대기 중",
       "starting": "시작 중",
-      "reuseAgentSession": "에이전트 세션 재사용",
+      "reuseAgentSession": "에이전트 스레드 재사용",
       "runOnSchedule": "{{name}} 일정에 따라 실행",
       "noNextScheduledRun": "다음 예약 실행 없음",
       "instructions": "지침",
@@ -7206,7 +7233,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "잘못된 일정",
-              "ba20c92073": "사용자 지정 일정",
               "a95afb7483": "매시간 :{{minute}}",
               "280ccd2701": "매일 {{time}}",
               "3f1422adc1": "평일 {{time}}",
@@ -7981,7 +8007,9 @@
         "pushesOnHost": "{{name}}의 코드는 {{host}}에 설정된 git 로그인으로 푸시됩니다."
       },
       "connection": {
+        "removeLastNote": "사람들이 더 이상 GitHub에서 이 봇에 요청할 수 없고, 봇의 GitHub 사람 목록이 지워집니다. GitHub는 소유자만 다시 추가할 수 있습니다.",
         "removeNote": "사람들이 더 이상 GitHub에서 이 봇에 요청할 수 없고, 봇의 GitHub 사람 목록이 지워집니다. Orca 앱은 계속 설치되어 있습니다.",
+        "removeOrgNote": "{{org}}의 사람들이 더 이상 GitHub에서 이 봇에 요청할 수 없고, 그 조직의 GitHub 사람 목록이 지워집니다. Orca 앱은 그 조직에 계속 설치되어 있습니다.",
         "removeConfirm": "제거",
         "finishSetup": "설정 완료",
         "refresh": "새로고침",
@@ -8125,7 +8153,7 @@
       "active": "활성",
       "activeDetail": "메시지에 답하고 자동화를 실행합니다.",
       "permissions": "권한",
-      "permissionsDetail": "새 세션의 시작 권한입니다. 그 이상은 세션에서 묻습니다.",
+      "permissionsDetail": "새 스레드의 시작 권한입니다. 그 이상은 스레드에서 묻습니다.",
       "sameAsChats": "채팅과 동일",
       "nameTaken": "다른 봇이 이미 그 이름을 사용하고 있습니다.",
       "deleteFailed": "문제가 발생했습니다. 다시 시도하세요.",
@@ -9117,6 +9145,7 @@
       "sent": "“{{answer}}” 보냄",
       "answer": "답하기…",
       "changed": "답변이 전송되기 전에 바뀌었습니다. 다시 확인하세요.",
+      "outsideSandbox": "샌드박스 밖에서 실행",
       "alreadySent": "이미 보냈습니다.",
       "questionWithCount": "{{question}} · 질문 {{count}}개"
     },
@@ -9595,6 +9624,11 @@
         "namesRepeat": "헤더 이름과 환경 변수 이름은 각각 고유해야 합니다.",
         "rowInvalid": "모든 행에 올바른 이름과 값을 입력하거나 행을 삭제하세요."
       },
+      "paste": {
+        "notConfig": "서버 URL이나 시작 명령을 붙여 넣거나 세부 정보 편집에서 구성을 입력하세요.",
+        "badUrl": "자격 증명이 포함되지 않은 HTTP 또는 HTTPS URL을 사용하세요.",
+        "badCommand": "따옴표 짝이 맞는 시작 명령 하나를 사용하거나 세부 정보를 직접 입력하세요. 셸 표현식은 지원되지 않습니다."
+      },
       "signInFailure": {
         "unsupported": "이 앱은 아직 지원되지 않습니다.",
         "unavailable": "이 앱에 연결할 수 없습니다. 주소를 확인한 뒤 다시 시도하세요.",
@@ -9604,7 +9638,8 @@
         "noKeyring": "이 컴퓨터에는 시스템 키링이 없어 Orca가 여기에 로그인 정보를 저장할 수 없습니다.",
         "denied": "액세스가 허용되지 않았습니다.",
         "expired": "로그인이 만료되었습니다. 다시 시도하세요.",
-        "couldNotSignIn": "로그인할 수 없습니다. 다시 시도하세요."
+        "couldNotSignIn": "로그인할 수 없습니다. 다시 시도하세요.",
+        "forServer": "{{server}}: {{message}}"
       },
       "trust": "신뢰할 수 있는 소프트웨어만 추가하세요.",
       "argument": "인수",
@@ -9848,6 +9883,10 @@
       "toolCodexNoSignInPage": "Codex가 {{name}}의 로그인 페이지를 주지 않았습니다.",
       "toolClaudeSignInFailed": "Claude가 {{name}} 로그인을 시작하지 못했습니다.",
       "toolClaudeNoSignInPage": "Claude가 {{name}}의 로그인 페이지를 열지 않았습니다.",
+      "toolsChanged": "이 편집기를 연 뒤 도구가 변경되었습니다. 저장하기 전에 편집기를 닫았다가 다시 여세요.",
+      "mcpServerGone": "이 서버는 더 이상 이 호스트에 없습니다.",
+      "mcpServerNameTaken": "이 호스트에 이미 {{name}}(이)라는 서버가 있습니다.",
+      "mcpServerStale": "편집기를 연 뒤 이 서버가 변경되었습니다. 저장하기 전에 다시 여세요.",
       "groupMessageIdReused": "메시지 ID가 이미 사용되었습니다.",
       "groupChangedBeforeSend": "그룹이 바뀌었습니다. 보내기 전에 현재 멤버를 확인하세요.",
       "groupEmptyBeforeSend": "모든 봇이 이 그룹을 나갔습니다. 보내기 전에 봇을 추가하세요.",
@@ -10185,6 +10224,7 @@
     "whoCanAsk": {
       "cap": "여기에는 최대 {{count}}명까지 추가할 수 있습니다.",
       "addPeople": "사람 추가",
+      "ownerOnly": "소유자만 요청할 수 있음",
       "addFailed": "{{names}}을(를) 추가하지 못했습니다.",
       "fullBot": "아무도 추가되지 않았습니다. {{names}}을(를) 추가하면 봇 하나에 허용되는 {{count}}명을 넘습니다.",
       "fullWorkspace": "아무도 추가되지 않았습니다. {{names}}을(를) 추가하면 이 워크스페이스에 허용되는 {{count}}명을 넘습니다.",
@@ -10359,6 +10399,13 @@
     "inYourAgents": "내 에이전트에 있는 서버",
     "needsSignIn": "로그인 필요",
     "unreadableHttp": "저장된 로그인 정보나 키를 열 수 없습니다. 다시 로그인하거나 아래에 헤더를 다시 입력하세요.",
+    "paste": {
+      "badCommand": "mcp add 명령에 값을 직접 넣으세요. Orca는 $VARIABLES나 다른 셸 표현식을 채울 수 없습니다.",
+      "unsupported": "Orca는 이 서버를 적힌 그대로 추가할 수 없습니다. 이 서버는 SSE, 자체 OAuth 클라이언트 또는 환경에서 읽는 값을 사용합니다.",
+      "badAddCommand": "mcp add 명령을 확인하세요. 이름과 함께 URL이나 명령이 있어야 합니다.",
+      "badJson": "붙여넣은 JSON을 확인하세요. 해석할 수 없습니다.",
+      "none": "Orca가 추가할 수 있는 서버를 찾지 못했습니다. SSE 서버, 자체 OAuth 클라이언트나 도구 필터가 있는 서버, 환경에서 읽는 값(${VAR})은 지원하지 않습니다."
+    },
     "signIn": "로그인",
     "projectsOnly": "{{projects}}에서만",
     "moreFor": "{{name}} 작업 더 보기",
@@ -10526,6 +10573,25 @@
     "antigravityMultipleSignInRequests": "Antigravity가 둘 이상의 Google 로그인 요청을 시작했습니다.",
     "orcaAccountOrgPolicyInvalid": "이 기기의 조직 정책이 잘못되었습니다({{error}}). IT 관리자에게 문의하세요.",
     "orcaAccountOrgNotApproved": "이 기기는 조직에서 관리합니다. 승인된 조직에 속한 계정으로 로그인하세요.",
+    "claudeLoginAlreadyUsed": "{{login}}(으)로 로그인했지만 다른 Claude 계정에서 이미 사용 중입니다. {{account}}(으)로 다시 로그인하세요.",
+    "claudeLoginMismatch": "{{login}}(으)로 로그인했지만 {{account}}이(가) 아닙니다. {{account}}(으)로 다시 로그인하거나 새 계정으로 추가하세요.",
+    "claudeAccountAlreadyAdded": "이 Claude 계정은 이미 추가되어 있습니다.",
+    "codexCliNotFound": "Codex CLI를 찾을 수 없습니다.",
+    "codexCliCannotRun": "Codex CLI를 찾았지만 실행할 수 없습니다 — Node.js가 PATH에 없을 수 있습니다.",
+    "codexLoginExited": "Codex 로그인이 코드 {{code}}(으)로 종료되었습니다.",
+    "codexLoginExitedWithoutCode": "Codex 로그인이 알 수 없는 코드로 종료되었습니다.",
+    "codexLoginWithoutEmail": "Codex 로그인이 완료되었지만 Orca가 계정 이메일을 확인하지 못했습니다.",
+    "codexCustomProviderPinned": "~/.codex/config.toml이 사용자 지정 공급자 {{provider}}을(를) 고정하고 있는 동안 Orca는 Codex OAuth 계정을 추가할 수 없습니다. 이 공급자에는 계속 시스템 기본 계정을 사용하거나, OAuth 계정을 추가하기 전에 model_provider를 제거하거나 \"openai\"로 설정하세요. Orca는 구성을 변경하지 않았습니다.",
+    "codexSignInTimedOut": "Codex 로그인을 완료하는 데 너무 오래 걸렸습니다. 다시 시도하세요.",
+    "codexSignInClosedEarly": "Codex 로그인이 완료되지 않았습니다",
+    "claudeCliNotFound": "Claude Code CLI를 찾을 수 없습니다. Claude Code를 설치하고 `claude`가 PATH에 있는지 확인한 다음(방금 설치했다면 Orca를 다시 시작) 다시 시도하세요.",
+    "claudeCommandExited": "Claude 명령이 코드 {{code}}(으)로 종료되었습니다.",
+    "claudeCommandExitedWithoutCode": "Claude 명령이 알 수 없는 코드로 종료되었습니다.",
+    "claudeSignInDenied": "Claude 로그인이 거부되었습니다. 다시 시도하세요.",
+    "claudeSignInTimedOut": "Claude 로그인을 완료하는 데 너무 오래 걸렸습니다.",
+    "claudePastedCodeRejected": "Claude가 해당 코드를 수락하지 않았습니다. 로그인을 다시 시작하세요.",
+    "claudeLoginWithoutEmail": "Claude 로그인이 완료되었지만 Orca가 계정 이메일을 확인하지 못했습니다.",
+    "claudeSignInFailed": "Claude 로그인에 실패했습니다. 다시 시도하세요.",
     "gitAmInProgress": "커밋하기 전에 진행 중인 git am을 완료하거나 중단하세요.",
     "noMergeInProgress": "진행 중인 병합이 없습니다.",
     "googleSignInNetwork": "Orca가 이 컴퓨터에서 Google에 연결하지 못했습니다. VPN, 프록시 또는 HTTPS 검사를 확인한 뒤 다시 시도하세요.",
@@ -10634,13 +10700,13 @@
     "reconnect": "컴퓨터를 다시 연결하면 해당 컴퓨터의 아티팩트를 볼 수 있습니다."
   },
   "homeSessions": {
-    "search": "세션 검색",
-    "noMatches": "“{{query}}”와 일치하는 세션이 없습니다",
-    "emptyTitle": "아직 세션이 없습니다",
-    "pairComputer": "컴퓨터를 페어링하면 세션이 여기에 표시됩니다.",
-    "loading": "세션을 불러오는 중…",
-    "noComputerBody": "컴퓨터가 연결되면 세션이 여기에 표시됩니다.",
-    "emptyBody": "에이전트를 시작하면 세션이 여기에 표시됩니다.",
+    "search": "스레드 검색",
+    "noMatches": "“{{query}}”와 일치하는 스레드가 없습니다",
+    "emptyTitle": "아직 스레드가 없습니다",
+    "pairComputer": "컴퓨터를 페어링하면 스레드가 여기에 표시됩니다.",
+    "loading": "스레드를 불러오는 중…",
+    "noComputerBody": "컴퓨터가 연결되면 스레드가 여기에 표시됩니다.",
+    "emptyBody": "에이전트를 시작하면 스레드가 여기에 표시됩니다.",
     "segments": {
       "workspaces": "워크스페이스"
     }

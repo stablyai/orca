@@ -8,6 +8,8 @@ import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-ter
 
 import { isStartRetryable, settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
 import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
+import { isPlainStartRefusedOffline, startOnceBridgeIsOnline } from './offline-refused-start'
+import { unaskedFreshStartOptions } from './wsl-distro-stopped-hold-pane'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
@@ -68,6 +70,8 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     let ownerRefused = false
     let paneClosed = false
     let retryable = false
+    let refusedOffline: string | null = null
+    const wasOfflineAtStart = useAppStore.getState().wslBridgeOffline
     let claimedReplacedPtyId: string | null = null
     let keptReplacedPtyId: string | null = null
     const activeStartup = coldRestoreOverride ?? effectiveStartup
@@ -79,6 +83,9 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return
         }
         ownerRefused ||= isPaneOwnerRefusal(message)
+        if (isPlainStartRefusedOffline(session, message, activeStartup)) {
+          refusedOffline = message
+        }
         retryable = isStartRetryable(session, message, activeStartup)
         paneClosed ||= codexRestart.handleWindowsCodexRestartError(
           message,
@@ -301,6 +308,18 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return
         }
         if (session.transport.getPtyId() || pendingSpawnByPaneKey.has(session.pendingSpawnKey)) {
+          return
+        }
+        if (refusedOffline !== null) {
+          session.settlePaneAttachAttempt?.('failed')
+          const start = () =>
+            session.startFreshSpawn(startupOverride, { ...options, onPassiveWslHold: undefined })
+          startOnceBridgeIsOnline(session, refusedOffline, wasOfflineAtStart, () =>
+            session.startFreshSpawn(startupOverride, {
+              ...options,
+              ...unaskedFreshStartOptions(session, start)
+            })
+          )
           return
         }
         settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed, retryable }, () => {

@@ -1,5 +1,5 @@
 import { parse as parseDomain } from 'tldts'
-import { isListedSuffix } from '../../../../shared/browser/cookies/cookie-import-sites'
+import { isListedSuffix } from '#shared/browser/cookies/cookie-import-sites'
 import { PUBLIC_SUFFIX_OPTIONS, normalizeCookieDomain } from './cookie-domain'
 
 function domainSuffixes(domain: string): string[] {

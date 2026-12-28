@@ -11,6 +11,8 @@ import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-r
 export type DocPreviewGrantHandle = {
   grantId: string
   url: string
+  /** Last allowed URL committed under this grant; survives idle unmount and dies with the grant. */
+  lastUrl?: string
   location: DocPreviewGrantLocation
   requestKey?: string
 }

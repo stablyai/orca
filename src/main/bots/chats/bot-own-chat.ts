@@ -1,9 +1,9 @@
 // A bot's own chat, as its chat list counts one; never a worker a Dispatch started in its home.
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerSession } from '../../runtime/orchestration/addressing/orchestration-party'
 import type { AgentSessionRecordReader } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'

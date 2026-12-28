@@ -1,4 +1,4 @@
-import type { CopilotAccountStatus } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { CopilotAccountStatus } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   normalizeGitHubHost,
   readCopilotCliLogin,

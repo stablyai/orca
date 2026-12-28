@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { linkNativeChatFilePaths } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
 import { parseMobileMarkdownTree } from '../parsing/mobile-markdown-tree'
 import { routeMarkdownHref } from './markdown-href-routing'
 import {
@@ -193,5 +194,22 @@ describe('isFilePathCodeSpan', () => {
       { path: '/tmp/name:123', line: 12, column: null },
       { path: '/tmp/name:123', line: 12, column: 4 }
     ])
+  })
+})
+
+it('preserves a literal citation filename through streaming repair and file location parsing', () => {
+  const tree = parseMobileMarkdownTree(
+    ':codex-file-citation{path="/tmp/研究/report[Q1.pdf:12" purpose="source"} **Ready',
+    true,
+    true
+  )
+  linkNativeChatFilePaths(tree, () => false)
+  const paragraph = tree.children[0]
+  const link = paragraph?.type === 'paragraph' ? paragraph.children[0] : null
+  const route = link?.type === 'link' ? routeMarkdownHref(link.url, true) : null
+  expect(route?.kind === 'file' && splitFilePathLineSuffix(route.pathText)).toEqual({
+    path: '/tmp/研究/report[Q1.pdf:12',
+    line: null,
+    column: null
   })
 })

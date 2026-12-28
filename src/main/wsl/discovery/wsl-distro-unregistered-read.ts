@@ -1,4 +1,4 @@
-import { wslDistroNotInstalledMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-installed-refusal'
+import { wslDistroNotInstalledMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-installed-refusal'
 import {
   WslDistroStoppedError,
   WslDistroUnverifiableError

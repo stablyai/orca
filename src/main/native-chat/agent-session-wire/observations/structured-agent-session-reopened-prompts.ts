@@ -1,4 +1,4 @@
-import type { AgentSessionAttentionEdge } from '../../../../shared/agent-session/view/agent-session-attention'
+import type { AgentSessionAttentionEdge } from '#shared/agent-session/view/agent-session-attention'
 import {
   onlyQuestions,
   PROMPT_ATTENTION_HOLD_MS,

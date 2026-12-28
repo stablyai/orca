@@ -20,6 +20,7 @@ import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-se
 import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isKeptWorktree } from '@/store/slices/worktrees/listing/kept-worktree-ids-by-host'
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import {
   currentWindowKey,
@@ -84,7 +85,7 @@ export function strandedDraftWorkspace(
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
         : isFloating ||
           !startupListsConfirm(state, worktreeId) ||
-          (!isKeptUnlisted(state, worktreeId) && validWorktrees().has(worktreeId))
+          (!isKeptWorktree(state, worktreeId) && validWorktrees().has(worktreeId))
     if (mayExist) {
       return 'wait'
     }
@@ -221,12 +222,6 @@ function placeAwaitsLayout(
 function isArchivedWorkspace(state: AppState, worktreeId: string): boolean {
   const listing = selectDetectedWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
   return listing?.archivedInOrca?.includes(worktreeId) === true
-}
-
-/** It may exist, but nothing can be saved or shown there until it is listed again. */
-function isKeptUnlisted(state: AppState, worktreeId: string): boolean {
-  const listing = selectDetectedWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
-  return listing?.keptWorktreeIds?.includes(worktreeId) === true
 }
 
 function isRemovedServer(state: AppState, environmentId: string): boolean {

@@ -1,11 +1,8 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { spawnTokenFromEnvironBlock } from '../../../runtime/agent-session/ownership/agent-session-spawn-token-readback'
-import {
-  childrenByParent,
-  descendants
-} from '../../../../shared/process-observation/tables/process-tree-walk'
+import { childrenByParent, descendants } from '#shared/process-observation/tables/process-tree-walk'
 import { coalescedReading } from './codex-shared-host-process-reading'
 
 /** Bounds the /proc reads in flight, so one walk can't monopolize the fs thread pool. */

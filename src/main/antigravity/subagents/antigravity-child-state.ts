@@ -1,6 +1,6 @@
 // Child-session tracking state and completion/emit predicates shared by the Antigravity roster and emitter.
 
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import type { FileTail } from '../transcripts/antigravity-brain-paths'
 import type { AntigravityChildDependents } from './antigravity-child-dependents'
 import type { SubagentKilledStat } from './antigravity-subagent-metadata'
