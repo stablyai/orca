@@ -629,4 +629,46 @@ describe('worktree.show and worktree.set hide retained orcad sources', () => {
     })
     expect(readWorktreeMetaForHost(store, collidingId, SSH_HOST)?.pushTarget).toBeUndefined()
   })
+
+  it('rejects a folder parent that becomes hidden during readStoreInstallationId with takeBotOwnership', async () => {
+    const { store, runtime, hiddenFolder, commitCutover } = await seedOrcadSource(false)
+    const localRepo: Repo = {
+      id: 'repo-local',
+      path: '/local/app',
+      displayName: 'local-app',
+      badgeColor: '#000000',
+      addedAt: 1,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    }
+    store.addRepo(localRepo)
+    const localId = 'repo-local::/local/app'
+    runtime.rows = [makeWorktree(localId, LOCAL_EXECUTION_HOST_ID, { instanceId: 'local-inst' })]
+
+    const readSpy = vi
+      .spyOn(runtime.parts.projects.worktreeLineage, 'readStoreInstallationId')
+      .mockImplementation(async () => {
+        await commitCutover()
+        return 'inst-local'
+      })
+    const setFolderParentSpy = vi.spyOn(store, 'setFolderParentLineage')
+
+    await expect(
+      WORKTREE_SET_METHOD.handler(
+        WorktreeSet.parse({
+          worktree: `id:${localId}`,
+          workspaceStatus: 'in-review',
+          parentWorktree: `folder:${hiddenFolder.id}`,
+          takeBotOwnership: true
+        }),
+        rpcCtx(runtime)
+      )
+    ).rejects.toThrow('Parent selector was not found.')
+
+    expect(readSpy).toHaveBeenCalledTimes(1)
+    expect(setFolderParentSpy).not.toHaveBeenCalled()
+    expect(store.getWorkspaceLineage?.(`worktree:${localId}`)).toBeUndefined()
+    expect(
+      readWorktreeMetaForHost(store, localId, LOCAL_EXECUTION_HOST_ID)?.workspaceStatus
+    ).toBeUndefined()
+  })
 })

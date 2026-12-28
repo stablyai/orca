@@ -27,9 +27,11 @@ import { pushTargetWithLocalBranch } from '../../../git/remotes/worktree-push-ta
 import { assertRuntimeReadWslDistroRunning } from '../../integrations/git/runtime-wsl-background-read-gate'
 import {
   filterVisibleOrcadWorktrees,
-  folderCatalogForSelector
+  folderCatalogForSelector,
+  visibleOrcadFolderCatalogOf
 } from '../catalog/runtime-visible-catalog'
 import {
+  WORKSPACE_SELECTOR_NOT_FOUND,
   assertUniqueFolderWorkspaceId,
   folderCatalogOf,
   resolveKeyedFolderWorkspaceFromStore,
@@ -183,6 +185,26 @@ export class ManagedWorktreeMetadataUpdates {
             assertVisible: (worktree) => {
               if (filterVisibleOrcadWorktrees(this.store, [worktree]).length === 0) {
                 throw new Error('selector_not_found')
+              }
+            },
+            assertParentVisible: (parent, selector) => {
+              if (parent.type === 'folder') {
+                if (
+                  !visibleOrcadFolderCatalogOf(this.store).folderWorkspaces.some(
+                    (folder) => folder.id === parent.folderWorkspace.id
+                  )
+                ) {
+                  throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+                }
+                assertUniqueFolderWorkspaceId(
+                  folderCatalogOf(this.store),
+                  parent.folderWorkspace.id,
+                  selector
+                )
+                return
+              }
+              if (filterVisibleOrcadWorktrees(this.store, [parent.worktree]).length === 0) {
+                throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
               }
             },
             showWorktree: (selector, hostId) => this.ports.showWorktree(selector, hostId, options)

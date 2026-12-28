@@ -42,6 +42,7 @@ export type RuntimeManagedWorktreeMetadataPorts = {
   ) => Promise<ResolvedWorkspaceParent>
   validateParent: (worktree: ResolvedWorktree, parent: ResolvedWorktree) => void
   assertVisible?: (worktree: ResolvedWorktree) => void
+  assertParentVisible?: (parent: ResolvedWorkspaceParent, selector: string) => void
   readStoreInstallationId?: () => Promise<string | undefined>
   invalidateResolved: () => void
   invalidateScan: (repoId: string) => void
@@ -160,6 +161,11 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
         ? await args.ports.readStoreInstallationId?.()
         : undefined
     assertParentUnchanged()
+    try {
+      args.ports.assertParentVisible?.(parent, lineage.parentWorktree)
+    } catch (error) {
+      throw explicitParentError(error)
+    }
     homeOwner = botOwnerUnderParent(args.store, target, parent, installationId)
     const recorded =
       parent.type === 'folder'
