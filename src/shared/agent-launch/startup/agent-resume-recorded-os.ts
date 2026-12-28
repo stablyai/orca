@@ -6,10 +6,13 @@ import { isWslUncPath, normalizeWindowsTranscriptPath } from '../../file-access/
 
 // Git Bash reports `/c/...` for a native Windows process; that is still this OS.
 const MSYS_DRIVE_PATH = /^\/[A-Za-z](?:\/|$)/
-const DRIVE_PATH = /^[A-Za-z]:[\\/]/
 
 function isLinuxPathOnWindows(path: string): boolean {
   return (isPosixAbsolutePath(path) && !MSYS_DRIVE_PATH.test(path)) || isWslUncPath(path)
+}
+
+function isWindowsTranscriptPath(path: string): boolean {
+  return isWindowsAbsolutePathLike(path) || /^\/[A-Za-z]:[\\/]/.test(path)
 }
 
 /** A session id names a transcript on the OS that recorded it; WSL and Windows agents cannot read each other's. */
@@ -32,7 +35,7 @@ export function agentSessionRecordedOnAnotherOs(
   }
   return cwd
     ? isWindowsAbsolutePathLike(cwd)
-    : Boolean(session.transcriptPath && DRIVE_PATH.test(session.transcriptPath))
+    : Boolean(session.transcriptPath && isWindowsTranscriptPath(session.transcriptPath))
 }
 
 /** A Linux session file a Windows agent can't open; a drive path or a WSL UNC share it can. */

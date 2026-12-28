@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { agentSessionRecordedOnAnotherOs } from './agent-resume-recorded-os'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 
 const claudeIn = (cwd: string) => ({ key: 'session_id', id: 's-1', cwd }) as const
@@ -68,6 +69,13 @@ describe('resuming a chat after its project runtime flipped', () => {
 })
 
 describe('judging the recorded OS by transcript when no folder was recorded', () => {
+  it.each([
+    '\\\\server\\share\\.claude\\s-1.jsonl',
+    '/C:/Users/me/.claude/projects/C--repo/s-1.jsonl'
+  ])('refuses a Windows transcript spelling on Linux: %s', (transcriptPath) => {
+    expect(agentSessionRecordedOnAnotherOs({ transcriptPath }, 'linux')).toBe(true)
+  })
+
   it('refuses a Windows transcript in a WSL pane', () => {
     expect(
       buildAgentResumeStartupPlan({
