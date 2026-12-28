@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util'
 
 const USAGE = 'pnpm android:check <avd> [--seconds 600] -- <command> [args...]'
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
+const SHUTDOWN_GRACE_SECONDS = 30
 
 function sdkTool(folder, name) {
   const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT
@@ -87,7 +88,19 @@ async function runCheck(avd, seconds, [program, ...args]) {
   for (const name of SIGNALS) {
     process.on(name, cancel)
   }
-  signal.addEventListener('abort', () => serial.reject(signal.reason), { once: true })
+  let shutdownDeadline
+  signal.addEventListener(
+    'abort',
+    () => {
+      serial.reject(signal.reason)
+      // A failed process-table probe must not strand the wrapper in shutdown verification.
+      shutdownDeadline = setTimeout(() => {
+        console.error('[android:check] Could not confirm shutdown. A child may still be running.')
+        process.exit(1)
+      }, SHUTDOWN_GRACE_SECONDS * 1000)
+    },
+    { once: true }
+  )
   const emulator = runOwned({
     signal,
     program: sdkTool('emulator', 'emulator'),
@@ -106,7 +119,7 @@ async function runCheck(avd, seconds, [program, ...args]) {
       `tcp:${server.address().port}`,
       // Backstop if the wrapper itself is killed.
       '-idle-grpc-timeout',
-      String(seconds + 30)
+      String(seconds + SHUTDOWN_GRACE_SECONDS)
     ],
     stdio: ['ignore', 'inherit', 'inherit']
   })
@@ -138,6 +151,7 @@ async function runCheck(avd, seconds, [program, ...args]) {
     try {
       await emulator
     } finally {
+      clearTimeout(shutdownDeadline)
       for (const name of SIGNALS) {
         process.off(name, cancel)
       }
