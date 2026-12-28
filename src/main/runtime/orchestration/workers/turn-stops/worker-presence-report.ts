@@ -257,7 +257,8 @@ function reconcileWorkerReport(
   endInferred = false
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  const keep = () => (row.changed && writeWorkerPresence(db, dispatchId, row), false)
+  const write = (next: WorkerPresenceRow) => writeWorkerPresence(db, dispatchId, next)
+  const keep = () => (row.changed && write(row), false)
   const decided = (mailCount: number | undefined): WorkerPresenceRow => ({
     ...row,
     report: null,
@@ -280,7 +281,7 @@ function reconcileWorkerReport(
   const mail = rest && coordinatorMailAtStop(db, dispatchId, rest, mailboxes)
   if (!rest || mail === 'woken') {
     // Retire only this generation. The new instruction still belongs to the next finish.
-    writeWorkerPresence(db, dispatchId, decided(undefined))
+    write(decided(undefined))
     return false
   }
   if (rest.heldRunMail !== mail?.heldRunMail) {
@@ -298,7 +299,7 @@ function reconcileWorkerReport(
       finishedMail <= row.reportedMailCount) ||
     reportedByEarlierBuild(db, target, rest, row, finishedMail)
   ) {
-    writeWorkerPresence(db, dispatchId, decided(finishedMail))
+    write(decided(finishedMail))
     return false
   }
   if (endInferred) {
@@ -318,19 +319,19 @@ function reconcileWorkerReport(
   let late = false
   const sent = sendWorkerReport(db, target, rest, id, deps, () => {
     settled = true
-    if (!late) {
-      writeWorkerPresence(db, dispatchId, decided(finishedMail))
-      return
-    }
     // A fallback move's mail lands later: settle the row only while it still holds this rest.
-    const now = readWorkerPresence(db, dispatchId)
+    const now = late ? readWorkerPresence(db, dispatchId) : row
     if (now && now.generation === row.generation && now.report !== null) {
-      writeWorkerPresence(db, dispatchId, {
-        ...now,
-        report: null,
-        reportedGeneration: row.generation,
-        reportedMailCount: finishedMail ?? now.reportedMailCount
-      })
+      write(
+        late
+          ? {
+              ...now,
+              report: null,
+              reportedGeneration: row.generation,
+              reportedMailCount: finishedMail ?? now.reportedMailCount
+            }
+          : decided(finishedMail)
+      )
     }
   })
   late = true
