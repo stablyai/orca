@@ -53,6 +53,12 @@ export type AcpStructuredSessionAdapterDeps = {
   freshlyListsModel?: (sessionId: string, model: string) => Promise<boolean>
   /** Whether `sessionId` currently holds an active orchestration worker dispatch. */
   hasActiveWorkerDispatch?: (sessionId: string) => boolean
+  bindWorkerModel?: (
+    sessionId: string,
+    fence: number,
+    seed: string,
+    model: string
+  ) => Promise<boolean>
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
   onTitleChanged?: (
     sessionId: string,

@@ -34,8 +34,7 @@ export function hermesWorkerSelection(
   const listed = select && acpSelectChoices(select)
   const exact = listed?.some(({ value }) => value === requested)
   const bare = !exact || !requested.includes(':')
-  // Only a new chat's task may resolve a bare seed; anything later can capture it before the
-  // admitted task's picker ID is saved.
+  // A queued send can capture the bare seed before the first task binds it.
   if (
     (body.from?.orchestration?.message !== 'task' || (continuesChat && bare)) &&
     (!provider || current !== provider + requested || options.appliedInput.get('model') !== current)
@@ -75,6 +74,8 @@ export function hermesWorkerSelection(
     `Hermes could not confirm the requested ${key}. Choose another ${key} and try again`
   return {
     selection: { ...executionOptions, model },
+    seed:
+      model !== requested && body.from?.orchestration?.message === 'task' ? requested : undefined,
     assertConfirmed() {
       const key = mismatch()
       if (key) {

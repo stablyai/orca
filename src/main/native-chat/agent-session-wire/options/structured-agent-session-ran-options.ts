@@ -263,43 +263,23 @@ export async function recordStructuredAgentSessionRanOptions(
   if (!ran.model) {
     return
   }
-  // Hermes resolves a bare worker launch ID to the active provider's picker ID.
-  const resolvedFrom =
-    record.provider === 'hermes' && message?.model && executed?.model?.endsWith(`:${message.model}`)
-      ? message.model
-      : undefined
-  const save = () =>
-    store.updateRecord(sessionId, {
+  await store
+    .updateRecord(sessionId, {
       kind: 'ran-options',
       args: {
         sessionId,
         fence: child.fence,
         model,
-        resolvedFrom,
         options: ran,
         models: undefined,
         now: context.now()
       }
     })
-  const warn = (error: unknown) =>
-    logger.warn('recording the options a turn ran failed', {
-      scope: 'ran-options',
-      sessionId,
-      error
-    })
-  try {
-    await save()
-  } catch (error) {
-    warn(error)
-    // Retry only the fenced binding while the original seed is still selected.
-    if (resolvedFrom && currentChild(context, sessionId, fence) === child) {
-      try {
-        if (store.getRecord(sessionId)?.options?.model === resolvedFrom) {
-          await save()
-        }
-      } catch (retryError) {
-        warn(retryError)
-      }
-    }
-  }
+    .catch((error: unknown) =>
+      logger.warn('recording the options a turn ran failed', {
+        scope: 'ran-options',
+        sessionId,
+        error
+      })
+    )
 }

@@ -261,6 +261,25 @@ function createAcpAdapter(
           model
         }),
       hasActiveWorkerDispatch: deps.hasActiveWorkerDispatch,
+      bindWorkerModel: async (sessionId, fence, seed, model) => {
+        const record = context.store.getRecord(sessionId)
+        if (record?.provider !== 'hermes' || record.lease.runtimeFence !== fence) {
+          return false
+        }
+        const saved = record.options
+        // A newer picker choice owns future sends. The current brief still carries its own model.
+        if (saved?.model !== seed) {
+          return saved?.model !== undefined
+        }
+        const updated = await context.store.replaceSessionOptions({
+          sessionId,
+          fence,
+          expectedOptions: saved,
+          options: { ...saved, model },
+          now: Date.now()
+        })
+        return updated.options?.model !== undefined && updated.options.model !== seed
+      },
       ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction),
       onDispatchSettledLate: followUps.onDispatchSettledLate,
       persistResumePoint: async ({ sessionId, fence, handle }) => {

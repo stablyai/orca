@@ -12,6 +12,7 @@ import { admitAcpDispatch, rejectedAcpDispatch } from '../turns/acp-dispatch-rej
 import { compactAcpSession } from '../turns/acp-compact-dispatch'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
+import { modelConfirmationRejected } from '../turns/acp-model-confirmation'
 import { hermesWorkerSelection } from '../turns/hermes-worker-selection'
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
@@ -165,6 +166,21 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         await perm.flushDeferredAcpPermissionMode(session, this.writeBound(session, signal))
       }
       input.signal?.throwIfAborted()
+      if (worker?.seed) {
+        worker.assertConfirmed()
+        const { seed, selection } = worker
+        const bind = () => this.deps.bindWorkerModel?.(sessionId, fence, seed, selection.model)
+        // Retry a failed write before handing over the brief, while the same child owns the seed.
+        const bound = await bind()
+          ?.catch(() => isCurrent() && !signal?.aborted && bind())
+          .catch(() => false)
+        if (!bound) {
+          throw modelConfirmationRejected(
+            'Hermes could not save the worker model. Choose a listed model and try again'
+          )
+        }
+        signal?.throwIfAborted()
+      }
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
       let ranOptions: Readonly<Record<string, string>> | undefined
