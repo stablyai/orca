@@ -28,7 +28,9 @@ type StartupBuilders = {
 /** What the new workspace's first terminal launches, refusing a disabled agent. */
 export async function resolveManagedWorktreeCreateStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
-  settings: Partial<Pick<GlobalSettings, 'disabledTuiAgents' | 'terminalWindowsShell'>>,
+  settings: Partial<
+    Pick<GlobalSettings, 'defaultTuiAgent' | 'disabledTuiAgents' | 'terminalWindowsShell'>
+  >,
   build: StartupBuilders,
   sharedGitBashProbe?: SetupGitBashProbe
 ) {
@@ -92,7 +94,15 @@ export async function resolveManagedWorktreeCreateStartup(
       draftStartup?.agent ??
       (requestedAgentEnabled ? requestedAgent : undefined))
   const effectiveDraftPaste = args.startupDraftPaste ?? draftStartup?.draftPaste
+  // The CLI sends no setup-only choice, so its agentless creates follow this host's saved default.
+  const setupOnly =
+    args.setupOnly ??
+    (args.cliProvenance !== undefined &&
+      settings.defaultTuiAgent === 'blank' &&
+      !effectiveStartup &&
+      !effectiveCreatedWithAgent)
   return {
+    setupOnly,
     effectiveStartup,
     effectiveStartupFollowup,
     startupLaunchRuntime,

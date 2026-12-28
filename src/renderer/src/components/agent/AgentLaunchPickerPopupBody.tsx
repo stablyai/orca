@@ -98,6 +98,7 @@ export default function AgentLaunchPickerPopupBody(
       searchInputRef={searchInputRef}
       choices={choices}
       onSelectBlankTerminal={props.onSelectBlankTerminal}
+      blankTerminalLabel={blankTerminal?.label}
       value={value}
       draftForEntry={draftForEntry}
       mode="select"
