@@ -1,19 +1,19 @@
 /** An unpinned host whose server isn't its default user's (#49180): find the one account holding the paired key, and pin it once a connect verifies it. */
-import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { resolveEnvironmentPairingOffer } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { refreshWslHostPairing } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { resolveEnvironmentPairingOffer } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { refreshWslHostPairing } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import {
   pinnableWslLinuxUser,
   type WslHostDeploymentRecord
-} from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+} from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
 import { pinWslHostLinuxUser, withWslHostLinuxUser } from '../orcad/wsl-orcad-host-user'
 import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
 import { ORCAD_PUBLIC_KEY_SED } from './wsl-host-ssh-orcad-conflict'
-import { E2EE_KEYPAIR_FILENAME } from '../../../shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { E2EE_KEYPAIR_FILENAME } from '#shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 
 /** The scan over `passwd` lines (`getent passwd`; a test seam swaps the source). */
 function accountKeysScript(passwd: string): string {

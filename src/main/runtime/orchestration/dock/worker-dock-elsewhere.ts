@@ -6,7 +6,7 @@ import { currentRunCoordinatorOrcaSessionIdSql } from '../db/runs/run-coordinato
 import {
   WORKER_DOCK_UNVERIFIED_READY_MS,
   type WorkerDockElsewhereEntry
-} from '../../../../shared/orchestration/dock/worker-dock'
+} from '#shared/orchestration/dock/worker-dock'
 import { readAgentSessionRecordStore } from '../addressing/session-lineage/structured-session-lineage'
 import { workerDockSourceSessions } from './worker-dock-source'
 import type { WorkerDockActivity } from './worker-dock-activity'
@@ -24,7 +24,10 @@ export function workerDockReadyUnverified(
 ): boolean {
   return (
     activity !== undefined &&
-    (!live || live.state === 'unavailable' || live.state === 'unexpected' || live.exited === true)
+    (!live ||
+      live.state === 'unavailable' ||
+      live.state === 'unexpected' ||
+      live.exitedAt !== undefined)
   )
 }
 

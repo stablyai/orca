@@ -14,9 +14,9 @@ import {
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalProducerLinkage } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isOrcaWorkerStartTool } from '../../../../shared/cli/orca-cli-invocations'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalProducerLinkage } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isOrcaWorkerStartTool } from '#shared/cli/orca-cli-invocations'
 import { claudeToolIdentity } from '../../../claude/structured/journal/claude-structured-item-translation'
 
 /** Selected scalars and name memberships only: the last alias per parent, the floored highest attempt, the roster. */
@@ -128,11 +128,13 @@ export function readJournalDomainClaudeIdentities(
   }
   const backgrounds = new Map<string, ClaudeBackgroundTaskIndex>()
   const keyPrefix = agentJournalItemKey(claudeBackgroundTaskIdentity(''))
+  // Unnamed, SQLite prefers the kind index and opens every message of the chat.
   for (const row of db
     .prepare(`SELECT item.item_id, item.placement_json, item.turn_item_id,
     json_extract(block.value,'$.taskId') AS task_id,
     json_extract(block.value,'$.parentToolUseId') AS tool_use_id
-    FROM journal_items item, json_each(item.payload_json,'$.body.blocks') block
+    FROM journal_items item INDEXED BY sqlite_autoindex_journal_items_1,
+      json_each(item.payload_json,'$.body.blocks') block
     WHERE item.session_id=? AND item.epoch=? AND item.hidden=0
       AND item.item_id>=? AND item.item_id<? AND item.kind='message'
       AND json_extract(block.value,'$.type')='background-task'

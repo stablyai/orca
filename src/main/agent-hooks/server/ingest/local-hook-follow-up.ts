@@ -9,6 +9,7 @@ import type { StopReplyReads } from '../turns/stop-reply-reads'
 import type { AgentStatusApplier } from './agent-status-applier'
 import type { IncomingAgentHookEvent } from './incoming-hook-event'
 import { type NormalizedLocalHook, stampReplayedHookTimestamp } from './normalized-local-hook'
+import type { StatusApplication } from './status-application'
 
 /** Applies a local hook, then reads the reply text it did not carry and a Droid Stop's verdict. */
 export class LocalHookFollowUp {
@@ -26,10 +27,16 @@ export class LocalHookFollowUp {
     source: AgentHookSource,
     body: unknown,
     event: IncomingAgentHookEvent,
-    normalized: NormalizedLocalHook
+    normalized: NormalizedLocalHook,
+    landsHeldStop = false
   ): EnrichedAgentHookEventPayload | undefined {
     const rowBefore = this.parts.rows.get(event.paneKey)
-    const enriched = this.apply(event, normalized.onAccepted)
+    const enriched = this.apply(event, normalized.onAccepted, {
+      landHeldStop: landsHeldStop
+        ? undefined
+        : (held) =>
+            this.applyLive(source, body, held, { ...normalized, onAccepted: undefined }, true)
+    })
     if (!enriched) {
       return undefined
     }
@@ -54,7 +61,7 @@ export class LocalHookFollowUp {
   ): EnrichedAgentHookEventPayload | undefined {
     const rowBefore = this.parts.rows.get(event.paneKey)
     const replay = stampReplayedHookTimestamp(event, receivedAt, rowBefore)
-    const enriched = this.apply(replay, normalized.onAccepted, receivedAt)
+    const enriched = this.apply(replay, normalized.onAccepted, { observedAt: receivedAt })
     if (enriched) {
       this.parts.stopReplyReads.follow(source, body, rowBefore, enriched, normalized)
     }
@@ -64,15 +71,15 @@ export class LocalHookFollowUp {
   private apply(
     incoming: IncomingAgentHookEvent,
     onAccepted: (() => void) | undefined,
-    receivedAt?: number
+    application: StatusApplication
   ): EnrichedAgentHookEventPayload | undefined {
-    return this.parts.helperKills.whileApplying(incoming, receivedAt, (accept) =>
+    return this.parts.helperKills.whileApplying(incoming, application.observedAt, (accept) =>
       this.parts.applier.apply(incoming, {
+        ...application,
         onAccepted: () => {
           onAccepted?.()
           accept()
-        },
-        observedAt: receivedAt
+        }
       })
     )
   }

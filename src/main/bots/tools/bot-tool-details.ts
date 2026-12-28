@@ -1,4 +1,4 @@
-import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import {
   BotToolInputSchema,
   botToolInputError,
@@ -6,7 +6,7 @@ import {
   type BotToolInput,
   type BotToolSecretInput,
   type BotToolServer
-} from '../../../shared/bot-tools'
+} from '#shared/bot-tools'
 import { readBotToolsSnapshot } from './bot-tools-file'
 import {
   botToolCredentialHeaderNames,

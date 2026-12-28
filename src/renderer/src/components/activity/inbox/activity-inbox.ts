@@ -15,6 +15,7 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
+import { reportingAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import { readBotItemsSeen, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import {
@@ -129,7 +130,9 @@ export function hasActivityInboxAgentAttention(
   isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
-  const runtimeOrchestration = source.runtimeAgentOrchestrationByPaneKey
+  const runtimeOrchestration =
+    source.runtimeAgentOrchestrationByPaneKey &&
+    reportingAgentOrchestration(source.runtimeAgentOrchestrationByPaneKey)
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
     const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
@@ -219,6 +222,18 @@ export function isBotDroppedByLiveHost(hostId: string, botId: string, emptyDrops
   }
   const bots = readHostBots(host)
   return (emptyDrops || bots.length > 0) && !bots.some((bot) => bot.id === botId)
+}
+
+/** Whether none of the bot's items need you; false while its host is offline or unlisted, or the bot is paused. */
+export function isBotDoneNeedingYou({ hostId, id }: Pick<Bot, 'hostId' | 'id'>): boolean {
+  const bot = readHostBots(hostId).find((candidate) => candidate.id === id)
+  return (
+    bot !== undefined &&
+    !bot.paused &&
+    readBotHostState(hostId) === 'live' &&
+    readBotHostListed(hostId) &&
+    readBotItemsNeedingOwner(bot) === 0
+  )
 }
 
 /**

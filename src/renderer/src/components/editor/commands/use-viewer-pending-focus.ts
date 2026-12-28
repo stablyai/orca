@@ -7,8 +7,8 @@ import { appStoreActions } from '@/store/actions'
 export type ViewerFocusPane = { file: { id: string; worktreeId: string }; viewStateId: string }
 
 /**
- * Claims an open's focus handoff for a viewer that has no text editor (PDF), so keys like
- * PageUp/PageDown reach the document instead of the panel that opened it.
+ * Claims an open's focus handoff for a viewer that has no text editor (PDF, Markdown preview), so
+ * keys like PageUp/PageDown and Find reach the document instead of the panel that opened it.
  */
 export function useViewerPendingFocus(
   pane: ViewerFocusPane | null,

@@ -46,8 +46,14 @@ export function useQuickSubmitAction(
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
   const { linkedWorkItem, name, taskSourceContext } = groups.sourceContextState
-  const { baseBranch, linkedPR, parentBranchPrefill, parentWorktreeId, sourceIntentBlocksCreate } =
-    groups.workspaceIdentityState
+  const {
+    baseBranch,
+    linkedGitLabMR,
+    linkedPR,
+    parentBranchPrefill,
+    parentWorktreeId,
+    sourceIntentBlocksCreate
+  } = groups.workspaceIdentityState
   const { revealSetupChoice, setCreateError, setCreating, setupDecision } =
     groups.asyncComposerState
   const {
@@ -71,9 +77,9 @@ export function useQuickSubmitAction(
 
       const workspaceNameSeed = getWorkspaceSeedName({
         explicitName: name,
-        prompt: '',
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
+        linkedGitLabMR,
         fallbackName: fallbackCreatureName
       })
 
@@ -249,6 +255,7 @@ export function useQuickSubmitAction(
       fallbackCreatureName,
       isProjectGroupTarget,
       isSubmissionCancelled,
+      linkedGitLabMR,
       linkedPR,
       linkedWorkItem,
       name,

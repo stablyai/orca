@@ -2,12 +2,10 @@ import { isLinkEditorShortcut } from '@/components/editor/rich-markdown/links/ri
 import {
   isEventTargetInsideFloatingWorkspacePanel,
   isFloatingWorkspaceKeyTarget
-} from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { dispatchDictationControl } from '@/components/dictation/dictation-control-events'
-import {
-  getKeybindingContext,
-  type AppShortcutState
-} from '@/lib/app-commands/app-command-handlers'
+import type { AppShortcutState } from '@/app-shell/app-commands/app-command-handlers'
+import { getKeybindingContext } from '@/lib/app-commands/app-command-input'
 import { useAppStore } from '@/store/index'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'

@@ -11,7 +11,7 @@ import {
 } from '../../../../../shared/bots/look-around/bot-look-around'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { BotAutomationCardRow } from '../automations/bot-automation-card'
-import { openBotSettings } from '../panel/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { everyText, ranText, upcomingAt } from '../automations/bot-upcoming-copy'
 import {
   BotPanelRow,
@@ -96,7 +96,7 @@ export function LookAroundRow({
   const settings: BotRowMenuItem = {
     icon: <Settings />,
     label: t('bots.upcoming.lookAroundSettings', 'Look around settings'),
-    onSelect: () => openBotSettings(bot.id, 'look-around')
+    onSelect: () => openBotSettings(bot, 'look-around')
   }
   return (
     <BotPanelRow
@@ -125,7 +125,7 @@ export function LookAroundRow({
           ...(state?.lastLookedAt ? [{ text: ranText(state.lastLookedAt, now) }] : [])
         ]
       }}
-      onOpen={() => openBotSettings(bot.id, 'look-around')}
+      onOpen={() => openBotSettings(bot, 'look-around')}
       actionsShown={looking}
       actions={
         <>

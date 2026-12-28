@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { unlink } from 'node:fs/promises'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   updatePendingCookieImports,
   readBrowserSessionSnapshot,

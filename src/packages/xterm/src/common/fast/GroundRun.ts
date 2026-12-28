@@ -5,12 +5,13 @@
 
 import type { IDirtyRowTracker, InputHandler } from '../InputHandler';
 import type { AttributeData } from '../buffer/AttributeData';
-import type { BufferLine } from '../buffer/BufferLine';
+import { type BufferLine, writeAsciiCells } from '../buffer/BufferLine';
 import { EscapeSequenceParser } from '../parser/EscapeSequenceParser';
 import type { IBufferService, ICharsetService, ICoreService, IOptionsService, IUnicodeService } from '../services/Services';
 import type { ICharset } from '../Types';
 import { BgFlags, FgFlags } from '../buffer/Constants';
 import { CHARSETS, DEFAULT_CHARSET } from '../data/Charsets';
+import { KITTY_PLACEHOLDER } from '../KittyPlaceholder';
 
 /** What the parser hands to print(); the run goes on, so print() cleans up after it. */
 function isPrintable(code: number): boolean {
@@ -98,21 +99,6 @@ function widthsForVersion(version: string): Uint8Array {
   return widths;
 }
 
-function writeAsciiCells(cells: Uint32Array, at: number, data: Uint32Array, start: number, end: number, fg: number, bg: number): number {
-  let i = start;
-  for (; i < end; i++) {
-    const code = data[i];
-    if (code < 0x20 || code > 0x7e) {
-      break;
-    }
-    cells[at] = code | 0x400000;
-    cells[at + 1] = fg;
-    cells[at + 2] = bg;
-    at += 3;
-  }
-  return i - start;
-}
-
 /** Handles plain text and common sequences in one loop; xterm's own path makes several calls per character. */
 export class GroundRun {
   private _widths: Uint8Array = NO_WIDTHS;
@@ -156,7 +142,7 @@ export class GroundRun {
       return start;
     }
     const buffer = this._bufferService.buffer;
-    const cols = this._bufferService.cols;
+    let cols = this._bufferService.cols;
     const plainReset = attr.extended.ext === 0;
     const wraparound = this._coreService.decPrivateModes.wraparound;
     let x = buffer.x;
@@ -192,9 +178,11 @@ export class GroundRun {
           attr.bg = bg;
           line = this._wrapGroundRun(line!, x, fg, bg);
           if (line === null) {
-            break;
+            this._parser.precedingJoinState = 0;
+            return i;
           }
           cells = line._data;
+          cols = this._bufferService.cols;
           x = 0;
           continue;
         }
@@ -220,7 +208,8 @@ export class GroundRun {
           width = unicode.wcwidth(code);
           widths[code] = width;
         }
-        if (width === 0) {
+        // print() keeps a pending underline color on Kitty image placeholders.
+        if (width === 0 || (code === KITTY_PLACEHOLDER && !plainReset)) {
           break;
         }
         if (x + width > cols) {
@@ -231,9 +220,11 @@ export class GroundRun {
           attr.bg = bg;
           line = this._wrapGroundRun(line!, x, fg, bg);
           if (line === null) {
-            break;
+            this._parser.precedingJoinState = 0;
+            return i;
           }
           cells = line._data;
+          cols = this._bufferService.cols;
           x = 0;
         }
         const at = x * 3;
@@ -256,13 +247,25 @@ export class GroundRun {
             clearSplitCell(cells, x, fg, bg);
           }
         }
-        this._dirtyRows.markDirty(buffer.y);
+        // A CR immediately before LF only resets x. LF already dirties the starting row.
+        if (code === 0x0d && i + 1 < length && data[i + 1] === 0x0a) {
+          code = 0x0a;
+          x = 0;
+          i++;
+        }
         buffer.x = x;
         if (code === 0x0a) {
           attr.fg = fg;
           attr.bg = bg;
+          // lineFeed marks both rows and can synchronously trigger a resize.
           this._handler.lineFeed();
+          if (this._bufferService.buffers.active !== buffer) {
+            this._parser.precedingJoinState = 0;
+            return i + 1;
+          }
+          cols = this._bufferService.cols;
         } else {
+          this._dirtyRows.markDirty(buffer.y);
           buffer.x = code === 0x0d ? 0 : buffer.nextStop(x);
         }
         x = buffer.x;
@@ -362,6 +365,9 @@ export class GroundRun {
     if (buffer.y === buffer.scrollBottom + 1) {
       buffer.y--;
       this._bufferService.scroll(this._handler._eraseAttrData(), true);
+      if (this._bufferService.buffers.active !== buffer) {
+        return null;
+      }
     } else {
       if (buffer.y >= this._bufferService.rows) {
         buffer.y = this._bufferService.rows - 1;

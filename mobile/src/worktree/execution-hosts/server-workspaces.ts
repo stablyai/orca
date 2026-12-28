@@ -10,7 +10,8 @@ import {
 } from './server-workspace-operations'
 import {
   WorktreeCatalogSnapshotClient,
-  type WorktreeCatalogRequest
+  type WorktreeCatalogRequest,
+  type WorktreeCatalogRows
 } from '../catalog/worktree-catalog-snapshot-client'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import { areWorktreeListsEqual } from '../catalog/worktree-list-snapshot'
@@ -23,6 +24,8 @@ export type ServerWorkspaces = {
   hiddenHostIds?: readonly string[]
   /** Servers a shown value leaves out because their rows list under this phone's own pairing. */
   unlistedHostIds?: readonly string[]
+  /** A directly paired copy still makes its installation ambiguous for lineage. */
+  lineageHosts?: readonly MobileRelayHost[]
 }
 
 export const NO_SERVER_WORKSPACES: ServerWorkspaces = { hosts: [], worktrees: [] }
@@ -76,7 +79,7 @@ function serverCatalogRequest(
       owner.noteTooLarge(client, hostId, 'tooLarge' in reply.value && reply.value.tooLarge === true)
     }
     return reply.accepted
-      ? { accepted: true, value: reply.value }
+      ? { accepted: true, value: reply.value, runtimeId: reply.value.relayRuntimeId }
       : { accepted: false, code: 'request_failed' }
   }
 }
@@ -144,7 +147,7 @@ export class ServerRowSnapshots {
       hosts.map(async (host) => {
         const rows = await this.readHost(client, byHost, host.hostId)
         // Unlike a failed read, a server too large for one reply has no rows to keep showing.
-        return rows ?? (this.isTooLarge(client, host.hostId) ? [] : null)
+        return rows?.worktrees ?? (this.isTooLarge(client, host.hostId) ? [] : null)
       })
     )
   }
@@ -171,7 +174,7 @@ export class ServerRowSnapshots {
   }
 
   /** One server's rows, leaving the other servers' snapshots alone. */
-  readOne(client: RpcClient, hostId: ExecutionHostId): Promise<Worktree[] | null> {
+  readOne(client: RpcClient, hostId: ExecutionHostId): Promise<WorktreeCatalogRows | null> {
     return this.readHost(client, this.hostsOf(client), hostId)
   }
 
@@ -188,21 +191,25 @@ export class ServerRowSnapshots {
     client: RpcClient,
     byHost: Map<ExecutionHostId, WorktreeCatalogSnapshotClient>,
     hostId: ExecutionHostId
-  ): Promise<Worktree[] | null> {
+  ): Promise<WorktreeCatalogRows | null> {
     let snapshots = byHost.get(hostId)
     if (!snapshots) {
       snapshots = new WorktreeCatalogSnapshotClient(serverCatalogRequest(hostId, this))
       byHost.set(hostId, snapshots)
     }
     try {
-      const rows = await snapshots.read(client, hostId)
+      const snapshot = await snapshots.read(client, hostId)
+      if (!snapshot) {
+        return null
+      }
       const schema = serverRowSchema(hostId)
-      return (
-        rows?.flatMap((row) => {
+      return {
+        runtimeId: snapshot.runtimeId,
+        worktrees: snapshot.worktrees.flatMap((row) => {
           const parsed = schema.safeParse(row)
           return parsed.success ? [parsed.data] : []
-        }) ?? null
-      )
+        })
+      }
     } catch {
       return null
     }
@@ -302,7 +309,8 @@ export function listedServerWorkspaces(
       : {
           hosts: workspaces.hosts.filter((host) => isShown(host.hostId)),
           worktrees: workspaces.worktrees.filter((row) => !row.hostId || isShown(row.hostId)),
-          unlistedHostIds: unlistedIds
+          unlistedHostIds: unlistedIds,
+          lineageHosts: workspaces.hosts
         }
   listedByReply.set(workspaces, { listed, shown })
   return shown

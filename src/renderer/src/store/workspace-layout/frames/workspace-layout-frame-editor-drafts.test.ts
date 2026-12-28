@@ -175,10 +175,11 @@ function deliverOwnerTransfer(
 function deliverRecordsUpdate(
   target: SimulatedWindow,
   nextSession: WorkspaceSessionState,
-  holds = NO_HOLDS
+  holds = NO_HOLDS,
+  filesInOtherWindows?: string[]
 ): void {
   const before = target.cache[WS_KEY]
-  const next = publishFromMainSession(nextSession)
+  const next = { ...publishFromMainSession(nextSession), filesInOtherWindows }
   const change = before
     ? diffPublishedLayouts(WS_KEY, indexPublishedLayout(before), indexPublishedLayout(next), next)
     : ({ key: WS_KEY, change: 'layout', layout: next } as const)
@@ -558,9 +559,9 @@ describe('layout-frame editor draft hydration across window moves', () => {
     }
   })
 
-  // Another window or client may hold the text, or the user gave it up: only this window's copy goes.
+  // Another window or tab holds the text, or the user gave it up: only this window's copy goes.
   it.each([
-    ['its tab moved to another window or was closed by another client', [FILE_A, FILE_B], [FILE_B]],
+    ['its workspace moved to another window', [FILE_A, FILE_B], [FILE_B], 'moved'],
     ['its split group moved to another window', [FILE_A, FILE_B], [FILE_B], 'split'],
     ['one of two tabs was closed', [FILE_A, FILE_B], [FILE_B], 'second-view'],
     ["it was closed with Don't Save", [FILE_A, FILE_B], [FILE_B], 'dropped']
@@ -628,7 +629,16 @@ describe('layout-frame editor draft hydration across window moves', () => {
       if (variant === 'dropped') {
         markEditsDropped([FILE_A])
       }
-      deliverRecordsUpdate(win, session(after))
+      deliverRecordsUpdate(
+        win,
+        session(after),
+        {
+          ...NO_HOLDS,
+          isShownInAnotherWindow: (_key, isFileElsewhere) =>
+            variant === 'moved' || isFileElsewhere === true
+        },
+        variant === 'split' ? [FILE_A] : undefined
+      )
       unmarkDroppedEdits()
       const state = win.store.getState()
       expect(state.openFiles.map((file) => file.id).toSorted()).toEqual(

@@ -1,4 +1,4 @@
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 
 export const completionTable = 'orchestration_presentation_completions'
 export const completionState = 'orchestration_presentation_completion_state'

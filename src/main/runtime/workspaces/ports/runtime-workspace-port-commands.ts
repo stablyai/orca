@@ -5,7 +5,7 @@ import type {
   WorkspacePortKillResult,
   WorkspacePortProbe,
   WorkspacePortScanResult
-} from '../../../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import {
   filterWorkspacePortProbes,
   killWorkspacePort,
@@ -17,12 +17,12 @@ import {
   type WorkspacePortExecutionHostDeps
 } from '../../../ports/workspace-port-execution-host'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
-import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
+import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
 import {
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 

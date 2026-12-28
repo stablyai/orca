@@ -67,7 +67,9 @@ export function AgentLaunchModelButton({
           className="min-w-24 max-w-full shrink"
         >
           <AgentIcon agent={entry.agent} size={14} />
-          <span className="truncate font-medium text-foreground">{label}</span>
+          <span className="truncate font-medium text-foreground" title={label}>
+            {label}
+          </span>
           {level ? <span className="shrink-0">{level}</span> : null}
           {fast ? <Zap className="size-3 fill-current text-foreground" /> : null}
           <ChevronDown className="size-3" />
