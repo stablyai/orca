@@ -204,6 +204,7 @@ export async function fetchPullRequestWorkItem(
             : mergeMetadata
         return {
           ...mapped,
+          ...(stack ? { stack } : {}),
           mergeQueueRequired: mergeMetadata.mergeQueueRequired,
           ...(mergeMetadata.autoMergeAllowed !== null
             ? { autoMergeAllowed: mergeMetadata.autoMergeAllowed }
