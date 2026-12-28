@@ -21,7 +21,8 @@ const LIST_URL =
   'https://raw.githubusercontent.com/stablyai/orca/model-catalog/src/main/agent-cli-update/agent-cli-model-requirements.json'
 const LIST_TIMEOUT_MS = 10_000
 const LIST_MAX_BYTES = 2 * 1024 * 1024
-const ON_DEMAND_TTL_MS = 60_000
+const ON_DEMAND_TTL_MS = 5 * 60_000
+const BACKGROUND_TTL_MS = 60_000
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 
@@ -89,27 +90,37 @@ async function fetchList(): Promise<AgentCliModelRequirementList> {
   return parseList(await readFetchResponseJsonWithinLimit(response, LIST_MAX_BYTES))
 }
 
-const readPublishedList = createAgentCliCachedLookup('model list', fetchList)
+const readList = createAgentCliCachedLookup('model list', fetchList)
+// Its own clock, so a check that waits is never due sooner because a background read came or failed.
+const readPublishedList = createAgentCliCachedLookup('model list check', async () => {
+  const list = await readList({ onDemandTtlMs: ON_DEMAND_TTL_MS })
+  if (!list) {
+    throw new Error('model list not read yet')
+  }
+  return list
+})
 
 /** The list as last read, without asking for it. */
 export const knownModelRequirements = (): AgentCliModelRequirementList =>
-  readPublishedList.last() ?? BUNDLED_LIST
+  readList.last() ?? BUNDLED_LIST
 
 /** Reads the list again when it is over a minute old, for whoever asks next; nothing waits on it. */
 export function refreshModelRequirementsInBackground(): void {
-  void readPublishedList({ onDemandTtlMs: ON_DEMAND_TTL_MS })
+  void readList({ onDemandTtlMs: BACKGROUND_TTL_MS })
 }
 
 /** The published list, else the one this build shipped with. */
 async function currentList(): Promise<AgentCliModelRequirementList> {
-  return (await readPublishedList()) ?? BUNDLED_LIST
+  await readPublishedList()
+  return knownModelRequirements()
 }
 
 export async function refreshModelRequirementsOnDemand(): Promise<{
   list: AgentCliModelRequirementList
   changed: boolean
 }> {
-  const list = (await readPublishedList({ onDemandTtlMs: ON_DEMAND_TTL_MS })) ?? BUNDLED_LIST
+  await readPublishedList({ onDemandTtlMs: ON_DEMAND_TTL_MS })
+  const list = knownModelRequirements()
   const changed = list.signature !== lastInvalidatedSignature
   lastInvalidatedSignature = list.signature
   return { list, changed }
