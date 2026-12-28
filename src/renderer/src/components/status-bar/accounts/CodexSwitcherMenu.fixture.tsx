@@ -379,7 +379,9 @@ export const pausedAccountKeyboard = defineFixture({
   interact: async (frame) => {
     await pausedAccount.interact?.(frame)
     await new Promise((resolve) => requestAnimationFrame(resolve))
-    const row = frame.ownerDocument.querySelector<HTMLElement>('[data-paused] [role="menuitem"]')
+    const row = frame.ownerDocument.querySelector<HTMLElement>(
+      '[data-paused] [data-resume-account]'
+    )
     row?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
     row?.focus()
   }

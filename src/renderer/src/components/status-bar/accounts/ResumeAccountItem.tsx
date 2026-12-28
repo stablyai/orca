@@ -2,24 +2,33 @@ import { Play } from 'lucide-react'
 import { useState, useTransition } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { errorMessage } from '#shared/errors/error-message'
 
-/** Resuming removes the focused item, so arrow keys need its row, or the menu when the row is disabled. */
-function returnFocusOnRemoval(item: HTMLButtonElement): () => void {
+/** Resuming removes the focused button. The menu takes focus, as Enter on the row would switch accounts. */
+function returnFocusToMenu(item: HTMLButtonElement): () => void {
   return () => {
     if (item === document.activeElement) {
-      const row = item.parentElement?.querySelector<HTMLElement>(
-        '[data-variant=account-row]:not([data-disabled])'
-      )
-      const target = row ?? item.closest<HTMLElement>('[role=menu]')
-      target?.focus({ preventScroll: true })
+      item.closest<HTMLElement>('[role=menu]')?.focus({ preventScroll: true })
     }
   }
+}
+
+/** Radix picks the row a press is released over, so a press that began here must not count there. */
+function keepReleaseOffRows({ pointerId }: React.PointerEvent): void {
+  const press = new AbortController()
+  const endPress = (event: PointerEvent): void => {
+    if (event.pointerId === pointerId) {
+      event.preventDefault()
+      press.abort()
+    }
+  }
+  // Why the window: the button may be gone before the release.
+  const options = { capture: true, signal: press.signal }
+  window.addEventListener('pointerup', endPress, options)
+  window.addEventListener('pointercancel', endPress, options)
 }
 
 const ITEM_AFTER_KEY: Record<
@@ -54,7 +63,7 @@ function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>): void {
 }
 
 /**
- * Covers a row's paused badge, beside the row so it never selects it. Not a Radix item: each one
+ * Sits after a row's "Paused", but beside the row so it never selects it. Not a Radix item: each one
  * adds quadratic work to every arrow key, so the row hands focus here and arrow keys leave from here.
  */
 export function ResumeAccountItem({
@@ -69,7 +78,7 @@ export function ResumeAccountItem({
   const t = useTranslate()
   const [saving, startSaving] = useTransition()
   const [focused, setFocused] = useState(false)
-  const composedRef = useComposedRefs(ref, returnFocusOnRemoval)
+  const composedRef = useComposedRefs(ref, returnFocusToMenu)
   const resumeText = t('accounts.pause.resume', 'Resume account for auto switching')
   const resume = (): void => {
     if (saving) {
@@ -98,29 +107,21 @@ export function ResumeAccountItem({
           data-highlighted={focused ? '' : undefined}
           aria-label={`${resumeText}: ${accountLabel}`}
           aria-busy={saving || undefined}
-          className="group/resume absolute top-[anchor(center)] left-[anchor(center)] flex size-6 -translate-1/2 items-center justify-center outline-hidden [position-anchor:--paused-account]"
+          className="absolute top-[anchor(center)] left-[anchor(center)] flex size-6 -translate-1/2 items-center justify-center text-foreground/60 outline-hidden hover:text-foreground focus:text-foreground [position-anchor:--resume-account]"
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={handleKeyDown}
+          onPointerDown={keepReleaseOffRows}
           onClick={resume}
         >
-          <span
-            className={cn(
-              'flex shrink-0',
-              !saving && 'opacity-0 group-hover/resume:opacity-100 group-focus/resume:opacity-100'
-            )}
-          >
-            <Badge variant="accountIconAction">
-              {saving ? (
-                <LoadingSpinner className="size-2.5" />
-              ) : (
-                <Play aria-hidden="true" className="size-2.5 fill-current" />
-              )}
-            </Badge>
-          </span>
+          {saving ? (
+            <LoadingSpinner className="size-3" />
+          ) : (
+            <Play aria-hidden="true" className="size-3 translate-x-[0.5px] fill-current stroke-0" />
+          )}
         </button>
       </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={6}>
+      <TooltipContent side="bottom" sideOffset={2}>
         {resumeText}
       </TooltipContent>
     </Tooltip>
