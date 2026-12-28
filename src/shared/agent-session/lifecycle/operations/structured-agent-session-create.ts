@@ -17,7 +17,11 @@ export type StructuredAgentSessionResumeSource = {
 }
 
 /** The source chat and the response whose turn the fork copies through. */
-export type StructuredAgentSessionForkSource = { sessionId: string; throughItemId: string }
+export type StructuredAgentSessionForkSource = {
+  sessionId: string
+  throughItemId: string
+  sideChat?: true
+}
 
 export type StructuredAgentSessionCreateParams = {
   envelope: AgentSessionMutationEnvelope

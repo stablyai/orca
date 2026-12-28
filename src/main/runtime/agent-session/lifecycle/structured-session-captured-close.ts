@@ -28,7 +28,9 @@ export async function closeCapturedStructuredSession(
     sessionId,
     surface,
     runtime,
-    keepRunning
+    keepRunning,
+    false,
+    cause
   )
   if (
     surface &&

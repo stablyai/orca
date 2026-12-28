@@ -127,6 +127,7 @@ export type WindowLayoutCommand =
     }
   | {
       type: 'openAgentSessionTab'
+      sideChat?: true
       tabId: string
       sessionId: string
       agent: string

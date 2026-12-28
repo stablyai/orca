@@ -1,8 +1,10 @@
 // The one owner of a chat tab in a teammate's own workspace (`person:`) in a shared agent's Home:
 // open, close, rename and restore. A row there lives in that workspace's snapshot and saved session
-// only; it never reads or writes the owner's chat tabs or the chat's host tab row. Ordered as the
+// only; it never writes the owner's chat tabs or the chat's host tab row. Ordered as the
 // owner's are: each write changes the live row synchronously and issues its save through the one
 // ordered layout save, so call order is the order everywhere.
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { structuredAgentSessionTabCloseCause } from '../chat/structured-agent-session-tab-close-cause'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -29,6 +31,7 @@ import { personTabListOf } from './person-workspace-target'
 import {
   committedMobileSessionTabClose,
   refusedMobileSessionTabClose,
+  type MobileSessionTabCloseOptions,
   type MobileSessionTabCloseOutcome
 } from '../../session-lifecycle/close/mobile-session-tab-close-outcome'
 
@@ -85,15 +88,15 @@ export class PersonChatTabs {
     const closed = this.closedBeforeHydration.get(list)
     this.closedBeforeHydration.delete(list)
     for (const tab of this.host.savedLists()?.unifiedTabs?.[list] ?? []) {
-      const agent =
+      const chat =
         tab.contentType === 'agent-session' && !closed?.has(tab.entityId)
-          ? sessions.getConversation(tab.entityId)?.provider
+          ? sessions.getConversation(tab.entityId)
           : undefined
-      if (agent) {
+      if (chat && chat.forkedFrom?.sideChat !== 'closed') {
         this.host.project({
           workspaceId: list,
           sessionId: tab.entityId,
-          agent,
+          agent: chat.provider,
           activate: false,
           notify: false,
           rowId: personChatTabId(tab.entityId)
@@ -107,6 +110,12 @@ export class PersonChatTabs {
 
   /** Opens the chat's row: live now, its save issued now. Resolves once the save lands. */
   open(list: PersonWorkspaceKey, chat: PersonChatOpen): Promise<void> {
+    if (
+      getStructuredAgentSessionHost()?.deps.store.getConversation(chat.sessionId)?.forkedFrom
+        ?.sideChat === 'closed'
+    ) {
+      throw agentSessionRefusalError('agent_session_identity_required', { reason: 'recordMissing' })
+    }
     this.host.restoring()
     this.hydrate(list)
     this.closedBeforeHydration.get(list)?.delete(chat.sessionId)
@@ -137,7 +146,7 @@ export class PersonChatTabs {
 
   /** Drops the chat's row, live now and its save issued now; the chat runs on, as a closed tab's
    *  does. Resolves once the save lands. */
-  close(list: string, sessionId: string): Promise<void> {
+  async close(list: string, sessionId: string, userClose = false): Promise<void> {
     this.hydrate(list)
     if (!this.hydrated.has(list)) {
       this.closedBeforeHydration.set(
@@ -153,7 +162,10 @@ export class PersonChatTabs {
     }
     this.index.untrackLive(list, sessionId)
     const tabId = this.savedChatTabId(list, sessionId) ?? structuredAgentSessionTabId(sessionId)
-    return this.host.saveChanges(list, [{ close: sessionId, tabId }])
+    await this.host.saveChanges(list, [{ close: sessionId, tabId }])
+    if (userClose) {
+      await this.closeLastSideChatView(sessionId)
+    }
   }
 
   /** A person's own workspace in their agent's Home; null for the owner and everywhere else. */
@@ -181,13 +193,17 @@ export class PersonChatTabs {
   }
 
   /** Closes the chat's tab for each person; `hostList` when one is the host's, which the caller closes. */
-  async closeFor(people: readonly TabPerson[], sessionId: string): Promise<{ hostList: boolean }> {
+  async closeFor(
+    people: readonly TabPerson[],
+    sessionId: string,
+    userClose = false
+  ): Promise<{ hostList: boolean }> {
     const home = homeOf(sessionId)
     let hostList = false
     for (const person of people) {
       const list = home ? this.listOf(person, home) : null
       if (list) {
-        await this.close(list, sessionId)
+        await this.close(list, sessionId, userClose)
       } else {
         hostList = true
       }
@@ -201,7 +217,7 @@ export class PersonChatTabs {
     person: TeammateTabListKey,
     home: string,
     tabId: string,
-    close: { expectedTerminalHandle?: string }
+    close: Pick<MobileSessionTabCloseOptions, 'expectedTerminalHandle' | 'reason'>
   ): Promise<MobileSessionTabCloseOutcome> {
     const list = this.listOf(person, home)
     if (list) {
@@ -215,8 +231,31 @@ export class PersonChatTabs {
       return refusedMobileSessionTabClose('stale-terminal')
     }
     // Every chat in a shared agent's Home runs on when its tab closes, as the owner's do there.
-    await this.close(list, chat.sessionId)
+    await this.close(
+      list,
+      chat.sessionId,
+      structuredAgentSessionTabCloseCause(close.reason) === 'user-close'
+    )
     return committedMobileSessionTabClose(this.selections, list, [chat.id])
+  }
+
+  // A teammate's last view can close after the owner's. Leave the background run alone.
+  private async closeLastSideChatView(sessionId: string): Promise<void> {
+    const store = getStructuredAgentSessionHost()?.deps.store
+    const chat = store?.getConversation(sessionId)
+    if (!store || chat?.forkedFrom?.sideChat !== 'open') {
+      return
+    }
+    const held = () =>
+      store.isSessionTabVisible(sessionId) ||
+      this.listsHolding(chat.location.workspaceId, sessionId).length !== 0
+    if (!held()) {
+      await store.updateRecord(sessionId, { kind: 'close-side-chat' }, () => {
+        if (held() || getStructuredAgentSessionHost()?.deps.store !== store) {
+          throw new Error('Side chat view changed during close')
+        }
+      })
+    }
   }
 
   /** The chat a tab of the list shows: live, or saved while the list is not live yet. */

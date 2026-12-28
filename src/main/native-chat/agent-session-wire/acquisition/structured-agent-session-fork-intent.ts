@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionForkSource } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { acpAgentName } from '../../../acp/session/acp-structured-agent-definitions'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -7,7 +8,7 @@ import type { AgentSessionAttachParams } from './structured-agent-session-attach
 
 export async function resolveStructuredAgentSessionForkIntent(input: {
   host: StructuredAgentSessionHost | null
-  forkFrom: { sessionId: string; throughItemId: string }
+  forkFrom: StructuredAgentSessionForkSource
   agent: StructuredAgentId
   location: AgentSessionExecutionLocation
   envelope: { sessionId: string; clientOperationId: string }
@@ -32,8 +33,7 @@ export async function resolveStructuredAgentSessionForkIntent(input: {
     ).prepareStructuredAgentSessionFork({
       ...input,
       host,
-      sessionId: input.forkFrom.sessionId,
-      throughItemId: input.forkFrom.throughItemId,
+      ...input.forkFrom,
       envelope: { ...input.envelope, expectedRuntimeFence: null, payloadFingerprint: '' }
     }))
   // A fork in its source's workspace runs where the source runs; its copied conversation is kept

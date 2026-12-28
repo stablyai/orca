@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
 import type { StructuredAgentSessionCloseWork } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 import type { StructuredAgentSessionEvictedBy } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-stop-cause'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -264,7 +265,8 @@ export async function retireCapturedStructuredSessionSurface(
   surface: StructuredSessionSurface | null,
   runtime?: StructuredSessionSurfaceRuntime,
   background = false,
-  requireInstalledHost = false
+  requireInstalledHost = false,
+  cause?: StructuredAgentSessionCloseCause
 ): Promise<{ committed: boolean; error?: unknown }> {
   const current = (hidden = false) =>
     (!requireInstalledHost || getStructuredAgentSessionHost() === host) &&
@@ -274,10 +276,16 @@ export async function retireCapturedStructuredSessionSurface(
   }
   let committed = false
   let failure: unknown
+  const closingSideChat =
+    cause === 'user-close' &&
+    host.deps.store.getConversation(sessionId)?.forkedFrom?.sideChat === 'open'
   const obsolete = new Error('Chat tab was replaced')
   try {
     await host.tabs.setSessionTabVisibility(sessionId, false, undefined, {
       deferHiddenNotice: true,
+      userClose:
+        closingSideChat &&
+        !runtime?.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner'),
       ...(background ? { background } : {}),
       check: () => {
         if (!current()) {
@@ -289,6 +297,9 @@ export async function retireCapturedStructuredSessionSurface(
   } catch (error) {
     if (error === obsolete || !current()) {
       return { committed: false }
+    }
+    if (closingSideChat) {
+      throw error
     }
     failure = error
     const scope = 'tab-close-hide'

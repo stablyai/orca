@@ -148,6 +148,7 @@ const ENTRY_FIELDS = {
   isPreview: tab('isPreview'),
   sourceControlOwnerHostId: tab('sourceControlOwnerHostId'),
   agentSessionAgent: tab('agentSessionAgent'),
+  sideChat: tab('sideChat'),
   lastFocusedAt: own('view', 'lastFocusedAt')
 } as const
 

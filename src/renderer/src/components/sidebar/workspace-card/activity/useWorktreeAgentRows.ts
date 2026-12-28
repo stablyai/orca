@@ -50,6 +50,13 @@ export function useWorktreeAgentRows(
   )
   return hostId ? hostRows : rows
 }
+
+export function useSidebarAgentRows(worktreeId: string, active: boolean, hostId?: ExecutionHostId) {
+  const rows = useWorktreeAgentRows(worktreeId, active, hostId)
+  const display = useAppStoreKey('agentStatusByPaneKey', (status) => status.projection.display)
+  return useMemo(() => rows.filter((row) => display.has(row.paneKey)), [rows, display])
+}
+
 export function useWorktreeAgentRow(paneKey: string): DashboardAgentRow | undefined {
   return useAgentPresentation(
     `row\0${paneKey}`,

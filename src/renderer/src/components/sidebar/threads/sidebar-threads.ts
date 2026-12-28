@@ -1,9 +1,13 @@
+import { sidebarShowsPane } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { SidebarThread } from './thread-record'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { structuredTabPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import {
+  structuredTabPaneKey,
+  structuredTabsByPaneKey
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { paneTitleForEntry } from '../../activity/threads/activity-thread-presentation'
@@ -155,10 +159,12 @@ export function sidebarThreads(
       add(tab, `launch-${tab.id}`, tab.launchAgent, hosts.get(tab.id))
     }
   }
+  const chats = structuredTabsByPaneKey(storeData.structuredTabs)
   // Filter after merging so a hidden agent cannot reappear as its tab's startup row.
   return threads
     .filter(
       (thread) =>
+        sidebarShowsPane(thread.paneKey, chats) &&
         !thread.worktree.isArchived &&
         !thread.worktree.botOwner &&
         !thread.worktree.orchestrationProvenance &&

@@ -1,3 +1,4 @@
+import { isSideChat } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -38,6 +39,8 @@ export function closedChatRecording(
   // A chat whose launch this close cancels has nothing to come back to.
   if (
     !target ||
+    tab.sideChat ||
+    isSideChat(sessionId) ||
     shouldRetainStructuredAgentSessionLaunchTab(worktreeId, sessionId) ||
     hasStructuredAgentSessionLaunchCancellationTombstone(worktreeId, sessionId)
   ) {

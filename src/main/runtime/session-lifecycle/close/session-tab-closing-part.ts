@@ -105,9 +105,10 @@ export class SessionTabClosingPart implements SessionTabClosing {
    *  own tab only. `hostList` says whether one of them is the host's list, which the caller closes. */
   closeChatTabs(chat: {
     people: readonly TabPerson[]
+    userClose?: boolean
     sessionId: string
   }): Promise<{ hostList: boolean }> {
-    return this.deps.chats.personChatTabs.closeFor(chat.people, chat.sessionId)
+    return this.deps.chats.personChatTabs.closeFor(chat.people, chat.sessionId, chat.userClose)
   }
 
   refuseUnattributedMobileSessionTabClose(

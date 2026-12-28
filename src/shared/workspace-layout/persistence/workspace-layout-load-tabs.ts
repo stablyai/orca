@@ -29,7 +29,8 @@ function contentFields(entry: Tab) {
       'viewMode',
       'isPreview',
       'sourceControlOwnerHostId',
-      'agentSessionAgent'
+      'agentSessionAgent',
+      'sideChat'
     ]),
     ...(entry.generatedLabel !== undefined ? { generatedTitle: entry.generatedLabel } : {})
   }

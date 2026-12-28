@@ -14,6 +14,7 @@ import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 export type JournalForkSourceProof = {
   sessionId: string
   throughItemId: string
+  sideChat?: true
   capability: 'checkpoint' | 'tip' | 'portable'
   retained: string
   location: AgentSessionExecutionLocation

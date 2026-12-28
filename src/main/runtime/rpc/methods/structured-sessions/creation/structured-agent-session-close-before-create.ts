@@ -102,6 +102,7 @@ async function closeCreatedChat(
   if (surface?.personList) {
     await ctx.runtime.parts.tabClose.closeChatTabs({
       people: [callerTabPerson(ctx.callerScope)],
+      userClose: true,
       sessionId
     })
     return

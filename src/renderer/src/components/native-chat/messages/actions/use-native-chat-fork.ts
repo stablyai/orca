@@ -4,6 +4,7 @@ import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-me
 import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import {
+  AGENT_SESSION_CREATE_SIDE_CHAT_CAPABILITY,
   AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -93,6 +94,10 @@ export function useNativeChatFork(input: {
     AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY,
     true
   )
+  const sideChatHost = useStructuredAgentSessionHostCapabilityState(
+    input.target,
+    AGENT_SESSION_CREATE_SIDE_CHAT_CAPABILITY
+  )
   const registered = useHostStructuredAgent(input.target, input.agent)
   const support = nativeChatForkSupport(
     host,
@@ -128,7 +133,11 @@ export function useNativeChatFork(input: {
         agent,
         worktreeId,
         target,
-        forkFrom: { sessionId, throughItemId },
+        forkFrom: {
+          sessionId,
+          throughItemId,
+          ...(side && sideChatHost === 'supported' ? { sideChat: true } : {})
+        },
         forkRequiresInheritedOriginal:
           latest.current.support.kind === 'known'
             ? nativeChatForkRequiresInheritedOriginal(
@@ -152,7 +161,7 @@ export function useNativeChatFork(input: {
           setPendingItemId(null)
         })
     },
-    [readPending, setPendingItemId]
+    [readPending, setPendingItemId, sideChatHost]
   )
   // The floor and inventory read no reply text, so they hold while a reply streams.
   const structure = rowsBesideStreamedText(input.items)

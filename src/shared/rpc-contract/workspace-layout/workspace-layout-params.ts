@@ -110,6 +110,7 @@ function buildWorkspaceLayoutApplySchema() {
   /** Preserve window chat IDs for status/attention; refuse collisions and replay opens idempotently. */
   const OpenAgentSessionTabCommand = z.object({
     type: z.literal('openAgentSessionTab'),
+    sideChat: z.literal(true).optional(),
     ...onTab,
     sessionId: z.string().min(1),
     agent: z.string().min(1),

@@ -1,3 +1,4 @@
+import { readStructuredAgentLaunchRecord } from '../structured-agent-session-launch-persistence'
 // Send open with the chat’s slot ID, select only after main draws it, and use afterPendingTab before reading the returned tab from store.
 
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -49,7 +50,16 @@ export function openAgentSessionTabThroughLayoutOwner(
   const sent = openContentTabThroughLayoutOwner(state, {
     worktreeId,
     entityId: sessionId,
-    command: { type: 'openAgentSessionTab', tabId, sessionId, agent: open.agent, ...placement },
+    command: {
+      type: 'openAgentSessionTab',
+      tabId,
+      sessionId,
+      agent: open.agent,
+      ...(readStructuredAgentLaunchRecord(sessionId)?.forkFrom?.sideChat === true
+        ? { sideChat: true as const }
+        : {}),
+      ...placement
+    },
     facts: { label },
     shown: (shownId) => {
       if (!open.activate) {

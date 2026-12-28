@@ -56,6 +56,23 @@ export type StructuredChatOpener = (agent: StructuredAgentId) => boolean
 
 export const OPENS_EVERY_STRUCTURED_CHAT: StructuredChatOpener = () => true
 
+function sideChatState(ownership: StructuredProviderSessionOwnership) {
+  return getStructuredAgentSessionHost()?.deps.store.getConversation(ownership.sessionId)
+    ?.forkedFrom?.sideChat
+}
+
+/** Partial scans have no final projection yet. Only check the rows in this batch. */
+export function visiblePartialSessions(sessions: AiVaultListResult['sessions']) {
+  const lookup = historyRowOwnershipLookup()
+  if (!lookup) {
+    return sessions
+  }
+  return sessions.filter((row) => {
+    const owner = lookup(row)
+    return !owner || sideChatState(owner) !== 'closed'
+  })
+}
+
 export function projectStructuredAiVaultSessions(
   result: AiVaultListResult,
   opensChat: StructuredChatOpener,
@@ -88,12 +105,13 @@ export function projectStructuredAiVaultSessions(
           ? []
           : [{ row: session, ownership, filePath: session.filePath }]
       }
-      if (!opensChat(ownership.chatAgent ?? ownership.provider)) {
+      const sideChat = sideChatState(ownership)
+      if (sideChat === 'closed' || !opensChat(ownership.chatAgent ?? ownership.provider)) {
         return []
       }
       const row = {
         ...session,
-        ...ownedRow(session.agent, ownership),
+        ...ownedRow(session.agent, ownership, sideChat),
         ...(ownership.role === 'head' && isCursorAcpSessionRow(session)
           ? ownedRowLastTurnPreview(session, ownership.sessionId)
           : null)
@@ -153,7 +171,10 @@ export function projectStructuredAiVaultSearchResponse(
           ? []
           : [{ row: redactForTransport(hit, transport), ownership, filePath }]
       }
-      if (!opensChat(ownership.chatAgent ?? ownership.provider)) {
+      if (
+        sideChatState(ownership) === 'closed' ||
+        !opensChat(ownership.chatAgent ?? ownership.provider)
+      ) {
         return []
       }
       const { resumeCommand: _resumeCommand, ...owned } = hit
@@ -209,10 +230,15 @@ export async function searchWithStructuredOwners(
     : finalizeUnprojectedSearchResponse(response, options.transport)
 }
 
-function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnership) {
+function ownedRow(
+  rowAgent: string,
+  ownership: StructuredProviderSessionOwnership,
+  sideChat?: 'open'
+) {
   const structuredSession = {
     sessionId: ownership.sessionId,
     workspaceId: ownership.workspaceId,
+    ...(sideChat ? { sideChat: true as const } : {}),
     ...(ownership.chatAgent ? { agent: ownership.chatAgent } : {})
   }
   const account = {

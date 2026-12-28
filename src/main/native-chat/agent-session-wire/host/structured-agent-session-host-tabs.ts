@@ -214,7 +214,11 @@ export function createStructuredAgentSessionTabSurface(
       host.deps.store.getSessionTabId(sessionId),
     showSessionTabs: async (sessionIds: readonly string[]) => {
       const result = await host.deps.store.showSessionTabs(sessionIds)
-      sessionIds.forEach((id) => publishVisibility(id, true))
+      for (const id of sessionIds) {
+        if (host.deps.store.isSessionTabVisible(id)) {
+          publishVisibility(id, true)
+        }
+      }
       return result
     },
     notifySessionTabHidden: (sessionId: string, tabId?: string): void =>
@@ -226,6 +230,7 @@ export function createStructuredAgentSessionTabSurface(
       /** Defer hidden notices while a failed close could restore visibility. */
       options?: {
         deferHiddenNotice?: boolean
+        userClose?: boolean
         check?: () => void
         writerFence?: Int32Array
         capture?: (tabId: string | null) => void
@@ -242,6 +247,7 @@ export function createStructuredAgentSessionTabSurface(
           options?.capture?.(id)
         },
         background: options?.background,
+        userClose: options?.userClose,
         ...(visible ? { now: host.deps.now?.() ?? Date.now() } : {})
       })
       if (!visible && !options?.deferHiddenNotice) {

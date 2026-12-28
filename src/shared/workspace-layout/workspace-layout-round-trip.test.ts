@@ -10,7 +10,10 @@ import {
   localDesktopSession,
   WORKSPACE_LAYOUT_PROFILES
 } from './persistence/workspace-layout-profile.test-fixture'
-import { leaf } from './persistence/workspace-layout-session.test-fixture'
+import { workspaceSessionStateSchema } from '../workspace-session/workspace-session-schema'
+import { publishWorkspaceLayout } from './published-layout/workspace-layout-published'
+import { workspaceLayoutFromPublished } from './published-layout/workspace-layout-from-published'
+import { GIT_KEY, leaf } from './persistence/workspace-layout-session.test-fixture'
 
 /** What reaches disk: the profile documents are JSON, so an undefined field is a missing one. */
 const onDisk = (session: WorkspaceSessionState): unknown => JSON.parse(JSON.stringify(session))
@@ -70,6 +73,21 @@ describe('workspace layout Loader and Serializer', () => {
       expect(checkWorkspaceLayoutModelRules([loaded.layout])).toEqual([])
     }
   )
+
+  it('keeps a side fork identifiable on disk and in the first published layout before status arrives', () => {
+    const session = localDesktopSession()
+    const chat = session.unifiedTabs![GIT_KEY]!.find((tab) => tab.contentType === 'agent-session')!
+    chat.sideChat = true
+    const { saved } = roundTrip(LOCAL_EXECUTION_HOST_ID, session)
+    const restored = workspaceSessionStateSchema.parse(onDisk(saved))
+    const { loaded } = roundTrip(LOCAL_EXECUTION_HOST_ID, restored)
+    const frame = publishWorkspaceLayout(
+      loaded.layout.workspaces[GIT_KEY]!,
+      LOCAL_EXECUTION_HOST_ID
+    )
+    const tabs = workspaceLayoutFromPublished(frame).tabs
+    expect(tabs.filter((tab) => tab.sideChat).map((tab) => tab.id)).toEqual([chat.id])
+  })
 
   it('keeps one record per tab and per-view state out of the model', () => {
     const { loaded } = roundTrip(LOCAL_EXECUTION_HOST_ID, localDesktopSession())

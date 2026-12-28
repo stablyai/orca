@@ -1,3 +1,4 @@
+import { withSideChatClosed } from './agent-session-record-command'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionOperationClaim,
@@ -90,6 +91,7 @@ export type AgentSessionStoreCommand =
       legacyTabIds: readonly string[]
       /** Hide the tab but keep the chat open. */
       background?: true
+      userClose?: true
       now?: number
     }
   | { kind: 'tabs-background-backfill'; sessionIds: readonly string[] }
@@ -279,13 +281,14 @@ export function applyAgentSessionStoreCommand(
         command.legacyTabIds,
         command.background === true
       )
+      const record = state.records.get(command.sessionId)
+      if (record && !command.visible && command.userClose) {
+        state.records.set(command.sessionId, withSideChatClosed(record))
+      }
       // Every reopen as a tab is recorded, even seconds after the last: finished-task close keeps a
       // chat reopened after its newest item closed, and quiet-chat close restarts from it.
-      if (command.visible && retired === null && command.now !== undefined) {
-        const record = state.records.get(command.sessionId)
-        if (record) {
-          state.records.set(command.sessionId, { ...record, reopenedAt: command.now })
-        }
+      if (record && command.visible && retired === null && command.now !== undefined) {
+        state.records.set(command.sessionId, { ...record, reopenedAt: command.now })
       }
       return command.visible ? (state.sessionTabs?.tabIdFor(command.sessionId) ?? null) : retired
     }

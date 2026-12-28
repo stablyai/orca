@@ -1,3 +1,4 @@
+import { sidebarShowsPane } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { resolveNativeChatActiveLayoutLeafId } from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 import { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '../../../../../../shared/agent-status/mobile-terminal-status-shaping'
@@ -97,7 +98,10 @@ export function publishProjectionArrangement(
     if (!sameStringArray(b.arrangement, keys)) {
       b.arrangement = keys
     }
-    const changedChildren = data.display.arrange(owner, rows)
+    const changedChildren = data.display.arrange(
+      owner,
+      rows.filter((row) => sidebarShowsPane(row.activationPaneKey ?? row.paneKey, data.represented))
+    )
     data.notices.add(`keys\0${owner}`)
     data.notices.add(`roots\0${owner}`)
     data.notices.add(`groups\0${owner}`)

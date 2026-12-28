@@ -38,6 +38,7 @@ export type StructuredAgentSessionForkInput = {
   host: StructuredAgentSessionHost
   sessionId: string
   throughItemId: string
+  sideChat?: true
   agent: StructuredAgentId
   location: AgentSessionExecutionLocation
   envelope: AgentSessionAttachParams['envelope']
@@ -285,6 +286,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       proof: {
         sessionId: record.sessionId,
         throughItemId,
+        ...(input.sideChat ? { sideChat: true as const } : {}),
         capability,
         retained: selected.retained,
         location: record.location,

@@ -1,5 +1,7 @@
 // Share one read-only host status stream per target. Retain latest summaries across disconnect and merge fresh snapshots; tab maps own visibility, so this feed retracts only deleted chats' summaries.
 
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { readStructuredAgentLaunchRecord } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import { AGENT_SESSION_WORKSPACE_SLEEP_MARK_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
 import type {
   AgentSessionConversationName,
@@ -107,6 +109,9 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       confirmedSessions.add(event.session.sessionId)
       knownSleep.set(event.session.sessionId, agentSessionStatusSleptAt(event.session))
     } else if (event.type === 'removed' && Array.isArray(event.sessionIds)) {
+      if (event.sessionIds.some((id) => names.get(id)?.forkedFrom?.sideChat)) {
+        associations.revision += 1
+      }
       for (const sessionId of event.sessionIds) {
         confirmedSessions.delete(sessionId)
         knownSleep.delete(sessionId)
@@ -301,6 +306,25 @@ export function getStructuredAgentSessionStatusFeed(
     owners.set(key, owner)
   }
   return owner
+}
+
+// The launch owns a provisional tab. Host naming frames survive the removal of its live status.
+export function isSideChat(sessionId: string): boolean {
+  for (const owner of owners.values()) {
+    const name = owner.getNamingSnapshot().get(sessionId)
+    if (name) {
+      return !!name.forkedFrom?.sideChat
+    }
+  }
+  return readStructuredAgentLaunchRecord(sessionId)?.forkFrom?.sideChat === true
+}
+
+export function sidebarShowsPane(
+  paneKey: string,
+  tabs: ReadonlyMap<string, { sideChat?: true }>
+): boolean {
+  const id = chatPaneKeySessionId(paneKey)
+  return id === null || (!tabs.get(paneKey)?.sideChat && !isSideChat(id))
 }
 
 export function resetStructuredAgentSessionStatusFeedsForTests(): void {

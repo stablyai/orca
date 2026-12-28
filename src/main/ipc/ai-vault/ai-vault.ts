@@ -65,7 +65,8 @@ import {
 } from './ai-vault-session-title-routing'
 import {
   OPENS_EVERY_STRUCTURED_CHAT,
-  projectStructuredAiVaultSessions
+  projectStructuredAiVaultSessions,
+  visiblePartialSessions
 } from '../../ai-vault/structured-sessions/structured-session-ownership'
 import { allHostsRuntimeScanTimeoutMs } from './ai-vault-all-host-timeouts'
 import { registerAiVaultScanProgressBroadcast } from './ai-vault-scan-progress-broadcast'
@@ -301,7 +302,12 @@ export function registerAiVaultHandlers(
   registerAiVaultScanProgressBroadcast(
     ipc,
     options.broadcastScanProgress ?? (() => {}),
-    options.broadcastScanPartialSessions
+    options.broadcastScanPartialSessions &&
+      ((update) =>
+        options.broadcastScanPartialSessions?.({
+          ...update,
+          sessions: visiblePartialSessions(update.sessions)
+        }))
   )
 }
 

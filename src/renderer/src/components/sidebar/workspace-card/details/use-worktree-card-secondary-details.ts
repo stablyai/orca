@@ -19,7 +19,7 @@ import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
-import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
+import { useSidebarAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
 import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
@@ -84,7 +84,7 @@ export function useWorktreeCardSecondaryDetails({
   )
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents
-  const inlineAgentRows = useWorktreeAgentRows(
+  const inlineAgentRows = useSidebarAgentRows(
     worktree.id,
     newCardStyle || showInlineAgentList,
     worktree.hostId

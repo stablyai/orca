@@ -48,9 +48,15 @@ function readForkNaming(value: unknown): AgentSessionForkNaming | null | undefin
     return undefined
   }
   const plainName = 'plainName' in value ? value.plainName : undefined
-  return plainName === undefined || plainName === true
-    ? { sessionId: value.sessionId, ...(plainName ? { plainName } : {}) }
-    : undefined
+  if (plainName !== undefined && plainName !== true) {
+    return undefined
+  }
+  const sideChat = 'sideChat' in value ? value.sideChat : undefined
+  return {
+    sessionId: value.sessionId,
+    ...(plainName ? { plainName } : {}),
+    ...(sideChat === 'open' || sideChat === 'closed' ? { sideChat } : {})
+  }
 }
 
 /** A frame's whole naming state, or null when the frame says nothing about naming. A current host

@@ -63,6 +63,7 @@ export const tabSchema = lazyZodSchema(() =>
     executionHostId: executionHostIdSchema.optional(),
     sourceControlOwnerHostId: executionHostIdSchema.optional(),
     contentType: tabContentTypeSchema,
+    sideChat: z.literal(true).optional().catch(undefined),
     // Accept registered agent slugs across mixed versions; invalid slugs become absent rather than rejecting the session.
     agentSessionAgent: z
       .string()
