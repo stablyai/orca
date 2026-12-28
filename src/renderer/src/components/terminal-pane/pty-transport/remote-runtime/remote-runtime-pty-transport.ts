@@ -1577,6 +1577,8 @@ export function createRemoteRuntimePtyTransport(
     const subscribedPtyId = bound.ptyId
     const opening = openings.mark()
     const generation = streamLink.nextGeneration()
+    // Empty or oversized initial snapshots skip replay, so live output can arrive first.
+    outputProcessor.resetAgentStatusCarry()
     const recoveryEpoch =
       expectedRecoveryEpoch ?? (recovery.isActive ? recovery.currentEpoch : undefined)
     streamLink.setReady(false)
@@ -1627,6 +1629,8 @@ export function createRemoteRuntimePtyTransport(
             outputProcessor.processData(data, openings.callbacks, snapshotReplayOptions(meta))
           }
         },
+        onRepaintEscapeTail: (tail) =>
+          isCurrentSubscription() ? outputProcessor.restoreSnapshotTail(tail) : tail,
         onOutputPauseCapability: () => {
           if (isCurrentSubscription()) {
             openings.callbacks.onOutputPauseChanged?.(

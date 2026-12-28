@@ -22,6 +22,20 @@ import { concatBytes, decodeSnapshotInfo } from './remote-terminal-snapshot-deco
 import type { RemoteRuntimeMultiplexedTerminalCallbacks } from '../streams/remote-terminal-stream-contracts'
 import type { RemoteRuntimeMultiplexedTerminalState } from '../streams/remote-terminal-stream-state'
 
+function claimRepaintTail(stream: RemoteRuntimeMultiplexedTerminalState): string | undefined {
+  const info = stream.snapshotInfo
+  const tail = info?.pendingEscapeTailAnsi
+  if (
+    !tail ||
+    !stream.callbacks.onRepaintEscapeTail ||
+    (info.seq !== undefined && stream.expectedSeq !== undefined && info.seq < stream.expectedSeq)
+  ) {
+    return tail
+  }
+  // The next live frame can arrive before the repaint promise resumes.
+  return stream.callbacks.onRepaintEscapeTail(tail)
+}
+
 export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntimeTerminalResponseController {
   protected handleSnapshotOrErrorFrame(
     frame: TerminalStreamFrame,
@@ -105,11 +119,8 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
         }
         if (matchesPendingRequest) {
           const availability = classifySnapshotAvailability(stream.snapshotOverflowed, info)
-          if (
-            pendingRequest.repaintsPane &&
-            availability.kind === 'snapshot' &&
-            typeof info?.seq === 'number'
-          ) {
+          const repaintsPane = pendingRequest.repaintsPane && availability.kind === 'snapshot'
+          if (repaintsPane && typeof info?.seq === 'number') {
             // Why: the repaint covers the announced pause gap; a later loss must still resync.
             stream.pausedOutputGapExpected = false
             if (typeof stream.expectedSeq === 'number' && info.seq > stream.expectedSeq) {
@@ -129,7 +140,9 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
               alternateScreen: info?.alternateScreen,
               terminalOwner: info?.terminalOwner,
               lastTitle: info?.lastTitle,
-              pendingEscapeTailAnsi: info?.pendingEscapeTailAnsi,
+              pendingEscapeTailAnsi: repaintsPane
+                ? claimRepaintTail(stream)
+                : info?.pendingEscapeTailAnsi,
               // The host folds the normal buffer into `data` (see terminal-snapshot-publication.ts).
               carriesNormalBuffer: true
             }

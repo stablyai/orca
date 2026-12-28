@@ -41,6 +41,58 @@ describe('createPtyOutputProcessor split OSC titles', () => {
     expect(onTitleChange).toHaveBeenCalledTimes(1)
   })
 
+  it('replays the screen when a disconnect cuts off an OSC 9999 status', () => {
+    const processor = createPtyOutputProcessor({})
+    const snapshot = '\x1b[0m\x1b[?1049h\x1b[HLive transcript\r\nready> \x1b[2;8H'
+    const output: string[] = []
+    const collect = (data: string): void => {
+      output.push(data)
+    }
+    const callbacks = { onData: collect, onReplayData: collect }
+    processor.processData('before\x1b]9999;{"state":"', callbacks)
+    processor.processData(snapshot, callbacks, {
+      replayingBufferedData: true,
+      suppressAttentionEvents: true
+    })
+    processor.processData('af\x1b]9999;{"state":"', callbacks)
+    processor.processData('done"}\x07ter', callbacks)
+
+    expect(output.join('')).toBe(
+      'before\x1b[0m\x1b[?1049h\x1b[HLive transcript\r\nready> \x1b[2;8Hafter'
+    )
+  })
+
+  it('continues only the status carried by the snapshot without sending it to xterm', () => {
+    const statuses: string[] = []
+    let bells = 0
+    let text = ''
+    const processor = createPtyOutputProcessor({
+      onAgentStatus: ({ state }) => statuses.push(state),
+      onBell: () => {
+        bells++
+      }
+    })
+    const prefix = '\x1b]9999;{"state":"'
+    processor.processData(prefix, {})
+    processor.processData(
+      '',
+      {
+        onReplayData(data, meta) {
+          text += data + (meta?.pendingEscapeTailAnsi ?? '')
+        }
+      },
+      { replayingBufferedData: true, suppressAttentionEvents: true, pendingEscapeTailAnsi: prefix }
+    )
+    processor.processData('done"}\x07ready', {
+      onData(data) {
+        text += data
+      }
+    })
+    processor.flushPendingSideEffects()
+
+    expect({ text, statuses, bells }).toEqual({ text: 'ready', statuses: ['done'], bells: 0 })
+  })
+
   it('reads a title completed after a snapshot whose pending escape opened it', () => {
     const { processor, feed, onTitleChange } = createWorkingProcessor()
     processor.processData(
