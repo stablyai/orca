@@ -31,7 +31,7 @@ import {
   nativeChatPermissionModeLabel,
   nativeChatPermissionPickerTitle
 } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
-import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
+import { useNativeChatPickerFocusReturn } from '@/components/native-chat/composer/focus/native-chat-picker-focus-return'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { PermissionChoiceRadioItem } from './PermissionChoiceRadioItem'
 
