@@ -5,15 +5,15 @@ import { foldWhitespace } from '../../text/whitespace-folding'
 export const GENERATED_TAB_TITLE_MAX_LENGTH = 40
 export const GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT = 512
 
-export const LEADING_CLAUSE_PUNCT_RE = /^[\s.!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B]+/u
+export const LEADING_CLAUSE_PUNCT_RE = /^(?:[\s!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B]|\.(?!\p{L}))+/u
 // A dot before a lowercase letter, digit or path slash belongs to a file name or version.
 const CLAUSE_SPLIT_RE =
-  /\.(?![\p{Ll}\p{N}]|\.?[/\\])|[!?;\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]/u
+  /\.(?![\p{L}\p{N}]|\.?[/\\])|[!?;\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]/u
 // Outside these scripts quote marks often touch words, so an apostrophe there counts as a quote mark.
 const WORD_LETTER_SOURCE = String.raw`[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]`
 // Keeps the apostrophe in "don't" and "l'app"; other punctuation and stray marks become spaces.
 const TITLE_SCRUB_RE = new RegExp(
-  String.raw`\.(?![\p{Ll}\p{N}])|[^\p{L}\p{M}\p{N}\s.](?<!(?:${WORD_LETTER_SOURCE}|\p{N})\p{M}*['\u2019](?=${WORD_LETTER_SOURCE}))\p{M}*|(?:^|\s)\p{M}+`,
+  String.raw`\.(?![\p{L}\p{N}])|[^\p{L}\p{M}\p{N}\s.+#](?<!(?:${WORD_LETTER_SOURCE}|\p{N})\p{M}*['\u2019](?=${WORD_LETTER_SOURCE}))\p{M}*|(?<![\p{L}\p{N}+])[+#]|(?:^|\s)\p{M}+`,
   'gu'
 )
 
@@ -84,7 +84,7 @@ export function deriveGeneratedTabTitle(prompt: string): string | null {
   // Strip URLs before punctuation: underscores in /merge_requests would leak fragments. Avoid a word boundary so _https://…_ also matches.
   const label = getAgentPromptLabel(promptPreview).replace(/https?:\/\/\S+/gi, ' ')
   const firstClause = firstNumberedItemText(label)
-    .replace(/[`*_~#>[\]{}()]/g, ' ')
+    .replace(/[`*_~>[\]{}()]|(?<![\p{L}\p{N}])#/gu, ' ')
     // Leading URLs, blank lines, or sentence marks would otherwise leave the first clause empty.
     .replace(LEADING_CLAUSE_PUNCT_RE, '')
     // A '-' separates only when it does not join a word, so 'feature-flags' keeps its prefix.
