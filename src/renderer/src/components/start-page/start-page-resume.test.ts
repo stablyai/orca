@@ -4,6 +4,7 @@ import { act, cleanup, render } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ProjectHostSetup } from '#shared/project/project-types'
@@ -11,6 +12,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
 import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
+import { withoutProject } from './start-page-resume'
 
 type Card = ComponentProps<typeof NewWorkspaceComposerCard>
 type PrBase = { baseBranch: string; compareBaseRef?: string }
@@ -176,6 +178,33 @@ it('takes no branch along when its project is gone by the time of Reopen', async
   expect(reopened.card().baseBranch).toBeUndefined()
 })
 
+it('keeps the branch of a Linear link that outlives its project', async () => {
+  useAppStore.setState({ repos: [project('other')] })
+  store().openModal(
+    'new-workspace-composer',
+    withoutProject({
+      initialRepoId: 'shop',
+      linkedWorkItem: {
+        provider: 'linear',
+        type: 'issue',
+        number: 0,
+        title: 'Dark mode',
+        url: 'https://linear.app/acme/issue/ENG-12/dark-mode',
+        linearIdentifier: 'ENG-12',
+        linearBranchName: 'demo/eng-12'
+      },
+      resumed: { places: {}, command: '', projectless: false, choices: { note: 'mind the totals' } }
+    })
+  )
+  const form = openForm()
+  await pass(10)
+  expect(form.card()).toMatchObject({
+    repoId: 'other',
+    note: 'mind the totals',
+    branchNameOverride: 'demo/eng-12'
+  })
+})
+
 it('keeps a Run answer for the copy it was given on, not for the same project elsewhere', async () => {
   const askEachTime: Partial<Repo> = {
     hookSettings: {
@@ -232,26 +261,54 @@ it('keeps a Run answer for the copy it was given on, not for the same project el
   })
   reopened.close()
 
-  // A draft from before answers knew their copy: its own host has to be the selected one.
-  for (const [hostId, decision] of [
-    ['local', 'run'],
-    ['ssh:box', null]
+  // A draft from before answers knew their copy names at most its host.
+  const oldDraft = {
+    initialRepoId: 'shop',
+    resumed: {
+      places: {},
+      command: '',
+      projectless: false,
+      choices: { setupDecision: 'run' as const }
+    }
+  }
+  store().openModal('new-workspace-composer', { ...oldDraft, initialWorkspaceTarget: target })
+  const named = openForm()
+  await pass(10)
+  expect(named.card().setupDecision).toBe('run')
+  act(() => named.card().onProjectHostSetupChange?.('setup-ssh:box'))
+  await pass(10)
+  expect(named.card().setupDecision).toBeNull()
+  named.close()
+
+  store().openModal('new-workspace-composer', oldDraft)
+  const ambiguous = openForm()
+  await pass(10)
+  expect(ambiguous.card().selectedRepoExecutionHostId).toBeTruthy()
+  expect(ambiguous.card().setupDecision).toBeNull()
+})
+
+it('keeps an answer for one of two copies that differ only by SSH connection', async () => {
+  const [selected, twin] = ['one', 'two'].map((connectionId) =>
+    project('shop', { executionHostId: 'local', connectionId })
+  )
+  useAppStore.setState({ repos: [selected!, twin!] })
+  for (const [copy, decision] of [
+    [selected!, 'skip'],
+    [twin!, null]
   ] as const) {
     store().openModal('new-workspace-composer', {
-      ...opening,
-      resumed: { places: {}, command: '', projectless: false, choices: { setupDecision: 'run' } }
+      initialRepoId: 'shop',
+      resumed: {
+        places: {},
+        command: '',
+        projectless: false,
+        choices: { setupDecision: 'skip', setupDecisionRow: getRepoRowIdentity(copy) }
+      }
     })
-    const draft = openForm()
+    const form = openForm()
     await pass(10)
-    if (hostId !== 'local') {
-      act(() => draft.card().onProjectHostSetupChange?.(`setup-${hostId}`))
-      await pass(10)
-    }
-    expect(draft.card()).toMatchObject({
-      selectedRepoExecutionHostId: hostId,
-      setupDecision: decision
-    })
-    draft.close()
+    expect(form.card().setupDecision).toBe(decision)
+    form.close()
   }
 })
 
