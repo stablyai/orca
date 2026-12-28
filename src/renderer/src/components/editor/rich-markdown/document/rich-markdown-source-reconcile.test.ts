@@ -37,6 +37,20 @@ function fakeCanonicalize(md: string): string {
 }
 
 describe('reconcileSerializedMarkdown', () => {
+  it('saves an edit beside an Obsidian image without rewriting the embed', () => {
+    const editor = createEditor('Before ![[附件/图 #1%.png|180]] after.')
+    try {
+      expect(editor.state.doc.firstChild?.child(1)).toMatchObject({
+        type: { name: 'image' },
+        attrs: { alt: '图 #1%.png', width: 180 }
+      })
+      editor.view.dispatch(editor.state.tr.insertText('Updated ', 1))
+      expect(editor.getMarkdown()).toBe('Updated Before ![[附件/图 #1%.png|180]] after.')
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it.each([
     [
       'edit inside _italic_ word (end)',

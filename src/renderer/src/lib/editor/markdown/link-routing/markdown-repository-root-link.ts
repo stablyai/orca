@@ -5,6 +5,7 @@ import {
 } from '@/lib/editor/markdown/markdown-internal-links'
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import { markdownWikiImageHref } from '../markdown-wiki-images'
 import {
   resolveServedSshRuntimeChannel,
   type ServedSshRuntimeChannelState
@@ -22,10 +23,16 @@ export async function preferRepositoryRootHref(
   getState: () => ServedSshRuntimeChannelState
 ): Promise<string> {
   const { sourceFilePath, sourceOwner: owner, worktreeId, worktreeRoot } = source
-  const rootHref = repositoryRootHref(href, sourceFilePath, worktreeRoot)
+  const wikiHref = markdownWikiImageHref(href)
+  const fallback = wikiHref ? `./${wikiHref}` : href
+  const rootHref = repositoryRootHref(
+    wikiHref && !wikiHref.startsWith('./') ? `/${wikiHref}` : href,
+    sourceFilePath,
+    worktreeRoot
+  )
   const target = rootHref && resolveMarkdownLinkTarget(rootHref, sourceFilePath, worktreeRoot)
   if (!rootHref || !target || !('absolutePath' in target) || owner.kind === 'unknown') {
-    return href
+    return fallback
   }
   const host =
     owner.kind === 'ssh'
@@ -42,7 +49,7 @@ export async function preferRepositoryRootHref(
           worktreePath: worktreeRoot
         }
   if (!host) {
-    return href
+    return fallback
   }
   const exists = await runtimePathExists(
     {
@@ -52,5 +59,5 @@ export async function preferRepositoryRootHref(
     },
     target.absolutePath
   ).catch(() => false)
-  return exists ? rootHref : href
+  return exists ? rootHref : fallback
 }

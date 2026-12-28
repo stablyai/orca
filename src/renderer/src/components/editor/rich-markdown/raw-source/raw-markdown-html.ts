@@ -4,6 +4,7 @@ import {
   parseMarkdownDocLink,
   type ParsedMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
+import { parseMarkdownWikiImage } from '@/lib/editor/markdown/markdown-wiki-images'
 import { createInlineHtmlEndFinder } from '../../markdown/source-scanning/markdown-inline-html-scanner'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 import { FULL_ROUND_TRIP_MAX_CODE_UNITS } from '../../markdown/render-mode/markdown-rich-size-limit'
@@ -69,6 +70,7 @@ type RawMarkdownAtomScan = {
 type RawMarkdownAtom =
   | { kind: 'html-superscript-link'; end: number; superscriptLink: HtmlSuperscriptLinkSource }
   | { kind: 'inline-html'; end: number }
+  | { kind: 'wiki-image'; end: number; body: string }
   | { kind: 'document-link'; end: number; link: ParsedMarkdownDocLink }
 
 export function createRawMarkdownAtomScan(
@@ -103,15 +105,22 @@ export function matchRawMarkdownAtomAt(
     return end === null ? null : { kind: 'inline-html', end }
   }
 
-  if (source[index] === '[' && source[index + 1] === '[' && !isEscaped(source, index)) {
-    if (scan.nextDocLinkClose !== -1 && scan.nextDocLinkClose < index + 2) {
-      scan.nextDocLinkClose = source.indexOf(']]', index + 2)
+  const image = source[index] === '!'
+  const open = index + Number(image)
+  if (source[open] === '[' && source[open + 1] === '[' && !isEscaped(source, index)) {
+    if (scan.nextDocLinkClose !== -1 && scan.nextDocLinkClose < open + 2) {
+      scan.nextDocLinkClose = source.indexOf(']]', open + 2)
     }
     const closingIndex = scan.nextDocLinkClose
     if (closingIndex === -1) {
       return null
     }
-    const rawTarget = source.slice(index + 2, closingIndex)
+    const rawTarget = source.slice(open + 2, closingIndex)
+    if (image) {
+      return parseMarkdownWikiImage(rawTarget)
+        ? { kind: 'wiki-image', end: closingIndex + 2, body: rawTarget }
+        : null
+    }
     const link = parseMarkdownDocLink(rawTarget)
     return link && !isReservedRichMarkdownTransportBody(rawTarget)
       ? { kind: 'document-link', end: closingIndex + 2, link }
@@ -160,6 +169,8 @@ function formatRawMarkdownAtomBody(source: string, start: number, atom: RawMarkd
       return source.slice(start, atom.end)
     case 'document-link':
       return formatMarkdownDocLinkBody(atom.link.target, atom.link.alias)
+    case 'wiki-image':
+      return atom.body
   }
 }
 
