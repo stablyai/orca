@@ -1,4 +1,4 @@
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 
 function parseVersionSegment(raw: string): number[] {
@@ -88,24 +88,51 @@ function matchNvmVersion(token: string, installed: string[]): string | null {
   return matches.sort(compareVersionDesc)[0] ?? null
 }
 
-/** nvm's bin dirs, default alias first; yields its reads so async callers stay off the event loop. */
-export function* nvmVersionDirectories(homePath: string): CliFsReads<string[]> {
-  const nvmVersionsDir = join(homePath, '.nvm', 'versions', 'node')
-  const entries = yield { kind: 'dirs', path: nvmVersionsDir }
-  if (!Array.isArray(entries)) {
-    return []
-  }
-  const installed = entries.sort(compareVersionDesc)
-
-  // Prefer nvm default when login probing fails. Freshest installs often have no CLIs and mismatched native ABIs (#10932);
-  // keep other installed versions as fallbacks so their CLIs remain reachable.
-  const preferred = yield* resolveNvmDefaultVersion(nvmVersionsDir, installed)
-  const ordered = preferred
-    ? [preferred, ...installed.filter((entry) => entry !== preferred)]
-    : installed
-  return ordered.map((entry) => join(nvmVersionsDir, entry, 'bin'))
+function absoluteEnvDir(name: string): string | undefined {
+  const value = process.env[name]
+  return value && posix.isAbsolute(value) ? value : undefined
 }
 
+/** nvm's PATH-miss base dirs in its own order; legacy homes stay as fallbacks. */
+function nvmBaseDirectories(homePath: string): string[] {
+  const nvmDir = absoluteEnvDir('NVM_DIR')
+  const xdgConfigHome = absoluteEnvDir('XDG_CONFIG_HOME')
+  return [
+    ...(nvmDir ? [nvmDir] : []),
+    ...(xdgConfigHome ? [join(xdgConfigHome, 'nvm')] : []),
+    join(homePath, '.nvm'),
+    join(homePath, '.config', 'nvm')
+  ].filter((dir, index, all) => all.indexOf(dir) === index)
+}
+
+/** nvm's bin dirs, default alias first; yields its reads so async callers stay off the event loop. */
+export function* nvmVersionDirectories(
+  homePath: string,
+  options: { legacyOnly?: boolean } = {}
+): CliFsReads<string[]> {
+  const baseDirs = options.legacyOnly
+    ? [join(homePath, '.nvm')]
+    : nvmBaseDirectories(homePath)
+  const directories: string[] = []
+  for (const baseDir of baseDirs) {
+    const nvmVersionsDir = join(baseDir, 'versions', 'node')
+    const entries = yield { kind: 'dirs', path: nvmVersionsDir }
+    if (!Array.isArray(entries)) {
+      continue
+    }
+    const installed = entries.sort(compareVersionDesc)
+    // Prefer nvm default when login probing fails. Freshest installs often have no CLIs and mismatched native ABIs (#10932);
+    // keep other installed versions as fallbacks so their CLIs remain reachable.
+    const preferred = yield* resolveNvmDefaultVersion(nvmVersionsDir, installed)
+    const ordered = preferred
+      ? [preferred, ...installed.filter((entry) => entry !== preferred)]
+      : installed
+    directories.push(...ordered.map((entry) => join(nvmVersionsDir, entry, 'bin')))
+  }
+  return directories
+}
+
+/** Startup PATH seeding intentionally follows only the legacy home; PATH-miss lookup uses nvmVersionDirectories. */
 export function getNvmVersionDirectories(homePath: string): string[] {
-  return runCliFsReadsSync(nvmVersionDirectories(homePath))
+  return runCliFsReadsSync(nvmVersionDirectories(homePath, { legacyOnly: true }))
 }
