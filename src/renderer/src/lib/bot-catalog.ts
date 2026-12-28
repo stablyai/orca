@@ -27,6 +27,8 @@ import {
   readBotPairedServerAsk,
   readBotWebhooks,
   readBotWorkIntros,
+  readBotWorkSaves,
+  markBotWorkSaves,
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
@@ -266,6 +268,10 @@ export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
 export const useBotWorkIntros = (): ReturnType<typeof readBotWorkIntros> =>
   useSyncExternalStore(subscribeToBotChanges, readBotWorkIntros)
 
+/** The work choices being saved, in every view of the bot. */
+export const useBotWorkSaves = (): ReturnType<typeof readBotWorkSaves> =>
+  useSyncExternalStore(subscribeToBotChanges, readBotWorkSaves)
+
 /** The host's link to Orca Cloud, from its last bots.list; undefined from an older host or without Orca Cloud. */
 export function useBotHostConnectorStatus(
   hostId: ExecutionHostId
@@ -328,6 +334,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       hostId
     )
   }
+  markBotWorkSaves(target, updates, true)
   const generation = botHostGeneration(hostId)
   const endUpdate = beginBotHostUpdate(hostId, Object.keys(updates))
   let saved: Bot | false = false
@@ -361,6 +368,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     }
     throw error
   } finally {
+    markBotWorkSaves(target, updates, false)
     await endUpdate(saved)
   }
 }

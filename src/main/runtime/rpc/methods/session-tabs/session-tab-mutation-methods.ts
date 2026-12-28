@@ -205,7 +205,8 @@ export const SESSION_TAB_MUTATION_METHODS = [
           targetTabId: params.targetTabId,
           leafId: params.leafId
         },
-        (move) => commitLeafMoveAndRekey({ store: runtime.requireStore(), runtime }, move),
+        (move) =>
+          commitLeafMoveAndRekey({ store: runtime.parts.host.requireStore(), runtime }, move),
         await resolveMovedPanePlacement(runtime, tabTarget, params, clientKind, clientCapabilities)
       )
     }

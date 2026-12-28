@@ -55,8 +55,8 @@ async function run({
   const handlers = new Map()
   const registry = createSubscriptionRegistryDouble()
   const runtime = {
-    getRuntimeId: () => 'bench',
     parts: {
+      host: { getRuntimeId: () => 'bench' },
       input: { waitForTerminal: () => new Promise(noop) },
       output: {
         getPtyOutputSequence: () => 0,
