@@ -14,9 +14,9 @@ import {
 } from '../../../../shared/plugins/languages/plugin-language-pack-usability'
 import { requestPluginBrowse } from '@/store/plugins/navigation/plugin-preview-request'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { LanguageRowModel } from './LanguagePackRow'
 import { LanguagePickerView } from './LanguagePickerView'
-import { languageBrowserMatches } from './language-browser-search'
 import { previousUiLanguageName } from './previous-ui-language-name'
 import {
   availableCatalogPacks,
@@ -100,7 +100,8 @@ export function LanguageBrowser({
       setLastAttempt({ id, kind })
       run()
     }
-  const matches = (...terms: string[]): boolean => languageBrowserMatches(query, ...terms)
+  const needle = foldSearchText(query.trim())
+  const matches = (...terms: string[]): boolean => foldSearchText(terms.join(' ')).includes(needle)
 
   const systemName = t('settings.appearance.language.system', 'System')
   const systemNames = languageNames(detection.locale)
