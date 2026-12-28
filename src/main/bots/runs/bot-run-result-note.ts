@@ -1,5 +1,7 @@
 // An automation run's result as a note in its bot's Chat: the person sees it, the bot reads it later.
 
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   formatOrcaSessionAddress,
@@ -126,13 +128,30 @@ export function runtimeNoteToChat(
   runtime: OrcaRuntimeService,
   chats: ReturnType<typeof runtimeBotChats>
 ): BotRunNoteDependencies['noteToChat'] {
-  return async (bot, home, note) =>
-    writeStructuredAgentSessionOrcaNote(
-      await requireStructuredHost(runtime),
-      await chats.ensure(bot.id, home),
+  return async (bot, home, note) => {
+    const host = await requireStructuredHost(runtime)
+    const sessionId = await chats.ensure(bot.id, home)
+    await writeStructuredAgentSessionOrcaNote(
+      host,
+      sessionId,
       automationResultNoteClientMessageId(note.runId),
-      automationResultNoteBody(note)
+      automationResultNoteBody(note),
+      () => {
+        if (home !== 'owner') {
+          return
+        }
+        try {
+          runtime.parts.sidebar.sidebarFacts?.sortStamps.noteWorkspaceNews(
+            folderWorkspaceKey(bot.folderWorkspaceId),
+            note.at,
+            chatPaneKey(sessionId)
+          )
+        } catch (error) {
+          console.warn('[bots] could not mark the delivered result unread', error)
+        }
+      }
     )
+  }
 }
 
 export function runtimeReplyInThread(

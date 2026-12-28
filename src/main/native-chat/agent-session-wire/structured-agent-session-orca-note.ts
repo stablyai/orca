@@ -33,13 +33,17 @@ export async function writeStructuredAgentSessionOrcaNote(
   host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'>,
   sessionId: string,
   clientMessageId: string,
-  body: AgentJournalPlainStatusItem
+  body: AgentJournalPlainStatusItem,
+  onInserted?: () => void
 ): Promise<void> {
   const { journal } = await host.conversation(sessionId)
-  await journal.appendItem({ provider: 'orca', clientMessageId }, body, {
+  const { revision } = await journal.appendItem({ provider: 'orca', clientMessageId }, body, {
     fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
     turnScope: AGENT_JOURNAL_THREAD_SCOPE
   })
+  if (revision === 1) {
+    onInserted?.()
+  }
 }
 
 /** The reason a cut stays put, naming the model when it hit that model's own limit. */

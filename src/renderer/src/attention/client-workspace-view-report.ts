@@ -1,3 +1,4 @@
+import { chatPaneAddressTabId } from '../../../shared/agent-session/view/chat-pane-address'
 import type { AppState } from '@/store/types'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ClientWorkspaceView } from '../../../shared/rpc-contract/client-ui/client-workspace-view-params'
@@ -137,7 +138,9 @@ export function createClientWorkspaceViewReporter(
       }
       for (const target of targets) {
         if (target.worktreeId !== null) {
-          hostView(target.worktreeId)?.tabIds.push(target.tabId)
+          hostView(target.worktreeId)?.tabIds.push(
+            target.sessionId === undefined ? target.tabId : chatPaneAddressTabId(target.sessionId)
+          )
         }
       }
       for (const view of next.values()) {
