@@ -16,9 +16,9 @@ import type {
 import bundled from './agent-cli-model-requirements.json'
 import { createAgentCliCachedLookup } from './agent-cli-cached-lookup'
 
-// Released apps read the same file on main, so it must stay at this path there.
+// Every released app reads this path, so the file must stay where it is.
 const LIST_URL =
-  'https://raw.githubusercontent.com/stablyai/orca/model-catalog/src/main/agent-cli-update/agent-cli-model-requirements.json'
+  'https://raw.githubusercontent.com/stablyai/orca/main/src/main/agent-cli-update/agent-cli-model-requirements.json'
 const LIST_TIMEOUT_MS = 10_000
 const LIST_MAX_BYTES = 2 * 1024 * 1024
 const ON_DEMAND_TTL_MS = 5 * 60_000
