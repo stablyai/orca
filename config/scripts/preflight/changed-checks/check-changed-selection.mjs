@@ -337,6 +337,7 @@ export const VERIFY_CHECKS = [
   {
     // Compiles Tailwind (~1.5s), so it runs only for inputs that can change the emitted CSS.
     name: 'compiled :has() restyle scope',
+    runtime: 'bun',
     args: ['config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs'],
     inputs: ['electron.vite.config.ts'],
     matches: (files) =>
