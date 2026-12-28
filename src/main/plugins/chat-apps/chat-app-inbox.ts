@@ -80,8 +80,8 @@ type Asked = {
   text: string
   isGroup: boolean
   earlier: Heard[]
-  /** Which part of what was said before the assistant does not know; null for nothing of it. */
-  unknown: 'all' | 'since' | null
+  /** In a group: the assistant is in this conversation already. */
+  ongoing: boolean
   /** The app could not tell what was said before. */
   isCut?: true
   role: SenderRole
@@ -215,7 +215,6 @@ export class ChatAppInbox {
     }
     // A chain that goes on has said it all before; whatever else is in the group is not about it.
     const earlier = isGroup && !(ongoing && inChain) ? this.heard(account.id, place) : []
-    const isKnown = !isGroup || (ongoing && (inChain || this.current.has(externalId)))
     const asked: Asked = {
       account,
       bot,
@@ -229,7 +228,7 @@ export class ChatAppInbox {
       ).trim(),
       isGroup,
       earlier,
-      unknown: isKnown ? null : ongoing ? 'since' : 'all',
+      ongoing,
       role: decision.role
     }
     const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
@@ -263,7 +262,10 @@ export class ChatAppInbox {
     const question = { chat: chat.id, ...(thread ? { thread } : {}), message: id }
     const taken = isNew ? working.begin(account.id, key.externalId, delivery, question) : undefined
     try {
-      const [files, earlier] = await Promise.all([this.filesOf(asked), this.earlierOf(asked)])
+      const [files, earlier] = await Promise.all([
+        this.filesOf(asked),
+        this.earlierOf(asked, key.externalId)
+      ])
       if (files?.notice && isNew) {
         void this.deps.outbox.say(account.id, key.externalId, files.notice, { replyTo: message.id })
       }
@@ -289,14 +291,16 @@ export class ChatAppInbox {
   }
 
   /** From the app, which also knows what was said while Orca was off or before the bot came. */
-  private async earlierOf(asked: Asked): Promise<Partial<Asked>> {
-    const { account, message, unknown } = asked
+  private async earlierOf(asked: Asked, externalId: string): Promise<Partial<Asked>> {
+    const { account, message, isGroup, ongoing } = asked
     const { state, outbox } = this.deps
+    if (!isGroup || (ongoing && (!message.thread || this.current.has(externalId)))) {
+      return {}
+    }
     const live = outbox.connectionOf(account.id)
-    const said =
-      unknown && (await readChatAppHistory(live, message, account.me, unknown === 'since'))
+    const said = await readChatAppHistory(live, message, account.me, ongoing)
     if (!said) {
-      return said === null && unknown && message.thread ? { isCut: true } : {}
+      return said === null && message.thread ? { isCut: true } : {}
     }
     said.forEach(({ sender }) => state.metIn(account.id, message.chat.id, sender))
     const words = said.filter(({ text }) => text.trim())
