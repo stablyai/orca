@@ -295,6 +295,66 @@ it('never credits a turn Claude opened itself to a send that waited through it',
   ])
 })
 
+it.each([
+  { order: 'before the next cycle starts', firstEchoAfterStart: false },
+  { order: 'after the next cycle starts', firstEchoAfterStart: true }
+])(
+  'never credits a self-opened turn to sends that cut it off: first echo $order',
+  async ({ firstEchoAfterStart }) => {
+    const h = openHarness()
+    await h.startSession()
+    h.emit(1, { type: 'system', subtype: 'init', uuid: 'init-1' })
+    h.emit(2, {
+      type: 'stream_event',
+      uuid: 'wake-1',
+      event: { type: 'message_start', message: { id: 'msg_1', role: 'assistant', content: [] } }
+    })
+    h.emit(3, {
+      type: 'assistant',
+      uuid: 'asst-1',
+      message: { id: 'msg_1', role: 'assistant', content: [{ type: 'text', text: 'wake text' }] }
+    })
+    await sendText(h, 'first', 'Status?')
+    await sendText(h, 'second', 'Include details')
+    h.emit(4, {
+      type: 'result',
+      subtype: 'error_during_execution',
+      is_error: true,
+      terminal_reason: 'aborted_streaming',
+      uuid: 'res-1'
+    })
+    if (!firstEchoAfterStart) {
+      emitEcho(h, 5, sentUuid(h.sent[0]), 'Status?')
+    }
+    h.emit(6, { type: 'system', subtype: 'init', uuid: 'init-2' })
+    h.emit(7, {
+      type: 'stream_event',
+      uuid: 'se-2',
+      event: { type: 'message_start', message: { id: 'msg_2', role: 'assistant', content: [] } }
+    })
+    if (firstEchoAfterStart) {
+      emitEcho(h, 8, sentUuid(h.sent[0]), 'Status?')
+    }
+    emitEcho(h, 9, sentUuid(h.sent[1]), 'Include details')
+    h.emit(10, {
+      type: 'assistant',
+      uuid: 'asst-2',
+      message: { id: 'msg_2', role: 'assistant', content: [{ type: 'text', text: 'reply' }] }
+    })
+    h.emit(11, { type: 'result', subtype: 'success', is_error: false, uuid: 'res-2' })
+
+    expect(h.finalTurns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
+    const submissions = acceptedSubmissions(h)
+    expect(submissions.map((submission) => submission.answeredInTurn?.via)).toEqual([
+      'steer',
+      'steer'
+    ])
+    const snapshot = { items: [...h.itemsById.values()], submissions }
+    expect(botGroupCompletedText(botGroupTurnItems(snapshot, 'first'))).toBeNull()
+    expect(botGroupCompletedText(botGroupTurnItems(snapshot, 'second'))).toBeNull()
+  }
+)
+
 describe('Claude steer handoff when a steer aborts before assistant output', () => {
   it('replays Trial 1 frames as one steered turn instead of a cancelled stop', async () => {
     const h = openHarness()

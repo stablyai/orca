@@ -84,6 +84,8 @@ export class ClaudeOpenTurn {
   inputChoiceWorkObserved = false
   /** The ending of a step a steer cut short, until the steer's own cycle starts. */
   private steerHandoffEnd: ClaudeTurnEnd | null = null
+  /** A turn cut by a steer spans two cycles, so a later echo cannot name its opener. */
+  private steeredTurn: ClaudeCurrentTurn | null = null
   private startedSend: ClaudeStartedSend | null = null
   private readonly opener: ReturnType<typeof createClaudeTurnOpener>
 
@@ -157,6 +159,7 @@ export class ClaudeOpenTurn {
       !turn ||
       turn.command ||
       turn.originTurnItemId ||
+      turn === this.steeredTurn ||
       this.cycleToolResultObserved ||
       turn.userItemId !== claudeProviderResumedTurnTimingAnchor(turn.sessionId, turn.turnId)
     ) {
@@ -178,6 +181,7 @@ export class ClaudeOpenTurn {
   /** Stop or idle before the steer runs ends the turn as that step ended, not as completed. */
   holdForSteer(end: ClaudeTurnEnd): void {
     this.steerHandoffEnd = this.current ? end : null
+    this.steeredTurn = this.current
   }
 
   observeProviderCycleStart(): void {
