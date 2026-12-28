@@ -26,6 +26,13 @@
   forced-color-adjust: none;
 }
 
+/* Paint outside the grid only. The container's paint containment clips the fill at the pane padding. */
+@media (forced-colors: none) {
+  .xterm-container .xterm-screen {
+    box-shadow: 0 0 0 100vmax var(--orca-terminal-edge-color);
+  }
+}
+
 /* Chromium trims adjacent fullwidth punctuation in DOM text, but xterm measures glyphs on a canvas, which does not. */
 .xterm .xterm-rows {
   text-spacing-trim: space-all;
