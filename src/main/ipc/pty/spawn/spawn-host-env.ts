@@ -199,7 +199,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
               machineOnly: isWsl
             })
           : Promise.resolve(false),
-        deps.runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+        deps.runtime?.parts.host.hasPairedRemoteClients() ?? Promise.resolve(false)
       ])
     await readPersistedWindowsPathSegmentsAsync()
     const userDataPath = getAppEnvironment().getPath('userData')
@@ -222,7 +222,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
       explicitEnv: baseEnv,
-      routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
+      routeBrowserOpensToClient: deps.runtime?.parts.host.shouldRelayTerminalBrowserOpens(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false,
       deferGitConfigGuardToDaemon:
@@ -233,7 +233,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       deps.runtime?.parts.orchestration.getOrchestrationCompatibilityHostId(),
       wslDistro
     )
-    stampRuntimeSourceEnv(env, getRuntimeSourceStamp(deps.runtime, userDataPath))
+    stampRuntimeSourceEnv(env, getRuntimeSourceStamp(deps.runtime?.parts.host, userDataPath))
     promoteAgentTeamsShimPath(env, args.requestedAgentTeamsPath)
     if (process.platform === 'win32' && env[SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]) {
       // Why: same-protocol daemons from older builds don't add this WSLENV entry themselves.

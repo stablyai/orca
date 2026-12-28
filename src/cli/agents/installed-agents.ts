@@ -71,8 +71,7 @@ async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?:
 
 async function readAgentLaunchSettings(client: RuntimeClient): Promise<AgentLaunchSettings | null> {
   try {
-    return (await client.call<{ settings: AgentLaunchSettings }>('settings.getAgentLaunch')).result
-      .settings
+    return (await client.call('settings.getAgentLaunch')).result.settings
   } catch {
     // Hosts without this method still list detected agents, unfiltered.
     return null
