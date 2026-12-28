@@ -4,6 +4,7 @@ import { RpcDispatcher } from '../dispatcher'
 import type { RpcRequest } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { REPO_METHODS } from './projects/repo'
+import { noClientBrowserPages } from '../testing/no-client-browser-pages.test-fixtures'
 import { WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 
 function makeRequest(method: string, params?: unknown): RpcRequest {
@@ -15,7 +16,9 @@ function repoDispatcher(
 ) {
   return new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These RPC cases supply every runtime method their handlers and envelope access.
-    runtime: runtime as OrcaRuntimeService,
+    runtime: Object.assign(runtime, {
+      parts: { browser: noClientBrowserPages }
+    }) as OrcaRuntimeService,
     methods: REPO_METHODS
   })
 }
