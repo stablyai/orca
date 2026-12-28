@@ -1,0 +1,181 @@
+name: scratch xterm rest
+on:
+  push:
+    branches:
+    - nwparker/scratch-xterm-screen
+    paths:
+    - .github/workflows/scratch-xterm-rest.yml
+permissions:
+  contents: read
+env:
+  ORCA_INSTALL_PATHS: '/*
+
+    !/*/
+
+    /.github/actions/
+
+    /config/
+
+    !/config/reliability-gates.jsonc
+
+    /mobile/pnpm-lock.yaml
+
+    /native/
+
+    /resources/build/icon.ico
+
+    /src/packages/
+
+    /src/shared/archives/
+
+    /src/shared/filesystem/
+
+    /src/shared/node-runtime/
+
+    /src/shared/remote-runtime/orcad-distribution/
+
+    '
+  ORCA_COMPAT_OLD_RELEASE: 1.4.304
+  ORCA_COMPAT_OLD_RELEASE_SHA512: GNKISpvfZtbN1Wu8F5V5NeJxEbJAypSKS/nDnoIk+0pybkJBxKDYPYJ3lVMvlZupdbzZJlciAAxTTtUmwH5J4g==
+jobs:
+  mobile_web_app:
+    name: mobile web app bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      MOBILE_WEB_SOURCES: '/mobile/
+
+        /src/shared/
+
+        '
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+        sparse-checkout-cone-mode: false
+        sparse-checkout: '${{ env.ORCA_INSTALL_PATHS }}
+
+          /.github/
+
+          ${{ github.event.repository.private && env.MOBILE_WEB_SOURCES || '''' }}
+
+          '
+    - name: Fetch mobile and shared sources
+      id: mobile-sources
+      if: ${{ !github.event.repository.private }}
+      background: true
+      env:
+        GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+        GIT_HTTP_LOW_SPEED_TIME: '30'
+      run: "git sparse-checkout add --stdin <<< \"$MOBILE_WEB_SOURCES\" ||\n  git sparse-checkout add --stdin <<< \"$MOBILE_WEB_SOURCES\"\n"
+    - name: Skip desktop catalogs, command suggestions and login notices
+      if: runner.environment == 'github-hosted'
+      continue-on-error: true
+      run: "# Refreshing these interactive indexes can take longer than fetching the package lists.\nfor file in /etc/apt/apt.conf.d/{50appstream,50command-not-found,99update-notifier}; do\n  if [ -f \"$file\" ]; then sudo mv -n \"$file\" \"$RUNNER_TEMP/\"; fi\ndone\necho 'Acquire::Languages \"none\";' | sudo tee /etc/apt/apt.conf.d/99-orca-languages >/dev/null\n"
+    - uses: ./.github/actions/install-node-dependencies
+      with:
+        native-runtime: none
+        defer-workspace-build: 'true'
+        cache-dependency-path: 'pnpm-lock.yaml
+
+          mobile/pnpm-lock.yaml
+
+          '
+    - name: Install WebKit
+      id: webkit-install
+      background: true
+      uses: nick-fields/retry@v4
+      with:
+        timeout_minutes: 5
+        max_attempts: 3
+        command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
+    - name: Build internal packages
+      id: workspace-packages
+      background: true
+      run: pnpm run build:packages
+    - wait: mobile-sources
+    - uses: ./.github/actions/install-mobile-dependencies
+    - wait: workspace-packages
+    - name: Build the app bundle
+      run: node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+    - name: Verify the app bundle
+      id: verify-mobile-bundle
+      background: true
+      run: node config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle.mjs
+    - wait: webkit-install
+    - uses: ./.github/actions/check-mobile-web-session
+      with:
+        skip-install: 'true'
+    - wait:
+      - verify-mobile-bundle
+  cross-version-wire:
+    name: cross-version wire compatibility
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v6
+      with:
+        fetch-depth: 2
+        fetch-tags: true
+        filter: blob:none
+        sparse-checkout-cone-mode: false
+        sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+        persist-credentials: false
+    - name: Complete checkout during dependency setup
+      id: full-source
+      if: github.event_name == 'pull_request' && !github.event.repository.private
+      background: true
+      shell: bash
+      run: bash .github/actions/install-node-dependencies/complete-checkout.sh 2
+    - uses: ./.github/actions/install-node-dependencies
+      with:
+        native-runtime: node
+    - wait: full-source
+    - name: Daemon protocol crossing against newest release
+      run: pnpm run check:daemon-protocol-crossing
+    - name: Runtime launcher change does not bump daemon protocol
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        ORCA_ALLOW_RUNTIME_LAUNCHER_PROTOCOL_BUMP: ${{ contains(github.event.pull_request.labels.*.name, 'allow-runtime-launcher-protocol-bump') }}
+      run: 'DIFF_BASE="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$BASE_SHA")"
+
+        pnpm run check:runtime-launcher-protocol-ratchet -- --base "$DIFF_BASE"
+
+        '
+    - name: Old/new client and server compatibility journeys
+      run: pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/
+    - name: Release reads today's layout wire samples
+      run: node config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs "v$ORCA_COMPAT_OLD_RELEASE"
+  flake:
+    name: flake (${{ matrix.first }} first)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        first:
+        - pr
+        - main
+    env:
+      FIRST: ${{ matrix.first }}
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+    - run: bash .github/scripts/install-ubuntu-apt-packages.sh build-essential fonts-noto-cjk openssh-client python3 ripgrep xvfb zsh openbox x11-utils xdotool
+    - uses: ./.github/actions/install-node-dependencies
+      with:
+        native-runtime: electron
+    - shell: bash
+      run: "set -euo pipefail\nexport VITE_EXPOSE_STORE=true\nside() {\n  node config/scripts/workspace-package-build/build-workspace-packages.mjs\n  node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --mode e2e\n  pnpm run build:cli\n  sha256sum src/packages/xterm/lib/xterm.mjs\n  xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh env SKIP_BUILD=1 pnpm exec playwright test tests/e2e/golden-journeys/golden-agent-tui-launch.spec.ts tests/e2e/golden-journeys/golden-shell-after-agent-exit.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=1 --repeat-each=30 --reporter=list > flake-$1.txt 2>&1 || true\n  echo \"FLAKE $1: $(grep -E '^ +[0-9]+ (passed|failed|flaky|skipped)' flake-$1.txt | tr '\\n' ' ')\"\n  grep -E '^ +at .*spec.ts:|terminal-tab-menu.ts:49' flake-$1.txt | sort | uniq -c || true\n}\nif [ \"$FIRST\" = pr ]; then side pr; fi\ngit fetch --depth=1 origin 936d16c9b179710a104ad5d117e773a95efef05b\ngit checkout\
+        \ FETCH_HEAD -- src/packages/xterm\nside main\nif [ \"$FIRST\" = main ]; then git checkout HEAD -- src/packages/xterm; side pr; fi\n"
+    - if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: flake-${{ matrix.first }}
+        path: 'flake-*.txt
+
+          test-results'
+        retention-days: 7
