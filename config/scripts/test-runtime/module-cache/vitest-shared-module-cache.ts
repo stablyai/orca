@@ -108,15 +108,20 @@ export function shareModuleCacheAcrossRoots(
     if (path === null) {
       return null
     }
-    const key = [
-      EMBEDS_PATH.test(id) ? id : detach(id),
-      environmentKey(config, environment),
-      extraKey(id, source),
-      source
-    ]
-    const shared = join(dirname(path), hash('sha1', JSON.stringify(key)))
-    this.saveMemoryCache(environment, id, shared)
-    return shared
+    let shared: string | null = null
+    try {
+      const key = [
+        EMBEDS_PATH.test(id) ? id : detach(id),
+        environmentKey(config, environment),
+        extraKey(id, source),
+        source
+      ]
+      shared = join(dirname(path), hash('sha1', JSON.stringify(key)))
+      return shared
+    } finally {
+      // Vitest already saved its own path. Clear it if shared key generation fails.
+      this.saveMemoryCache(environment, id, shared)
+    }
   }
   cache.getCachedModule = async function (path) {
     const found = await getCachedModule.call(this, path)
