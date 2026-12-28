@@ -22,16 +22,22 @@ export type TerminalPresenceReads = Pick<
   }
 }
 
+/** The bots' own runtime offers neither the terminal reads nor these parts. */
+export type PartialTerminalPresenceReads = Partial<Omit<TerminalPresenceReads, 'parts'>> & {
+  parts: Partial<TerminalPresenceReads['parts']>
+}
+
 export type TerminalPresenceCandidate = {
   worker: Pick<OrchestrationFleetWorker, 'liveness' | 'host'>
   durable: Pick<FleetDurableWorker, 'agentTerminalHandle' | 'paneKey' | 'resource'>
 }
 
 function readsTerminalPresence(
-  runtime: Partial<TerminalPresenceReads>
+  runtime: PartialTerminalPresenceReads
 ): runtime is TerminalPresenceReads {
   return (
-    runtime.parts !== undefined &&
+    runtime.parts.queries !== undefined &&
+    runtime.parts.tabs !== undefined &&
     typeof runtime.getTerminalHandleForPaneKey === 'function' &&
     typeof runtime.resolveTerminalHandleByProcessIncarnation === 'function' &&
     typeof runtime.resolveTerminalIdentity === 'function'
@@ -83,7 +89,7 @@ function missingFromGraph(
  * graph reload before the checks end, keeps all of them unconfirmed.
  */
 export async function terminalsProvenAbsent(
-  runtime: Partial<TerminalPresenceReads>,
+  runtime: PartialTerminalPresenceReads,
   candidates: readonly TerminalPresenceCandidate[]
 ): Promise<boolean[]> {
   const unconfirmed = candidates.map(() => false)
@@ -121,7 +127,7 @@ export async function terminalsProvenAbsent(
 }
 
 export async function projectTerminalPresence(
-  runtime: Partial<TerminalPresenceReads>,
+  runtime: PartialTerminalPresenceReads,
   reads: readonly { read: OrchestrationSessionWorker; candidate: TerminalPresenceCandidate }[]
 ): Promise<OrchestrationSessionWorker[]> {
   const lookFor = reads.filter(
