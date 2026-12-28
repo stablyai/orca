@@ -4,14 +4,21 @@ Written on 28 December 2026 before any round with a Bun server on this harness, 
 
 **Changed on 28 December 2026, before any counted round, on the coordinator's word:** the released server is now v1.4.325 instead of v1.4.324, because users have it. The measured build is #85649 rebased onto the main commit v1.4.325 was cut from, instead of `89c70355bc0`. Known at that time: the round times and the `mainB - mainA` noise of the Apple trial, and that some chats on main never got an answer there. No result of a Bun server or of `old` had been read. Limits, rows and round counts are unchanged.
 
-Bar: **zero regressions**. Apple chips (macOS 15) and Intel (macOS 15) are judged apart. No margin may be widened and no row moved after the first counted round starts.
+**Changed again on 28 December 2026, before any counted round, on the coordinator's word: only Apple chips are measured and judged.** Reason: use, not results. Of the Macs that Orca installs reached as SSH hosts in 7 days, about 2,140 were Apple chips and 166 Intel. Known at that time: the round times, failed operations and `mainB - mainA` noise of the trial on both chips, and that some chats failed to start on main's Node server but on neither `old` nor Bun. No measurement of Bun or `old` had been read.
+
+- Every Apple limit, row, round count and the level for "proven" stay exactly as they were.
+- Intel gets no counted round and no verdict. Intel Mac hosts stay on Node: #85649 now has a switch for each chip, `mac-server-arm64` and `mac-server-x64`, and only the first may be raised after a pass here.
+- The Intel numbers below stay as a record. An Intel measurement can come later; it needs its own dated change to this rule, on a current build.
+- The measured build moves from `1013f92da92` to `0520873400b`. The only difference is that split of the switch. No build of either had been made for the measurement.
+
+Bar: **zero regressions**, on Apple chips with macOS 15. No margin may be widened and no row moved after the first counted round starts.
 
 ## Servers
 
 Four side by side, one active at a time, every one started afresh in every round:
 
 - `old`: Node server of v1.4.325 (`baae60bf2c9`), built from the tag, because the release has no Mac server archive
-- `mainA`, `mainB`: the same Node server twice, from `1013f92da92` (main `a7b547a580f` plus #85649)
+- `mainA`, `mainB`: the same Node server twice, from `0520873400b` (main `a7b547a580f` plus #85649)
 - `bun`: the Bun server from the same build
 
 Each server uses its own build's terminal daemon, on Node. Jobs check commits and checksums first. All four run on the same Mac in the same round. The order comes from all 24 orders in random sequence, kept apart for each operation.
@@ -20,7 +27,7 @@ Each server uses its own build's terminal daemon, on Node. Jobs check commits an
 
 ## Rounds
 
-| Kind    | What it does                                                                                                                                                              | Apple                       | Intel                       |
+| Kind    | What it does                                                                                                                                                              | Apple                       | Intel (planned, not run) |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | --------------------------- |
 | `type`  | starts on a new profile and again (three of each on Apple, one on Intel), warm-up, 6 x 25 keys beside a flood, 60 quiet keys, 8 Ctrl+C presses x 6 (Apple) or x 2 (Intel) | 504 (8 jobs of 63)          | 1,302 (14 jobs of 93)       |
 | `work`  | memory idle, warm-up, 6 x (10 MB output, 3 colour, 3 agent output), 2 agent dialogs, memory after                                                                         | 300 (12 jobs of 25)         | 304 (16 jobs of 19)         |
@@ -67,12 +74,12 @@ Set on 28 December 2026 from the trial (run 52265933409, 6 rounds of every kind 
 | 5 chats, server                   | 5.1 (4)        | 6.8 (4) | 6.0  |
 | 5 chats, with daemon and children | 2.7 (4)        | 3.7 (4) | 3.3  |
 
-- The true difference is zero, because both are the same server. Six or four rounds say little about the noise of one chip, so both chips are taken together for the size only; they are still judged apart.
+- The true difference is zero, because both are the same server. Six or four rounds say little about the noise of one chip, so both chips are taken together for the size only. That Intel is no longer judged does not change the Apple numbers.
 - The size uses the noise that is exceeded with 10% chance given these few rounds: 5.1% with 1 chat, 9.1% with 5 chats. A control within +-2.5% with 97.5% chance on a row then needs 85 and 269 rounds. The table above rounds that to whole jobs. In a simulation the rows passed the control 97 to 99% of the time.
 - Only the footprint rows set the size. The resident rows are noisier on Apple (up to 8.2% with 5 chats) and are reported, not decided.
 - The new trial on the measured build may raise these numbers, by the same calculation, before the first counted round. It may not lower them.
 
-Round times in the trial, in seconds (mean of rounds without a failure): Apple `type` 234, `work` 262, `chat1` 390, `chat5` 402; Intel 172, 408, 402, 421. That makes jobs of about 4.1 and 5.0 hours on Apple and 4.5 and 4.8 hours on Intel, all below 5 hours 30 minutes: 50 jobs, about 230 Mac hours.
+Round times in the trial, in seconds (mean of rounds without a failure): Apple `type` 234, `work` 262, `chat1` 390, `chat5` 402; Intel 172, 408, 402, 421. That makes jobs of about 4.1 and 5.0 hours on Apple and 4.5 and 4.8 hours on Intel, all below 5 hours 30 minutes. For Apple alone: 20 jobs, about 94 Mac hours.
 
 Chats that did not all start in the trial, `chat5` rounds: Apple `mainA` 1 and `mainB` 2 of 6, Intel `mainA` 1 and `mainB` 1 of 6, `old` (v1.4.324) and Bun 0 of 6 on both. These rounds are missing from the noise above.
 
@@ -89,14 +96,14 @@ In a round: the mean over passes of each pass's median, or the 95th percentile o
 
 Rows: typing beside a flood (p50, p95), quiet typing (p50, p95), Ctrl+C (p50, p95), 10 MB, colour and agent output, server CPU for flood, output and agent output, first start, start again, and footprint and resident size of the server and of the server with its daemon and children (idle and after), and peak footprint. With 1 and with 5 chats: footprint and resident size of the server, and of the server with its daemon and children.
 
-**Not decidable with a reasonable number of jobs**, so these are printed and always reported as "not proven", never as "within 5%", also in the PR text:
+**Not decidable with a reasonable number of jobs** (the Intel ones are kept as a record), so these are printed and always reported as "not proven", never as "within 5%", also in the PR text:
 
 - Intel: Ctrl+C p95 (about 5,100 rounds needed), quiet typing p95 (about 1,800)
 - both chips: how long a dialog takes to show (about 1,700 on Apple, 3,400 on Intel). The answer after the server's 2-second look is only printed.
 
 They can still fail under point 3.
 
-## Outcome for each chip
+## Outcome
 
 - **Regression**: point 3 or 4 fails.
 - **Not proven**: no regression, but point 1 or 2 fails or rounds are missing.
@@ -110,13 +117,13 @@ A difference whose 95% interval is above zero but does not meet point 3 is liste
 - A round counts for a row only if all four servers have that row. Fewer than 90% of the planned rounds on any row: that chip is not proven.
 - Failed operations are never removed or repeated; they count under point 4.
 - A fault in the harness discards the whole run for that chip, whatever its numbers say, and needs a new rule.
-- Jobs print no measurements. Results are opened once, when every job of both chips has ended.
+- Jobs print no measurements. Results are opened once, when every job has ended.
 
 ## Before the first counted round
 
 The cause of the chats that never get an answer is known, and the function checks have passed again on the measured build. The new builds need a new trial.
 
-One trial job for each chip runs 6 rounds of every kind. Only its round times, failed operations, orders, and the memory difference between the two identical servers are read (`trial.py`), nothing about Bun or `old`. Its rounds never count. The number of `chat` rounds is sized from that difference, for a control within +-2.5% with 97.5% chance. If a job would take more than 5 hours 30 minutes, the same rounds are split over more jobs. The first trial set the numbers above; its build and its `old` are no longer the measured ones.
+One trial job on Apple runs 6 rounds of every kind. Only its round times, failed operations, orders, and the memory difference between the two identical servers are read (`trial.py`), nothing about Bun or `old`. Its rounds never count. The number of `chat` rounds is sized from that difference, for a control within +-2.5% with 97.5% chance. If a job would take more than 5 hours 30 minutes, the same rounds are split over more jobs. The first trial set the numbers above; its build and its `old` are no longer the measured ones.
 
 Counted rounds also wait for the Ctrl+C question to be judged, and for the coordinator's word.
 
@@ -126,7 +133,7 @@ At most 6 at a time for this study. No new job starts beyond 2 while the Mac dae
 
 ## What a pass covers
 
-Only the measured build, `1013f92da92`.
+Only the measured build, `0520873400b`, on Apple chips with macOS 15. It says nothing about Intel.
 
 **Condition for merging #85649:** main's #89469 (`f81c126874a`: replace a Bun server that hangs before it publishes its port, and the renamed switches) is not in the measured build. It comes in after the measurement, with a version of its hang check that works on a Mac (it reads `/proc`), and the hang checks are repeated on all four Mac types. A passed measurement alone does not allow the merge.
 
@@ -137,7 +144,7 @@ After #85649 is rebased, before it can rely on this result:
 
 ## What this does not cover
 
-macOS 26 and 27, signed builds, real user profiles, a real chat agent, more than 5 chats, or chats left alone for hours.
+Intel Macs, macOS 26 and 27, signed builds, real user profiles, a real chat agent, more than 5 chats, or chats left alone for hours.
 
 ## Chance of a wrong answer
 

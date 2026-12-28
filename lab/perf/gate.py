@@ -1,6 +1,6 @@
 # LAB ONLY. python3 -I gate.py <apple|intel> <file.jsonl>...   applies RULE.md, once, when every job has ended
 import json, math, random, statistics as st, sys
-chip = sys.argv[1]; rows = [json.loads(l) for f in sys.argv[2:] for l in open(f)]; random.seed(7)
+chip = sys.argv[1]; assert chip == 'apple', 'RULE.md judges Apple only'; rows = [json.loads(l) for f in sys.argv[2:] for l in open(f)]; random.seed(7)
 ARMS = ['old', 'mainA', 'mainB', 'bun']; MAIN = ['mainA', 'mainB']
 PLANNED = {'apple': {'type': 504, 'work': 300, 'chat1': 84, 'chat5': 264}, 'intel': {'type': 1302, 'work': 304, 'chat1': 96, 'chat5': 272}}[chip]
 UNDECIDED = {'apple': {'dialog shown'}, 'intel': {'dialog shown', 'ctrl+c p95', 'typing quiet p95'}}[chip]
