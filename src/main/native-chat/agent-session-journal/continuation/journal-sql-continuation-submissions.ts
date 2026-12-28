@@ -5,7 +5,7 @@ import type { JournalContinuationBoundary, JournalContinuationContext } from '..
 
 const PAGE = 256
 
-/** Fetch delivery metadata only for selected transcript items so old submissions cannot crowd them out.
+/** Fetch delivery metadata only for the selected user messages so old submissions cannot crowd them out.
  *  Found by message, not by acceptance: a failed send was never accepted. */
 export function readSelectedItemSubmissions(
   db: Database.Database,
@@ -28,7 +28,13 @@ export function readSelectedItemSubmissions(
     messageId: string
     payload: JournalContinuationContext['submissions'][number]
   }[] = []
-  const itemIds = [...new Set(items.map((item) => item.itemId))]
+  const itemIds = [
+    ...new Set(
+      items.flatMap(({ itemId, body }) =>
+        body.kind === 'message' && body.role === 'user' ? [itemId] : []
+      )
+    )
+  ]
   for (let offset = 0; offset < itemIds.length; offset += PAGE) {
     const batch = itemIds.slice(offset, offset + PAGE)
     const matched = stmt.all(
