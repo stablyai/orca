@@ -136,7 +136,7 @@ function openCacheFile(file, maxEntries, maxBytes) {
     },
     save() {
       if (!file) {
-        return
+        return 'failed'
       }
       try {
         // A save to another shard must still expire unused entries in this one.
@@ -145,7 +145,7 @@ function openCacheFile(file, maxEntries, maxBytes) {
           (used.size === entries.size ||
             !entries.values().some(([day]) => today - day >= MAX_AGE_DAYS))
         ) {
-          return
+          return 'unchanged'
         }
         // Keep what other worktrees published meanwhile; losing a race only drops their newest entries.
         const others = fileStamp(file) === loadedStamp ? entries : readEntries(file, maxBytes)
@@ -154,8 +154,10 @@ function openCacheFile(file, maxEntries, maxBytes) {
         )
         merged.sort(([, [a]], [, [b]]) => b - a)
         writeEntries(file, [...used, ...merged], maxEntries, maxBytes)
+        return 'written'
       } catch {
         // Another process may hold or have removed the file.
+        return 'failed'
       }
     }
   }
@@ -206,13 +208,16 @@ export function openCloneResultCache(
         if (version !== signature()) {
           return
         }
-        for (const item of parts) {
-          item.save()
+        const results = parts.map((item) => item.save())
+        if (!results.includes('written')) {
+          return
         }
         // Sweep inactive prefixes too, with one directory listing per save.
         const names = fs.readdirSync(directory)
-        for (const prefix of prefixes) {
-          removeOldFiles(directory, names, `${prefix}${version}.json`, prefix)
+        for (const [index, prefix] of prefixes.entries()) {
+          if (results[index] !== 'failed') {
+            removeOldFiles(directory, names, `${prefix}${version}.json`, prefix)
+          }
         }
       } catch {
         // Analysis code or cache files may have disappeared during a checkout.
