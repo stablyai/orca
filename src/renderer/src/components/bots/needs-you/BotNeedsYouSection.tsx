@@ -3,7 +3,7 @@
 // Rows leave as soon as their need clears where Orca reads it, and only focus that leaves with a row moves.
 import { memo, useContext, useLayoutEffect, useMemo, useState } from 'react'
 import { Collapse } from '@/components/ui/collapse'
-import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
+import { botTarget } from '@/lib/bot-hosts'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { reviewAccessRequest } from '@/lib/bot-access-requests'
@@ -46,9 +46,9 @@ export type BotNeedsYouAsks = {
 }
 
 /** A worker's terminal or a terminal run asks in its own pane. */
-const paneOpener = (row: BotSessionActivityRow, bot: BotOnHost): (() => void) | null =>
+const paneOpener = (row: BotSessionActivityRow, bot: Bot): (() => void) | null =>
   row.kind === 'worker'
-    ? botWorkerRowOpener(row, botTarget(bot))
+    ? botWorkerRowOpener(row, botTarget(bot), undefined, bot.id)
     : row.kind === 'run'
       ? () => openBotAutomation(bot.hostId, row.automationId, row.runId)
       : null

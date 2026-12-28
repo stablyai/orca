@@ -51,6 +51,7 @@ export type StructuredSessionOpenFeedback = {
   gone: (agent?: string) => void
   hostCannotOpen: (agent?: string) => void
   terminalGone?: () => void
+  workspaceMissing?: () => void
   notLocated?: (agent?: string) => void
   ended?: (agent?: string) => void
 }
@@ -261,6 +262,10 @@ function presentDesktopStructuredSession(
   } else if (result.kind === 'failed') {
     const agent = source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? '')
     if (result.failure.reason === 'workspace-missing') {
+      if (deps.workspaceMissing) {
+        deps.workspaceMissing()
+        return
+      }
       toast.error(
         result.failure.workspaceKind === 'folder'
           ? translate(

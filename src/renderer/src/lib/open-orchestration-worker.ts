@@ -32,9 +32,58 @@ import {
 } from './workspace/ownership/window-ownership-client'
 import { getKnownExecutionHostIdForWorktree } from './workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
+import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import {
+  openBotWorkerArchiveModal,
+  type BotWorkerArchiveModalRequest
+} from '@/lib/bot-worker-archive-modal'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
+
+export type BotWorkerArchivedPreviewContext = {
+  botId: string
+  branch?: string | null
+  openPreview?: (request: BotWorkerArchiveModalRequest) => void
+}
+
+function workerWorkspaceExists(workspaceId: string | null): boolean {
+  if (!workspaceId) {
+    return false
+  }
+  const state = useAppStore.getState()
+  if (findFirstIndexedWorktree(selectWorktreesByRepo(state) ?? {}, workspaceId)) {
+    return true
+  }
+  return (selectFolderWorkspaces(state) ?? []).some(
+    (workspace) => folderWorkspaceKey(workspace.id) === workspaceId
+  )
+}
+
+function openWorkerArchivePreview(
+  worker: OpenableWorker,
+  target: RuntimeClientTarget,
+  archivedPreview: BotWorkerArchivedPreviewContext
+): boolean {
+  const open = archivedPreview.openPreview ?? openBotWorkerArchiveModal
+  open({
+    botId: archivedPreview.botId,
+    hostId:
+      target.kind === 'environment'
+        ? (`runtime:${target.environmentId}` as const)
+        : LOCAL_EXECUTION_HOST_ID,
+    dispatchId: worker.dispatchId,
+    title: worker.title,
+    branch: archivedPreview.branch ?? null,
+    worktreeId: worker.worktreeId ?? null
+  })
+  return true
+}
 
 /** Opens a worker's workspace on its own pane; `hostId` names a paired computer's workspace. */
 export function revealWorkerPane(
@@ -109,27 +158,91 @@ function revealWorkspaceOfGoneTerminal(
 export async function openOrchestrationWorker(
   worker: OpenableWorker,
   target: RuntimeClientTarget,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  archivedPreview?: BotWorkerArchivedPreviewContext
 ): Promise<boolean> {
   if (signal?.aborted) {
     return false
   }
+  const openPreview = archivedPreview
+    ? () => openWorkerArchivePreview(worker, target, archivedPreview)
+    : undefined
   if (worker.host !== 'remote' && worker.chatSessionId && worker.worktreeId) {
+    const feedback = openPreview
+      ? {
+          ...structuredSessionOpenFeedback,
+          workspaceMissing: openPreview,
+          terminalGone: () => {
+            if (!workerWorkspaceExists(worker.worktreeId)) {
+              openPreview()
+            } else {
+              showAgentPaneUnavailable()
+            }
+          },
+          gone: (agent?: string) => {
+            if (!workerWorkspaceExists(worker.worktreeId)) {
+              openPreview()
+            } else {
+              structuredSessionOpenFeedback.gone(agent)
+            }
+          }
+        }
+      : undefined
     return activateAiVaultStructuredSession(
       { structuredSession: { workspaceId: worker.worktreeId, sessionId: worker.chatSessionId } },
-      signal
-        ? { deps: sessionOpenDeps(signal), retry: () => openOrchestrationWorker(worker, target) }
+      signal || feedback
+        ? {
+            ...(signal
+              ? {
+                  deps: sessionOpenDeps(signal),
+                  retry: () => openOrchestrationWorker(worker, target, undefined, archivedPreview)
+                }
+              : {
+                  retry: () => openOrchestrationWorker(worker, target, undefined, archivedPreview)
+                }),
+            ...(feedback ? { feedback } : {})
+          }
         : undefined,
       target
     )
   }
   // The host finds the terminal gone at lookup (no pane for its handle), or focus finds it gone.
   let fallback: Promise<boolean> | undefined
+  const triggerPreview = (): void => {
+    if (openPreview) {
+      fallback ??= Promise.resolve(openPreview())
+    }
+  }
   const terminalGone = (): void => {
+    if (openPreview) {
+      if (target.kind === 'local' && !workerWorkspaceExists(worker.worktreeId)) {
+        triggerPreview()
+        return
+      }
+      if (target.kind === 'environment') {
+        fallback ??= Promise.resolve(
+          worker.host === 'local' && worker.worktreeId
+            ? revealWorkerWorkspace(
+                worker.worktreeId,
+                `runtime:${target.environmentId}` as const,
+                false
+              )
+            : false
+        ).then((opened) => (opened ? true : openPreview()))
+        return
+      }
+      if (worker.host === 'remote') {
+        triggerPreview()
+        return
+      }
+    }
     fallback ??= openWorkerTranscript(
       worker.dispatchId,
       target,
-      () => revealWorkspaceOfGoneTerminal(worker, target),
+      () =>
+        openPreview && !workerWorkspaceExists(worker.worktreeId)
+          ? openPreview()
+          : revealWorkspaceOfGoneTerminal(worker, target),
       signal
     )
   }
@@ -138,7 +251,22 @@ export async function openOrchestrationWorker(
     worker.title,
     target,
     {
-      open: { ...structuredSessionOpenFeedback, terminalGone },
+      open: {
+        ...structuredSessionOpenFeedback,
+        terminalGone,
+        ...(openPreview
+          ? {
+              workspaceMissing: triggerPreview,
+              gone: (agent?: string) => {
+                if (!workerWorkspaceExists(worker.worktreeId)) {
+                  triggerPreview()
+                } else {
+                  structuredSessionOpenFeedback.gone(agent)
+                }
+              }
+            }
+          : {})
+      },
       terminal: {
         gone: terminalGone,
         lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)

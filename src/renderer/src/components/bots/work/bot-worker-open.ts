@@ -7,7 +7,8 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 export function botWorkerRowOpener(
   row: BotWorkerRow,
   target: RuntimeClientTarget,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  botId?: string
 ): (() => boolean | Promise<boolean>) | null {
   const { worker, workspaceId } = row
   // A handed agent has no Dispatch to reopen; reveal its pane where it runs.
@@ -18,6 +19,7 @@ export function botWorkerRowOpener(
     openOrchestrationWorker(
       worker ?? { ...row, worktreeId: workspaceId, chatSessionId: null },
       target,
-      signal
+      signal,
+      botId ? { botId } : undefined
     )
 }

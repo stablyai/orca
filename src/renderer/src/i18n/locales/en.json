@@ -35821,6 +35821,31 @@
     "offlineSkills": {
       "inWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}'s own skills in its settings.",
       "onDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar for how to open it, then start a new chat."
+    },
+    "workerArchive": {
+      "imageOmittedAlt": "[Image omitted: {{alt}}]",
+      "imageOmitted": "[Image omitted]",
+      "activityBlock": "[{{type}}]",
+      "roleUser": "User",
+      "roleAssistant": "Assistant",
+      "roleReasoning": "Reasoning",
+      "roleTool": "Tool",
+      "roleSystem": "System",
+      "readOnly": "Read-only",
+      "worktreeRemoved": "Worktree removed",
+      "loading": "Loading archived conversation…",
+      "chatDeleted": "This worker conversation was deleted.",
+      "notFoundOrExpired": "This worker record is unavailable or was removed under retention.",
+      "terminalOnlyClipped": "Terminal output only (clipped) — no structured transcript was available.",
+      "terminalOnlyPartial": "Terminal output only (partial) — no structured transcript was available.",
+      "terminalOutput": "Saved terminal output",
+      "emptyTerminal": "No terminal lines were captured.",
+      "loadMoreLines": "Load more lines",
+      "clippedTranscript": "Clipped archived transcript — some content was truncated.",
+      "partialTranscript": "Partial archived transcript — older messages were omitted.",
+      "transcriptNotices": "Archive notes",
+      "emptyTranscript": "No messages were recorded in this archive.",
+      "footerNote": "Preview only. No worktree is recreated and no worker is restarted."
     }
   },
   "plugins": {

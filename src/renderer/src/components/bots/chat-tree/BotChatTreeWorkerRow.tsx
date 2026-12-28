@@ -145,7 +145,9 @@ export function botChatTreeWorkerOpen(
             ? { hostEnvironmentId: workerHost.environmentId }
             : {})
         },
-        botTarget(bot)
+        botTarget(bot),
+        undefined,
+        { botId: bot.id, branch: worker.branch ?? null }
       )
   }
   if (worktreeId) {

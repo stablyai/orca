@@ -114,6 +114,7 @@ export type UISliceContextual = {
     | 'confirm-orca-yaml-hooks'
     | 'diagram-viewer'
     | 'agent-session-history'
+    | 'bot-worker-archive'
     | 'chat-account-usage'
     | 'node-dist-mirror'
     | 'agent-cli-update-failed'

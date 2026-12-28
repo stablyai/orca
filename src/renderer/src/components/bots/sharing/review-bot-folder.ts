@@ -86,7 +86,7 @@ async function openNeed(
     return deliver(bot, { kind: 'chat', sessionId }, signal, home)
   }
   if (need?.kind === 'session' && need.row.kind === 'worker') {
-    const open = botWorkerRowOpener(need.row, botTarget(bot), signal)
+    const open = botWorkerRowOpener(need.row, botTarget(bot), signal, bot.id)
     if (open) {
       return open()
     }
