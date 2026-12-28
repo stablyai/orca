@@ -156,7 +156,8 @@ it('keeps a failed relocation eligible for retry without undoing a later drag', 
   expect((await saving).ok).toBe(false)
   expect(status()).toBe('qa')
   const retrying = relocate()
-  retry.resolve({ ...row, workspaceStatus: 'todo' })
+  const moved = { ...row, workspaceStatus: 'todo', workspaceStatusRevision: 1 }
+  retry.resolve(moved)
   expect((await retrying).ok).toBe(true)
   expect(status()).toBe('todo')
 
@@ -165,8 +166,8 @@ it('keeps a failed relocation eligible for retry without undoing a later drag', 
   seedStore(store, { worktreesByRepo: { repo1: [row] } })
   const pending = relocate()
   seedStore(store, { worktreesByRepo: { repo1: [{ ...row, workspaceStatus: 'done' }] } })
-  late.resolve({ ...row, workspaceStatus: 'todo' })
-  await pending
+  late.resolve(moved)
+  expect((await pending).ok).toBe(true)
   expect(status()).toBe('done')
 
   seedStore(store, { worktreesByRepo: { repo1: [row] } })
