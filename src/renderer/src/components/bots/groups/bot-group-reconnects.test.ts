@@ -40,7 +40,7 @@ function journal(bodies: AgentJournalRenderItem['body'][]): AgentJournalRenderIt
   }))
 }
 
-it('preserves each retry diagnostic under the first key without concealing the terminal error', () => {
+it('keeps the newest Codex diagnostic in a continuous run without concealing the terminal error', () => {
   const cycle = [retry(2), retry(3), retry(4), retry(5), fallback]
   const items = journal([
     ...cycle,
@@ -49,29 +49,13 @@ it('preserves each retry diagnostic under the first key without concealing the t
     { kind: 'status', tone: 'error', text: 'request timed out' }
   ])
   const live = projectBotGroupTranscript(items.slice(0, 3), 'codex')
-  expect(live.messages.map((row) => row.id)).toEqual(['0'])
-  expect(live.reconnects?.get('0')).toMatchObject({ active: true, progress: '4/5', https: false })
+  expect(live.messages.map((row) => row.id)).toEqual(['2'])
   const saved = projectBotGroupTranscript(items, 'codex')
-  expect(saved.messages.map((row) => row.id)).toEqual(['0', '15'])
-  const run = saved.reconnects?.get('0')
-  expect(run).toMatchObject({ active: false, https: true })
-  expect(run?.rows.map((row) => row.id)).toEqual([
-    '0',
-    '1',
-    '2',
-    '3',
-    '4',
-    '5',
-    '6',
-    '7',
-    '8',
-    '9',
-    '10',
-    '11',
-    '12',
-    '13',
-    '14'
-  ])
+  expect(saved.messages.map((row) => row.id)).toEqual(['14', '15'])
+  expect(saved.messages[0]?.blocks[0]).toMatchObject({
+    text: fallback.text,
+    providerFrame: fallback.providerFrame
+  })
 })
 
 it('keeps lookalikes separate and never attributes a fallback to another run, agent or turn', () => {
@@ -95,7 +79,7 @@ it('keeps lookalikes separate and never attributes a fallback to another run, ag
   const result = projectBotGroupTranscript(items, 'codex')
   expect(result.messages.map((row) => row.id)).toEqual([
     '0',
-    '1',
+    '2',
     '3',
     '4',
     '5',
@@ -103,8 +87,6 @@ it('keeps lookalikes separate and never attributes a fallback to another run, ag
     '7',
     '8',
     '9',
-    '10'
+    '11'
   ])
-  expect(result.reconnects?.get('1')?.rows.map((row) => row.id)).toEqual(['1', '2'])
-  expect(result.reconnects?.get('10')?.rows.map((row) => row.id)).toEqual(['10', '11'])
 })

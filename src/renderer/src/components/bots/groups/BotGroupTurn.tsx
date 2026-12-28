@@ -4,16 +4,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useMemo } from 'react'
 import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../../native-chat/conversation/projection/native-chat-message-list-projection'
-import { ChevronRight, Reply, Square } from 'lucide-react'
+import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { NATIVE_CHAT_ROW_LANDING_RING } from '../../native-chat/messages/rows/native-chat-row-landing-ring'
 import { NativeChatWorkingStatus } from '../../native-chat/conversation/turns/NativeChatWorkingStatus'
 import type { NativeChatTranscriptRowContext } from '../../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../../native-chat/viewport/virtualization/NativeChatTranscriptItems'
-import { projectBotGroupTranscript, type GroupReconnect } from './bot-group-reconnects'
-import { MessageRow } from '@/components/native-chat/messages/rows/NativeChatMessageRow'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { projectBotGroupTranscript } from './bot-group-reconnects'
 import { createBotGroupTurnSlots } from './bot-group-turn-slots'
 import { buildNativeChatTranscriptSlots } from '../../native-chat/conversation/slots/native-chat-transcript-slots'
 import { useNativeChatSubagentView } from '../../native-chat/subagents/use-native-chat-subagent-scope'
@@ -292,16 +290,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     [openFileLink, roomLinks.onLinkClick]
   )
   const context: NativeChatTranscriptRowContext = {
-    renderGroupReconnect: (id) => {
-      const run = projection.reconnects?.get(id)
-      return run ? (
-        <BotGroupReconnectRow
-          run={run}
-          working={working}
-          onScrollMessageToTop={scrollMessageToTop}
-        />
-      ) : null
-    },
     runtimeContext: files?.runtimeContext,
     expandSignal: false,
     revealedDiff: null,
@@ -422,45 +410,3 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     </BotGroupTranscriptOwner>
   )
 })
-
-function BotGroupReconnectRow({
-  run,
-  working,
-  onScrollMessageToTop
-}: {
-  run: GroupReconnect
-  working: boolean
-  onScrollMessageToTop: (element: HTMLElement) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const live = working && run.active
-  const label = live
-    ? t('bots.groups.reconnecting', 'Codex reconnecting {{progress}}', { progress: run.progress })
-    : t('bots.groups.reconnectHistory', 'Codex reconnect log')
-  return (
-    <Collapsible>
-      <CollapsibleTrigger variant="chat" className="items-center">
-        <ChevronRight className="size-3.5 shrink-0 group-data-[state=open]:rotate-90" />
-        <span className="truncate" aria-live="polite">
-          {label}
-        </span>
-        {run.https ? (
-          <span className="shrink-0">· {t('bots.groups.httpsFallback', 'HTTPS fallback')}</span>
-        ) : null}
-        <span className="shrink-0 text-xs">({run.rows.length})</span>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="space-y-2 border-l pl-3 pt-2">
-          {run.rows.map((message) => (
-            <MessageRow
-              key={message.id}
-              message={message}
-              expandSignal={false}
-              onScrollMessageToTop={onScrollMessageToTop}
-            />
-          ))}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
