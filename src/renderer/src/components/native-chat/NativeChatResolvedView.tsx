@@ -209,14 +209,14 @@ export function NativeChatResolvedView({
     messages: sessionAfterCommandBoundaries.messages,
     transcriptSettled: session.readPhase === 'ready',
     // An answer typed after the agent exited would run in the shell.
-    canSend: canSend && !agentPresence.exited
+    canSend: canSend && !agentPresence.sendBlocked
   })
   const { card: shownPromptCard, collapsedCard } = promptCardPresentation
   const mountedPromptCard = shownPromptCard ?? collapsedCard
   // A transcript card only appears once its read settles, so an absent card is unknown until then.
   const promptCardMemory = useNativeChatPromptCardMemory(
     mountedPromptCard === null ? null : promptCardPresentation.occurrenceKey,
-    canSend && !agentPresence.exited && session.readPhase === 'ready'
+    canSend && !agentPresence.sendBlocked && session.readPhase === 'ready'
   )
   const composerReady = shownPromptCard === null && targetPtyId !== null && canSend
   const pendingMessages = useMemo(
@@ -422,7 +422,7 @@ export function NativeChatResolvedView({
               answerCommandLocally={answerLocally}
               onSwitchToTerminal={onSwitchToTerminal}
               notices={agentPresence.notices}
-              sendBlocked={agentPresence.exited}
+              sendBlocked={agentPresence.sendBlocked}
               launchSeed={{ ...launchDraftSignal, ownsTabWideLaunchDraft, readTerminalDraft }}
               // Recall uses sent prompts plus commands. Streaming assistant text changes on every update.
               recallSource={{ messages: messagesWithPending, commands: commandMarkers }}
