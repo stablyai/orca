@@ -84,28 +84,25 @@ function observeFindResize(
   root: HTMLElement | null,
   bar: HTMLElement | null,
   activeMatch: () => Range | undefined,
+  keepVisible: React.RefObject<boolean>,
   revealMatch: (match: Range) => void
 ): (() => void) | undefined {
   const transcript = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR)
   if (!root || !bar || !transcript || typeof ResizeObserver === 'undefined') {
     return
   }
-  // A resize can briefly uncover a hit the reader scrolled past. Only scrolling should re-anchor it.
-  let wasVisible: boolean | undefined
+  // A resize alone can briefly uncover a match the reader scrolled past.
   const rememberVisibility = (): void => {
     const match = activeMatch()
-    wasVisible =
+    keepVisible.current =
       !!match &&
       !match.collapsed &&
       nativeChatFindGeometry(transcript).inView(match, bar.getBoundingClientRect())
   }
+  rememberVisibility()
   const resize = new ResizeObserver(() => {
-    if (wasVisible === undefined) {
-      rememberVisibility()
-      return
-    }
     const match = activeMatch()
-    if (wasVisible && match && !match.collapsed) {
+    if (keepVisible.current && match && !match.collapsed) {
       revealMatch(match)
     }
   })
@@ -156,6 +153,7 @@ export function useNativeChatFindMatches({
   const [activeIndex, setActiveIndex] = useState(-1)
   const matchesRef = useRef<readonly Range[]>([])
   const activeIndexRef = useRef(-1)
+  const keepVisibleRef = useRef(false)
   const anchorRef = useRef<MatchAnchor | null>(null)
   const searchedQueryRef = useRef(
     restoredQuery === null ? null : nativeChatFindQuery(restoredQuery)
@@ -319,9 +317,21 @@ export function useNativeChatFindMatches({
       rootRef.current,
       barRef.current,
       () => matchesRef.current[activeIndex],
+      keepVisibleRef,
       revealMatch
     )
   }, [activeIndex, barRef, isVisible, query, revealMatch, rootRef])
+
+  const select = useCallback(
+    (index: number) => {
+      resumingRef.current = false
+      // Re-selecting the same hit may not scroll or change the active index.
+      keepVisibleRef.current = true
+      activate(matchesRef.current, index)
+      revealMatch(matchesRef.current[index])
+    },
+    [activate, revealMatch]
+  )
 
   const step = useCallback(
     (direction: 1 | -1) => {
@@ -340,20 +350,9 @@ export function useNativeChatFindMatches({
             ? 0
             : matches.length - 1
           : (current + direction + matches.length) % matches.length
-      resumingRef.current = false
-      activate(matches, index)
-      revealMatch(matches[index])
+      select(index)
     },
-    [activate, revealMatch, search]
-  )
-
-  const select = useCallback(
-    (index: number) => {
-      resumingRef.current = false
-      activate(matchesRef.current, index)
-      revealMatch(matchesRef.current[index])
-    },
-    [activate, revealMatch]
+    [search, select]
   )
   return { matchCount, activeIndex, step, select }
 }
