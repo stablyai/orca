@@ -1,5 +1,6 @@
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type {
+  StructuredAgentSessionSinkStatus,
   StructuredAgentSessionStatusPublisher,
   StructuredAgentSessionStatusSink
 } from './structured-agent-session-status-ownership'
@@ -71,7 +72,11 @@ export function savedStructuredAgentSessionStatus(
 }
 
 function savedTurnEdge(turn: AgentSessionLastTurn | undefined): string | null {
-  return turn ? JSON.stringify([turn.state, turn.outcome, turn.at]) : null
+  if (!turn) {
+    return null
+  }
+  const { state, outcome, at, usageLimitResetsAt } = turn
+  return JSON.stringify({ state, outcome, at, usageLimitResetsAt })
 }
 
 /** Only turn edges write; streamed prose and synthetic startup rows never reach this observer.
@@ -84,7 +89,7 @@ export class StructuredAgentSessionSavedStatus {
     private readonly deps: () => Pick<StructuredAgentSessionHostDeps, 'store' | 'logger'>
   ) {}
 
-  observe = (summary: AgentSessionStatusSummary): void => {
+  observe = (summary: StructuredAgentSessionSinkStatus): void => {
     const { sessionId } = summary
     const state =
       summary.status === 'working' || summary.status === 'attention' ? 'open' : 'settled'
@@ -101,6 +106,9 @@ export class StructuredAgentSessionSavedStatus {
             state,
             at,
             ...(outcome ? { outcome } : {}),
+            ...(outcome === 'failure' && summary.turnUsageLimitResetsAt !== undefined
+              ? { usageLimitResetsAt: summary.turnUsageLimitResetsAt }
+              : {}),
             prompt: sliceAtCodeUnitLimit(summary.latestPrompt, AGENT_SESSION_TURN_PREVIEW_CHARS),
             ...(summary.lastAssistantMessage
               ? {
@@ -166,7 +174,7 @@ export function createSavedStructuredStatusGroup(
   },
   published: Map<string, StatusPublication>,
   sink: (
-    summary: AgentSessionStatusSummary,
+    summary: StructuredAgentSessionSinkStatus,
     location: AgentSessionExecutionLocation,
     publisher?: StructuredAgentSessionStatusPublisher
   ) => void,
@@ -187,9 +195,19 @@ export function createSavedStructuredStatusGroup(
       deps.isBotHome?.(record.location.workspaceId) === true ||
         isBotGroupMemberSession(record.sessionId)
     )
-    published.set(record.sessionId, { summary, firstInputSubmissionKey: null })
+    const turnUsageLimitResetsAt =
+      summary.turnOutcome === 'failure' ? record.lastTurn?.usageLimitResetsAt : undefined
+    published.set(record.sessionId, {
+      summary,
+      turnUsageLimitResetsAt,
+      firstInputSubmissionKey: null
+    })
     if (summary.status !== null) {
-      sink(summary, record.location, publisher)
+      sink(
+        turnUsageLimitResetsAt === undefined ? summary : { ...summary, turnUsageLimitResetsAt },
+        record.location,
+        publisher
+      )
     }
     broadcast({ type: 'status', session: summary })
   }

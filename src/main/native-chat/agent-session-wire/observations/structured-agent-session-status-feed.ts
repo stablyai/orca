@@ -225,15 +225,17 @@ export class StructuredAgentSessionStatusFeed {
     })
     const cut = switchCut
     const { held, summary } = heldStatusSummaries(rawSummary, switchHeld, switchHold, cut)
-    notifyStructuredStatusPublication(this.deps, held)
-    const publication = this.published.get(sessionId)
-    const previous = publication?.summary
     // The current journal failure is independent of a queued continuation or an earlier switch.
     const limit = projection.usageLimitCut
     const turnUsageLimitResetsAt =
       held.turnOutcome === 'failure' && limit && !limit.switchOnly && !limit.signedOut
         ? (limit.resetsAt ?? null)
         : undefined
+    const sinkStatus =
+      turnUsageLimitResetsAt === undefined ? held : { ...held, turnUsageLimitResetsAt }
+    notifyStructuredStatusPublication(this.deps, sinkStatus)
+    const publication = this.published.get(sessionId)
+    const previous = publication?.summary
     const limitChanged = publication?.turnUsageLimitResetsAt !== turnUsageLimitResetsAt
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
     const inputChanged = publication?.firstInputSubmissionKey !== projection.firstInputSubmissionKey
@@ -257,10 +259,7 @@ export class StructuredAgentSessionStatusFeed {
       ((summaryChanged || !inputChanged) &&
         !this.ownership.matchesLocation(sessionId, session.params.location))
     ) {
-      this.sink(
-        turnUsageLimitResetsAt === undefined ? held : { ...held, turnUsageLimitResetsAt },
-        this.deps.rowRetired?.(sessionId) ? undefined : session.params.location
-      )
+      this.sink(sinkStatus, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
     }
     if (!summaryChanged && !inputChanged) {
       return

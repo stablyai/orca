@@ -6,6 +6,8 @@ import {
 export type AgentSessionLastTurn = {
   state: 'open' | 'settled'
   outcome?: AgentTurnOutcome
+  /** Settled quota failure only. Null means the reset time is unknown. */
+  usageLimitResetsAt?: number | null
   at: number
   prompt?: string
   reply?: string
@@ -14,7 +16,24 @@ export type AgentSessionLastTurn = {
 export const AGENT_SESSION_TURN_PREVIEW_CHARS = 280
 
 /** Optional metadata must never make the conversation itself unreadable. */
-export function isAgentSessionLastTurn(value: unknown): value is AgentSessionLastTurn {
+export function readAgentSessionLastTurn(value: unknown): AgentSessionLastTurn | undefined {
+  if (!isAgentSessionLastTurn(value)) {
+    return undefined
+  }
+  const reset = value.usageLimitResetsAt
+  if (
+    reset === undefined ||
+    (value.state === 'settled' &&
+      value.outcome === 'failure' &&
+      (reset === null || (typeof reset === 'number' && reset > 0 && reset <= 8.64e15)))
+  ) {
+    return value
+  }
+  const { usageLimitResetsAt: _invalid, ...turn } = value
+  return turn
+}
+
+function isAgentSessionLastTurn(value: unknown): value is AgentSessionLastTurn {
   if (typeof value !== 'object' || value === null) {
     return false
   }

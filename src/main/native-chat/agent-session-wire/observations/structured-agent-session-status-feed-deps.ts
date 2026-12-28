@@ -72,7 +72,7 @@ export type StructuredAgentSessionStatusFeedDeps = {
     summary: AgentSessionStatusSummary,
     options: StructuredAgentSessionStatusObserverOptions
   ) => void
-  onPublished?: (summary: AgentSessionStatusSummary) => void
+  onPublished?: (summary: StructuredAgentSessionSinkStatus) => void
   /** Resolve after host field initialization; read child records from the sink holding their parent row. */
   statusSink?: () => StructuredAgentSessionStatusSink | undefined
   /** Republish changed child records; producer identifies their write path. */
@@ -156,7 +156,7 @@ export function notifyStructuredStatusObservers(
 
 export function notifyStructuredStatusPublication(
   deps: StructuredAgentSessionStatusFeedDeps,
-  summary: AgentSessionStatusSummary
+  summary: StructuredAgentSessionSinkStatus
 ): void {
   try {
     deps.onPublished?.(summary)
