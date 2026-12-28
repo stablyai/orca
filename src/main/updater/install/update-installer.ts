@@ -1,11 +1,7 @@
 import { withUpdaterSpan } from '../../observability/instrumentation'
 import { runWithLaunchPath } from '../../shell-environment/hydrate-shell-path'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import type {
-  AppUpdateOutcomeReason,
-  AppUpdateOutcomeResult,
-  AppUpdateOutcomeTrigger
-} from '#shared/telemetry/schemas/telemetry-app-event-schemas'
+import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import {
   getPreCommitInstallFailure,
@@ -37,13 +33,13 @@ import { preflightMacInstall } from './mac-install-preflight'
 import type { QuitTimeInstall } from './quit-time-install'
 import type { RequiredTeamRestart } from './required-team-restart'
 
-function installOutcomeTrigger(trigger: UpdateInstallTrigger): AppUpdateOutcomeTrigger {
+function installOutcomeTrigger(trigger: UpdateInstallTrigger): AppUpdateOutcome['trigger'] {
   return trigger === 'team-policy' ? 'team' : trigger === 'automatic' ? 'background' : 'manual'
 }
 
 /** Runs one admitted restart into the native installer, and rolls it back if that fails. */
 export class UpdateInstaller {
-  private activeTrigger: AppUpdateOutcomeTrigger = 'manual'
+  private activeTrigger: AppUpdateOutcome['trigger'] = 'manual'
 
   constructor(
     private readonly updater: {
@@ -346,7 +342,10 @@ export class UpdateInstaller {
     return true
   }
 
-  private recordOutcome(result: AppUpdateOutcomeResult, reason: AppUpdateOutcomeReason): void {
+  private recordOutcome(
+    result: AppUpdateOutcome['result'],
+    reason: AppUpdateOutcome['reason']
+  ): void {
     recordUpdaterOutcome({ stage: 'install', trigger: this.activeTrigger, result, reason })
   }
 }

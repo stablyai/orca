@@ -71,9 +71,7 @@ export function recordUpdaterOutcome(outcome: AppUpdateOutcome): void {
 
 export type DownloadCancellationToken = Parameters<ElectronAutoUpdater['downloadUpdate']>[0]
 
-function isDownloadCancellationToken(
-  value: unknown
-): value is NonNullable<DownloadCancellationToken> {
+function isCancellationToken(value: unknown): value is NonNullable<DownloadCancellationToken> {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -86,20 +84,12 @@ function isDownloadCancellationToken(
 
 export function createDownloadCancellationToken(): DownloadCancellationToken {
   try {
-    const runtime: unknown = createRequire(require.resolve('electron-updater'))(
-      'builder-util-runtime'
-    )
-    if (
-      typeof runtime === 'object' &&
-      runtime !== null &&
-      'CancellationToken' in runtime &&
-      typeof runtime.CancellationToken === 'function'
-    ) {
-      const token: unknown = Reflect.construct(runtime.CancellationToken, [])
-      return isDownloadCancellationToken(token) ? token : undefined
-    }
+    const rt: unknown = createRequire(require.resolve('electron-updater'))('builder-util-runtime')
+    const Ctor =
+      rt && typeof rt === 'object' && 'CancellationToken' in rt ? rt.CancellationToken : null
+    const token: unknown = typeof Ctor === 'function' ? Reflect.construct(Ctor, []) : undefined
+    return isCancellationToken(token) ? token : undefined
   } catch {
-    // Fall back to undefined when optional runtime token is unavailable.
+    return undefined
   }
-  return undefined
 }

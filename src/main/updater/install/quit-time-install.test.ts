@@ -103,6 +103,12 @@ describe('QuitTimeInstall Windows protected-directory gate', () => {
     expect(
       isWindowsProtectedInstallDirectory('C:\\Program Files Custom\\Orca\\Orca.exe', WINDOWS_ENV)
     ).toBe(false)
+    // Partial environment still catches canonical Program Files (x86) default.
+    expect(
+      isWindowsProtectedInstallDirectory('C:\\Program Files (x86)\\Orca\\Orca.exe', {
+        ProgramFiles: 'C:\\Program Files'
+      })
+    ).toBe(true)
 
     const { quitTimeInstall } = makeQuitTimeInstall(
       'C:\\Users\\alice\\AppData\\Local\\Programs\\Orca\\Orca.exe'

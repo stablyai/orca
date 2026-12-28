@@ -1,11 +1,7 @@
 import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
-import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { setUpdaterOutcomeSink } from '../updater/lifecycle/updater-state'
 
-type TrackUpdaterEvent = (
-  name: 'app_update_outcome',
-  props: EventProps<'app_update_outcome'>
-) => boolean
+type TrackUpdaterEvent = (name: 'app_update_outcome', props: AppUpdateOutcome) => boolean
 
 let boundTrack: TrackUpdaterEvent | null = null
 

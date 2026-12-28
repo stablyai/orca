@@ -99,36 +99,27 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const APP_UPDATE_OUTCOME_STAGES = ['download', 'install'] as const
-export const APP_UPDATE_OUTCOME_TRIGGERS = ['background', 'manual', 'quit', 'team'] as const
-export const APP_UPDATE_OUTCOME_RESULTS = ['succeeded', 'handoff', 'failed', 'deferred'] as const
-export const APP_UPDATE_OUTCOME_REASONS = [
-  'none',
-  'download_stalled',
-  'download_error',
-  'externally_managed',
-  'signature_check_blocked',
-  'blocked_by_process',
-  'install_dir_unwritable',
-  'running_instances',
-  'prepare_failed',
-  'mac_staging_slow',
-  'native_install_failed',
-  'serve_unsupervised',
-  'serve_handoff_failed'
-] as const
-
-export type AppUpdateOutcomeTrigger = (typeof APP_UPDATE_OUTCOME_TRIGGERS)[number]
-export type AppUpdateOutcomeResult = (typeof APP_UPDATE_OUTCOME_RESULTS)[number]
-export type AppUpdateOutcomeReason = (typeof APP_UPDATE_OUTCOME_REASONS)[number]
-
 export const appUpdateOutcomeSchema = lazyZodSchema(() =>
   z
     .object({
-      stage: z.enum(APP_UPDATE_OUTCOME_STAGES),
-      trigger: z.enum(APP_UPDATE_OUTCOME_TRIGGERS),
-      result: z.enum(APP_UPDATE_OUTCOME_RESULTS),
-      reason: z.enum(APP_UPDATE_OUTCOME_REASONS)
+      stage: z.enum(['download', 'install']),
+      trigger: z.enum(['background', 'manual', 'quit', 'team']),
+      result: z.enum(['succeeded', 'handoff', 'failed', 'deferred']),
+      reason: z.enum([
+        'none',
+        'download_stalled',
+        'download_error',
+        'externally_managed',
+        'signature_check_blocked',
+        'blocked_by_process',
+        'install_dir_unwritable',
+        'running_instances',
+        'prepare_failed',
+        'mac_staging_slow',
+        'native_install_failed',
+        'serve_unsupervised',
+        'serve_handoff_failed'
+      ])
     })
     .strict()
 )

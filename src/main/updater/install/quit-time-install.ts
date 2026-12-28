@@ -9,50 +9,29 @@ import type { UpdaterSettings } from '../lifecycle/updater-settings'
 import { recordUpdaterOutcome } from '../lifecycle/updater-state'
 import type { UpdateFeed } from '../releases/update-feed'
 
-const WINDOWS_PROTECTED_ENV_KEYS = [
-  ['ProgramFiles', 'PROGRAMFILES'],
-  ['ProgramFiles(x86)', 'PROGRAMFILES(X86)'],
-  ['ProgramW6432', 'PROGRAMW6432']
-] as const
-
-function readEnvValue(env: NodeJS.ProcessEnv, keys: readonly string[]): string | undefined {
-  for (const key of keys) {
-    const value = env[key]?.trim()
-    if (value) {
-      return value
-    }
-  }
-  return undefined
-}
+const WINDOWS_PROTECTED_ENV_KEYS = new Set(['programfiles', 'programfiles(x86)', 'programw6432'])
 
 function normalizeWindowsPath(value: string): string {
   const trimmed = value.trim()
-  if (!trimmed || /^[a-z]:$/i.test(trimmed)) {
-    return trimmed.toLowerCase()
-  }
-  return win32.normalize(trimmed).replace(/\\+$/, '').toLowerCase()
-}
-
-function isWithinWindowsDirectory(directory: string, root: string): boolean {
-  const normalizedDirectory = normalizeWindowsPath(directory)
-  const normalizedRoot = normalizeWindowsPath(root)
-  if (!normalizedDirectory || !normalizedRoot) {
-    return false
-  }
-  return (
-    normalizedDirectory === normalizedRoot || normalizedDirectory.startsWith(`${normalizedRoot}\\`)
-  )
+  return !trimmed || /^[a-z]:$/i.test(trimmed)
+    ? trimmed.toLowerCase()
+    : win32.normalize(trimmed).replace(/\\+$/, '').toLowerCase()
 }
 
 function protectedWindowsInstallRoots(env: NodeJS.ProcessEnv): string[] {
-  const roots = WINDOWS_PROTECTED_ENV_KEYS.map((keys) => readEnvValue(env, keys)).filter(
-    (root): root is string => Boolean(root)
-  )
-  if (roots.length > 0) {
-    return roots
+  const roots = new Set(['c:\\program files', 'c:\\program files (x86)'])
+  for (const [key, raw] of Object.entries(env)) {
+    const value = raw?.trim()
+    const lower = key.toLowerCase()
+    if (value && lower === 'systemdrive') {
+      const drive = value.replace(/\\+$/, '')
+      roots.add(normalizeWindowsPath(`${drive}\\Program Files`))
+      roots.add(normalizeWindowsPath(`${drive}\\Program Files (x86)`))
+    } else if (value && WINDOWS_PROTECTED_ENV_KEYS.has(lower)) {
+      roots.add(normalizeWindowsPath(value))
+    }
   }
-  const systemDrive = readEnvValue(env, ['SystemDrive', 'SYSTEMDRIVE']) || 'C:'
-  return [`${systemDrive}\\Program Files`, `${systemDrive}\\Program Files (x86)`]
+  return [...roots]
 }
 
 /** Synchronous, zero-write check: per-machine Program Files installs require elevation on quit. */
@@ -62,10 +41,10 @@ export function isWindowsProtectedInstallDirectory(
   installDirectory?: string
 ): boolean {
   const roots = protectedWindowsInstallRoots(env)
-  const directories = [win32.dirname(execPath), ...(installDirectory ? [installDirectory] : [])]
-  return directories.some((directory) =>
-    roots.some((root) => isWithinWindowsDirectory(directory, root))
-  )
+  const dirs = [win32.dirname(execPath), ...(installDirectory ? [installDirectory] : [])]
+    .map(normalizeWindowsPath)
+    .filter(Boolean)
+  return dirs.some((dir) => roots.some((root) => dir === root || dir.startsWith(`${root}\\`)))
 }
 
 /** Whether a download installs when Orca quits normally, or waits for a restart someone asked for. */
@@ -75,9 +54,6 @@ export class QuitTimeInstall {
   private hasFinishedDownload = false
   private requiredDownloadVersion: string | undefined
   private isMacStagingHeldForTeam = false
-  private readonly platform: NodeJS.Platform
-  private readonly execPath: string
-  private readonly env: NodeJS.ProcessEnv
   private installDirectory: string | undefined
 
   constructor(
@@ -92,18 +68,19 @@ export class QuitTimeInstall {
       installDirectory?: string
     }
   ) {
-    this.platform = updater.platform ?? process.platform
-    this.execPath = updater.execPath ?? process.execPath
-    this.env = updater.env ?? process.env
     this.installDirectory = updater.installDirectory
     this.installDirWritable = this.computeInstallDirWritable()
   }
 
   private computeInstallDirWritable(): boolean {
-    if (this.platform !== 'win32') {
-      return true
-    }
-    return !isWindowsProtectedInstallDirectory(this.execPath, this.env, this.installDirectory)
+    return (
+      (this.updater.platform ?? process.platform) !== 'win32' ||
+      !isWindowsProtectedInstallDirectory(
+        this.updater.execPath ?? process.execPath,
+        this.updater.env ?? process.env,
+        this.installDirectory
+      )
+    )
   }
 
   get isSupported(): boolean {

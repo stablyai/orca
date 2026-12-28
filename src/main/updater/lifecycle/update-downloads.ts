@@ -38,26 +38,27 @@ type ActiveDownload = {
   required: boolean
   localBuild: boolean
   pinnedBuild: boolean
-  hasStallWatchdog: boolean
   waitingForPriorTransfer: boolean
-  settled: boolean
   lastTransferred: number
   lastPercent: number
   stallTimer: ReturnType<typeof setTimeout> | null
   token: DownloadCancellationToken
 }
 
-function classifyDownloadError(err: unknown): {
-  message: string
-  reason: 'signature_check_blocked' | 'download_error'
-} {
-  const message = errorMessage(err)
-  return {
-    message,
-    reason: isWindowsSignatureCheckUnavailableFailure(message)
-      ? 'signature_check_blocked'
-      : 'download_error'
-  }
+type DownloadOutcome = Parameters<typeof recordUpdaterOutcome>[0]
+
+function recordDownloadOutcome(
+  automatic: boolean,
+  required: boolean,
+  result: DownloadOutcome['result'],
+  reason: DownloadOutcome['reason']
+): void {
+  recordUpdaterOutcome({
+    stage: 'download',
+    trigger: required ? 'team' : automatic ? 'background' : 'manual',
+    result,
+    reason
+  })
 }
 
 /** Offers a found update, downloads it, and passes a finished download on to be installed. */
@@ -66,7 +67,8 @@ export class UpdateDownloads {
   private failedAutomaticAttempt: { version: string; count: number } | null = null
   private offeredChangelog: { version: string; changelog: ChangelogData | null } | null = null
   private activeDownload: ActiveDownload | null = null
-  private pendingUnderlyingTransfer: { promise: Promise<unknown> } | null = null
+  private activeNativeDownload: ActiveDownload | null = null
+  private pendingRetry: ActiveDownload | null = null
 
   constructor(
     private readonly updater: {
@@ -91,6 +93,7 @@ export class UpdateDownloads {
     { eligible, backgroundCheck }: { eligible: boolean; backgroundCheck: boolean }
   ): void {
     const { available, check, status, teamRules, quitTimeInstall } = this.updater
+    let required = false
     if (offer.state === 'available') {
       if (this.failedAutomaticAttempt && this.failedAutomaticAttempt.version !== offer.version) {
         this.failedAutomaticAttempt = null
@@ -98,9 +101,7 @@ export class UpdateDownloads {
       if (teamRules.hold(offer.version)) {
         return
       }
-    }
-    const required = offer.state === 'available' && teamRules.requires(offer.version)
-    if (offer.state === 'available') {
+      required = teamRules.requires(offer.version)
       this.offeredChangelog = { version: offer.version, changelog: offer.changelog }
       quitTimeInstall.applyToOffer(required)
     }
@@ -127,11 +128,7 @@ export class UpdateDownloads {
   }
 
   hasActiveDownloadAttempt(): boolean {
-    return (
-      this.activeDownload !== null &&
-      !this.activeDownload.settled &&
-      !this.activeDownload.waitingForPriorTransfer
-    )
+    return this.activeDownload !== null && !this.activeDownload.waitingForPriorTransfer
   }
 
   publishDownloadProgress(version: string, percent: number, transferred: number): void {
@@ -158,20 +155,17 @@ export class UpdateDownloads {
       }
       this.failedAutomaticAttempt = null
       const attempt = this.activeDownload
-      if (attempt && !attempt.settled && attempt.version === download.version) {
-        const trigger = attempt.required ? 'team' : attempt.automatic ? 'background' : 'manual'
+      if (attempt && attempt.version === download.version) {
         this.clearActiveDownload(attempt)
-        recordUpdaterOutcome({ stage: 'download', trigger, result: 'succeeded', reason: 'none' })
+        recordDownloadOutcome(attempt.automatic, attempt.required, 'succeeded', 'none')
       }
       if (teamRules.requires(download.version)) {
         requiredRestart.publishDownload(download)
         return
       }
-      if (handoff.isRequested) {
-        return
+      if (!handoff.isRequested) {
+        status.send(download)
       }
-      // Keep interactive updates in 'downloaded' for 1-click Restart or install on normal quit.
-      status.send(download)
       return
     }
     if ((download.state === 'idle' || download.state === 'not-available') && this.activeDownload) {
@@ -183,23 +177,22 @@ export class UpdateDownloads {
   /** Settles event-only download failures (e.g. macOS Squirrel errors after HTTP finish) once. */
   handleDownloadErrorEvent(err: unknown): boolean {
     const attempt = this.activeDownload
-    if (!attempt || attempt.settled) {
+    if (!attempt) {
       return false
     }
     if (attempt.waitingForPriorTransfer) {
       return true
     }
-    const { message, reason } = classifyDownloadError(err)
-    this.settleAttemptFailure(attempt, reason, message)
+    this.settleDownloadError(attempt, err)
     return true
   }
 
   invalidateActiveAttempt(): void {
     this.nextAttemptId += 1
+    this.pendingRetry = null
     if (this.activeDownload) {
-      const attempt = this.activeDownload
-      attempt.token?.cancel()
-      this.clearActiveDownload(attempt)
+      this.activeDownload.token?.cancel()
+      this.clearActiveDownload(this.activeDownload)
     }
     this.updater.available.endDownload()
   }
@@ -226,32 +219,29 @@ export class UpdateDownloads {
     transferred?: number
   ): boolean {
     const { macStaging } = this.updater
+    const attempt = this.activeDownload
     if (macStaging.version !== null && transferred === undefined) {
-      if (this.activeDownload && !this.activeDownload.settled) {
-        this.clearStallTimer(this.activeDownload)
+      if (attempt) {
+        this.clearStallTimer(attempt)
       }
       return true
     }
-    const attempt = this.activeDownload
     if (
       !attempt ||
-      attempt.settled ||
       attempt.waitingForPriorTransfer ||
       attempt.version !== download.version ||
       (transferred !== undefined && transferred <= attempt.lastTransferred)
     ) {
       return false
     }
-    const advanced = transferred !== undefined ? true : download.percent > attempt.lastPercent
+    const advanced = transferred !== undefined || download.percent > attempt.lastPercent
     if (transferred !== undefined) {
       attempt.lastTransferred = transferred
     }
-    if (download.percent > attempt.lastPercent) {
-      attempt.lastPercent = download.percent
-    }
+    attempt.lastPercent = Math.max(attempt.lastPercent, download.percent)
     if (macStaging.version !== null) {
       this.clearStallTimer(attempt)
-    } else if (advanced && attempt.hasStallWatchdog) {
+    } else if (advanced) {
       this.armStallTimer(attempt)
     }
     return true
@@ -277,24 +267,19 @@ export class UpdateDownloads {
   }
 
   private isAttemptActive(attempt: ActiveDownload): boolean {
-    return (
-      !attempt.settled &&
-      this.activeDownload?.id === attempt.id &&
-      this.nextAttemptId === attempt.id
-    )
+    return this.activeDownload === attempt && this.nextAttemptId === attempt.id
   }
 
   private clearStallTimer(attempt: ActiveDownload): void {
-    if (!attempt.stallTimer) {
-      return
-    }
-    clearTimeout(attempt.stallTimer)
+    clearTimeout(attempt.stallTimer ?? undefined)
     attempt.stallTimer = null
   }
 
   private clearActiveDownload(attempt: ActiveDownload): void {
-    attempt.settled = true
     this.clearStallTimer(attempt)
+    if (this.pendingRetry === attempt) {
+      this.pendingRetry = null
+    }
     this.updater.macStaging.finish()
     attempt.token?.dispose()
     if (this.activeDownload === attempt) {
@@ -305,13 +290,23 @@ export class UpdateDownloads {
   private armStallTimer(attempt: ActiveDownload): void {
     this.clearStallTimer(attempt)
     attempt.stallTimer = setTimeout(() => {
-      if (!this.isAttemptActive(attempt)) {
-        return
+      if (this.isAttemptActive(attempt)) {
+        attempt.token?.cancel()
+        this.settleAttemptFailure(attempt, 'download_stalled')
       }
-      attempt.token?.cancel()
-      this.settleAttemptFailure(attempt, 'download_stalled')
     }, AUTO_DOWNLOAD_STALL_TIMEOUT_MS)
     attempt.stallTimer.unref?.()
+  }
+
+  private settleDownloadError(attempt: ActiveDownload, err: unknown): void {
+    const message = errorMessage(err)
+    this.settleAttemptFailure(
+      attempt,
+      isWindowsSignatureCheckUnavailableFailure(message)
+        ? 'signature_check_blocked'
+        : 'download_error',
+      message
+    )
   }
 
   private settleAttemptFailure(
@@ -329,12 +324,14 @@ export class UpdateDownloads {
       return
     }
     if (attempt.automatic && !attempt.required) {
-      const count =
-        this.failedAutomaticAttempt?.version === attempt.version
-          ? this.failedAutomaticAttempt.count + 1
-          : 1
-      this.failedAutomaticAttempt = { version: attempt.version, count }
-      recordUpdaterOutcome({ stage: 'download', trigger: 'background', result: 'failed', reason })
+      this.failedAutomaticAttempt = {
+        version: attempt.version,
+        count:
+          (this.failedAutomaticAttempt?.version === attempt.version
+            ? this.failedAutomaticAttempt.count
+            : 0) + 1
+      }
+      recordDownloadOutcome(true, false, 'failed', reason)
       // Clear automaticDownload flag before restoring the manual 'available' offer so it stays usable.
       available.beginDownload(attempt.version, false)
       available.endDownload()
@@ -353,12 +350,7 @@ export class UpdateDownloads {
       status.sendLocalBuildError(resolvedMessage)
       return
     }
-    recordUpdaterOutcome({
-      stage: 'download',
-      trigger: attempt.required ? 'team' : 'manual',
-      result: 'failed',
-      reason
-    })
+    recordDownloadOutcome(false, attempt.required, 'failed', reason)
     status.sendError(resolvedMessage)
     if (attempt.pinnedBuild) {
       feed.restoreRelease()
@@ -384,7 +376,7 @@ export class UpdateDownloads {
       handoff.isAdmitted ||
       macStaging.version !== null ||
       available.isDownloadInFlight ||
-      (automatic && this.pendingUnderlyingTransfer !== null)
+      (automatic && this.activeNativeDownload !== null)
     ) {
       return
     }
@@ -402,17 +394,10 @@ export class UpdateDownloads {
     ) {
       return
     }
-    const trigger = (isRequired = false) =>
-      isRequired ? 'team' : automatic ? 'background' : 'manual'
     // Enforce host installability in main for older renderers and direct IPC callers.
     if (isExternallyManagedLinuxInstall()) {
       recordUpdaterLifecycle('linux_package_externally_managed_download_blocked', { version })
-      recordUpdaterOutcome({
-        stage: 'download',
-        trigger: trigger(),
-        result: 'deferred',
-        reason: 'externally_managed'
-      })
+      recordDownloadOutcome(automatic, false, 'deferred', 'externally_managed')
       // A refused Linux pin still owns the release feed; unwind it or background checks remain disabled.
       available.clear()
       feed.restoreRelease()
@@ -426,20 +411,13 @@ export class UpdateDownloads {
     }
     const required = teamRules.requires(version)
     if (preparation.deferUnsupervisedServe('download', version)) {
-      recordUpdaterOutcome({
-        stage: 'download',
-        trigger: trigger(required),
-        result: 'deferred',
-        reason: 'serve_unsupervised'
-      })
+      recordDownloadOutcome(automatic, required, 'deferred', 'serve_unsupervised')
       return
     }
     macStaging.finish()
     if (this.activeDownload) {
       this.invalidateActiveAttempt()
     }
-    const priorTransfer = this.pendingUnderlyingTransfer
-    const hasStallWatchdog = (automatic && !required) || priorTransfer !== null
     this.nextAttemptId += 1
     const attempt: ActiveDownload = {
       id: this.nextAttemptId,
@@ -448,13 +426,11 @@ export class UpdateDownloads {
       required,
       localBuild: feed.source === 'local',
       pinnedBuild: feed.isPinnedBuild,
-      hasStallWatchdog,
-      waitingForPriorTransfer: priorTransfer !== null,
-      settled: false,
+      waitingForPriorTransfer: this.activeNativeDownload !== null,
       lastTransferred: 0,
       lastPercent: 0,
       stallTimer: null,
-      token: hasStallWatchdog ? createDownloadCancellationToken() : undefined
+      token: createDownloadCancellationToken()
     }
     this.activeDownload = attempt
     available.beginDownload(version, automatic)
@@ -466,10 +442,8 @@ export class UpdateDownloads {
       version,
       ...(required ? teamRules.requiredStatusFields() : {})
     })
-    if (hasStallWatchdog) {
-      this.armStallTimer(attempt)
-    }
-    const runAttempt = () => void this.runDownloadAttempt(attempt, priorTransfer)
+    this.armStallTimer(attempt)
+    const runAttempt = () => this.startOrQueueAttempt(attempt)
     // Prepare before download because Squirrel stages on completion unless staging is deferred to install.
     const preparingStaging = quitTimeInstall.isMacStagingDeferred()
       ? null
@@ -481,20 +455,34 @@ export class UpdateDownloads {
     }
   }
 
-  private async runDownloadAttempt(
-    attempt: ActiveDownload,
-    priorTransfer: { promise: Promise<unknown> } | null
-  ): Promise<void> {
-    const { feed, available, teamRules } = this.updater
+  private startOrQueueAttempt(attempt: ActiveDownload): void {
     if (!this.isAttemptActive(attempt)) {
       return
     }
-    if (priorTransfer) {
-      await priorTransfer.promise.catch(() => {})
-      if (!this.isAttemptActive(attempt)) {
-        return
-      }
-      attempt.waitingForPriorTransfer = false
+    if (this.activeNativeDownload !== null) {
+      attempt.waitingForPriorTransfer = true
+      this.pendingRetry = attempt
+      return
+    }
+    attempt.waitingForPriorTransfer = false
+    void this.launchNativeTransfer(attempt)
+  }
+
+  private drainPendingRetry(): void {
+    const next = this.pendingRetry
+    this.pendingRetry = null
+    if (!next || !this.isAttemptActive(next)) {
+      return
+    }
+    next.waitingForPriorTransfer = false
+    this.armStallTimer(next)
+    void this.launchNativeTransfer(next)
+  }
+
+  private async launchNativeTransfer(attempt: ActiveDownload): Promise<void> {
+    const { feed, available, teamRules } = this.updater
+    if (!this.isAttemptActive(attempt)) {
+      return
     }
     if (teamRules.hold(attempt.version)) {
       this.clearActiveDownload(attempt)
@@ -508,21 +496,17 @@ export class UpdateDownloads {
       const downloadPromise = attempt.token
         ? updater.downloadUpdate(attempt.token)
         : updater.downloadUpdate()
-      const transfer = { promise: downloadPromise }
-      this.pendingUnderlyingTransfer = transfer
-      try {
-        await downloadPromise
-      } finally {
-        if (this.pendingUnderlyingTransfer === transfer) {
-          this.pendingUnderlyingTransfer = null
-        }
-      }
+      this.activeNativeDownload = attempt
+      await downloadPromise
     } catch (err) {
-      if (!this.isAttemptActive(attempt)) {
-        return
+      if (this.isAttemptActive(attempt)) {
+        this.settleDownloadError(attempt, err)
       }
-      const { message, reason } = classifyDownloadError(err)
-      this.settleAttemptFailure(attempt, reason, message)
+    } finally {
+      if (this.activeNativeDownload === attempt) {
+        this.activeNativeDownload = null
+        this.drainPendingRetry()
+      }
     }
   }
 }

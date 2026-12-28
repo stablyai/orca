@@ -276,6 +276,119 @@ describe('UpdateDownloads background download lifecycle', () => {
     updater.downloads.dispose()
   })
 
+  it('retains zero waiters across 10 expired retries when a cancelled native promise stays pending', async () => {
+    vi.useFakeTimers()
+    let rejectFirst!: (err: Error) => void
+    let thenAttachments = () => 0
+    let catchAttachments = () => 0
+    let callCount = 0
+    const { updater } = makeDownloadsHarness(
+      () => {
+        callCount += 1
+        if (callCount === 1) {
+          const pending = new Promise<string[]>((_resolve, reject) => {
+            rejectFirst = reject
+          })
+          const thenSpy = vi.spyOn(pending, 'then')
+          const catchSpy = vi.spyOn(pending, 'catch')
+          thenAttachments = () => thenSpy.mock.calls.length
+          catchAttachments = () => catchSpy.mock.calls.length
+          return pending
+        }
+        return Promise.resolve([])
+      },
+      { withHandlers: true }
+    )
+
+    updater.available.offer('1.6.0')
+    updater.downloads.publishOffer(
+      { state: 'available', version: '1.6.0', changelog: SAMPLE_CHANGELOG },
+      { eligible: true, backgroundCheck: true }
+    )
+    expect(thenAttachments()).toBe(1)
+    expect(catchAttachments()).toBe(0)
+
+    // Initial automatic attempt stalls while its native promise never settles.
+    vi.advanceTimersByTime(AUTO_DOWNLOAD_STALL_TIMEOUT_MS)
+    expect(updater.status.current.state).toBe('available')
+
+    // Repeat 10 manual retries that each expire; zero extra handlers attach to the stuck promise.
+    for (let i = 0; i < 10; i += 1) {
+      updater.downloads.download(false)
+      expect(updater.status.current.state).toBe('downloading')
+      vi.advanceTimersByTime(AUTO_DOWNLOAD_STALL_TIMEOUT_MS)
+      expect(updater.status.current.state).toBe('error')
+      expect(vi.getTimerCount()).toBe(0)
+    }
+
+    expect(downloadUpdateMock).toHaveBeenCalledTimes(1)
+    expect(thenAttachments()).toBe(1)
+    expect(catchAttachments()).toBe(0)
+
+    // Late rejection of the stuck transfer must not auto-fire an expired retry, and a new Retry works.
+    rejectFirst(new Error('late cancel'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(downloadUpdateMock).toHaveBeenCalledTimes(1)
+
+    updater.downloads.download(false)
+    expect(downloadUpdateMock).toHaveBeenCalledTimes(2)
+    updater.downloads.dispose()
+  })
+
+  it('arms the stall watchdog on a fresh manual Retry even when the cancelled automatic promise settled before clicking Retry', async () => {
+    vi.useFakeTimers()
+    const outcomes: AppUpdateOutcome[] = []
+    setUpdaterOutcomeSink((o) => outcomes.push(o))
+    const tokens: ({ cancelled?: boolean } | undefined)[] = []
+    let rejectFirst!: (err: Error) => void
+    const { updater } = makeDownloadsHarness(
+      (token) => {
+        tokens.push(token)
+        if (tokens.length === 1) {
+          return new Promise<string[]>((_resolve, reject) => {
+            rejectFirst = reject
+          })
+        }
+        return new Promise<string[]>(() => {})
+      },
+      { withHandlers: true }
+    )
+
+    updater.available.offer('1.6.0')
+    updater.downloads.publishOffer(
+      { state: 'available', version: '1.6.0', changelog: SAMPLE_CHANGELOG },
+      { eligible: true, backgroundCheck: true }
+    )
+
+    // Automatic download stalls and its cancelled promise settles BEFORE user clicks Retry.
+    vi.advanceTimersByTime(AUTO_DOWNLOAD_STALL_TIMEOUT_MS)
+    expect(tokens[0]?.cancelled).toBe(true)
+    expect(updater.status.current.state).toBe('available')
+
+    rejectFirst(new Error('cancelled'))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    // Fresh manual retry starts immediately and still gets a 5-minute stall watchdog.
+    updater.downloads.download(false)
+    expect(downloadUpdateMock).toHaveBeenCalledTimes(2)
+    expect(updater.status.current).toMatchObject({ state: 'downloading', percent: 0 })
+    expect(vi.getTimerCount()).toBe(1)
+
+    vi.advanceTimersByTime(AUTO_DOWNLOAD_STALL_TIMEOUT_MS)
+    expect(tokens[1]?.cancelled).toBe(true)
+    expect(updater.status.current.state).toBe('error')
+    expect(vi.getTimerCount()).toBe(0)
+    expect(outcomes).toContainEqual({
+      stage: 'download',
+      trigger: 'manual',
+      result: 'failed',
+      reason: 'download_stalled'
+    })
+    updater.downloads.dispose()
+  })
+
   it('invalidates active download timers and prevents stale restores after team policy withdrawal', async () => {
     vi.useFakeTimers()
     const outcomes: AppUpdateOutcome[] = []

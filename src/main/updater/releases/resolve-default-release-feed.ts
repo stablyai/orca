@@ -46,66 +46,69 @@ export type ResolvedDefaultReleaseFeed =
       daemonProtocolHeldTag?: string
     }
 
-type FastPathProbeResult =
-  | { kind: 'resolved'; feed: ResolvedDefaultReleaseFeed }
-  | { kind: 'fallthrough'; notReadyTag?: string; daemonProtocolHeldTag?: string }
-
 async function probeLatestStableFastPath(
   params: ResolveDefaultReleaseFeedParams,
+  policy: ReturnType<typeof releaseSelectionPolicy>,
   probeTagReadiness: (tag: string, signal?: AbortSignal) => Promise<PlatformManifestStatus>,
   isCancelled: () => boolean
-): Promise<FastPathProbeResult> {
+): Promise<
+  | { resolved: ResolvedDefaultReleaseFeed }
+  | { resolved?: undefined; notReadyTag?: string; daemonProtocolHeldTag?: string }
+  | null
+> {
+  if (
+    policy.includePrerelease ||
+    policy.delayDays !== 0 ||
+    policy.minimumVersion ||
+    policy.isPerfCheck
+  ) {
+    return null
+  }
   const latest = await fetchLatestStableReleaseTag(params.currentVersion, undefined, {
     probeTagReadiness,
     ...(params.signal ? { signal: params.signal } : {})
   })
   if (isCancelled()) {
-    return { kind: 'resolved', feed: { kind: 'cancelled' } }
+    return { resolved: { kind: 'cancelled' as const } }
   }
-  if (latest.daemonProtocolHeldTag) {
-    // Fall through to releases.atom so a compatible intermediate release can still be offered.
-    return { kind: 'fallthrough', daemonProtocolHeldTag: latest.daemonProtocolHeldTag }
-  }
-  if (!latest.tag) {
-    return { kind: 'fallthrough', notReadyTag: latest.notReadyTag }
+  if (!latest.tag || latest.daemonProtocolHeldTag) {
+    return { notReadyTag: latest.notReadyTag, daemonProtocolHeldTag: latest.daemonProtocolHeldTag }
   }
   params.onDelayResolved?.(null)
   if (compareVersions(normalizeTagToVersion(latest.tag), params.currentVersion) <= 0) {
-    return { kind: 'resolved', feed: { kind: 'not-available', delayedUpdate: null } }
+    return { resolved: { kind: 'not-available' as const, delayedUpdate: null } }
   }
   return {
-    kind: 'resolved',
-    feed: {
-      kind: 'ready',
+    resolved: {
+      kind: 'ready' as const,
       url: getReleaseDownloadUrl(latest.tag),
       tags: [latest.tag],
       includePrerelease: false,
       delayedUpdate: null,
       prereleaseFallback: null,
       lastGoodTag: null,
-      source: 'newer'
+      source: 'newer' as const
     }
   }
 }
 
-function resolveAfterFastPathMiss(
-  fastPathNotReadyTag: string | undefined,
-  fastPathDaemonProtocolHeldTag: string | undefined,
+function resolveFastPathMiss(
+  miss: { notReadyTag?: string; daemonProtocolHeldTag?: string },
   releaseTagsResult: Awaited<ReturnType<typeof fetchNewerReleaseTagsWithReadiness>>,
   delayedUpdate: DelayedUpdate | null
 ): ResolvedDefaultReleaseFeed {
-  if (fastPathNotReadyTag) {
+  if (miss.notReadyTag) {
     throw new ReleaseFeedPreflightError(
       'release-not-ready',
       'default',
       'Latest release artifacts are not ready'
     )
   }
-  if (fastPathDaemonProtocolHeldTag) {
+  if (miss.daemonProtocolHeldTag) {
     return {
       kind: 'not-available',
       delayedUpdate,
-      daemonProtocolHeldTag: fastPathDaemonProtocolHeldTag
+      daemonProtocolHeldTag: miss.daemonProtocolHeldTag
     }
   }
   if (releaseTagsResult.state === 'no-newer' && releaseTagsResult.hadChannelCandidates) {
@@ -115,15 +118,6 @@ function resolveAfterFastPathMiss(
     'manifest-unavailable',
     'default',
     'Unable to resolve a ready stable release on GitHub'
-  )
-}
-
-function canUseLatestStableFastPath(policy: ReturnType<typeof releaseSelectionPolicy>): boolean {
-  return (
-    !policy.includePrerelease &&
-    policy.delayDays === 0 &&
-    !policy.minimumVersion &&
-    !policy.isPerfCheck
   )
 }
 
@@ -150,30 +144,20 @@ export async function resolveDefaultReleaseFeed(
 
   // Single-resolution cache so fast-path fallthrough never re-probes the same tag in releases.atom.
   const readinessCache = new Map<string, Promise<PlatformManifestStatus>>()
-  const probeManifestStatus = (
-    tag: string,
-    signal?: AbortSignal
-  ): Promise<PlatformManifestStatus> => {
-    const cached = readinessCache.get(tag)
-    if (cached) {
-      return cached
+  const probeManifestStatus = (tag: string, signal?: AbortSignal) => {
+    let probe = readinessCache.get(tag)
+    if (!probe) {
+      probe = getPlatformManifestStatus(tag, signal)
+      readinessCache.set(tag, probe)
     }
-    const probe = getPlatformManifestStatus(tag, signal)
-    readinessCache.set(tag, probe)
     return probe
   }
 
-  const tryLatestFastPath = canUseLatestStableFastPath(policy)
-  let fastPathNotReadyTag: string | undefined
-  let fastPathDaemonProtocolHeldTag: string | undefined
-  if (tryLatestFastPath) {
-    const fastPath = await probeLatestStableFastPath(params, probeManifestStatus, isCancelled)
-    if (fastPath.kind === 'resolved') {
-      return fastPath.feed
-    }
-    fastPathNotReadyTag = fastPath.notReadyTag
-    fastPathDaemonProtocolHeldTag = fastPath.daemonProtocolHeldTag
+  const fastPath = await probeLatestStableFastPath(params, policy, probeManifestStatus, isCancelled)
+  if (fastPath?.resolved) {
+    return fastPath.resolved
   }
+  const fastPathMiss = fastPath
 
   const now = Date.now()
   const releaseTagsResult = await fetchNewerReleaseTagsWithReadiness(
@@ -280,13 +264,8 @@ export async function resolveDefaultReleaseFeed(
     return { kind: 'not-available', delayedUpdate }
   }
 
-  if (tryLatestFastPath) {
-    return resolveAfterFastPathMiss(
-      fastPathNotReadyTag,
-      fastPathDaemonProtocolHeldTag,
-      releaseTagsResult,
-      delayedUpdate
-    )
+  if (fastPathMiss) {
+    return resolveFastPathMiss(fastPathMiss, releaseTagsResult, delayedUpdate)
   }
 
   const { tag: stableTag, daemonProtocolHeldTag } = await fetchLatestStableReleaseTag(
