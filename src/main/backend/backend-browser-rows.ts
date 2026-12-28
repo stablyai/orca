@@ -33,17 +33,10 @@ export function attachBackendBrowserRows(
   let profiles: BrowserClientProfileMetadata[] = []
   setBrowserHostClientProfileResolver((id) => profiles.find((profile) => profile.id === id))
   const tabs = new Map<string, BrowserTabLiveRowFields>()
-  let popupCount = 0
-  const popup = (id: string) => {
-    const row = pages.get(id)
-    return row && 'popup' in row ? row : undefined
-  }
+  const popupRows = new Map<string, PopupRow>()
   function* popups(worktreeId?: string) {
-    if (!popupCount) {
-      return
-    }
-    for (const row of pages.values()) {
-      if ('popup' in row && (worktreeId === undefined || row.worktreeId === worktreeId)) {
+    for (const row of popupRows.values()) {
+      if (worktreeId === undefined || row.worktreeId === worktreeId) {
         yield row
       }
     }
@@ -54,7 +47,7 @@ export function attachBackendBrowserRows(
       return page && !('popup' in page) ? page : (tabs.get(tabId) ?? { certificateFailure: null })
     },
     {
-      isListedServerPopupPage: (id) => Boolean(popup(id)),
+      isListedServerPopupPage: (id) => popupRows.has(id),
       hasListedServerPopupPages: (id) => !popups(id).next().done,
       tabList: (id) => ({ tabs: Array.from(popups(id), (row) => row.popup) }),
       tabWorktreeIds: () => Array.from(popups(), (row) => row.worktreeId),
@@ -62,11 +55,11 @@ export function attachBackendBrowserRows(
         new Map(
           Array.from(popups(id), (row) => [row.popup.browserPageId, row.webContentsId] as const)
         ),
-      getPageNavigationState: (id) => popup(id)?.navigation ?? null,
-      getRemoteTabFaviconUrl: (id) => popup(id)?.favicon ?? null,
-      getPageRowFields: (id) => popup(id)?.fields ?? {},
+      getPageNavigationState: (id) => popupRows.get(id)?.navigation ?? null,
+      getRemoteTabFaviconUrl: (id) => popupRows.get(id)?.favicon ?? null,
+      getPageRowFields: (id) => popupRows.get(id)?.fields ?? {},
       closePopupPage: async (page) => {
-        const row = popup(page)
+        const row = popupRows.get(page)
         if (!row) {
           return false
         }
@@ -86,11 +79,10 @@ export function attachBackendBrowserRows(
       }
     }
     for (const [id, row] of changes.pages) {
-      if (popup(id)) {
-        popupCount--
-      }
       if (row && 'popup' in row) {
-        popupCount++
+        popupRows.set(id, row)
+      } else {
+        popupRows.delete(id)
       }
       if (row) {
         pages.set(id, row)
@@ -112,7 +104,7 @@ export function attachBackendBrowserRows(
       runtime.parts.tabs.notifyMobileSessionTabsChanged(id)
     }
     for (const present of changes.presentations ?? []) {
-      if (popup(present.browserPageId)?.worktreeId === present.worktreeId) {
+      if (popupRows.get(present.browserPageId)?.worktreeId === present.worktreeId) {
         await runtime.parts.browser.showServerPagePopupToClient(present)
       }
     }
