@@ -33,22 +33,23 @@ export type AppProcessMetric = {
   [key: string]: unknown
 }
 
-/** Anchor to the realm via a global symbol so vi.resetModules cannot lose an environment installed before reimport. */
-const SLOT = Symbol.for('orca.host.appEnvironment')
+/** Anchor to the realm via a literal global property (not a computed Symbol key, which taints globalThis for Bun AOT --trim) so vi.resetModules cannot lose an environment installed before reimport. */
+export const APP_ENVIRONMENT_GLOBAL_KEY = '__orcaHostAppEnvironment' as const
 
-type Slot = { [SLOT]?: AppEnvironment | null }
-
-function slot(): Slot {
-  return globalThis as unknown as Slot
+type GlobalWithAppEnvironment = typeof globalThis & {
+  [APP_ENVIRONMENT_GLOBAL_KEY]?: AppEnvironment | null
 }
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Anchors AppEnvironment on globalThis via a literal property so Bun AOT sees no computed globalThis access.
+const appEnvGlobal = globalThis as GlobalWithAppEnvironment
+
 function read(): AppEnvironment | null {
-  return slot()[SLOT] ?? null
+  return appEnvGlobal.__orcaHostAppEnvironment ?? null
 }
 
 /** Install the active environment. Each entrypoint calls this once, before any consumer resolves a path. */
 export function setAppEnvironment(environment: AppEnvironment): void {
-  slot()[SLOT] = environment
+  appEnvGlobal.__orcaHostAppEnvironment = environment
 }
 
 /** Let desktop/Node-fork callers check availability when no app root is legitimate and should mean null. */

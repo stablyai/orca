@@ -33,7 +33,8 @@ import { buildSqliteMacos, SQLITE_MACOS_PIN } from '../native-build/macos/build-
 import { smokeUsageBackend } from './usage-backend-smoke.mjs'
 import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
-import { BUN_AOT_TYPED_SOURCE_ARGS } from './bun-aot-typed-source.mjs'
+import { bunAotRuntimeTrimRemove, runBunAotBuild } from './bun-aot-compile.mjs'
+import { BUN_AOT_TSCONFIG } from './bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
 const argv = process.argv.slice(2)
@@ -107,7 +108,7 @@ const core = includeCore
       bundledWorkerEntries,
       ROOT
     )
-  : { entries: [], externalModules: [], defineArgs: [] }
+  : { entries: [], externalModules: [], defines: {}, defineArgs: [] }
 
 const { version: rootPackageVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const cliVersion = resolveBundledBunAotCliVersion(rootPackageVersion)
@@ -137,35 +138,31 @@ const externalModules = [
   'cpu-features',
   ...core.externalModules
 ]
-const bunArgs = [
-  'build',
-  entryPoint,
-  ...bundledWorkerEntries,
-  ...core.entries,
-  '--compile',
-  '--minify',
-  '--no-compile-autoload-dotenv',
-  '--no-compile-autoload-bunfig',
-  '--aot',
-  ...BUN_AOT_TYPED_SOURCE_ARGS,
-  '--aot-allow-code-from-disk',
-  ...(recordOrder ? ['--aot-record-order'] : []),
-  ...(useAotOrder ? [`--aot-order=${orderFilePath}`] : []),
-  ...(disableTrim ? [] : ['--trim']),
-  ...(keepFunctionSource ? [] : ['--no-compile-function-source']),
-  '--define',
-  `__ORCA_CLI_VERSION__=${JSON.stringify(cliVersion)}`,
-  '--define',
-  '__ORCA_BUN_AOT__=true',
-  '--define',
-  '__ORCA_BUNDLED_AOT_WORKERS__=true',
-  '--define',
-  `__ORCA_DESKTOP_AOT_USAGE_ONLY__=${String(!includeCore)}`,
-  ...core.defineArgs,
-  '--outfile',
-  buildBinPath,
-  ...externalModules.flatMap((mod) => ['--external', mod])
-]
+const bunBuildConfig = {
+  entrypoints: [entryPoint, ...bundledWorkerEntries, ...core.entries],
+  minify: true,
+  conditions: ['orca-source'],
+  tsconfig: BUN_AOT_TSCONFIG,
+  define: {
+    __ORCA_CLI_VERSION__: JSON.stringify(cliVersion),
+    __ORCA_BUN_AOT__: 'true',
+    __ORCA_BUNDLED_AOT_WORKERS__: 'true',
+    __ORCA_DESKTOP_AOT_USAGE_ONLY__: String(!includeCore),
+    ...core.defines
+  },
+  external: externalModules,
+  compile: {
+    outfile: buildBinPath,
+    aot: true,
+    aotAllowCodeFromDisk: true,
+    ...(recordOrder ? { aotRecordOrder: true } : {}),
+    ...(useAotOrder ? { aotOrder: orderFilePath } : {}),
+    ...(disableTrim ? {} : { trim: { remove: bunAotRuntimeTrimRemove(process.platform) } }),
+    ...(keepFunctionSource ? {} : { functionSource: false }),
+    autoloadDotenv: false,
+    autoloadBunfig: false
+  }
+}
 
 function promoteBinary(sourcePath, targetPath) {
   if (sourcePath === targetPath) {
@@ -237,7 +234,7 @@ function waitForChildExit(child, signal) {
 
 try {
   const compileStart = performance.now()
-  const compileResult = spawnSync(bunExecutable, bunArgs, { cwd: ROOT, stdio: 'inherit' })
+  const compileResult = runBunAotBuild(bunExecutable, bunBuildConfig, ROOT)
   if (compileResult.error) {
     throw new Error(`Failed to invoke ${bunExecutable}: ${compileResult.error.message}`)
   }

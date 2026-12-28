@@ -1,7 +1,6 @@
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { runInlineScript } from '../../../../src/shared/runtime/inline-script'
 import type { OrcaInternalChildName } from '../../../../src/shared/runtime/orcad-internal-child'
 
 export async function dispatchOrcadInternalMainChild(
@@ -62,9 +61,9 @@ export async function dispatchOrcadInternalMainChild(
       break
     }
     case 'adopted-directory-probe': {
-      const { ADOPTED_DIRECTORY_PROBE_SOURCE } =
+      const { runAdoptedDirectoryProbe } =
         await import('../../../../src/main/native-chat/agent-session-journal/history-import/adopted-directory-probe')
-      runInlineScript(ADOPTED_DIRECTORY_PROBE_SOURCE, remainingArgs)
+      await runAdoptedDirectoryProbe()
       break
     }
     case 'cross-ns-socket-probe': {

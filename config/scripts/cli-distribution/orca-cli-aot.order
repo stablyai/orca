@@ -1,0 +1,526 @@
+aot-order v1
+E src/main/windows/windows-native-registry.ts
+M 0 node:path
+F 0 0 b0 - 1:1
+M 1 node:fs
+F 1 0 b0 - 1:1
+M 2 internal:validators
+F 2 0 b0 - 1:1
+M 3 internal:shared
+F 3 0 b0 - 1:1
+F 3 2 e0 - 30:1
+F 3 2 b0 - 30:1
+M 4 internal:fs/binding
+F 4 0 b0 - 1:1
+M 5 internal:process/next_tick_queue
+F 5 0 b0 - 1:1
+F 5 12 b0 - 170:1
+M 6 src/shared/runtime/bun-compiled-executable.ts
+F 6 0 b0 - 1:1
+M 7 src/shared/agent-hook-listener/transport/agent-hook-scrub-safe-env.ts
+F 7 0 b0 - 1:1
+M 8 src/shared/orchestration/orchestration-compatibility-evidence.ts
+F 8 0 b0 - 1:1
+M 9 src/cli/runtime/connection/types.ts
+F 9 0 b0 - 1:1
+M 10 src/cli/runtime/app-launch/packaged-cli-interpreter.ts
+F 10 0 b0 - 1:1
+M 11 src/shared/runtime/internal-compile-cache-env.ts
+F 11 0 b0 - 7:1
+F 6 2 b0 - 16:1
+M 12 src/cli/index.ts
+F 12 0 b0 - 1:1
+F 12 2 b0 - 5:1
+M 13 node:fs/promises
+F 13 0 b0 - 1:1
+M 14 node:events
+F 14 0 b0 - 1:1
+M 15 internal:abort_listener
+F 15 0 b0 - 1:1
+F 13 12 b0 - 471:1
+M 16 internal:fs/file_handles
+F 16 0 b0 - 1:1
+M 17 node:os
+F 17 0 b0 - 1:1
+F 17 2 b0 - 133:1
+F 17 16 b0 - 171:5
+M 18 src/cli/orchestration/recovery/runtime-compatibility.ts
+F 18 0 b0 - 1:1
+M 19 src/shared/orchestration/workers/structured-worker-handle.ts
+F 19 0 b0 - 1:1
+M 20 src/shared/terminal/terminal-handle-prefix.ts
+F 20 0 b0 - 1:1
+M 21 src/cli/discovery/command-suggestion.ts
+F 21 0 b0 - 1:1
+M 22 src/shared/cli/cli-argument-boundary.ts
+F 22 0 b0 - 1:1
+M 23 src/cli/arguments/args.ts
+F 23 0 b0 - 1:1
+F 23 13 e0 - 22:56
+F 23 13 b0 - 22:56
+M 24 src/cli/agents/agent-handler-groups.ts
+F 24 0 b0 - 1:1
+M 25 src/cli/accounts/auth-handler-group.ts
+F 25 0 b0 - 1:1
+M 26 src/cli/bots/bot-handler-groups.ts
+F 26 0 b0 - 1:1
+M 27 src/shared/cli/local-environment-selector.ts
+F 27 0 b0 - 1:1
+M 28 src/shared/shell/command-resolution/command-token-scanner.ts
+F 28 0 b0 - 1:1
+M 29 src/shared/text/surrogate-safe-text-slice.ts
+F 29 0 b0 - 1:1
+M 30 src/shared/native-chat/tools/native-chat-tidy-command.ts
+F 30 0 b0 - 1:1
+M 31 src/shared/file-access/wsl-paths.ts
+F 31 0 b0 - 1:1
+M 32 src/shared/file-access/cross-platform-path.ts
+F 32 0 b0 - 1:1
+M 33 src/shared/git/paths/git-cquoted-path.ts
+F 33 0 b0 - 1:1
+M 34 src/shared/native-chat/tools/native-chat-begin-patch.ts
+F 34 0 b0 - 1:1
+M 35 src/shared/native-chat/native-chat-types.ts
+F 35 0 b0 - 1:1
+M 36 src/shared/cli/orca-cli-display-command.ts
+F 36 0 b0 - 1:1
+F 36 3 b0 - 22:1
+M 37 src/shared/cli/orca-cli-invocations.ts
+F 37 0 b0 - 1:1
+M 38 src/shared/browser/automation/orca-browser-cli-commands.ts
+F 38 0 b0 - 1:1
+F 38 4 e0 - 116:59
+F 38 4 b0 - 116:59
+F 38 5 b0 - 117:18
+M 39 src/cli/browser/browser-handler-groups.ts
+F 39 0 b0 - 1:1
+F 39 2 e0 - 9:1
+F 39 2 b0 - 9:1
+F 39 1 b0 - 5:1
+M 40 src/cli/jira/jira-handler-group.ts
+F 40 0 b0 - 1:1
+M 41 src/cli/linear/linear-handler-group.ts
+F 41 0 b0 - 1:1
+M 42 src/cli/references/reference-handler-group.ts
+F 42 0 b0 - 1:1
+M 43 src/cli/server/serve-pairing-handler-groups.ts
+F 43 0 b0 - 1:1
+M 44 src/cli/plugins/plugin-handler-groups.ts
+F 44 0 b0 - 1:1
+M 45 src/cli/hosts/host-handler-groups.ts
+F 45 0 b0 - 1:1
+M 46 src/cli/workspaces/worktree-handler-groups.ts
+F 46 0 b0 - 1:1
+M 47 src/cli/dispatch/handler-group-manifest.ts
+F 47 0 b0 - 1:1
+M 48 src/cli/dispatch/dispatch.ts
+F 48 0 b0 - 1:1
+F 48 2 b0 - 16:1
+M 49 src/shared/execution-host/execution-host.ts
+F 49 0 b0 - 1:1
+M 50 src/packages/process-host/src/windows-command-line.ts
+F 50 0 b0 - 1:1
+M 51 src/shared/shell/launch/powershell-native-argument.ts
+F 51 0 b0 - 1:1
+M 52 src/shared/shell/launch/windows-terminal-shell.ts
+F 52 0 b0 - 1:1
+M 53 src/cli/hosts/host-selector-alternatives.ts
+F 53 0 b0 - 1:1
+M 54 src/shared/remote-runtime/rpc/runtime-rpc-error-code.ts
+F 54 0 b0 - 1:1
+M 55 src/shared/automations/ownership/automation-list-scope.ts
+F 55 0 b0 - 1:1
+M 56 src/shared/observability/server-path-redaction.ts
+F 56 0 b0 - 1:1
+M 57 src/shared/crash-reporting/crash-report-redaction.ts
+F 57 0 b0 - 1:1
+M 58 src/shared/automations/history/automation-run-failure-copy.ts
+F 58 0 b0 - 1:1
+M 59 src/shared/automations/ownership/automation-owner-conflict.ts
+F 59 0 b0 - 1:1
+M 60 src/cli/automations/automation-owner-conflict-recovery.ts
+F 60 0 b0 - 1:1
+M 61 src/shared/worktree/host-qualified-identity.ts
+F 61 0 b0 - 1:1
+M 62 src/cli/arguments/quote-stripped-json-flag.ts
+F 62 0 b0 - 1:1
+M 63 src/shared/browser/browser-mouse-buttons.ts
+F 63 0 b0 - 1:1
+M 64 src/cli/workspaces/worktree-setup-decision-recovery.ts
+F 64 0 b0 - 1:1
+M 65 src/cli/workspaces/worktree-selector-recovery.ts
+F 65 0 b0 - 1:1
+M 66 src/cli/workspace-selection/selector-ambiguity-recovery.ts
+F 66 0 b0 - 1:1
+M 67 src/shared/text/own-retained-string.ts
+F 67 0 b0 - 1:1
+M 68 src/shared/terminal/protocol/escape/ansi-escape-sequences.ts
+F 68 0 b0 - 1:1
+M 69 src/cli/browser/browser-text-for-terminal.ts
+F 69 0 b0 - 1:1
+M 70 src/shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold.ts
+F 70 0 b0 - 1:1
+M 71 src/shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal.ts
+F 71 0 b0 - 1:1
+M 72 src/cli/hosts/wsl-distro-cli-refusal.ts
+F 72 0 b0 - 1:1
+M 73 src/cli/output/cli-error-explanations.ts
+F 73 0 b0 - 1:1
+M 74 src/shared/file-access/local-file-access.ts
+F 74 0 b0 - 1:1
+M 75 src/cli/specs/file.ts
+F 75 0 b0 - 1:1
+M 76 src/cli/output/cli-error.ts
+F 76 0 b0 - 1:1
+M 77 src/cli/output/cli-exit-code.ts
+F 77 0 b0 - 1:1
+M 78 src/cli/discovery/command-group-flag-help.ts
+F 78 0 b0 - 1:1
+M 79 src/shared/computer/computer-wait-timeout.ts
+F 79 0 b0 - 1:1
+M 80 src/cli/discovery/browser-command-flag-help.ts
+F 80 0 b0 - 1:1
+M 81 src/cli/discovery/linear-command-flag-help.ts
+F 81 0 b0 - 1:1
+M 82 src/cli/discovery/orchestration-command-flag-help.ts
+F 82 0 b0 - 1:1
+M 83 src/cli/discovery/command-scoped-flag-help.ts
+F 83 0 b0 - 1:1
+M 84 src/cli/discovery/browser-group-help-text.ts
+F 84 0 b0 - 1:1
+M 85 src/cli/discovery/flag-help-text.ts
+F 85 0 b0 - 1:1
+M 86 src/cli/discovery/root-help-row.ts
+F 86 0 b0 - 1:1
+M 87 src/cli/discovery/root-help-text-secondary.ts
+F 87 0 b0 - 1:1
+M 88 src/cli/discovery/root-help.ts
+F 88 0 b0 - 1:1
+M 89 src/cli/specs/account.ts
+F 89 0 b0 - 1:1
+M 90 src/cli/specs/auth.ts
+F 90 0 b0 - 1:1
+M 91 src/cli/specs/browser-page-target.ts
+F 91 0 b0 - 1:1
+M 92 src/cli/specs/browser-extension.ts
+F 92 0 b0 - 1:1
+M 93 src/cli/specs/browser-cookie-import.ts
+F 93 0 b0 - 1:1
+M 94 src/cli/specs/browser-advanced.ts
+F 94 0 b0 - 1:1
+F 91 2 e0 - 62:20
+F 91 2 b0 - 62:20
+M 95 src/cli/specs/browser-identity.ts
+F 95 0 b0 - 1:1
+M 96 src/shared/browser/automation/browser-wait-timeout.ts
+F 96 0 b0 - 1:1
+M 97 src/cli/specs/browser-basic.ts
+F 97 0 b0 - 1:1
+M 98 src/cli/specs/browser-mouse.ts
+F 98 0 b0 - 1:1
+M 99 src/cli/specs/browser-tab-profile.ts
+F 99 0 b0 - 1:1
+M 100 src/cli/specs/automation-trigger-hints.ts
+F 100 0 b0 - 1:1
+M 101 src/cli/specs/automations.ts
+F 101 0 b0 - 1:1
+M 102 src/cli/specs/worktree-listing-scope-notes.ts
+F 102 0 b0 - 1:1
+M 103 src/cli/specs/worktree-create.ts
+F 103 0 b0 - 1:1
+M 104 src/cli/specs/worktree-set.ts
+F 104 0 b0 - 1:1
+M 105 src/cli/specs/serve.ts
+F 105 0 b0 - 1:1
+M 106 src/cli/specs/repo.ts
+F 106 0 b0 - 1:1
+M 107 src/cli/specs/terminal-send.ts
+F 107 0 b0 - 1:1
+M 108 src/cli/specs/terminal-close.ts
+F 108 0 b0 - 1:1
+M 109 src/cli/specs/terminal-set-pane-title.ts
+F 109 0 b0 - 1:1
+M 110 src/cli/specs/core.ts
+F 110 0 b0 - 1:1
+M 111 src/cli/specs/chat.ts
+F 111 0 b0 - 1:1
+M 112 src/cli/specs/project.ts
+F 112 0 b0 - 1:1
+M 113 src/shared/orchestration/mailbox/agent-status-rule.ts
+F 113 0 b0 - 1:1
+M 114 src/cli/specs/orchestration-send-flags.ts
+F 114 0 b0 - 1:1
+M 115 src/cli/specs/orchestration-send-spec.ts
+F 115 0 b0 - 1:1
+M 116 src/shared/orchestration/orchestration-task-cancellation.ts
+F 116 0 b0 - 1:1
+M 117 src/cli/specs/orchestration-gate-specs.ts
+F 117 0 b0 - 1:1
+M 118 src/cli/specs/orchestration-worker-specs.ts
+F 118 0 b0 - 1:1
+M 119 src/cli/specs/orchestration.ts
+F 119 0 b0 - 1:1
+M 120 src/cli/specs/computer.ts
+F 120 0 b0 - 1:1
+M 121 src/cli/specs/environment.ts
+F 121 0 b0 - 1:1
+M 122 src/cli/specs/managed-server.ts
+F 122 0 b0 - 1:1
+M 123 src/cli/specs/agent-hooks.ts
+F 123 0 b0 - 1:1
+M 124 src/cli/specs/agent-launch.ts
+F 124 0 b0 - 1:1
+M 125 src/shared/connectors/connector-action-metadata.ts
+F 125 0 b0 - 1:1
+M 126 src/cli/chat-apps/chat-app-spec.ts
+F 126 0 b0 - 1:1
+M 127 src/cli/specs/slack.ts
+F 127 0 b0 - 1:1
+F 126 1 b0 - 49:1
+M 128 src/cli/specs/discord.ts
+F 128 0 b0 - 1:1
+M 129 src/cli/specs/lark.ts
+F 129 0 b0 - 1:1
+M 130 src/cli/specs/telegram.ts
+F 130 0 b0 - 1:1
+M 131 src/cli/specs/google.ts
+F 131 0 b0 - 1:1
+M 132 src/cli/specs/google-read.ts
+F 132 0 b0 - 1:1
+M 133 src/cli/specs/google-files.ts
+F 133 0 b0 - 1:1
+M 134 src/shared/json-stream/node-bounded-json-stringify.ts
+F 134 0 b0 - 1:1
+M 135 src/shared/remote-runtime/remote-runtime-client-error.ts
+F 135 0 b0 - 1:1
+M 136 src/shared/remote-runtime/remote-runtime-memory-limits.ts
+F 136 0 b0 - 1:1
+M 137 src/shared/remote-runtime/paired-request-budget.ts
+F 137 0 b0 - 1:1
+M 138 src/shared/google/gmail-draft-request-budget.ts
+F 138 0 b0 - 1:1
+F 137 1 b0 - 13:1
+M 139 src/cli/specs/google-write.ts
+F 139 0 b0 - 1:1
+M 140 src/cli/specs/bot-reply.ts
+F 140 0 b0 - 1:1
+M 141 src/cli/specs/bot-chats-close.ts
+F 141 0 b0 - 1:1
+M 142 src/cli/specs/bot.ts
+F 142 0 b0 - 1:1
+M 143 src/cli/specs/bot-post.ts
+F 143 0 b0 - 1:1
+M 144 src/cli/specs/bot-items.ts
+F 144 0 b0 - 1:1
+M 145 src/cli/specs/bot-google-setup.ts
+F 145 0 b0 - 1:1
+M 146 src/cli/specs/bot-composio.ts
+F 146 0 b0 - 1:1
+M 147 src/cli/specs/webhooks.ts
+F 147 0 b0 - 1:1
+M 148 src/cli/specs/agent-conversations.ts
+F 148 0 b0 - 1:1
+M 149 src/cli/specs/diagnostics.ts
+F 149 0 b0 - 1:1
+M 150 src/cli/specs/speech.ts
+F 150 0 b0 - 1:1
+M 151 src/cli/specs/terminal-daemon.ts
+F 151 0 b0 - 1:1
+M 152 src/cli/specs/emulator.ts
+F 152 0 b0 - 1:1
+M 153 src/cli/specs/introspection.ts
+F 153 0 b0 - 1:1
+M 154 src/cli/specs/jira.ts
+F 154 0 b0 - 1:1
+F 154 1 e0 - 173:35
+F 154 1 b0 - 173:35
+M 155 src/cli/specs/linear-mcp.ts
+F 155 0 b0 - 1:1
+M 156 src/cli/specs/linear.ts
+F 156 0 b0 - 1:1
+F 156 1 e0 - 187:9
+F 156 1 b0 - 187:9
+M 157 src/cli/specs/vm.ts
+F 157 0 b0 - 1:1
+M 158 src/cli/specs/vm-env.ts
+F 158 0 b0 - 1:1
+M 159 src/cli/specs/skills.ts
+F 159 0 b0 - 1:1
+M 160 src/cli/specs/artifacts.ts
+F 160 0 b0 - 1:1
+M 161 src/cli/specs/search.ts
+F 161 0 b0 - 1:1
+M 162 src/cli/specs/profile-state.ts
+F 162 0 b0 - 1:1
+M 163 src/cli/specs/reference.ts
+F 163 0 b0 - 1:1
+M 164 src/cli/specs/ports.ts
+F 164 0 b0 - 1:1
+M 165 src/cli/plugins/authoring/plugin-template-names.ts
+F 165 0 b0 - 1:1
+M 166 src/cli/specs/plugin.ts
+F 166 0 b0 - 1:1
+M 167 src/cli/specs/plugin-dev-request.ts
+F 167 0 b0 - 1:1
+M 168 src/cli/specs/plugin-runtime.ts
+F 168 0 b0 - 1:1
+M 169 src/cli/specs/pair.ts
+F 169 0 b0 - 1:1
+M 170 src/cli/specs/plugin-view.ts
+F 170 0 b0 - 1:1
+M 171 src/cli/specs/plugin-install.ts
+F 171 0 b0 - 1:1
+M 172 src/cli/specs/workspace-cleanup.ts
+F 172 0 b0 - 1:1
+M 173 src/cli/specs/mcp.ts
+F 173 0 b0 - 1:1
+M 174 src/cli/specs/window.ts
+F 174 0 b0 - 1:1
+M 175 src/cli/specs/index.ts
+F 175 0 b0 - 1:1
+M 176 src/cli/specs/orchestration-full-record-flag.ts
+F 176 0 e0 - 4:1
+F 176 0 b0 - 4:1
+M 177 src/shared/agent-session/identity/orca-session-address-prefix.ts
+F 177 0 b0 - 1:1
+M 178 src/shared/agent-launch/environment/structured-session-marker.ts
+F 178 0 b0 - 1:1
+M 179 src/shared/remote-runtime/host-catalog/runtime-source-env.ts
+F 179 0 b0 - 1:1
+M 180 src/shared/agent-session/lifecycle/launch/agent-session-caller-env.ts
+F 180 0 b0 - 1:1
+M 181 src/shared/bots/items/bot-item-mail-sender.ts
+F 181 0 b0 - 1:1
+M 182 src/shared/orchestration/mailbox/background-wake-sender.ts
+F 182 0 b0 - 1:1
+M 183 src/cli/orchestration/identity/session-caller-flags.ts
+F 183 0 b0 - 1:1
+M 184 src/cli/runtime/claude-background-caller.ts
+F 184 0 b0 - 1:1
+M 185 src/shared/hermes/hermes-active-profile-home.ts
+F 185 0 b0 - 1:1
+M 186 src/cli/runtime/session-tool-caller.ts
+F 186 0 b0 - 1:1
+M 187 src/shared/remote-runtime/host-store/runtime-environment-store-execution.ts
+F 187 0 b0 - 1:1
+M 188 src/cli/cli-main.ts
+F 188 0 b0 - 1:1
+F 188 8 e0 - 50:45
+F 188 8 b0 - 50:45
+M 189 src/cli/discovery/command-spec.ts
+F 189 0 b0 - 35:1
+F 12 3 b0 - 30:39
+F 188 1 b0 - 271:1
+F 188 2 b0 - 62:1
+F 188 2 o0 - 62:1
+M 190 src/cli/cli-version.ts
+F 190 0 b0 - 35:1
+F 190 1 b0 - 7:1
+F 190 2 b0 - 21:1
+F 1 93 b0 - 1454:3
+M 191 internal:fs/streams
+F 191 0 b0 - 1:1
+M 192 node:stream
+F 192 0 b0 - 1:1
+M 193 internal:stream
+F 193 0 b0 - 1:1
+M 194 internal:streams/operators
+F 194 0 b0 - 1:1
+M 195 internal:streams/end-of-stream
+F 195 0 b0 - 1:1
+M 196 internal:streams/utils
+F 196 0 b0 - 1:1
+M 197 internal:streams/state
+F 197 0 b0 - 1:1
+M 198 internal:streams/compose
+F 198 0 b0 - 1:1
+M 199 internal:streams/pipeline
+F 199 0 b0 - 1:1
+M 200 internal:streams/destroy
+F 200 0 b0 - 1:1
+M 201 internal:errors
+F 201 0 b0 - 1:1
+M 202 internal:primordials
+F 202 0 b0 - 1:1
+F 202 3 b0 - 41:28
+F 202 2 b0 - 34:19
+F 202 4 b0 - 58:31
+M 203 internal:streams/duplex
+F 203 0 b0 - 1:1
+M 204 internal:streams/legacy
+F 204 0 b0 - 1:1
+M 205 internal:streams/readable
+F 205 0 b0 - 1:1
+M 206 internal:streams/add-abort-signal
+F 206 0 b0 - 1:1
+M 207 internal:streams/from
+F 207 0 b0 - 1:1
+M 208 internal:streams/load_all
+F 208 0 b0 - 1:1
+M 209 internal:streams/writable
+F 209 0 b0 - 1:1
+F 203 3 b0 - 179:1
+M 210 internal:streams/transform
+F 210 0 b0 - 1:1
+M 211 internal:streams/passthrough
+F 211 0 b0 - 1:1
+M 212 internal:streams/duplexpair
+F 212 0 b0 - 1:1
+F 191 22 b0 - 126:1
+F 191 9 b0 - 531:1
+F 209 23 b0 - 214:10
+F 191 4 b0 - 211:1
+F 191 3 b0 - 204:1
+F 209 3 b0 - 172:1
+F 209 22 b0 - 205:20
+F 209 1 b0 - 152:1
+F 197 8 b0 - 1167:1
+F 197 24 b0 - 105:34
+F 14 20 b0 - 194:1
+F 191 19 b0 - 887:1
+F 191 29 b0 - 380:20
+F 187 2 b0 - 26:1
+F 23 6 b0 - 73:1
+F 22 1 o1 - 148:1
+F 22 1 b0 - 148:1
+F 22 4 b0 - 119:1
+F 22 3 b0 - 95:1
+F 23 11 b0 - 47:1
+F 23 5 b0 - 194:1
+F 23 7 b0 - 147:1
+M 213 src/cli/discovery/help.ts
+F 213 0 b0 - 16:1
+F 213 1 b0 - 20:1
+F 23 14 e0 - 236:21
+F 23 14 b0 - 236:21
+F 23 22 e0 - 236:52
+F 23 22 b0 - 236:52
+F 23 3 b0 - 180:1
+F 88 1 b0 - 98:1
+F 88 2 e0 - 118:1
+F 88 2 b0 - 118:1
+F 88 3 e0 - 100:5
+F 88 3 b0 - 100:5
+F 88 4 e0 - 102:47
+F 88 4 b0 - 102:47
+F 88 6 e0 - 107:12
+F 88 6 b0 - 107:12
+F 18 6 b0 - 75:1
+F 18 4 b0 - 55:1
+F 188 10 b0 - 104:13
+F 22 8 e0 - 155:23
+F 22 8 b0 - 155:23
+F 22 5 o1 - 131:1
+F 22 5 b0 - 131:1
+F 23 16 b0 - 159:55
+F 23 15 e0 - 185:21
+F 23 15 b0 - 185:21
+F 23 23 e0 - 187:7
+F 23 23 b0 - 187:7
+F 213 3 b0 - 72:1
+F 213 8 e0 - 76:5
+F 213 8 b0 - 76:5
+F 213 4 o1 - 99:1
+F 213 4 b0 - 99:1
+F 213 9 e0 - 84:34
+F 213 9 b0 - 84:34

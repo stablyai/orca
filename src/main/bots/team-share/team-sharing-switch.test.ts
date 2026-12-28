@@ -70,7 +70,7 @@ afterEach(async () => {
 
 it('is never on by the test switch in a packaged build', () => {
   // The environment slot as it was, put back after: a test process may have none installed.
-  const slot = Symbol.for('orca.host.appEnvironment')
+  const slot = '__orcaHostAppEnvironment'
   const before = Object.getOwnPropertyDescriptor(globalThis, slot)
   process.env.ORCA_TEST_TEAM_SHARING = '1'
   try {

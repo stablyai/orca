@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { z } from 'zod'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { profileStateAccessBootIdentity } from '../persistence/profile-state/access/profile-state-access-identity'
 import { readPosixProcessRow, providerOwnerPidAbsent } from './provider-process-row-read'
@@ -17,31 +16,88 @@ import {
 } from './provider-group-orphan-guard'
 import { PROVIDER_GROUP_REAP_TIMEOUT_MS } from './provider-process-supervisor'
 import { terminateProviderFaultDescendants } from './provider-fault-ownership'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { openDirectory } from '#shared/open-directory'
+import { isRecord } from '#shared/validation/record'
 
-const row = lazyZodSchema(() =>
-  z.object({
-    pid: z.number().int().min(2),
-    ppid: z.number().int().min(0),
-    pgid: z.number().int().min(1),
-    startedAt: z.string().min(1).max(255),
-    startResolution: z.enum(['clock-tick', 'microsecond', 'second'])
-  })
-)
-const recordSchema = lazyZodSchema(() =>
-  z.object({
-    version: z.literal(1),
-    nonce: z.string().uuid(),
-    hostname: z.string().max(255),
-    statePath: z.string().max(4096),
-    bootId: z.string().min(1).max(255),
-    owner: row,
-    leader: row,
-    watcher: row,
-    pgid: z.number().int().min(2)
-  })
-)
+type ProcessRowRecord = {
+  pid: number
+  ppid: number
+  pgid: number
+  startedAt: string
+  startResolution: 'clock-tick' | 'microsecond' | 'second'
+}
+
+type ProviderOwnershipRecord = {
+  version: 1
+  nonce: string
+  hostname: string
+  statePath: string
+  bootId: string
+  owner: ProcessRowRecord
+  leader: ProcessRowRecord
+  watcher: ProcessRowRecord
+  pgid: number
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function parseProcessRowRecord(value: unknown): ProcessRowRecord | null {
+  if (!isRecord(value)) {
+    return null
+  }
+  const { pid, ppid, pgid, startedAt, startResolution } = value
+  if (
+    typeof pid !== 'number' ||
+    !Number.isInteger(pid) ||
+    pid < 2 ||
+    typeof ppid !== 'number' ||
+    !Number.isInteger(ppid) ||
+    ppid < 0 ||
+    typeof pgid !== 'number' ||
+    !Number.isInteger(pgid) ||
+    pgid < 1 ||
+    typeof startedAt !== 'string' ||
+    startedAt.length < 1 ||
+    startedAt.length > 255 ||
+    (startResolution !== 'clock-tick' &&
+      startResolution !== 'microsecond' &&
+      startResolution !== 'second')
+  ) {
+    return null
+  }
+  return { pid, ppid, pgid, startedAt, startResolution }
+}
+
+function parseProviderOwnershipRecord(value: unknown): ProviderOwnershipRecord | null {
+  if (!isRecord(value)) {
+    return null
+  }
+  const { version, nonce, hostname: host, statePath, bootId, pgid } = value
+  if (
+    version !== 1 ||
+    typeof nonce !== 'string' ||
+    !UUID_PATTERN.test(nonce) ||
+    typeof host !== 'string' ||
+    host.length > 255 ||
+    typeof statePath !== 'string' ||
+    statePath.length > 4096 ||
+    typeof bootId !== 'string' ||
+    bootId.length < 1 ||
+    bootId.length > 255 ||
+    typeof pgid !== 'number' ||
+    !Number.isInteger(pgid) ||
+    pgid < 2
+  ) {
+    return null
+  }
+  const owner = parseProcessRowRecord(value.owner)
+  const leader = parseProcessRowRecord(value.leader)
+  const watcher = parseProcessRowRecord(value.watcher)
+  if (!owner || !leader || !watcher) {
+    return null
+  }
+  return { version: 1, nonce, hostname: host, statePath, bootId, owner, leader, watcher, pgid }
+}
 const startups = new Map<string, Promise<void>>()
 const MAX_RECORD_BYTES = 16_384
 const availableDirectories = new Map<string, string | null>()
@@ -228,7 +284,7 @@ async function scanOwnership(directory: string, bootId: string): Promise<void> {
   }
 }
 
-async function readRecord(path: string): Promise<z.infer<typeof recordSchema> | null> {
+async function readRecord(path: string): Promise<ProviderOwnershipRecord | null> {
   try {
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
     try {
@@ -246,7 +302,7 @@ async function readRecord(path: string): Promise<z.infer<typeof recordSchema> | 
       if (bytesRead > info.size) {
         return null
       }
-      return recordSchema.parse(JSON.parse(buffer.toString('utf8', 0, bytesRead)))
+      return parseProviderOwnershipRecord(JSON.parse(buffer.toString('utf8', 0, bytesRead)))
     } finally {
       await file.close()
     }

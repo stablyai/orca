@@ -68,9 +68,10 @@ export type LibprocAddon = {
   readProcessPath?: (pid: number) => Promise<string | null>
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export type LibprocReaderMode = 'helper' | 'addon' | 'off'
 
-const requireFromHere = installSiblingRequire(__filename)
 let cachedAddon: LibprocAddon | null | undefined
 let cachedLegacyAddon: LibprocAddon | null | undefined
 
@@ -99,13 +100,14 @@ function isLibprocAddon(native: unknown): native is LibprocAddon {
 }
 
 function loadLegacyPtyAddon(): LibprocAddon | null {
-  if (isBunStandaloneRuntime()) {
+  if ((typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) || isBunStandaloneRuntime()) {
     return null
   }
   if (cachedLegacyAddon !== undefined) {
     return cachedLegacyAddon
   }
   try {
+    const requireFromHere = installSiblingRequire(__filename)
     const utils: unknown = requireFromHere('node-pty/lib/utils')
     const native: unknown =
       typeof utils === 'object' &&
