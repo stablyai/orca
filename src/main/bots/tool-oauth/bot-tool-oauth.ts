@@ -13,7 +13,11 @@ import {
   type BotToolOAuthRecord
 } from '../tools/bot-tool-credentials'
 import type { BotToolDiscoveryOptions } from './bot-tool-oauth-discovery'
-import { secureOAuthFetch, type OAuthFetch } from './secure-oauth-fetch'
+import {
+  secureOAuthFetch,
+  type OAuthFetch,
+  type SecureOAuthFetchOptions
+} from './secure-oauth-fetch'
 import type { AddressLookup } from './oauth-endpoint-address'
 
 /** One bot's credential: the host folder it belongs to and its id there. */
@@ -68,10 +72,16 @@ export const REFRESH_MARGIN_MS = 60_000
 
 export const keyOf = (key: BotToolOAuthKey): string => `${key.folder}\0${key.credentialId}`
 
-export function fetchFor(resource: string, signal?: AbortSignal): OAuthFetch {
+export function fetchFor(
+  resource: string,
+  signal?: AbortSignal,
+  options?: Pick<SecureOAuthFetchOptions, 'stream' | 'strictPrivateOrigin'>
+): OAuthFetch {
   return secureOAuthFetch({
     resource,
     ...(signal ? { signal } : {}),
+    ...(options?.stream ? { stream: true } : {}),
+    ...(options?.strictPrivateOrigin ? { strictPrivateOrigin: true } : {}),
     ...(deps.lookup ? { lookup: deps.lookup } : {}),
     ...(deps.fetch ? { fetch: deps.fetch } : {})
   })

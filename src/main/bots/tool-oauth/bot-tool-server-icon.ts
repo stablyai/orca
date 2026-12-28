@@ -19,6 +19,78 @@ const TARGET_ICON_PX = 32
 const DATA_URI_PATTERN = /^data:([^;,]+)((?:;[^;,]+)*),([\s\S]*)$/i
 const RASTER_MIME_TYPES = new Set(['image/png', 'image/webp', 'image/jpeg', 'image/gif'])
 
+function hasCssEscapeInStyle(markup: string): boolean {
+  const lower = markup.toLowerCase()
+  for (let from = 0; ;) {
+    const start = lower.indexOf('<style', from)
+    if (start === -1) {
+      return false
+    }
+    const openEnd = lower.indexOf('>', start + 6)
+    if (openEnd === -1) {
+      return false
+    }
+    const close = lower.indexOf('</style', openEnd + 1)
+    const body = lower.slice(openEnd + 1, close === -1 ? lower.length : close)
+    if (/\\[\da-f]/.test(body)) {
+      return true
+    }
+    if (close === -1) {
+      return false
+    }
+    from = close + 7
+  }
+}
+
+function isInternalFragment(raw: string): boolean {
+  const trimmed = raw.trim()
+  const unquoted =
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+      ? trimmed.slice(1, -1).trim()
+      : trimmed
+  return unquoted.length > 1 && unquoted.startsWith('#')
+}
+
+function hasExternalUrlReference(markup: string): boolean {
+  for (const match of markup.matchAll(/\burl\s*\(([^)]*)/gi)) {
+    if (!isInternalFragment(match[1] ?? '')) {
+      return true
+    }
+  }
+  return false
+}
+
+function hasExternalHrefOrSrc(markup: string): boolean {
+  const attr = /\b(?:xlink:)?(?:href|src)\s*=/gi
+  for (let match = attr.exec(markup); match !== null; match = attr.exec(markup)) {
+    let i = match.index + match[0].length
+    while (i < markup.length && /\s/.test(markup[i]!)) {
+      i += 1
+    }
+    let value = ''
+    const quote = markup[i]
+    if (quote === '"' || quote === "'") {
+      const end = markup.indexOf(quote, i + 1)
+      if (end === -1) {
+        return true
+      }
+      value = markup.slice(i + 1, end)
+    } else {
+      let end = i
+      while (end < markup.length && !/[\s>/]/.test(markup[end]!)) {
+        end += 1
+      }
+      value = markup.slice(i, end)
+    }
+    if (!isInternalFragment(value)) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Rejects active markup, entities, inline event handlers and external references in untrusted SVG. */
 function isSafeStaticSvg(markup: string): boolean {
   if (/<![ \t]*(?:DOCTYPE|ENTITY)\b/i.test(markup) || /<\?xml-stylesheet\b/i.test(markup)) {
@@ -31,22 +103,19 @@ function isSafeStaticSvg(markup: string): boolean {
   ) {
     return false
   }
-  if (/\s+on[a-z]+\s*=/i.test(markup)) {
+  // Single separator before `on*=` keeps scanning linear even on large whitespace runs.
+  if (/[\s/]on[a-z]+\s*=/i.test(markup)) {
     return false
   }
   if (
     /\b(?:javascript|vbscript)\s*:/i.test(markup) ||
     /@import\b/i.test(markup) ||
     /\bexpression\s*\(/i.test(markup) ||
-    /<style\b[\s\S]*?\\[\da-f]/i.test(markup)
+    hasCssEscapeInStyle(markup)
   ) {
     return false
   }
-  // Allow only internal fragment references (`#id`) in `url(...)`, `href`, `xlink:href` and `src`.
-  if (/\burl\s*\(\s*['"]?\s*(?!#)/i.test(markup)) {
-    return false
-  }
-  if (/\b(?:xlink:)?(?:href|src)\s*=\s*(?:["']\s*(?!#)|[^\s"'>#])/i.test(markup)) {
+  if (hasExternalUrlReference(markup) || hasExternalHrefOrSrc(markup)) {
     return false
   }
   return true
@@ -271,16 +340,19 @@ async function captureNow(
   accessToken: string
 ): Promise<void> {
   const deadline = AbortSignal.timeout(ICON_CAPTURE_DEADLINE_MS)
-  const fetchFn = fetchFor(url, deadline)
+  // Streaming transport lets open SSE `initialize` responses settle as soon as the first event lands.
+  const initFetch = fetchFor(url, deadline, { stream: true })
   const candidates = await fetchMcpInitializeIcons(url, accessToken, {
-    fetch: fetchFn,
+    fetch: initFetch,
     signal: deadline
   })
   if (candidates.length === 0) {
     return
   }
+  // Cosmetic icon fetches require public HTTPS off the MCP server's own origin even for private MCP servers.
+  const iconFetch = fetchFor(url, deadline, { strictPrivateOrigin: true })
   const serverIcon = await resolveBotToolServerIcon(candidates, {
-    fetch: fetchFn,
+    fetch: iconFetch,
     signal: deadline
   })
   if (!serverIcon) {

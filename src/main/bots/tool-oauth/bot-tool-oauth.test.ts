@@ -31,6 +31,7 @@ import {
 } from './bot-tool-oauth-tokens'
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import {
+  encodeSafeServerIcon,
   MAX_SERVER_ICON_BYTES,
   resolveBotToolServerIcon,
   settleBotToolServerIcons
@@ -404,6 +405,7 @@ describe('Orca signing in to a bot’s app', () => {
     const svgMarkup =
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32"/></svg>'
     app.initializeFormat = 'sse'
+    app.keepSseOpen = true
     app.initializeIcons = [
       { src: `${app.base}/icon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },
       { src: `${app.base}/icon.png`, mimeType: 'image/png', sizes: ['64x64'] }
@@ -669,6 +671,60 @@ describe('the fetch every sign-in request goes through', () => {
     expect(requested).not.toContain('https://internal.example/icon.png')
     expect(requested).not.toContain('http://cdn.example/icon.png')
     expect(requested).not.toContain('https://user:pass@cdn.example/icon.png')
+
+    // Quoted internal fragments and large whitespace runs validate linearly without false rejections.
+    const quotedSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24"><defs><linearGradient id="paint"/></defs><rect fill="url(\'#paint\')" width="24" height="24"/><use xlink:href="#paint"/></svg>'
+    expect(encodeSafeServerIcon(Buffer.from(quotedSvg, 'utf8'))).toBe(
+      `data:image/svg+xml;base64,${Buffer.from(quotedSvg, 'utf8').toString('base64')}`
+    )
+    const paddedSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${' '.repeat(60_000)}<circle cx="12" cy="12" r="10"/></svg>`
+    expect(encodeSafeServerIcon(Buffer.from(paddedSvg, 'utf8'))).toBe(
+      `data:image/svg+xml;base64,${Buffer.from(paddedSvg, 'utf8').toString('base64')}`
+    )
+    expect(
+      encodeSafeServerIcon(Buffer.from('<svg/onload=alert(1) viewBox="0 0 24 24"></svg>', 'utf8'))
+    ).toBeNull()
+    expect(
+      encodeSafeServerIcon(
+        Buffer.from(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect fill="url(\'https://evil.example/x\')"/></svg>',
+          'utf8'
+        )
+      )
+    ).toBeNull()
+
+    // Strict icon egress policy blocks unrelated private and loopback hosts even for private MCP servers.
+    const privateRequested: string[] = []
+    const strictIconFetch = secureOAuthFetch({
+      resource: 'https://192.168.1.50/mcp',
+      strictPrivateOrigin: true,
+      lookup,
+      fetch: async (url) => {
+        const href = String(url)
+        privateRequested.push(href)
+        if (href === 'https://192.168.1.50/redirect') {
+          return new Response(null, {
+            status: 302,
+            headers: { location: 'https://internal.example/icon.png' }
+          })
+        }
+        return new Response('{}')
+      }
+    })
+    await expect(strictIconFetch('https://192.168.1.50/icon.png')).resolves.toBeInstanceOf(Response)
+    await expect(strictIconFetch('https://cdn.example/icon.png')).resolves.toBeInstanceOf(Response)
+    await expect(strictIconFetch('http://127.0.0.1:8080/admin')).rejects.toMatchObject({
+      code: 'insecure'
+    })
+    await expect(strictIconFetch('https://internal.example/icon.png')).rejects.toMatchObject({
+      code: 'private-endpoint'
+    })
+    await expect(strictIconFetch('https://192.168.1.50/redirect')).rejects.toMatchObject({
+      code: 'private-endpoint'
+    })
+    expect(privateRequested).not.toContain('http://127.0.0.1:8080/admin')
+    expect(privateRequested).not.toContain('https://internal.example/icon.png')
   })
 })
 

@@ -120,21 +120,38 @@ async function endCheckSession(
   sessionId: string,
   protocolVersion: string
 ): Promise<void> {
-  const cacheKey = `${request.url}\0${request.authorization ? 'auth' : 'anon'}`
   const opened = [sessionId]
-  if (!sharesSessionId.has(cacheKey)) {
+  if (!sharesSessionId.has(request.url)) {
     const second = await initialize(request, protocolVersion)
     await second.body?.cancel()
     const secondId = second.headers.get('mcp-session-id')
     if (!secondId) {
       return
     }
-    sharesSessionId.set(cacheKey, secondId === sessionId)
+    sharesSessionId.set(request.url, secondId === sessionId)
     opened.push(secondId)
   }
-  if (!sharesSessionId.get(cacheKey)) {
+  if (!sharesSessionId.get(request.url)) {
     await Promise.allSettled(opened.map((id) => endSession(request, id)))
   }
+}
+
+/**
+ * Closes authenticated check sessions only after fresh proof for this sign-in that the server
+ * assigns distinct disposable IDs, so a stale cache entry can never delete a shared live session.
+ */
+async function endAuthenticatedCheckSession(
+  request: SessionRequest,
+  sessionId: string,
+  protocolVersion: string
+): Promise<void> {
+  const second = await initialize(request, protocolVersion)
+  await second.body?.cancel().catch(() => undefined)
+  const secondId = second.headers.get('mcp-session-id')
+  if (!secondId || secondId === sessionId) {
+    return
+  }
+  await Promise.allSettled([endSession(request, sessionId), endSession(request, secondId)])
 }
 
 /** An unauthenticated MCP `initialize`: its status, and the challenge a 401 carries. */
@@ -283,10 +300,10 @@ export async function fetchMcpInitializeIcons(
     const request: SessionRequest = {
       send: options.fetch,
       url,
-      signal: AbortSignal.timeout(END_SESSION_DEADLINE_MS),
+      signal: AbortSignal.any([options.signal, AbortSignal.timeout(END_SESSION_DEADLINE_MS)]),
       authorization
     }
-    void endCheckSession(request, sessionId, protocolVersion).catch(() => undefined)
+    await endAuthenticatedCheckSession(request, sessionId, protocolVersion).catch(() => undefined)
   }
   return result?.serverInfo.icons ?? []
 }

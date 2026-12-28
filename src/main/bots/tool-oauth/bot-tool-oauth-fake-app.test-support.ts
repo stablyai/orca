@@ -44,6 +44,8 @@ export class FakeApp {
   initializeIcons: Record<string, unknown>[] | null = null
   /** Whether authenticated `initialize` answers with JSON or an SSE stream. */
   initializeFormat: 'json' | 'sse' = 'json'
+  /** Keeps the SSE `initialize` stream open after the first event until the client disconnects. */
+  keepSseOpen = false
   /** Static files served from arbitrary paths (e.g. `/icon.png`), optionally awaiting a gate. */
   assets = new Map<
     string,
@@ -144,7 +146,13 @@ export class FakeApp {
         }
         if (this.initializeFormat === 'sse') {
           res.writeHead(200, { 'content-type': 'text/event-stream' })
-          res.end(`event: message\ndata: ${JSON.stringify(payload)}\n\n`)
+          const frame = `event: message\ndata: ${JSON.stringify(payload)}\n\n`
+          if (this.keepSseOpen) {
+            res.write(frame)
+            req.on('close', () => res.end())
+          } else {
+            res.end(frame)
+          }
         } else {
           json(200, payload)
         }

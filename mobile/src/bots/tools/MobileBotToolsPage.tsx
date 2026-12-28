@@ -352,6 +352,7 @@ export function ToolRow(props: {
         (rasterServerIcon ? (
           <Image
             source={{ uri: rasterServerIcon }}
+            resizeMode="contain"
             onError={() => setFailedIcon(rasterServerIcon)}
             style={{ width: 20, height: 20, borderRadius: 4 }}
           />

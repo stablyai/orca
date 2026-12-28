@@ -56,6 +56,13 @@ export type SecureOAuthFetchOptions = {
   /** The transport underneath; Orca's own HTTP client (and its proxy settings) by default. */
   fetch?: OAuthFetch
   deadlineMs?: number
+  /** Return the final response without buffering it to EOF (for streaming SSE responses). */
+  stream?: boolean
+  /**
+   * Require public HTTPS on every cross-origin hop even when `resource` itself is private; only
+   * `resource`'s own origin may use a private or loopback address.
+   */
+  strictPrivateOrigin?: boolean
 }
 
 const isKnownPrivateHost = (url: URL): boolean => {
@@ -91,28 +98,33 @@ async function isProxiedByClient(url: URL): Promise<boolean> {
 export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
   const resolve = options.lookup ?? systemAddressLookup
   const send = options.fetch ?? ((url, init) => getMainHttpClient().fetch(String(url), init))
+  const resourceUrl = new URL(options.resource)
   const isProxied = async (url: URL): Promise<boolean> =>
     !options.fetch && (await isProxiedByClient(url))
   let resourcePublic: Promise<boolean> | null = null
   const checkAddress = async (url: URL): Promise<void> => {
-    resourcePublic ??= (async () => {
-      const resource = new URL(options.resource)
-      // Proxied hostnames skip local DNS; treat them as public unless the resource is a known private host.
-      if (await isProxied(resource)) {
-        return !isKnownPrivateHost(resource)
-      }
-      return hostAddresses(resource, resolve).then(
-        // Why: any public record makes the app public; otherwise one private record added beside it
-        // would switch off every endpoint check below.
-        (addresses) => addresses.some(isPublicIpAddress),
-        () => {
-          throw new OAuthFetchRefused('lookup-failed', resource.origin)
-        }
-      )
-    })()
-    // An app the user runs on a private address commonly signs in on that network too.
-    if (!(await resourcePublic)) {
+    if (options.strictPrivateOrigin && url.origin === resourceUrl.origin) {
       return
+    }
+    if (!options.strictPrivateOrigin) {
+      resourcePublic ??= (async () => {
+        // Proxied hostnames skip local DNS; treat them as public unless the resource is a known private host.
+        if (await isProxied(resourceUrl)) {
+          return !isKnownPrivateHost(resourceUrl)
+        }
+        return hostAddresses(resourceUrl, resolve).then(
+          // Why: any public record makes the app public; otherwise one private record added beside it
+          // would switch off every endpoint check below.
+          (addresses) => addresses.some(isPublicIpAddress),
+          () => {
+            throw new OAuthFetchRefused('lookup-failed', resourceUrl.origin)
+          }
+        )
+      })()
+      // An app the user runs on a private address commonly signs in on that network too.
+      if (!(await resourcePublic)) {
+        return
+      }
     }
     if (await isProxied(url)) {
       if (isKnownPrivateHost(url)) {
@@ -138,7 +150,11 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
     let url = new URL(input)
     let request: RequestInit = { ...init }
     for (let hop = 0; ; hop += 1) {
-      if (!isSecureOAuthEndpoint(url)) {
+      const protocolOk =
+        options.strictPrivateOrigin && url.origin !== resourceUrl.origin
+          ? url.protocol === 'https:'
+          : isSecureOAuthEndpoint(url)
+      if (!protocolOk || (options.strictPrivateOrigin && (url.username || url.password))) {
         throw new OAuthFetchRefused('insecure', url.origin)
       }
       // A lookup that never answers is bounded like the request it guards.
@@ -161,7 +177,7 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
       }
       const location = REDIRECTS.has(response.status) ? response.headers.get('location') : null
       if (location === null) {
-        return await bounded(response, url.origin, deadline)
+        return options.stream ? response : await bounded(response, url.origin, deadline)
       }
       await response.body?.cancel().catch(() => undefined)
       if (hop >= MAX_REDIRECTS) {
