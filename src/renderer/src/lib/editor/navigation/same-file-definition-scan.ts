@@ -204,7 +204,10 @@ function findMembersOutOfReach(
   // A parameter or loop variable has no definition to open, so an import must not answer for it.
   const isLocalWithoutDefinition =
     members.length > 0 &&
-    findNameBindings(sourceText, symbolName, user).some((node) => !definitionIds.has(node.id))
+    findNameBindings(sourceText, symbolName, user).some(
+      // `total += 1` needs a `total` bound elsewhere, so on its own it is no local.
+      (node) => !definitionIds.has(node.id) && node.parent?.type !== 'augmented_assignment'
+    )
   return new Set(isLocalWithoutDefinition ? [] : members.map((node) => node.id))
 }
 
