@@ -63,6 +63,7 @@ import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
+const NO_TARGETS: readonly SlotTarget[] = []
 const EMPTY_CHILD_REFS: readonly LineageChildRef[] = []
 const EMPTY_UNREAD: readonly boolean[] = []
 const getFalse = (): boolean => false
@@ -104,6 +105,8 @@ export type TitleStatus = {
   exceptions: readonly SlotException[]
   /** Bold title: any unread the card holds, including a visible agent line's. */
   unread: boolean
+  /** Unread that no agent icon or agent line on the card marks itself. */
+  unreadDot: boolean
   pendingBrowserPrompt: boolean
   /** The lane status collapsed descendants claim (needs you, failed, working); null when quiet. */
   lineageStatus: WorktreeStatus | null
@@ -227,23 +230,28 @@ export function WorktreeCardTitleStatusProvider({
       )
   )
   const lastActivityAt = activityAt > 0 ? activityAt : null
-  const visibleAgentTargets = useMemo(
-    () => (linesShown ? slotTargetsFromAgentLines(worktree.id, signals, worktree.hostId) : []),
-    [linesShown, signals, worktree.hostId, worktree.id]
+  // v2's agent icons stay up while its lines are folded, and carry their own unread badge.
+  const agentsMarked = linesShown || (v2 && canFoldBehindSummary)
+  const markedAgentTargets = useMemo(
+    () =>
+      agentsMarked ? slotTargetsFromAgentLines(worktree.id, signals, worktree.hostId) : NO_TARGETS,
+    [agentsMarked, signals, worktree.hostId, worktree.id]
   )
+  const visibleAgentTargets = linesShown ? markedAgentTargets : NO_TARGETS
   const selectWorkspaceUnread = useMemo(
-    () => createWorkspaceUnreadSelector(worktree, visibleAgentTargets),
-    [visibleAgentTargets, worktree]
+    () => createWorkspaceUnreadSelector(worktree, markedAgentTargets),
+    [markedAgentTargets, worktree]
   )
   const getWorkspaceUnreadSnapshot = useCallback(
     () => selectWorkspaceUnread(getAppStoreState()),
     [selectWorkspaceUnread]
   )
-  const workspaceUnread = useSyncExternalStore(
+  const unreadOutsideAgents = useSyncExternalStore(
     worktree.isUnread ? subscribeAppStore : subscribeToNothing,
     worktree.isUnread ? getWorkspaceUnreadSnapshot : getFalse,
     getFalse
   )
+  const workspaceUnread = linesShown ? unreadOutsideAgents : worktree.isUnread
   const slot = titleRowSlot({
     offline,
     lines: signals.allSignals,
@@ -291,6 +299,13 @@ export function WorktreeCardTitleStatusProvider({
   const unread =
     (v2 && sleepingMail) ||
     titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
+  const unreadDot =
+    (v2 && sleepingMail) ||
+    titleRowUnread({
+      lines: agentsMarked ? [] : signals.allSignals,
+      collapsedLineage,
+      workspaceUnread: unreadOutsideAgents
+    })
   // v2 rolls workspace-wide working/monitoring up to the title row's time slot. Direct children's
   // terminal status already rolls up on ChildToggle when it renders; agent rows of every collapsed
   // descendant (collapsedLineage) always roll up here, since the chip only sees direct children.
@@ -362,6 +377,7 @@ export function WorktreeCardTitleStatusProvider({
       vmFailure,
       exceptions,
       unread,
+      unreadDot,
       pendingBrowserPrompt,
       lineageStatus,
       liveWork,
@@ -385,6 +401,7 @@ export function WorktreeCardTitleStatusProvider({
       signals,
       sleeping,
       unread,
+      unreadDot,
       v2,
       vmFailure,
       vmState
