@@ -49,6 +49,7 @@ export type ProjectRpcResults = {
   'folderWorkspace.delete': FolderWorkspaceDeleteResult
   'folderWorkspace.getPathStatus': { status: FolderWorkspacePathStatus }
   'folderWorkspace.list': { folderWorkspaces: FolderWorkspace[] }
+  'folderWorkspace.show': { folderWorkspace: FolderWorkspace | null }
   'folderWorkspace.update': { folderWorkspace: FolderWorkspace | null }
   'project.checkSecretsReadiness': ProjectSecretsReadinessResponse
   'project.deleteSecretBinding': { deleted: boolean }
