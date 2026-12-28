@@ -2,7 +2,7 @@ import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { openExternalLink as openMobilePrUrl } from '../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { ownBranch, switchableBranches } from '../branches/switchable-branches'
+import { switchableBranches } from '../branches/switchable-branches'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 
 type Props = {
@@ -30,7 +30,6 @@ export function MobileSourceControlModals({ state }: Props) {
   const branchOptions = localBranches
     ? switchableBranches(localBranches, status?.branch).map((b) => ({ value: b, label: b }))
     : []
-  const currentBranch = localBranches ? ownBranch(localBranches, status?.branch) : undefined
 
   return (
     <>
@@ -65,12 +64,12 @@ export function MobileSourceControlModals({ state }: Props) {
         // Real repos list dozens to hundreds of branches; the check marks the current one.
         searchable
         options={branchOptions}
-        selected={currentBranch ?? ''}
+        selected={localBranches?.current ?? ''}
         loading={localBranches === null && localBranchesError === null}
         error={localBranchesError}
         onRetry={loadLocalBranches}
         onSelect={(branch) => {
-          if (branch !== currentBranch) {
+          if (branch !== localBranches?.current) {
             void checkoutBranch(branch)
           } else {
             setShowBranchPicker(false)
