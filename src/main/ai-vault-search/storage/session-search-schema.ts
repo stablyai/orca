@@ -232,7 +232,7 @@ function cjkRepairMatch(
 }
 
 export const CJK_SCHEDULE_PENDING_SQL = `
-INSERT OR REPLACE INTO cjk_rebuild_sessions(id)
+INSERT OR IGNORE INTO cjk_rebuild_sessions(id)
   SELECT DISTINCT m.session_row_id
   FROM cjk_unchecked_messages p
   CROSS JOIN messages m
@@ -250,6 +250,12 @@ const CJK_SEARCH_REPAIR_SQL = `
 BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS cjk_unchecked_messages(id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS cjk_rebuild_sessions(id INTEGER PRIMARY KEY);
+-- Grant a fresh retry budget only when the first repair ticket is inserted.
+-- Reopening the index or rediscovering a queued session must not reset failures.
+CREATE TRIGGER IF NOT EXISTS cjk_retry_failed_file AFTER INSERT ON cjk_rebuild_sessions BEGIN
+  UPDATE files SET state = 'current', fail_count = 0, failed_mtime_ms = NULL
+  WHERE session_row_id = NEW.id AND state = 'failed';
+END;
 CREATE TRIGGER IF NOT EXISTS cjk_track_message AFTER INSERT ON messages
 WHEN NEW.role IN ('user', 'assistant') BEGIN
   INSERT OR REPLACE INTO cjk_unchecked_messages(id) VALUES (NEW.id);
@@ -265,7 +271,7 @@ INSERT OR IGNORE INTO cjk_unchecked_messages(id)
   SELECT m.id FROM (SELECT 1 WHERE NOT EXISTS (
     SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '${CJK_SEARCH_FILES_VERSION}'
   )) AS pending CROSS JOIN messages m WHERE m.role IN ('user', 'assistant');
-INSERT OR REPLACE INTO cjk_rebuild_sessions(id)
+INSERT OR IGNORE INTO cjk_rebuild_sessions(id)
   SELECT sessions.id FROM (SELECT 1 WHERE NOT EXISTS (
     SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '${CJK_SEARCH_FILES_VERSION}'
   )) AS pending CROSS JOIN sessions WHERE ${cjkRepairMatch('sessions.title')};

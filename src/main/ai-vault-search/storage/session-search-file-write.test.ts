@@ -4,8 +4,13 @@ import { dirname, join } from 'node:path'
 import { isolatedScanRoots } from '../../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
 import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
 import { runSessionSearchPass } from '../indexing/session-search-pass'
+import { sessionSearchReadDecision } from '../indexing/session-search-read-decision'
 import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
-import { SESSION_SEARCH_SCHEMA_VERSION } from './session-search-schema'
+import {
+  CJK_SCHEDULE_PENDING_SQL,
+  openSessionSearchDatabase,
+  SESSION_SEARCH_SCHEMA_VERSION
+} from './session-search-schema'
 import { createScannerSearchStore } from './session-search-scanner-store'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resetTranscriptConsumersForTests } from '../../ai-vault/transcripts/session-transcript-consumers'
@@ -286,6 +291,47 @@ it('keeps committed rows readable if the repair worker cannot start and retries 
     writer.close()
     await writer.retired()
   }
+})
+
+it('gives a held-out CJK transcript one fresh retry budget when first queued for repair', () => {
+  replayTranscriptRead({ messages: userMessages('整理浙小智工作', 1) })
+  const candidate = syntheticCandidate()
+  const { path, mtimeMs } = candidate.file
+  const fail = (file: string) => {
+    for (let i = 0; i < 3; i++) {
+      store.setFileState(file, 'failed', mtimeMs)
+    }
+  }
+  const decision = () =>
+    sessionSearchReadDecision({
+      candidate,
+      row: store.files().find((row) => row.path === path),
+      cursor: store.indexedFile(path, null),
+      cutoffMs: null
+    })
+  fail(path)
+  fail('unrelated')
+  expect(decision()).toBe('skip')
+  index.db.exec("DELETE FROM meta WHERE key = 'cjk_search_files_version'")
+  openSessionSearchDatabase(index.path).close()
+  expect(store.indexedFile(path, null)?.byteOffset).toBeNull()
+  expect(decision()).toBe('whole')
+  expect(store.files().find((row) => row.path === 'unrelated')).toMatchObject({
+    state: 'failed',
+    failCount: 3,
+    failedMtimeMs: mtimeMs
+  })
+  expect(index.db.prepare('SELECT byte_offset FROM files WHERE path = ?').get(path)).toEqual({
+    byte_offset: 4096
+  })
+
+  fail(path)
+  // Another discovery of the same queued session must not uncap retries.
+  index.db.exec('INSERT INTO cjk_unchecked_messages SELECT id FROM messages')
+  index.db.exec(CJK_SCHEDULE_PENDING_SQL)
+  openSessionSearchDatabase(index.path).close()
+  expect(decision()).toBe('skip')
+  expect(errors).toEqual([])
 })
 
 it('fences an in-flight repair after a legacy writer advances the physical cursor', () => {

@@ -31,6 +31,10 @@ function prosePoints(text: string): string[] {
 
 function foldPoint(point: string): string {
   const ch = String.fromCodePoint(point.codePointAt(0)!)
+  // unicode61 folds both sigma forms to σ, even at the end of a word.
+  if (ch === 'ς') {
+    return 'σ'
+  }
   // unicode61's default folds single Latin accents, but keeps multi-accent letters.
   if (ch >= '\u00c0' && /^\p{Script=Latin}$/u.test(ch)) {
     const decomposed = ch.normalize('NFD')

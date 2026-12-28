@@ -341,6 +341,20 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
     }
   })
 
+  it('highlights final and ordinary sigma in mixed Greek and CJK text like unicode61', async () => {
+    const { db, engine } = await createHarness('orca-cjk-sigma')
+    addSyntheticSession(db, { id: 1, text: '用ΟΣ写' })
+    addSyntheticSession(db, { id: 2, text: '用ος写' })
+    addSyntheticSession(db, { id: 3, text: '用οζ写' })
+    bumpIndexGeneration(db)
+
+    for (const query of ['ος', 'οσ']) {
+      const hits = engine.search({ query }).hits
+      expect(hits.map((hit) => hit.sessionId).sort()).toEqual(['1', '2'])
+      expect(hits.map((hit) => hit.evidence?.snippet).sort()).toEqual(['用[[ΟΣ]]写', '用[[ος]]写'])
+    }
+  })
+
   it('matches mixed CJK + ASCII/path queries and prioritizes exact mixed phrase over OR hits', async () => {
     const { db, engine } = await createHarness('orca-cjk-mixed')
     addSyntheticSession(db, {
