@@ -1,9 +1,3 @@
-import { disconnectBackendRuntimeHosts } from '@/store/slices/runtime-status/create-runtime-status-slice'
-import {
-  disconnectJiraImageHosts,
-  observeJiraImageHostStatus
-} from '@/runtime/jira/runtime-jira-image-cache'
-import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import { useAppStore } from '@/store/index'
 import { hydrateDirectSshInitialState } from './direct-ssh-initial-state-hydration'
@@ -23,8 +17,6 @@ export function updatePendingSshRetry(
 }
 
 export function disconnectBackendSsh(reconnect: Set<string>): void {
-  disconnectBackendRuntimeHosts(useAppStore.setState)
-  disconnectJiraImageHosts()
   const store = useAppStore.getState()
   for (const { requestId } of store.sshCredentialQueue) {
     store.removeSshCredentialRequest(requestId)
@@ -37,25 +29,7 @@ export function disconnectBackendSsh(reconnect: Set<string>): void {
   }
 }
 
-async function recoverSavedServers(obsolete: () => boolean): Promise<void> {
-  await refreshRuntimeEnvironmentCatalog()
-  if (obsolete()) {
-    return
-  }
-  try {
-    const snapshots = await window.api.runtimeEnvironments.getStatusSnapshots()
-    if (!obsolete()) {
-      for (const snapshot of snapshots) {
-        useAppStore.getState().applyRuntimeHostStatusSnapshot(snapshot)
-        observeJiraImageHostStatus(snapshot)
-      }
-    }
-  } catch {
-    // A second loss leaves the servers offline until the next recovery or status push.
-  }
-}
-
-export async function recoverBackendSsh(
+export function recoverBackendSsh(
   reconnect: Set<string>,
   obsolete: () => boolean,
   watermarks: ReadonlyMap<string, number>,
@@ -78,7 +52,7 @@ export async function recoverBackendSsh(
       }
     }
   }
-  const hydration = hydrateDirectSshInitialState(
+  return hydrateDirectSshInitialState(
     obsolete,
     watermarks,
     (targetId, state) => {
@@ -93,5 +67,4 @@ export async function recoverBackendSsh(
       }
     }
   )
-  await Promise.all([hydration, recoverSavedServers(obsolete)])
 }

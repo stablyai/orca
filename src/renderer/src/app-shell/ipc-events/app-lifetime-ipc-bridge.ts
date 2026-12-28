@@ -2,7 +2,12 @@ import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-
 import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
 import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
-import { observeJiraImageHostStatus } from '@/runtime/jira/runtime-jira-image-cache'
+import { disconnectBackendRuntimeHosts } from '@/store/slices/runtime-status/create-runtime-status-slice'
+import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import {
+  disconnectJiraImageHosts,
+  observeJiraImageHostStatus
+} from '@/runtime/jira/runtime-jira-image-cache'
 import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pending-runtime-repo-removal-replay'
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { installStageSavesForOtherWindows } from '@/components/right-sidebar/source-control/commit/save-editors-in-other-windows'
@@ -168,18 +173,47 @@ export function installAppLifetimeIpcEvents(): () => void {
       remoteRuntimeTerminalColorPush.observeStatusSnapshot(snapshot)
       observeJiraImageHostStatus(snapshot)
     }
-    let stopped = false
-    unsubs.push(statusApi.onStatusChanged(apply), () => {
-      stopped = true
-    })
-    void statusApi
-      .getStatusSnapshots()
-      .then((snapshots) => {
-        if (!stopped) {
+    let generation = 0
+    const readStatuses = async (recover = false): Promise<void> => {
+      const owner = generation
+      if (recover) {
+        await refreshRuntimeEnvironmentCatalog()
+        if (owner !== generation) {
+          return
+        }
+      }
+      try {
+        const snapshots = await statusApi.getStatusSnapshots()
+        if (owner === generation) {
           snapshots.forEach(apply)
         }
-      })
-      .catch((error) => console.error('Failed to read runtime status snapshots:', error))
+      } catch (error) {
+        if (owner === generation) {
+          console.error('Failed to read runtime status snapshots:', error)
+        }
+      }
+    }
+    unsubs.push(statusApi.onStatusChanged(apply), () => {
+      generation++
+    })
+    void readStatuses()
+    if (window.api.ssh.onBackendConnectionChanged) {
+      let lost = false
+      unsubs.push(
+        window.api.ssh.onBackendConnectionChanged((connected) => {
+          if (!connected) {
+            lost = true
+            generation++
+            availableHosts.clear()
+            disconnectBackendRuntimeHosts(useAppStore.setState)
+            disconnectJiraImageHosts()
+          } else if (lost) {
+            lost = false
+            void readStatuses(true)
+          }
+        })
+      )
+    }
   }
   const unsubscribeRuntimeEnvironmentStore = registerRuntimeClientIpcBridge(unsubs, worktreeRuntime)
   // Marks for agents on a paired host go to that host, so every device sees the same read and cleared rows.

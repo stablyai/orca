@@ -1,4 +1,4 @@
-import { installReadOnlySharedHosts } from '../../bots/shared-with-me/shared-bot-host-key'
+import { installKeptSharedHosts } from '../../bots/shared-with-me/shared-bot-host-key'
 import { app } from 'electron'
 import { join } from 'node:path'
 import type { ConnectorHost } from '../../connector-cloud/connector-host-install'
@@ -63,8 +63,7 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     keyStagingDir: join(userDataPath, 'google-setup-keys')
   })
   if (serve) {
-    // Its profile's kept shares, read only, so their mail is never taken for a share that ended.
-    installReadOnlySharedHosts(userDataPath)
+    installKeptSharedHosts(userDataPath)
     return
   }
   const store = state.store

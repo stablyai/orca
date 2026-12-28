@@ -1,4 +1,4 @@
-import { installReadOnlySharedHosts } from '../../bots/shared-with-me/shared-bot-host-key'
+import { installKeptSharedHosts } from '../../bots/shared-with-me/shared-bot-host-key'
 import { holdLaunchReconnectOptOuts } from '../../ssh/application/ssh-host-user-disconnect'
 import type {
   RetainedRemoteRuntimeSubscription,
@@ -171,7 +171,7 @@ export function startBackendSavedRuntimeEnvironments(
   publishCatalogChanged: () => void,
   hostInitialization: Promise<void>
 ): Promise<void> {
-  installReadOnlySharedHosts(getUserDataPath())
+  installKeptSharedHosts(getUserDataPath())
   return startSavedRuntimeEnvironments(store, publishCatalogChanged, hostInitialization)
 }
 

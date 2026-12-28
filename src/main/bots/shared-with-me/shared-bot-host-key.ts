@@ -84,8 +84,8 @@ export function hasRelayCredential(entry: SharedBotHostEntry | undefined, now: n
   )
 }
 
-export function installReadOnlySharedHosts(userDataPath: string): void {
-  const kept = new SharedBotHostStore(userDataPath, 'readOnly')
+export function installKeptSharedHosts(userDataPath: string): void {
+  const kept = new SharedBotHostStore(userDataPath, 'preserve')
   const loaded = kept.load()
   setSharedHosts(
     keptSharedHostRegistry(
