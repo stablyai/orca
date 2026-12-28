@@ -31,17 +31,8 @@ export type OrcaTabQueryContext = {
 const WINDOW_ID_NONE = -1
 const WINDOW_ID_CURRENT = -2
 
-const ALL_URL_SCHEMES = new Set([
-  'http',
-  'https',
-  'ws',
-  'wss',
-  'ftp',
-  'chrome-extension',
-  'chrome',
-  'data'
-])
-const STANDARD_TAB_URL_SCHEMES = new Set([
+// Chromium's registered standard schemes (written `scheme://`); every other scheme takes a bare `:`.
+const STANDARD_SCHEMES = new Set([
   '*',
   'http',
   'https',
@@ -49,10 +40,13 @@ const STANDARD_TAB_URL_SCHEMES = new Set([
   'wss',
   'file',
   'ftp',
+  'filesystem',
   'chrome-extension',
-  'chrome'
+  'chrome',
+  'chrome-untrusted',
+  'chrome-error',
+  'devtools'
 ])
-const PORTLESS_SCHEMES = new Set(['*', 'file', 'chrome-extension', 'chrome'])
 const DEFAULT_PORTS: Record<string, string> = {
   http: '80',
   https: '443',
@@ -60,8 +54,11 @@ const DEFAULT_PORTS: Record<string, string> = {
   wss: '443',
   ftp: '21'
 }
-const TAB_URL_PATTERN =
-  /^([A-Za-z*-]+):\/\/(\*|\*\.[^/*:?#@\\\s]+|\[[^\]/*]+\]|[^/*:?#@\\\s]+)?(?::(\d+|\*))?(\/.*)$/
+const HOST_PORT_PATH_PATTERN =
+  /^(\*|\*\.[^/*:?#@\\\s]+|\[[^\]/*]+\]|[^/*:?#@\\\s]+)(?::(\d+|\*))?(\/.*)$/s
+// Runs Chromium's UnescapeRule::NORMAL decodes: UTF-8 characters and URL-safe ASCII, never `/?#%&` etc.
+const DECODABLE_ESCAPES =
+  /(?:%(?:2[2d]|3[\dce]|[46][1-9a-f]|[57][\da]|5f|7e|(?:c[2-9a-f]|d[\da-f]|(?:e[\da-f]|f[0-4]%[89ab][\da-f])%[89ab][\da-f])%[89ab][\da-f]))+/gi
 
 /** Compiles a `*`-only glob matcher (URLPattern paths treat `?` and `\` as literals). */
 function compileStarGlob(pattern: string): (text: string) => boolean {
@@ -91,6 +88,39 @@ function compileStarGlob(pattern: string): (text: string) => boolean {
     }
     return true
   }
+}
+
+function decodePathEscapes(path: string): string {
+  return path.replace(DECODABLE_ESCAPES, (escapes) => {
+    try {
+      return decodeURIComponent(escapes)
+    } catch {
+      return escapes
+    }
+  })
+}
+
+/** Chromium's URLPattern::MatchesPath: compares raw or decoded forms; `/dir/*` also matches `/dir`. */
+function compileUrlPath(patternPath: string): (url: URL) => boolean {
+  const decodedPattern = decodePathEscapes(patternPath)
+  const matchRaw = compileStarGlob(patternPath)
+  const matchDecoded = compileStarGlob(decodedPattern)
+  return (url) => {
+    const path = `${url.pathname || '/'}${url.search}`
+    if (matchRaw(path)) {
+      return true
+    }
+    const decodedPath = decodePathEscapes(path)
+    return decodedPattern === `${decodedPath}/*` || matchDecoded(decodedPath)
+  }
+}
+
+function trimTrailingDots(host: string): string {
+  let end = host.length
+  while (host[end - 1] === '.') {
+    end--
+  }
+  return host.slice(0, end)
 }
 
 function normalizeHostLiteral(rawHost: string): string | null {
@@ -131,62 +161,58 @@ function compileTabQueryUrlPattern(pattern: string): TabUrlMatcher | null {
   if (pattern === '<all_urls>') {
     return (rawUrl) => {
       const parsed = URL.parse(rawUrl)
-      return parsed !== null && ALL_URL_SCHEMES.has(parsed.protocol.slice(0, -1))
+      return parsed !== null && parsed.protocol !== 'file:'
     }
   }
-  if (/^data:/i.test(pattern)) {
-    const rest = pattern.slice(5)
-    if (rest.length === 0) {
-      return null
-    }
-    const matchRest = compileStarGlob(rest)
-    return (rawUrl) => {
-      const parsed = URL.parse(rawUrl)
-      return parsed?.protocol === 'data:' && matchRest(`${parsed.pathname}${parsed.search}`)
-    }
-  }
-  const match = TAB_URL_PATTERN.exec(pattern)
-  if (!match) {
+  const separator = pattern.includes('://') ? '://' : ':'
+  const schemeEnd = pattern.indexOf(separator)
+  if (schemeEnd === -1) {
     return null
   }
-  const scheme = match[1].toLowerCase()
-  const host = match[2] ?? ''
-  const port = match[3] ?? '*'
-  const patternPath = match[4]
-  if (!STANDARD_TAB_URL_SCHEMES.has(scheme)) {
-    return null
-  }
-  if (scheme !== 'file' && host === '') {
-    return null
-  }
-  if (port !== '*' && (PORTLESS_SCHEMES.has(scheme) || Number(port) > 65535)) {
+  const scheme = pattern.slice(0, schemeEnd).toLowerCase()
+  const rest = pattern.slice(schemeEnd + separator.length)
+  const isStandard = STANDARD_SCHEMES.has(scheme)
+  if (rest === '' || isStandard !== (separator === '://')) {
     return null
   }
   // Orca loads all extensions with allowFileAccess: false, so file:// URLs never match.
   if (scheme === 'file') {
     return () => false
   }
-  const wantedHost = normalizePatternHost(host)
-  if (wantedHost === null) {
+  if (!isStandard) {
+    const matchPath = compileUrlPath(rest)
+    return (rawUrl) => {
+      const parsed = URL.parse(rawUrl)
+      return parsed?.protocol === `${scheme}:` && matchPath(parsed)
+    }
+  }
+  const match = HOST_PORT_PATH_PATTERN.exec(rest)
+  if (!match) {
     return null
   }
+  const port = match[2] ?? '*'
+  if (port !== '*' && (!(scheme in DEFAULT_PORTS) || Number(port) > 65535)) {
+    return null
+  }
+  const normalizedHost = normalizePatternHost(match[1])
+  if (normalizedHost === null) {
+    return null
+  }
+  const wantedHost = trimTrailingDots(normalizedHost)
   const normalizedPort = port === '*' ? '*' : String(Number(port))
-  const matchPath = compileStarGlob(patternPath)
+  const matchPath = compileUrlPath(match[3])
   return (rawUrl) => {
     const parsed = URL.parse(rawUrl)
     if (!parsed) {
       return false
     }
     const urlScheme = parsed.protocol.slice(0, -1)
-    if (urlScheme === 'file') {
-      return false
-    }
     const schemeMatches =
       scheme === '*' ? ['http', 'https', 'ws', 'wss'].includes(urlScheme) : scheme === urlScheme
     if (!schemeMatches) {
       return false
     }
-    const urlHost = parsed.hostname.toLowerCase()
+    const urlHost = trimTrailingDots(parsed.hostname.toLowerCase())
     const hostMatches =
       wantedHost === '*' ||
       (wantedHost.startsWith('*.')
@@ -194,9 +220,7 @@ function compileTabQueryUrlPattern(pattern: string): TabUrlMatcher | null {
         : urlHost === wantedHost)
     const portMatches =
       normalizedPort === '*' || normalizedPort === (parsed.port || DEFAULT_PORTS[urlScheme])
-    const path = `${parsed.pathname || '/'}${parsed.search}`
-    // Chromium lets a trailing `/*` match the bare directory too.
-    return hostMatches && portMatches && (patternPath === `${path}/*` || matchPath(path))
+    return hostMatches && portMatches && matchPath(parsed)
   }
 }
 

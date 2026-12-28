@@ -54,8 +54,15 @@ const nativeTabSchema = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 const queryInfoSchema = lazyZodSchema(() =>
   z
     .object({
-      url: z.union([z.string(), z.array(z.string())]),
-      title: z.string(),
+      // Chrome reads null as an absent filter.
+      url: z
+        .union([z.string(), z.array(z.string())])
+        .nullish()
+        .transform((value) => value ?? undefined),
+      title: z
+        .string()
+        .nullish()
+        .transform((value) => value ?? undefined),
       active: z.boolean(),
       highlighted: z.boolean(),
       currentWindow: z.boolean(),

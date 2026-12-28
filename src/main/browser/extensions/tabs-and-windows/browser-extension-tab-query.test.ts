@@ -69,6 +69,22 @@ describe('parseTabQueryUrlPatterns', () => {
     expect(matchUrl('https://ex.com/foo/*', 'https://ex.com/foobar')).toBe(false)
   })
 
+  it('matches any scheme, percent-encoded paths and trailing-dot hosts like Chromium', () => {
+    expect(matchUrl('about:blank', 'about:blank')).toBe(true)
+    expect(matchUrl('about:*', 'about:blank')).toBe(true)
+    expect(matchUrl('blob:*', 'blob:https://example.com/a1b2')).toBe(true)
+    expect(matchUrl('devtools://*/*', 'devtools://devtools/bundled/inspector.html')).toBe(true)
+    expect(matchUrl('view-source:*', 'view-source:https://example.com/')).toBe(true)
+    expect(matchUrl('https://example.com./*', 'https://example.com/')).toBe(true)
+
+    const encodedUrl = `https://ja.wikipedia.org/wiki/${encodeURIComponent('日本')}`
+    expect(matchUrl('https://ja.wikipedia.org/wiki/日*', encodedUrl)).toBe(true)
+    expect(matchUrl('https://ja.wikipedia.org/wiki/日本/*', encodedUrl)).toBe(true)
+    expect(matchUrl('https://ex.com/%E1*', 'https://ex.com/%E1')).toBe(true)
+    expect(matchUrl('https://ex.com/日*', 'https://ex.com/%ED%A0%80')).toBe(false)
+    expect(matchUrl('https://ex.com/a/b', 'https://ex.com/a%2Fb')).toBe(false)
+  })
+
   it('rejects malformed url patterns', () => {
     for (const pattern of [
       '',
@@ -81,7 +97,10 @@ describe('parseTabQueryUrlPatterns', () => {
       'http://[bad]/*',
       'https://*.[::1]/*',
       'https://a\\b/*',
-      'data:'
+      'data:',
+      'file://',
+      'about://blank',
+      'https:example.com/*'
     ]) {
       expect(parseTabQueryUrlPatterns(pattern)).toEqual({ ok: false, pattern })
     }
@@ -89,8 +108,9 @@ describe('parseTabQueryUrlPatterns', () => {
 
   it('parses file:// patterns as valid syntax but denies all file:// tabs', () => {
     expect(matchUrl('file:///*', 'file:///etc/hosts')).toBe(false)
+    expect(matchUrl('file://*', 'file:///etc/hosts')).toBe(false)
     expect(matchUrl('<all_urls>', 'file:///etc/hosts')).toBe(false)
-    expect(matchUrl('<all_urls>', 'about:blank')).toBe(false)
+    expect(matchUrl('<all_urls>', 'about:blank')).toBe(true)
     expect(matchUrl('<all_urls>', 'https://example.com/app')).toBe(true)
   })
 })
