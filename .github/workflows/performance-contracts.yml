@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare dev tooling on one ARM runner
+run-name: Verify mobile type outputs and remeasure warm launcher and native checks
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-measure'
-    name: Isolated source, test launcher and phone compiler measurements
+    name: Native probe, test launcher and isolated declaration comparisons
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -29,7 +29,7 @@ jobs:
         run: |
           git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin \
             a1f98a89489ca8598bebaee4ed3a660e54626349 \
-            9e361edfe69ae4f54ac098c957792e85d20dfc9b \
+            e084c778fd090c0e8dc17db31682fa6d70e9702f \
             148b226759ebf57bf5c713a7dc304f1853da997c
           echo "CPUS=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")" >> "$GITHUB_ENV"
 
@@ -74,75 +74,98 @@ jobs:
               values=[mean(r[key] for r in entries) for key in ['wall','cpu','rss']]
               return f'| {label} | {values[0]:.3f} | {values[1]:.3f} | {values[2]:.1f} |'
           def summarize(name,items,note):
-              lines=header(name,note+' Two samples per revision in reverse order, same runner. Averages shown.')
+              lines=header(name,note+' Order balanced across revisions, same runner. Averages shown.')
               for key in ['before','after']:
                   values=[r for r in items if r['variant']==key]
-                  assert len(values)==2
+                  assert len(values) in (2,4)
                   lines.append(row(key,values))
               publish(lines)
-          if sys.argv[1]=='snapshot':
-              entries=rows('snapshots')
-              assert len({(r['n'],r['digest']) for r in entries})==1 and entries[0]['n']>1000
-              summarize('PR #88083 · Snapshot creation',entries,f"Identical reads for {entries[0]['n']:,} files. Setup only.")
+          if sys.argv[1]=='native':
+              entries=[]
+              for line in (d/'native-times').read_text().splitlines():
+                  variant,wall,user,syscpu,rss=line.split()
+                  entries.append(dict(variant=variant,wall=float(wall),cpu=float(user)+float(syscpu),rss=float(rss)/1024))
+              summarize('PR #88147 · Native build preparation',entries,'Warm runtime probe after dependency installation. A real N-API 8 rebuild was loaded separately.')
           elif sys.argv[1]=='types':
               old,new=(json.loads((d/(key+'-types.json')).read_text()) for key in ['before','after'])
-              assert all(old[k]==new[k] for k in ['declarations','phone','tests','digest'])
-              assert len(old['results'])==len(new['results'])==3
-              assert old['results'][2]['n']==new['results'][2]['n']
-              lines=header('PR #88091 · Mobile contract types',f"Same {len(old['tests'])} tests and identical {old['declarations']:,} declarations including {old['phone']} phone declarations. One run per revision on the same checkout.")
+              prior=old['raw']['decl']
+              count=len(prior)
+              phone={k:v for k,v in prior.items() if k.startswith('mobile/')}
+              assert count and phone
+              print('Test array order equal',old['tests']==new['tests'])
+              assert sorted(old['tests'])==sorted(new['tests'])
+              lines=header('PR #88091 · Phone declarations',f"Same {len(old['tests'])} tests. Each pass invokes the existing contract checker. The extra strict pass uses identical desktop outputs for both phone configurations.")
               for i,title in enumerate(['phone','host','strict']):
                   for rev in [old,new]:
                       r=rev['results'][i]
                       lines.append(row(f"{title} {rev['variant']} ({r['n']:,} files)",[r]))
-              publish(lines)
+              lines.append('')
+              for label in ['raw','fixed']:
+                  item=new[label]
+                  decl=item['decl']
+                  changes=sorted(k for k in set(prior)|set(decl) if prior.get(k)!=decl.get(k))
+                  host=set(new['host'])
+                  phone_changes=[k for k in changes if k.startswith('mobile/')]
+                  other_changes=[k for k in changes if k not in host]
+                  print(label,'mismatches',len(changes),changes[:10],'outside host',other_changes[:10])
+                  lines.append(f"- {label} comparison with {count:,} baseline declarations. {len(phone_changes)} of {len(phone)} phone declarations and {len(changes)} total differed. {len(other_changes)} differences outside the unchanged host producer.")
+                  if label=='fixed':
+                      publish(lines)
+                      assert not changes and item['paths']==old['raw']['paths']
+                  assert not phone_changes and not other_changes
           elif sys.argv[1]=='launcher':
               entries=rows('workers')
-              assert len(entries)==5
+              assert len(entries)==9
               for r,stats in zip(entries,(d/'launcher-times').read_text().splitlines(),strict=True):
                   wall,user,system,rss=map(float,stats.split())
                   r.update(wall=wall,cpu=user+system,rss=rss/1024)
               old=[r for r in entries if r['variant']=='before']
               new=[r for r in entries if r['variant']=='after']
               assert all(r['count']>0 for r in old) and all(r['count']==0 for r in new)
-              summarize('PR #88129 · Warm test launcher', entries, f"Same worker probe via the repository wrapper on the hosted runner with CI unset for local cache behavior. During the test, launcher esbuild children went from {mean(r['mib'] for r in old):.1f} MiB anonymous memory and {mean(r['threads'] for r in old):.0f} threads to zero. Peak RSS below is the largest individual process.")
+              summarize('PR #88129 · Warm test launcher', entries, f"Four runs per revision of the same worker probe via the repository wrapper on the hosted runner with CI unset for local cache behavior. During the test, launcher esbuild children went from {mean(r['mib'] for r in old):.1f} MiB anonymous memory and {mean(r['threads'] for r in old):.0f} threads to zero. Peak RSS below is the largest individual process.")
           PROBE
-          cat > .tmp/compare/snapshot.mjs <<'PROBE'
-          import { createHash } from 'node:crypto'
-          import { execFileSync } from 'node:child_process'
-          import { appendFileSync } from 'node:fs'
-          import { resolve } from 'node:path'
-          const [, , variant] = process.argv
-          const { createTreeSnapshot, openTreeSnapshot } = await import(resolve('.tmp/compare',variant,'tree-snapshot.mjs'))
-          const files = execFileSync('git', ['ls-files','-z'], {encoding:'utf8',maxBuffer:64000000}).split('\0').filter(Boolean)
-          const t = performance.now(), cpu = process.cpuUsage()
-          const env = await createTreeSnapshot(process.cwd(),files)
-          const took = process.cpuUsage(cpu)
-          const wall = (performance.now()-t)/1000
-          const rss = process.resourceUsage().maxRSS/1024
-          Object.assign(process.env,env)
-          const snapshot = openTreeSnapshot(process.cwd())
-          const wanted = files.filter(f=>/\.(?:[cm]?[jt]sx?|json|css|ya?ml|md)$/.test(f))
-          const hash = createHash('sha256')
-          let n = 0
-          for (let i=0;i<wanted.length;i+=2000) {
-            for (const [file,text] of snapshot.read(wanted.slice(i,i+2000))) {
-              n++
-              hash.update(file).update('\0').update(text).update('\0')
-            }
-          }
-          appendFileSync('.tmp/compare/snapshots',JSON.stringify({variant,wall,cpu:(took.user+took.system)/1e6,rss,n,digest:hash.digest('hex')})+'\n')
-          PROBE
-          cat > .tmp/compare/snap.sh <<'PROBE'
+          cat > .tmp/compare/native.sh <<'PROBE'
           set -euo pipefail
           dir=.tmp/compare
-          source_dir=config/scripts/static-analysis/tree-snapshot
-          mkdir -p "$dir"/{before,after}
-          git show "HEAD:$source_dir/tree-snapshot-reader.mjs" > "$dir/before/tree-snapshot-reader.mjs"
-          git show "HEAD:$source_dir/tree-snapshot.mjs" > "$dir/before/tree-snapshot.mjs"
-          git show "9e361edfe69ae4f54ac098c957792e85d20dfc9b:$source_dir/tree-snapshot.mjs" > "$dir/after/tree-snapshot.mjs"
-          for variant in before after after before; do
-            timeout 80s node "$dir/snapshot.mjs" "$variant"
+          source=config/scripts/orcad-distribution/prebuilds/orcad-prebuild-node-gyp.mjs
+          probe=config/scripts/native-build/node-addons/ensure-native-runtime.mjs
+          trap 'git restore --worktree -- "$source"' EXIT
+          for variant in warm before after after before; do
+            if [ "$variant" = after ]; then
+              git show "e084c778fd090c0e8dc17db31682fa6d70e9702f:$source" > "$source"
+            else
+              git restore --worktree -- "$source"
+            fi
+            timeout 60s python3 "$dir/meter.py" "$dir/measured" node "$probe" --runtime=node
+            echo "$variant $(cat "$dir/measured")" >> "$dir/native-times"
           done
+          git show "e084c778fd090c0e8dc17db31682fa6d70e9702f:$source" > "$source"
+          MAKEFLAGS=-j2 npm_config_jobs=2 timeout 90s node "$dir/native-smoke.mjs"
+          PROBE
+          cat > .tmp/compare/native-smoke.mjs <<'PROBE'
+          import {mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs'
+          import {resolve,dirname,join} from 'node:path'
+          import {tmpdir} from 'node:os'
+          import {createRequire} from 'node:module'
+          import assert from 'node:assert/strict'
+          const require=createRequire(import.meta.url)
+          const {nodeGypRebuild}=await import(resolve('config/scripts/orcad-distribution/prebuilds/orcad-prebuild-node-gyp.mjs'))
+          const workDir=mkdtempSync(join(tmpdir(),'probe-rebuild-'))
+          try {
+           const stagedDir=join(workDir,'addon')
+           mkdirSync(stagedDir)
+           writeFileSync(join(stagedDir,'binding.gyp'),JSON.stringify({targets:[{target_name:'probe',sources:['probe.cc']}]}))
+           writeFileSync(join(stagedDir,'probe.cc'),`#include <node_api.h>
+          NAPI_MODULE_INIT() {
+            napi_value version;
+            if (napi_create_uint32(env,NAPI_VERSION,&version) != napi_ok) return nullptr;
+            return version;
+          }
+          `)
+           const release=await nodeGypRebuild({workDir,stagedDir,nodeDir:dirname(dirname(process.execPath)),staticCxxRuntime:false})
+           assert.equal(require(join(release,'probe.node')),8)
+           console.log('PASS real rebuild and require, N-API 8')
+          } finally {rmSync(workDir,{recursive:true,force:true})}
           PROBE
           cat > .tmp/compare/worker.mjs <<'PROBE'
           import { test, expect } from 'vitest'
@@ -181,7 +204,7 @@ jobs:
           test ! -e "$testfile"
           cp "$dir/worker.mjs" "$testfile"
           trap 'unlink "$testfile"; git restore --worktree -- "$launcher"' EXIT
-          for variant in warm before after after before; do
+          for variant in warm before after after before after before before after; do
             if [ "$variant" = after ]; then
               git show "148b226759ebf57bf5c713a7dc304f1853da997c:$launcher" > "$launcher"
             else
@@ -195,35 +218,70 @@ jobs:
           done
           PROBE
           cat > .tmp/compare/mobile.mjs <<'PROBE'
-          import { createHash } from 'node:crypto'
-          import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-          import { resolve,relative } from 'node:path'
+          import { hash } from 'node:crypto'
+          import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+          import { dirname, resolve, relative } from 'node:path'
           import { runProcessSync } from '@orca/process-host'
+          import assert from 'node:assert/strict'
           const gate=await import(resolve('mobile/scripts/check-node-tests-typecheck.mjs'))
           const variant=process.argv[2], dir=resolve('.tmp/compare')
-          const results=[], output=resolve(gate.DECLARATION_OUTPUT), hash=createHash('sha256')
-          let declarations=0,phone=0
-          function run(spec) {
+          const results=[], output=resolve(gate.DECLARATION_OUTPUT)
+          const hostCache=resolve(dir,'host-baseline')
+          let host=[], hostInputs, raw, fixed
+          function strict(pass) {
+            const paths=pass.files.slice().sort()
+            const decl=Object.fromEntries(paths.filter(file=>file.startsWith(output+'/')).map(file=>[
+              relative(output,file), hash('sha256',readFileSync(file))
+            ]))
+            const problems=gate.checkNodeTestProgram(paths,{realRoot:process.cwd(),expected:gate.readNodeTestRoots()})
+            assert.deepEqual(problems,[])
+            return {paths,decl}
+          }
+          function invoke(spec,title) {
             const timing=resolve(dir,'timing')
             const res=runProcessSync({...spec,program:'python3',args:[resolve(dir,'meter.py'),timing,spec.program,...spec.args]})
             const [wall,user,sys,kib]=readFileSync(timing,'utf8').trim().split(/\s+/).map(Number)
             const pass=gate.parseCompilerPass(res.stdout+'\n'+res.stderr,res.code)
-            if (!pass.ok) throw new Error(JSON.stringify(pass.diagnostics.slice(0,5)))
-            const files=pass.files.sort()
-            for(const file of files) {
-              if(!file.startsWith(output+'/')) continue
-              const name=relative(output,file)
-              hash.update(name).update('\0').update(readFileSync(file)).update('\0')
-              declarations++
-              if(name.startsWith('mobile/'))phone++
+            if(!pass.ok)throw new Error(JSON.stringify(pass.diagnostics.slice(0,5)))
+            const stats={title,wall,cpu:user+sys,rss:kib/1024,n:pass.files.length}
+            results.push(stats)
+            console.log(variant,JSON.stringify(stats))
+            return {res,pass}
+          }
+          function run(spec) {
+            const project=relative(process.cwd(),spec.args[spec.args.indexOf('-p')+1])
+            if(project===gate.DECLARATION_PROJECTS[0])return invoke(spec,'phone').res
+            if(project===gate.DECLARATION_PROJECTS[1]){
+              const {res,pass}=invoke({...spec,args:[...spec.args,'--listEmittedFiles']},'host')
+              hostInputs=pass.files.slice().sort()
+              const emitted=res.stdout.split(/\r?\n/).filter(l=>l.startsWith('TSFILE: ')).map(l=>l.slice(8).trim())
+              assert(emitted.length>1000 && emitted.every(f=>f.startsWith(output+'/')))
+              host=emitted.map(f=>relative(output,f)).sort()
+              if(variant==='before')for(const f of host) {
+                mkdirSync(dirname(resolve(hostCache,f)),{recursive:true})
+                copyFileSync(resolve(output,f),resolve(hostCache,f))
+              }
+              return res
             }
-            results.push({wall,cpu:user+sys,rss:kib/1024,n:files.length})
+            const {res,pass}=invoke(spec,'strict')
+            raw=strict(pass)
+            if(variant==='after'){
+              const old=JSON.parse(readFileSync(resolve(dir,'before-types.json')))
+              assert.deepEqual(hostInputs,old.hostInputs)
+              assert.deepEqual(host,old.host)
+              const drift=host.filter(f=>!readFileSync(resolve(output,f)).equals(readFileSync(resolve(hostCache,f))))
+              console.log('Unchanged host inputs',hostInputs.length,'emitted',host.length,'byte differences',drift.length,drift.slice(0,5))
+              for(const f of drift)copyFileSync(resolve(hostCache,f),resolve(output,f))
+              fixed=strict(invoke(spec,'strict with controlled host').pass)
+            }
             return res
           }
-          if (existsSync(output)) throw new Error('expected clean output')
+          if(existsSync(output))throw new Error('expected clean output')
           const checked=gate.runNodeTestsTypecheck({run})
-          if(!checked.ok || !checked.programTestFiles.length || !phone || existsSync(output))throw new Error('incomplete check')
-          writeFileSync(resolve(dir,variant+'-types.json'), JSON.stringify({variant,results,declarations,phone,tests:checked.programTestFiles,digest:hash.digest('hex')}))
+          if(!checked.ok || !checked.programTestFiles.length || existsSync(output))throw new Error('incomplete check')
+          const tests=checked.programTestFiles
+          console.log('Strict test inputs',tests,'declarations',Object.keys(raw.decl).length)
+          writeFileSync(resolve(dir,variant+'-types.json'),JSON.stringify({variant,results,host,hostInputs,tests,raw,fixed}))
           PROBE
           cat > .tmp/compare/types.sh <<'PROBE'
           set -euo pipefail
@@ -235,20 +293,23 @@ jobs:
           timeout 340s node .tmp/compare/mobile.mjs after
           PROBE
 
-      - name: Verify snapshot reads and time creation
+      - name: Verify actual native build and warm probes
         run: |
-          taskset -c "$CPUS" bash .tmp/compare/snap.sh
-          python3 .tmp/compare/report.py snapshot
+          taskset -c "$CPUS" bash .tmp/compare/native.sh
+          python3 .tmp/compare/report.py native
 
       - name: Measure launcher overlap and elapsed time
+        if: ${{ !cancelled() }}
         run: |
           taskset -c "$CPUS" bash .tmp/compare/launch.sh
           python3 .tmp/compare/report.py launcher
 
       - name: Install mobile type dependencies
+        if: ${{ !cancelled() }}
         run: pnpm -C mobile install --frozen-lockfile --ignore-scripts --child-concurrency=2
 
       - name: Check declarations and measure each contract stage
+        if: ${{ !cancelled() }}
         run: |
           taskset -c "$CPUS" bash .tmp/compare/types.sh
           python3 .tmp/compare/report.py types
