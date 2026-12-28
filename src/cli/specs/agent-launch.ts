@@ -43,14 +43,19 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
       section: 'Agents',
       summary: 'List agent CLIs installed on this host, with their --agent IDs'
     },
-    usage: 'orca agent installed [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
+    usage: 'orca agent installed [--worktree <selector>] [--supports chat|bot] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'supports'],
     notes: [
       "Lists the agents Orca detects on the host that can start: ones turned off in Settings → Agents are left out, and ones set up there with a custom command are included. Each `id` is what `orca agent launch --agent` and `orca worktree create --agent` take; `default` marks the user's default agent.",
+      'Use --supports chat for native chat agents or --supports bot for agents that can run a bot. Both exclude terminal-only agents.',
+      'In JSON, capabilities.chat and capabilities.bot describe those filters. modelSelection means the agent supports --model at launch. modelListing means `orca agent models` can query it. These describe support in this CLI, without checking host versions, sign-in or live models. Agents unknown to this CLI omit capabilities.',
       'This lists installed agent CLIs, not running agents; use `orca agent list` for those.',
       '--worktree checks where that workspace runs agents, such as its SSH host or WSL distro. A stopped WSL distro is not started to check.'
     ],
-    examples: ['orca agent installed --json', 'orca agent installed --worktree active']
+    examples: [
+      'orca agent installed --json',
+      'orca agent installed --supports bot --worktree active'
+    ]
   },
   {
     path: ['agent', 'models'],
