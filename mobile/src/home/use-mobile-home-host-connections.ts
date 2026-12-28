@@ -89,18 +89,19 @@ export function useMobileHomeHostConnections(
     () => (autoConnectHostKey ? autoConnectHostKey.split('\n') : []),
     [autoConnectHostKey]
   )
-  const allClients = useAllHostClients(hostIds, {
-    autoConnectHostIds,
-    closeUnusedOnRelease: true
-  })
   const primeHosts = usePrimeHosts()
-  const subscriptionsRef = useRef(new Map<string, { client: RpcClient; cleanup: () => void }>())
-
+  // Prime before useAllHostClients acquires so openHostClientEntry hits primedHosts instead of re-running loadHosts.
   useEffect(() => {
     if (hosts.length > 0) {
       primeHosts(hosts)
     }
   }, [hosts, primeHosts])
+
+  const allClients = useAllHostClients(hostIds, {
+    autoConnectHostIds,
+    closeUnusedOnRelease: true
+  })
+  const subscriptionsRef = useRef(new Map<string, { client: RpcClient; cleanup: () => void }>())
 
   // Reconcile during render: allClients rebuilds per host tick, and an effect would commit Home twice.
   const [reconciledFrom, setReconciledFrom] = useState<{

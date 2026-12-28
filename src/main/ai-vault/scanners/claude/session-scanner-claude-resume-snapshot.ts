@@ -9,7 +9,7 @@ import { CLAUDE_RECENT_RESPONSES, type ClaudeUsageTokens } from './claude-respon
 import type { ClaudeSessionParseState } from './session-scanner-primary-parsers'
 
 // Bump when the Claude fold changes meaning, so older snapshots fall back to one full parse.
-const CLAUDE_SNAPSHOT_VERSION = 1
+const CLAUDE_SNAPSHOT_VERSION = 2
 
 export function claudeParseStateSnapshot(state: ClaudeSessionParseState): unknown {
   return {
