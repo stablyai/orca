@@ -77,7 +77,7 @@ export async function failNeverReady(
     db,
     failed,
     screen,
-    (handle, type) => runtime.notifyMessageArrived(handle, type),
+    (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type),
     unresponsive ? workerAgentFallbackHandOff(runtime) : undefined
   )
 }
