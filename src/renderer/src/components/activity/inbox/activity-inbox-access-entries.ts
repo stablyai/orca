@@ -1,5 +1,5 @@
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
 /** A request is a to-do: listed until it is decided or expires, opened or not. */
