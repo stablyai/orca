@@ -37,7 +37,10 @@ const event = (name, f) => step(name, async (n) => { const before = pid0; try { 
 await step('the older app uses the host first', async (n) => { await until('the older driver', () => fs.existsSync(`${oOut}/up`), 30000); n.version = await older('start'); must(n.version === OTHER, n.version); await older('add'); n.connectMs = await older('connect', 240000); await older('project'); Object.assign(n, state()); must(n.server === 'node', n.server) }, F)
 await step('the newer app moves the host to Bun, 4 terminals and a chat', async (n) => {
   await start(); await sleep(4000); await ui.clear(); n.version = await api('window.api.updater?.getVersion?.() ?? null'); must(n.version === VERSION, n.version)
-  await ui.addHost('h1'); n.connectMs = await ui.connect('h1'); n.first = state()
+  // A host keeps its old server while any terminal lives, and the older app opens one by itself.
+  hx('h1', 'pkill -HUP -f "[s]hell-ready/bash/rcfile"; sleep 2; pkill -KILL -f "[s]hell-ready/bash/rcfile"; true', { ok: false })
+  await ui.addHost('h1'); n.connectMs = await ui.connect('h1')
+  await until('this build active on the host', () => hx('h1', 'cat ~/.orca-remote/orcad-active.json').includes(`"activeAppVersion": "${VERSION}"`), 180000, 1000); await sleep(5000); n.first = state(); n.olderAfterUpdate = (await soft('answers')).value; n.olderCard = (await soft('card')).value
   if (!JSON.stringify(await rpc(ui.id('h1'), 'repo.list')).includes('/home/tester/demo')) await ui.addProject('h1', '/home/tester/demo', 'git')
   await until('the row', () => ui.row('main').isVisible(), 60000); await ui.openWorkspace('main'); if (!(await ui.term().isVisible().catch(() => false))) await ui.newTerminal()
   while ((await ui.tabs().count()) < 4) await ui.newTerminal()
@@ -55,7 +58,7 @@ await event('10 reconnects of the older app during an agent turn', async (n) => 
   await until('the end of the turn', async () => (await chat().getAttribute('data-native-chat-working')) !== 'true', 600000, 3000); const b = count(); n.turn = { a, b }; must(b.pid === a.pid && b.n >= 2690, `the agent turn was cut off at ${b.n} of 2699`)
 })
 for (const i of [1, 2]) await event(`network away for 60 s, ${i}`, async (n) => { drop('h1', true); await sleep(60000); drop('h1', false); await sleep(150000) })
-await event('3 restarts of the older app', async (n) => { n.connects = []; for (let i = 0; i < 3; i++) { await soft('quit'); await soft('start'); const r = await soft('answers'); if (r.value !== true) { const c = await soft('connect', 120000); n.connects.push(c.value ?? c.error) } else n.connects.push('by itself'); await sleep(20000) } })
+await event('3 restarts of the older app', async (n) => { n.connects = []; for (let i = 0; i < 3; i++) { await soft('quit'); await soft('start'); await sleep(15000); const r = await soft('answers'); if (r.value !== true) { const c = await soft('connect', 120000); n.connects.push(c.value ?? c.error) } else n.connects.push('by itself'); await sleep(20000) } })
 await event('host at 15 % of one core for 4 minutes, older app reconnects', async (n) => {
   execFileSync('docker', ['update', '--cpus', '0.15', 'h1']); try { n.connects = []; const end = Date.now() + 240000; while (Date.now() < end) { await soft('disconnect'); const r = await soft('connect', 90000); n.connects.push(r.value ?? r.error); await sleep(10000) } } finally { execFileSync('docker', ['update', '--cpus', String(os.cpus().length), 'h1']) } await sleep(150000)
 })

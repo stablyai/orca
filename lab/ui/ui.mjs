@@ -37,6 +37,7 @@ export async function openSettings(search) {
       .isVisible()
       .catch(() => false))
   ) {
+    await clear() // an intro dialog may have opened meanwhile
     await p()
       .getByRole('button', { name: /^(Settings|Account)$/ })
       .first()
