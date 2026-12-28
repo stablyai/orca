@@ -1,5 +1,10 @@
+import {
+  installBackendBrowserLogin,
+  installBackendCertificateHandler
+} from './backend-browser-auth'
+import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
-import { app, powerMonitor, session, type BrowserWindow } from 'electron'
+import { app, powerMonitor, type BrowserWindow } from 'electron'
 import { registerLazyMobileHandlers } from '../ipc/register-lazy-mobile-handlers'
 import { publishDesktopRelayStatus } from './cloud-startup/main-process-relay-status'
 import { installBackendServerCalls } from '../ipc/runtime-client/backend-server-calls'
@@ -18,7 +23,6 @@ import { installBackendBrowserRows } from '../backend-desktop/backend-browser-ro
 import { sweepOrphanedAgentBrowserSessionsIfPresent } from '../browser/agent-browser/helper-process/sweep-orphaned-sessions'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
-import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
@@ -62,8 +66,6 @@ import { createBackendWindowHostBridge } from '../window/ownership/backend-windo
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
 import { createBackendJiraImageReader } from '../jira/attachments/backend-image-reader'
-import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
-import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { applyElectronProxySettings } from '../network/proxy-settings'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
@@ -110,41 +112,11 @@ export async function initializeBackendOwnedMainProcessReady(
     serveWithoutDesktopWindow: false,
     warn: console.warn
   })
-  installElectronProxyRequestGuard(session.defaultSession)
-  app.on('login', (event, webContents, details, authInfo, callback) => {
-    handleElectronProxyLogin(
-      event,
-      webContents,
-      details,
-      authInfo,
-      callback,
-      session.defaultSession
-    )
-    getLoadedBrowserHub()?.handleBrowserGuestLogin(event, webContents, details, authInfo, callback)
-  })
+  installBackendBrowserLogin()
   const canonicalUserDataPath = getCanonicalUserDataPath()
   preservePreviousHangDetection(canonicalUserDataPath)
   const hangWatchdog = installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
-  app.on(
-    'certificate-error',
-    (event, webContents, url, error, certificate, callback, isMainFrame) => {
-      const hub = getLoadedBrowserHub()
-      // No browser guest exists before the hub loads; reject like its unmanaged-guest path.
-      if (!hub) {
-        callback(false)
-        return
-      }
-      hub.browserCertificateTrustController.handleCertificateError({
-        event,
-        webContents,
-        url,
-        error,
-        certificate,
-        callback,
-        isMainFrame
-      })
-    }
-  )
+  installBackendCertificateHandler()
   const identity = state.devInstanceIdentity
   if (!identity) {
     throw new Error('Development identity is unavailable')
@@ -178,6 +150,7 @@ export async function initializeBackendOwnedMainProcessReady(
   let handleRuntimeControl:
     | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
     | undefined
+  let readPluginShortcuts: (() => BackendBootstrap['pluginShortcuts']) | undefined
   let readWindowRestore:
     | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
     | undefined
@@ -187,6 +160,7 @@ export async function initializeBackendOwnedMainProcessReady(
     deferRestart: recovery.deferRestart,
     role: 'runtime',
     readWindowRestore: () => readWindowRestore?.(),
+    readPluginShortcuts: () => readPluginShortcuts?.(),
     onRuntimeControl: (method, params, signal) =>
       handleRuntimeControl
         ? handleRuntimeControl(method, params, signal)
@@ -282,10 +256,14 @@ export async function initializeBackendOwnedMainProcessReady(
   const disposeNativeSettingsEffects = installBackendNativeSettingsEffects(nativeSettings)
   registerBackendRepoPickers(mainWindow, coreIpcForwarder)
   const disposeBackendNativeIpc = registerBackendNativeIpc({
+    backend,
     nativeSettings,
     canonicalUserDataPath,
     onQuit: () => app.quit(),
     onBeforeRelaunch: () => nativeUiWrites.preparePlainRestart(),
+    registerPluginShortcuts: (read) => {
+      readPluginShortcuts = read
+    },
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
       setDesktopSettingsSnapshotHandler((next, updateUi) => {
         nativeSettings.applySettings(next)

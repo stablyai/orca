@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BackendPluginShortcutsSchema } from './backend-service-contract'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../clipboard/clipboard-image'
 import { CLIPBOARD_TEXT_READ_MAX_BYTES } from '../clipboard/clipboard-text'
 import { PATH_EXISTENCE_BATCH_MAX } from '../file-access/path-existence-batch'
@@ -70,6 +71,10 @@ export type TerminalRestoreStep = (typeof terminalRestoreSteps)[number]
 
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
+    z.object({
+      call: z.literal('setPluginShortcuts'),
+      args: BackendPluginShortcutsSchema
+    }),
     z.object({
       call: z.literal('authorizeLocalPath'),
       args: z.object({ path: z.string() })

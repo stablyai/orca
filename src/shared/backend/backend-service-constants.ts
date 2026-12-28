@@ -101,6 +101,7 @@ export type BackendBootstrap = {
   windowRestoresTerminals?: boolean
   agentHookEndpointNamespace?: string
   windowRestore?: BackendWindowRestore
+  pluginShortcuts?: { overrides: Record<string, string[] | undefined>; floating?: boolean }
   orcaRootTrace?: OrcaRootTrace
   desktopLaunchId?: string
   backendRestarted?: boolean

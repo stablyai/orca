@@ -1,5 +1,10 @@
+import { isDeepStrictEqual } from 'node:util'
+import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
+import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
+import type { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { FILESYSTEM_DOWNLOAD_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
 import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
 import { getUnavailableKeybindingActionIds } from '../../shared/keybindings/keybinding-feature-gates'
@@ -68,6 +73,8 @@ export type RegisterBackendNativeIpcOptions = {
   homePath?: string
   onQuit?: () => void
   onBeforeRelaunch?: () => void | Promise<void>
+  backend?: BackendSupervisor
+  registerPluginShortcuts?: (read: () => BackendBootstrap['pluginShortcuts']) => void
   registerFirstSettingsSnapshot?: (listener: (settings: Readonly<GlobalSettings>) => void) => void
 }
 
@@ -167,9 +174,63 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     })
   let keybindings = createKeybindings()
   state.core.keybindings = keybindings
-  registerLazyKeybindingHandlers(keybindings)
+  const { backend } = options
+  const pluginCalls = createBackendDesktopCoreCalls(backend)
+  let unsubscribeFloatingKeybindingSync: (() => void) | undefined
+  let sent: BackendBootstrap['pluginShortcuts']
+  const readShortcuts = () => ({
+    overrides: keybindings.getOverrides(),
+    floating: keybindings.committedFloatingWorkspaceShortcutsActive()
+  })
+  options.registerPluginShortcuts?.(() => {
+    sent = readShortcuts()
+    // Before the first profile snapshot only the core knows whether floating shortcuts are active.
+    return unsubscribeFloatingKeybindingSync ? sent : { overrides: sent.overrides }
+  })
+  const syncPluginShortcuts = (): void => {
+    if (!backend?.getConnectionState().connected) {
+      return
+    }
+    const current = readShortcuts()
+    if (isDeepStrictEqual(current, sent)) {
+      return
+    }
+    sent = current
+    void pluginCalls
+      .setPluginShortcuts(current.overrides, current.floating)
+      .catch((error: unknown) => {
+        if (sent === current) {
+          sent = undefined
+        }
+        console.warn('[plugins] shortcut sync failed:', error)
+      })
+  }
+  let connected = backend?.getConnectionState().connected ?? false
+  let hadConnection = connected
+  if (connected) {
+    syncPluginShortcuts()
+  }
+  const unsubscribePluginShortcuts = backend?.onConnectionStateChanged((next) => {
+    if (next.connected && !connected) {
+      syncPluginShortcuts()
+      if (hadConnection) {
+        broadcastToAllWindows('plugins:changed', {
+          contentPacksChanged: true,
+          requiredPluginFailuresChanged: true
+        })
+        broadcastToAllWindows('plugins:statusBarChanged', {})
+      }
+      hadConnection = true
+    }
+    connected = next.connected
+  })
+  registerLazyKeybindingHandlers(keybindings, syncPluginShortcuts)
   const syncFloating = () =>
-    installFloatingWorkspaceKeybindingSync({ store: nativeSettings, keybindings })
+    installFloatingWorkspaceKeybindingSync({
+      store: nativeSettings,
+      keybindings,
+      onChanged: syncPluginShortcuts
+    })
 
   const computerAwakeModeOf = (settings = initialSettings) =>
     normalizeComputerAwakeMode(settings.computerAwakeMode, settings.keepComputerAwakeWhileAgentsRun)
@@ -205,8 +266,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     keybindings = createKeybindings(settings)
     state.core.keybindings = keybindings
     removeHandlers(KEYBINDINGS_IPC_CHANNELS)
-    registerLazyKeybindingHandlers(keybindings)
+    registerLazyKeybindingHandlers(keybindings, syncPluginShortcuts)
     unsubscribeFloatingKeybindingSync = syncFloating()
+    syncPluginShortcuts()
     const next = keybindings.getSnapshot()
     if (
       prevFloating !== next.floatingWorkspaceShortcutsActive ||
@@ -221,7 +283,6 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
         .catch(() => {})
     }
   }
-  let unsubscribeFloatingKeybindingSync: (() => void) | undefined
   options.registerFirstSettingsSnapshot?.(hydrateKeybindings)
   const unsubscribeNativeSettings = nativeSettings.onSettingsChanged((updates, settings) => {
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
@@ -291,6 +352,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       return
     }
     disposed = true
+    unsubscribePluginShortcuts?.()
     unsubscribeNativeSettings()
     unsubscribeFloatingKeybindingSync?.()
     unsubscribeKeepAwakePolicy()

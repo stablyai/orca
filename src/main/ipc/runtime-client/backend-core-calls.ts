@@ -1,3 +1,4 @@
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
@@ -30,6 +31,7 @@ import {
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
+  setPluginShortcuts(overrides: KeybindingOverrides, floating: boolean): Promise<void>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
@@ -65,6 +67,9 @@ export function createBackendDesktopCoreCalls(
   }
 
   return {
+    async setPluginShortcuts(overrides, floating) {
+      await invoke({ call: 'setPluginShortcuts', args: { overrides, floating } })
+    },
     async authorizeLocalPath(path) {
       const raw = await invoke({ call: 'authorizeLocalPath', args: { path } })
       const parsed = AuthorizeLocalPathResultSchema.safeParse(raw)
