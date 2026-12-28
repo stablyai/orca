@@ -44,6 +44,8 @@ export type BotsListAnswer = {
 }
 
 export type BotRpcResults = {
+  'bots.lark.ownerDm': ConnectorLarkResult<LarkOwnerDmSettings>
+} & {
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
   'bots.access.redeem': BotAccessRedeemOutcome
@@ -55,7 +57,6 @@ export type BotRpcResults = {
   'bots.groups.list': { groups: BotGroup[] }
   'bots.import.sources': { sources: BotImportSource[] }
   'bots.list': BotsListAnswer
-  'bots.lark.ownerDm': ConnectorLarkResult<LarkOwnerDmSettings>
   'bots.request.outcome': BotRequestCardReading
   'bots.roster': { bots: BotRosterEntry[] }
   'bots.session.start': { sessionId: string }
