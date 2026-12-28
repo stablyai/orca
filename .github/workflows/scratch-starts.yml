@@ -1,0 +1,49 @@
+# SCRATCH, never merged: lab/mem/METHOD.md
+name: scratch starts
+on:
+  push:
+    branches: [nwparker/scratch-adhoc-release]
+    paths: [lab/starts/run.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', VERSION: 1.4.325-adhoc.20261228004214, NEW: 1.4.325-adhoc.20261228004214, SERVERS: '52197932752', GH_TOKEN: '${{ github.token }}' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/starts/run.json)" >> "$GITHUB_OUTPUT"
+  server:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).server[0]
+    strategy: { fail-fast: false, matrix: { arch: '${{ fromJSON(needs.plan.outputs.j).arch }}', round: '${{ fromJSON(needs.plan.outputs.j).server }}' } }
+    name: starts ${{ matrix.arch }} ${{ matrix.round }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 200
+    env: { ARCH: '${{ matrix.arch }}', ROUND: '${{ matrix.round }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - run: |
+          set -euo pipefail
+          D=$([ $ARCH = arm64 ] && echo arm64 || echo amd64); mkdir -p ~/out ~/rel
+          gh release download v$VERSION -R stablyai/orca-adhoc -p "orca-ide_${VERSION}_$D.deb" -D ~/pkg
+          gh run download $SERVERS -R "$GITHUB_REPOSITORY" -n server-$ARCH -D ~/rel
+          (cd ~/rel; head -n 1 *.sha256 | sha256sum --check --strict)
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox iptables zstd ~/pkg/orca-ide_${VERSION}_$D.deb > ~/out/apt.log 2>&1
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - run: |
+          cd lab/ui; all=(node bun node2 bun-daemon); red=0; free -m; swapon --show || true
+          for i in 0 1 2 3; do
+            m=${all[$(( (i + ROUND) % 4 ))]}; L=$HOME/lab-$m; mkdir -p $L/run $L/.config/orca $HOME/out/$((i+1))-$m; chmod 700 $L/run; ssh-keygen -q -t ed25519 -N '' -f $L/key; echo "=== $m"
+            MODE=$m PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 LABHOME=$L OUT=$HOME/out/$((i+1))-$m REL=$HOME/rel APPBIN=/opt/Orca/orca-ide timeout 3000 node starts.mjs || red=1
+            pkill -9 -x orca-ide || true; pkill -9 -f orca-terminal-host || true; docker rm -f h1 || true; sudo iptables -D OUTPUT -d 172.30.0.11 -j DROP 2>/dev/null || true; sudo iptables -D INPUT -s 172.30.0.11 -j DROP 2>/dev/null || true; sleep 3
+          done; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'starts-${{ matrix.arch }}-${{ matrix.round }}', path: ~/out, retention-days: 14 }

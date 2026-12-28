@@ -27,3 +27,12 @@ pages and the container total, and within one limit step on need; else that job'
 SAMPLE, raised before any counted round: 6 clean runners on x64 and 6 on arm64 (each: node, bun, node2, bun-daemon), and 4 for the desktop. Counted rounds are 1-6 and 1-4.
 "All but one" keeps its meaning. Each process also reports device:inode of its program file, to show which processes share one.
 ARM64: the app never turns the Bun daemon on for arm64 hosts, so `bun-daemon` there is set by hand in the host's switch file: a what-if, not something users can get today.
+
+STARTS, added after the first counted rounds and before any run of this part. Another study saw a fresh copy of the Node server hold about 127 MB more on its first start than after a restart.
+The counted rounds 1-6 only read the second start (idle, work, network drop) and the third (after the kill, and NEED), so they show LATER STARTS only and are reported under that name.
+Users get a fresh copy with each install or update, so the first start is the comparison that counts. New rounds, 6 clean runners on x64 and 6 on arm64, node / bun / node2 / bun-daemon in rotated order:
+fresh copy, FIRST START: idle 120 s, work + 120 s, then NEED with the same limits and rules. Then the host restarts with an empty page cache: LATER START, the same readings.
+Every reading notes how often this copy was started (distinct server processes) and the files in its compile cache. First and later starts are never pooled. All values of the Node servers are shown, not
+only medians. No saving is claimed for a start kind if its Node values fall into two levels.
+A flood that stops without memory pressure (no kill, < 100 MB re-read, same processes) is the frozen flood of lab/stall. It is counted and reported, and that limit is tried once more in a new terminal.
+WORTH IT is judged on the first start, and the later start is given beside it.
