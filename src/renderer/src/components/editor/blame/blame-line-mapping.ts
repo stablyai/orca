@@ -43,6 +43,24 @@ export function mapBufferLinesToHead(
   if (!changes) {
     return null
   }
+
+  // A single replacement can straddle a run of duplicates. Keep the edits together before the run.
+  const first = changes.findIndex((part) => part.added || part.removed)
+  const last = changes.findLastIndex((part) => part.added || part.removed)
+  if (last === first + 2 && lines.length === bufferLines.length) {
+    const run = changes[first + 1]
+    const lastEdit = changes[last]
+    if (
+      changes[first].count === 1 &&
+      lastEdit.count === 1 &&
+      changes[first].added !== lastEdit.added &&
+      run.value.every((line) => line === lastEdit.value[0])
+    ) {
+      changes[first + 1] = lastEdit
+      changes[last] = run
+    }
+  }
+
   const mapping = new Int32Array(bufferLines.length)
   let headLine = 0
   let bufferLine = 0
