@@ -30936,6 +30936,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} 已暫停",
     "externalManagers": {
       "onThisComputer": "這部電腦上的 {{providerLabel}}",
       "cliNotOnPath": "找到 {{providerLabel}} 工作，但 PATH 中找不到 {{provider}} CLI。"
@@ -36121,6 +36122,7 @@
     "retry": "重試",
     "request": "申請語言支援",
     "byPublisher": "由 {{publisher}} 發布",
+    "orcaOfficial": "Orca 官方",
     "deviceTag": "你的裝置",
     "get": "取得",
     "didNotLoad": "載入失敗",
