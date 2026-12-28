@@ -138,7 +138,8 @@ export function createRuntimeAutomationService(input: {
   const observer = createRuntimeAutomationRunTerminalObserver(
     runtime,
     {
-      getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
+      getAgentStatusRowsForPane: (paneKey) =>
+        runtime.parts.agents.getAgentStatusRowsForPane(paneKey),
       getAcceptedReply: (paneKey, leadTurnKey) =>
         runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
       subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),

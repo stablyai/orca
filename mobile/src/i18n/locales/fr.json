@@ -54,6 +54,20 @@
       "placeholder": "E-mail",
       "title": "Saisissez votre e-mail professionnel",
       "unknownCompany": "Cet e-mail n’est pas configuré pour la connexion d’entreprise."
+    },
+    "signedOut": {
+      "title": "Vous êtes déconnecté",
+      "message": "Reconnectez-vous pour voir vos ordinateurs.",
+      "line": "Vous avez été déconnecté d’Orca.",
+      "signIn": "Se connecter"
+    },
+    "computers": {
+      "unreachable": "Impossible de joindre Orca",
+      "unreachableDetail": "Vérifiez votre connexion internet.",
+      "tryAgain": "Réessayer",
+      "companyRule": "Impossible d’ouvrir {{name}}",
+      "companyRuleDetail": "Votre entreprise n’autorise pas son ouverture depuis un téléphone.",
+      "online": "En ligne"
     }
   },
   "accounts": {
@@ -132,33 +146,33 @@
       "all": "Toutes",
       "hideDetails": "Masquer les détails",
       "showDetails": "Afficher les détails",
-      "loading": "Chargement des sessions d'agent…",
+      "loading": "Chargement des discussions d'agent…",
       "showAllAgents": "Afficher tous les agents",
-      "showAllSessions": "Afficher tous les types de session",
-      "needsNewerOrca": "L’historique des sessions d’agent nécessite une version plus récente.",
-      "missingResumeId": "Cette session n'a pas d'identifiant de reprise.",
-      "noSearchResults": "Aucune session ne correspond à votre recherche.",
-      "noSessions": "Aucune session d'agent",
+      "showAllSessions": "Afficher tous les types de discussion",
+      "needsNewerOrca": "L’historique des agents nécessite une version plus récente.",
+      "missingResumeId": "Cette discussion n'a pas d'identifiant de reprise.",
+      "noSearchResults": "Aucune discussion ne correspond à votre recherche.",
+      "noSessions": "Aucune discussion d'agent",
       "placeholder": "Rechercher",
       "project": "Projet",
-      "refreshSessions": "Actualiser les sessions d'agent",
-      "resumeFailed": "Échec de la reprise de la session.",
-      "sessionQueued": "Session d'agent ajoutée à la file d'attente.",
+      "refreshSessions": "Actualiser les discussions d'agent",
+      "resumeFailed": "Échec de la reprise de la discussion.",
+      "sessionQueued": "Discussion d'agent ajoutée à la file d'attente.",
       "skipped_many": "{{count}} transcripts ignorés",
       "skipped_one": "{{count}} transcript ignoré",
       "skipped_other": "{{count}} transcripts ignorés",
-      "title": "Historique des sessions d'agent",
+      "title": "Historique des agents",
       "unknownHostPlatform": "Impossible de déterminer la plateforme de l'hôte.",
       "waitingForHost": "En attente de l'hôte…",
       "workspace": "Espace de travail"
     },
     "resumeTarget": {
-      "differentHost": "Cette session appartient à un autre hôte. Ouvrez un espace de travail sur le même hôte pour la reprendre.",
-      "openWorkspace": "Ouvrez un espace de travail avant de reprendre une session.",
+      "differentHost": "Cette discussion appartient à un autre hôte. Ouvrez un espace de travail sur le même hôte pour la reprendre.",
+      "openWorkspace": "Ouvrez un espace de travail avant de reprendre une discussion.",
       "runtimeUnavailable": "La reprise depuis l'historique n'est pas disponible dans les espaces de travail hébergés dans un environnement d'exécution."
     },
     "sessionCard": {
-      "untitledSession": "Session sans titre"
+      "untitledSession": "Discussion sans titre"
     },
     "sessionHistoryList": {
       "messages_many": "{{count}} messages",
@@ -166,21 +180,21 @@
       "subagent": "Sous-agent",
       "messages_one": "{{count}} message",
       "messages_other": "{{count}} messages",
-      "resumeSession": "Reprendre la session d'agent",
+      "resumeSession": "Reprendre la discussion d'agent",
       "continueInCli": "Continuer en CLI",
       "thisWorkspace": "Cet espace de travail"
     },
     "useAgentHistoryState": {
       "hostUnreachable": "Impossible de joindre l'hôte",
-      "loadFailed": "Impossible de charger les sessions d'agent",
+      "loadFailed": "Impossible de charger les discussions d'agent",
       "waitingForHost": "En attente de l'hôte…"
     },
     "worktreeNavigationActions": {
-      "agentSessionHistory": "Historique des sessions d'agent",
+      "agentSessionHistory": "Historique des agents",
       "sourceControl": "Contrôle de code source"
     },
     "resume": {
-      "hostConnectionChanged": "La connexion à l'hôte a changé. Réessayez de reprendre la session.",
+      "hostConnectionChanged": "La connexion à l'hôte a changé. Réessayez de reprendre la discussion.",
       "metadataFailed": "Impossible de charger les métadonnées de l'espace de travail."
     },
     "interrupted": {
@@ -200,16 +214,16 @@
       "agents": "Agents"
     },
     "filterSheet": {
-      "sessionType": "Type de session",
-      "allSessions": "Toutes les sessions",
-      "mainSessions": "Sessions principales uniquement",
+      "sessionType": "Type de discussion",
+      "allSessions": "Toutes les discussions",
+      "mainSessions": "Discussions principales uniquement",
       "subagents": "Sous-agents uniquement",
       "title": "Filtrer et trier",
       "activeLabel": "Filtrer et trier, filtres actifs : {{count}}",
       "reset": "Réinitialiser",
       "done": "Terminé",
       "sortBy": "Trier par",
-      "scope": "Provenance des sessions"
+      "scope": "Provenance des discussions"
     },
     "actions": {
       "resume": "Reprendre"
@@ -219,8 +233,8 @@
       "context": "Contexte",
       "latestStatus": "Dernier état",
       "fullTranscript": "Transcription complète",
-      "noContext": "Aucun contexte de session disponible pour continuer dans une nouvelle session.",
-      "launchFailed": "Impossible de démarrer une nouvelle session.",
+      "noContext": "Aucun contexte de discussion disponible pour continuer dans une nouvelle discussion.",
+      "launchFailed": "Impossible de démarrer une nouvelle discussion.",
       "promptCopied": "Prompt copié. Ouvrez l'agent pour le coller."
     }
   },
@@ -548,7 +562,8 @@
       "sendQueueHint": "S’exécute après le tour en cours",
       "sendSteerHint": "S’ajoute à ce que l’agent fait en ce moment",
       "promptSuggestionHint": "Balayez vers la droite pour accepter la suggestion",
-      "acceptPromptSuggestion": "Accepter la suggestion"
+      "acceptPromptSuggestion": "Accepter la suggestion",
+      "draftNotSaved": "Impossible d’enregistrer le brouillon. Il risque d’être perdu si vous fermez l’app."
     },
     "contextUsage": {
       "title": "Contexte",
@@ -1178,7 +1193,6 @@
       "draftNotAdded": "La nouvelle conversation contient déjà une saisie. Message non ajouté."
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} est hors ligne · état à {{time}}",
       "reconnecting": "{{hostName}} se reconnecte…",
       "stopped": "{{hostName}} est arrêté. Démarrez-le sur votre ordinateur.",
       "server": "Le serveur",
@@ -1271,7 +1285,7 @@
     },
     "fork": {
       "busy": "Une autre conversation ou un terminal s’ouvre. Patientez, puis créez à nouveau une branche de la conversation {{agent}}.",
-      "unconfirmed": "{{agent}} n’a pas pu confirmer la création de la branche. Elle s’est peut-être ouverte malgré tout ; consultez l’historique des sessions avant de réessayer.",
+      "unconfirmed": "{{agent}} n’a pas pu confirmer la création de la branche. Elle s’est peut-être ouverte malgré tout ; consultez l’historique des agents avant de réessayer.",
       "failed": "{{agent}} n’a pas pu créer de branche de cette conversation. {{detail}}",
       "mark": "Branche ·",
       "markedName": "{{mark}} {{name}}",
@@ -2147,8 +2161,8 @@
       "discardTitle": "Abandonner les modifications",
       "editNote": "Modifier la note",
       "fileNote": "Note sur le fichier",
-      "loadingSessions": "Chargement des sessions d'agent…",
-      "newAgentSession": "Nouvelle session d'agent",
+      "loadingSessions": "Chargement des discussions d'agent…",
+      "newAgentSession": "Nouvelle discussion d'agent",
       "openInSession": "Ouvrir dans une session",
       "reviewNote": "Note de revue",
       "sendNotes": "Envoyer les notes",
@@ -3240,6 +3254,7 @@
       "retry": "Réessayer le partage",
       "savingVideo": "Enregistrement de la vidéo…",
       "saveVideoFailed": "Impossible d'enregistrer la vidéo",
+      "videoSaveUnconfirmed": "Impossible de confirmer si la vidéo a été enregistrée. Vérifiez votre galerie avant de l’enregistrer à nouveau.",
       "videoTooLarge": "Les vidéos de plus de 256 Mo ne peuvent pas être enregistrées sur le téléphone",
       "videoHostOutdated": "Mettez à jour Orca là où ce workspace s’exécute pour enregistrer des vidéos"
     },
@@ -3401,7 +3416,7 @@
       "chooseComputer": "{{desktop}}, choisir un autre ordinateur",
       "more": "Plus",
       "activity": "Activité",
-      "sessions": "Sessions"
+      "sessions": "Discussions"
     },
     "usage": {
       "active": "Actif",
@@ -3499,7 +3514,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Rien ne nécessite votre attention",
-      "moreInSessions": "{{count}} de plus dans Sessions",
+      "moreInSessions": "{{count}} de plus dans Discussions",
       "ask": {
         "plan": "Plan prêt pour votre relecture",
         "runProgram": "Veut exécuter {{program}}",
@@ -3713,7 +3728,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "Activité des agents",
-      "agentActivityLayout": "Disposition de l'activité des agents",
       "agentActivitySort": "Activité des agents",
       "agentActivitySortDescription": "Agents nécessitant une attention, puis activité la plus récente.",
       "agentStatuses": "Statuts des agents",
@@ -3724,11 +3738,9 @@
       "branchName": "Nom de branche",
       "compact": "Compact",
       "detailed": "Détaillé",
-      "fullList": "Liste complète",
       "githubIssues": "Issues GitHub",
       "githubTicket": "Ticket GitHub",
       "host": "Hôte",
-      "hover": "Survol",
       "jiraIssue": "Ticket Jira",
       "jiraIssues": "Tickets Jira",
       "linearIssue": "Ticket Linear",
@@ -3818,7 +3830,7 @@
   "navigation": {
     "hostStackScreens": {
       "accounts": "Comptes",
-      "agentSessionHistory": "Historique des sessions d'agent",
+      "agentSessionHistory": "Historique des agents",
       "changes": "Modifications",
       "host": "Hôte",
       "pullRequest": "Pull Request",
@@ -3891,8 +3903,8 @@
       "keepTerminal": "Conserver le terminal",
       "notNow": "Pas maintenant",
       "notificationsTitle": "Soyez averti quand un agent a besoin de vous",
-      "openInTerminal": "Ouvrir les sessions dans le terminal",
-      "sessionViewTitle": "Comment ouvrir les sessions ?",
+      "openInTerminal": "Ouvrir les discussions dans le terminal",
+      "sessionViewTitle": "Comment ouvrir les discussions ?",
       "skipNotifications": "Ignorer les notifications pour le moment",
       "sessionViewLine": "Vous pouvez changer cela à tout moment dans Paramètres → Chat.",
       "notificationsLine": "Le service de notifications push d'Orca avertit ce téléphone quand un agent termine ou a besoin de vous alors que votre ordinateur est inactif.",
@@ -4362,8 +4374,8 @@
       "sendFailed": "Impossible d'envoyer la commande de reprise"
     },
     "aiVaultResumePreparation": {
-      "openInChat": "Cette conversation {{agent}} est ouverte dans un chat. Actualisez l'historique des sessions pour l'ouvrir.",
-      "ownershipUnknown": "Orca n'a pas pu confirmer à qui appartient cette conversation {{agent}}. Actualisez l'historique des sessions et réessayez.",
+      "openInChat": "Cette conversation {{agent}} est ouverte dans un chat. Actualisez l'historique des agents pour l'ouvrir.",
+      "ownershipUnknown": "Orca n'a pas pu confirmer à qui appartient cette conversation {{agent}}. Actualisez l'historique des agents et réessayez.",
       "preparationRefused": "Orca n'a pas pu préparer cette conversation {{agent}}. Démarrez un nouveau chat pour continuer.",
       "prepareFailed": "Impossible de préparer cette ancienne session Codex. Réessayez de la reprendre."
     },
@@ -4656,7 +4668,7 @@
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historique des agents",
-      "agentHistoryHint": "Parcourir et reprendre des sessions d'agent",
+      "agentHistoryHint": "Parcourir et reprendre des discussions d'agent",
       "checks": "Vérifications"
     },
     "markdownReader": {
@@ -4830,7 +4842,7 @@
       "markdownNote": "Note Markdown",
       "newTab": "Nouvel onglet",
       "notesCopied": "Notes copiées",
-      "notesHint": "Choisissez une session d'agent pour les notes actuelles.",
+      "notesHint": "Choisissez une discussion d'agent pour les notes actuelles.",
       "removeShortcutMessage": "Supprimer ce raccourci personnalisé ?",
       "renameTerminal": "Renommer le terminal",
       "sendReviewNotes": "Envoyer les notes de revue",
@@ -4948,7 +4960,7 @@
       "sending": "Envoi…",
       "copyFailed": "Impossible de copier les notes de revue",
       "inputLocked": "La saisie du terminal est verrouillée",
-      "loadSessionsFailed": "Impossible de charger les sessions d'agents",
+      "loadSessionsFailed": "Impossible de charger les discussions d'agents",
       "notesCopied": "Notes de revue copiées",
       "notesSent": "Notes de revue envoyées",
       "notesSentWithWarning": "Notes de revue envoyées. {{warning}}",
@@ -4987,7 +4999,7 @@
       "checkHostHint": "Vérifiez la connexion à l'hôte",
       "copyNotesHint": "Copiez plutôt les notes",
       "detectingAgents": "Détection des agents",
-      "newSessionHint": "Nouvelle session d'agent",
+      "newSessionHint": "Nouvelle discussion d'agent",
       "noEnabledAgents": "Aucun agent activé",
       "otherServerAgents": "Agents sur un autre serveur",
       "pairServerHint": "Appairez directement ce serveur",
@@ -7068,7 +7080,8 @@
       "noFilterMatches": "Aucun espace de travail ne correspond aux filtres",
       "reopen": "Rouvrir pour mettre à jour",
       "reopenDetail": "Cet hôte fournit une liste d'espaces de travail dans un format que cette page ne reconnaît pas encore.",
-      "loading": "Chargement des espaces de travail…"
+      "loading": "Chargement des espaces de travail…",
+      "computerOffline": "Cet ordinateur est hors ligne"
     },
     "workspaceListSections": {
       "all": "Tous",
@@ -7138,7 +7151,7 @@
       "host": "Hôte",
       "pending": "En attente",
       "starting": "Démarrage",
-      "reuseAgentSession": "Réutiliser la session de l’agent",
+      "reuseAgentSession": "Réutiliser la discussion de l’agent",
       "runOnSchedule": "Exécuter {{name}} selon le calendrier",
       "noNextScheduledRun": "Aucune prochaine exécution planifiée",
       "agent": "Agent",
@@ -7834,7 +7847,7 @@
       "active": "Actif",
       "activeDetail": "Répond aux messages et exécute les automatisations.",
       "permissions": "Autorisations",
-      "permissionsDetail": "L’autorisation de départ des nouvelles sessions. Tout ce qui la dépasse est demandé dans la session.",
+      "permissionsDetail": "L’autorisation de départ des nouvelles discussions. Tout ce qui la dépasse est demandé dans la discussion.",
       "sameAsChats": "Comme les chats",
       "nameTaken": "Un autre bot porte déjà ce nom.",
       "deleteFailed": "Une erreur s’est produite. Réessayez.",
@@ -9290,6 +9303,11 @@
         "namesRepeat": "Chaque nom d’en-tête ou d’environnement doit être unique.",
         "rowInvalid": "Saisissez un nom et une valeur valides pour chaque ligne, ou supprimez la ligne."
       },
+      "paste": {
+        "notConfig": "Collez une URL de serveur ou une commande de démarrage, ou saisissez la configuration dans Modifier les détails.",
+        "badUrl": "Utilisez une URL HTTP ou HTTPS sans identifiants intégrés.",
+        "badCommand": "Utilisez une seule commande de démarrage aux guillemets équilibrés, ou saisissez les détails manuellement. Les expressions shell ne sont pas prises en charge."
+      },
       "signInFailure": {
         "unsupported": "Cette app n’est pas encore prise en charge.",
         "unavailable": "Impossible de joindre cette app. Vérifiez l’adresse, puis réessayez.",
@@ -9299,7 +9317,8 @@
         "noKeyring": "Cet ordinateur n’a pas de trousseau système, donc Orca ne peut pas enregistrer de connexion ici.",
         "denied": "L’accès n’a pas été autorisé.",
         "expired": "La connexion a expiré. Réessayez.",
-        "couldNotSignIn": "Connexion impossible. Réessayez."
+        "couldNotSignIn": "Connexion impossible. Réessayez.",
+        "forServer": "{{server}} : {{message}}"
       },
       "trust": "N’ajoutez que des logiciels de confiance.",
       "argument": "Argument",
@@ -9549,6 +9568,10 @@
       "toolCodexNoSignInPage": "Codex n’a fourni aucune page de connexion pour {{name}}.",
       "toolClaudeSignInFailed": "Claude n’a pas pu commencer la connexion à {{name}}.",
       "toolClaudeNoSignInPage": "Claude n’a ouvert aucune page de connexion pour {{name}}.",
+      "toolsChanged": "Les outils ont changé depuis l’ouverture de l’éditeur. Fermez-le et rouvrez-le avant d’enregistrer.",
+      "mcpServerGone": "Ce serveur ne se trouve plus sur cet hôte.",
+      "mcpServerNameTaken": "Cet hôte possède déjà un serveur nommé {{name}}.",
+      "mcpServerStale": "Ce serveur a changé depuis l’ouverture de l’éditeur. Rouvrez-le avant d’enregistrer.",
       "groupMessageIdReused": "L’identité du message a déjà été utilisée.",
       "groupChangedBeforeSend": "Le groupe a changé. Vérifiez les membres actuels avant d’envoyer.",
       "groupEmptyBeforeSend": "Tous les bots ont quitté ce groupe. Ajoutez un bot avant d’envoyer.",
@@ -10618,6 +10641,13 @@
     "inYourAgents": "Dans vos agents",
     "needsSignIn": "Connexion requise",
     "unreadableHttp": "Impossible de lire les identifiants enregistrés ou la clé enregistrée. Reconnectez-vous ou ressaisissez les en-têtes ci-dessous.",
+    "paste": {
+      "badCommand": "Mettez les valeurs elles-mêmes dans la commande mcp add : Orca ne peut pas remplir les $VARIABLES ni d'autres expressions du shell.",
+      "unsupported": "Orca ne peut pas ajouter ce serveur tel quel : il utilise SSE, son propre client OAuth ou une valeur lue dans l'environnement.",
+      "badAddCommand": "Vérifiez la commande mcp add : un nom et une URL ou une commande.",
+      "badJson": "Vérifiez le JSON collé : il n'est pas analysable.",
+      "none": "Orca n'a trouvé aucun serveur qu'il puisse ajouter. Les serveurs SSE, les serveurs avec leur propre client OAuth ou des filtres d'outils, et les valeurs lues dans l'environnement (${VAR}) ne sont pas pris en charge."
+    },
     "signIn": "Se connecter",
     "projectsOnly": "{{projects}} uniquement",
     "moreFor": "Plus d'actions pour {{name}}",
@@ -10784,6 +10814,22 @@
     "claudeLoginAlreadyUsed": "Vous vous êtes connecté en tant que {{login}}, déjà utilisé par un autre compte Claude. Reconnectez-vous en tant que {{account}}.",
     "claudeLoginMismatch": "Vous vous êtes connecté en tant que {{login}}, et non {{account}}. Reconnectez-vous en tant que {{account}}, ou ajoutez-le comme nouveau compte.",
     "claudeAccountAlreadyAdded": "Ce compte Claude est déjà ajouté.",
+    "codexCliNotFound": "Codex CLI introuvable.",
+    "codexCliCannotRun": "Codex CLI a été trouvé, mais n’a pas pu s’exécuter — Node.js n’est peut-être pas dans votre PATH.",
+    "codexLoginExited": "La connexion à Codex s’est terminée avec le code {{code}}.",
+    "codexLoginExitedWithoutCode": "La connexion à Codex s’est terminée avec un code inconnu.",
+    "codexLoginWithoutEmail": "La connexion à Codex s’est terminée, mais Orca n’a pas pu déterminer l’adresse e-mail du compte.",
+    "codexCustomProviderPinned": "Orca ne peut pas ajouter de compte Codex OAuth tant que ~/.codex/config.toml impose le fournisseur personnalisé {{provider}}. Continuez d’utiliser le compte par défaut du système pour ce fournisseur, ou supprimez model_provider (ou définissez-le sur « openai ») avant d’ajouter un compte OAuth. Orca n’a pas modifié votre configuration.",
+    "codexSignInTimedOut": "La connexion Codex a pris trop de temps. Réessayez.",
+    "codexSignInClosedEarly": "La connexion Codex ne s'est pas terminée",
+    "claudeCliNotFound": "CLI Claude Code introuvable. Installez Claude Code et assurez-vous que `claude` est dans votre PATH (redémarrez Orca si vous venez de l’installer), puis réessayez.",
+    "claudeCommandExited": "La commande Claude s’est terminée avec le code {{code}}.",
+    "claudeCommandExitedWithoutCode": "La commande Claude s’est terminée avec un code inconnu.",
+    "claudeSignInDenied": "La connexion à Claude a été refusée. Veuillez réessayer.",
+    "claudeSignInTimedOut": "La connexion à Claude a mis trop de temps à se terminer.",
+    "claudePastedCodeRejected": "Claude n’a pas accepté ce code. Relancez la connexion.",
+    "claudeLoginWithoutEmail": "La connexion à Claude s’est terminée, mais Orca n’a pas pu déterminer l’adresse e-mail du compte.",
+    "claudeSignInFailed": "Échec de la connexion Claude. Réessayez.",
     "gitAmInProgress": "Terminez ou abandonnez le git am en cours avant de commiter.",
     "noMergeInProgress": "Aucune fusion n’est en cours.",
     "googleSignInNetwork": "Orca n’a pas pu joindre Google depuis cet ordinateur. Vérifiez votre VPN, votre proxy ou l’inspection HTTPS, puis réessayez.",
@@ -10892,13 +10938,13 @@
     "reconnect": "Reconnectez votre ordinateur pour voir ses artefacts."
   },
   "homeSessions": {
-    "search": "Rechercher des sessions",
-    "noMatches": "Aucune session ne correspond à « {{query}} »",
-    "emptyTitle": "Aucune session pour l'instant",
-    "pairComputer": "Appairez un ordinateur pour voir ses sessions ici.",
-    "loading": "Chargement des sessions…",
-    "noComputerBody": "Les sessions apparaissent ici dès qu'un ordinateur se connecte.",
-    "emptyBody": "Lancez un agent et sa session apparaîtra ici.",
+    "search": "Rechercher des discussions",
+    "noMatches": "Aucune discussion ne correspond à « {{query}} »",
+    "emptyTitle": "Aucune discussion pour l'instant",
+    "pairComputer": "Appairez un ordinateur pour voir ses discussions ici.",
+    "loading": "Chargement des discussions…",
+    "noComputerBody": "Les discussions apparaissent ici dès qu'un ordinateur se connecte.",
+    "emptyBody": "Lancez un agent et sa discussion apparaîtra ici.",
     "segments": {
       "workspaces": "Espaces de travail"
     }

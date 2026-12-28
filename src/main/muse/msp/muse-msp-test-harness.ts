@@ -1,5 +1,6 @@
 // Real stdio fake `muse serve` NDJSON process harness for wire-boundary tests.
 
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
@@ -8,6 +9,7 @@ import {
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionTransition } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
 import type { StructuredAgentSessionLifecycleEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { MspConnection } from './msp-connection'
 import { FAKE_MUSE_SERVER_SCRIPT } from './fake-muse-msp-server'
 import type { MuseMspResolvedLaunch } from './msp-launch'
 import { MuseMspSessionAdapter } from './msp-session-adapter'
@@ -15,7 +17,14 @@ import { MuseMspSessionAdapter } from './msp-session-adapter'
 export { FAKE_MUSE_SERVER_SCRIPT }
 
 export function createFakeMuseHarness(
-  scenario: 'core' | 'questions' | 'approvals' | 'subagents' | 'controls',
+  scenario:
+    | 'core'
+    | 'questions'
+    | 'approvals'
+    | 'subagents'
+    | 'controls'
+    | 'refuses-mode-changes'
+    | `resumed-${string}`,
   overrides: Partial<MuseMspResolvedLaunch> = {}
 ) {
   const transitions: StructuredAgentSessionTransition[] = []
@@ -23,6 +32,7 @@ export function createFakeMuseHarness(
   const lifecycle: StructuredAgentSessionLifecycleEvent[] = []
   const childWork: AgentChildWorkEvidence[] = []
   const resumePoints: unknown[] = []
+  const workCleared: string[] = []
 
   const events: StructuredAgentSessionEventSink = {
     appendItem: () => ({ accepted: true }),
@@ -74,13 +84,66 @@ export function createFakeMuseHarness(
     readProcessStartTime: async () => 123456,
     onLifecycle: (event) => lifecycle.push(event),
     onChildWorkEvidence: (_sessionId, evidence) => childWork.push(evidence),
+    onWorkCleared: (sessionId) => workCleared.push(sessionId),
     persistResumePoint: async (point) => {
       resumePoints.push(point)
     },
     logger: { warn: () => {}, error: () => {} }
   })
 
-  return { adapter, events, transitions, activities, lifecycle, childWork, resumePoints, launch }
+  return {
+    adapter,
+    events,
+    transitions,
+    activities,
+    lifecycle,
+    childWork,
+    resumePoints,
+    workCleared,
+    launch
+  }
+}
+
+export const IDENTITY = {
+  hostId: 'local',
+  sessionId: 'orca-muse-1',
+  workspaceId: 'ws-1',
+  agent: 'muse' as const,
+  providerHandle: null
+}
+
+export function serializedTransitions(transitions: readonly unknown[]): string {
+  return JSON.stringify(transitions)
+}
+
+export const FULL_ACCESS_LAUNCH = {
+  permissionMode: 'full-access',
+  approvalMode: 'allowAll',
+  disableApprovalJudge: false
+} as const
+
+export function approvalModesSet(transitions: readonly unknown[]): string[] {
+  const sent = serializedTransitions(transitions).matchAll(/approval-mode:(\w+)/g)
+  return [...new Set([...sent].map((match) => match[1]))]
+}
+
+export async function acquireAndOpen(
+  h: ReturnType<typeof createFakeMuseHarness>,
+  permissionMode?: () => AgentChatPermissionChoice
+): Promise<void> {
+  const acq = await h.adapter.acquire({
+    identity: IDENTITY,
+    fence: 1,
+    spawnToken: 'spawn-permission',
+    events: h.events
+  })
+  await h.adapter.open({
+    sessionId: IDENTITY.sessionId,
+    fence: 1,
+    acquisitionGeneration: acq.acquisitionGeneration,
+    signal: AbortSignal.timeout(5_000),
+    ...(permissionMode ? { permissionMode } : {})
+  })
 }
 
 export function createFakeMuseSessionRecord(sessionId: string): AgentSessionRecord {
@@ -114,6 +177,30 @@ export function createFakeMuseSessionRecord(sessionId: string): AgentSessionReco
     },
     createdAt: 1,
     updatedAt: 1
+  }
+}
+
+export function stubMspConnection(overrides: Partial<MspConnection> = {}): MspConnection {
+  return {
+    closed: false,
+    pid: undefined,
+    spawned: Promise.resolve(),
+    process: null,
+    initializeResult: null,
+    grantedCapabilities: new Set(),
+    experimentalApi: false,
+    initialize: async () => ({ grantedCapabilities: [], experimentalApi: false }),
+    request: async () => {
+      throw new Error('unused')
+    },
+    command: async () => {
+      throw new Error('unused')
+    },
+    notify: async () => {},
+    pauseReading: () => {},
+    resumeReading: () => {},
+    close: async () => null,
+    ...overrides
   }
 }
 

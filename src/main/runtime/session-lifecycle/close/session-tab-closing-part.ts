@@ -209,7 +209,7 @@ function createExplicitTabClose(
 }
 
 function createMainLayoutRowClose(
-  { mainSurfaces, ptyHost, sessions, layout, tabs, tabEdits }: SessionTabClosingDeps,
+  { mainSurfaces, ptyHost, sessions, layout, tabs, tabEdits, host }: SessionTabClosingDeps,
   stops: ExplicitClosePtyStops
 ): MainLayoutRowClose {
   return new MainLayoutRowClose({
@@ -218,6 +218,7 @@ function createMainLayoutRowClose(
     stop: (...stop) => stops.stop(...stop),
     whileClosing: (ptyIds, close) => ptyHost.closingPtys.hold(stops.captureOwed(ptyIds), close),
     getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
+    shouldEqualizeSplits: () => host.store?.getSettings().terminalEqualizeSplits !== false,
     getRows: (worktreeId) => tabs.mobileSessionTabsByWorktree.get(worktreeId),
     storeRows: (...rows) => tabs.storeMobileSessionSnapshot(...rows),
     notifyRowsChanged: (worktreeId) => tabs.notifyMobileSessionTabsChanged(worktreeId),

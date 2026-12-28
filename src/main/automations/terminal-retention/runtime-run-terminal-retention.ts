@@ -87,7 +87,7 @@ export function createRuntimeRunTerminalRetention(
   }
   const runPaneHoldsLiveWork = (run: AutomationRun): boolean =>
     !!run.terminalPaneKey &&
-    runtime
+    runtime.parts.agents
       .getAgentStatusRowsForPane(run.terminalPaneKey)
       .some((row) => !row.providerSessionOnly && row.state !== 'done')
   const storedStatus = (run: AutomationRun): AutomationRun['status'] | undefined =>
@@ -231,7 +231,7 @@ export function createRuntimeRunTerminalRetention(
     runPaneHoldsLiveWork,
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
-        ? runtime.confirmTerminalShellAlone(run.terminalPtyId)
+        ? runtime.parts.agents.confirmTerminalShellAlone(run.terminalPtyId)
         : Promise.resolve(false),
     closeRunTerminal: async (run) => {
       const handle = runOwnHandle(runtime, run)

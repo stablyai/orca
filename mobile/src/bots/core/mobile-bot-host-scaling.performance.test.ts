@@ -27,6 +27,9 @@ import {
   readHostBotPurposesRaw,
   useBotPurposes
 } from '../create/use-bot-purposes'
+import { webhookCardRead } from '../../session/native-chat/transcript/bot-cards/mobile-bot-card-operations'
+import { HOST_REFRESH_FALLBACK_MS } from '../../worktree/execution-hosts/host-worktree-refresh'
+import { startHostBotRefresh } from './host-bot-refresh'
 import { botClientId } from './host-bots-read'
 import {
   BOT_PURPOSES_FAMILY,
@@ -47,6 +50,48 @@ vi.mock('react-native', () => ({
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+})
+
+// #88057: a late read must not release the newer poll and fill the chat request queue.
+it('bounds webhook reads across a silent stream, a notice and a late reply', async () => {
+  vi.useFakeTimers()
+  const io = countIo()
+  try {
+    await expectIoAtScale(
+      () => {
+        const client = createFakeRpcClient()
+        io.spy('rpc', client, 'sendRequest')
+        return client
+      },
+      async (client, ticks) => {
+        const poll = () => vi.advanceTimersByTimeAsync(ticks * HOST_REFRESH_FALLBACK_MS)
+        const stop = startHostBotRefresh({
+          client,
+          appState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
+          listed: () => false,
+          refresh: () => webhookCardRead.request(client, { hookId: 'waiting' })
+        })
+        const stream = client.streams[0]
+        await poll()
+        stream.emit({ type: 'ready' })
+        stream.emit({ type: 'botsChanged', kinds: ['bot'] })
+        await poll()
+        client.requests[0].resolve(rpcSuccess('late', {}))
+        await poll()
+        stream.emit({ type: 'end' })
+        await poll()
+        stop()
+        for (const request of client.requests) {
+          request.resolve(rpcSuccess('closed', {}))
+        }
+        await poll()
+      },
+      // Initial read, catch-up on ready, notice and one unlisted retry.
+      { n: 6, ceiling: { fs: 0, rpc: 4, sql: 0 }, io }
+    )
+  } finally {
+    io.restore()
+  }
 })
 
 const servers = (size: number) => Array.from({ length: size }, (_, i) => `runtime:${i}` as const)

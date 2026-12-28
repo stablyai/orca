@@ -2,7 +2,6 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { OrchestrationSessionAddressResult } from '../../../../../shared/orchestration/orchestration-caller-status'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -19,11 +18,7 @@ export async function resolveStructuredSessionOrcaSessionId(
     return null
   }
   try {
-    const result = await callRuntimeRpc<OrchestrationSessionAddressResult>(
-      target,
-      'orchestration.sessionAddress',
-      { sessionId }
-    )
+    const result = await callRuntimeRpc(target, 'orchestration.sessionAddress', { sessionId })
     return result.orcaSessionId
   } catch (error) {
     // Why: a host that predates the method routes the current session's ID to the same chat.
