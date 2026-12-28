@@ -148,7 +148,6 @@ export function createRemoteServerUpdateRuns(
       const checkOptions = expectedCheck
         ? expectedCheck.options
         : state.remoteServerUpdateCheckOptions
-      // Per server, not global: other servers' updates may run concurrently on their own hosts.
       const entries = [...state.remoteServerUpdates.values()].filter(
         (entry) =>
           !inFlight.runOwners.has(entry.environmentId) &&
@@ -174,8 +173,13 @@ export function createRemoteServerUpdateRuns(
         remoteServerUpdates: new Map([...state.remoteServerUpdates, ...queued]),
         remoteServerUpdatesRunning: true
       }))
-      // Every row the batch owns, queued or finished, not just the ones running right now.
       const runOwner = {}
+      const release = (environmentId: string): void => {
+        if (inFlight.runOwners.get(environmentId) === runOwner) {
+          inFlight.runOwners.delete(environmentId)
+        }
+      }
+      // Every row the batch owns, queued or finished, not just the ones running right now.
       for (const entry of entries) {
         const pinned = pairings.get(entry.environmentId)
         if (pinned !== undefined) {
@@ -207,13 +211,19 @@ export function createRemoteServerUpdateRuns(
                 ...(pastLiveTerminals ? { pastLiveTerminals } : {})
               }
             )
-            await observer.watch(run, () => ownsEntry(get, shown)())
+            try {
+              await observer.watch(run, () => ownsEntry(get, shown)())
+            } finally {
+              // Before the batch ends, so a failed server can be retried while others still update.
+              release(entry.environmentId)
+            }
           }
         )
       } finally {
         for (const entry of entries) {
-          if (inFlight.runOwners.get(entry.environmentId) === runOwner) {
-            inFlight.runOwners.delete(entry.environmentId)
+          release(entry.environmentId)
+          // A server still owned here is in a newer run, which pinned it again.
+          if (!inFlight.runOwners.has(entry.environmentId)) {
             inFlight.batchPairings.delete(entry.environmentId)
           }
         }

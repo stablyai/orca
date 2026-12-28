@@ -45,9 +45,9 @@ type SliceCreator = StateCreator<AppState, [], [], RemoteServerUpdatesSlice>
 export type RemoteServerUpdatesInFlight = {
   /** The running check's track (no `options` on the default one); the stored options lag behind it. */
   runningCheck?: { options?: UpdateCheckOptions }
-  /** Servers in the running batch, with the pairing revision its calls are pinned to. */
+  /** Servers in the running batches, with the pairing revision its calls are pinned to. */
   batchPairings: Map<string, number>
-  /** Batch tokens per running server, so overlapping runs never unsettle or unpin each other. */
+  /** The run each queued or updating server belongs to; a server leaves once its own update settles. */
   runOwners: Map<string, object>
 }
 

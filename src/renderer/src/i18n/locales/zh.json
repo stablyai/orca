@@ -14039,8 +14039,7 @@
           "livePaneOne": "1 个活动窗格",
           "livePanes": "{{value0}} 个活动窗格",
           "dca6780b3a": "更新远程 Orca 服务器",
-          "refreshFailed": "无法检查已配对的服务器。",
-          "backgroundHint": "更新在后台进行：关闭或最小化此窗口不会中断更新，重新打开可继续查看进度。"
+          "refreshFailed": "无法检查已配对的服务器。"
         },
         "RemoteServerUpdateStatus": {
           "checking": "检查中…",

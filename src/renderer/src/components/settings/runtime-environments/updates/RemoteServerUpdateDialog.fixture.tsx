@@ -1,7 +1,6 @@
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RemoteServerUpdateSupport } from '../../../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { useAppStore } from '@/store'
 import { RemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
 
 function manual(name: string, support: RemoteServerUpdateSupport | null): RemoteServerUpdateEntry {
@@ -115,53 +114,6 @@ export const manyServersWithUpdates = defineFixture({
     remoteServerUpdateDialogOpen: true,
     remoteServerUpdates: new Map(manyServers.map((entry) => [entry.environmentId, entry])),
     refreshRemoteServerUpdates: async () => undefined
-  },
-  render: () => <RemoteServerUpdateDialog />
-})
-
-const independentProgressEntries: RemoteServerUpdateEntry[] = [
-  {
-    ...manual('homemini', null),
-    phase: 'failed',
-    currentVersion: '1.4.309',
-    targetVersion: null,
-    error: '无法连接更新服务器。请几分钟后重试',
-    liveTabCount: 4,
-    liveLeafCount: 4
-  },
-  {
-    ...manual('instabox', null),
-    phase: 'current',
-    currentVersion: '1.4.316',
-    targetVersion: '1.4.316'
-  },
-  offline('node2-phx', ''),
-  {
-    ...manual('officemini', null),
-    phase: 'downloading',
-    currentVersion: '1.4.313',
-    targetVersion: '1.4.324',
-    progress: 2,
-    liveTabCount: 4,
-    liveLeafCount: 4
-  }
-]
-
-export const independentServerProgress = defineFixture({
-  width: 640,
-  store: {
-    remoteServerUpdateDialogOpen: true,
-    remoteServerUpdatesRunning: true,
-    remoteServerUpdates: new Map(
-      independentProgressEntries.map((entry) => [entry.environmentId, entry])
-    ),
-    refreshRemoteServerUpdates: async () => undefined
-  },
-  setup: () => {
-    const { settings } = useAppStore.getState()
-    if (settings) {
-      useAppStore.setState({ settings: { ...settings, uiLanguage: 'zh' } })
-    }
   },
   render: () => <RemoteServerUpdateDialog />
 })

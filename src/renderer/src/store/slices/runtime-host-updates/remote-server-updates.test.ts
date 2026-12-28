@@ -169,104 +169,48 @@ it('binds desktop updater mutations to expectedEnvironmentRuntimeId with zero pr
   })
 })
 
-it('runs updates for different servers independently while blocking re-entry per server', async () => {
-  const store = createTestStore()
-  store.setState({ setRuntimeEnvironments: () => {} })
-  const response = createCompatibleRuntimeStatusResponse()
-  const statusFor = (id: string) => ({
-    ...response,
-    result: {
-      ...response.result,
-      runtimeId: `runtime-${id}`,
-      appVersion: '1.4.270',
-      capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
-      remoteUpdateSupport: SUPPORT
-    }
-  })
-  const listed = [
-    publicRuntimeEnvironment({ id: 'server-a', name: 'server-a' }),
-    publicRuntimeEnvironment({ id: 'server-b', name: 'server-b' })
+it('retries a failed server while its batch still updates another, and keeps that retry pinned once the batch ends', async () => {
+  const { state, publish, call, list } = setup()
+  const servers = (retriedRevision: number) => [
+    publicRuntimeEnvironment({ id: 'server-a', name: 'server-a', pairingRevision: 2 }),
+    publicRuntimeEnvironment({
+      id: 'server-b',
+      name: 'server-b',
+      pairingRevision: retriedRevision
+    })
   ]
-  let aDownloading = true
-  let rejectBCheck: (error: Error) => void = () => {}
-  const bCheckGate = new Promise<never>((_, reject) => (rejectBCheck = reject))
-  const updaterResult = (id: string, state: string, percent?: number) => ({
-    ok: true,
-    result: {
-      runtimeId: `runtime-${id}`,
-      support: SUPPORT,
-      pinnedVersionSupported: true,
-      status: { state, version: '1.4.276', ...(percent !== undefined ? { percent } : {}) }
-    }
-  })
-  const call = vi.fn(async (request: { selector: string; method: string }) => {
-    if (request.method === 'updater.check') {
-      if (request.selector === 'server-b') {
-        return bCheckGate
-      }
-      return updaterResult(request.selector, 'available')
-    }
-    if (request.method === 'updater.download') {
-      return updaterResult(request.selector, 'downloading', 37)
-    }
-    if (request.method === 'updater.getStatus') {
-      if (aDownloading) {
-        return updaterResult(request.selector, 'downloading', 37)
-      }
-      throw new Error('stop fixture download')
-    }
-    throw new Error(`Unexpected ${request.method}`)
-  })
-  vi.stubGlobal('window', {
-    setTimeout: globalThis.setTimeout.bind(globalThis),
-    api: {
-      runtimeEnvironments: {
-        list: vi.fn(async () => listed),
-        getStatus: vi.fn(async (request: { selector: string }) => statusFor(request.selector)),
-        call
-      },
-      updater: { getVersion: vi.fn(async () => '1.4.276') }
-    }
-  })
+  publish(servers(2))
+  list.mockResolvedValue(servers(2))
+  const check = await state().refreshRemoteServerUpdates()
+  const failChecks = new Map<string, () => void>()
+  call.mockImplementation(
+    ({ selector }: { selector: string }) =>
+      new Promise((_, reject) =>
+        failChecks.set(selector, () => reject(new Error('Fixture download unavailable')))
+      )
+  )
+  const checksSentTo = (id: string) =>
+    call.mock.calls.filter(([request]) => request.selector === id).length
 
-  try {
-    const { refreshRemoteServerUpdates, startRemoteServerUpdates } = store.getState()
-    const check = await refreshRemoteServerUpdates()
-    const aChecks = (): number =>
-      call.mock.calls.filter((c) => c[0].selector === 'server-a' && c[0].method === 'updater.check')
-        .length
-    const runA = startRemoteServerUpdates(['server-a'], check)
-    await vi.waitFor(() =>
-      expect(store.getState().remoteServerUpdates.get('server-a')).toMatchObject({
-        phase: 'downloading',
-        progress: 37
-      })
-    )
-    expect(store.getState().remoteServerUpdatesRunning).toBe(true)
+  const batch = state().startRemoteServerUpdates(undefined, check)
+  failChecks.get('server-b')?.()
+  await vi.waitFor(() => expect(state().remoteServerUpdates.get('server-b')?.phase).toBe('failed'))
 
-    await startRemoteServerUpdates(['server-a'], check)
-    expect(aChecks()).toBe(1)
+  const retry = state().startRemoteServerUpdates(['server-b'], check)
+  await state().startRemoteServerUpdates(['server-a', 'server-b'], check)
+  expect(checksSentTo('server-a')).toBe(1)
+  expect(checksSentTo('server-b')).toBe(2)
 
-    const runB = startRemoteServerUpdates(['server-b'], check)
-    await vi.waitFor(() =>
-      expect(
-        call.mock.calls.some((c) => c[0].selector === 'server-b' && c[0].method === 'updater.check')
-      ).toBe(true)
-    )
-    rejectBCheck(new Error('server-b unreachable'))
-    await runB
+  failChecks.get('server-a')?.()
+  await batch
+  expect(state().remoteServerUpdatesRunning).toBe(true)
+  const retried = state().remoteServerUpdates.get('server-b')
+  // An out-of-order catalog must not reset the row the retry is still updating.
+  publish(servers(1))
+  expect(state().remoteServerUpdates.get('server-b')).toBe(retried)
 
-    expect(store.getState().remoteServerUpdates.get('server-b')).toMatchObject({ phase: 'failed' })
-    expect(store.getState().remoteServerUpdates.get('server-b')?.error).toContain(
-      'server-b unreachable'
-    )
-    expect(store.getState().remoteServerUpdates.get('server-a')?.phase).toBe('downloading')
-    expect(store.getState().remoteServerUpdatesRunning).toBe(true)
-
-    aDownloading = false
-    await runA
-    expect(store.getState().remoteServerUpdatesRunning).toBe(false)
-  } finally {
-    vi.unstubAllGlobals()
-  }
+  failChecks.get('server-b')?.()
+  await retry
+  expect(state().remoteServerUpdates.get('server-b')?.phase).toBe('failed')
+  expect(state().remoteServerUpdatesRunning).toBe(false)
 })

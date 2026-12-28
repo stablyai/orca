@@ -275,10 +275,9 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
       runRefresh()
     }
   }, [needsCheck, openingId, runRefresh])
-  const updatesBlocked = currentCheck === null || checking || running
-  // One server's run must not lock another's; only an opening that never checked with no run
-  // to pin against, or a fresh check replacing targets, holds single-server buttons.
-  const rowUpdateBlocked = (currentCheck === null && !running) || checking
+  // One server's run must not lock the other rows; the store refuses a server already updating.
+  const rowUpdateBlocked = currentCheck === null || checking
+  const updatesBlocked = rowUpdateBlocked || running
 
   // Sized to its rows when it mounts (each opening), then held there so a row that grows scrolls
   // in the list and the footer stays put. Re-measured once when this opening's check settles,
@@ -332,13 +331,6 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
           </div>
         ) : null}
 
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'auto.components.settings.RemoteServerUpdateDialog.backgroundHint',
-            'Updates run in the background. Closing or minimizing this window does not interrupt them; reopen it to keep viewing progress.'
-          )}
-        </p>
-
         <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto rounded-lg border border-border/50 bg-card/30">
           {entries.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-muted-foreground">
@@ -366,10 +358,10 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
                   entry={entry}
                   disabled={rowUpdateBlocked}
                   onUpdate={() => {
-                    if (!rowUpdateBlocked) {
+                    if (currentCheck) {
                       void start(
                         [entry.environmentId],
-                        currentCheck ?? { revision },
+                        currentCheck,
                         entry.updateAnyway ? { updateAnyway: true } : undefined
                       )
                     }
