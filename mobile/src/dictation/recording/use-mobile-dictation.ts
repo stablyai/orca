@@ -17,7 +17,6 @@ import { failActiveMobileDictation, retryMobileDictationOnHost } from './mobile-
 import { mobileDictationFailureRetryable } from './mobile-dictation-failure'
 import { finishMobileDictation } from './mobile-dictation-finish'
 import type { MobileDictationEngine } from './mobile-dictation-device-engine'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   releaseMobileDictationEngine,
   startMobileDictation,
@@ -25,6 +24,7 @@ import {
 } from './mobile-dictation-engine-run'
 import type {
   DictationStatus,
+  MobileDictationStart,
   MobileDictationKeptFailure,
   UseMobileDictationOptions,
   UseMobileDictationResult
@@ -179,10 +179,10 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
   }, [finishDictation])
 
   const start = useCallback(
-    async (startClient?: RpcClient | null) => {
+    async (request?: MobileDictationStart) => {
       // The caller's client, set before the next render commits it: one hook serves whichever session starts.
-      if (startClient !== undefined) {
-        clientRef.current = startClient
+      if (request) {
+        clientRef.current = request.client
       }
       if (
         (!clientRef.current && !speechRef.current) ||
@@ -195,7 +195,7 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
       // A new dictation replaces a failed one's kept recording.
       setKeptFailure(null)
       recordingRef.current.clear()
-      await startMobileDictation(run, capture)
+      await startMobileDictation(run, capture, request)
     },
     [capture, run, setKeptFailure]
   )

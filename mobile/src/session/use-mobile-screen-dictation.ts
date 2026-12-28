@@ -226,7 +226,9 @@ export function useMobileScreenDictation(
     if (!dictationCanStart) {
       return
     }
-    if (dictationNeedsSetupRef.current && phoneDictation.usesHostRef.current) {
+    const needsSetup = dictationNeedsSetupRef.current
+    const phone = phoneDictation.atPress()
+    if (needsSetup && phone.usesHost) {
       // Explain setup before the OS microphone prompt: mic access cannot help until the host can transcribe.
       setShowDictationSetup(true)
       return
@@ -239,6 +241,9 @@ export function useMobileScreenDictation(
       instance,
       sessionKey,
       client,
+      pendingRoute: phone.pendingRoute,
+      phoneOnly: phone.phoneOnly,
+      needsSetup,
       hostId,
       target:
         target?.field === 'chat'
@@ -270,7 +275,7 @@ export function useMobileScreenDictation(
     route.href,
     startHost,
     instance,
-    phoneDictation.usesHostRef,
+    phoneDictation.atPress,
     removeFillerWords,
     dictationTerms,
     silenceSeconds,
