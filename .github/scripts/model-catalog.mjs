@@ -93,7 +93,7 @@ const isSpeedModes = (word, value) =>
     ([mode, facts]) =>
       ['fast', 'flex', 'pro', 'ultrafast'].includes(mode) &&
       isObject(facts) &&
-      same(Object.keys(facts), ['cost', 'provider'])
+      Object.keys(facts).every((key) => key === 'cost' || key === 'provider')
   )
 /** True, false, or undefined for a status we don't know. A withheld word counts unless plainly false. */
 const isCurrent = (raw) =>
@@ -278,8 +278,12 @@ async function buildList(baseText, changes, readers, memory) {
     Object.assign(target ?? {}, set)
   }
   if (format(doc) !== baseText) {
-    // Apps keep the list with the newest date.
-    doc.updatedAt = new Date(Math.max(Date.now(), date + 1000)).toISOString()
+    // Apps keep the list with the newest date. The same change keeps its date, and so its batch id.
+    const shown = memory.batches.find(
+      ({ base, next }) => base === sha(baseText) && next !== baseText
+    )
+    const now = new Date(Math.max(Date.now(), date + 1000)).toISOString()
+    doc.updatedAt = shown ? JSON.parse(shown.next).updatedAt : now
   }
   const text = format(doc)
   const ids = (list) =>
