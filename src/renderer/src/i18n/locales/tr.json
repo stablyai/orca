@@ -24000,6 +24000,7 @@
         "queueAfterStop": "Durduktan sonra işlenecek bir mesajı sıraya alın",
         "sendAfterStop": "Durduktan sonra işlenecek bir mesaj gönderin",
         "thinking": "Düşünüyor",
+        "thinkingFor": "{{duration}} süredir düşünüyor",
         "workingFor": "{{value0}} süredir çalışıyor",
         "workedFor": "{{value0}} boyunca çalıştı",
         "interruptedAfter": "{{value0}} sonra kesildi",
@@ -26134,6 +26135,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "Terminal bölmelerinde animasyon kullan",
+        "animateSplitsDescription": "Bir terminali böldüğünüzde veya kapattığınızda bölmeleri yumuşakça yeniden boyutlandırır.",
+        "equalizeSplits": "Terminal bölmelerini eşitle",
+        "equalizeSplitsDescription": "Bir bölmeyi böldüğünüzde veya kapattığınızda alanı bir satır veya sütunda eşit olarak paylaştırır.",
+        "balance": "dengele",
+        "equalizeSplitsFailed": "Terminal bölmelerini eşitleme özelliği kapatılamadı.",
+        "equalizeSplitsNotice": "Terminal bölmeleri artık alanı eşit olarak paylaşıyor.",
+        "turnOff": "Kapat",
         "copyTrimsGutterDescription": "Yalnızca seçili tüm satırların başındaki ortak boşlukları kaldırın.",
         "copyOnSelectDescription": "Terminal ve sohbetlerde seçilen metni otomatik kopyalayın.",
         "scrollOnUserInputDescription": "Yazdığınızda veya yapıştırdığınızda en son çıktıya atlayın.",

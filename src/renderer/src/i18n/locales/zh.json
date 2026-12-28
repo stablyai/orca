@@ -3133,7 +3133,7 @@
             "bddc4c09b8": "运行分阶段工作流程",
             "ab0e9803b7": "移交给另一个工作树",
             "5e0d489fe1": "移交活动任务",
-            "handoffSummary": "将所有权移交给另一个有足够上下文可继续的智能体",
+            "handoffSummary": "将所有权移交给另一个智能体，并提供足够的上下文以便其继续",
             "worktreeHandoffSummary": "将工作移交给已在另一分支运行的智能体",
             "childSequenceSummary": "当每个阶段依赖上一阶段时，依次使用子智能体",
             "childParallelSummary": "将互不重叠的调查或实现任务拆分给子智能体",
@@ -5245,7 +5245,7 @@
             "9c2da6353b": "复制登录命令",
             "b436c586d1": "复制命令",
             "8a7f6bf5dc": "复制失败",
-            "891a7d4616": "未为此 shell 设置",
+            "891a7d4616": "在此 shell 中取消设置",
             "fd17b3019f": "取消设置(PowerShell，持久)",
             "ae43542893": "找到设置的地方",
             "df636f5886": "检查是否已设置 (PowerShell)"
@@ -5512,7 +5512,7 @@
               "f8f704a019": "取消",
               "e603ee9156": "工作区 API 设置",
               "dc7ccb0f7c": "个人 API 密钥",
-              "e3100b36b9": "如果成员 API 密钥被阻止，请请求工作区管理员允许他们通过工作区 API 设置",
+              "e3100b36b9": "如果成员 API 密钥被阻止，请让工作区管理员在工作区 API 设置中允许使用这些密钥",
               "d56d3629f4": "当 Orca 应显示该账户可以在该工作区中访问的每个团队时，首选完全访问权限，受限密钥仅公开允许的团队，而私有团队需要密钥所有者才能访问",
               "af52a6227f": "从账户 > 安全和访问创建个人 API 密钥",
               "edec49dfae": "lin_api_...",
@@ -5657,7 +5657,7 @@
         "cleanup": {
           "WorkspaceCleanupDialog": {
             "bbb1ab6a6f": "选择{{value0}}",
-            "7eee951968": "检查工作区安全",
+            "7eee951968": "正在扫描工作区",
             "191f0bc98e": "关闭",
             "662b8ec3f8": "工作区清理扫描失败",
             "0e2d235c63": "非活动工作区扫描已就绪",
@@ -8654,7 +8654,7 @@
           "hostDisconnected": "已断开连接",
           "failedNestWorkspace": "无法嵌套工作区",
           "sidebarRowMissing": "目标不再存在",
-          "failedUnnestWorkspace": "展开工作区失败",
+          "failedUnnestWorkspace": "取消工作区嵌套失败",
           "groupRenameFailed": "重命名分组失败",
           "groupRenameFailedDesc": "Orca 无法与该分组所属主机确认新名称，请在重新连接后检查该分组",
           "hostRepairRequired": "需要重新配对",
@@ -9946,7 +9946,7 @@
           "347094560b": "由继承全局托管评审默认值的仓库使用",
           "2dafc7646e": "托管评审创建默认值",
           "e9d46a544d": "打开托管评审编辑器时使用的默认值",
-          "b125eabffa": "提交后在浏览器中打开创建的托管评论",
+          "b125eabffa": "提交后在浏览器中打开创建的托管评审",
           "7662715213": "创建后打开托管评审",
           "b27b0809f3": "编辑器打开时运行一次托管评审详情生成",
           "d5f0de6309": "打开“创建 PR”时生成详细信息",
@@ -10494,7 +10494,7 @@
           "a622bc3b37": "更换密钥",
           "3b0ab3fc0b": "已连接",
           "893790e13b": "在选择云语音转文本模型之前添加 OpenAI API 密钥",
-          "b59b9b2b51": "为云语音转文本模型配置的 API 密钥",
+          "b59b9b2b51": "已为云语音转文本模型配置 API 密钥",
           "ff28e99b54": "OpenAI 转录"
         },
         "OpenInMenuSetting": {
@@ -10519,7 +10519,7 @@
           "ae79504732": "如何使用",
           "9bedd2a6e5": "使智能体能够通过 Orca 传递上下文并协调工作",
           "07641b9768": "编排技能",
-          "2aacdb0517": "跨切换、工作树切换和子智能体工作协调编码智能体",
+          "2aacdb0517": "在任务交接、工作树交接和子智能体工作中协调编码智能体",
           "nestedWorkerDepthTitle": "工作者嵌套层数上限",
           "nestedWorkerDepthDescription": "设置工作者可运行的层数。设为 1 时，只有协调者可以启动工作者。",
           "7bc082f4de": "复制安装命令",
@@ -10575,7 +10575,7 @@
         },
         "PrivacyPane": {
           "36e0e2e63b": "环境变量，取消设置并重新启动以重新启用",
-          "79a0f3c16c": "遥测被禁用",
+          "79a0f3c16c": "遥测已停用，因为设置了",
           "e3970bbbf5": "由于设置了 CI 环境变量，遥测被禁用，取消设置并重新启动",
           "fe904ac984": "共享匿名使用数据",
           "77410e0566": "隐私政策",
@@ -10672,8 +10672,8 @@
           "d2b3016c20": "共享",
           "4611b78617": "命令源",
           "c5a55a2d2e": "高级",
-          "0ce113fd7b": "保存本地脚本，但脚本源仅设置为 orca.yaml",
-          "7f78e5eea6": "保存本地脚本，Orca 仍在检查 orca.yaml，然后才能建议使用哪个脚本源",
+          "0ce113fd7b": "本地脚本已保存，但脚本源设置为仅使用 orca.yaml",
+          "7f78e5eea6": "本地脚本已保存。Orca 仍在检查 orca.yaml，完成后才能建议使用哪个脚本源",
           "2b6356e744": "已保存",
           "81057d5f71": "保存中...",
           "da37d6f10e": "复制",
@@ -13448,7 +13448,7 @@
               "recipe": {
                 "options": {
                   "commitMessage": "根据已暂存的更改生成提交信息",
-                  "pullRequest": "生成托管评论标题和描述",
+                  "pullRequest": "生成托管评审标题和描述",
                   "branchName": "重命名 Orca 从初始智能体任务创建的分支",
                   "fixCommitFailure": "提交钩子或 git commit 失败时启动智能体",
                   "fixChecks": "从失败的托管评审检查中启动智能体",
@@ -16107,8 +16107,8 @@
             "6645ac7dd1": "重新打开...",
             "d2ca293f3d": "处理中...",
             "closedToast": "{{value0}} 已关闭",
-            "9a41a687b7": "通过 #{{pr}} · {{count}} PR 排队",
-            "38a1bccb14": "通过 #{{pr}} · {{count}} PR 排队",
+            "9a41a687b7": "将 #{{pr}} 及下方 PR 入队 · 共 {{count}} 个",
+            "38a1bccb14": "将 #{{pr}} 及下方 PR 入队 · 共 {{count}} 个",
             "3de88351c5": "GitHub 会将此拉取请求及其下面的每个拉取请求添加到合并队列中",
             "a32fe6dba6": "GitHub 将合并此拉取请求以及堆栈中其下方的每个拉取请求",
             "73e0e1819d": "排队堆栈...",
@@ -16277,7 +16277,7 @@
             "b355e740b2": "停止生成 {{value0}} 详细信息",
             "e1970d327d": "新建 {{value0}}",
             "f4c766f1ca": "为此运行选择智能体和提示词模板",
-            "1a6a6e0bc5": "生成托管评论详细信息",
+            "1a6a6e0bc5": "生成托管评审详细信息",
             "6b122529d4": "生成提交信息",
             "e48caaf0dd": "已启动 AI 智能体处理冲突",
             "901140f47d": "启动智能体前请查看并编辑完整的命令输入",
@@ -17435,8 +17435,8 @@
               "stack": {
                 "confirmation": {
                   "84f6f5b9eb": "包括：{{numbers}}",
-                  "541984b2eb": "通过 #{{pr}} 排队？",
-                  "1feef35ca4": "通过#{{pr}} 合并？",
+                  "541984b2eb": "将 #{{pr}} 及下方 PR 入队？",
+                  "1feef35ca4": "合并至 #{{pr}}（含）？",
                   "queueDescription_other": "{{included}}GitHub 会将 {{count}} 个 PR 一起添加到合并队列。队列会选择合并方法，并可能分组进行合并",
                   "queueConfirm_other": "将 {{count}} 个 PR 加入队列",
                   "mergeDescription_other": "{{included}}GitHub 将使用 {{method}} 以原子方式合并 {{count}} 个 PR。如果其中任何一个无法合并，则所有 PR 都不会合并",
@@ -19060,8 +19060,8 @@
         },
         "MonacoGutterContextMenu": {
           "7b57b1b468": "复制远程 URL",
-          "2e0b1cdc05": "复制相对路径到行",
-          "4eaa991bde": "复制路径到行"
+          "2e0b1cdc05": "复制带行号的相对路径",
+          "4eaa991bde": "复制带行号的路径"
         },
         "NotesSendMenu": {
           "44dc5e60a6": "发送笔记",
@@ -19275,7 +19275,7 @@
                 "19ea597868": "表格",
                 "fae45ef4d3": "插入水平线",
                 "ae8377cf6b": "分隔线",
-                "89e327e054": "插入受隔离的代码块",
+                "89e327e054": "插入围栏代码块",
                 "624b50cf25": "代码块",
                 "972ef9aeea": "创建一个可折叠的文本部分",
                 "f82c78a2ee": "切换文本",
@@ -19393,7 +19393,7 @@
         },
         "richMarkdownLargeTextPaste": {
           "tooLarge": "粘贴内容过大",
-          "stopped": "大浆糊还没完成就停了",
+          "stopped": "大段粘贴在完成前已停止",
           "cancelled": "大型粘贴被取消，因为其原始目标发生了变化"
         },
         "CheckRunJobs": {
@@ -21470,7 +21470,7 @@
         "downloadManually": "手动下载",
         "checking": "检查中...",
         "53c4b8e148": "没有可用的身份验证代理响应特权安装请求",
-        "aa57fa4f80": "命令已复制，在系统终端中运行以安装 {{value0}}，然后退出并重新打开 Orca",
+        "aa57fa4f80": "命令已复制。请退出 Orca，在系统终端中运行该命令以安装 {{value0}}，然后重新打开 Orca",
         "b7e7c5bc95": "Orca 在构建此命令时会对照发布元数据检查下载的文件，系统包本身不做签名校验，此后 Orca 无法为该文件背书"
       },
       "BrowserPane": {
@@ -25438,7 +25438,7 @@
           "keepIgnoredFiles": "保留含有被忽略文件的工作区",
           "keepIgnoredFilesDescription": "不保护已完成的 bot 工作区、node_modules 或构建产物。已删除的 .env 和本地配置文件无法恢复。",
           "alwaysKeptLabel": "始终保留",
-          "alwaysKeptList": "已置顶的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交"
+          "alwaysKeptList": "已置顶的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交（位于具名分支上的 bot 工作区会保留其分支）"
         },
         "activity": {
           "loadFailed": "无法加载活动记录：{{error}}",
@@ -27732,7 +27732,7 @@
       "deleteUntrackedFilesDescription_other": "这将永久删除这 {{count}} 个未跟踪文件。此操作无法撤销",
       "stagedDescription": "这将还原已暂存的更改并删除已暂存的新文件。同时包含未暂存更改的文件只会取消暂存并保留这些更改。此操作无法撤销。",
       "restoreStagedVersionDescription": "这将恢复最后一个暂存版本并放弃删除，此操作无法撤消",
-      "unstagedChangesDescription": "这将恢复对此文件的未暂存更改，此操作无法撤消",
+      "unstagedChangesDescription": "这将放弃对此文件的未暂存更改，此操作无法撤消",
       "unstagedSelectionIncludingUntrackedDescription": "这将还原未暂存的更改，并永久删除此选择中的任何未跟踪文件。此操作无法撤销",
       "unstagedFilesIncludingUntrackedDescription_other": "这将还原未暂存的更改，并永久删除这 {{count}} 个文件中的任何未跟踪文件。此操作无法撤销",
       "delete": "删除",
@@ -29062,9 +29062,9 @@
         "unsavedFiles_other": "{{count}} 个未保存的文件",
         "both": "{{changes}}和{{files}}将会丢失",
         "one": "{{what}}将会丢失",
-        "allLocalOnly": "{{changes}}、{{files}}和仅本地文件将会丢失",
-        "withLocalOnly": "{{what}}和仅本地文件将会丢失",
-        "localOnlyOnly": "仅本地文件将被删除",
+        "allLocalOnly": "{{changes}}、{{files}}和仅存在于本地的文件将会丢失",
+        "withLocalOnly": "{{what}}和仅存在于本地的文件将会丢失",
+        "localOnlyOnly": "仅存在于本地的文件将被删除",
         "uncommittedShort": "{{count}} 未提交",
         "uncountedShort": "未提交",
         "uncommittedPlusShort_one": "{{count}}+ 未提交",

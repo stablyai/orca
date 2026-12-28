@@ -19,6 +19,7 @@ import { checkStructuredWorkerModel } from './structured-worker-model-validation
 import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
 import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { structuredPointerCallerKey } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
@@ -47,7 +48,7 @@ const handlesBySessionId = new Map<string, string>()
 /** Every stop/release/abandon must drop identity and parked mail across the worker's /clear lineage, even after restart lost its binding. */
 export function releaseStructuredWorkerSession(
   workerSessionId: string | null | undefined,
-  runtime?: Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>
+  mail: Pick<AgentMailPart, 'forgetStructuredSessionMail'>
 ): void {
   if (!workerSessionId) {
     return
@@ -57,11 +58,8 @@ export function releaseStructuredWorkerSession(
     handlesBySessionId.delete(workerSessionId)
     structuredWorkerIdentities.forget(handle)
   }
-  if (!runtime?.forgetStructuredSessionMail) {
-    return
-  }
   for (const sessionId of structuredWorkerSession({ sessionId: workerSessionId }).lineage) {
-    runtime.forgetStructuredSessionMail(sessionId)
+    mail.forgetStructuredSessionMail(sessionId)
   }
 }
 
