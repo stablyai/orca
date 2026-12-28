@@ -156,7 +156,11 @@ export function readUnattendedSetupTrustContext(
   }
 }
 
-type WorkerSetupRuntime = Parameters<typeof readUnattendedSetupTrustContext>[1] & {
+type WorkerSetupRuntime = {
+  parts: {
+    commands: Parameters<typeof readUnattendedSetupTrustContext>[0]
+    catalog: Parameters<typeof readUnattendedSetupTrustContext>[1]
+  }
   getRepoHooks: (
     repoSelector: string,
     options: { createSource: SetupHooksCreateSource }
@@ -165,7 +169,6 @@ type WorkerSetupRuntime = Parameters<typeof readUnattendedSetupTrustContext>[1] 
 
 /** An explicit `--setup run` approves the setup its base holds now, as `worktree create` does. */
 export async function resolveWorkerSetupLaunch(
-  commands: Parameters<typeof readUnattendedSetupTrustContext>[0],
   runtime: WorkerSetupRuntime,
   repo: WorkspaceHookOwner,
   request: {
@@ -175,7 +178,7 @@ export async function resolveWorkerSetupLaunch(
     setupSource?: string
   }
 ): Promise<UnattendedSetupLaunch> {
-  const trust = readUnattendedSetupTrustContext(commands, runtime)
+  const trust = readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
   const launch = resolveUnattendedSetupLaunch(repo, request.setup, trust)
   // Older coordinators send `run` for a start whose caller chose nothing.
   if (request.setup !== 'run' || request.setupSource === 'orchestration_default') {

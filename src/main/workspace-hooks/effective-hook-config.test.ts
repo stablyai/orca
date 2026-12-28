@@ -121,21 +121,19 @@ describe('resolveWorkerSetupLaunch', () => {
           : undefined
     })
     const commands = { getCommittedTrustedOrcaHooks: () => trusted }
-    const runtime = { listRepos: () => [repo], getRepoHooks: hooks.getRepoHooks.bind(hooks) }
+    const runtime = {
+      parts: { commands, catalog: { listRepos: () => [repo] } },
+      getRepoHooks: hooks.getRepoHooks.bind(hooks)
+    }
     const runs = async (
       createdSetup: string,
       request: { setup?: 'run' | 'inherit'; setupSource?: string }
     ): Promise<boolean> => {
-      const { decision, approvedSetupHashes } = await resolveWorkerSetupLaunch(
-        commands,
-        runtime,
-        repo,
-        {
-          repoSelector: 'id:repo-1',
-          baseBranch: 'release',
-          ...request
-        }
-      )
+      const { decision, approvedSetupHashes } = await resolveWorkerSetupLaunch(runtime, repo, {
+        repoSelector: 'id:repo-1',
+        baseBranch: 'release',
+        ...request
+      })
       const created = { scripts: { setup: createdSetup } }
       const approved = { approvedSetupHashes }
       return (

@@ -5,6 +5,7 @@ import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-un
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import {
   WslDistroNotRunningError,
+  WslDistroStoppedInSetUpError,
   WslDistroUnverifiableConnectError,
   WslOrcadLaunchDeferredError
 } from '../orcad/wsl-orcad-connection-errors'
@@ -41,6 +42,9 @@ export function wslHostAddNotStartedRefusal(
   error: unknown,
   distro: string
 ): WslHostAddRefusal | null {
+  if (error instanceof WslDistroStoppedInSetUpError) {
+    return wslHostAddRefusal('distro-stopped', 'distroStoppedInSetUp', { distro })
+  }
   if (error instanceof WslDistroNotRunningError) {
     return wslHostAddRefusal('distro-stopped', 'distroStopped', { distro })
   }
@@ -66,7 +70,10 @@ export async function connectForWslHostAdd(
 ): Promise<{ connection: WslOrcadConnection } | WslHostAddRefusal> {
   let connection: WslOrcadConnection
   try {
-    connection = await connector.connect(distro, options)
+    connection = await connector.connect(distro, {
+      ...options,
+      ...(options.noBoot ? {} : { endOnStop: true })
+    })
   } catch (error) {
     // Before the abandon, which lets the distro stop.
     const stillWanted = (): boolean => lateRefusal() === null

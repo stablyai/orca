@@ -13,6 +13,7 @@ import type {
   EditorPanelFileContentLoader,
   OutstandingDiffRead
 } from './editor-panel-content-types'
+import { takeRecentFilePickWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { hasLiveRead } from './live-content-read'
 import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
@@ -22,14 +23,14 @@ import {
   gitDiffEncodingKey
 } from '../../../../../shared/git/diff/git-diff-encoding'
 
-// Showing a tab is a user act: its first load may start a stopped WSL distro. Re-runs from
-// polls (git status, overview views) are not, so they read without waking.
+// Only a tab the user opened or picked may start a stopped WSL distro. A tab restored at start, after
+// a reload or by a reconnect, and re-runs from polls read without waking.
 const ACTIVE_TAB_LOAD = { wakeWslDistro: true }
 
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
 
 type UseEditorPanelActiveTabContentLoadParams = {
-  offlineRefusalsForgotten: number
+  refusalsForgotten: number
   activeFile: OpenFile | null
   selectedConflictReviewFile: OpenFile | null
   isVisible: boolean
@@ -46,7 +47,7 @@ type UseEditorPanelActiveTabContentLoadParams = {
 }
 
 export function useEditorPanelActiveTabContentLoad({
-  offlineRefusalsForgotten,
+  refusalsForgotten,
   activeFile,
   selectedConflictReviewFile,
   isVisible,
@@ -116,7 +117,12 @@ export function useEditorPanelActiveTabContentLoad({
       return
     }
     const tabId = selectedConflictReviewFile?.id ?? activeFile?.id ?? null
-    const load = tabId !== wokenTabIdRef.current ? ACTIVE_TAB_LOAD : undefined
+    const shown = [selectedConflictReviewFile, activeFile].filter((file) => file !== null)
+    const load =
+      tabId !== wokenTabIdRef.current &&
+      shown.some((file) => takeRecentFilePickWake(file.id, file.worktreeId))
+        ? ACTIVE_TAB_LOAD
+        : undefined
     wokenTabIdRef.current = tabId
     if (activeFile?.mode === 'conflict-review' && !selectedConflictReviewFile) {
       const snapshotEntries = activeFile.conflictReview?.entries ?? []
@@ -193,6 +199,6 @@ export function useEditorPanelActiveTabContentLoad({
     overviewViewsKey,
     selectedDiff?.encodingKey,
     hasSelectedDiff,
-    offlineRefusalsForgotten
+    refusalsForgotten
   ])
 }

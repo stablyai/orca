@@ -144,7 +144,12 @@ export function chatAppConnectors({
         ...find((host, query) =>
           found(
             slackCall(
-              () => telegramPeopleRead.request(hostReadClient(host), { telegramBotId, query }),
+              () =>
+                telegramPeopleRead.request(hostReadClient(host), {
+                  telegramBotId,
+                  query,
+                  apps: true
+                }),
               telegramPeopleRead.interpret
             ),
             telegramPeopleFound

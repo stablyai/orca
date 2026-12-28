@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { visibleFolderWorkspace } from './orcad-source-visibility'
 
 // An unreadable cutover journal keeps a fenced target's retained source hidden.

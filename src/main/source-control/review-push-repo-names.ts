@@ -17,7 +17,7 @@ export function normalizedRepoFullName(
 /** Lowercased owner/repo names the branch pushes to, or null when any push URL is unreadable. */
 export async function readReviewPushRepoNames(
   args: ReviewPushRepoArgs,
-  toFullName: (url: string) => string | null
+  toFullName: (url: string) => string | null | Promise<string | null>
 ): Promise<readonly string[] | null> {
   try {
     const source = await getReviewBranchSource(
@@ -28,7 +28,7 @@ export async function readReviewPushRepoNames(
     )
     const names: string[] = []
     for (const url of source.urls) {
-      const name = toFullName(url)
+      const name = await toFullName(url)
       if (!name) {
         return null
       }

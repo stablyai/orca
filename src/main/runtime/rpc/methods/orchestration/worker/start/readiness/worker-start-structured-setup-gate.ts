@@ -3,7 +3,7 @@
 
 import type { WorkspaceCreationsPart } from '../../../../../../workspaces/creation/workspace-creations-part'
 import type { WorkerEffect, WorkerSetupReceipt } from '../placement/worker-placement-topology'
-import { errorMessage } from '../../../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type StructuredWorkerSetupGate = {
   satisfied: boolean
