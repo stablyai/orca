@@ -2,6 +2,7 @@ import type { MobileSessionGroups } from './mobile-session-groups'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { mapWithConcurrency } from '../../../src/shared/concurrency/map-with-concurrency'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
 import {
   saveMobileChatImage,
@@ -146,9 +147,11 @@ export type MobileNativeChatForkProviderController = Pick<
 /** The chat's "Fork from this response" and the chat a "Forked from" divider opens. */
 export function MobileNativeChatForkProvider({
   controller,
+  onForked,
   children
 }: {
   controller: MobileNativeChatForkProviderController
+  onForked: (client: RpcClient, sourceSessionId: string, forkSessionId: string) => void
   children: React.ReactNode
 }): React.JSX.Element {
   const { client } = controller.connection
@@ -186,9 +189,14 @@ export function MobileNativeChatForkProvider({
     }
   }, [controller.route.hostId, worktreeId, draftTarget, tab?.id])
   const createFork = useCallback(
-    (agent: TuiAgent, forkFrom: StructuredAgentSessionForkSource) =>
-      forkMobileStructuredChat(latestController.current, agent, forkFrom),
-    []
+    async (agent: TuiAgent, forkFrom: StructuredAgentSessionForkSource) => {
+      const c = latestController.current
+      const forkSessionId = await forkMobileStructuredChat(c, agent, forkFrom)
+      if (forkSessionId && c.connection.client) {
+        onForked(c.connection.client, forkFrom.sessionId, forkSessionId)
+      }
+    },
+    [onForked]
   )
   const createNewChat = useCallback(
     (agent: TuiAgent, msg: NativeChatMessage, onCopy?: (text: string) => void) => {

@@ -139,7 +139,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     access: { kind: 'localOnly', targets: { sessionId: 'session' } },
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: SessionAddressParams,
     handler: (params, { runtime }): OrchestrationSessionActiveRunsResult => {
       const db = runtime.parts.orchestration.getOrchestrationDb()

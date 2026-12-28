@@ -2271,7 +2271,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'orchestration.runStop': { phone: 'refused', teammate: 'refused' },
   'orchestration.runUse': { phone: 'refused', teammate: 'refused' },
   'orchestration.send': { phone: 'refused', teammate: 'refused' },
-  'orchestration.sessionActiveRuns': { phone: 'refused', teammate: 'refused' },
+  'orchestration.sessionActiveRuns': { phone: 'execution-host', teammate: 'refused' },
   'orchestration.sessionAddress': {
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'none' }

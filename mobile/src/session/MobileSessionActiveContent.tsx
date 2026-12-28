@@ -16,6 +16,7 @@ import { MobileNativeChatOverlay } from './native-chat/MobileNativeChatOverlayVi
 import { useMobileSessionNativeChatHostOutage } from './native-chat/status/mobile-native-chat-host-outage'
 import { MobileAgentMessageProvider } from './native-chat/transcript/agent-messages/MobileAgentMessageProvider'
 import { MobileNativeChatForkProvider } from './MobileNativeChatForkProvider'
+import { useMobileForkSourceRunsNotice } from './native-chat/history/MobileForkSourceRunsNotice'
 import { useMobileAgentMessageNavigation } from './use-mobile-agent-message-navigation'
 import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
@@ -135,6 +136,8 @@ export function MobileSessionActiveContent(props: {
     onSignedIn: showToast,
     openAccounts: openNativeChatAccounts
   })
+  const activeSessionId = resolveMobileNativeChatSessionId(controller.selection.activeSessionTab)
+  const forkSourceRuns = useMobileForkSourceRunsNotice(activeSessionId, showToast)
   const navigateToSender = useCallback(
     (senderWorktreeId: string, paneKey: string) => {
       const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
@@ -328,7 +331,10 @@ export function MobileSessionActiveContent(props: {
             terminals={controller.terminalState.terminals}
             scopeKey={nativeChatImageSource}
           >
-            <MobileNativeChatForkProvider controller={controller}>
+            <MobileNativeChatForkProvider
+              controller={controller}
+              onForked={forkSourceRuns.askSourceRuns}
+            >
               <MobileBotCardHostProvider {...{ client, hostId, executionHost, hostTitle }}>
                 <MobileSessionBotIdentity controller={controller}>
                   <MobileNativeChatOverlay
@@ -354,9 +360,7 @@ export function MobileSessionActiveContent(props: {
                     sendErrorMessage={nativeChatSendError.message}
                     onClearSendError={nativeChatSendError.clear}
                     sendSurfaceId={controller.nativeChat.nativeChatScopeKey ?? ''}
-                    sessionId={resolveMobileNativeChatSessionId(
-                      controller.selection.activeSessionTab
-                    )}
+                    sessionId={activeSessionId}
                     getSendCompletionGeneration={controller.nativeChat.getSendCompletionGeneration}
                     keyboardInset={keyboardLift}
                     // A workspace routed to another server stops with that server, whose name the phone lacks.
@@ -398,6 +402,7 @@ export function MobileSessionActiveContent(props: {
         </View>
       ) : null}
       {content}
+      {forkSourceRuns.sheet}
     </View>
   )
 }
