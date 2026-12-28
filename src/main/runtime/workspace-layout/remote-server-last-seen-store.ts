@@ -4,6 +4,7 @@
 // for offline reattach, never written back to the server, and updates incrementally per workspace.
 
 import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { PerServerJsonFile } from './per-server-json-file'
 import {
   mergeDesktopOverlayIntoSession,
@@ -52,7 +53,7 @@ function parsePersistedFile(raw: unknown): Map<string, PersistedLastSeenEntry> {
     }
     const workspaces: Record<string, PublishedWorkspaceLayout> = {}
     for (const [wsKey, layout] of Object.entries(entry.workspaces)) {
-      if (wsKey && isPublishedLayoutLike(layout)) {
+      if (wsKey && wsKey !== FLOATING_TERMINAL_WORKTREE_ID && isPublishedLayoutLike(layout)) {
         workspaces[wsKey] = stripLivePaneBindings(layout)
       }
     }
@@ -144,6 +145,9 @@ export class RemoteServerLastSeenStore {
       }
     }
     for (const [wsKey, rawLayout] of Object.entries(workspaces)) {
+      if (wsKey === FLOATING_TERMINAL_WORKTREE_ID) {
+        continue
+      }
       const stripped = stripLivePaneBindings(rawLayout)
       const fp = JSON.stringify(stripped)
       if (fingerprints.get(wsKey) !== fp) {
@@ -165,7 +169,9 @@ export class RemoteServerLastSeenStore {
     updated: readonly { readonly key: string; readonly layout: PublishedWorkspaceLayout }[],
     removedKeys: readonly string[]
   ): boolean {
-    if (updated.length === 0 && removedKeys.length === 0) {
+    const filteredUpdated = updated.filter(({ key }) => key !== FLOATING_TERMINAL_WORKTREE_ID)
+    const filteredRemoved = removedKeys.filter((key) => key !== FLOATING_TERMINAL_WORKTREE_ID)
+    if (filteredUpdated.length === 0 && filteredRemoved.length === 0) {
       return false
     }
     this.file.markMutated(environmentId)
@@ -180,13 +186,13 @@ export class RemoteServerLastSeenStore {
       entry = { savedAt: Date.now(), workspaces: {} }
       this.entries.set(environmentId, entry)
     }
-    for (const wsKey of removedKeys) {
+    for (const wsKey of filteredRemoved) {
       if (fingerprints.delete(wsKey) || wsKey in entry.workspaces) {
         delete entry.workspaces[wsKey]
         changed = true
       }
     }
-    for (const { key, layout } of updated) {
+    for (const { key, layout } of filteredUpdated) {
       const stripped = stripLivePaneBindings(layout)
       const fp = JSON.stringify(stripped)
       if (fingerprints.get(key) !== fp) {

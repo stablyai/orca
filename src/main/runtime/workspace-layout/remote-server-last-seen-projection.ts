@@ -23,6 +23,7 @@ import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/publishe
 import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type { PureClientDesktopOverlay } from '#shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { fileBaseName } from '../files/file-paths'
 import { lastSeenTabSelection } from './last-seen-tab-selection'
 import { mergeDesktopOverlayIntoSession } from './remote-server-desktop-overlay-merge'
@@ -129,6 +130,9 @@ export function projectLastSeenWorkspaceSessionResult(
   let incomplete = false
 
   for (const [key, rawLayout] of Object.entries(serverWorkspaces)) {
+    if (key === FLOATING_TERMINAL_WORKTREE_ID) {
+      continue
+    }
     try {
       const stripped = stripLivePaneBindings(rawLayout)
       const { layout: knownRaw, droppedKinds } = filterUnknownServerTabKinds(stripped)

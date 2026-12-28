@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
@@ -199,6 +200,30 @@ describe('startup downgrade before partitions.ready()', () => {
           .servers[ENV_ID].byWindow
       )
     ).toEqual(Object.values(JSON.parse(rawOverlayBefore).servers[ENV_ID].byWindow))
+  })
+
+  it('does not persist or restore a paired server floating workspace entry as a server workspace', async () => {
+    const dir = makeTempDir()
+    const lastSeen = new RemoteServerLastSeenStore(200)
+    lastSeen.initialize(dir)
+    await lastSeen.ready()
+    lastSeen.update(ENV_ID, {
+      [WS_A]: makeWorkspaceA(),
+      [FLOATING_TERMINAL_WORKTREE_ID]: makeWorkspaceA()
+    })
+    lastSeen.dispose()
+
+    const persisted = JSON.parse(readFileSync(join(dir, REMOTE_SERVER_LAST_SEEN_FILE_NAME), 'utf8'))
+    expect(Object.keys(persisted.servers[ENV_ID].workspaces)).toEqual([WS_A])
+    expect(persisted.servers[ENV_ID].workspaces[FLOATING_TERMINAL_WORKTREE_ID]).toBeUndefined()
+
+    const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
+    manager.partitions.initialize(dir)
+    await manager.partitions.ready()
+    const restored = manager.partitions.readLastSeenSession(HOST_ID)
+    expect(restored?.tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]).toBeUndefined()
+    expect(restored?.tabsByWorktree[WS_A]).toHaveLength(1)
+    manager.dispose()
   })
 
   it('cancels a pending startup downgrade when transport detaches or the server activates pure-client before ready()', async () => {
