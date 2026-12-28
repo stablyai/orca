@@ -810,7 +810,7 @@
       "queuedCount_other": "{{count}} mensagens na fila",
       "queuedCount_many": "{{count}} mensagens na fila",
       "foldNeedsAttention": "{{more}}, uma mensagem precisa de atenção",
-      "pausedState": "Pausado",
+      "pausedState": "Pausada",
       "queuedState": "Na fila",
       "resume": "Retomar",
       "resumeSending": "Retomar o envio das mensagens na fila",
@@ -896,7 +896,7 @@
       "setWhenSessionStarts": "Definido quando a sessão começa.",
       "speed": "Velocidade",
       "standard": "Padrão",
-      "thinking": "Pensando",
+      "thinking": "Raciocínio",
       "noEffortLevels": "Nenhum nível de esforço disponível",
       "toggleOption": "Alternar {{value0}}",
       "ultra": "Ultra",
@@ -2793,9 +2793,9 @@
       "hideChildAgents_other": "Ocultar {{count}} agentes filhos",
       "showChildAgents_one": "Mostrar {{count}} agente filho",
       "showChildAgents_other": "Mostrar {{count}} agentes filhos",
-      "hideIdleChildren": "Ocultar {{count}} agentes filhos inativos",
+      "hideIdleChildren": "Ocultar {{count}} agentes filhos ociosos",
       "showIdleChildren": "Mostrar {{count}} agentes filhos ociosos",
-      "idleChildCount": "{{count}} ocioso",
+      "idleChildCount": "{{count}} ociosos",
       "hideChildAgents_many": "Ocultar {{count}} agentes filhos",
       "showChildAgents_many": "Mostrar {{count}} agentes filhos"
     },
@@ -3191,7 +3191,7 @@
       "share": "Compartilhar",
       "shareFailed": "Não foi possível compartilhar {{name}}",
       "shareTooLarge": "Arquivos maiores que 256 MB não podem ser compartilhados pelo celular",
-      "shareHostOutdated": "Atualize o Orca onde este workspace é executado para compartilhar arquivos",
+      "shareHostOutdated": "Atualize o Orca onde este espaço de trabalho é executado para compartilhar arquivos",
       "uploadHere": "Enviar para cá",
       "uploadFiles": "Enviar arquivos",
       "noFreeCopyName": "Nenhum nome livre para uma cópia de {{name}}"
@@ -3231,7 +3231,7 @@
       "viewPreview": "Ver pré-visualização renderizada do Markdown",
       "viewSource": "Ver código-fonte Markdown",
       "previewMode": "Pré-visualizar",
-      "sourceMode": "Origem"
+      "sourceMode": "Código-fonte"
     },
     "fileMediaPreview": {
       "downloading": "Baixando {{bytes}} de {{total}}",
@@ -3256,7 +3256,7 @@
       "saveVideoFailed": "Não foi possível salvar o vídeo",
       "videoSaveUnconfirmed": "Não foi possível confirmar se o vídeo foi salvo. Verifique a galeria antes de salvar novamente.",
       "videoTooLarge": "Vídeos maiores que 256 MB não podem ser salvos no celular",
-      "videoHostOutdated": "Atualize o Orca onde este workspace é executado para salvar vídeos"
+      "videoHostOutdated": "Atualize o Orca onde este espaço de trabalho é executado para salvar vídeos"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Editor de {{title}}"
@@ -3777,7 +3777,7 @@
       "localLinux": "Linux local",
       "localMac": "Mac local",
       "localWindows": "Windows local",
-      "projectOrder": "Ordem do projeto",
+      "projectOrder": "Ordem dos projetos",
       "projects": "Projetos",
       "show": "Mostrar",
       "showProperties": "Mostrar propriedades",
@@ -4396,7 +4396,7 @@
       "stateDone": "concluído",
       "stateIdle": "parado",
       "stateMonitoring": "monitorando",
-      "stateUnverifiable": "não verificável",
+      "stateUnverifiable": "status indisponível",
       "stateWaiting": "aguardando",
       "stateWorking": "trabalhando",
       "stop": "Parar",
@@ -4552,7 +4552,7 @@
       "interactiveAgentNotSignedIn": "Entre na conta de {{agent}} executando `{{loginCommand}}` e usando `{{slashCommand}}` no computador que executa este chat.",
       "launchFolderMissing": "A pasta em que este chat foi executado não existe mais. Restaure-a para continuar este chat.",
       "launchPreparationFailed": "O Orca não conseguiu preparar a inicialização de {{agent}} no computador que executa este chat.",
-      "wslDriveWorkspaceOffline": "Este workspace está dentro de {{distro}}, que o Orca não abre mais pelo Windows. No computador, remova-o do Orca (os arquivos ficam em {{distro}}) ou abra-o em um terminal WSL.",
+      "wslDriveWorkspaceOffline": "Este espaço de trabalho está dentro de {{distro}}, que o Orca não abre mais pelo Windows. No computador, remova-o do Orca (os arquivos ficam em {{distro}}) ou abra-o em um terminal WSL.",
       "managedAccountEnvOverride": "Esta inicialização do Claude define suas próprias variáveis de login da Anthropic. Remova-as para usar uma conta gerenciada do Claude.",
       "managedAccountUnsupported": "Embora uma conta do Claude tenha sido adicionada no WSL, os chats do Claude precisam de uma conta do Claude no Windows.",
       "modelUnavailable": "{{agent}} não conseguiu usar {{detail}}. Selecione outro modelo e envie novamente.",
@@ -10943,9 +10943,9 @@
     "emptyBody": "Crie um espaço de trabalho e ele aparecerá aqui.",
     "search": "Buscar espaços de trabalho",
     "simple": {
-      "children_many": "{{count}} workspaces filhos",
-      "children_one": "{{count}} workspace filho",
-      "children_other": "{{count}} workspaces filhos",
+      "children_many": "{{count}} espaços de trabalho filhos",
+      "children_one": "{{count}} espaço de trabalho filho",
+      "children_other": "{{count}} espaços de trabalho filhos",
       "more": "mais {{count}}",
       "pullRequest": "Pull request {{state}}",
       "showFewer": "Mostrar menos"
