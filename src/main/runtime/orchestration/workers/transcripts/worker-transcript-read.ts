@@ -217,23 +217,25 @@ async function readResolvedWorkerTranscript(
     ) {
       return { ok: false, reason: 'source_changed', warnings: [] }
     }
+    // Before the bounds, which could clip the output that keeps a script row.
+    const rows = withoutRecordedCodexScripts(page.messages)
     const forwardBoundCandidate =
       args.offset === undefined
         ? undefined
-        : forwardBound && forwardBound.messages.length === page.messages.length
+        : forwardBound &&
+            rows === page.messages &&
+            forwardBound.messages.length === page.messages.length
           ? forwardBound
-          : boundWorkerTranscriptMessages(page.messages, filePath)
+          : boundWorkerTranscriptMessages(rows, filePath)
     const bounded =
       forwardBoundCandidate === undefined
-        ? boundWorkerTranscriptNewest(page.messages, filePath)
-        : forwardBoundCandidate.messages.length >= page.messages.length
+        ? boundWorkerTranscriptNewest(rows, filePath)
+        : forwardBoundCandidate.messages.length >= rows.length
           ? forwardBoundCandidate
-          : expandOversizedLeadingGroup(page.messages, forwardBoundCandidate, filePath)
+          : expandOversizedLeadingGroup(rows, forwardBoundCandidate, filePath)
     // A newest-first bound drops the page's oldest messages, which shifts the reply's index.
-    const dropped = page.messages.length - bounded.messages.length
-    const messages = withoutRecordedCodexScripts(bounded.messages)
-    const reply = bounded.messages[(page.turn?.replyIndex ?? -1) - dropped]
-    const replyIndex = reply ? messages.indexOf(reply) : -1
+    const reply = page.messages[page.turn?.replyIndex ?? -1]
+    const replyIndex = reply ? rows.indexOf(reply) - (rows.length - bounded.messages.length) : -1
     const turn =
       page.turn?.state === 'completed'
         ? replyIndex >= 0
@@ -245,7 +247,7 @@ async function readResolvedWorkerTranscript(
       filePath,
       sourceFingerprint: page.sourceFingerprint,
       boundaryCheckpoint: page.boundaryCheckpoint,
-      messages: [...messages],
+      messages: bounded.messages,
       nextOffset: page.nextOffset,
       limited: page.limited || bounded.limited,
       clipping: [

@@ -22,12 +22,6 @@ export function codexScriptItemMessage(
   if (!row) {
     return null
   }
-  const [call] = row.blocks
-  // A silent failure has no output to carry the error.
-  if (row.blocks.length === 1 && call?.type === 'tool-call' && call.state === 'failed') {
-    const output = call.exitCode === undefined ? 'Failed' : `Exit code ${call.exitCode}`
-    row.blocks.push({ type: 'tool-result', output, callId: call.callId, isError: true })
-  }
   return { id, role: row.role, blocks: row.blocks, timestamp, source: 'transcript' }
 }
 

@@ -134,14 +134,66 @@ describe('Codex tools run from a script', () => {
       'shell',
       "qa a'b",
       'shell',
-      'error: Exit code 7',
       'shell',
       'exec',
       'Script completed',
       'exec',
       'aborted by user after 7.1s',
-      'shell',
-      'error: Exit code -1'
+      'shell'
     ])
+  })
+  // The output wrapper and the CommandExecution/FileChange records follow the recorded rollouts.
+  const finished = '{"chunk_id":"9f9623","wall_time_seconds":0.1,"exit_code":0,"output":"ok"}'
+  const running = '{"chunk_id":"c78062","wall_time_seconds":1.0,"session_id":19050,"output":""}'
+  const command = {
+    type: 'CommandExecution',
+    command: ['/bin/zsh', '-lc', 'pnpm test'],
+    status: 'completed',
+    aggregated_output: 'held back',
+    exit_code: 0
+  }
+  const edit = {
+    type: 'FileChange',
+    status: 'completed',
+    changes: { '/a.ts': { type: 'add', content: 'new\n' } }
+  }
+
+  it.each([
+    ['a report of its own', "await tools.apply_patch('p');text('report')", [edit], 'report'],
+    ['a silent loop', 'for (const c of cs) await tools.exec_command({cmd:c})', [command], ''],
+    [
+      'a loop',
+      'for (const c of cs) text(await tools.exec_command({cmd:c}))',
+      [command],
+      `${finished}\n${finished}`
+    ],
+    [
+      'a command still running',
+      'text(await tools.exec_command(a));text(await tools.exec_command(b))',
+      [command],
+      `${finished}\n${running}`
+    ]
+  ])('keeps the script row for %s', (_name, input, items, printed) => {
+    const lines = [
+      responseItem({ type: 'custom_tool_call', call_id: 'call', name: 'exec', input }),
+      ...items.map((item, index) =>
+        JSON.stringify({
+          type: 'event_msg',
+          payload: { type: 'item_completed', item: { id: `exec-${index}`, ...item } }
+        })
+      ),
+      responseItem({
+        type: 'custom_tool_call_output',
+        call_id: 'call',
+        output: `Script completed\nWall time 0.1 seconds\nOutput:\n${printed}`
+      })
+    ]
+    const decoded = lines.flatMap(
+      (line, index) => decodeCodexTranscriptLine(line, `l-${index}`) ?? []
+    )
+    const rows = withoutRecordedCodexScripts(decoded)
+
+    expect(rows.map(({ id }) => id)).toEqual(['l-0', 'exec-0', 'l-2'])
+    expect(JSON.stringify(rows)).not.toContain('held back')
   })
 })
