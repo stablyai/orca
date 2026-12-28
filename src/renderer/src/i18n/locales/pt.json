@@ -36220,7 +36220,7 @@
       "exampleRequest": "Corrigir o bug de login",
       "exampleTask": "Encontrar e corrigir a causa",
       "exampleWorker": "Correção de login",
-      "exampleQuestion": "Remover o Node 18?"
+      "exampleQuestion": "Remover o suporte ao Node 18?"
     },
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
