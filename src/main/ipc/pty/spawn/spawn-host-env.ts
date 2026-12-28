@@ -1,4 +1,5 @@
 import { prepareLocalHookChoice } from '../../../agent-hooks/installation/first-cli-launch-hook-notice'
+import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '#shared/agent-accounts/claude/claude-profile-routing'
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import {
   reconcileManagedAgentHooksForLaunch,
@@ -81,7 +82,13 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const agent =
     args.isDaemonHostSpawn && !sessionId
       ? undefined
-      : terminalHookAgent(args.launchAgent, args.command, args.env, args.shellOverride)
+      : terminalHookAgent(
+          args.launchAgent,
+          args.command,
+          args.env,
+          args.shellOverride,
+          deps.getSettings
+        )
   const reattach = (agent || args.launchAgent === 'codex') && isPtyReattach(args)
   const attaching = reattach instanceof Promise ? await reattach : reattach
   const hookAgent = attaching ? undefined : agent
@@ -202,6 +209,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       settings: ptySettings,
       isWsl,
       distro: wslDistro,
+      claudeProfileHome: baseEnv?.[CLAUDE_INJECTED_CONFIG_DIR_ENV],
       codexHomePath: selectedCodexHomePath,
       installedCodexHome,
       launchAgent: hookAgent

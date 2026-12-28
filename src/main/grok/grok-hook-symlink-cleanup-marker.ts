@@ -1,52 +1,70 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { realpath, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 
-type SymlinkCleanupMarker = {
+type GrokConfigMarker = {
   realPath: string
   mtimeMs: number
+  ctimeMs: number
+  ino: number
   size: number
   contentsHash: string
 }
 
 export const GROK_SYMLINK_CLEANUP_MARKER_SUFFIX = '.orca-cleaned-symlink'
 
-function markerPath(configPath: string): string {
-  return `${configPath}${GROK_SYMLINK_CLEANUP_MARKER_SUFFIX}`
+type MarkerKind = 'symlink' | 'explicit_enable'
+
+function markerPath(configPath: string, kind: MarkerKind): string {
+  // A settings change must not write to the agent's home before a terminal opens.
+  return kind === 'explicit_enable'
+    ? join(getAppEnvironment().getPath('userData'), 'grok-hook-enable.json')
+    : `${configPath}${GROK_SYMLINK_CLEANUP_MARKER_SUFFIX}`
 }
 
 function hash(contents: string): string {
   return createHash('sha256').update(contents).digest('hex')
 }
 
-export async function recordGrokSymlinkCleanup(
+export async function recordGrokConfigMarker(
   configPath: string,
-  contents: string
+  contents: string,
+  kind: MarkerKind
 ): Promise<void> {
   const realPath = await realpath(configPath)
   const stats = await stat(realPath)
-  const marker: SymlinkCleanupMarker = {
+  const marker: GrokConfigMarker = {
     realPath,
     mtimeMs: stats.mtimeMs,
+    ctimeMs: stats.ctimeMs,
+    ino: stats.ino,
     size: stats.size,
     contentsHash: hash(contents)
   }
-  await writeFile(markerPath(configPath), `${JSON.stringify(marker)}\n`, {
+  await writeFile(markerPath(configPath, kind), `${JSON.stringify(marker)}\n`, {
     encoding: 'utf8',
     mode: 0o600
   })
 }
 
-export function matchesRecordedGrokSymlinkCleanup(configPath: string, contents: string): boolean {
+export function matchesGrokConfigMarker(
+  configPath: string,
+  contents: string,
+  kind: MarkerKind
+): boolean {
   try {
     const marker = JSON.parse(
-      readFileSync(markerPath(configPath), 'utf8')
-    ) as Partial<SymlinkCleanupMarker>
+      readFileSync(markerPath(configPath, kind), 'utf8')
+    ) as Partial<GrokConfigMarker>
     const realPath = realpathSync(configPath)
     const stats = statSync(realPath)
     return (
       marker.realPath === realPath &&
       marker.mtimeMs === stats.mtimeMs &&
+      (marker.ctimeMs === undefined || marker.ctimeMs === stats.ctimeMs) &&
+      (marker.ino === undefined || marker.ino === stats.ino) &&
       marker.size === stats.size &&
       marker.contentsHash === hash(contents)
     )
@@ -55,6 +73,6 @@ export function matchesRecordedGrokSymlinkCleanup(configPath: string, contents: 
   }
 }
 
-export function clearGrokSymlinkCleanupMarker(configPath: string): void {
-  rmSync(markerPath(configPath), { force: true })
+export function clearGrokConfigMarker(configPath: string, kind: MarkerKind): void {
+  rmSync(markerPath(configPath, kind), { force: true })
 }

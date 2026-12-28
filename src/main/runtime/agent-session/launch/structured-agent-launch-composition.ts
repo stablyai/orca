@@ -246,6 +246,7 @@ async function composedPart<L>(
       sources.reportLinkedSkills?.(record.sessionId, linkedSkills),
     commandSettings: once(() => sources.resolveCommandSettings?.() ?? {}),
     canPrepareSharedTools: (agent) =>
+      !read &&
       !!sources.resolveCommandSettings &&
       isAgentStatusHooksEnabledForAgent(sources.resolveCommandSettings(), agent),
     ...(refresh

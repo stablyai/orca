@@ -31,7 +31,7 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     __orca_claude_plugins=
     case "$__orca_plugin" in [A-Za-z]:*) __orca_sep=';' __orca_config="\${USERPROFILE:-$__orca_config}" ;; esac
     __orca_config="\${1:-$__orca_config/.claude}"
-    [ "$__orca_config" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] && [ -n "$__orca_plugin" ] || return 0
+    [ -n "$__orca_plugin" ] || return 0
     case "$__orca_sep\${CLAUDE_CODE_PLUGIN_DIRS:-}$__orca_sep" in *"$__orca_sep$__orca_plugin$__orca_sep"*) return 0 ;; esac
     [ -f "$__orca_plugin/hooks/hooks.json" ] || return 0
     ! grep -qsE '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' "$__orca_config/settings.json" || return 0
@@ -67,6 +67,8 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     fi
     case "$__orca_claude_home" in /*|[A-Za-z]:*) ;; *) return 1 ;; esac
     [ -d "$__orca_claude_home" ] || mkdir -p -m 700 -- "$__orca_claude_home" 2>/dev/null
+    __orca_claude_hook_plugin "$__orca_claude_home"
+    if [ -n "$__orca_claude_plugins" ]; then local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; fi
     ( case "\${OSTYPE:-}" in msys*|cygwin*) [ -z "\${ZSH_VERSION:-}" ] || setopt posix_builtins
         command unset CLAUDE_CODE_OAUTH_TOKEN 2>/dev/null &&
           command export CLAUDE_CONFIG_DIR="$__orca_claude_home" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$__orca_claude_home" 2>/dev/null &&
@@ -95,7 +97,7 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
       test -n "$USERPROFILE"; and set config "$USERPROFILE/.claude"
     end
     test -n "$argv[1]"; and set config "$argv[1]"
-    test "$config" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and test -n "$plugin"; or return 0
+    test -n "$plugin"; or return 0
     contains -- "$plugin" (string split -- $sep "$CLAUDE_CODE_PLUGIN_DIRS"); and return 0
     test -f "$plugin/hooks/hooks.json"; or return 0
     test -f "$config/settings.json"; and string match -qr -- '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' < "$config/settings.json"; and return 0
@@ -135,6 +137,8 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
       return 1
     end
     test -d "$profile"; or mkdir -p -m 700 -- "$profile" 2>/dev/null
+    set -l plugins (__orca_claude_hook_plugin "$profile")
+    test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
     command env -u CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CONFIG_DIR="$profile" ORCA_CLAUDE_INJECTED_CONFIG_DIR="$profile" claude $argv
   end
 end
@@ -186,7 +190,7 @@ function Global:claude {
         $config = ($env:CLAUDE_CONFIG_DIR, "$(($env:USERPROFILE, $HOME -match '.')[0])/.claude" -match '.')[0]
         $sep = [IO.Path]::PathSeparator
         $plugins = @("$env:CLAUDE_CODE_PLUGIN_DIRS".Split($sep) -match '.')
-        if ($plugin -and $config -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and $plugins -notcontains $plugin -and
+        if ($plugin -and $plugins -notcontains $plugin -and
             [IO.File]::Exists("$plugin/hooks/hooks.json") -and
             !(Select-String -Quiet '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath "$config/settings.json" -ea 0)) {
             $env:CLAUDE_CODE_PLUGIN_DIRS = ($plugins + $plugin) -join $sep

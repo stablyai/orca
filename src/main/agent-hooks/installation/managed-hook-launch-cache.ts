@@ -6,11 +6,18 @@ import type {
 } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { getConfigPath as claudeConfigPath } from '../../claude/hooks/hook-settings'
+import { getDshManagedHooksPath } from '../../dsh/hook-settings'
 import { hermesLaunchHookFiles } from '../../hermes/hook-service'
+import { getMuseManagedHooksPath } from '../../muse/hook-settings'
 import { lastHookOutcome } from './managed-agent-hook-status-report'
-import { getSharedManagedScriptPath } from './scripts/managed-hook-script-path'
+import { collectManagedScriptPaths } from './scripts/managed-hook-script-write'
 
-type RecentInstall = { status: AgentHookInstallStatus; stamp: string; until: number }
+type RecentInstall = {
+  status: AgentHookInstallStatus
+  scripts: string[]
+  stamp: string
+  until: number
+}
 type Results = AgentHookInstallStatus[]
 const recent = new WeakMap<AgentLaunchProfileSettings, Map<AgentHookTarget, RecentInstall>>()
 let pending = new WeakMap<AgentLaunchProfileSettings, Map<string, Promise<Results>>>()
@@ -21,6 +28,7 @@ export function clearPendingHookInstalls(): void {
 
 async function installStamp(
   status: AgentHookInstallStatus,
+  scripts: readonly string[],
   settings: AgentLaunchProfileSettings,
   claudeHome: () => string | null | undefined
 ): Promise<string | null> {
@@ -28,9 +36,11 @@ async function installStamp(
     const paths =
       status.agent === 'hermes'
         ? await hermesLaunchHookFiles(settings)
-        : [status.configPath, ...(status.additionalConfigPaths ?? [])]
-    if (status.agent !== 'hermes' && status.agent !== 'amp') {
-      paths.push(getSharedManagedScriptPath(''))
+        : [status.configPath, ...(status.additionalConfigPaths ?? []), ...scripts]
+    if (status.agent === 'dsh') {
+      paths.push(getDshManagedHooksPath())
+    } else if (status.agent === 'muse') {
+      paths.push(getMuseManagedHooksPath())
     }
     const profile = status.agent === 'claude' && claudeHome()
     if (profile) {
@@ -73,19 +83,20 @@ export function reuseTerminalHookInstall({
           prior &&
           prior.until > Date.now() &&
           lastHookOutcome(agent) === prior.status &&
-          (await installStamp(prior.status, settings, claudeHome)) === prior.stamp &&
+          (await installStamp(prior.status, prior.scripts, settings, claudeHome)) === prior.stamp &&
           shouldContinue()
         ) {
           reused = true
           return [prior.status]
         }
         installs.delete(agent)
-        const { results, profileReady } = await install()
+        const { result, scripts } = await collectManagedScriptPaths(install)
+        const { results, profileReady } = result
         const status = results[0]
         if (status?.state === 'installed' && profileReady && shouldContinue()) {
-          const stamp = await installStamp(status, settings, claudeHome)
+          const stamp = await installStamp(status, scripts, settings, claudeHome)
           if (stamp) {
-            installs.set(agent, { status, stamp, until: Date.now() + 30_000 })
+            installs.set(agent, { status, scripts, stamp, until: Date.now() + 30_000 })
             recent.set(settings, installs)
           }
         }

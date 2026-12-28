@@ -22,8 +22,11 @@ import type { Store } from '../../persistence/loading-store/store'
 import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import {
   applyAgentStatusHooksEnabled,
-  removeManagedAgentHooks
+  removeManagedAgentHooks,
+  serializeManagedAgentHookWork
 } from './managed-agent-hook-controls'
+import { pendingLoginShellAgentHomes } from './agent-home-login-shell'
+import { grokHookService } from '../../grok/hook-service'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { errorStatus } from './managed-agent-hook-status-report'
 import { trackAgentHookRowSettingChange } from '../../telemetry/agent-hook-controls-telemetry'
@@ -156,15 +159,26 @@ export function prepareAgentHookEdit(
           })
         : []
     }
-    if (full) {
-      return applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
-        keepSharedEntries: source === 'runtime' ? isWslHostOrcadProcessAsync : undefined,
-        shouldContinue: (agent) =>
-          !isHookStartupQuitting(store) &&
-          isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
-      })
-    }
-    return []
+    const enableGrok = row
+      ? row.enabled && agents.includes('grok')
+      : edit.agentStatusHooksEnabled === true
+    const rememberGrok =
+      enableGrok && isAgentStatusHooksEnabledForAgent(result, 'grok')
+        ? serializeManagedAgentHookWork(async () => {
+            await pendingLoginShellAgentHomes()
+            await grokHookService.rememberExplicitEnable()
+          }).catch((error: unknown) => errorStatus('grok', error))
+        : undefined
+    const cleanup = full
+      ? applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
+          keepSharedEntries: source === 'runtime' ? isWslHostOrcadProcessAsync : undefined,
+          shouldContinue: (agent) =>
+            !isHookStartupQuitting(store) &&
+            isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+        })
+      : []
+    const failure = await rememberGrok
+    return failure ? [failure, ...(await cleanup)] : await cleanup
   }
   return {
     deriveUpdates,

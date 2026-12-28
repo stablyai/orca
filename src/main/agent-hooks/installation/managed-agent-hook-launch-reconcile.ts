@@ -4,19 +4,11 @@ import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/c
 import { isManagedAgentHookTarget } from '#shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { AGENT_PROMPT_FLAGS } from '#shared/agent-launch/catalog/agent-prompt-flags'
-import {
-  getTuiAgentDetectCommands,
-  TUI_AGENT_CONFIG
-} from '#shared/agent-launch/catalog/tui-agent-config'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   extractAgentLaunchCommand,
   recognizeAgentLaunchCommand
 } from '#shared/agent-launch/startup/agent-command-line-intent'
-import {
-  findAgentExecutableIndex,
-  isAgentExecutableToken
-} from '#shared/agent-launch/startup/agent-executable-args'
-import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { unwrapAgentCommandSlice } from '#shared/agent-launch/startup/agent-command-setup-prefix'
 import { codexArgsStartTui } from '#shared/agent-launch/startup/codex-shared-server-command'
 import { unwrapCodexStartupImageCommand } from '#shared/agent-launch/startup/codex-startup-image-command'
@@ -39,6 +31,7 @@ import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-
 import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
 import { resolveLocalWindowsAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { CODEX_NATIVE_BASENAME } from '../../codex/structured/launch/codex-cli-static-wrappers'
 import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { pendingLoginShellAgentHomes } from './agent-home-login-shell'
@@ -76,7 +69,7 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
     ),
   droid: ['exec'],
   muse: ['login', 'logout', 'serve', 'usage'],
-  zcode: ['app-server'],
+  zcode: ['app-server', '__zcode-plugin-host'],
   gemini: ['extensions', 'hooks', 'mcp', 'skills'],
   'qwen-code':
     'auth batch channel daemon extensions hooks mcp memory review sandbox serve sessions update'.split(
@@ -151,57 +144,65 @@ function isAgentToolCommand(agent: TuiAgent, args: readonly string[]): boolean {
   return false
 }
 
-function agentInvocationTokens(
-  command: string,
-  agent: TuiAgent,
-  shell: AgentStartupShell
-): string[] {
+function executableName(token: string): string {
+  return getCommandTokenPathBasename(token)
+    .toLowerCase()
+    .replace(/\.(exe|cmd|bat|ps1)$/, '')
+}
+
+function agentInvocationTokens(command: string): string[] {
   const tokens = tokenizeCommandLine(command)
   let index = envProgramIndex(tokens)
   if (tokens[index] === 'command' || tokens[index] === 'exec') {
     index++
   }
-  const nameAt = (i: number) =>
-    getCommandTokenPathBasename(tokens[i] ?? '')
-      .toLowerCase()
-      .replace(/\.(exe|cmd|bat|ps1)$/, '')
-  const name = nameAt(index)
-  if (name === 'npx' || name === 'bunx') {
-    index++
+  const name = executableName(tokens[index] ?? '')
+  const directRunner = name === 'npx' || name === 'bunx'
+  if (name === 'direnv' && tokens[index + 1] === 'exec') {
+    index += 3
+  } else if (
+    directRunner ||
+    (['npm', 'pnpm', 'yarn', 'bun', 'mise', 'uv'].includes(name) &&
+      ['exec', 'dlx', 'x', 'run'].includes(tokens[index + 1]))
+  ) {
+    index += directRunner ? 1 : 2
     if (tokens[index] === '-y' || tokens[index] === '--yes') {
       index++
     }
-  } else if (name === 'direnv' && tokens[index + 1] === 'exec') {
-    index += 3
-  } else if (['npm', 'pnpm', 'yarn', 'bun', 'mise', 'uv'].includes(name)) {
-    const runner = tokens.findIndex(
-      (token, i) => i > index && ['exec', 'dlx', 'x', 'run'].includes(token)
-    )
-    if (runner !== -1) {
-      index = runner + 1
+    // A launcher's separator belongs to it, e.g. mise exec node@24 -- codex.
+    if (name === 'mise' || ['-p', '--package'].includes(tokens[index])) {
+      const separator = tokens.indexOf('--', index)
+      if (separator !== -1) {
+        index = separator
+      }
     }
-  }
-  if (tokens[index] === '--') {
-    index++
+    if (tokens[index] === '--') {
+      index++
+    }
+    const pkg = tokens[index]?.replace(/@[^/@]+$/, '')
+    if (pkg) {
+      tokens[index] = pkg === '@anthropic-ai/claude-code' ? 'claude' : pkg
+    }
   }
   const program = tokens.slice(index)
-  const entry = scanInterpreterArgv(program, nameAt(index))
-  if (entry) {
-    return 'index' in entry ? program.slice(entry.index) : program
-  }
-  // A wrapper's separator (mise exec node@24 -- codex) does not end the agent's options.
-  if (!recognizeAgentProcess(program[0])) {
-    const names = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
-    const executable = findAgentExecutableIndex(
-      program,
-      shell,
-      (token) => isAgentExecutableToken(token, names) || !!recognizeAgentProcess(token)
-    )
-    if (executable >= 0) {
-      return program.slice(executable)
-    }
+  const entry = scanInterpreterArgv(program, executableName(program[0] ?? ''))
+  if (entry && 'index' in entry) {
+    program[entry.index] = entry.token.replace(/\.(?:[mc]?js|pyw?)$/i, '')
+    return program.slice(entry.index)
   }
   return program
+}
+
+function overrideInvocation(words: string[], override: string | undefined): string[] | undefined {
+  if (!override?.trim()) {
+    return undefined
+  }
+  const expected = agentInvocationTokens(extractAgentLaunchCommand(override.trim()))
+  if (!expected.length || !expected.every((token, i) => token === words[i])) {
+    return undefined
+  }
+  const separator = expected.indexOf('--')
+  return separator !== -1 && expected[separator + 1] ? words.slice(separator + 1) : words
 }
 
 function launchesInteractiveSession(agent: TuiAgent, words: string[]): boolean {
@@ -278,10 +279,11 @@ export function terminalHookAgent(
   planned: TuiAgent | undefined,
   command: string | undefined,
   env: NodeJS.ProcessEnv | undefined,
-  shellPath?: string
+  shellPath?: string,
+  getSettings?: () => LaunchHookSettings
 ): TuiAgent | undefined {
   const target = planned && normalizeAgentHookWriteTarget(planned)
-  if (!target) {
+  if (!target || !planned) {
     return undefined
   }
   const startup = resolveSetupAgentSequenceLaunchCommand(env ?? {}, command)?.trim()
@@ -299,11 +301,35 @@ export function terminalHookAgent(
   const invocation = unwrapCodexStartupImageCommand(
     extractAgentLaunchCommand(startup.slice(start, end))
   )
-  const words = agentInvocationTokens(invocation, target, shell)
-  const program =
+  let words = agentInvocationTokens(invocation)
+  if (!words.length) {
+    return undefined
+  }
+  let program =
     recognizeAgentLaunchCommand(invocation, { includeHeadlessOneShot: true })?.agent ??
     recognizeAgentProcess(words[0])?.agent
-  if (!words.length || (program && normalizeAgentHookWriteTarget(program) !== target)) {
+  // Process recognition also matches arbitrary codex-* and grok-* names in process tables.
+  const name = executableName(words[0])
+  if (
+    !program ||
+    (name.startsWith('codex-') && !CODEX_NATIVE_BASENAME.test(name)) ||
+    (name.startsWith('grok-') && !/^grok-(?:cli$|\d|linux-|darwin-|win32-)/.test(name))
+  ) {
+    const configured = overrideInvocation(words, getSettings?.()?.agentCmdOverrides?.[planned])
+    if (!configured) {
+      return undefined
+    }
+    words = configured
+    program = recognizeAgentProcess(words[0])?.agent
+  }
+  if (
+    (program && normalizeAgentHookWriteTarget(program) !== target) ||
+    (program === 'claude-agent-teams' && words[1]?.toLowerCase() !== 'claude-teams') ||
+    (program === 'qoder' &&
+      executableName(words[0]) === 'qoder' &&
+      words[1] &&
+      !words[1].startsWith('-'))
+  ) {
     return undefined
   }
   maskOptionValues(target, words)

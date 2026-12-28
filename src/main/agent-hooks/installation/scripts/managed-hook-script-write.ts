@@ -4,6 +4,7 @@ import {
   observeFilePublication
 } from '../../../filesystem/file-content-observation'
 import { mkdirSync, writeFileSync, chmodSync, statSync, unlinkSync } from 'node:fs'
+import { AsyncLocalStorage } from 'node:async_hooks'
 
 import { dirname, join } from 'node:path'
 
@@ -13,12 +14,22 @@ import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import { isPermissionError } from '../../../filesystem/permission-errors'
 import { renameOverLockedTarget } from './locked-executable-rename'
 
+const installedScripts = new AsyncLocalStorage<Set<string>>()
+
+/** Include scripts already up to date and any platform-specific wrappers. */
+export async function collectManagedScriptPaths<T>(install: () => Promise<T>) {
+  const paths = new Set<string>()
+  const result = await installedScripts.run(paths, install)
+  return { result, scripts: [...paths] }
+}
+
 // Atomic replacement protects scripts being read by in-flight hooks.
 export function writeManagedScript(
   scriptPath: string,
   content: string | Buffer,
   options: { moveLockedTargetAside?: boolean } = {}
 ): void {
+  installedScripts.getStore()?.add(scriptPath)
   try {
     const dir = dirname(scriptPath)
     mkdirSync(dir, { recursive: true })

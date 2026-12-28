@@ -235,6 +235,25 @@ export class ClaudeWslProfileRouter {
     return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
   }
 
+  /** The auth copy can predate the relay's first installation in ~/.claude. */
+  async prepareTerminalHooks(
+    distro: string,
+    home: string,
+    launchHome: string,
+    shouldContinue: () => boolean
+  ): Promise<boolean> {
+    const profile = this.selectedProfile(home, distro)
+    if (!profile || profile.home !== launchHome) {
+      return false
+    }
+    await this.setups.get(profile.accountId)?.catch(() => {})
+    if (!shouldContinue() || this.selectedProfile(home, distro)?.home !== launchHome) {
+      return false
+    }
+    await this.setUp(distro, home, profile.accountId, requireRunningNow(distro))
+    return true
+  }
+
   async prepareAccount(distro: string, accountId: string): Promise<string> {
     const { home } = await this.resolve(distro)
     const { profile } = wslClaudeProfile(home, distro, accountId)

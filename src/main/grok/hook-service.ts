@@ -36,9 +36,9 @@ import {
   unregisterGrokHookOwnerSync
 } from './grok-hook-owners'
 import {
-  clearGrokSymlinkCleanupMarker,
-  matchesRecordedGrokSymlinkCleanup,
-  recordGrokSymlinkCleanup
+  clearGrokConfigMarker,
+  matchesGrokConfigMarker,
+  recordGrokConfigMarker
 } from './grok-hook-symlink-cleanup-marker'
 
 function getConfigPath(): string {
@@ -126,6 +126,15 @@ export class GrokHookService {
     return { agent: 'grok', state, configPath, managedHooksPresent, detail }
   }
 
+  /** A later edit of an empty file is a new opt-out, even after a restart. */
+  async rememberExplicitEnable(): Promise<void> {
+    const path = getConfigPath()
+    const { raw, config } = await readGrokHookConfigSnapshot(path)
+    if (raw !== null && config && Object.keys(config.hooks ?? {}).length === 0) {
+      await recordGrokConfigMarker(path, raw, 'explicit_enable')
+    }
+  }
+
   install(options?: { userInitiated?: boolean }): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getGrokManagedScriptPath()
@@ -137,17 +146,14 @@ export class GrokHookService {
 
     // Empty configs mean user opt-out unless explicitly re-enabled or matched to Orca's own symlink-cleanup marker.
     const configIsSymlink = isSymbolicLinkSync(configPath)
-    const reinstallsOwnSymlinkCleanup =
-      configIsSymlink &&
-      snapshot.raw !== null &&
-      matchesRecordedGrokSymlinkCleanup(configPath, snapshot.raw)
-    if (
-      options?.userInitiated !== true &&
-      snapshot.raw !== null &&
-      Object.keys(config.hooks ?? {}).length === 0 &&
-      !reinstallsOwnSymlinkCleanup
-    ) {
-      return this.getStatus()
+    let explicit = false
+    if (snapshot.raw !== null && Object.keys(config.hooks ?? {}).length === 0) {
+      explicit = matchesGrokConfigMarker(configPath, snapshot.raw, 'explicit_enable')
+      const cleaned =
+        configIsSymlink && matchesGrokConfigMarker(configPath, snapshot.raw, 'symlink')
+      if (!options?.userInitiated && !explicit && !cleaned) {
+        return this.getStatus()
+      }
     }
 
     buildInstalledGrokConfig(
@@ -165,9 +171,17 @@ export class GrokHookService {
       if (ownsWindowsHook) {
         registerGrokHookOwner()
       }
-      writeHooksJson(configPath, config)
+      if (!writeHooksJson(configPath, config, { computedFrom: snapshot.raw })) {
+        if (ownsWindowsHook) {
+          unregisterGrokHookOwnerSync()
+        }
+        return notInstalledStatus(configPath, 'Grok hook config changed during installation')
+      }
       if (configIsSymlink) {
-        clearGrokSymlinkCleanupMarker(configPath)
+        clearGrokConfigMarker(configPath, 'symlink')
+      }
+      if (explicit) {
+        clearGrokConfigMarker(configPath, 'explicit_enable')
       }
       return this.getStatus()
     } catch (error) {
@@ -196,7 +210,6 @@ export class GrokHookService {
     if (process.platform === 'win32') {
       unregisterGrokHookOwnerSync()
     }
-    clearGrokSymlinkCleanupMarker(configPath)
     const snapshot = readHooksJsonWithRaw(configPath)
     const config = snapshot.config
     if (!config) {
@@ -213,10 +226,17 @@ export class GrokHookService {
       return notInstalledStatus(configPath, 'Grok hook config changed during cleanup')
     }
     // Preserve user-owned symlinks: strip entries through their target instead of unlinking the link.
-    if (isOrcaOwnedRemnant(cleanup.config) && !isSymbolicLinkSync(configPath)) {
+    const symlink = isSymbolicLinkSync(configPath)
+    if (isOrcaOwnedRemnant(cleanup.config) && !symlink) {
       rmSync(configPath, { force: true })
-    } else {
-      writeHooksJson(configPath, cleanup.config)
+    } else if (!writeHooksJson(configPath, cleanup.config, { computedFrom: snapshot.raw })) {
+      return notInstalledStatus(configPath, 'Grok hook config changed during cleanup')
+    } else if (symlink) {
+      await recordGrokConfigMarker(
+        configPath,
+        `${JSON.stringify(cleanup.config, null, 2)}\n`,
+        'symlink'
+      )
     }
     await removeGrokHookBackupEntriesAsync(configPath)
     return notInstalledStatus(configPath)
@@ -266,7 +286,7 @@ export class GrokHookService {
       return this.getStatus()
     }
     if (updated && configIsSymlink) {
-      await recordGrokSymlinkCleanup(configPath, serialized)
+      await recordGrokConfigMarker(configPath, serialized, 'symlink')
     }
     if (updated) {
       await removeGrokHookBackupEntriesAsync(configPath)

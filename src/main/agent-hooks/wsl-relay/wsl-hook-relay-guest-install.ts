@@ -9,6 +9,7 @@ import type { ManagedHookDetectionSettings } from '../installation/managed-hook-
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import { requestGuestOpenCodeOverlayDir } from './wsl-guest-plugin-install'
 import { installWslGuestHooks } from './wsl-hook-fs-adapter'
+import { getClaudeWslProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
@@ -40,22 +41,41 @@ export function installWslHooksForLaunch(
     state.recentInstalls?.delete(agent)
     return Promise.resolve()
   }
-  const key = JSON.stringify([
-    agent,
-    agent === 'codex' ? launch.codexHomePath : null,
-    settings?.agentCmdOverrides?.[agent],
-    settings?.disabledTuiAgents,
-    agent === 'claude' && settings?.claudeSubagentNavigationEnabled
-  ])
+  const keyFor = (current: ManagedHookDetectionSettings) =>
+    JSON.stringify([
+      agent,
+      agent === 'codex' ? launch.codexHomePath : null,
+      agent === 'claude' ? launch.claudeProfileHome : null,
+      current?.agentCmdOverrides?.[agent],
+      current?.disabledTuiAgents,
+      agent === 'claude' && current?.claudeSubagentNavigationEnabled
+    ])
+  const key = keyFor(settings)
   const until = state.recentInstalls?.get(agent)?.get(key)
   if (until && until > Date.now()) {
     return Promise.resolve()
   }
   // Share equal requests, but serialize distinct writers to the same guest.
   return dedupeInFlightRun((state.pendingInstalls ??= new Map()), key, () => {
+    if (agent !== 'codex') {
+      state.recentInstalls?.delete(agent)
+    }
     const previous = state.installation ?? Promise.resolve()
     const task = previous.then(async () => {
-      if (await installGuestAgent(deps, state, launch, onOutcome)) {
+      // A preference can change while queued or between detection and plugin publication.
+      let unchanged = true
+      const managedHookSettings = () => {
+        const current = deps.managedHookSettings()
+        unchanged &&= keyFor(current) === key
+        return current
+      }
+      const installed = await installGuestAgent(
+        { ...deps, managedHookSettings },
+        state,
+        launch,
+        onOutcome
+      )
+      if (installed && unchanged) {
         // A distro may alternate between several managed Codex homes.
         const installs = (state.recentInstalls ??= new Map())
         const recent =
@@ -65,6 +85,8 @@ export function installWslHooksForLaunch(
           })
         recent.set(key, Date.now() + 30_000)
         installs.set(agent, recent)
+      } else {
+        state.recentInstalls?.delete(agent)
       }
     })
     state.installation = task.catch(() => {})
@@ -75,7 +97,7 @@ export function installWslHooksForLaunch(
 async function installGuestAgent(
   deps: GuestInstallDeps,
   state: WslRelayDistroState,
-  { agent, codexHomePath }: WslHookLaunch,
+  { agent, codexHomePath, claudeProfileHome }: WslHookLaunch,
   onOutcome?: (outcome: WslHookInstallProps) => void
 ): Promise<boolean> {
   const { mux, guestHome } = state
@@ -111,8 +133,29 @@ async function installGuestAgent(
   if (!['claude', 'opencode', 'opencode2', 'pi', 'omp'].includes(agent)) {
     return installed
   }
+  if (agent === 'claude' && installed && claudeProfileHome) {
+    const router = getClaudeWslProfileRouter()
+    if (router) {
+      try {
+        installed = await router.prepareTerminalHooks(
+          state.distro,
+          guestHome,
+          claudeProfileHome,
+          shouldContinue
+        )
+      } catch (error) {
+        deps.warn(
+          `[agent-hooks] could not refresh Claude profile in '${state.distro}': ${String(error)}`
+        )
+        installed = false
+      }
+    }
+  }
+  if (!shouldContinue()) {
+    return false
+  }
   const overlay = await requestGuestOpenCodeOverlayDir(mux, deps, state.distro, agent)
-  if (state.mux !== mux || mux.isDisposed() || overlay.kind === 'unavailable') {
+  if (!shouldContinue() || overlay.kind === 'unavailable') {
     return false
   }
   const dirs = overlay.kind === 'dir' ? overlay : undefined

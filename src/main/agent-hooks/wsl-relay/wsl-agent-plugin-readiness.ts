@@ -11,6 +11,7 @@ import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec
 export async function awaitExplicitAgentPluginGuestReadiness(args: {
   isWsl: boolean
   distro: string | null | undefined
+  claudeProfileHome?: string
   codexHomePath?: string | null
   installedCodexHome?: string
   launchAgent?: TuiAgent
@@ -47,6 +48,8 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
       manager
         .ensureForDistro(distro, {
           agent,
+          ...(agent === 'claude' &&
+            args.claudeProfileHome && { claudeProfileHome: args.claudeProfileHome }),
           ...(agent === 'codex' && {
             codexHomePath: args.codexHomePath,
             codexHooksPrepared:

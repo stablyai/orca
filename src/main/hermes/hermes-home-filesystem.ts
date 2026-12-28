@@ -142,7 +142,8 @@ export async function getPluginFilesState(pluginDir: string): Promise<{
 
 export async function writePluginFiles(
   pluginDir: string,
-  plugin: HermesPlugin = HERMES_PLUGIN_NAME
+  plugin: HermesPlugin = HERMES_PLUGIN_NAME,
+  created?: Map<string, string>
 ): Promise<void> {
   const state = await getPluginFilesState(pluginDir)
   if (state.unmanaged || state.error) {
@@ -167,5 +168,8 @@ export async function writePluginFiles(
         return true
       }
     })
+    if (previous === undefined) {
+      created?.set(filePath, contents)
+    }
   }
 }

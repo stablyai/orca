@@ -169,17 +169,19 @@ async function enabledPlugin(home: string): Promise<HermesPlugin | null> {
   }
   for (const plugin of [HERMES_PLUGIN_NAME, HERMES_CHAT_PLUGIN_NAME] as const) {
     const { enabled, disabled } = getConfigEnablement(parsed.config, plugin)
-    if (disabled) {
-      return null
+    if (!enabled || disabled) {
+      continue
     }
-    if (enabled) {
-      if (plugin === HERMES_CHAT_PLUGIN_NAME) {
-        return (await readManagedPluginInit(home, plugin)) ? plugin : null
-      }
-      return access(join(getPluginDir(home, plugin), '__init__.py')).then(
-        () => plugin,
-        () => null
+    if (plugin === HERMES_CHAT_PLUGIN_NAME) {
+      return (await readManagedPluginInit(home, plugin)) ? plugin : null
+    }
+    if (
+      await access(join(getPluginDir(home, plugin), '__init__.py')).then(
+        () => true,
+        () => false
       )
+    ) {
+      return plugin
     }
   }
   return null
@@ -231,10 +233,25 @@ export const prepareHermesChatTools: PrepareSharedToolProcessSessionEnv = async 
     }
     await withHooksJsonPathLock(getConfigPath(home), async () => {
       const plan = await chatPluginPlan(home)
-      if (plan && canPrepare()) {
-        await writePluginFiles(plan.dir, HERMES_CHAT_PLUGIN_NAME)
+      if (!plan || !canPrepare()) {
+        return
+      }
+      const created = new Map<string, string>()
+      let saved = false
+      try {
+        await writePluginFiles(plan.dir, HERMES_CHAT_PLUGIN_NAME, created)
         if (canPrepare()) {
           await writeConfigFile(plan.configPath, plan.before, plan.after)
+          saved = true
+        }
+      } finally {
+        // An unregistered pair looks like a deliberate opt-out on the next launch.
+        if (!saved && created.size && (await enabledPlugin(home)) !== HERMES_CHAT_PLUGIN_NAME) {
+          for (const [file, content] of created) {
+            if ((await readFile(file, 'utf8').catch(() => null)) === content) {
+              await rm(file, { force: true })
+            }
+          }
         }
       }
     })
