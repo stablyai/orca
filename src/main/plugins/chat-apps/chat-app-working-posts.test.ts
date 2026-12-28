@@ -292,14 +292,18 @@ it('says that it is over in an app that cannot take a post away, and posts none 
   ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
   const slow = Promise.withResolvers<void>()
-  app = (call) => (call === 'edit' ? slow.promise : undefined)
+  app = (call) => {
+    if (call === 'edit') {
+      app = () => undefined
+      return slow.promise
+    }
+  }
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_000)
   const conversation = { source: 'plugin', externalId: ROOM }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
   working.handle({ kind: 'activity', conversation, text: 'Reading' } as ConversationEvent)
   answer('q1')
   await expect.poll(texts).toEqual([WORKING, 'Answer to q1'])
-  app = () => undefined
   await new Promise((resolve) => setTimeout(resolve, 20))
   slow.resolve()
   await new Promise((resolve) => setTimeout(resolve, 20))
