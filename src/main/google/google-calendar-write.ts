@@ -183,7 +183,8 @@ export async function updateCalendarEvent(
   }
   if (args.with.length > 0 || args.without.length > 0) {
     const add = attendeeEmails(args.with)
-    const drop = new Set(attendeeEmails(args.without))
+    // A guest in both stays, with the stored answer.
+    const drop = new Set(attendeeEmails(args.without).filter((email) => !add.includes(email)))
     const kept = event.attendees.filter((attendee) => !drop.has(attendee.email.toLowerCase()))
     const known = new Set(kept.map((attendee) => attendee.email.toLowerCase()))
     patch.attendees = [
