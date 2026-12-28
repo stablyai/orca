@@ -110,23 +110,35 @@ it('keeps the launch account through system hooks and an Orca restart', async ()
   expect(savedPath()).toBe(b)
 })
 
-it('takes the new account before a turn even when a late hook beat the launch record', async () => {
-  const { a, b, system } = sharedRollout()
-  relaunch(1, a)
-  const launchedAt = 2
-  await hook('Stop', { transcript_path: system })
-  relaunch(launchedAt, b)
-  await restart()
-  expect(savedPath()).toBe(b)
-  relaunch(undefined, system)
-  expect(savedPath()).toBe(system)
-})
+it.each(['before launch publication', 'after launch publication', 'after a new turn'])(
+  'keeps the new account when the old account reports Stop %s',
+  async (order) => {
+    const { a, b, system } = sharedRollout()
+    relaunch(1, a)
+    const stop = () => hook('Stop', { transcript_path: a })
+    if (order === 'before launch publication') {
+      await stop()
+    }
+    relaunch(2, b)
+    if (order === 'after launch publication') {
+      await stop()
+    }
+    await hook('UserPromptSubmit', { prompt: 'hello', transcript_path: system })
+    if (order === 'after a new turn') {
+      await stop()
+    }
+    await restart()
+    expect(savedPath()).toBe(b)
+    relaunch(undefined, system)
+    expect(savedPath()).toBe(system)
+  }
+)
 
-it('honors another account in the hook and a manual resume after exit', async () => {
+it('honors a manual resume after exit', async () => {
   const { a, b, system } = sharedRollout()
   relaunch(1, b)
   await hook('UserPromptSubmit', { prompt: 'hello', transcript_path: a })
-  expect(savedPath()).toBe(a)
+  expect(savedPath()).toBe(b)
   server.reconcileEndedProcessForPaneKeys([PANE], {
     preserveResumeIdentity: true,
     confirmedExit: 'proven'
