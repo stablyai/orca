@@ -2,6 +2,7 @@ import { requestJsonAtBase, requestJsonPageAtBase } from './api-request'
 import { matchesBranch } from './pull-request-head-ownership'
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { scanGiteaPullRequests, type GiteaPullRequestScanResult } from './pull-request-scan-cache'
+import type { GiteaResolvedAuth } from './requests/gitea-request'
 
 // Forgejo loads reviewers per listed PR, and one reused branch name can carry many PRs.
 const HEAD_FILTER_LIMIT = 5
@@ -18,7 +19,7 @@ const filterUnusableUntil = new Map<string, number>()
 const firstReads = new Map<string, Promise<unknown>>()
 
 type HeadFilterTarget = {
-  apiBase: string
+  auth: GiteaResolvedAuth
   pullsPath: string
   scanKey: string
   branchName: string
@@ -36,9 +37,9 @@ export function supportsHeadFilter(apiBase: string): Promise<boolean> {
     return known.isSupported
   }
   const readVersion = async (): Promise<boolean> => {
-    const reply = await requestJsonAtBase<{ version?: unknown }>(apiBase, '/version').catch(
-      () => null
-    )
+    const reply = await requestJsonAtBase<{ version?: unknown }>(apiBaseUrl, '/version', {
+      token
+    }).catch(() => null)
     const version = reply?.version
     const isRead = typeof version === 'string'
     support.expiresAt = Date.now() + (isRead ? SERVER_VERSION_TTL_MS : FAILED_READ_RETRY_MS)
@@ -46,19 +47,20 @@ export function supportsHeadFilter(apiBase: string): Promise<boolean> {
   }
   // Writes only to its own entry, so a read from before new credentials cannot answer after them.
   const support: HeadFilterSupport = { isSupported: readVersion(), expiresAt: Infinity }
-  supportByApiBase.set(apiBase, support)
+  supportByApiBase.set(apiBaseUrl, support)
   return support.isSupported
 }
 
 async function requestPullRequestsByHead(
-  { apiBase, pullsPath, scanKey, branchName }: HeadFilterTarget,
+  { auth, pullsPath, scanKey, branchName }: HeadFilterTarget,
   state: 'open' | 'all'
 ): Promise<GiteaPullRequestScanResult | null> {
   const result = await scanGiteaPullRequests(
     `${scanKey}::head-${state}::${branchName}`,
     async () => {
-      const page = await requestJsonPageAtBase<RawGiteaPullRequest>(apiBase, pullsPath, {
-        searchParams: { state, sort: 'recentupdate', head: branchName, limit: HEAD_FILTER_LIMIT }
+      const page = await requestJsonPageAtBase<RawGiteaPullRequest>(auth.apiBaseUrl, pullsPath, {
+        searchParams: { state, sort: 'recentupdate', head: branchName, limit: HEAD_FILTER_LIMIT },
+        token: auth.token
       })
       return Array.isArray(page?.list) ? page : null
     },
@@ -79,8 +81,8 @@ async function readPullRequestsByHead(
   target: HeadFilterTarget,
   state: 'open' | 'all'
 ): Promise<GiteaPullRequestScanResult | null> {
-  const { apiBase, scanKey } = target
-  if (!(await supportsHeadFilter(apiBase))) {
+  const { auth, scanKey } = target
+  if (!(await supportsHeadFilter(auth))) {
     return null
   }
   // One lookup finds out whether the filter fails; a burst of cards must not each pay for that.

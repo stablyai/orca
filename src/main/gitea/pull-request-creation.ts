@@ -18,18 +18,14 @@ import {
   withExistingPullRequest,
   type CreatePullRequestFailure
 } from '../source-control/rest-pull-request-creation'
-import {
-  getGiteaAuthConfig,
-  giteaApiBaseUrlForRepo,
-  giteaAuthHeadersForBaseUrl
-} from './auth-config'
 import { getGiteaPullRequestForBranch, invalidateGiteaPullRequestScanForRepo } from './client'
 import {
   mapGiteaPullRequest,
   type GiteaPullRequestInfo,
   type RawGiteaPullRequest
 } from './pull-request-mappers'
-import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
+import { getGiteaRepoRef, type GiteaLocalGitOptions, type GiteaRepoRef } from './repository-ref'
+import { giteaApiUrl, resolveGiteaAuth } from './requests/gitea-request'
 
 /** True when creation would send a token for this repo's host: a scoped ORCA_GITEA_TOKEN or a saved server. */
 export async function isGiteaReviewCreationAuthenticated(
@@ -157,11 +153,13 @@ export async function createGiteaPullRequest(
 
   const findPullRequest = () => findExistingPullRequest(repoPath, head, connectionId, options)
   try {
-    const targetBaseUrl = await giteaApiBaseUrlForRepo(repo)
+    const auth = await resolveGiteaAuth(repo)
     const raw = await postPullRequest<RawGiteaPullRequest>(
-      apiUrl(targetBaseUrl, `/repos/${encodedRepoPath(repo)}/pulls`),
-      giteaAuthHeadersForBaseUrl(targetBaseUrl, await getGiteaAuthConfig()),
-      requestBody
+      giteaApiUrl(auth.apiBaseUrl, `/repos/${encodedRepoPath(repo)}/pulls`),
+      auth.token ? { Authorization: `token ${auth.token}` } : {},
+      requestBody,
+      // A token never follows a redirect, like every other Gitea request.
+      auth.token ? 'error' : 'follow'
     )
     const created = mapGiteaPullRequest(raw, 'neutral')
     if (created) {

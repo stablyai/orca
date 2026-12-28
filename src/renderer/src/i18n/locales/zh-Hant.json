@@ -6599,7 +6599,17 @@
         "gitlabSearchMrs": "搜尋 GitLab 合併請求",
         "blockedBadge": "受阻",
         "blockedByOpenIssues_one": "因 {{count}} 個未關閉的議題而受阻",
-        "blockedByOpenIssues_other": "因 {{count}} 個未關閉的議題而受阻"
+        "blockedByOpenIssues_other": "因 {{count}} 個未關閉的議題而受阻",
+        "giteaSourceLabel": "Gitea",
+        "giteaEmptyNoProjects": "未選取專案",
+        "giteaEmptyTitle": "沒有 Gitea 項目",
+        "giteaEmptyNoProjectsDescription": "選取託管於 Gitea 的專案以查看其議題和 PR。",
+        "giteaEmptyDescription": "所選專案中沒有符合此篩選條件的項目。",
+        "giteaTypePr": "PR",
+        "startWorkspaceFromPr": "從 PR {{number}} 啟動工作區",
+        "openInGitea": "在 Gitea 中開啟",
+        "giteaLoadFailed": "無法載入 Gitea 工作項目。請重新整理以再試一次。",
+        "giteaCreateIssueFailed": "無法建立議題。"
       },
       "Terminal": {
         "73768427cf": "關閉",
