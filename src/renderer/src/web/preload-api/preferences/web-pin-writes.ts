@@ -88,13 +88,19 @@ export function createWebPinWrites(deps: {
         return
       }
       const merged = applyStatusBarUsageWindowOverridesPatch(hostOverrides, effectivePatch)
-      const writeWholeMap = async (): Promise<StatusBarUsageWindowOverrides> => {
+      const isWriteCurrent = (): boolean =>
+        deps.activeHostKey() === hostKey && generationForHost(hostKey) === generation
+      const writeWholeMap = async (): Promise<StatusBarUsageWindowOverrides | undefined> => {
+        // ui.set targets the active connection; never send a whole-map overwrite after switching hosts.
+        if (!isWriteCurrent()) {
+          return undefined
+        }
         const response = await deps.sendHostUiSet(hostKey, {
           statusBarUsageWindowOverrides: merged
         })
         return overridesFromSetResponse(response) ?? merged
       }
-      let committed: StatusBarUsageWindowOverrides
+      let committed: StatusBarUsageWindowOverrides | undefined
       if (wholeMapHosts.has(hostKey)) {
         committed = await writeWholeMap()
       } else {
@@ -111,8 +117,16 @@ export function createWebPinWrites(deps: {
           }
           // Older hosts reject the unknown patch key; fall back to whole-map writes for this host.
           wholeMapHosts.add(hostKey)
+          if (!isWriteCurrent()) {
+            unsentPatchesByHost.set(hostKey, effectivePatch)
+            return
+          }
           committed = await writeWholeMap()
         }
+      }
+      if (committed === undefined) {
+        unsentPatchesByHost.set(hostKey, effectivePatch)
+        return
       }
       unsentPatchesByHost.delete(hostKey)
       // Do not publish an older merge over newer queued selections for this host or after switching hosts.

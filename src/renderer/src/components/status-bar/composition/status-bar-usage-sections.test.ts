@@ -94,4 +94,51 @@ describe('getStatusBarUsageSections window pins', () => {
     )
     expect(bucketPinMissing.map((s) => s.window.usedPercent)).toEqual([20, 80])
   })
+
+  it('keeps the pool name in Auto grouped-pool chip tooltips and window short name on fixed windows', () => {
+    const antigravity: ProviderRateLimits = {
+      provider: 'antigravity',
+      status: 'ok',
+      session: null,
+      weekly: null,
+      monthly: null,
+      buckets: [
+        {
+          name: 'Gemini models',
+          group: 'Gemini models',
+          usedPercent: 64,
+          windowMinutes: 10_080,
+          resetsAt: null,
+          resetDescription: null
+        },
+        {
+          name: 'Gemini models',
+          group: 'Gemini models',
+          usedPercent: 30,
+          windowMinutes: 300,
+          resetsAt: null,
+          resetDescription: null
+        }
+      ],
+      updatedAt: 1,
+      error: null
+    }
+    const autoPoolHeadline = getStatusBarUsageSections(antigravity, 'compact')[0]
+    expect(autoPoolHeadline?.windowLabel).toBe('wk')
+    expect(formatUsageChipTitle(antigravity, autoPoolHeadline, 'used', translate)).toBe(
+      'Antigravity Gemini wk 64% used'
+    )
+
+    const autoWeeklyCompact = getStatusBarUsageSections(
+      claude,
+      'compact',
+      undefined,
+      undefined,
+      true,
+      'auto'
+    )[0]
+    expect(formatUsageChipTitle(claude, autoWeeklyCompact, 'used', translate)).toBe(
+      'Claude wk 80% used'
+    )
+  })
 })

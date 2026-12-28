@@ -49,7 +49,10 @@ function testEnvironment(id: string): StoredWebRuntimeEnvironment {
 
 function createPinHostHarness(
   initialPins: Record<string, StatusBarUsageWindowOverrides | undefined>,
-  options: { patchCapable?: boolean } = {}
+  options: {
+    patchCapable?: boolean
+    beforePatchReject?: (hostId: string | undefined) => void | Promise<void>
+  } = {}
 ) {
   const patchCapable = options.patchCapable ?? true
   const pins = { ...initialPins }
@@ -75,6 +78,7 @@ function createPinHostHarness(
     if (method === 'ui.set') {
       const payload = isRecord(params) ? { ...params } : {}
       if (!patchCapable && payload.statusBarUsageWindowOverridesPatch !== undefined) {
+        await options.beforePatchReject?.(hostId)
         throw Object.assign(new Error('Unrecognized key statusBarUsageWindowOverridesPatch'), {
           code: 'invalid_argument'
         })
@@ -749,4 +753,60 @@ it('falls back to whole-map writes on hosts rejecting the pin patch key without 
     { statusBarUsageWindowOverrides: { claude: 'weekly', codex: 'monthly' } },
     { statusBarUsageWindowOverrides: { codex: 'monthly', kimi: 'session' } }
   ])
+})
+
+it('never sends the legacy whole-map fallback to a new host switched mid-patch-rejection', async () => {
+  let releasePatchReject!: () => void
+  const patchRejectGate = new Promise<void>((resolve) => {
+    releasePatchReject = resolve
+  })
+  const runtime = createPinHostHarness(
+    {
+      'host-a': { claude: 'weekly' },
+      'host-b': { gemini: 'session' }
+    },
+    { patchCapable: false, beforePatchReject: () => patchRejectGate }
+  )
+  webRuntimeState.activeEnvironment = testEnvironment('host-a')
+  const ui = createWebUiApi()
+  await ui.get()
+
+  const writePromise = ui.set({
+    statusBarUsageWindowOverrides: { claude: 'weekly', codex: 'monthly' }
+  })
+  // Wait until host A's patch write reaches the legacy host and blocks before rejecting.
+  await vi.waitFor(() =>
+    expect(
+      callRuntimeResult.mock.calls.some(
+        ([method, payload]) =>
+          method === 'ui.set' &&
+          isRecord(payload) &&
+          payload.statusBarUsageWindowOverridesPatch !== undefined
+      )
+    ).toBe(true)
+  )
+
+  // Browser switches to host B before host A's invalid_argument rejection settles.
+  webRuntimeState.activeEnvironment = testEnvironment('host-b')
+  releasePatchReject()
+  await writePromise
+
+  // Host B must never receive host A's merged whole map (or any ui.set from host A's write).
+  expect(runtime.uiSetPayloads).toEqual([])
+  expect(
+    callRuntimeResult.mock.calls.filter(
+      ([method, payload]) =>
+        method === 'ui.set' &&
+        isRecord(payload) &&
+        payload.statusBarUsageWindowOverrides !== undefined
+    )
+  ).toEqual([])
+  expect(runtime.pins['host-a']).toEqual({ claude: 'weekly' })
+  expect(runtime.pins['host-b']).toEqual({ gemini: 'session' })
+
+  // Returning to host A without hydration replays the retained delta via whole-map on host A only.
+  webRuntimeState.activeEnvironment = testEnvironment('host-a')
+  await ui.set({ statusBarUsageWindowOverrides: { claude: 'weekly', codex: 'monthly' } })
+  expect(runtime.pins['host-a']).toEqual({ claude: 'weekly', codex: 'monthly' })
+  expect(runtime.pins['host-b']).toEqual({ gemini: 'session' })
 })
