@@ -5,7 +5,12 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { createHash } from 'node:crypto'
-import { writeFileAtomicallyIfUnchanged } from '../../filesystem/atomic-file-publication'
+import { nodeFileContentsEqual } from '#shared/file-content/node-file-content-equality'
+import {
+  durableWriteTempPath,
+  writeFileDurableIfCurrent
+} from '../../filesystem/durable-file-write'
+import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { usableOmpConfigDir } from '../../agent-hooks/installation/plugin-hook-directories'
 import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
 import {
@@ -200,7 +205,7 @@ export class PiTitlebarExtensionService {
       }
       const path = join(dir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
       try {
-        const info = await lstat(path)
+        const info = await lstat(path, { bigint: true })
         if (!info.isFile() || info.size > 1024 * 1024) {
           continue
         }
@@ -214,7 +219,16 @@ export class PiTitlebarExtensionService {
         }
         const source = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource('omp'))
         if (previous !== source && enabled()) {
-          writeFileAtomicallyIfUnchanged(path, previous, source, { mode: info.mode & 0o777 })
+          await writeFileDurableIfCurrent(
+            durableWriteTempPath(path),
+            path,
+            source,
+            async () =>
+              (await nodeFileContentsEqual(path, previous)) &&
+              fileStatSignature(await lstat(path, { bigint: true })) === fileStatSignature(info) &&
+              enabled(),
+            Number(info.mode) & 0o777
+          )
         }
       } catch {
         // Missing, unreadable or concurrently replaced files wait for an explicit launch.

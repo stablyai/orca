@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { BoundedMap } from '#shared/collections/bounded-map'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import {
   WSL_HOOK_FS_METHODS,
@@ -216,29 +217,24 @@ export async function installWslRelayGuestFromHome(
   mux: SshChannelMultiplexer,
   instanceKey: string
 ): Promise<void> {
-  const homeResult = (await mux.request(WSL_HOOK_FS_METHODS.home)) as {
-    ok?: boolean
-    home?: string
-    installedPlugins?: Record<string, string>
-    portFallback?: boolean
-    boundPort?: number
-  }
-  if (homeResult?.ok !== true || typeof homeResult.home !== 'string') {
+  const homeResult = await mux.request(WSL_HOOK_FS_METHODS.home)
+  if (!isPlainRecord(homeResult) || homeResult.ok !== true || typeof homeResult.home !== 'string') {
     throw new Error(`relay for '${state.distro}' returned no home dir`)
   }
   if (homeResult.portFallback === true) {
+    const port = typeof homeResult.boundPort === 'number' ? homeResult.boundPort : 'unknown'
     deps.warn(
-      `[agent-hooks] WSL hook relay (${state.distro}): preferred port occupied in guest; bound ${homeResult.boundPort ?? 'unknown'} (endpoint-file re-coordination)`
+      `[agent-hooks] WSL hook relay (${state.distro}): preferred port occupied in guest; bound ${port} (endpoint-file re-coordination)`
     )
   }
   state.guestHome = homeResult.home
   state.guestEndpointFilePath = wslHookRelayEndpointFilePath(homeResult.home, instanceKey)
   // A restarted guest reports fingerprints only. Reuse the known locations without sending an install request.
+  state.ompStatusExtension = undefined
+  state.opencodeOverlayDir = undefined
+  state.opencode2OverlayDir = undefined
   const installed = homeResult.installedPlugins
-  if (installed) {
-    state.ompStatusExtension = undefined
-    state.opencodeOverlayDir = undefined
-    state.opencode2OverlayDir = undefined
+  if (isPlainRecord(installed)) {
     const digest = (source: string) => createHash('sha256').update(source).digest('hex')
     for (const agent of ['omp', 'opencode', 'opencode2'] as const) {
       if (

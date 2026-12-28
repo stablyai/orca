@@ -1,4 +1,7 @@
-import { normalizeAgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  normalizeAgentHookWriteTarget,
+  type AgentHookWriteTarget
+} from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookTarget } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { isManagedAgentHookTarget } from '#shared/agent-hook-listener/configuration/managed-agent-hook-targets'
@@ -296,43 +299,11 @@ function resolveHookInvocation(
   return { invocation, tokens, codexHome, override, shell }
 }
 
-/** An explicit terminal create/split command can start an agent without a host launch plan. */
-export function terminalHookLaunch(
-  launchAgent: TuiAgent | undefined,
-  command: string | undefined,
-  env: NodeJS.ProcessEnv | undefined,
-  shellPath?: string,
-  getSettings?: () => LaunchHookSettings
-): { agent: TuiAgent; hermesProfile?: string | null; codexHome?: string | null } | undefined {
-  const startup = (
-    launchAgent && isSequencedAgentStartup(command, env)
-      ? env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
-      : command
-  )?.trim()
-  // A pane label alone cannot distinguish an agent launch from an empty shell.
-  if (!startup) {
-    return undefined
-  }
-  const resolved = resolveHookInvocation(
-    launchAgent,
-    startup,
-    env,
-    shellPath,
-    launchAgent && getSettings?.()?.agentCmdOverrides?.[launchAgent]?.trim()
-  )
-  if (!resolved) {
-    return undefined
-  }
-  const { invocation, tokens, codexHome, override, shell } = resolved
-  const programIndex = envProgramIndex(tokens)
-  const planned =
-    launchAgent ??
-    resolveLaunchCommandPaneAgent(invocation) ??
-    (programIndex > 0 ? resolveLaunchCommandPaneAgent(tokens[programIndex]) : undefined)
-  const target = planned && normalizeAgentHookWriteTarget(planned)
-  if (!planned || !target) {
-    return undefined
-  }
+function matchingHookInvocation(
+  { invocation, tokens, override, shell }: NonNullable<ReturnType<typeof resolveHookInvocation>>,
+  programIndex: number,
+  target: AgentHookWriteTarget
+): string[] | undefined {
   let words = agentInvocationTokens(tokens, programIndex)
   if (!words[0]) {
     return undefined
@@ -364,7 +335,48 @@ export function terminalHookLaunch(
   ) {
     return undefined
   }
-  if (!isInteractiveHookCommand(target, words)) {
+  return words
+}
+
+/** An explicit terminal create/split command can start an agent without a host launch plan. */
+export function terminalHookLaunch(
+  launchAgent: TuiAgent | undefined,
+  command: string | undefined,
+  env: NodeJS.ProcessEnv | undefined,
+  shellPath?: string,
+  getSettings?: () => LaunchHookSettings
+): { agent: TuiAgent; hermesProfile?: string | null; codexHome?: string | null } | undefined {
+  const startup = (
+    launchAgent && isSequencedAgentStartup(command, env)
+      ? env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+      : command
+  )?.trim()
+  // A pane label alone cannot distinguish an agent launch from an empty shell.
+  if (!startup) {
+    return undefined
+  }
+  const resolved = resolveHookInvocation(
+    launchAgent,
+    startup,
+    env,
+    shellPath,
+    launchAgent && getSettings?.()?.agentCmdOverrides?.[launchAgent]?.trim()
+  )
+  if (!resolved) {
+    return undefined
+  }
+  const { invocation, tokens, codexHome } = resolved
+  const programIndex = envProgramIndex(tokens)
+  const planned =
+    launchAgent ??
+    resolveLaunchCommandPaneAgent(invocation) ??
+    (programIndex > 0 ? resolveLaunchCommandPaneAgent(tokens[programIndex]) : undefined)
+  const target = planned && normalizeAgentHookWriteTarget(planned)
+  if (!planned || !target) {
+    return undefined
+  }
+  const words = matchingHookInvocation(resolved, programIndex, target)
+  if (!words || !isInteractiveHookCommand(target, words)) {
     return undefined
   }
   if (planned === 'codex') {
