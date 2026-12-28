@@ -30,6 +30,9 @@ export function findFoldedText(text: string, mode: FindFoldMode): string {
 
 /** Whole-string folding for a yes/no match, skipping the per-character offset walk. */
 export function foldSearchText(text: string, mode: FindFoldMode = 'turkish-i'): string {
+  if (mode === 'turkish-i' && !/[\u0080-\uffff]/.test(text)) {
+    return text.toLowerCase()
+  }
   const variants = mode ? foldSearchVariants(text) : text
   if (mode !== 'turkish-i') {
     // Match the index's isolated casing for final sigma and Turkish, Azeri or Lithuanian accents.
