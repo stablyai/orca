@@ -106,7 +106,9 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       })
     }),
     z.object({ call: z.literal('listLocalSshTargetIds') }),
-    z.object({ call: z.literal('getBrowserStartupState') })
+    z.object({ call: z.literal('getBrowserStartupState') }),
+    z.object({ call: z.literal('canStopAllSessions') }),
+    z.object({ call: z.literal('confirmNoDaemonSessionsRemain') })
   ])
 )
 export type BackendDesktopCoreCall = z.infer<typeof BackendDesktopCoreCallSchema>
