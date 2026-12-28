@@ -17,6 +17,7 @@ import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGr
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 import { useBotSettingsAccounts, useBotSettingsComputers } from './bot-settings-computers'
+import { BotItemsDefaultRow } from './BotItemsDefaultRow'
 import { BotAccountGroup, BotComputerGroup } from './BotSettingsGroups'
 import { BotWorkChoiceDefaultRows } from './BotWorkChoiceRows'
 
@@ -64,6 +65,9 @@ export function BotsSettingsPane({
     <div className="flex flex-col gap-10">
       <SettingsGroup>
         {enableRow}
+        {enabled ? (
+          <BotItemsDefaultRow settings={settings} updateSettings={updateSettings} />
+        ) : null}
         {enabled ? (
           <SettingsSwitchRow
             label={t('settings.bots.askAgentSwitch', 'Ask before switching a bot’s agent')}

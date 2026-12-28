@@ -18,6 +18,7 @@ import {
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsScreen, SettingsSection } from './settings-screen-frame'
+import { BotItemsDefaultSettingsSection } from './bot-items-default-settings-section'
 import { UiLanguageSettingsSection } from './ui-language-settings-section'
 
 export function appearanceOptions(
@@ -107,6 +108,8 @@ export default function AppearanceSettingsScreen() {
           }
         />
       </SettingsSection>
+
+      <BotItemsDefaultSettingsSection />
 
       <UiLanguageSettingsSection />
     </SettingsScreen>
