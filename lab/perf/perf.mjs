@@ -11,6 +11,7 @@ import {
   chmodSync
 } from 'node:fs'
 import { join } from 'node:path'
+import { availableParallelism } from 'node:os'
 import { createConnection } from 'node:net'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
@@ -42,7 +43,12 @@ const ARMS = {
   old: { slot: 'old', node: true },
   mainA: { slot: 'bun', node: true },
   mainB: { slot: 'bun', node: true },
-  bun: { slot: 'bun' }
+  bun: { slot: 'bun' },
+  // The stuck-chat follow-up: two releases with log lines, each twice.
+  a324: { slot: 'v324', node: true },
+  b324: { slot: 'v324', node: true },
+  a325: { slot: 'v325', node: true },
+  b325: { slot: 'v325', node: true }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   root = join(W, 'runs/perf'),
@@ -522,13 +528,13 @@ const waitTurns = async (x, want, seconds = 120) => {
     await sleep(500)
   }
   if (turns(x) < want) {
-    console.log('STUCK', x.v, readFileSync(join(x.home, 'kiro.log'), 'utf8').slice(-3000))
+    console.log('STUCK', x.v, existsSync(join(x.home, 'kiro.log')) ? readFileSync(join(x.home, 'kiro.log'), 'utf8').slice(-3000) : 'no agent ever started')
     throw new Error(`${turns(x)} of ${want} chat turns in ${seconds} s`)
   }
 }
 const bootChat = async (v) => {
   const bin = join(root, v, 'bin'),
-    L = join(W, 'slots/bun/runtimes')
+    L = [join(W, 'slots/bun/runtimes'), join(W, 'slots/v325/runtimes')].find(existsSync)
   mkdirSync(bin, { recursive: true })
   // The same Node runs the stand-in agent beside every server.
   const node = join(L, readdirSync(L).find((d) => d.startsWith('node-')), 'bin/node')
@@ -598,29 +604,47 @@ const stuckFacts = async (x, ids, made) => {
       .map((l) => l.slice(0, 260))
       .join('\n')
   )
-  tell('agent log', readFileSync(join(x.home, 'kiro.log'), 'utf8').slice(-4000))
+  const log = (f) => (existsSync(join(x.home, f)) ? readFileSync(join(x.home, f), 'utf8') : 'none')
+  tell('agent log', log('kiro.log').slice(-4000))
+  tell('start log', log('orca-lab.log').slice(-20000))
 }
 // The start of a five-chat round alone, to catch a chat that never gets its answer.
-const makeRound = async (r, count) => {
-  for (const v of orderFor('make')) {
+// Busy cores and a steady stream of process reads, on this Mac or Linux machine only while chats are being made.
+const load = () => {
+  const run = (args) => spawn('/bin/sh', ['-c', args], { stdio: 'ignore' })
+  const busy = [
+    ...Array.from({ length: availableParallelism() * 2 }, () => run('exec yes >/dev/null')),
+    run('while :; do /bin/ps -axo pid,ppid,pgid,lstart >/dev/null; done')
+  ]
+  return () => busy.forEach((c) => c.pid && c.kill('SIGKILL'))
+}
+const makeRound = async (r, count, loaded = false) => {
+  const op = loaded ? 'makeload' : 'make'
+  const order = orderFor(op)
+  for (const v of order) {
     const x = await bootChat(v)
     const wt = await openRepo(x)
     const ids = [],
       made = [],
+      unload = loaded ? load() : () => {},
       t0 = performance.now()
     for (let i = 0; i < count; i++) {
       ids.push(await makeChat(x, wt))
       made.push([Math.round(performance.now() - t0), new Date().toISOString().slice(11, 23), ids.at(-1)])
     }
     try {
-      await waitTurns(x, count, 60)
-      put({ r, op: 'make', v, a: [performance.now() - t0] })
+      await waitTurns(x, count, loaded ? 120 : 60)
+      unload()
+      const log = join(x.home, 'orca-lab.log')
+      put({ r, op, v, order, a: [performance.now() - t0], made, log: existsSync(log) ? readFileSync(log, 'utf8') : null })
     } catch (e) {
-      put({ r, op: 'make', v, err: e.message })
+      unload()
+      put({ r, op, v, order, err: e.message, made })
       await stuckFacts(x, ids, made)
       // Does it answer later by itself, and does a second message wake it?
       await sleep(180000)
-      console.log(`FACT ${v} four minutes later ${turns(x)} of ${count}`)
+      console.log(`FACT ${v} after three more minutes ${turns(x)} of ${count}`)
+      put({ r, op: `${op}Later`, v, turns: turns(x), of: count })
       for (const id of ids) {
         const h = await x.rpc('agentSession.history', { sessionId: id, direction: 'tail' })
         if (JSON.stringify(h).length < 5000) {
@@ -746,7 +770,8 @@ if (process.env.TRIAL) {
 let code = 0,
   r = 0,
   bad = 0
-for (; r < total && !code; r++) {
+const stopAt = Date.now() + Number(process.env.STOP_AFTER_MIN ?? 1e6) * 60000
+for (; r < total && !code && Date.now() < stopAt; r++) {
   const began = Date.now(),
     kind = kinds[r]
   try {
@@ -768,8 +793,8 @@ for (; r < total && !code; r++) {
         put({ r, kind, p, op, v, ...res, order, cpu: c1[0] - c0[0], dcpu: c1[1] - c0[1], ms: Math.round(performance.now() - t0) })
       }
     }
-    if (kind === 'make') {
-      await makeRound(r, 5)
+    if (kind === 'make' || kind === 'makeload') {
+      await makeRound(r, 5, kind === 'makeload')
     } else if (kind.startsWith('chat')) {
       await chatRound(r, Number(kind.slice(4)))
     } else if (kind === 'type') {

@@ -9,5 +9,5 @@ while :; do
   ours=$({ macs nwparker/scratch-bun-ctrlc-full '.status == "in_progress" or .status == "queued"'; macs nwparker/scratch-bun-mac-measure2 '.status == "in_progress" or .status == "queued"'; } | wc -l)
   others=$({ macs nwparker/scratch-mac-daemon-adhoc '.status == "queued" and (now - (.created_at | fromdate)) > 120'; macs main '.status == "queued" and (now - (.created_at | fromdate)) > 120'; } | wc -l)
   limit=6; [ "$others" -gt 0 ] && limit=2
-  echo "$(date -u +%T) ours $ours, others waiting $others, limit $limit"; [ "$ours" -lt $limit ] && exit 0; sleep 420
+  echo "$(date -u +%T) ours $ours, others waiting $others, limit $limit"; [ $((ours + ${NEED:-1})) -le $limit ] && exit 0; sleep 420
 done

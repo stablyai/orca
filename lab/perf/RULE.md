@@ -2,14 +2,16 @@
 
 Written on 28 December 2026 before any round with a Bun server on this harness, sized only from identical Node servers (run 52217008179: 60 rounds for each chip, all complete, no failed operation). Known beforehand: the older Mac measurement, in which Bun was mostly faster and smaller, 50 MB of output was about equal, and resident memory with chats was not lower in every case.
 
+**Changed on 28 December 2026, before any counted round, on the coordinator's word:** the released server is now v1.4.325 instead of v1.4.324, because users have it. The measured build is #85649 rebased onto the main commit v1.4.325 was cut from, instead of `89c70355bc0`. Known at that time: the round times and the `mainB - mainA` noise of the Apple trial, and that some chats on main never got an answer there. No result of a Bun server or of `old` had been read. Limits, rows and round counts are unchanged.
+
 Bar: **zero regressions**. Apple chips (macOS 15) and Intel (macOS 15) are judged apart. No margin may be widened and no row moved after the first counted round starts.
 
 ## Servers
 
 Four side by side, one active at a time, every one started afresh in every round:
 
-- `old`: Node server of v1.4.324 (`d785a30f152`), built from the tag, because the release has no Mac server archive
-- `mainA`, `mainB`: the same Node server twice, from `89c70355bc0` (main `cf5939bd1f1` plus #85649)
+- `old`: Node server of v1.4.325 (`baae60bf2c9`), built from the tag, because the release has no Mac server archive
+- `mainA`, `mainB`: the same Node server twice, from `1013f92da92` (main `a7b547a580f` plus #85649)
 - `bun`: the Bun server from the same build
 
 Each server uses its own build's terminal daemon, on Node. Jobs check commits and checksums first. All four run on the same Mac in the same round. The order comes from all 24 orders in random sequence, kept apart for each operation.
@@ -90,6 +92,8 @@ A difference whose 95% interval is above zero but does not meet point 3 is liste
 
 ## Before the first counted round
 
+The cause of the chats that never get an answer is known, and the function checks have passed again on the measured build. The new builds need a new trial.
+
 One trial job for each chip runs 6 rounds of every kind. Only its round times, failed operations, orders, and the memory difference between the two identical servers are read (`trial.py`), nothing about Bun or `old`. Its rounds never count. The number of `chat` rounds is sized from that difference, for a control within +-2.5% with 97.5% chance. If a job would take more than 5 hours 30 minutes, the same rounds are split over more jobs.
 
 Counted rounds also wait for the Ctrl+C question to be judged, and for the coordinator's word.
@@ -100,7 +104,11 @@ At most 6 at a time for this study. No new job starts beyond 2 while the Mac dae
 
 ## What a pass covers
 
-Only the measured build, `89c70355bc0`. After #85649 is rebased, before it can rely on this result:
+Only the measured build, `1013f92da92`.
+
+**Condition for merging #85649:** main's #89469 (`f81c126874a`: replace a Bun server that hangs before it publishes its port, and the renamed switches) is not in the measured build. It comes in after the measurement, with a version of its hang check that works on a Mac (it reads `/proc`), and the hang checks are repeated on all four Mac types. A passed measurement alone does not allow the merge.
+
+After #85649 is rebased, before it can rely on this result:
 
 - the function checks run again on the new build;
 - a short before/after check compares the measured build with the rebased one, Bun with Bun and Node with Node, to show that newer commits on main did not change the result. Its rule is written before it runs. It cannot turn a failed or unproven result into a pass.

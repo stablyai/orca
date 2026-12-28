@@ -1,0 +1,112 @@
+# SCRATCH, never merged: five chats at once on v1.4.324 and v1.4.325 with log lines at each step of a start, on Mac and Linux, with and without load. Nothing here counts for the Bun measurement.
+name: scratch stuck chat follow-up
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-measure2]
+    paths: [.github/workflows/scratch-bun-mac-stuck2.yml]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', DIAGNOSTIC: '52319053296' }
+jobs:
+  turn-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '2' }
+  build-mac:
+    needs: turn-build
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { v: ['1.4.325', '1.4.324'], os: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps: &build
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: 'refs/tags/v${{ matrix.v }}' }
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab/stuck }
+      - name: Add the log lines
+        run: |
+          set -euo pipefail
+          if command -v dnf >/dev/null; then dnf --disablerepo='epel*' install -y procps-ng unzip which xz; fi
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mv lab-src/lab/stuck/notes.py "$RUNNER_TEMP/notes.py"; rm -rf lab-src
+          python3 -I "$RUNNER_TEMP/notes.py" .
+      - uses: ./.github/actions/install-node-dependencies
+        with: { cache-pnpm-store: 'false' }
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build the Node server with log lines
+        run: |
+          set -euo pipefail
+          [ "$(node -p 'require("./package.json").version')" = "${{ matrix.v }}" ]
+          if ! command -v cargo >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable; export PATH="$HOME/.cargo/bin:$PATH"; fi
+          (cd native && rustup toolchain install); F=; T=$(node -p '`darwin-${process.arch}`')
+          if [ "$RUNNER_OS" = Linux ]; then T=$(node -p '`linux-${process.arch}-glibc`'); F=--glibc-floor=server; (cd native && rustup target add "$(uname -m)-unknown-linux-musl"); fi
+          node config/scripts/native-build/build-orca-terminal-host.mjs $F
+          node config/scripts/native-build/build-orca-sidecar.mjs $F
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
+          pnpm build:orcad-template --targets "$T"
+          O=$PWD/lab-out; mkdir "$O"
+          node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$T" --expected-runtime node --out-dir "$O"
+          cd "$O"; { command -v shasum >/dev/null && shasum -a 256 *.tar.gz || sha256sum *.tar.gz; } | tee SHA256
+      - uses: actions/upload-artifact@v7
+        with: { name: 'stuck-v${{ matrix.v }}-${{ runner.os }}-${{ runner.arch }}', path: lab-out, retention-days: 30 }
+  build-linux:
+    strategy: { fail-fast: false, matrix: { v: ['1.4.325', '1.4.324'] } }
+    runs-on: ubuntu-22.04
+    container: quay.io/pypa/manylinux_2_28_x86_64@sha256:407f771c51a2c3e83ebe5a7970b4289ead3a6db21d9b9c089168775cad11d328
+    timeout-minutes: 90
+    env: { CC: gcc, CXX: g++, PYTHON: /opt/python/cp312-cp312/bin/python3 }
+    steps: *build
+  # The diagnostic's answer comes first; it may change what these rounds should do.
+  after-diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DIAGNOSTIC" --jq .status)" = completed ]; do sleep 120; done
+  linux:
+    needs: [after-diagnostic, build-linux]
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    env: { JOB_N: 'linux-${{ matrix.n }}' }
+    steps: &rounds
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: 'stuck-v1.4.324-${{ runner.os }}-${{ runner.arch }}', path: '${{ runner.temp }}/v324' }
+      - uses: actions/download-artifact@v8
+        with: { name: 'stuck-v1.4.325-${{ runner.os }}-${{ runner.arch }}', path: '${{ runner.temp }}/v325' }
+      - name: Rounds
+        env: { STOP_AFTER_MIN: '120' }
+        run: |
+          set -euo pipefail
+          mkdir -p ~/lab; mv "$RUNNER_TEMP/v324" "$RUNNER_TEMP/v325" ~/lab/; bash lab/stuck/slots.sh "$HOME/lab"; uname -a; node -p 'os.cpus().length+" cores, "+os.cpus()[0].model'
+          cd ~/lab && node perf.mjs make:60,makeload:60 result.jsonl a324,b324,a325,b325; grep '"err":' result.jsonl | cut -c1-400 || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'stuck2-${{ env.JOB_N }}', path: ~/lab/result.jsonl, retention-days: 30 }
+  turn-mac:
+    needs: [after-diagnostic, build-mac]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/perf }
+      - run: bash lab/perf/turn.sh
+        env: { GH_TOKEN: '${{ github.token }}', NEED: '3' }
+  mac:
+    needs: turn-mac
+    strategy:
+      fail-fast: false
+      matrix: { include: [{ n: 1, os: macos-15 }, { n: 2, os: macos-15 }, { n: 3, os: macos-15-intel }] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 170
+    env: { JOB_N: 'mac-${{ matrix.n }}' }
+    steps: *rounds
