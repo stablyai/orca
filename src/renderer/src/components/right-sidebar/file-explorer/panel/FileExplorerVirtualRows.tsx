@@ -59,6 +59,7 @@ type FileExplorerVirtualRowsProps = NodeActions & {
   /** Cached ownership for selected paths hidden by collapse or filtering. */
   dirCache?: Record<string, DirCache>
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
+  onPasteIntoDir?: (dir: string) => void
   onStartNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
@@ -199,6 +200,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     onViewFile,
     onContextMenuSelect,
     onCopyPaths,
+    onPasteIntoDir,
     onStartNew,
     onStartRename,
     onDuplicate,
@@ -323,6 +325,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               onViewFile={onViewFile}
               onContextMenuSelect={onContextMenuSelect}
               onCopyPaths={onCopyPaths}
+              onPasteIntoDir={onPasteIntoDir}
               onStartNew={onStartNew}
               onStartRename={onStartRename}
               onDuplicate={onDuplicate}

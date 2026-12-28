@@ -51,7 +51,12 @@ function renderPane(rows: TreeNode[], shownDirCache: Record<string, DirCache>): 
         }
       },
       handlers: {},
-      nodeCommands: {}
+      nodeCommands: {},
+      paste: {
+        canPasteUI: true,
+        pasteInto: async () => {},
+        pasteFromClipboard: () => {}
+      } satisfies ComponentProps<typeof FileExplorerFilesTreePane>['paneState']['paste']
     },
     rowProjection: createFileExplorerRowProjection(rows),
     ignoredByRelativePath: none,
