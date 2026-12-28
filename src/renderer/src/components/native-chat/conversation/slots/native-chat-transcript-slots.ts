@@ -103,6 +103,8 @@ export type NativeChatMessageSlot = {
   turnFolds: boolean
   /** The agent's next row in the same turn follows directly, so the two sit close. */
   continuesTurn?: boolean
+  /** That next step is an item row, which joins only when no card (an approval) stands between. */
+  continuesIntoItem?: boolean
   /** Of a row that continues its turn: its last part still ends a block (its bar, or an open turn's
    *  work right above the reply), so the next step keeps the gap the block gives it. */
   endsBlock?: boolean
@@ -162,10 +164,11 @@ export function buildNativeChatTranscript(
     openedPullRequests: openedPullRequestsByTurn,
     expandedTurnKeys,
     subagentHeads = NO_SUBAGENT_HEADS,
-    liveReasoningId = null,
+    liveThoughtIds,
     forkOffer,
     usageLimitNoticeDraws
   } = input
+  const liveThoughts = new Set(liveThoughtIds)
   const settledTurnKeys = new Set(
     Object.entries(turnStatuses.completedByTurn)
       .filter(([, status]) => status.workedSeconds != null)
@@ -265,7 +268,7 @@ export function buildNativeChatTranscript(
         message.mergedInto === undefined &&
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
-        message.id !== liveReasoningId)
+        !liveThoughts.has(message.id))
     if (drawsRow || status || turnDiff || openedPullRequests) {
       const slot: NativeChatMessageSlot = {
         kind: 'message',

@@ -10715,7 +10715,7 @@
       "unsureTitle": "无法确认删除结果",
       "unsureMessage": "请检查网络连接后重试，或发送邮件至 help@stably.ai",
       "failedTitle": "无法删除你的账户",
-      "failedMessage": "未做任何更改。请重试，或发送邮件至 help@stably.ai",
+      "failedMessage": "请重试，或发送邮件至 help@stably.ai",
       "failed": "无法删除你的账户。未做任何更改。请重试，或发送邮件至 help@stably.ai"
     },
     "noComputer": {

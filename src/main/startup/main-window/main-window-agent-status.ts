@@ -37,7 +37,7 @@ let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentSt
 function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
   const hint = { connectionId }
   return (
-    state.core.runtime?.resolveWorkspaceIdentity(worktreeId, hint) ??
+    state.core.runtime?.parts.catalog.resolveWorkspaceIdentity(worktreeId, hint) ??
     workspaceIdentityFor(worktreeId, hint)
   )
 }
