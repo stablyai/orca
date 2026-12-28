@@ -122,6 +122,60 @@ async function expectInsideRow(page: Page, buttons: Locator[]): Promise<Box[]> {
   return boxes
 }
 
+type Labels = typeof ENGLISH
+
+const headerNames = (labels: Labels, sendAll: boolean): string[] => [
+  labels.resume,
+  ...(sendAll ? [labels.sendAll] : []),
+  labels.clear
+]
+
+/** Takes Resume away in every way it can go, with a press already on its way to it. */
+async function expectNothingTakesResumesPlace(
+  page: Page,
+  labels: Labels,
+  width: number,
+  sendAll: boolean
+): Promise<void> {
+  const phases: Phase[] = [
+    'limit',
+    'limitPaused',
+    ...(sendAll ? (['limitOtherAgent'] as const) : []),
+    'ended'
+  ]
+  for (const [run, phase] of phases.entries()) {
+    await test.step(phase, async () => {
+      await showAtWidth(page, width, { phase: 'paused', sendAll, run })
+      const before = await expectInsideRow(
+        page,
+        headerNames(labels, sendAll).map((name) => button(page, name))
+      )
+      const resume = before[0]
+      const clearRight = before.at(-1)?.right ?? 0
+      await page.mouse.move((resume.left + resume.right) / 2, (resume.top + resume.bottom) / 2)
+      await actions(page)
+
+      await show(page, { phase })
+      await expect(button(page, labels.resume)).toHaveCount(0)
+      const sendAllStays = sendAll && (phase === 'limitOtherAgent' || phase === 'ended')
+      await expect(button(page, labels.sendAll)).toHaveCount(sendAllStays ? 1 : 0)
+      await expect(button(page, labels.clear)).toHaveCount(phase === 'ended' ? 0 : 1)
+      if (sendAllStays) {
+        expect(covers(await box(button(page, labels.sendAll)), resume)).toBe(false)
+      }
+      if (phase !== 'ended') {
+        const after = await box(button(page, labels.clear))
+        expect(Math.abs(after.right - clearRight)).toBeLessThanOrEqual(0.5)
+        expect(covers(after, resume)).toBe(false)
+      }
+      // The press that was already on its way to Resume.
+      await page.mouse.down()
+      await page.mouse.up()
+      expect(await actions(page)).toEqual([])
+    })
+  }
+}
+
 // At 370 the row is too long, so the whole group must wrap; 351 is just under 22rem, 319 just under 20rem.
 for (const width of [560, 370, 351, 319]) {
   for (const sendAll of [true, false]) {
@@ -129,53 +183,25 @@ for (const width of [560, 370, 351, 319]) {
       page
     }) => {
       await openFixture(page, 'harness')
-      const names = [ENGLISH.resume, ...(sendAll ? [ENGLISH.sendAll] : []), ENGLISH.clear]
-      const phases: Phase[] = [
-        'limit',
-        'limitPaused',
-        ...(sendAll ? (['limitOtherAgent'] as const) : []),
-        'ended'
-      ]
-      for (const [run, phase] of phases.entries()) {
-        await test.step(phase, async () => {
-          await showAtWidth(page, width, { phase: 'paused', sendAll, run })
-          const before = await expectInsideRow(
-            page,
-            names.map((name) => button(page, name))
-          )
-          for (const [index, bounds] of before.entries()) {
-            if (index > 0) {
-              expect(bounds.left).toBeGreaterThanOrEqual(before[index - 1].right)
-              expect(Math.abs(bounds.top - before[0].top)).toBeLessThanOrEqual(0.5)
-            }
-          }
-          const resume = before[0]
-          const clearRight = before.at(-1)?.right ?? 0
-          await page.mouse.move((resume.left + resume.right) / 2, (resume.top + resume.bottom) / 2)
-          await actions(page)
+      const names = headerNames(ENGLISH, sendAll)
+      await expectNothingTakesResumesPlace(page, ENGLISH, width, sendAll)
 
-          await show(page, { phase })
-          await expect(button(page, ENGLISH.resume)).toHaveCount(0)
-          const sendAllStays = sendAll && (phase === 'limitOtherAgent' || phase === 'ended')
-          await expect(button(page, ENGLISH.sendAll)).toHaveCount(sendAllStays ? 1 : 0)
-          await expect(button(page, ENGLISH.clear)).toHaveCount(phase === 'ended' ? 0 : 1)
-          if (sendAllStays) {
-            expect(covers(await box(button(page, ENGLISH.sendAll)), resume)).toBe(false)
+      await test.step('one line, in order', async () => {
+        await showAtWidth(page, width, { phase: 'paused', sendAll, run: 10 })
+        const boxes = await expectInsideRow(
+          page,
+          names.map((name) => button(page, name))
+        )
+        for (const [index, bounds] of boxes.entries()) {
+          if (index > 0) {
+            expect(bounds.left).toBeGreaterThanOrEqual(boxes[index - 1].right)
+            expect(Math.abs(bounds.top - boxes[0].top)).toBeLessThanOrEqual(0.5)
           }
-          if (phase !== 'ended') {
-            const after = await box(button(page, ENGLISH.clear))
-            expect(Math.abs(after.right - clearRight)).toBeLessThanOrEqual(0.5)
-            expect(covers(after, resume)).toBe(false)
-          }
-          // The press that was already on its way to Resume.
-          await page.mouse.down()
-          await page.mouse.up()
-          expect(await actions(page)).toEqual([])
-        })
-      }
+        }
+      })
 
       await test.step('click, keyboard and Tab order', async () => {
-        await showAtWidth(page, width, { phase: 'paused', sendAll, run: phases.length })
+        await showAtWidth(page, width, { phase: 'paused', sendAll, run: 11 })
         for (const [name, action] of [
           [ENGLISH.resume, 'resume'],
           [ENGLISH.clear, 'clear']
@@ -207,5 +233,6 @@ test('long labels wrap inside the group, right-aligned and uncut', async ({ page
   for (const width of [353, 200]) {
     await showAtWidth(page, width, { phase: 'paused', sendAll: true })
     await expectInsideRow(page, buttons)
+    await expectNothingTakesResumesPlace(page, GERMAN, width, true)
   }
 })
