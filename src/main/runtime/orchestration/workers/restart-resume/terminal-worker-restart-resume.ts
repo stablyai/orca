@@ -3,6 +3,7 @@
 // Dispatch follows it; without it, the resume is offered to a person beside the cut chats. Only a failed
 // or dismissed resume reaches the coordinator, as today's lost-worker alert.
 
+import { isEquivalentPaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   claimLostWorkerRestart,
   claimWorkerRestartResume,
@@ -117,7 +118,8 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
       return !owner &&
         worker.restart &&
         !worker.restart.owner &&
-        worker.inPlace?.paneKey === paneKey
+        worker.inPlace &&
+        isEquivalentPaneKey(worker.inPlace.paneKey, paneKey)
         ? this.restartAgain(dispatchId, worker, worker.restart, lostIncarnation, fail)
         : null
     }
@@ -156,7 +158,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     resumedSessionId: string | null,
     owner?: PaneRestartOwner
   ): void {
-    for (const dispatchId of this.heldByPaneKey.get(paneKey) ?? []) {
+    for (const dispatchId of this.heldForPane(paneKey)?.ids ?? []) {
       const worker = this.held.get(dispatchId)
       if (!worker?.restart?.startPending || worker.restart.owner !== owner) {
         continue
@@ -192,13 +194,17 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     }
     const worker: HeldWorker = { claim, fail }
     this.held.set(dispatchId, worker)
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     const paneKey = dispatch?.assignee_pane_key ?? ''
     const handle = paneKey ? this.deps.handleForPane(paneKey) : null
-    const live = handle ? this.deps.terminalAuthority(handle)?.processIncarnation : undefined
+    const authority = handle ? this.deps.terminalAuthority(handle) : null
+    const live = authority?.processIncarnation
     const bound = live !== undefined && live === dispatch?.process_incarnation
     // Its pane runs its own conversation, bound or restored late: never a second copy, nor another's.
-    const inPane = this.deps.paneConversation(paneKey, claim.session.providerSession.id)
+    const inPane = this.deps.paneConversation(
+      authority?.paneKey ?? paneKey,
+      claim.session.providerSession.id
+    )
     const own = inPane === 'own' || (bound && inPane === 'unknown')
     // A repeat Resume while this one runs shares its answer.
     worker.answer =
@@ -226,19 +232,12 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
   /** A pane's process changed: an agent that reported its conversation before then is bound now,
    *  since its hooks report a conversation only when it changes. */
   recheckHeldPanes(): void {
-    // Runs on every PTY registration and graph sync; nearly always nothing waits.
-    if (this.heldByPaneKey.size === 0) {
-      return
-    }
-    for (const paneKey of this.heldByPaneKey.keys()) {
+    for (const { paneKey } of this.heldByPaneKey.values()) {
       this.recheckHeldPane(paneKey)
     }
   }
 
   private recheckHeldPane(paneKey: string): void {
-    if (!this.heldByPaneKey.has(paneKey)) {
-      return
-    }
     this.observePaneAgents(
       this.deps.paneSessions(paneKey).map((sessionId) => ({ paneKey, sessionId }))
     )
@@ -251,18 +250,20 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
       return
     }
     for (const { paneKey, sessionId } of sessions) {
-      const dispatchIds = this.heldByPaneKey.get(paneKey)
-      if (!dispatchIds) {
+      const pane = this.heldForPane(paneKey)
+      if (!pane) {
         continue
       }
-      for (const dispatchId of dispatchIds) {
+      for (const dispatchId of pane.ids) {
         const worker = this.held.get(dispatchId)
         const inPlace = worker?.inPlace
         // Only the worker's own conversation in its own pane takes the Dispatch, not another agent there.
         if (!worker || !inPlace || worker.claim.session.providerSession.id !== sessionId) {
           continue
         }
-        const handle = this.deps.handleForPane(inPlace.paneKey)
+        // A report can precede registration. Recheck the hook row at its current address.
+        pane.paneKey = paneKey
+        const handle = this.deps.handleForPane(paneKey)
         const authority = handle ? this.deps.terminalAuthority(handle) : null
         if (
           !handle ||

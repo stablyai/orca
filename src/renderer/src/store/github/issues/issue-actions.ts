@@ -1,13 +1,15 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { IssueInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { issueCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
 import { inflightIssueRequests } from '../requests/request-coordination'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
+import { getGitHubRepoLookupIndex } from '../repositories/github-repo-lookup-index'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
@@ -15,11 +17,23 @@ import {
 } from '../work-items/work-item-routing'
 
 export const createIssueActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchIssue'> => ({
   fetchIssue: async (repoPath, number, options) => {
-    const repo = findRepoForGitHubOwner(get(), options?.repoId, repoPath)
+    let repo: Repo | undefined
+    if (options?.repoOwnerExecutionHostId) {
+      const hostId = normalizeExecutionHostId(options.repoOwnerExecutionHostId)
+      // An issue depends only on host and repo id, so any of the host's nested SSH twins will do.
+      repo = hostId
+        ? getGitHubRepoLookupIndex(get().repos).findOnHost(hostId, options.repoId, repoPath)
+        : undefined
+      if (!repo || (options.repoId && repo.id !== options.repoId)) {
+        return null
+      }
+    } else {
+      repo = findRepoForGitHubOwner(get(), options?.repoId, repoPath)
+    }
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
     const cacheKey = sourceScopedRepoCacheKey(
@@ -53,7 +67,7 @@ export const createIssueActions = (
         )
         const issue =
           requestContext.target.kind === 'environment'
-            ? await callRuntimeRpc<IssueInfo | null>(
+            ? await callRuntimeRpc(
                 { kind: 'environment', environmentId: requestContext.target.environmentId },
                 'github.issue',
                 {
@@ -67,6 +81,7 @@ export const createIssueActions = (
                 repoPath,
                 repoId,
                 number,
+                ...hostedReviewOwnerIpcArgs(options),
                 sourceContext: options?.sourceContext,
                 ownerRepo: options?.ownerRepo
               })

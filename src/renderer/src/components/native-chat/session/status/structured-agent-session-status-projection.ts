@@ -27,7 +27,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-status-started-at'
 import { agentMainAgentVerdict } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
-import type { StructuredTab } from './structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentMainAgentStatus } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
 import type {
@@ -144,10 +144,12 @@ export function projectStructuredSessionSummaryFields(
   return {
     state: agentStatus.state,
     ...(agentStatus.workingMode ? { workingMode: agentStatus.workingMode } : {}),
+    ...(summary.commandOnly ? { commandOnly: true as const } : {}),
     mainAgent,
     // Derived from `mainAgent`, so the equality below needs no second check of it.
     interrupted: mainAgentTurnInterrupted(mainAgent),
     prompt: summary.latestPrompt,
+    ...(summary.personSentAt !== undefined ? { personSentAt: summary.personSentAt } : {}),
     agentType: effectiveAgent,
     // Project host journal model, live tool and settled reply fields as hook rows do.
     ...(summary.model ? { model: summary.model } : {}),
@@ -191,8 +193,10 @@ export function projectStatus(
   if (
     current?.state === desired.state &&
     current.workingMode === desired.workingMode &&
+    current.commandOnly === desired.commandOnly &&
     mainAgentStatusEqual(current.mainAgent, desired.mainAgent) &&
     current.prompt === desired.prompt &&
+    current.personSentAt === summary.personSentAt &&
     current.agentType === desired.agentType &&
     // A row keeps the last model it was told about, so only a reported one can differ.
     (summary.model === undefined || current.model === summary.model) &&

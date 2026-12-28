@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { chmodSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -75,19 +75,18 @@ function relayingDesktop() {
       },
       watchChanges: () => ({ close: () => {}, current: () => false })
     }
-    const cache = new DelegatedPhoneGrantCache(
-      hosts,
-      () => phones,
-      new RelayedPhoneServers(userData)
-    )
+    const servers = new RelayedPhoneServers(userData)
+    const cache = new DelegatedPhoneGrantCache(hosts, () => phones, servers)
     return {
       cache,
+      servers,
       contact: (inContact: boolean) => contact({ environmentId: 'server', inContact })
     }
   }
   return {
     synced,
     launch,
+    recordPath: join(userData, 'relayed-phone-servers.json'),
     setPhones: (next: DelegatedPhone[] | null) => {
       phones = next
     },
@@ -131,27 +130,41 @@ describe('DelegatedPhoneGrantCache revocation reach', () => {
     await vi.waitFor(() => expect(desktop.synced).toEqual([['kept', 'unpaired'], ['kept'], []]))
   })
 
-  it('sends a phone dropped while the previous removal is still on its way', async () => {
-    const desktop = relayingDesktop()
-    const first = desktop.launch()
-    first.contact(true)
-    desktop.setPhones([kept, unpaired, { phoneKey: 'third', name: 'Third' }])
-    await first.cache.get(host, 'kept')
-    const release = desktop.holdSyncs()
-    desktop.setPhones([kept, unpaired])
-    first.cache.phonesChanged()
-    await vi.waitFor(() => expect(desktop.synced).toHaveLength(2))
-    desktop.setPhones([kept])
-    first.cache.phonesChanged()
-    release()
-    await vi.waitFor(() =>
-      expect(desktop.synced).toEqual([
-        ['kept', 'unpaired', 'third'],
-        ['kept', 'unpaired'],
-        ['kept']
-      ])
-    )
-  })
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'sends an unpaired phone after a launch that could not read the servers for a moment',
+    async () => {
+      const desktop = relayingDesktop()
+      await desktop.launch().cache.get(host, 'kept')
+      expect(desktop.synced).toEqual([['kept', 'unpaired']])
+      desktop.setPhones([kept])
+
+      chmodSync(desktop.recordPath, 0)
+      const next = desktop.launch()
+      await next.servers.list().catch(() => {})
+      chmodSync(desktop.recordPath, 0o600)
+      next.contact(true)
+      await vi.waitFor(() => expect(desktop.synced).toEqual([['kept', 'unpaired'], ['kept']]))
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'sends an unpaired phone when the servers could not be read as the server came into contact',
+    async () => {
+      const desktop = relayingDesktop()
+      await desktop.launch().cache.get(host, 'kept')
+      desktop.setPhones([kept])
+
+      chmodSync(desktop.recordPath, 0)
+      const next = desktop.launch()
+      next.contact(true)
+      await expect(next.servers.list()).rejects.toThrow('EACCES')
+      await new Promise((resolve) => setImmediate(resolve))
+      chmodSync(desktop.recordPath, 0o600)
+      // The server never left: only its next regular status arrives.
+      next.contact(true)
+      await vi.waitFor(() => expect(desktop.synced).toEqual([['kept', 'unpaired'], ['kept']]))
+    }
+  )
 
   it('refuses with the phone’s text when this desktop cannot read its own device list', async () => {
     const desktop = relayingDesktop()

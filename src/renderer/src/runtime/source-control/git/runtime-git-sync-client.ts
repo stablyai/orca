@@ -9,7 +9,6 @@ import type {
   RebaseFromBaseResult,
   GitPullResult
 } from '../../../../../shared/git/status/git-status-types'
-import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../shared/git/commands/git-write-rpc-timeout'
 import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../../../shared/git/remotes/git-rebase-source'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { GitCommitOutcome } from '../../../../../shared/host-copy/host-copy'
@@ -82,7 +81,7 @@ export async function getRuntimeGitUpstreamStatus(
       ...(options?.divergedProbeMode ? { divergedProbeMode: options.divergedProbeMode } : {})
     })
   }
-  return callRuntimeRpc<GitUpstreamStatus>(
+  return callRuntimeRpc(
     target,
     'git.upstreamStatus',
     {
@@ -118,7 +117,7 @@ export async function fetchRuntimeGit(
       ...(forSync ? { forSync } : {}),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
 }
 
@@ -136,7 +135,7 @@ export async function syncRuntimeGitForkDefaultBranch(
       ...(background ? { background } : {})
     })
   }
-  return callRuntimeRpc<GitForkSyncResult>(
+  return callRuntimeRpc(
     target,
     'git.forkSync',
     {
@@ -163,7 +162,7 @@ export async function pullRuntimeGit(
       ...(pushTarget ? { pushTarget } : {})
     })
   }
-  return callRuntimeRpc<GitPullResult>(
+  return callRuntimeRpc(
     target,
     'git.pull',
     {
@@ -171,7 +170,7 @@ export async function pullRuntimeGit(
       ...(afterFetch ? { afterFetch } : {}),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
 }
 
@@ -188,14 +187,14 @@ export async function fastForwardRuntimeGit(
       ...(pushTarget ? { pushTarget } : {})
     })
   }
-  return callRuntimeRpc<GitPullResult>(
+  return callRuntimeRpc(
     target,
     'git.fastForward',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
 }
 
@@ -212,7 +211,7 @@ export async function rebaseRuntimeGitFromBase(
     })
   }
   // Older hosts answer { ok: true } only, which reads as no autostash conflict.
-  return callRuntimeRpc<RebaseFromBaseResult>(
+  return callRuntimeRpc(
     target,
     'git.rebaseFromBase',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), baseRef },
@@ -245,7 +244,7 @@ export async function pushRuntimeGit(
       ...(args.pushTarget !== undefined ? { pushTarget: args.pushTarget } : {}),
       ...(args.forceWithLease !== undefined ? { forceWithLease: args.forceWithLease } : {})
     },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
 }
 
@@ -261,11 +260,11 @@ export async function commitRuntimeGit(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitCommitOutcome>(
+  return callRuntimeRpc(
     target,
     'git.commit',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), message },
-    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    { timeoutMs: 30_000 }
   )
 }
 
@@ -280,11 +279,11 @@ export async function completeRuntimeGitMerge(
     })
   }
   try {
-    return await callRuntimeRpc<GitCommitOutcome>(
+    return await callRuntimeRpc(
       target,
       'git.completeMerge',
       { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
-      { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+      { timeoutMs: 30_000 }
     )
   } catch (error) {
     if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {

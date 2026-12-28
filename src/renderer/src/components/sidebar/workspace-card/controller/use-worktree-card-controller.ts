@@ -1,6 +1,8 @@
+import type { CardThreads } from '../../threads/unified/unified-threads-store'
 import { useCallback, useState } from 'react'
 import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-details'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import { canShowWorkspaceDeleteQuickAction } from '../../workspace-actions/deletion/workspace-delete-quick-action'
 import { useWorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
@@ -23,13 +25,13 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   const review = useWorktreeCardReviewDetails({
     worktree,
     repo,
-    settings: foundation.settings,
     hasProjectGroups: foundation.hasProjectGroups,
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
   })
   const linked = useWorktreeCardLinkedDetails({
     worktree,
+    lineTask: props.lineTask,
     newCardStyle: foundation.newCardStyle,
     deleteState: foundation.deleteState,
     branch: review.branch,
@@ -62,7 +64,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     (open: boolean) => setOpenReferenceHovers((count) => Math.max(0, count + (open ? 1 : -1))),
     []
   )
-  const hoverDetailsOpen = detailsHoverControl.hoverOpen || openReferenceHovers > 0
+  const hoverDetailsOpen = detailsHoverControl.detailsWanted || openReferenceHovers > 0
   const { closeHover } = detailsHoverControl
   const { setTitleRenaming: setFoundationTitleRenaming } = foundation
   // The details hover stays mounted (held shut) while renaming; close it so it can't reopen when the rename ends.
@@ -135,6 +137,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   // Why: delete is destructive, so it only appears while holding Option/Alt, not in the ordinary hover chrome.
   const showDeleteQuickAction =
     !props.affiliateListMode &&
+    !isThreadHomeWorktree(worktree) &&
     canShowWorkspaceDeleteQuickAction({
       deleteModifierPressed: linked.deleteModifierPressed,
       isDeleting: linked.isDeleting,
@@ -145,6 +148,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     })
   const workspaceActions = useWorktreeCardWorkspaceActions({
     worktree,
+    compactLine,
     lineageChildCount: props.lineageChildCount,
     lineageCollapsed: props.lineageCollapsed,
     onLineageToggle: props.onLineageToggle,
@@ -223,4 +227,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   }
 }
 
-export type WorktreeCardController = ReturnType<typeof useWorktreeCardController>
+export type WorktreeCardController = ReturnType<typeof useWorktreeCardController> & {
+  /** Unified sidebar only: rows this card draws under its agents. */
+  threadRows?: CardThreads
+}

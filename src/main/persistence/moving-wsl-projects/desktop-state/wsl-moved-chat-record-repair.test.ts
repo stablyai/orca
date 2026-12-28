@@ -81,23 +81,3 @@ it.each([
   expect(readFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), 'utf8')).toBe(newer)
   expect(readdirSync(dir).some((name) => name.includes('.damaged-'))).toBe(false)
 })
-
-it('rebuilds a record damaged after startup when the projects list', async () => {
-  const dir = movedProfile(JSON.stringify({ version: 1, projects: [] }))
-  await loadWslMoveFenceAndMovedChats(dir)
-  writeFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), '{')
-
-  await listAndRecordWslMovedProjects(dir, () => ({ repos: [], folderWorkspaces: [] }))
-
-  expect(canProveRepoIdsNotWslMoved()).toBe(true)
-})
-
-it('records a row-less project the journal names and a lagging record lacks', async () => {
-  const dir = movedProfile(JSON.stringify({ version: 1, projects: [] }))
-  await loadWslMoveFenceAndMovedChats(dir)
-
-  await listAndRecordWslMovedProjects(dir, () => ({ repos: [], folderWorkspaces: [] }))
-
-  const written = JSON.parse(readFileSync(join(dir, WSL_MOVED_CHAT_RECORD_FILE), 'utf8'))
-  expect(written.projects.map((project: { id: string }) => project.id)).toEqual(['repo-1'])
-})

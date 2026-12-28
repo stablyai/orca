@@ -1,9 +1,6 @@
 import type { ClaudeAccountPin } from '../../../../shared/agent-accounts/claude/claude-chat-account'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import {
-  findClaudeAccount,
-  getSelectedClaudeAccountIdForTarget
-} from '../../selection/runtime-selection'
+import { findClaudeAccount, findSelectedClaudeAccount } from '../../selection/runtime-selection'
 import { claudePinnedAccountMissing } from './claude-profile-launch-errors'
 
 export type { ClaudeAccountPin }
@@ -32,5 +29,5 @@ export function launchClaudeAccountId(
 ): string | null {
   return pin
     ? pinnedClaudeAccountId(pin, (accountId) => Boolean(findClaudeAccount(settings, accountId)))
-    : getSelectedClaudeAccountIdForTarget(settings, { runtime: 'host' })
+    : (findSelectedClaudeAccount(settings, { runtime: 'host' })?.id ?? null)
 }

@@ -9,9 +9,8 @@ import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/re
 import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import '../session-list/ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
-import { canUseLocalAiVaultSessionPathActions } from './ai-vault-session-path-actions'
+import { canUseLocalAiVaultSessionPathActions } from '@/lib/agent-session/history/ai-vault-session-path-actions'
 
 /** How the row's owning host answers delete; null support means not yet probed, so the click checks. */
 export type AiVaultSessionDeleteHost = {

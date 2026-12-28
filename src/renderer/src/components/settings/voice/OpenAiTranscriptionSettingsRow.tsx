@@ -9,7 +9,8 @@ type OpenAiTranscriptionSettingsRowProps = {
   variant?: 'openai' | 'compatible'
   configured: boolean
   disabled: boolean
-  onConfigure: () => void
+  /** Omit when a saved provider may only be removed. */
+  onConfigure?: () => void
   onClear: () => void
   className?: string
 }
@@ -94,9 +95,11 @@ export function OpenAiTranscriptionSettingsRow({
       </div>
       {configured ? (
         <div className="flex shrink-0 items-center gap-1.5">
-          <Button variant="outline" size="sm" disabled={disabled} onClick={onConfigure}>
-            {copy.edit}
-          </Button>
+          {onConfigure ? (
+            <Button variant="outline" size="sm" disabled={disabled} onClick={onConfigure}>
+              {copy.edit}
+            </Button>
+          ) : null}
           <button
             onClick={onClear}
             aria-label={copy.clear}

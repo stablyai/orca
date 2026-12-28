@@ -50,7 +50,7 @@ export async function readReleasingOrReleasedWorkerOutput(
   }
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     // A released chat's history is read from its closed session, which needs the host after a restart.
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   }
   return readArchivedWorkerOutput({ ...request, liveness })
 }
@@ -59,7 +59,7 @@ export async function readReleasingOrReleasedWorkerOutput(
 export async function readSettledMissingWorkerOutput(
   request: WorkerArchiveReadRequest
 ): Promise<OrchestrationWorkerReadResult | null> {
-  const archive = request.db.getWorkerTerminalArchive(request.dispatchId)
+  const archive = request.db.terminalArchives.getWorkerTerminalArchive(request.dispatchId)
   if (archive) {
     if (
       request.source === 'terminal' &&
@@ -95,7 +95,7 @@ export async function readArchivedWorkerOutput(args: {
   /** Process evidence is separate from the fact that output was archived. */
   liveness?: PtyLivenessVerdict['status']
 }): Promise<OrchestrationWorkerReadResult> {
-  const archive = args.db.getWorkerTerminalArchive(args.dispatchId)
+  const archive = args.db.terminalArchives.getWorkerTerminalArchive(args.dispatchId)
   if (!archive) {
     throw new OrchestrationError(
       'archive_unavailable',

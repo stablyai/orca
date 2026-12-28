@@ -112,6 +112,14 @@ const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null
     detail === null
       ? null
       : translate('codeHost.errors.github.rerunFailed', EN['github.rerunFailed'], { detail }),
+  'github.reviewBodyRequired': () =>
+    translate('codeHost.errors.github.reviewBodyRequired', EN['github.reviewBodyRequired']),
+  'github.reviewHeadChanged': () =>
+    translate('codeHost.errors.github.reviewHeadChanged', EN['github.reviewHeadChanged']),
+  'github.reviewOwnPullRequest': () =>
+    translate('codeHost.errors.github.reviewOwnPullRequest', EN['github.reviewOwnPullRequest']),
+  'github.reviewPendingElsewhere': () =>
+    translate('codeHost.errors.github.reviewPendingElsewhere', EN['github.reviewPendingElsewhere']),
   'gitlab.projectUnresolved': () =>
     translate('codeHost.errors.gitlab.projectUnresolved', EN['gitlab.projectUnresolved']),
   'gitlab.unexpectedResponse': () =>
@@ -160,6 +168,11 @@ export function codeHostErrorText(
   }
   const detail = typeof failure.errorDetail === 'string' ? failure.errorDetail : null
   return COPY[failure.errorCode](detail) ?? failure.error
+}
+
+/** The host could not be asked, or refuses to be asked again soon. */
+export function isCodeHostUnavailable(failure: CodeHostFailureLike & { error: string }): boolean {
+  return failure.errorCode === 'networkError' || failure.errorCode === 'github.rateLimited'
 }
 
 type StartPointValues = { number: number | null; ref: string | null; detail: string | null }

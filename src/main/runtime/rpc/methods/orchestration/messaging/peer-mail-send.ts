@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
+import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -17,12 +17,14 @@ import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import { peerMailLocalCaller } from './peer-mail-local-caller'
 import { peerMailSendingAskers } from './peer-mail-sending-askers'
+import { receivePeerQuestionNotice } from './receive-peer-question-notice'
 import { sendClientAsk } from './client-ask-send'
 import type { SendParams } from './send-params'
 import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
-} from '../../../../../bots/bot-request-pending-view'
+} from '../../../../../bots/requests/bot-request-pending-view'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { SendRecipientWarning } from './recipient-routing'
 import { uploadPeerMailFiles } from './peer-mail-files'
 import { PeerMailMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -41,7 +43,7 @@ export async function sendPeerMail(args: {
   attestedCaller: OrchestrationCompatibilityCallerAuthority | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
-}): Promise<unknown> {
+}): Promise<OrchestrationSendResult> {
   const { params, runtime } = args
   const to = params.to
   if (!to || /^(run|dispatch|task):/.test(to) || to.startsWith('@')) {
@@ -76,7 +78,7 @@ export async function sendPeerMail(args: {
     ...params,
     to
   })
-  const conversation = runtime.getOrchestrationDb().openHomePeerMailConversation({
+  const conversation = runtime.getOrchestrationDb().peerMail.openHomePeerMailConversation({
     environmentId: server.environmentId,
     peerFingerprint: peerMailPairing(server),
     localParty: caller.address,
@@ -142,7 +144,7 @@ export async function sendPeerMail(args: {
       ...(toBot && sentRequestAwaitsWord(type) ? { next: BOT_REQUEST_UNREAD_NOTE_PAIRED } : {}),
       ...(warnings.length > 0 ? { warnings } : {})
     },
-    () => runtime.ensureOrchestrationPeerMailRelay(server.environmentId),
+    () => runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId),
     { kind: 'federation', environmentId: server.environmentId }
   )
 }
@@ -153,8 +155,15 @@ type SendInput = z.infer<typeof SendParams>
  *  send, and every replay, runs `send`. */
 export function withPeerMailSend<R>(
   send: (params: SendInput, ctx: RpcContext) => Promise<R>
-): (params: SendInput, ctx: RpcContext) => Promise<unknown> {
+): (
+  params: SendInput,
+  ctx: RpcContext
+) => Promise<R | OrchestrationSendResult | { expired: true }> {
   return async (params, ctx) => {
+    const notice = receivePeerQuestionNotice(params, ctx)
+    if (notice) {
+      return notice
+    }
     const { on, onClient } = params
     if ((on === undefined && onClient === undefined) || ctx.replayedMutationReceipt !== undefined) {
       return await send(params, ctx)

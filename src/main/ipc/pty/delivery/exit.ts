@@ -1,12 +1,12 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { ptyIncarnationById } from '../provider/ownership-state'
-import { resolvePtyExecutionHost } from '../provider/registry'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
+import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
 import {
   interactiveOutputCharsByPty,
   lastInputAtByPty,
   SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS
 } from './visibility-state'
-import { allocatePtyLifecycleSequence } from '../host-env/types'
+import { allocatePtyLifecycleSequence } from '../../../pty/host-env/types'
 import { makePtyDataPayload, sendPtyDataToRenderer } from './payload'
 import { makeDroppedOutputPayload } from './pending'
 import { pendingPtyDataText } from './pending-pty-chunks'
@@ -177,7 +177,7 @@ function finalizePtyExitForRenderer(
       })
     }
   } finally {
-    session.runtime?.windowOwnership?.unbindPty(payload.id)
+    session.runtime?.parts.window.windowOwnership?.unbindPty(payload.id)
     session.ptyWindowHolders.clearHolder(payload.id)
   }
 }
@@ -204,13 +204,13 @@ export function sendPtyExitToRenderer(
 }
 
 export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): void {
-  // Debug-build guard for missed bindPty call sites (§5.6).
+  // Debug-build guard for missed bindPty call sites.
   if (
-    session.runtime?.windowOwnership &&
+    session.runtime?.parts.window.windowOwnership &&
     !getAppEnvironment().isPackaged() &&
-    !session.runtime.windowOwnership.hasPtyBinding(id)
+    !session.runtime.parts.window.windowOwnership.hasPtyBinding(id)
   ) {
-    const knownWorktree = session.runtime.getKnownWorktreeIdForPty?.(id)
+    const knownWorktree = session.runtime.parts.catalog.getKnownWorktreeIdForPty(id)
     if (knownWorktree) {
       console.error(
         `[window-ownership] PTY "${id}" has known workspace "${knownWorktree}" but no bindPty entry before pty:spawned`

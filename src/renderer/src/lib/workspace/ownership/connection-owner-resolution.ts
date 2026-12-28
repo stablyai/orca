@@ -20,7 +20,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { resolveQualifiedWorktreeExecutionOwner } from './qualified-worktree-execution-owner'
 

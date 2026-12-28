@@ -1,7 +1,7 @@
 // The stand-in world a benchmarked bot hands work off in: an owner's projects, as cluttered as real
 // ones get, their workspaces and agents, one Linear issue, and a worker's report.
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
-import { composeWorktreeId } from '../../shared/worktree/id'
+import { composeWorktreeId } from '#shared/worktree/id'
 import type { StandInMessage } from './bot-orchestration-eval-mail'
 import { EVAL_RUN_ID, type StandInWorker } from './bot-orchestration-eval-workers'
 

@@ -22,14 +22,16 @@ import type {
   UsageScanWorkerValue
 } from './usage-scan-worker-protocol'
 import {
-  canKeepCodexUsageCache,
+  canKeepUsageSourceCache,
   loadUsageSourceCache,
   readUsageSourceCache,
   splitUsageCacheFile,
   writeUsageSourceCache,
   type UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
+import { getUsageTimeZoneKey } from '../reporting/range-query/usage-calendar-range'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-usage-scan')
 
@@ -71,6 +73,7 @@ async function runRequest(
         : splitUsageCacheFile(request)))
     }
   }
+  request.sourceCache.timeZone = getUsageTimeZoneKey()
   return runScan(request, onFilesScanned)
 }
 
@@ -106,7 +109,7 @@ async function runScan(
     case 'codex': {
       const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(
         request.sourceCache,
-        'codex'
+        'batched'
       )
       const result = await scanCodexUsageFiles(
         request.worktrees,
@@ -115,7 +118,7 @@ async function runScan(
         (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
       if (
-        !(await canKeepCodexUsageCache(request.sourceCache.path, previous, result.processedFiles))
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
       ) {
         await persistSourceCache(request.sourceCache, result.processedFiles)
       }
@@ -144,14 +147,20 @@ async function runScan(
       }
     }
     case 'muse': {
+      const previous = await loadUsageSourceCache<MuseUsagePersistedFile>(
+        request.sourceCache,
+        'batched'
+      )
       const result = await scanMuseUsageFiles(
         request.worktrees,
-        normalizeMuseUsagePersistedFiles(
-          await readUsageSourceCache<MuseUsagePersistedFile>(request.sourceCache)
-        ),
+        normalizeMuseUsagePersistedFiles(previous.sources),
         onFilesScanned
       )
-      await persistSourceCache(request.sourceCache, result.processedFiles)
+      if (
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
       return {
         operation: 'scan',
         providerId: 'muse',
@@ -191,7 +200,7 @@ async function handleRequest(request: UsageScanWorkerRequest): Promise<UsageScan
       value: await runRequest(request, createProgressReporter(request.id))
     }
   } catch (err) {
-    return { id: request.id, ok: false, error: err instanceof Error ? err.message : String(err) }
+    return { id: request.id, ok: false, error: errorMessage(err) }
   }
 }
 

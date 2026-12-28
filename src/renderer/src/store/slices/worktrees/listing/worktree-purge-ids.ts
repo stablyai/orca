@@ -11,10 +11,16 @@ import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
+import { wslMovedRepoOfLocalWorktree } from '../../../../../../shared/wsl-move/wsl-moved-project'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from './worktree-host-ownership'
 
 export function getHydratedSessionWorktreeIdsForRepo(state: AppState, repoId: string): string[] {
-  return Object.keys(state.tabsByWorktree).filter((id) => getRepoIdFromWorktreeId(id) === repoId)
+  // A moved project's old workspace shares the repo id, but no host lists it and its chats stay here.
+  return Object.keys(state.tabsByWorktree).filter(
+    (id) =>
+      getRepoIdFromWorktreeId(id) === repoId &&
+      !wslMovedRepoOfLocalWorktree(state.wslMovedProjects, id)
+  )
 }
 
 export function getKnownWorktreeIdsForPurge(
@@ -38,6 +44,8 @@ export function getKnownWorktreeIdsForPurge(
       }
     }
   }
+  // Kept ones have no row, so only this lets a later removal drop them.
+  detected?.keptWorktreeIdsByHost?.[hostId]?.forEach((id) => knownIds.add(id))
   if (!state.hasHydratedWorktreePurge && matchOptions.unhostedWorktreesMatchHost === true) {
     // Why (#1158): hydration can preserve tab keys before worktree metadata exists; the first authoritative scan must still reap deleted session-only keys.
     for (const id of getHydratedSessionWorktreeIdsForRepo(state, repoId)) {
@@ -59,7 +67,7 @@ export function getRemovedWorktreeIdsAfterAuthoritativeScan(
   if (!detected.authoritative) {
     return []
   }
-  const detectedIds = new Set<string>()
+  const detectedIds = new Set<string>(detected.keptWorktreeIds)
   for (const worktree of detected.worktrees) {
     detectedIds.add(worktree.id)
   }

@@ -13,6 +13,7 @@ import {
   judgeHeldRunTurn,
   judgeIdleRun,
   captureRunAgentTurn,
+  failedTurnContinuedFrom,
   judgeRunExit,
   type RunAgentReply,
   type AutomationRunAgentEvidence,
@@ -37,18 +38,27 @@ const OBSERVE_DEADLINE_MS = 6 * 60 * 60 * 1000
 
 export type AutomationRunTerminalHost = {
   getTerminalHandleForPaneKey(paneKey: string): string | null
-  waitForTerminal(
-    handle: string,
-    options?: { condition?: 'tui-idle'; timeoutMs?: number; signal?: AbortSignal }
-  ): Promise<{ satisfied: boolean; blockedReason?: string }>
-  readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
-  /** False only once no window graph can hold the run's terminal; a reloading graph still can. */
-  canOpenRunTerminals(): boolean
+  parts: {
+    input: {
+      waitForTerminal(
+        handle: string,
+        options?: { condition?: 'tui-idle'; timeoutMs?: number; signal?: AbortSignal }
+      ): Promise<{ satisfied: boolean; blockedReason?: string }>
+    }
+    queries: {
+      readTerminal(handle: string, opts?: { limit?: number }): Promise<{ tail: string[] }>
+    }
+    window: {
+      /** False only once no window graph can hold the run's terminal; a reloading graph still can. */
+      canOpenRunTerminals(): boolean
+    }
+  }
 }
 
 async function readTail(runtime: AutomationRunTerminalHost, handle: string): Promise<string[]> {
   try {
-    return (await runtime.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })).tail
+    return (await runtime.parts.queries.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT }))
+      .tail
   } catch {
     return []
   }
@@ -85,13 +95,15 @@ function observationOf(
   tail: readonly string[],
   judged: JudgedRun | null
 ): AutomationRunCompletionObservation {
-  if (verdict.kind === 'completed') {
-    const turn = judged?.turn()
+  const turn = judged?.turn()
+  if (verdict.kind === 'completed' || turn?.failure) {
     const outputSnapshot = completedSnapshot(tail, turn?.reply ?? null)
     if (turn?.needsSignIn) {
       return blockedObservation('agent-sign-in-prompt', outputSnapshot)
     }
-    return { status: 'completed', outputSnapshot, error: null }
+    return turn?.failure
+      ? { status: 'dispatch_failed', outputSnapshot, ...turn.failure }
+      : { status: 'completed', outputSnapshot, error: null }
   }
   const { kind: _kind, ...failure } = verdict
   return { status: 'dispatch_failed', outputSnapshot: snapshotOf(tail), ...failure }
@@ -142,7 +154,7 @@ async function isTuiIdleSatisfiedNow(
   signal: AbortSignal
 ): Promise<boolean> {
   try {
-    const wait = await runtime.waitForTerminal(handle, {
+    const wait = await runtime.parts.input.waitForTerminal(handle, {
       condition: 'tui-idle',
       timeoutMs: AGENT_START_PROBE_TIMEOUT_MS,
       signal
@@ -214,12 +226,35 @@ export function createRuntimeAutomationRunTerminalObserver(
     observeCompletion: async (handle, { signal, run }) => {
       const startedAt = Date.now()
       const runStartedAt = run?.startedAt ?? run?.dispatchedAt ?? startedAt
-      const judged =
-        evidence && run?.terminalPaneKey ? captureRunAgentTurn(evidence, run, runStartedAt) : null
-      try {
-        return await observeTerminalRun(runtime, handle, signal, judged, startedAt, runStartedAt)
-      } finally {
-        judged?.stop()
+      if (!evidence || !run?.terminalPaneKey) {
+        return await observeTerminalRun(runtime, handle, signal, null, startedAt, runStartedAt)
+      }
+      let terminal = handle
+      let watched = run
+      let agentStartedAt = runStartedAt
+      for (;;) {
+        const judged = captureRunAgentTurn(evidence, watched, agentStartedAt)
+        try {
+          const watch = observeTerminalRun(
+            runtime,
+            terminal,
+            signal,
+            judged,
+            startedAt,
+            agentStartedAt
+          )
+          // An account switch replaces the terminal, which can also end the watch with an error.
+          await watch.catch(() => null)
+          const continuedFrom = await failedTurnContinuedFrom(judged, signal)
+          if (continuedFrom === null) {
+            return await watch
+          }
+          terminal = runtime.getTerminalHandleForPaneKey(run.terminalPaneKey) ?? terminal
+          watched = { ...run, dispatchedAt: continuedFrom + 1 }
+          agentStartedAt = Date.now()
+        } finally {
+          judged.stop()
+        }
       }
     }
   }
@@ -252,7 +287,7 @@ async function observeTerminalRun(
   const deadlineAt = startedAt + OBSERVE_DEADLINE_MS
   while (Date.now() < deadlineAt) {
     try {
-      const wait = await runtime.waitForTerminal(handle, {
+      const wait = await runtime.parts.input.waitForTerminal(handle, {
         condition: 'tui-idle',
         signal,
         ...(judged ? { timeoutMs: HELD_DONE_SETTLE_MS } : {})
@@ -277,7 +312,11 @@ async function observeTerminalRun(
         return observationOf(judgeRunExit(exit, judged), await readTail(runtime, handle), judged)
       }
       // A window reload unpublishes the graph for a moment; the run's terminal survives it.
-      if (!signal.aborted && isGraphUnavailable(error) && runtime.canOpenRunTerminals()) {
+      if (
+        !signal.aborted &&
+        isGraphUnavailable(error) &&
+        runtime.parts.window.canOpenRunTerminals()
+      ) {
         await sleep(AGENT_EVIDENCE_POLL_INTERVAL_MS, signal)
         continue
       }

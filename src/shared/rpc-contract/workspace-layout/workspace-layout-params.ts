@@ -184,7 +184,7 @@ function buildWorkspaceLayoutApplySchema() {
     split: NewGroupSplit
   })
 
-  /** Move restored editor tabs to the window-resolved owning workspace, preserving proposed IDs (F42). */
+  /** Move restored editor tabs to the window-resolved owning workspace, preserving proposed IDs. */
   const MoveTabToWorkspaceCommand = z.object({
     type: z.literal('moveTabToWorkspace'),
     workspace,
@@ -236,6 +236,7 @@ function buildWorkspaceLayoutApplySchema() {
       pane.RenamePaneCommand,
       pane.EqualizePanesCommand,
       pane.MovePaneCommand,
+      pane.MovePaneToTabCommand,
       SetPaneRatiosCommand,
       pane.SetChatPaneCommand,
       pane.MoveTabCommand,

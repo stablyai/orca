@@ -113,9 +113,9 @@ async function claudeTargetId(
   router: ClaudeProfileRouter,
   accountId: string | null,
   configDir: string | null
-): Promise<string | null> {
+): Promise<{ accountId: string | null; learn?: () => void }> {
   if (accountId === null) {
-    return null
+    return { accountId }
   }
   const requireSaved = () => {
     const saved = router.savedAccount(accountId)
@@ -124,7 +124,8 @@ async function claudeTargetId(
     }
     return saved
   }
-  requireSaved()
+  const saved = requireSaved()
+  const selected = router.selectedProfile()?.accountId
   const read = async (dir: string | null) => {
     const observe = async () =>
       readClaudeFolderLoginAsync(await claudeStateFileAsync(dir ?? undefined, router.userHome))
@@ -139,7 +140,17 @@ async function claudeTargetId(
   if (!login || !isClaudeFolderLoginForAccount(router.savedAccounts(), requireSaved(), login)) {
     throw claudeProfileMissing()
   }
-  return managed ? accountId : null
+  return {
+    accountId: managed ? accountId : null,
+    // Save who this login is, unless the account or selection changed since it was read.
+    learn: () => {
+      const accounts = router.savedAccounts()
+      const index = saved.claudeUser ? -1 : accounts.indexOf(saved)
+      if (login.claudeUser && index !== -1 && selected === router.selectedProfile()?.accountId) {
+        router.saveAccounts(accounts.with(index, { ...saved, claudeUser: login.claudeUser }))
+      }
+    }
+  }
 }
 
 export async function checkClaudeTarget(
@@ -151,7 +162,7 @@ export async function checkClaudeTarget(
     throw launchAccountFencedError()
   }
   const configDir = recipe.route === 'system' ? recipe.configDir : null
-  const accountId = await claudeTargetId(router, target.accountId, configDir)
+  const { accountId, learn } = await claudeTargetId(router, target.accountId, configDir)
   if (!target.current() || router !== getClaudeProfileRouter()) {
     throw launchAccountFencedError()
   }
@@ -162,6 +173,7 @@ export async function checkClaudeTarget(
   ) {
     throw launchAccountFencedError()
   }
+  learn?.()
 }
 
 export async function prepareClaudeTarget(
@@ -191,7 +203,7 @@ export async function prepareClaudeTarget(
     readUserClaudeConfigDirAsSet(sources.inheritedEnv) ||
     router.userConfigDir() ||
     null
-  const accountId = await claudeTargetId(router, target.accountId, configDir)
+  const { accountId } = await claudeTargetId(router, target.accountId, configDir)
   if (!target.current() || router !== getClaudeProfileRouter()) {
     throw launchAccountFencedError()
   }
@@ -207,7 +219,7 @@ export async function prepareClaudeTarget(
     throw launchAccountFencedError()
   }
   if (accountId !== null) {
-    const prepared = await router.prepareAccount(accountId).catch(() => {
+    const prepared = await router.prepareAccount(accountId, 'launch').catch(() => {
       throw claudeProfileSetupFailed()
     })
     if (prepared !== home) {

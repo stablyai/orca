@@ -30,12 +30,14 @@ type Props = {
 function formatGitLabApprovalSummary(
   approvalState: GitLabMRApprovalState,
   t: Translate = translate
-): string {
-  const count = approvalState.approvalsLeft ?? 0
-  if (approvalState.approvalsLeft === 0) {
-    return t('auto.components.GitLabItemDialog.22511537d2', 'Approved')
+): string | null {
+  const { approvalsLeft: count, approvalsRequired: required, approvedBy } = approvalState
+  if (!count) {
+    // 0 left also means nobody has to approve, and GitLab Free omits the counts, so look for an approver.
+    return approvedBy.length > 0 || (count === 0 && required)
+      ? t('auto.components.GitLabItemDialog.22511537d2', 'Approved')
+      : null
   }
-  const required = approvalState.approvalsRequired
   if (typeof required === 'number') {
     return t(
       'auto.components.GitLabItemDialog.approvalsRemainingOfRequired',
@@ -74,7 +76,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
     titleDraft
   } = state
   const { handleCancelDetailsEdit, handleSaveDetails, handleStartDetailsEdit } = detailsEditing
-  const { handleSetReviewers, loadGitLabReviewerOptions } = reviewActions
+  const { handleChangeReviewer, loadGitLabReviewerOptions } = reviewActions
   const [attempted, setAttempted] = useSubmitAttempt(editingDetails)
   const titleField = useFieldError(attempted && !titleDraft.trim())
   const isMR = item.type === 'mr'
@@ -91,6 +93,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
     ...currentReviewers
   ]).filter((user) => !currentReviewerKeys.has(gitLabUserKey(user)))
   const approvalState = details?.approvalState
+  const approvalSummary = approvalState ? formatGitLabApprovalSummary(approvalState, t) : null
 
   return (
     <TabsContent value="description" className="mt-0">
@@ -101,10 +104,8 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
               <div className="text-xs font-medium text-foreground">
                 {t('auto.components.GitLabItemDialog.4f9313984d', 'Reviewers')}
               </div>
-              {approvalState ? (
-                <div className="mt-0.5 text-[11px] text-muted-foreground">
-                  {formatGitLabApprovalSummary(approvalState, t)}
-                </div>
+              {approvalSummary ? (
+                <div className="mt-0.5 text-[11px] text-muted-foreground">{approvalSummary}</div>
               ) : null}
             </div>
             <Button
@@ -129,13 +130,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
                   <button
                     type="button"
                     disabled={reviewerUpdating}
-                    onClick={() =>
-                      void handleSetReviewers(
-                        currentReviewers.filter(
-                          (row) => gitLabUserKey(row) !== gitLabUserKey(reviewer)
-                        )
-                      )
-                    }
+                    onClick={() => void handleChangeReviewer(reviewer, false)}
                     className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
                     aria-label={t(
                       'auto.components.GitLabItemDialog.1b19cdc510',
@@ -180,7 +175,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
                     (user) => gitLabUserKey(user) === reviewerDraftId
                   )
                   if (reviewer) {
-                    void handleSetReviewers([...currentReviewers, reviewer])
+                    void handleChangeReviewer(reviewer, true)
                   }
                 }}
               >

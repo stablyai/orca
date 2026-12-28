@@ -4,8 +4,8 @@ import { readOrchestrationCompatibilityEvidence } from '../../../shared/orchestr
 import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
-} from '../../../shared/bots/bot-items'
-import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-action-contract'
+} from '../../../shared/bots/items/bot-items'
+import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connectors/connector-action-metadata'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createOrchestrationCompatibilityEnvelope(
@@ -40,9 +40,15 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.launchReplay',
   'automation.create',
   'automation.update',
-  'bots.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
+])
+
+const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
+  'terminal.create',
+  'terminal.split',
+  'bots.update',
+  'settings.update'
 ])
 
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
@@ -51,12 +57,22 @@ function namesChatCaller(method: string): boolean {
   return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
 }
 
+function namesDesktopBridgeCaller(method: string): boolean {
+  return (
+    method.startsWith('browser.') ||
+    method === 'agent.launch' ||
+    method === 'agent.launchReplay' ||
+    method === 'bots.googleSetup.write'
+  )
+}
+
 /** The caller evidence one request carries, read from this process's environment once. */
 export class OrchestrationRequestEvidence {
   private readonly orchestration: RuntimeOrchestrationEnvelope
   // A chat's session id means nothing on another server, so reads there go like a shell's.
   private readonly remoteRead: RuntimeOrchestrationEnvelope
   private readonly chatCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
+  private readonly bridgeCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
 
   constructor(env: NodeJS.ProcessEnv) {
     this.orchestration = createOrchestrationCompatibilityEnvelope(env)
@@ -67,6 +83,12 @@ export class OrchestrationRequestEvidence {
       orchestrationCompatibilityEvidence: Object.keys(shell).length > 0 ? shell : undefined
     }
     this.chatCaller = createChatCallerEvidence(env)
+    // Only same-host terminals carry routing identity; host-stamped (WSL) shells belong to another host.
+    const terminalHandle = shell.host ? undefined : shell.terminalHandle
+    this.bridgeCaller =
+      this.chatCaller || terminalHandle
+        ? { ...this.chatCaller, ...(terminalHandle ? { terminalHandle } : {}) }
+        : undefined
   }
 
   envelopeFor(
@@ -80,8 +102,9 @@ export class OrchestrationRequestEvidence {
         compatibilityInvocationId: request.requestId ?? base.compatibilityInvocationId
       }
     }
-    // A worker's own terminal or chat names itself, so the terminal it creates closes with it.
-    if ((method === 'terminal.create' || method === 'terminal.split') && !request.remote) {
+    // A worker's own terminal or chat names itself, so the terminal it creates closes with it, and
+    // so what only the owner may change is never taken for a call from the owner's shell.
+    if (NAMES_ANY_CALLER.has(method) && !request.remote) {
       return {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
       }
@@ -92,6 +115,15 @@ export class OrchestrationRequestEvidence {
       return Object.keys(evidence).length > 0
         ? { orchestrationCompatibilityEvidence: evidence }
         : {}
+    }
+    // Closing a bot's chats is the owner's; a terminal names itself so the host can tell whose it is.
+    if (method === 'bots.chats.close' && !request.remote) {
+      return {
+        orchestrationCompatibilityEvidence: this.remoteRead.orchestrationCompatibilityEvidence
+      }
+    }
+    if (namesDesktopBridgeCaller(method) && !request.remote && this.bridgeCaller) {
+      return { orchestrationCompatibilityEvidence: this.bridgeCaller }
     }
     return namesChatCaller(method) && !request.remote && this.chatCaller
       ? { orchestrationCompatibilityEvidence: this.chatCaller }

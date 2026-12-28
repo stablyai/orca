@@ -1,10 +1,11 @@
-import type { BrowserExtensionEventPayload } from '../../../../shared/browser/extensions/browser-extension-channels'
+import type { BrowserExtensionEventPayload } from '#shared/browser/extensions/browser-extension-channels'
 import type { WorkerContext } from './browser-extension-contexts'
 
 /** The worker's open events response; `send` throws once the worker has gone. */
 export type WorkerEventStream = {
   send: (payload: BrowserExtensionEventPayload) => void
   close: () => void
+  activeTabsSubscribed: boolean
 }
 
 /** A new stream replaces the old one: one worker runs per extension per session. */

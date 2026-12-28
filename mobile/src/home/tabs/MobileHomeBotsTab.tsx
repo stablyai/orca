@@ -1,11 +1,12 @@
-import { Bot, Plus, Users } from 'lucide-react-native'
+import { Plus, Users } from 'lucide-react-native'
+import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import type { HostInstance } from 'react-native'
-import { BOT_HERO_FACE } from '../../bots/MobileBotAvatar'
-import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
+import { BOT_HERO_FACE } from '../../bots/avatars/MobileBotAvatar'
+import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
-import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
+import { pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import {
@@ -24,30 +25,31 @@ import type { ForceReconnect } from '../../transport/connection/rpc-client-conte
 import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
 import { homeBotsNotice } from '../bots/home-bots-notice'
 import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
-import { MobileHomeBotList } from '../bots/MobileHomeBotRow'
+import { MobileHomeBotsList } from '../bots/MobileHomeBotsList'
 import { useHomeNewGroup } from '../bots/use-home-new-group'
 import {
   MobileSharedAgentRequestRows,
   useSharedAgentRequests
 } from '../bots/MobileSharedAgentRequestRows'
 import type { MobileHomeData } from '../use-mobile-home-data'
-import {
-  DEFAULT_HOME_BOTS_FILTER,
-  filterHomeBotRows,
-  homeBotsFilterCount,
-  MobileHomeBotsBottomBar
-} from './MobileHomeBotsBottomBar'
-import { homeBotFolders } from '../bots/home-bot-folders'
+import { filterHomeBotRows, MobileHomeBotsBottomBar } from './MobileHomeBotsBottomBar'
+import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
+import { useHomeBotAskLines } from '../bots/use-home-bot-ask-lines'
+import { BotOpeningToast } from '../bots/BotOpeningToast'
+import { useHomeBotPins } from '../bots/use-home-bot-pins'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
-import { FeedSkeletonRows } from './MobileHomeFeedTab'
+import { FeedSkeletonRows } from './FeedSkeletonRows'
+import { useOrderHold } from './use-list-order-hold'
+import { useWhileActive } from './use-while-active'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
-const LOADING_ROWS = Array.from({ length: 7 }, () => 64)
+const LOADING_ROWS = Array.from({ length: 7 }, () => 62)
 
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
 export function MobileHomeBotsTab(props: {
   data: MobileHomeData
+  onCancelOpening: (() => void) | null
   bottomInset: number
   /** The tab is showing; a hidden tab keeps its list but drops its bar. */
   active: boolean
@@ -68,7 +70,6 @@ export function MobileHomeBotsTab(props: {
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.bots', 'Bots')
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState(DEFAULT_HOME_BOTS_FILTER)
   const [barHeight, setBarHeight] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const newRef = useRef<HostInstance>(null)
@@ -101,13 +102,20 @@ export function MobileHomeBotsTab(props: {
     () => homeBotsNotice(data.bots, t, listed, canCreate),
     [data.bots, t, listed, canCreate]
   )
+  const orderHold = useOrderHold(
+    props.active &&
+      data.hostCatalogLoaded &&
+      data.hostCatalogAuthoritative &&
+      notice.kind === 'lines',
+    tabTitle.scrollProps.onScroll
+  )
   const newActions: ActionSheetAction[] = [
     ...(props.onNewBot
       ? [
           {
             id: 'new-bot',
             label: t('bots.section.newBot', 'New bot'),
-            icon: Bot,
+            icon: MobileBotFaceIcon,
             closeBeforePress: true,
             onPress: props.onNewBot
           }
@@ -160,11 +168,28 @@ export function MobileHomeBotsTab(props: {
   const { rows } = data.bots
   const listedRows = useWhileActive(rows, props.active)
   const folderSource = useWhileActive(data.bots.folderSource, props.active)
-  const folders = useMemo(() => homeBotFolders(folderSource), [folderSource])
-  const shown = useMemo(
-    () => filterHomeBotRows(listedRows, query, filter, folders),
-    [listedRows, query, filter, folders]
+  const activeAsks = useWhileActive(data.needsYou.asks, props.active)
+  const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
+  const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
+  const activeNow = useWhileActive(data.agentList.now, props.active)
+  const { folders, overlay, ...pins } = useHomeBotPins(
+    listedRows,
+    folderSource,
+    barHeight,
+    props.onCancelOpening
   )
+  const shown = useMemo(
+    () => filterHomeBotRows(listedRows, query, folders),
+    [listedRows, query, folders]
+  )
+  const { onOpenBot } = props
+  const { askLines, askCount } = useHomeBotAskLines({
+    asks: activeAsks,
+    rows: listedRows,
+    unfetchedItemsByBot: activeUnfetchedItemsByBot,
+    now: activeNow,
+    onOpenBot
+  })
   const searchable = props.active && rows.length > 0
   // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
   useEffect(() => {
@@ -172,6 +197,9 @@ export function MobileHomeBotsTab(props: {
       onBarHeight(0)
     }
   }, [searchable, onBarHeight])
+  const waiting = props.onCancelOpening && (
+    <BotOpeningToast onCancel={props.onCancelOpening} bottomInset={0} />
+  )
   if (!data.hostCatalogLoaded || notice.kind === 'waiting') {
     return (
       <>
@@ -182,8 +210,9 @@ export function MobileHomeBotsTab(props: {
           accessibilityLabel={t('home.bots.loading', 'Loading bots…')}
           style={styles.loading}
         >
-          <FeedSkeletonRows kind="bots" heights={LOADING_ROWS} card plain revealed pulse={false} />
+          <FeedSkeletonRows kind="bots" heights={LOADING_ROWS} plain revealed pulse={false} />
         </View>
+        {waiting}
       </>
     )
   }
@@ -195,12 +224,13 @@ export function MobileHomeBotsTab(props: {
       <>
         {header}
         <MobileStateView
-          icon={Bot}
+          icon={MobileBotFaceIcon}
           title={t('home.bots.unavailable', 'Bots unavailable')}
           message={t('home.bots.checkComputers', 'Check your computer connections in Feed.')}
           action={{ label: t('home.bots.openFeed', 'Open Feed'), onPress: props.onOpenFeed }}
           bottomInset={props.bottomInset}
         />
+        {waiting}
       </>
     )
   }
@@ -212,6 +242,7 @@ export function MobileHomeBotsTab(props: {
           <HomeBotsReadFailure failures={notice.failures} bottomInset={props.bottomInset} />
         </ScrollAnimated.ScrollView>
         {chrome}
+        {waiting}
       </>
     )
   }
@@ -259,6 +290,7 @@ export function MobileHomeBotsTab(props: {
             bottomInset={props.bottomInset}
           />
         </ScrollAnimated.ScrollView>
+        {waiting}
       </>
     )
   }
@@ -277,10 +309,11 @@ export function MobileHomeBotsTab(props: {
           onReconnect={reconnect ? () => void reconnect(host) : null}
           bottomInset={props.bottomInset}
         />
+        {waiting}
       </>
     )
   }
-  const narrowed = rows.length > 0 && (query.trim() !== '' || homeBotsFilterCount(filter) > 0)
+  const narrowed = listedRows.length > 0 && query.trim() !== ''
   const listStyle = [
     { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset },
     isWideLayout && {
@@ -293,7 +326,17 @@ export function MobileHomeBotsTab(props: {
     <>
       {header}
       {notice.kind === 'empty' ? (
-        <MobileHomeTabEmpty icon={Bot} title={notice.title} message={notice.message} />
+        <ScrollAnimated.ScrollView
+          key="bots-off"
+          {...tabTitle.scrollProps}
+          contentContainerStyle={listStyle}
+        >
+          <MobileHomeTabEmpty
+            icon={MobileBotFaceIcon}
+            title={notice.title}
+            message={notice.message}
+          />
+        </ScrollAnimated.ScrollView>
       ) : notice.kind === 'update' && notice.entries.length === 1 && notice.entries[0] ? (
         <HostUpdateNotice
           variant="screen"
@@ -310,40 +353,44 @@ export function MobileHomeBotsTab(props: {
       ) : (
         <ScrollAnimated.ScrollView
           {...tabTitle.scrollProps}
+          {...orderHold.scrollProps}
           contentContainerStyle={listStyle}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
+          {requests.length > 0 && !narrowed ? (
+            <>
+              <MobileHomeSectionHeading prominent title={t('home.bots.invites', 'Invites')} first />
+              <MobileSharedAgentRequestRows requests={requests} />
+            </>
+          ) : null}
           <View style={styles.content}>
-            <MobileSharedAgentRequestRows requests={requests} />
             {!narrowed && notice.failures.length > 0 ? (
               <HomeBotsReadFailure failures={notice.failures} inline />
             ) : null}
             {shown.length === 0 && narrowed ? (
-              <MobileNoMatchState
-                onClear={() => {
-                  setQuery('')
-                  setFilter(DEFAULT_HOME_BOTS_FILTER)
-                }}
-                clearLabel={
-                  homeBotsFilterCount(filter) > 0
-                    ? t('home.bots.clearSearchAndFilters', 'Clear search and filters')
-                    : undefined
-                }
-              />
+              <MobileNoMatchState onClear={() => setQuery('')} />
             ) : null}
-            <MobileHomeBotList
-              rows={shown}
-              listedRows={listedRows}
-              folders={folders}
-              query={query}
-              narrowed={narrowed}
-              onOpen={props.onOpenBot}
-            />
+          </View>
+          <MobileHomeBotsList
+            rows={shown}
+            listedRows={listedRows}
+            folders={folders}
+            {...pins}
+            query={query}
+            narrowed={narrowed}
+            asks={askLines}
+            askCount={askCount}
+            askingBotIds={askingBotIds}
+            underInvites={requests.length > 0}
+            holdOrder={orderHold.holding}
+            onOpen={onOpenBot}
+          />
+          <View style={styles.content}>
             {narrowed ? null : (
               <>
                 {notice.lines.length > 0 ? (
-                  <MobileBotsListEnd lines={notice.lines} underRows={rows.length > 0} />
+                  <MobileBotsListEnd lines={notice.lines} underRows={listedRows.length > 0} />
                 ) : null}
                 {notice.updates.length > 0 ? <HomeBotsUpdateRows entries={notice.updates} /> : null}
               </>
@@ -355,23 +402,13 @@ export function MobileHomeBotsTab(props: {
         <MobileHomeBotsBottomBar
           query={query}
           onQueryChange={setQuery}
-          filter={filter}
-          onFilterChange={setFilter}
           onCoveredHeightChange={onBarHeight}
         />
       ) : null}
       {chrome}
+      {overlay}
     </>
   )
-}
-
-/** `value` while `active`; hidden, the last shown one, so a hidden tab's search and grouping stay idle. */
-function useWhileActive<T>(value: T, active: boolean): T {
-  const [kept, setKept] = useState(value)
-  if (active && kept !== value) {
-    setKept(value)
-  }
-  return active ? value : kept
 }
 
 /** The paired computer, with its Update; a server is named and its computer updates it. */
@@ -399,8 +436,8 @@ function HomeBotsUpdateRows(props: { entries: readonly HomeBotsUnavailable[] }) 
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  // Grouped like the Feed's Bots section: inset groups on the grey page.
+  // Notices keep the page's inset; the bots' rows run edge to edge, as Sessions'.
   content: { paddingHorizontal: layout.screenInset },
-  loading: { paddingHorizontal: layout.screenInset, paddingTop: spacing.sm },
+  loading: { paddingTop: spacing.sm },
   empty: { flexGrow: 1 }
 }))

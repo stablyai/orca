@@ -5,22 +5,22 @@ import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../../shared/shel
 import {
   terminalWorkerStartCommand,
   terminalWorkerTargetOfRef
-} from '../../../../../../shared/bots/bot-item-terminal-ref'
+} from '../../../../../../shared/bots/items/bot-item-terminal-ref'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress,
   type OrcaSessionAddress
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
-import { botNotFound, isBotRequestPurpose } from '../../../../../bots/bot-request-policy'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { botNotFound, isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { resolveItem } from '../../bots-items-write-support'
-import { botChatMailReach, botChatTakingMail } from '../../bots-chats'
+import { resolveItem } from '../../bots/items/write-support'
+import { botChatMailReach, botChatTakingMail } from '../../bots/chats/chat-reach'
 import { mayReachBot, refuse } from './bot-recipient'
-import { sendToBot } from './bot-request-send'
+import { sendToBot, type BotSendReceipt } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
@@ -48,7 +48,7 @@ export async function routeBotMail(
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
     attachments?: readonly string[]
   }
-): Promise<{ to: string; body?: string } | { receipt: unknown }> {
+): Promise<{ to: string; body?: string } | { receipt: BotSendReceipt }> {
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
   const statusSender = await recordedStatusSender(
     context.runtime,
@@ -168,7 +168,7 @@ export async function botChatAddress(
   chat: string
 ): Promise<OrcaSessionAddress> {
   const bot = addressedBot(runtime, to, '--chat')
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   // `orca bot chats` prints `chat:<id>`; the bare id and a session address name it too.
   const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
   const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)

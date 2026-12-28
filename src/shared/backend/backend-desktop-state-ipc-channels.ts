@@ -8,8 +8,10 @@ export const BACKEND_SESSION_IPC_INVOKE_CHANNELS = [
   'session:flush',
   'session:list-host-ids',
   'session:list-pure-client-frozen',
+  'session:list-unsaved-server-files',
   'session:set-pure-client-frozen',
   'session:save-pure-client-desktop-overlay',
+  'session:forget-recovered-texts',
   'session:confirm-rehydration',
   'session:release-rehydration-barrier',
   'session:read-terminal-scrollback',
@@ -19,7 +21,9 @@ export const BACKEND_SESSION_IPC_INVOKE_CHANNELS = [
 export const BACKEND_SETTINGS_IPC_INVOKE_CHANNELS = [
   'settings:get',
   'settings:set',
+  'settings:file-status',
   'settings:set-perf-notice-off',
+  'settings:set-claude-project-account',
   'settings:update-pr-bot-author-override',
   'settings:set-active-runtime-environment-preference'
 ] as const
@@ -57,5 +61,6 @@ export const BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS = [
 
 export const BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS = [
   'settings:changed',
+  'settings:file-status-changed',
   'ui:stateChanged'
 ] as const

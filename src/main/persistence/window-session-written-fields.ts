@@ -1,13 +1,13 @@
 // Field-level classification and key-resolution helpers for window-session write scoping.
 
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   rowShareRef,
   worktreeShareRef
-} from '../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
-import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
-import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../shared/workspace-session/workspace-session-host-field-ownership'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import { isWorkspaceSessionRecord } from '#shared/workspace-session/workspace-session-host-records'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '#shared/workspace-session/workspace-session-host-field-ownership'
 
 /**
  * What a field's keys name for the projection. `workspace-claim`: partition-ownership key presence
@@ -54,8 +54,6 @@ const KEYED_BY = {
   activeConnectionIdsAtShutdown: 'none',
   // Main recomputes it for every row, and the Loader reads it to fold rows.
   remoteSessionIdsByTabId: 'whole',
-  desktopRelayOwnerByTabId: 'none',
-  desktopRelayAdoptionVersion: 'none',
   lastVisitedAtByWorktreeId: 'workspace-claim',
   tabListChangedAtByWorktree: 'workspace-claim',
   defaultTerminalTabsAppliedByWorktreeId: 'workspace-claim',

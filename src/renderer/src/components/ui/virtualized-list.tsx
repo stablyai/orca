@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import { useRowMeasurements } from './use-row-measurements'
 
@@ -128,6 +128,19 @@ function useRowRange(activeIndex: number, stickyIndexes: readonly number[]) {
   return { rangeExtractor, pinnedIndexRef }
 }
 
+function RowContent<TRow>({
+  row,
+  renderRow
+}: {
+  row: TRow
+  renderRow: (row: TRow) => React.ReactNode
+}): React.ReactNode {
+  return renderRow(row)
+}
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: memo preserves the row and renderer's shared generic type.
+const MemoRowContent = memo(RowContent) as typeof RowContent
+
 export function VirtualizedList<TRow>({
   rows,
   getRowKey,
@@ -136,6 +149,7 @@ export function VirtualizedList<TRow>({
   estimateRowHeightPx = VIRTUALIZED_LIST_ROW_HEIGHT_PX,
   activeRowKey,
   revealActiveRowOnKeyChangeOnly = false,
+  revealActiveRowOnMount = true,
   minimumRows = VIRTUALIZED_LIST_MIN_ROWS,
   announceListPosition = false,
   hasUnloadedRows,
@@ -151,11 +165,14 @@ export function VirtualizedList<TRow>({
   // State tracks scroller attachment; ancestor refs arrive after mount effects and alone would leave the virtualizer unobserved.
   scrollElement: HTMLDivElement | null
   // Callers supply different row padding; wrong initial estimates jump the scrollbar before measurement corrects them.
-  estimateRowHeightPx?: number
+  /** A function where rows of different kinds differ in height. */
+  estimateRowHeightPx?: number | ((row: TRow) => number)
   // Why: keyboard-driven lists must mount and reveal selections outside the current window.
   activeRowKey?: string
   // Lists whose active row follows focus: a reorder that only shifts that row must not scroll back to it.
   revealActiveRowOnKeyChangeOnly?: boolean
+  // Off where the scroller opens at its top, with content above the rows that must stay in view.
+  revealActiveRowOnMount?: boolean
   minimumRows?: number
   // Expose list semantics only by opt-in on the windowed path; small fragments have no role container, and other surfaces own their a11y roles.
   announceListPosition?: boolean
@@ -222,6 +239,10 @@ export function VirtualizedList<TRow>({
       }
       return
     }
+    if (!revealActiveRowOnMount && revealedRef.current === null) {
+      revealedRef.current = { key: activeRowKey, scrollElement }
+      return
+    }
     const revealed = revealedRef.current
     if (
       activeIndex < 0 ||
@@ -237,6 +258,7 @@ export function VirtualizedList<TRow>({
     activeIndex,
     activeRowKey,
     revealActiveRowOnKeyChangeOnly,
+    revealActiveRowOnMount,
     scrollElement,
     virtualize,
     virtualizer
@@ -285,7 +307,7 @@ export function VirtualizedList<TRow>({
                   : { transform: `translateY(${item.start - scrollMargin}px)` }
             }
           >
-            {renderRow(row)}
+            <MemoRowContent row={row} renderRow={renderRow} />
           </div>
         )
       })}

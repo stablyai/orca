@@ -1,23 +1,22 @@
-// Resolves a top-level Feishu/Lark reply's quoted parent into fenced context and admitted attachments.
+// Resolves a top-level Feishu/Lark reply's quoted parent into fenced context and attachments.
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { formatInboundPromptWithAttachments } from '../external-conversations/connector-inbound-attachments'
-import {
-  canIncludeLarkMessageAttachments,
-  hasLarkMessageAttachments,
-  prepareLarkInboundMessage
-} from './lark-attachments'
+import { quotedAuthorAccess } from '../local-connectors/sender-role'
+import { isOwnLarkMessage } from './lark-action-context'
+import type { LarkBridgeDeps } from './lark-bridge-types'
+import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import {
   expandLarkMergeForward,
-  extractLarkFetchedMessage,
+  readLarkFetchedMessage,
   type LarkInboundExpandInput,
   type LarkPreparedInbound
 } from './lark-merge-forward'
+import { larkConversationExternalId } from './lark-message-text'
 import type { LarkListedMessage } from './lark-rest-client'
+import { larkTopicHasChat } from './lark-topic-turn'
 
 const QUOTED_PARENT_TIMEOUT_MS = 5_000
 const UNREADABLE_NOTE = "Couldn't read the quoted message."
-const SKIPPED_ATTACHMENTS_NOTE =
-  'Skipped attachments from the quoted message (only attachments from allowed senders are included).'
 
 async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: string) {
   const { client, routed } = input
@@ -33,42 +32,42 @@ async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: 
   }
 
   const parent = items.find((m) => m.messageId === parentId) ?? items[0]
-  if (!parent || parent.deleted || (parent.chatId && parent.chatId !== routed.event.chatId)) {
+  if (!parent || parent.deleted || parent.chatId !== routed.event.chatId) {
     return { note: UNREADABLE_NOTE, attachments: [] }
   }
 
-  const { senderName, text, attachments } = extractLarkFetchedMessage(input, items, parent)
+  const { senderName, text, attachments } = await readLarkFetchedMessage(input, items, parent)
+  const { app, bot, event } = routed
+  const access = isOwnLarkMessage(parent, app.appId, app.botOpenId)
+    ? {}
+    : quotedAuthorAccess(bot, 'lark', app.appId, app.ownerOpenId, event.chatId, {
+        id: parent.senderId,
+        fromBot: parent.senderType !== 'user'
+      })
   const extraContext: ConnectorContextItem[] = [
-    { kind: 'quoted', ...(senderName ? { name: senderName } : {}), text }
+    { kind: 'quoted', ...(senderName ? { name: senderName } : {}), ...access, text }
   ]
-  if (
-    attachments.length > 0 &&
-    !canIncludeLarkMessageAttachments(parent, {
-      bot: routed.bot,
-      appId: routed.app.appId,
-      ownerOpenId: routed.app.ownerOpenId,
-      chatId: routed.event.chatId,
-      isGroup: routed.isGroup,
-      requesterOpenId: routed.event.senderOpenId
-    })
-  ) {
-    return { extraContext, note: SKIPPED_ATTACHMENTS_NOTE, attachments: [] }
-  }
+  // Whoever wrote it: the person asking was admitted before this and chose this message.
   return { extraContext, attachments }
 }
 
 export async function prepareLarkDispatchInput(
-  input: LarkInboundExpandInput
+  input: LarkInboundExpandInput & Pick<LarkBridgeDeps, 'seam' | 'host'>
 ): Promise<LarkPreparedInbound | null> {
   const { client, routed, ensureChat } = input
   const { event, text, bot } = routed
   if (event.msgType === 'merge_forward') {
     return expandLarkMergeForward(input)
   }
-  const quoted =
-    event.parentId && !event.threadId && !routed.existingThreadId
-      ? await resolveLarkQuotedParent(input, event.parentId)
-      : null
+  let parentId = event.threadId || routed.existingThreadId ? undefined : event.parentId
+  // A topic in a direct message sits under a message of the main chat, which the topic's new chat hasn't seen.
+  if (event.threadId && !routed.isGroup) {
+    const topicId = larkConversationExternalId(event.appId, event.threadId)
+    const seam = input.seam()
+    const known = seam && (await larkTopicHasChat(seam, input.host(), topicId, routed))
+    parentId = known ? undefined : event.rootId
+  }
+  const quoted = parentId ? await resolveLarkQuotedParent(input, parentId) : null
   const {
     text: preparedText,
     images,

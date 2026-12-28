@@ -1,6 +1,6 @@
-import { z } from 'zod'
+import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { PeerMailItem } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { PulledPeerMail } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageRow } from '../../db/orchestration-records'
 import { federationRelayRetryDelayMs } from '../relay/federation-relay-scheduler'
@@ -19,13 +19,11 @@ import { deletedCoordinatorChat } from '../../../rpc/methods/orchestration/messa
 import { settleRemovedPairedServer, settleRepairedServer } from './paired-server-changes'
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
 import { knownServerAsksSupport } from '../paired-server-asks/paired-server-asks-pull'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { peerMailAcknowledgment } from '../../db/peer-runs/peer-worker-reports'
 
 // Under the relay edge's idle cutoff, so an idle pull ends by itself instead of being dropped.
 const PULL_WAIT_MS = 20_000
 const PULL_TIMEOUT_MS = PULL_WAIT_MS + 15_000
-
-const PulledPeerMail = lazyZodSchema(() => z.object({ items: z.array(PeerMailItem) }))
 
 /** What this Orca's pull loop last heard from a paired server; nothing until its first pull settles. */
 export type PeerServerAnswerStatus = {
@@ -209,6 +207,7 @@ export class PeerMailRelay {
         'orchestration.peerMailPull',
         {
           waitMs,
+          checkWorkerReports: true,
           ...(holdBack.length > 0 ? { holdBack } : {}),
           ...asksLoop.pairedServerPullParams(this.runtime, loop.db, loop.asks)
         },
@@ -234,8 +233,8 @@ export class PeerMailRelay {
       return
     }
     asksLoop.notePairedServerAnswer(loop.db, loop.asks, response)
-    const { items } = PulledPeerMail.parse(response)
-    if (items.length === 0) {
+    const { items, workerReports = [] } = PulledPeerMail.parse(response)
+    if (items.length === 0 && !workerReports.length) {
       return
     }
     const through = new Map<string, number>()
@@ -267,9 +266,9 @@ export class PeerMailRelay {
             })
         // Wake before the ack: a replay after a failed ack finds the row stored and stays quiet.
         if (stored?.type === 'escalation') {
-          this.runtime.notifyCommittedEscalation(stored.to, item.messageId)
+          this.runtime.parts.mail.notifyCommittedEscalation(stored.to, item.messageId)
         } else if (stored) {
-          this.runtime.notifyMessageArrived(stored.to, stored.type)
+          this.runtime.parts.mail.notifyMessageArrived(stored.to, stored.type)
         }
       } catch (error) {
         stuck.set(item.conversationId, error)
@@ -283,17 +282,16 @@ export class PeerMailRelay {
         Math.max(through.get(item.conversationId) ?? 0, item.sequence)
       )
     }
-    if (through.size > 0) {
+    const pin = remoteRunLinks.remoteServerPin(server)
+    const ack = await peerMailAcknowledgment(loop.db, pin, through, workerReports)
+    if (ack && this.isCurrent(environmentId, loop)) {
       await this.runtime.callOrchestrationWorkerServer(
         environmentId,
         'orchestration.peerMailAck',
-        {
-          acknowledgments: [...through].map(([conversationId, throughSequence]) => ({
-            conversationId,
-            throughSequence
-          }))
-        },
-        15_000
+        ack,
+        15_000,
+        undefined,
+        { expectedEnvironmentPairingRevision: server.pairingRevision }
       )
     }
     const [failure] = stuck.values()
@@ -303,7 +301,7 @@ export class PeerMailRelay {
         failure instanceof Error ? failure.message : failure
       )
     }
-    if (onlyHeldBack) {
+    if (items.length && onlyHeldBack) {
       // Only conversations still waiting came back (an older server, or past the cap): no hot re-pull.
       await loop.held.untilFirstDue(heldBack, now, PULL_WAIT_MS)
     }
@@ -335,7 +333,7 @@ export class PeerMailRelay {
       const server = await this.runtime.resolveOrchestrationWorkerServer(environmentId)
       return importRemoteOwnedItem(db, remoteRunLinks.remoteServerPin(server), item, {
         name: server.name,
-        notify: (handle, type) => this.runtime.notifyMessageArrived(handle, type),
+        notify: (handle, type) => this.runtime.parts.mail.notifyMessageArrived(handle, type),
         deletedChat: deletedCoordinatorChat
       })
     }

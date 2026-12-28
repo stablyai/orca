@@ -1,4 +1,9 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
+import type { RuntimeKey } from '../../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
+import type { AgentResumePart } from '../../../../agent-session/lifecycle/agent-resume-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -19,13 +24,17 @@ import type { SendRecipientWarning } from './recipient-routing'
 const isScheduledUsageLimit = (hold: MailboxDeliveryHold | undefined) =>
   hold?.kind === 'failed-turn' && hold.usageLimit?.state === 'scheduled'
 
-type HoldRuntime = Pick<
-  OrcaRuntimeService,
-  'readTerminalMailHold' | 'getTerminalOrchestrationCliTarget'
-> &
-  Partial<
-    Pick<OrcaRuntimeService, 'readSleepingMailHold' | 'notifyMessageArrived' | 'getOrchestrationDb'>
-  >
+type HoldRuntime = RuntimeKey &
+  Pick<OrcaRuntimeService, 'getTerminalOrchestrationCliTarget'> &
+  Partial<Pick<OrcaRuntimeService, 'getOrchestrationDb'>> & {
+    parts: {
+      mail: Pick<
+        AgentMailPart,
+        'notifyMessageArrived' | 'readTerminalMailHold' | 'waitForMailHoldVerdict'
+      >
+      resume: Pick<AgentResumePart, 'readSleepingMailHold'>
+    }
+  }
 
 /** The receipt line for mail the delivery gate would hold right now; null when it would deliver.
  *  Never throws: the mail is already stored, so a failed read must not fail the send. */
@@ -53,13 +62,13 @@ async function readDeliveryHoldWithWarning(
     return null
   }
   if (recipient.startsWith('dispatch:')) {
-    const dispatch = db.getDispatchContextById(recipient.slice('dispatch:'.length))
+    const dispatch = db.dispatches.getDispatchContextById(recipient.slice('dispatch:'.length))
     // Mail to a Dispatch not running now follows its Task, not a terminal's note.
     if (dispatch?.status !== 'dispatched') {
       return null
     }
   }
-  const sleeping = await runtime.readSleepingMailHold?.(recipient)
+  const sleeping = await runtime.parts.resume.readSleepingMailHold(recipient)
   if (signal?.aborted) {
     return null
   }
@@ -71,7 +80,10 @@ async function readDeliveryHoldWithWarning(
         return typeof custody === 'object' ? custody.sessionId : null
       },
       readChatAdmit,
-      readTerminalHold: (mailbox) => runtime.readTerminalMailHold(mailbox)
+      readTerminalHold: async (mailbox) => {
+        await runtime.parts.mail.waitForMailHoldVerdict(mailbox)
+        return runtime.parts.mail.readTerminalMailHold(mailbox)
+      }
     }))
   const warning: SendRecipientWarning | null = hold
     ? {
@@ -98,7 +110,7 @@ export async function withDeliveryHoldWarning<T>(
   db: OrchestrationDb,
   recipient: string,
   takenByWaiter: boolean
-): Promise<T | (T & { warnings: unknown[] })> {
+): Promise<T | (T & { warnings: SendRecipientWarning[] })> {
   const result =
     takenByWaiter || isLifecycleRejection(sent) || isRecordedStatusNote(sent)
       ? null
@@ -116,7 +128,10 @@ export async function withDeliveryHoldWarning<T>(
     armStrandedDispatchMailCheck(runtime, db, recipient, id)
   }
   const prior = 'warnings' in sent && Array.isArray(sent.warnings) ? sent.warnings : []
-  return { ...sent, warnings: [...prior, result.warning] }
+  return { ...sent, warnings: [...prior, result.warning] } satisfies AddedReplyField<
+    OrchestrationSendResult,
+    'warnings'
+  >
 }
 
 // A refused lifecycle message is stored as a status rejection the receipt already reports; it is not

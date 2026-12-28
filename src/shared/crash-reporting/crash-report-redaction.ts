@@ -20,11 +20,18 @@ const SECRET_PATTERNS = [
   /\bglpat-[A-Za-z0-9_-]{20,}\b/g,
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
   /\bxox[baprse]-[A-Za-z0-9-]{10,}/g,
-  /\bAKIA[0-9A-Z]{16}\b/g,
-  /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g
+  /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g,
+  /(?<![A-Za-z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])/g,
+  /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi
 ]
-const CREDENTIAL_URL_PATTERN = /\b[A-Za-z0-9._%+-]+:[A-Za-z0-9._%+-]+@(?=[^/\s]+)/g
+// Run before the assignment rule, which would take only the BEGIN line of `private_key: <key>` and leave the body.
+const PRIVATE_KEY_PATTERNS = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+  /-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]*?(?:-----END PGP PRIVATE KEY BLOCK-----|$)/g
+]
+// The lookbehind starts one match per run of name characters; every word in it would rescan the run.
+const CREDENTIAL_URL_PATTERN =
+  /\b(?<=(?<![A-Za-z0-9._%+-])[.%+-]*)[A-Za-z0-9._%+-]+:[A-Za-z0-9._%+-]+@(?=[^/\s]+)/g
 // An env-style prefix such as NOTION_ in NOTION_TOKEN, where \b alone never matches the key word.
 const SECRET_KEY = String.raw`(?:[A-Za-z0-9_]+_)?(?:token|access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|secret|password|account[_-]?key|access[_-]?key|private[_-]?key)`
 const SECRET_KEY_END = String.raw`(?:\\?["'])?\s*[:=]`
@@ -49,15 +56,26 @@ const PATH_PATTERNS = [
   /(["'`])\/[A-Za-z0-9._-]+\/(?:(?!\1)[^<>\n\r])+\1/g,
   /(["'`])[A-Za-z]:\\(?:(?!\1)[^<>\n\r])+\1/gi,
   /(["'`])\\\\[^\\\s"'`<>\n\r)]+\\(?:(?!\1)[^<>\n\r])+\1/gi,
-  /(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/(?:\\ |[^\s"'`<>)]*)/g,
+  // A path cut at an escaped space keeps that backslash, which marks its rest for the later rules.
+  /(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/(?:\\ |[^\s"'`<>)]*(?<!\\(?= )))/g,
   /(?<![A-Za-z0-9])[A-Za-z]:\\(?:\\ |[^\s"'`<>\n\r)]*)/gi,
   /\\\\[^\\\s"'`<>\n\r)]+\\(?:\\ |[^\s"'`<>\n\r)]*)/gi,
   /%(?:USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH)%[^\s"'`<>)]*/gi
 ]
 
+// `C:/` and `~` paths, also when a rule above already took the part after `C:` or `~`.
+// A dot folder such as `~/.codex` names no user, and failure messages point to it.
+const HOME_OR_DRIVE = String.raw`(?:(?<![A-Za-z0-9._/+~-])~(?:[\\/](?!\.)|\[redacted-path)|(?<![A-Za-z0-9])[A-Z]:(?:\/|\[redacted-path))`
+// Run last: a path that took a secret's key first would leave its value in plain text.
+const LATE_PATH_PATTERNS = [
+  new RegExp(String.raw`(["'\x60])${HOME_OR_DRIVE}(?:(?!\1)[^<>\n\r])+\1`, 'gi'),
+  new RegExp(String.raw`${HOME_OR_DRIVE}(?:\\ |[^\s"'\x60<>)])+`, 'gi'),
+  /\[redacted-path\](?:\\ [^\s"'`<>)]*)+/g
+]
+
 /** Whether text holds a token, key or credentialed URL these patterns would redact. */
 export function containsSecretLike(value: string): boolean {
-  return [...SECRET_PATTERNS, CREDENTIAL_URL_PATTERN].some((pattern) =>
+  return [...SECRET_PATTERNS, ...PRIVATE_KEY_PATTERNS, CREDENTIAL_URL_PATTERN].some((pattern) =>
     new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
   )
 }
@@ -65,7 +83,11 @@ export function containsSecretLike(value: string): boolean {
 /** `value` with tokens, keys, credentialed URLs and `password=`-style assignments redacted, and
  *  nothing else touched. */
 export function redactSecretLike(value: string): string {
-  let redacted = value.replace(CREDENTIAL_URL_PATTERN, '[redacted-credential]@')
+  let redacted = value
+  for (const pattern of PRIVATE_KEY_PATTERNS) {
+    redacted = redacted.replace(pattern, '[redacted-secret]')
+  }
+  redacted = redacted.replace(CREDENTIAL_URL_PATTERN, '[redacted-credential]@')
   redacted = redacted.replace(
     SECRET_ASSIGNMENT_PATTERN,
     (_match, key: string) => `${key}=[redacted]`
@@ -81,15 +103,16 @@ export function sanitizeCrashReportString(
   maxLength = MAX_STRING_DETAIL_LENGTH
 ): string {
   let sanitized = value
+  // Also before the path rules, which would take the BEGIN marker of a key that directly follows a path.
+  for (const pattern of PRIVATE_KEY_PATTERNS) {
+    sanitized = sanitized.replace(pattern, '[redacted-secret]')
+  }
   for (const pattern of PATH_PATTERNS) {
     sanitized = sanitized.replace(pattern, '[redacted-path]')
   }
-  sanitized = sanitized.replace(CREDENTIAL_URL_PATTERN, '[redacted-credential]@')
-  sanitized = sanitized.replace(SECRET_ASSIGNMENT_PATTERN, (_match, key: string) => {
-    return `${key}=[redacted]`
-  })
-  for (const pattern of SECRET_PATTERNS) {
-    sanitized = sanitized.replace(pattern, '[redacted-secret]')
+  sanitized = redactSecretLike(sanitized)
+  for (const pattern of LATE_PATH_PATTERNS) {
+    sanitized = sanitized.replace(pattern, '[redacted-path]')
   }
   return sanitized.length > maxLength
     ? `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`

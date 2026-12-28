@@ -3,7 +3,7 @@ import {
   isEventTargetInsideFloatingWorkspacePanel,
   isFloatingWorkspaceTerminalInputTarget,
   switchFloatingWorkspaceTab
-} from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'

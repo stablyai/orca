@@ -70,7 +70,7 @@ export class E2EEChannel {
   private readonly onError: (code: number, reason: string) => void
   private readonly transportContext: DesktopMobileE2EEV2Context
   private readonly requireV2: boolean
-  private readonly outbound: MobileE2EEDesktopOutboundOwner
+  readonly outbound: MobileE2EEDesktopOutboundOwner
   private v2Session: DesktopMobileE2EEV2Session | null = null
   // Install the handler after readiness so its reply closure has encryption state.
   private messageHandler: E2EEMessageHandler | null = null

@@ -1,14 +1,14 @@
 // The `@` list's bot rows, as the desktop's: a bot with "Chats ›", and one level down "‹ Bot" over its chats.
 import { Pressable, Text, View } from 'react-native'
-import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react-native'
-import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
-import { ChatBadgedIcon } from '../../../../bots/MobileBotChatLeading'
-import { useNow } from '../../../../hooks/use-now'
+import { ChevronLeft, ChevronRight, RotateCcw, Server } from 'lucide-react-native'
+import { deriveBotMentionHostBadge } from '../../../../../../src/shared/bots/chats/bot-mention-targets'
+import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
+import { ChatBadgedIcon } from '../../../../bots/chat-tree/MobileBotChatLeading'
+import { useTimeAgo } from '../../../../hooks/use-time-ago'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { formatTimeAgo } from '../../../../worktree/agent-lineage/agent-row-display'
 import type { ComposerMenuRow, MentionBotRow } from './MobileNativeChatComposerMenu'
 
 type BotRow = Extract<MentionBotRow, { kind: 'bot' }>
@@ -28,26 +28,47 @@ export function MobileNativeChatComposerBotRow({
   const { bot } = row
   switch (row.kind) {
     case 'bot': {
+      const hostBadge = deriveBotMentionHostBadge({
+        isRemoteHost: Boolean(bot.server || bot.client),
+        hostLabel: bot.hostLabel,
+        hostOffline: bot.hostOffline
+      })
       const note = bot.paused
         ? t('bots.chat.mentionPaused', 'Paused')
         : bot.own
           ? t('bots.chat.mentionOwnChats', 'Your other chats')
-          : null
+          : hostBadge?.offline
+            ? t('bots.list.offline', 'Offline')
+            : null
+      const dimmed = bot.paused || hostBadge?.offline === true
+      const a11yLabel = [bot.name, hostBadge?.label, note].filter(Boolean).join(', ')
       return (
         <View style={styles.row}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={note ? `${bot.name}, ${note}` : bot.name}
+            accessibilityLabel={a11yLabel}
             accessibilityState={{ disabled: bot.paused }}
             disabled={bot.paused}
             style={({ pressed }) => [styles.main, pressed && styles.pressed]}
             onPress={() => onPick(row)}
           >
-            <MobileBotAvatar avatar={bot.avatar} size={20} />
+            <View style={dimmed ? styles.dimmed : undefined}>
+              <MobileBotAvatar avatar={bot.avatar} size={20} />
+            </View>
             <View style={styles.body}>
-              <Text style={[styles.name, bot.paused && styles.dimmed]} numberOfLines={1}>
-                {bot.name}
-              </Text>
+              <View style={styles.nameLine}>
+                <Text style={[styles.name, dimmed && styles.dimmed]} numberOfLines={1}>
+                  {bot.name}
+                </Text>
+                {hostBadge ? (
+                  <View style={[styles.hostBadge, hostBadge.offline && styles.dimmed]}>
+                    <Server size={12} color={colors.textMuted} strokeWidth={2} />
+                    <Text style={styles.hostLabel} numberOfLines={1}>
+                      {hostBadge.label}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
               {note ? (
                 <Text style={styles.muted} numberOfLines={1}>
                   {note}
@@ -131,8 +152,8 @@ function BotChatMenuRow({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const now = useNow(30_000, true)
   const { chat } = row
+  const age = useTimeAgo(chat.lastActivityAt > 0 ? chat.lastActivityAt : null, t)
   const title = chat.home
     ? t('bots.chats.home', 'Home Chat')
     : chat.title || t('bots.chats.untitled', 'New chat')
@@ -144,7 +165,7 @@ function BotChatMenuRow({
       style={({ pressed }) => [styles.row, styles.main, pressed && styles.pressed]}
       onPress={() => onPick(row)}
     >
-      <ChatBadgedIcon chat={{ origin: chat.home ? 'home' : 'side', live: 'idle' }} />
+      <ChatBadgedIcon origin={chat.home ? 'home' : 'side'} live="idle" />
       <View style={styles.body}>
         <Text style={styles.name} numberOfLines={1}>
           {title}
@@ -155,9 +176,7 @@ function BotChatMenuRow({
           </Text>
         ) : null}
       </View>
-      {chat.lastActivityAt > 0 ? (
-        <Text style={styles.muted}>{formatTimeAgo(chat.lastActivityAt, now, t)}</Text>
-      ) : null}
+      {age !== null ? <Text style={styles.muted}>{age}</Text> : null}
     </Pressable>
   )
 }
@@ -189,9 +208,28 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     gap: 2
   },
+  nameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minWidth: 0
+  },
   name: {
     ...type.rowTitle,
+    flexShrink: 1,
     color: colors.textPrimary
+  },
+  hostBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    flexShrink: 1,
+    minWidth: 0
+  },
+  hostLabel: {
+    ...type.rowSubtitle,
+    flexShrink: 1,
+    color: colors.textMuted
   },
   muted: {
     ...type.rowSubtitle,

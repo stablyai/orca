@@ -72,7 +72,8 @@ export function buildManagedGuestChildPopupResponse(
     const { httpReferrer } = noOpener
     const base = input.baseOptions ?? { ...safe, webPreferences }
     const init = httpReferrer ? { initialLoadOptions: { httpReferrer } } : {}
-    const opts: Opts = { ...base, ...bounds, showWhenAppActive, loadInitialUrl: true, ...init }
+    const placed = { ...base, ...bounds, openerPage: guest }
+    const opts: Opts = { ...placed, showWhenAppActive, loadInitialUrl: true, ...init }
     const open = input.openDirect ?? ((o) => void (input.hasOwner() && input.createChildWindow(o)))
     setImmediate(() => {
       try {
@@ -110,7 +111,8 @@ export function buildManagedGuestChildPopupResponse(
   // Restrict page-requested chrome so native popups remain verifiable and escapable.
   const childOpts = (o: PopupChildWindowOptions): PopupChildWindowOptions => {
     const webPreferences = { ...o.webPreferences, session: guest.session }
-    return input.baseOptions ? o : { ...o, ...hidden, showWhenAppActive, webPreferences }
+    const placed = { ...o, openerPage: guest }
+    return input.baseOptions ? placed : { ...placed, ...hidden, showWhenAppActive, webPreferences }
   }
   return {
     action: 'allow',

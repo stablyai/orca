@@ -133,7 +133,7 @@ function mayReachAnotherLocalChat(
 ): boolean {
   const db = runtime.getOrchestrationDb()
   const dispatchId = address.startsWith('dispatch:') ? address.slice('dispatch:'.length) : null
-  if (dispatchId && db.getFederatedDispatch(dispatchId)) {
+  if (dispatchId && db.federatedDispatches.getFederatedDispatch(dispatchId)) {
     return false
   }
   if (localRecipientSession(runtime, address, sessionId)) {
@@ -174,7 +174,7 @@ export function prepareSentSessionRequest(
     const recipient =
       target &&
       agentMessageShownName(
-        runtime.orchestrationSenderNames.sender(formatOrcaSessionAddress(target))
+        runtime.parts.mail.orchestrationSenderNames.sender(formatOrcaSessionAddress(target))
       )
     return recipient
       ? {

@@ -66,7 +66,7 @@ export async function searchRuntimeFiles(
     }
   }
   const { rootPath: _rootPath, searchLane: _searchLane, ...runtimeOptions } = options
-  return callRuntimeRpc<SearchResult>(
+  return callRuntimeRpc(
     target,
     'files.search',
     {
@@ -111,7 +111,7 @@ export async function listRuntimeFiles(
   }
   let includeIgnored = args.includeIgnored
   if (includeIgnored === false || args.followSymlinks || args.candidatePaths !== undefined) {
-    const capability = await callRuntimeRpc<RuntimeFileListResult>(
+    const capability = await callRuntimeRpc(
       target,
       'files.searchPaths',
       {
@@ -153,7 +153,7 @@ export async function listRuntimeFiles(
       }
     }
   }
-  return callRuntimeRpc<string[]>(
+  return callRuntimeRpc(
     target,
     'files.listAll',
     {
@@ -181,11 +181,14 @@ export async function searchRuntimeFilePaths(
     requestToken?: string
     signal?: AbortSignal
     refresh?: boolean
+    /** Root-relative folder; only paired hosts apply it. */
+    scopePath?: string
+    hideDotfiles?: boolean
   }
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
   if (target.kind !== 'environment') {
-    if (!context.connectionId || !context.worktreePath) {
+    if (!context.worktreePath) {
       return { files: [], truncated: false }
     }
     const limit = args.limit ?? 32
@@ -240,7 +243,7 @@ export async function searchRuntimeFilePaths(
   }
   let result: RuntimeFileListResult
   try {
-    result = await callRuntimeRpc<RuntimeFileListResult>(
+    result = await callRuntimeRpc(
       target,
       'files.searchPaths',
       {
@@ -248,6 +251,8 @@ export async function searchRuntimeFilePaths(
         query: args.query,
         limit,
         excludePaths: args.excludePaths,
+        ...(args.scopePath ? { scopePath: args.scopePath } : {}),
+        ...(args.hideDotfiles ? { hideDotfiles: true } : {}),
         ...(args.includeIgnored === undefined ? {} : { includeIgnored: args.includeIgnored }),
         ...(args.followSymlinks === undefined ? {} : { followSymlinks: args.followSymlinks }),
         ...(args.allowLegacyIncludeIgnored ? { allowLegacyIncludeIgnored: true } : {}),

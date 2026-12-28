@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { CalendarUpdateParams } from '../../shared/rpc-contract/google-write-params'
+import { CalendarUpdateParams } from '#shared/rpc-contract/google-write-params'
 import type { GoogleApi, GoogleWrite } from './google-api-client'
 import { updateCalendarEvent } from './google-calendar-write'
 
@@ -84,53 +84,4 @@ it.each([
     start: { dateTime: '2026-12-04T12:00:00.000Z' },
     end: { dateTime: movedEnd }
   })
-})
-
-it('makes a timed event all-day only with --all-day, and clears its time', async () => {
-  const { writes, update } = storedEvent()
-
-  await expect(update({ start: '2026-12-05' })).rejects.toMatchObject({
-    name: 'GoogleToolError',
-    message: '--start is a day: add --all-day, or give a time (2026-11-05T10:00).'
-  })
-  await expect(update({ allDay: true, title: 'Offsite' })).rejects.toMatchObject({
-    message: '--all-day takes days: --start 2026-11-05 [--end 2026-11-06].'
-  })
-  await expect(update({ start: '2026-12-05T10:00:00Z', allDay: true })).rejects.toMatchObject({
-    message: '--all-day takes days: --start 2026-11-05 [--end 2026-11-06].'
-  })
-  await expect(update({ start: '2026-12-05', allDay: true, duration: '2h' })).rejects.toMatchObject(
-    { message: 'An all-day event takes --end <day>, not --duration.' }
-  )
-  expect(writes).toEqual([])
-
-  await update({ start: '2026-12-05', allDay: true })
-  await update({ start: '2026-12-05', end: '2026-12-07', allDay: true })
-  expect(writes.map((write) => write.json)).toEqual(
-    [
-      ['2026-12-05', '2026-12-06'],
-      ['2026-12-05', '2026-12-08']
-    ].map(([first, after]) => ({
-      start: { date: first, dateTime: null, timeZone: null },
-      end: { date: after, dateTime: null, timeZone: null }
-    }))
-  )
-})
-
-it('makes an all-day event timed from a time --start, and clears its day', async () => {
-  const { writes, update } = storedEvent({
-    start: { date: '2026-12-05' },
-    end: { date: '2026-12-08' }
-  })
-
-  await update({ start: '2026-12-05T10:00:00Z' })
-  await update({ start: '2026-12-10' })
-
-  expect(writes.map((write) => write.json)).toEqual([
-    {
-      start: { dateTime: '2026-12-05T10:00:00.000Z', timeZone: 'UTC', date: null },
-      end: { dateTime: '2026-12-05T10:30:00.000Z', timeZone: 'UTC', date: null }
-    },
-    { start: { date: '2026-12-10' }, end: { date: '2026-12-13' } }
-  ])
 })

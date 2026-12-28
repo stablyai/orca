@@ -14,7 +14,7 @@ import {
 import { CLAUDE_PINNED_ACCOUNT_MISSING_MESSAGE } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import { claudeRoutedHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
-import { pinAgentSessionRecordClaudeAccount } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
+import { pinAgentSessionRecordClaudeAccount } from '../../../runtime/agent-session/records/agent-session-record-launch-directory-pin'
 import { claudeChatAccount, claudeChatAccountPin } from './claude-chat-account-pin'
 import { resolveClaudeLaunchPartFixture } from './claude-structured-launch-part.test-fixture'
 
