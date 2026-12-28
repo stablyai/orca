@@ -15,6 +15,7 @@ import {
 import { reconcileAgentChoiceArgs } from '../../../../../shared/agent-launch/choices/agent-choice-reconciliation'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { useTranslate } from '@/i18n/use-translate'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useResetUndo } from '@/lib/notifications/reset-undo'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AgentChoiceFields } from './AgentChoiceControls'
@@ -40,7 +41,7 @@ export function AgentLaunchChoiceEditor({
   userArgs: string
   permission: AgentPermissionChoiceRow | undefined
   permissionControlRef?: Ref<HTMLDivElement>
-  save: (patch: AgentChoicePatch | undefined, userArgs: string) => Promise<void>
+  save: (patch: AgentChoicePatch | undefined, userArgs?: string) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const { catalog: liveCatalog, usesSeedModels } = useAgentSettingsModelCatalog(
@@ -92,6 +93,17 @@ export function AgentLaunchChoiceEditor({
     }
     menu.current = { open, committed: false }
   }
+  const savePick = async (patch: AgentChoicePatch, raw: string): Promise<void> => {
+    if (raw === userArgs) {
+      return save(patch)
+    }
+    if (!isPairedWebClientWindow()) {
+      return save(patch, raw)
+    }
+    // A host ignores arguments a browser sends along with a pick.
+    await save(undefined, raw)
+    await save(patch)
+  }
   const commit = (patch: AgentChoicePatch, raw = text): string => {
     menu.current.committed = true
     const result = reconcileAgentChoiceArgs({
@@ -105,7 +117,7 @@ export function AgentLaunchChoiceEditor({
     setDraft(raw)
     write(
       JSON.stringify([patch, raw]),
-      () => save(patch, raw),
+      () => savePick(patch, raw),
       () => setDraft((current) => (current === raw ? null : current))
     )
     return result.userArgs

@@ -223,3 +223,41 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
   })
   expect(store.getSettings().giteaApiBaseUrl).toBeNull()
 })
+
+it('keeps the host’s arguments when a browser sends its own along with a pick', async () => {
+  const dataFile = join(directory, 'state.json')
+  const store = createSqliteTestStore(Store, { dataFile })
+  store.updateSettings({ agentDefaultArgs: { claude: '--from-host' }, agentLaunchChoices: {} })
+  const runtime = new OrcaRuntimeService(store)
+  const mutate = async (
+    callerScope: RpcDispatchStreamingOptions['callerScope'],
+    change: object
+  ) => {
+    await expect(
+      new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+        {
+          id: 'settings',
+          authToken: 'test',
+          method: 'settings.mutateAgentLaunch',
+          params: { type: 'launch-choices', agent: 'claude', ...change }
+        },
+        { callerScope, pairedDeviceId: 'client-1', clientCapabilities: person }
+      )
+    ).resolves.toMatchObject({ ok: true })
+    store.flushOrThrow()
+    const { agentDefaultArgs, agentLaunchChoices } = readPersistedState(dataFile).settings
+    return [agentDefaultArgs?.claude ?? '', agentLaunchChoices?.claude?.model]
+  }
+  const browser = { ...paired, browser: true } as const
+
+  expect(await mutate(browser, { patch: { model: 'opus' }, userArgs: '' })).toEqual([
+    '--from-host',
+    'opus'
+  ])
+  expect(await mutate(browser, { userArgs: '--typed' })).toEqual(['--typed', 'opus'])
+  // A paired desktop shows the host's own arguments, so what it sends is an edit.
+  expect(await mutate(paired, { patch: { model: 'sonnet' }, userArgs: '--edited' })).toEqual([
+    '--edited',
+    'sonnet'
+  ])
+})

@@ -141,10 +141,16 @@ export const CLIENT_UI_METHODS = [
     params: AgentLaunchSettingsMutation,
     handler: async (
       params,
-      { runtime }
-    ): Promise<RpcResultByMethod['settings.mutateAgentLaunch']> => ({
-      settings: await runtime.parts.commands.clientSettings.mutateAgentLaunch(params)
-    })
+      { runtime, callerScope }
+    ): Promise<RpcResultByMethod['settings.mutateAgentLaunch']> => {
+      const fromBrowser = callerScope?.kind === 'runtime-paired' && callerScope.browser
+      // Orca Web pages from v1.4.312 on send the browser's own arguments along with every pick.
+      const mutation =
+        fromBrowser && params.type === 'launch-choices' && params.patch
+          ? { ...params, userArgs: undefined }
+          : params
+      return { settings: await runtime.parts.commands.clientSettings.mutateAgentLaunch(mutation) }
+    }
   }),
   defineMethod({
     name: 'settings.get',
