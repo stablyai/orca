@@ -89,6 +89,7 @@ function createRemovalContext(repo: Repo): WorktreeIpcContext {
           acquireFileWatcherRemoval: () => Promise.resolve({ finish: () => resolved }),
           closeFileWatchersForRemoval: () => resolved
         },
+        ptyHost: { getPtyLivenessVerdict: () => null },
         stops: { stopTerminalsForWorktree: () => Promise.resolve({ stopped: 0 }) },
         workspaces: { clearOptimisticReconcileToken: noop },
         workspaceRemoval: { publishWorktreeRemovalChange: noop }

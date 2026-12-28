@@ -22,9 +22,14 @@ export async function completeWorktreeCreation(args: {
   hostPlannedStartup: boolean
   focusOnCompletion: boolean
   ownedElsewhere?: boolean
+  /** Nothing took the task, so what was typed stays to send again. */
+  keepsStartPageDraft?: boolean
   skipRemovePending?: boolean
 }): Promise<void> {
   const { request } = args
+  if (request.startPageDraft && !args.keepsStartPageDraft) {
+    useAppStore.getState().finishStartPageDraft(request.startPageDraft)
+  }
   if (!args.skipRemovePending) {
     // Why: clearing synchronously after activation lets React commit the panel-to-terminal swap in one frame.
     useAppStore.getState().removePendingWorktreeCreation(args.creationId, { cleanupVm: false })

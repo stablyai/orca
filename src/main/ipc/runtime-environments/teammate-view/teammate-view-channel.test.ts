@@ -1,6 +1,7 @@
 // The host's own window views a teammate's workspace as one more device of theirs, over the window's
 // environment channel: the real IPC handlers and preload protocol, dispatcher, runtime, chat host and
 // store. Its acts land in their list as the owner's; viewing alone changes nothing anyone reads.
+import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
@@ -59,8 +60,7 @@ const listeners = vi.hoisted(() => new Map<string, (...args: unknown[]) => void>
 const windowByContents = vi.hoisted(
   () => new WeakMap<WindowContentsRef, { webContents: WindowContentsRef }>()
 )
-vi.mock('electron', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       handlers.set(channel, handler),

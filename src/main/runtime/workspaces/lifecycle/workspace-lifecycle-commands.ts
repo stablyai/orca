@@ -53,12 +53,15 @@ export function workspaceLifecycleKey(hostId: ExecutionHostId, worktreeId: strin
 
 type QueueRuntime = { parts: { workspaces: Pick<RuntimeWorkspaces, 'workspaceLifecycle'> } }
 
-type LifecycleRuntime = QueueRuntime & {
+/** Which repo and host a workspace belongs to, for the queue its commands wait in. */
+export type LifecycleKeyLookups = {
   listRepos: () => readonly LaunchHostRepo[]
   showManagedWorktree: (
     selector: string
   ) => Promise<{ id: string; repoId: string; hostId?: string | null }>
 }
+
+type LifecycleRuntime = QueueRuntime & { parts: { catalog: LifecycleKeyLookups } }
 
 export type ObservingRuntime = {
   parts: {
@@ -166,13 +169,13 @@ async function lookedUpKey(
   hostId?: string,
   list?: PtyList
 ): Promise<string> {
-  const worktree = await runtime.showManagedWorktree(selector)
+  const worktree = await runtime.parts.catalog.showManagedWorktree(selector)
   const listWorkspaceId = listSleepWorkspaceId(worktree.id, list)
   const named = parseExecutionHostId(hostId ?? worktree.hostId ?? undefined)?.id
   if (named) {
     return workspaceLifecycleKey(named, listWorkspaceId)
   }
-  const routing = resolveWorktreeHostRouting(runtime.listRepos(), worktree)
+  const routing = resolveWorktreeHostRouting(runtime.parts.catalog.listRepos(), worktree)
   if (routing.kind === 'ambiguous') {
     throw new Error('worktree_execution_host_unresolved')
   }
@@ -193,7 +196,7 @@ export function queueTerminalWorkspaceCommand<T>(
   if (!queue) {
     return command.run()
   }
-  const key = explicitKey(runtime.listRepos(), selector, undefined, list)
+  const key = explicitKey(runtime.parts.catalog.listRepos(), selector, undefined, list)
   return key
     ? queue.submit(key, command)
     : queue.submitResolving(() => lookedUpKey(runtime, selector, undefined, list), command)
@@ -324,7 +327,7 @@ export function queueWorkspaceRestore<T>(
 ): Promise<T> {
   // Restore takes a bare worktree id too; key it the same way so it never skips the queue.
   const worktreeId = getExplicitWorktreeIdSelector(selector) ?? selector
-  const key = explicitKey(runtime.listRepos(), `id:${worktreeId}`, hostId)
+  const key = explicitKey(runtime.parts.catalog.listRepos(), `id:${worktreeId}`, hostId)
   return key
     ? runWorkspaceLifecycleCommand(runtime.parts.workspaces.workspaceLifecycle, key, {
         kind: 'wake',

@@ -80,7 +80,7 @@ const runtime = {
     ],
     setChatSession: async () => {}
   },
-  ensureStructuredAgentSessionHost: async () => host
+  parts: { chatHost: { ensureStructuredAgentSessionHost: async () => host } }
 } as unknown as RpcContext['runtime']
 
 afterEach(() => {

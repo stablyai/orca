@@ -1,9 +1,21 @@
 // Main rows lack renderer-stamped repoId; require only number and sort newest-first like GitHub Issues.
-export function sortWorkItemsByNumber<T extends { number: number }>(items: T[]): T[] {
-  return [...items].sort((left, right) => right.number - left.number)
+export function sortWorkItemsByNumber<T extends NamedBySearch & { number: number }>(
+  items: T[]
+): T[] {
+  return [...items].sort((left, right) => namedFirst(left, right) || right.number - left.number)
 }
 
-type WorkItemOrderFields = {
+type NamedBySearch = { namedBySearch?: boolean }
+
+const namedFirst = (left: NamedBySearch, right: NamedBySearch): number =>
+  Number(right.namedBySearch ?? false) - Number(left.namedBySearch ?? false)
+
+/** The first `limit` rows; a named one comes on top of a full page, so it pushes none out. */
+export function limitWorkItems<T extends NamedBySearch>(items: T[], limit: number): T[] {
+  return items.slice(0, limit + items.filter((item) => item.namedBySearch).length)
+}
+
+type WorkItemOrderFields = NamedBySearch & {
   number: number
   createdAt?: string
   repoId: string
@@ -26,7 +38,9 @@ export function sortWorkItemsByRecency<T>(
     .map((_, index) => index)
     .sort(
       (left, right) =>
-        (byCreated ? created[right] - created[left] : 0) || keys[right].number - keys[left].number
+        namedFirst(keys[left], keys[right]) ||
+        (byCreated ? created[right] - created[left] : 0) ||
+        keys[right].number - keys[left].number
     )
     .map((index) => items[index])
 }

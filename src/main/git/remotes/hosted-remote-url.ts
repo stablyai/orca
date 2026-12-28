@@ -2,6 +2,7 @@ import {
   foldWwwHostAlias,
   normalizeForgeWebHost
 } from '../../../shared/git/remotes/git-remote-host-alias'
+import { parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '../../../shared/text/lenient-uri-decoding'
 
@@ -13,6 +14,8 @@ export type HostedRemote = {
   host: string
   path: string
   provider: HostedRemoteProvider
+  /** Set when the web UI is not at `https://<host>`. */
+  webOrigin?: string
 }
 
 type HostedRemoteHost = {
@@ -63,18 +66,16 @@ export function parseHostedRemote(remoteUrl: string, sshHostname?: string): Host
     return host && path ? { ...host, path } : null
   }
 
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-    const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+)$/)
-    if (scpLike) {
-      const hosted = providerForHost(sshHostname ?? scpLike[1])
-      const path = cleanRemotePath(scpLike[2])
-      return hosted && path ? { host: hosted.host, path, provider: hosted.provider } : null
-    }
+  const scp = parseScpRemoteUrl(trimmed)
+  if (scp) {
+    const hosted = providerForHost(sshHostname ?? scp.host)
+    const path = cleanRemotePath(scp.path)
+    return hosted && path ? { host: hosted.host, path, provider: hosted.provider } : null
   }
 
   try {
     const url = new URL(trimmed)
-    if (!['git:', 'http:', 'https:', 'ssh:'].includes(url.protocol.toLowerCase())) {
+    if (!['git:', 'http:', 'https:', 'ssh:', 'ssh+git:'].includes(url.protocol.toLowerCase())) {
       return null
     }
     const hosted = providerForHost(sshHostname ?? url.hostname)
@@ -87,6 +88,10 @@ export function parseHostedRemote(remoteUrl: string, sshHostname?: string): Host
 
 function encodeRemotePath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/')
+}
+
+function hostedRemoteWebUrl(remote: HostedRemote): string {
+  return `${remote.webOrigin ?? `https://${remote.host}`}/${encodeRemotePath(remote.path)}`
 }
 
 function encodeRelativePath(path: string): string {
@@ -115,11 +120,10 @@ export function buildHostedRemoteFileUrl(
     return null
   }
 
-  const encodedRepoPath = encodeRemotePath(remote.path)
   const encodedBranch = encodeURIComponent(branch)
   const encodedFilePath = encodeRelativePath(relativePath)
   const filePathSuffix = encodedFilePath ? `/${encodedFilePath}` : ''
-  const baseUrl = `https://${remote.host}/${encodedRepoPath}`
+  const baseUrl = hostedRemoteWebUrl(remote)
   const rangeEnd = endLine !== undefined && endLine > line ? endLine : undefined
 
   if (remote.provider === 'github') {
@@ -145,7 +149,7 @@ export function buildHostedRemoteCommitUrl(
     return null
   }
 
-  const baseUrl = `https://${remote.host}/${encodeRemotePath(remote.path)}`
+  const baseUrl = hostedRemoteWebUrl(remote)
   const encodedSha = encodeURIComponent(normalizedSha)
 
   if (remote.provider === 'gitlab') {

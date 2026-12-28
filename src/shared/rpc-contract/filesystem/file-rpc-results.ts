@@ -31,8 +31,11 @@ export type FileRpcResults = {
   'files.readPreview': RuntimeFilePreviewResult
   'files.readTerminalArtifact': RuntimeFileReadResult
   'files.readTerminalArtifactChunk': RuntimeFileReadChunkResult
+  'files.readTerminalArtifactPreview': RuntimeFilePreviewResult
   'files.resolveTerminalPath': RuntimeTerminalPathResolution
+  'files.saveBegin': { saveId: string }
   'files.search': SearchResult
   'files.searchPaths': RuntimeFileListResult
   'files.stat': PathStat & { ctime?: number }
+  'files.statTerminalArtifact': PathStat & { ctime?: number }
 }

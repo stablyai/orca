@@ -12,8 +12,9 @@ const FORMATTED_NUMBER = /^[+-]?[$€£¥]?[+-]?[\d.,]+%?$/
 // How spreadsheets write amounts: `-$5`, `$-5`, `1 250,50 €`, `(75.00)`, `12 %`, `EUR 9`.
 const UNIT = String.raw`[\p{Sc}%]|zł|kr|Kč|CHF|EUR|GBP|USD`
 const SPACE = '[ \\u00a0\\u2009\\u202f]'
+const GROUPED_DIGITS = String.raw`\d{1,3}(?:(?:${SPACE}\d{3})+|(?:'\d{3})+|(?:’\d{3})+)(?:[.,]\d+)?`
 const AMOUNT = new RegExp(
-  String.raw`^(\()?([-+−]?)${SPACE}?(${UNIT})?${SPACE}?(\()?([-+−]?)(\d{1,3}(?:${SPACE}\d{3})+(?:[.,]\d+)?|[\d.,]*\d)${SPACE}?(${UNIT})?(\))?$`,
+  String.raw`^(\()?([-+−]?)${SPACE}?(${UNIT})?${SPACE}?(\()?([-+−]?)(${GROUPED_DIGITS}|[\d.,]*\d)${SPACE}?(${UNIT})?(\))?$`,
   'u'
 )
 // Skips a second parse of text such as `Smith, John`.
@@ -21,7 +22,12 @@ const MAYBE_COMMA_NUMBER = /^[-+$€£¥\d.]*,[-+\d.,e%]*$/i
 export type CsvInspectionSort = { column: number; direction: 'ascending' | 'descending' }
 
 /** The number in an amount without its unit, spaces or parentheses; other text comes back as it is. */
-function csvAmount(cell: string): { text: string; unit: string; bracketed?: boolean } {
+function csvAmount(cell: string): {
+  text: string
+  unit: string
+  bracketed?: boolean
+  groupedDecimalPoint?: boolean
+} {
   // Skips the slower AMOUNT pattern for ordinary numbers.
   if (/^-?\d+(?:\.\d+)?$/.test(cell)) {
     return { text: cell, unit: '' }
@@ -40,9 +46,10 @@ function csvAmount(cell: string): { text: string; unit: string; bracketed?: bool
   }
   const negative = signs.length > 0 && signs[0] !== '+'
   return {
-    text: `${negative ? '-' : ''}${digits.replace(/\s/g, '')}`,
+    text: `${negative ? '-' : ''}${digits.replace(/[\s'’]/g, '')}`,
     unit: before + after,
-    bracketed: !!close
+    bracketed: !!close,
+    groupedDecimalPoint: /['’]\d{3}\./.test(digits)
   }
 }
 
@@ -118,7 +125,10 @@ function compareNumericColumn(
         bracketed || (unit && !FORMATTED_NUMBER.test((rows[index]![column] ?? '').trim()))
     ) &&
     written.some((cell) => /^-?[1-9]\d{0,2}\.\d{3}$/.test(cell)) &&
-    !written.some((cell) => /,\d{3}\.|^-?0?\.\d|^-?0\.|^-?\d+\.(?:\d{1,2}|\d{4,})$/.test(cell))
+    !amounts.some(
+      ({ text, groupedDecimalPoint }) =>
+        groupedDecimalPoint || /,\d{3}\.|^-?0?\.\d|^-?0\.|^-?\d+\.(?:\d{1,2}|\d{4,})$/.test(text)
+    )
   const values = cells.map((cell, index) => {
     const ambiguous = mayBeDecimalComma && cell.includes(',')
     const number = ambiguous
