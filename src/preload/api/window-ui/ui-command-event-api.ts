@@ -90,6 +90,7 @@ export type UiCommandEventApi = {
   get: () => Promise<PersistedUIState>
   /** Web only. A failed read must not confirm a deletion from the offline cache. */
   readHostWorkspaceStatuses?: () => Promise<NonNullable<PersistedUIState['workspaceStatuses']>>
+  acknowledgedWorkspaceStatuses?: () => NonNullable<PersistedUIState['workspaceStatuses']>
   set: (args: Partial<PersistedUIState>) => Promise<void>
   /** Unlike web set, rejects transport failures so the diff writer retries unacknowledged patches. */
   setWithAck?: (args: Partial<PersistedUIState>) => Promise<void>

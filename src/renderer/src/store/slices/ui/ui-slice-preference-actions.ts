@@ -82,7 +82,12 @@ function createWorkspaceStatusActions(
     } else {
       pendingStatuses.splice(index, 1)
     }
-    const committedWorkspaceStatuses = saved ? edit : state.committedWorkspaceStatuses
+    const acknowledged = saved && window.api.ui.acknowledgedWorkspaceStatuses?.()
+    const committedWorkspaceStatuses = acknowledged
+      ? normalizeWorkspaceStatuses(acknowledged)
+      : saved
+        ? edit
+        : state.committedWorkspaceStatuses
     const workspaceStatuses = pendingStatuses.at(-1) ?? committedWorkspaceStatuses
     set({
       committedWorkspaceStatuses,

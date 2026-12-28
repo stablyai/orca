@@ -99,6 +99,15 @@ export const WorktreeSet = lazyZodSchema(() =>
     takeBotOwnership: z.literal(true).optional()
   }).superRefine((params, ctx) => {
     assertLinkedWorkItemSourceContextMatch(params, ctx)
+    if (
+      params.relocateStatus &&
+      Object.keys(params).some((key) => key !== 'worktree' && key !== 'relocateStatus')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Send a status relocation separately from other edits.'
+      })
+    }
     const reviewKey = params.mobileDiffReviewFileKey
     if (
       reviewKey !== undefined &&

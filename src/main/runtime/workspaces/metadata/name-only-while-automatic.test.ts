@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { getDefaultUIState } from '#shared/orca-profiles/constants'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { WORKTREE_META_PERSISTED_DEFAULTS } from '#shared/worktree/metadata/meta-persisted-defaults'
 import { WorktreeSet } from '#shared/rpc-contract/workspaces/worktree-params'
@@ -33,6 +34,7 @@ function metadataOwner() {
   const rows: Record<string, WorktreeMeta> = { [ID]: row }
   const runtime = new OrcaRuntimeService(
     partialRuntimeStore({
+      getUI: () => ({ ...getDefaultUIState(), workspaceStatuses: [{ id: 'todo', label: 'Todo' }] }),
       getProjectGroups: () => [],
       getProjects: () => [],
       getRepos: () => [repo],
@@ -48,6 +50,28 @@ function metadataOwner() {
   return { rows, context }
 }
 
+it('rejects mixed relocation and lineage edits before either can take effect', () => {
+  const request = {
+    worktree: `id:${ID}`,
+    relocateStatus: { from: 'qa', to: 'todo', instanceId: 'root' }
+  }
+  expect(WorktreeSet.safeParse({ ...request, noParent: true }).success).toBe(false)
+  expect(
+    WorktreeSet.safeParse({ ...request, isUnread: false, acknowledgeAttention: true }).success
+  ).toBe(false)
+})
+
+it('refuses a retired destination on the catalog owner', async () => {
+  const { rows, context } = metadataOwner()
+  rows[ID].workspaceStatus = 'qa'
+  const params = WorktreeSet.parse({
+    worktree: `id:${ID}`,
+    relocateStatus: { from: 'qa', to: 'retired', instanceId: 'root', catalogOnOwner: true }
+  })
+  await expect(WORKTREE_SET_METHOD.handler(params, context)).rejects.toThrow('destination')
+  expect(rows[ID].workspaceStatus).toBe('qa')
+})
+
 it.each([
   ['qa', 'root', 'todo'],
   ['done', 'root', 'done'],
@@ -60,7 +84,7 @@ it.each([
     const pending = WORKTREE_SET_METHOD.handler(
       WorktreeSet.parse({
         worktree: `id:${ID}`,
-        relocateStatus: { from: 'qa', to: 'todo', instanceId: 'root' }
+        relocateStatus: { from: 'qa', to: 'todo', instanceId: 'root', catalogOnOwner: true }
       }),
       context
     )

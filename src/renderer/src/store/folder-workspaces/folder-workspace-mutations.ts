@@ -27,6 +27,8 @@ import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/f
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isLocalSharedUnreadUpdate } from '../slices/workspace-attention/shared-workspace-unread'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
+import { ownsWorkspaceStatusCatalog } from '@/web/runtime/client/web-active-environment-ref'
+import { selectFolderWorkspaceOnHost } from '../workspaces/catalog/folder-workspace-record-index'
 
 /** Folder create/update/delete bodies; createRepoSlice loads them on first call. Update and delete
  *  take the store as it was when the caller invoked them, since they read it before their first await. */
@@ -79,11 +81,7 @@ export function createFolderWorkspaceMutationActions(
         }))
         return true
       }
-      const sourceWorkspace = state.folderWorkspaces.find(
-        (workspace) =>
-          workspace.id === folderWorkspaceId &&
-          getFolderWorkspaceHostId(workspace, state.projectGroups) === ownerHostId
-      )
+      const sourceWorkspace = selectFolderWorkspaceOnHost(state, folderWorkspaceId, ownerHostId)
       if (
         updates.linkedItems !== undefined &&
         updates.linkedItemsBase === undefined &&
@@ -127,6 +125,7 @@ export function createFolderWorkspaceMutationActions(
             ? {
                 from: options.previousStatus,
                 to: updates.workspaceStatus,
+                catalogOnOwner: ownsWorkspaceStatusCatalog(target),
                 createdAt: sourceWorkspace?.createdAt
               }
             : undefined
@@ -181,19 +180,29 @@ export function createFolderWorkspaceMutationActions(
         const latestFields = folderWorkspaceUpdates.latestFields(updateIdentity, updateTicket)
         const catalogChanged = folderWorkspaceUpdates.catalogChanged(updateIdentity, updateTicket)
         if (latestFields.length > 0) {
-          set((s) => ({
-            folderWorkspaces: s.folderWorkspaces.map((workspace) =>
-              workspace.id === folderWorkspaceId &&
-              getFolderWorkspaceHostId(workspace, s.projectGroups) === ownerHostId
-                ? mergeFolderWorkspaceUpdateResponse(workspace, updated, latestFields, {
-                    rejectOlderResponse: catalogChanged
-                  })
-                : workspace
-            ),
-            ...(folderWorkspaceUpdateInvalidatesPathStatus(latestFields)
-              ? { folderWorkspacePathStatuses: {} }
-              : {})
-          }))
+          set((s) => {
+            const current = selectFolderWorkspaceOnHost(s, folderWorkspaceId, ownerHostId)
+            if (
+              !current ||
+              (relocateStatus &&
+                (current.createdAt !== relocateStatus.createdAt ||
+                  current.workspaceStatus !== relocateStatus.from))
+            ) {
+              return s
+            }
+            return {
+              folderWorkspaces: s.folderWorkspaces.map((workspace) =>
+                workspace === current
+                  ? mergeFolderWorkspaceUpdateResponse(workspace, updated, latestFields, {
+                      rejectOlderResponse: catalogChanged
+                    })
+                  : workspace
+              ),
+              ...(folderWorkspaceUpdateInvalidatesPathStatus(latestFields)
+                ? { folderWorkspacePathStatuses: {} }
+                : {})
+            }
+          })
         }
         return true
       } catch (err) {

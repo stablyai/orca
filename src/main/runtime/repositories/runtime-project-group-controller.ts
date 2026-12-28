@@ -1,5 +1,8 @@
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import type { WorkspaceStatusRelocation } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
+import {
+  assertRelocationDestination,
+  type WorkspaceStatusRelocation
+} from '#shared/rpc-contract/workspaces/workspace-status-relocation'
 import { THREAD_HOME_REQUEST } from '../../../shared/folder-workspaces/thread-home'
 import { createThreadWorkspace, isThreadHomeAllocation } from './thread-home'
 import type {
@@ -316,6 +319,7 @@ export class RuntimeProjectGroupController {
       ) {
         return current ?? null
       }
+      assertRelocationDestination(move, store.getUI?.().workspaceStatuses)
       updates = { ...updates, workspaceStatus: move.to }
     }
     const updated = store.updateFolderWorkspace(folderWorkspaceId, updates)

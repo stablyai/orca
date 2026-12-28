@@ -1,3 +1,4 @@
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 
 type EnvironmentReader = (mode: 'loaded' | 'restore') => StoredWebRuntimeEnvironment | null
@@ -17,4 +18,10 @@ export function getActiveWebEnvironmentOrNull(
 export function workspaceStatusHostKey(): string {
   const web = getActiveWebEnvironmentOrNull('loaded')
   return web ? `web:${web.id}:${web.pairingRevision ?? web.createdAt}` : 'local'
+}
+
+export function ownsWorkspaceStatusCatalog(target: RuntimeClientTarget): boolean {
+  return (
+    target.kind === 'local' || target.environmentId === getActiveWebEnvironmentOrNull('loaded')?.id
+  )
 }

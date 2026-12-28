@@ -19,6 +19,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { Worktree } from '#shared/worktree/types'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
+import { ownsWorkspaceStatusCatalog } from '@/web/runtime/client/web-active-environment-ref'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { encodeMetaClearsForRuntimeRpc } from './hosted-review-link-update-encoding'
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -108,7 +109,8 @@ export async function relocateWorktreeStatus(
     return to
   }
   const { id: worktreeId, instanceId, identity } = worktree
-  const relocateStatus = { from, to, instanceId }
+  const catalogOnOwner = ownsWorkspaceStatusCatalog(target)
+  const relocateStatus = { from, to, instanceId, catalogOnOwner }
   const saved =
     target.kind === 'local'
       ? await window.api.worktrees.updateMeta({

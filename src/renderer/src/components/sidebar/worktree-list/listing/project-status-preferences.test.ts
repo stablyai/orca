@@ -168,6 +168,12 @@ it('keeps a failed relocation eligible for retry without undoing a later drag', 
   late.resolve({ ...row, workspaceStatus: 'todo' })
   await pending
   expect(status()).toBe('done')
+
+  seedStore(store, { worktreesByRepo: { repo1: [row] } })
+  vi.spyOn(store.getState(), 'fetchWorktrees').mockResolvedValue(false)
+  updateMeta.mockResolvedValueOnce({ ...row, instanceId: 'replacement' })
+  expect((await relocate()).ok).toBe(false)
+  expect(status()).toBe('qa')
 })
 
 function stubWebStorage() {
@@ -261,13 +267,16 @@ it.each([
       ui: { workspaceStatuses: done },
       workspaceStatusesRevision: { startedAt: 100, sequence: read }
     })
-    const pending = createWebUiApi().setWithAck?.({ workspaceStatuses: qa })
+    const store = createTestStore()
+    Object.assign(window, { api: { ui: createWebUiApi() } })
+    const pending = store.getState().setWorkspaceStatuses(qa)
     await createWebUiApi().get()
     delayed.resolve({
       ui: { workspaceStatuses: qa },
       workspaceStatusesRevision: { startedAt: 100, sequence: write }
     })
-    await pending
+    expect(await pending).toBe(true)
+    expect(store.getState().committedWorkspaceStatuses[0]?.id).toBe(expected)
     expect((await createWebUiApi().get()).workspaceStatuses?.[0]?.id).toBe(expected)
   }
 )

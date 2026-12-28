@@ -129,11 +129,11 @@ export function createUpdateWorktreeMeta(
           guardedStatus
         )
         if (status === undefined) {
-          await get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId), {
+          const refreshed = await get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId), {
             executionHostId,
             forceFresh: true
           })
-          return { ok: true }
+          return refreshed ? { ok: true } : { ok: false, error: 'Workspace refresh failed' }
         }
         plan.updates.workspaceStatus = status
       } else {

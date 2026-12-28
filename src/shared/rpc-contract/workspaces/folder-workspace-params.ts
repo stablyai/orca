@@ -93,36 +93,41 @@ export const FolderWorkspaceCreate = lazyZodSchema(() =>
 const RequireUniqueId = lazyZodSchema(() => z.boolean().optional())
 
 export const FolderWorkspaceUpdate = lazyZodSchema(() =>
-  z.object({
-    folderWorkspaceId: requiredString('Missing folder workspace id'),
-    requireUniqueId: RequireUniqueId,
-    relocateStatus: WorkspaceStatusRelocation.optional(),
-    updates: z
-      .object({
-        name: OptionalString,
-        folderPath: OptionalString,
-        linkedTask: FolderWorkspaceLinkedTask.optional(),
-        linkedItems: WorkspaceAttachmentsSchema.optional(),
-        linkedItemsBase: WorkspaceAttachmentsSchema.optional(),
-        linkedItemsSelectionChanged: z.boolean().optional(),
-        linkedTaskSourceContext: TaskSourceContextSchema.nullable().optional(),
-        comment: z.string().optional(),
-        isArchived: z.boolean().optional(),
-        isUnread: z.boolean().optional(),
-        isPinned: z.boolean().optional(),
-        sortOrder: OptionalFiniteNumber,
-        manualOrder: OptionalFiniteNumber,
-        workspaceStatus: OptionalString,
-        createdWithAgent: z.string().refine(isTuiAgent).optional(),
-        pendingFirstAgentMessageRename: z.boolean().optional(),
-        firstAgentMessageRenameError: z.string().nullable().optional(),
-        lastActivityAt: OptionalFiniteNumber,
-        diffComments: z.array(DiffCommentSchema).optional(),
-        diffCommentsBase: z.array(DiffCommentSchema).optional(),
-        deliveredDiffCommentSnapshots: z.array(DiffCommentDeliverySnapshotSchema).optional()
-      })
-      .superRefine(assertLinkedTaskSourceContextMatch)
-  })
+  z
+    .object({
+      folderWorkspaceId: requiredString('Missing folder workspace id'),
+      requireUniqueId: RequireUniqueId,
+      relocateStatus: WorkspaceStatusRelocation.optional(),
+      updates: z
+        .object({
+          name: OptionalString,
+          folderPath: OptionalString,
+          linkedTask: FolderWorkspaceLinkedTask.optional(),
+          linkedItems: WorkspaceAttachmentsSchema.optional(),
+          linkedItemsBase: WorkspaceAttachmentsSchema.optional(),
+          linkedItemsSelectionChanged: z.boolean().optional(),
+          linkedTaskSourceContext: TaskSourceContextSchema.nullable().optional(),
+          comment: z.string().optional(),
+          isArchived: z.boolean().optional(),
+          isUnread: z.boolean().optional(),
+          isPinned: z.boolean().optional(),
+          sortOrder: OptionalFiniteNumber,
+          manualOrder: OptionalFiniteNumber,
+          workspaceStatus: OptionalString,
+          createdWithAgent: z.string().refine(isTuiAgent).optional(),
+          pendingFirstAgentMessageRename: z.boolean().optional(),
+          firstAgentMessageRenameError: z.string().nullable().optional(),
+          lastActivityAt: OptionalFiniteNumber,
+          diffComments: z.array(DiffCommentSchema).optional(),
+          diffCommentsBase: z.array(DiffCommentSchema).optional(),
+          deliveredDiffCommentSnapshots: z.array(DiffCommentDeliverySnapshotSchema).optional()
+        })
+        .superRefine(assertLinkedTaskSourceContextMatch)
+    })
+    .refine(
+      ({ updates, relocateStatus }) => !relocateStatus || Object.keys(updates).length === 0,
+      'Send a status relocation separately from other edits.'
+    )
 )
 
 export const FolderWorkspaceSelector = lazyZodSchema(() =>

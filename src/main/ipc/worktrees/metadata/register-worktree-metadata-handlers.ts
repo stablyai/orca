@@ -1,5 +1,8 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { WorkspaceStatusRelocation } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
+import {
+  assertRelocationDestination,
+  WorkspaceStatusRelocation
+} from '#shared/rpc-contract/workspaces/workspace-status-relocation'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
 import { worktreeLineageRevision } from './worktree-lineage-revision'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -92,6 +95,9 @@ export function registerWorktreeMetadataHandlers(
       }
       if (args.relocateStatus) {
         const move = WorkspaceStatusRelocation.parse(args.relocateStatus)
+        if (Object.keys(args.updates).length) {
+          throw new Error('Send a status relocation separately from other edits.')
+        }
         const current = store.getWorktreeMetaForHost(target.id, target.hostId)
         if (
           current?.instanceId !== move.instanceId ||
@@ -99,6 +105,7 @@ export function registerWorktreeMetadataHandlers(
         ) {
           return current ?? null
         }
+        assertRelocationDestination(move, store.getUI().workspaceStatuses)
         sanitizedUpdates.workspaceStatus = move.to
       }
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)

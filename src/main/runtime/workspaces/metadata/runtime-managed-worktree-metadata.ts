@@ -1,5 +1,6 @@
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
+import { assertRelocationDestination } from '#shared/rpc-contract/workspaces/workspace-status-relocation'
 import type { WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
@@ -210,6 +211,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     if (status !== relocateStatus.from) {
       return { ...worktree, workspaceStatus: status }
     }
+    assertRelocationDestination(relocateStatus, args.store.getUI?.().workspaceStatuses)
     written.workspaceStatus = relocateStatus.to
   }
   args.store.setWorktreeMeta(target, written)

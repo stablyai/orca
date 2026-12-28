@@ -54,6 +54,7 @@ function createWebUiPersistence(): Pick<
   WebUiApi,
   | 'get'
   | 'readHostWorkspaceStatuses'
+  | 'acknowledgedWorkspaceStatuses'
   | 'set'
   | 'setWithAck'
   | 'setPersistedUIWithAck'
@@ -154,6 +155,7 @@ function createWebUiPersistence(): Pick<
   }
   return {
     readHostWorkspaceStatuses,
+    acknowledgedWorkspaceStatuses: catalog.read,
     getZoomLevel: () => zoomLevel,
     setZoomLevel: (level) => {
       zoomLevel = level
@@ -209,7 +211,7 @@ function createWebUiPersistence(): Pick<
         result?.workspaceStatusesRevision
       )
       if (cached === 'refresh' && host === activeHostKey()) {
-        await readHostWorkspaceStatuses().catch(() => undefined)
+        await readHostWorkspaceStatuses()
       }
       if (host !== activeHostKey()) {
         throw new Error('The active host changed while saving workspace statuses')

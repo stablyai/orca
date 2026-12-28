@@ -1,6 +1,8 @@
 import { WORKSPACE_ATTACHMENT_RUNTIME_CAPABILITIES } from '../../workspace-attachments/workspace-attachment-capabilities'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../sidebar-list/feed/sidebar-inputs-switch'
 
+export const WORKSPACE_STATUS_RELOCATION_CAPABILITY = 'workspace.status-relocation.v1' as const
+
 export const WORKTREE_RENAME_ERROR_DISMISS_RUNTIME_CAPABILITY =
   'worktree.rename-error-dismiss.v1' as const
 
@@ -144,6 +146,7 @@ export const WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY =
   'worktree.rows-changed-event.v1' as const
 
 export const WORKTREE_RUNTIME_CAPABILITIES = [
+  WORKSPACE_STATUS_RELOCATION_CAPABILITY,
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY,
   WORKTREE_RENAME_ERROR_DISMISS_RUNTIME_CAPABILITY,
   WORKTREE_AUTO_NAME_ACTIONS_RUNTIME_CAPABILITY,
