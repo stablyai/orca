@@ -290,11 +290,14 @@ function bindsPythonName(statement: Node, symbolName: string): boolean {
   )
 }
 
-/** An import inside a function or class binds its name only there. */
+/** An import inside a function binds its name only there; one in a class body is not visible even in its methods. */
 function isVisibleImport(statement: Node, cursorLine = 0): boolean {
   for (let node = statement.parent; node; node = node.parent) {
-    if (node.type === 'function_definition' || node.type === 'class_definition') {
-      return cursorLine > node.startPosition.row && cursorLine <= node.endPosition.row + 1
+    if (node.type === 'class_definition') {
+      return false
+    }
+    if (node.type === 'function_definition') {
+      return cursorLine > node.startPosition.row + 1 && cursorLine <= node.endPosition.row + 1
     }
   }
   return true
