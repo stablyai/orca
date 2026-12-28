@@ -24990,6 +24990,7 @@
         "responding": "O agente está respondendo",
         "working": "Trabalhando…",
         "thinking": "Pensando",
+        "thinkingFor": "Pensando há {{duration}}",
         "workingFor": "Trabalhando há {{value0}}",
         "workedFor": "Trabalhou por {{value0}}",
         "toggleDetails": "Alternar detalhes do turno",
@@ -27441,6 +27442,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "Animar divisões de terminal",
+        "animateSplitsDescription": "Redimensiona os painéis suavemente ao dividir ou fechar um terminal.",
+        "equalizeSplits": "Igualar divisões de terminal",
+        "equalizeSplitsDescription": "Compartilha o espaço igualmente em uma linha ou coluna ao dividir ou fechar um painel.",
+        "balance": "equilibrar",
+        "equalizeSplitsFailed": "Não foi possível desativar a equalização das divisões de terminal.",
+        "equalizeSplitsNotice": "As divisões de terminal agora compartilham o espaço igualmente.",
+        "turnOff": "Desativar",
         "copyTrimsGutterDescription": "Remova apenas os espaços iniciais comuns a todas as linhas selecionadas.",
         "copyOnSelectDescription": "Copie automaticamente o texto selecionado em terminais e chats.",
         "scrollOnUserInputDescription": "Vá para a saída mais recente ao digitar ou colar.",
