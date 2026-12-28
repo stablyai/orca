@@ -86,7 +86,10 @@ function buildLinearReadScope(source: RowLessSource, target: RuntimeClientTarget
   }
 }
 
-export function scopedLinearCacheKey(scope: LinearReadScope, key: string): string {
+export function scopedLinearCacheKey(
+  scope: Pick<LinearReadScope, 'cachePrefix'>,
+  key: string
+): string {
   return scope.cachePrefix ? `${scope.cachePrefix}::${key}` : key
 }
 

@@ -8,17 +8,17 @@ import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-h
 import { useAppStore } from '@/store'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { linearTeamsCacheKey } from '@/store/slices/linear/linear-cache'
-import { getLinearReadScope, scopedLinearCacheKey } from '@/store/slices/linear/linear-slice-scope'
+import { scopedLinearCacheKey } from '@/store/slices/linear/linear-slice-scope'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
 
 const NO_TEAMS: LinearTeam[] = []
 
 export function useTaskPageProviderMetadata(
   groups: Pick<
     TaskPageGroups,
-    'taskPage' | 'providerStatus' | 'accountScope' | 'sourceState' | 'sourceHosts' | 'resumeState'
+    'providerStatus' | 'accountScope' | 'sourceState' | 'sourceHosts' | 'resumeState'
   >
 ) {
-  const { settings } = groups.taskPage
   const { providerRuntimeContextKey, linearConnected, jiraConnected } = groups.providerStatus
   const { selectedLinearWorkspaceId, selectedJiraSiteId } = groups.accountScope
   const { taskSource } = groups.sourceState
@@ -30,7 +30,9 @@ export function useTaskPageProviderMetadata(
     null
   )
   const linearTeamCacheKey = scopedLinearCacheKey(
-    getLinearReadScope(settings, linearTaskSourceContext),
+    {
+      cachePrefix: linearTaskSourceContext ? getTaskSourceCacheScope(linearTaskSourceContext) : null
+    },
     linearTeamsCacheKey(selectedLinearWorkspaceId)
   )
   const setAvailableTeams = useCallback(
