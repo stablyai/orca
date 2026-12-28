@@ -877,18 +877,18 @@
     },
     "diagnostics": {
       "errors": {
-        "creatingDisabled": "已禁用创建查看文件",
+        "creatingDisabled": "已禁用创建诊断文件",
         "sendingDisabled": "已禁用发送诊断信息",
         "sendingNotConfigured": "此构建版本未配置诊断信息发送功能",
-        "expiredBeforeSending": "查看文件已过期；请在发送前创建新文件",
-        "expiredBeforeOpening": "查看文件已过期；请在打开前创建新文件",
-        "previewNotOpened": "请在发送前打开查看文件",
-        "previewOpenFailed": "无法打开查看文件",
+        "expiredBeforeSending": "诊断文件已过期；请在发送前创建新文件",
+        "expiredBeforeOpening": "诊断文件已过期；请在打开前创建新文件",
+        "previewNotOpened": "请在发送前打开诊断文件",
+        "previewOpenFailed": "无法打开诊断文件",
         "deleteNotConfigured": "此构建版本未配置诊断信息上传端点",
-        "createFailed": "无法创建查看文件",
-        "openFailed": "无法打开查看文件",
+        "createFailed": "无法创建诊断文件",
+        "openFailed": "无法打开诊断文件",
         "sendFailed": "无法发送诊断信息",
-        "discardFailed": "无法丢弃查看文件",
+        "discardFailed": "无法放弃诊断文件",
         "deleteFailed": "无法删除已发送的诊断信息"
       }
     },
@@ -10523,14 +10523,14 @@
           "dc8404a930": "创建诊断文件",
           "a5acaffdb6": "放弃",
           "aca2c8a367": "发送给支持团队",
-          "798b6f0be5": "打开查看文件",
+          "798b6f0be5": "打开诊断文件",
           "2ae9a6b63e": "完成",
           "7f14a1733c": "删除已发送文件",
           "2801d4ce22": "复制参考 ID",
-          "d8be621237": "请先打开查看文件",
+          "d8be621237": "请先打开诊断文件",
           "61676df223": "诊断信息已发送，请将此参考 ID 分享给支持团队：{{value0}}",
-          "fd7b3891af": "你已打开查看文件({{value0}})，可以将此文件发送给支持团队，或将其丢弃",
-          "62340d4439": "查看文件已准备好({{value0}})，打开它查看将发送的内容，然后选择是否发送给支持团队",
+          "fd7b3891af": "你已打开诊断文件（{{value0}}）。你可以将其发送给支持团队，也可以放弃。",
+          "62340d4439": "诊断文件已准备好（{{value0}}）。打开它查看将发送的内容，然后选择是否发送给支持团队。",
           "19ec5e29b3": "查看包含近期活动和错误的脱敏文件。只有在你选择发送后才会上传。"
         },
         "PrivacyDiagnosticsSection": {
@@ -10538,10 +10538,10 @@
           "c18cbe45df": "已删除发送的诊断信息",
           "7a4944595b": "无法复制参考 ID",
           "13eb2c65a1": "已复制参考 ID",
-          "860bca9ec9": "已丢弃查看文件",
+          "860bca9ec9": "已放弃诊断文件",
           "49fc6c80e8": "诊断信息已发送",
-          "db3228e01a": "已打开查看文件",
-          "a2b3505c77": "已创建查看文件"
+          "db3228e01a": "已打开诊断文件",
+          "a2b3505c77": "已创建诊断文件"
         },
         "PrivacyPane": {
           "36e0e2e63b": "环境变量，取消设置并重新启动以重新启用",
