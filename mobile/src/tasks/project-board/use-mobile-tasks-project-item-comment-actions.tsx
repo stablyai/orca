@@ -7,10 +7,10 @@ import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import { projectRowType, splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import {
   githubProjectCommentUpdate,
-  githubProjectCommentWrite,
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
+import { useProjectRowCommentPost } from './use-project-row-comment-post'
 import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
 export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditorsModel) {
@@ -20,12 +20,10 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
     findProjectRowRepo,
     isProjectRowOpen,
     patchOpenProjectRowDetail,
-    projectCommentDraft,
     projectEditingCommentDraft,
     projectMutating,
     reportProjectRowError,
     setGithubProjectTable,
-    setProjectCommentDraft,
     setProjectEditingCommentDraft,
     setProjectEditingCommentId,
     setProjectMutating,
@@ -164,59 +162,7 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
     ]
   )
 
-  const addProjectRowComment = useCallback(
-    async (row: GitHubProjectRow): Promise<void> => {
-      if (!client || projectMutating) {
-        return
-      }
-      const slug = splitRepositorySlug(row.content.repository)
-      const body = projectCommentDraft.trim()
-      if (!slug || !row.content.number || !body) {
-        return
-      }
-      setProjectMutating(true)
-      setProjectRowDetailError('')
-      try {
-        const reply = await githubProjectCommentWrite.request(
-          client,
-          {
-            owner: slug.owner,
-            repo: slug.repo,
-            host: activeGitHubProjectHost,
-            number: row.content.number,
-            body
-          },
-          { timeoutMs: 30_000 }
-        )
-        const result = githubProjectCommentWrite.interpret(reply)
-        if (!result.ok) {
-          throw new Error(
-            result.error?.message ??
-              translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
-          )
-        }
-        setProjectCommentDraft('')
-        if (result.comment) {
-          patchOpenProjectRowDetail(row, (detail) => ({
-            ...detail,
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
-            comments: [...detail.comments, result.comment as DetailComment]
-          }))
-        }
-      } catch (err) {
-        triggerError()
-        reportProjectRowError(
-          row,
-          err instanceof Error
-            ? err.message
-            : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
-        )
-      } finally {
-        setProjectMutating(false)
-      }
-    },
-    [activeGitHubProjectHost, client, projectCommentDraft, projectMutating, setProjectCommentDraft]
-  )
+  const post = useProjectRowCommentPost(model)
 
   const updateProjectRowComment = useCallback(
     async (row: GitHubProjectRow, comment: DetailComment): Promise<void> => {
@@ -284,7 +230,7 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
   )
   return {
     mutateProjectRowIssueOrPr,
-    addProjectRowComment,
+    ...post,
     updateProjectRowComment
   }
 }
