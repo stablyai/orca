@@ -2,8 +2,8 @@ import { mkdtemp, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import * as git from '../../git/command-runner/git-exec-file'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
@@ -15,7 +15,11 @@ it('keeps the replacement ref when an earlier confirmation is queued for update-
   const path = await realpath(await mkdtemp(join(tmpdir(), 'orca-retained-branch-')))
   const repo = { id: 'repo', path, displayName: 'repo', badgeColor: '', addedAt: 1 }
   const worktreeId = `${repo.id}::${join(path, 'checkout')}`
-  const store = partialRuntimeStore({ getRepos: () => [repo], getRepo: () => repo })
+  const store = partialRuntimeStore({
+    getProjects: () => [],
+    getRepos: () => [repo],
+    getRepo: () => repo
+  })
   const cleanup = new RuntimePreservedBranchCleanup(() => store)
   const execute = git.gitExecFileAsync
   const run = (args: string[]) => execute(args, { cwd: path })

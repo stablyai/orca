@@ -10,7 +10,7 @@ import { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/d
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import { AgentSessionRecordStore } from './agent-session-record-store'
 import { readDeletedChats } from './agent-session-record-forgets'
 import { openAgentSessionRecordStoreOnce } from './agent-session-record-store-slot'

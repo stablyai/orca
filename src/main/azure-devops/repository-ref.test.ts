@@ -1,33 +1,56 @@
 import { expect, it, vi } from 'vitest'
-import { parseAzureDevOpsRepoRef } from './repository-ref'
+import {
+  getAzureDevOpsRepoRef,
+  parseAzureDevOpsRepoRef,
+  resolveAzureDevOpsRepoRef
+} from './repository-ref'
 
-it.each([
-  [
-    'https://fabrikam@dev.azure.com/fabrikam/_git/My%20App',
-    'https://dev.azure.com/fabrikam/My%20App'
-  ],
-  ['https://fabrikam.visualstudio.com/_git/App', 'https://fabrikam.visualstudio.com/App'],
-  [
-    'https://fabrikam.visualstudio.com/DefaultCollection/_git/App',
-    'https://fabrikam.visualstudio.com/DefaultCollection/App'
-  ]
-])('resolves the project of %s', (remoteUrl, apiBaseUrl) => {
-  expect(parseAzureDevOpsRepoRef(remoteUrl)?.apiBaseUrl).toBe(apiBaseUrl)
+vi.mock('../git/remotes/remote-url-probe', () => ({
+  readRemoteUrl: async () => 'git@ADO-Work:v3/acme/platform/web-app.git'
+}))
+vi.mock('../github/repositories/github-ssh-host-alias-resolution', () => ({
+  resolveSshConfigHostname: async (host: string, context: { wslDistro?: string }) => {
+    if (context.wslDistro !== 'Ubuntu') {
+      return { hostname: host }
+    }
+    if (host === 'ADO-Legacy') {
+      return { hostname: 'vs-ssh.visualstudio.com' }
+    }
+    const aliased = ['ADO-Work', 'C', 'ado-web', 'github.com'].includes(host)
+    return { hostname: aliased ? 'ssh.dev.azure.com' : host }
+  }
+}))
+
+const cloudRef = {
+  host: 'dev.azure.com',
+  organization: 'acme',
+  project: 'platform',
+  repository: 'web-app',
+  apiBaseUrl: 'https://dev.azure.com/acme/platform',
+  webBaseUrl: 'https://dev.azure.com/acme/platform/_git/web-app'
+}
+
+it('resolves case-sensitive SSH aliases only for eligible Azure DevOps remotes', async () => {
+  const context = { repoPath: '/repo', wslDistro: 'Ubuntu' }
+  expect(await getAzureDevOpsRepoRef('/repo', null, { wslDistro: 'Ubuntu' })).toEqual(cloudRef)
+  expect(
+    await resolveAzureDevOpsRepoRef('ssh://acme@ADO-Legacy:22/v3/acme/platform/web-app', context)
+  ).toMatchObject({
+    host: 'acme.visualstudio.com',
+    apiBaseUrl: 'https://acme.visualstudio.com/platform'
+  })
+  for (const ineligible of [
+    'https://ado-web/v3/acme/platform/web-app',
+    'C:/v3/acme/platform/web-app',
+    'git@github.com:v3/acme/platform/web-app',
+    'file://ssh.dev.azure.com/v3/acme/platform/web-app'
+  ]) {
+    expect(await resolveAzureDevOpsRepoRef(ineligible, context), ineligible).toBeNull()
+  }
 })
 
-it('uses the configured collection for Git requests from an Azure Server SSH clone', () => {
-  const remote = 'ssh://git@ssh.example.com:2222/tfs/Team/My%20Project/_git/App.git'
-  try {
-    vi.stubEnv('ORCA_AZURE_DEVOPS_API_BASE_URL', '')
-    expect(parseAzureDevOpsRepoRef(remote)).toBeNull()
-    vi.stubEnv('ORCA_AZURE_DEVOPS_API_BASE_URL', 'https://api.example.com/tfs/Team/')
-    expect(parseAzureDevOpsRepoRef(remote)).toMatchObject({
-      project: 'My Project',
-      repository: 'App',
-      apiBaseUrl: 'https://api.example.com/tfs/Team/My%20Project',
-      webBaseUrl: 'https://api.example.com/tfs/Team/My%20Project/_git/App'
-    })
-  } finally {
-    vi.unstubAllEnvs()
-  }
+it('reads a _git path on the dev.azure.com SSH host', () => {
+  expect(parseAzureDevOpsRepoRef('ssh://git@dev.azure.com/acme/platform/_git/web-app')).toEqual(
+    cloudRef
+  )
 })

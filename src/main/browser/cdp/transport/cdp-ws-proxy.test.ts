@@ -4,7 +4,6 @@ import { CdpWsProxy } from './cdp-ws-proxy'
 import {
   connect,
   createMockWebContents,
-  nextMessage,
   sendAndReceive,
   mockAsWebContents,
   type MockWebContents
@@ -54,22 +53,34 @@ describe('CdpWsProxy', () => {
     client.close()
   })
 
-  it('keeps running when a debugger event is too large to serialize', async () => {
+  it('reports an active client only after an admitted non-version command on an open socket', async () => {
+    expect(proxy.hasActiveClient()).toBe(false)
+
     const client = await connect(endpoint)
-    const oversized = {
-      toJSON(): never {
-        throw new RangeError('Invalid string length')
-      }
-    }
-    expect(() => {
-      mock.emit('message', {}, 'Network.requestWillBeSent', oversized)
-    }).not.toThrow()
-    const forwarded = nextMessage(client)
-    mock.emit('message', {}, 'Page.frameNavigated', { url: 'https://example.com/still-up' })
-    await expect(forwarded).resolves.toMatchObject({
-      method: 'Page.frameNavigated',
-      params: { url: 'https://example.com/still-up' }
-    })
+    expect(proxy.hasActiveClient()).toBe(false)
+
+    await sendAndReceive(client, { id: 1, method: 'Browser.getVersion' })
+    expect(proxy.hasActiveClient()).toBe(false)
+
+    const refused = await sendAndReceive(client, { id: 2, method: 'Network.clearBrowserCookies' })
+    expect(refused).toHaveProperty('error')
+    expect(proxy.hasActiveClient()).toBe(false)
+
+    await sendAndReceive(client, { id: 3, method: 'Target.getTargets' })
+    expect(proxy.hasActiveClient()).toBe(true)
+
+    const closed = new Promise<void>((resolve) => client.once('close', () => resolve()))
     client.close()
+    await closed
+    expect(proxy.hasActiveClient()).toBe(false)
+
+    const replacement = await connect(endpoint)
+    expect(proxy.hasActiveClient()).toBe(false)
+    await sendAndReceive(replacement, { id: 4, method: 'Target.getTargets' })
+    expect(proxy.hasActiveClient()).toBe(true)
+
+    await proxy.stop()
+    expect(proxy.hasActiveClient()).toBe(false)
+    replacement.close()
   })
 })

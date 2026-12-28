@@ -9,7 +9,7 @@ import type {
   WorkspaceLayoutModel
 } from '../workspace-layout-model'
 
-export type TerminalTabLocation = { workspaceKey: string; tab: LayoutTerminalTab }
+type TerminalTabLocation = { workspaceKey: string; tab: LayoutTerminalTab }
 
 export function findTerminalTab(
   model: WorkspaceLayoutModel,
@@ -87,11 +87,12 @@ export function withWorkspace(
 export function retireTerminalPane(
   model: WorkspaceLayoutModel,
   location: TerminalTabLocation,
-  leafId: string
+  leafId: string,
+  equalize = false
 ): WorkspaceLayoutModel {
   const { workspaceKey, tab } = location
   const workspace = model.workspaces[workspaceKey]!
-  const root = removeLayoutLeaf(tab.panes.root, leafId)
+  const root = removeLayoutLeaf(tab.panes.root, leafId, equalize)
   let nextWorkspace: WorkspaceLayout
   if (!root) {
     nextWorkspace = removeTabFromWorkspace(workspace, tab.id)
@@ -137,16 +138,4 @@ export function locateExitedSurface(
     return 'replaced'
   }
   return leaf?.ptyId && leaf.ptyId !== surface.ptyId ? 'replaced' : location
-}
-
-/** Retire the pane unless its terminal/incarnation was replaced; an already-removed pane is a no-op. */
-export function retireExitedSurface(
-  model: WorkspaceLayoutModel,
-  surface: ExitedSurface
-): WorkspaceLayoutModel | null {
-  const location = locateExitedSurface(model, surface)
-  if (location === 'gone') {
-    return model
-  }
-  return location === 'replaced' ? null : retireTerminalPane(model, location, surface.leafId)
 }

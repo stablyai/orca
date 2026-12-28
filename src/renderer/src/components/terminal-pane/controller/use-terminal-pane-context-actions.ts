@@ -1,70 +1,52 @@
 import { usePaneTitleRenameActions } from '../titles/use-pane-title-rename-actions'
 import { useCallback, useEffect } from 'react'
 import { useTerminalPaneContextMenu } from '../context-menu/use-terminal-pane-context-menu'
-import type { TerminalPaneMountedController } from '../mounting/use-terminal-pane-lifecycle-stage'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
 import { useTerminalQuickCommandHosts } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { useVisibleTerminalQuickCommandHosts } from '@/lib/terminal/quick-commands/use-visible-terminal-quick-command-hosts'
 
-export function useTerminalPaneContextActions(controller: TerminalPaneMountedController) {
-  const {
-    cancelPendingRenameFrames,
-    clearPaneScrollback,
-    closeRenameSession,
-    containerRef,
-    cwd,
-    expandedPaneIdRef,
-    forceBracketedMultilineTextPaste,
-    handleClearPaneTitleShortcut,
-    handleRequestClosePane,
-    handleStartRename,
-    managerRef,
-    paneCwdRef,
-    paneTitlesRef,
-    paneTransportsRef,
-    quickCommandGroupId,
-    quickCommandRepoId,
-    removePaneTitle,
-    changePaneTitle,
-    renameBlurCommitEnabledRef,
-    renameEnableBlurFrameRef,
-    renameFocusFrameRef,
-    renameInputRef,
-    renameRefocusFrameRef,
-    renameSessionIdRef,
-    renameSubmittedRef,
-    renameUserRequestedBlurCommitRef,
-    renameValue,
-    renamingPaneId,
-    rightClickToPaste,
-    setAgentSessionContinuation,
-    setAgentSessionFork,
-    setRenamingPaneId,
-    setTerminalError,
-    tabId,
-    toggleExpandPane,
-    worktreeId,
-    renamePrefillRef
-  } = controller
+export function useTerminalPaneContextActions({
+  tabSurface,
+  paneHost,
+  expansion,
+  dialogs,
+  errors,
+  titles,
+  rename,
+  config,
+  quickCommands,
+  persistence,
+  titleActions,
+  expandActions,
+  closeActions
+}: Pick<
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'expansion'
+  | 'dialogs'
+  | 'errors'
+  | 'titles'
+  | 'rename'
+  | 'config'
+  | 'quickCommands'
+  | 'persistence'
+  | 'titleActions'
+  | 'expandActions'
+  | 'closeActions'
+>) {
+  const { cwd, tabId, worktreeId } = tabSurface
+  const { containerRef, managerRef, paneCwdRef, paneTransportsRef } = paneHost
+  const { expandedPaneIdRef } = expansion
+  const { setAgentSessionContinuation, setAgentSessionFork } = dialogs
+  const { setTerminalError } = errors
+  const { forceBracketedMultilineTextPaste, rightClickToPaste } = config
+  const { quickCommandGroupId, quickCommandRepoId } = quickCommands
+  const { clearPaneScrollback } = persistence
+  const { toggleExpandPane } = expandActions
+  const { handleRequestClosePane } = closeActions
   const { handleRenameSubmit, handleRenameCancel, handleRenameBlur, handleRemoveTitle } =
-    usePaneTitleRenameActions({
-      renamingPaneId,
-      renameSubmittedRef,
-      renamePrefillRef,
-      renameValue,
-      paneTitlesRef,
-      removePaneTitle,
-      closeRenameSession,
-      setRenamingPaneId,
-      changePaneTitle,
-      renameBlurCommitEnabledRef,
-      renameUserRequestedBlurCommitRef,
-      renameRefocusFrameRef,
-      renameSessionIdRef,
-      renameInputRef,
-      renameFocusFrameRef,
-      renameEnableBlurFrameRef,
-      cancelPendingRenameFrames
-    })
+    usePaneTitleRenameActions({ titles, rename, titleActions })
 
   const contextMenu = useTerminalPaneContextMenu({
     tabId,
@@ -79,8 +61,6 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     expandedPaneIdRef,
     onRequestClosePane: handleRequestClosePane,
     onClearPaneScrollback: clearPaneScrollback,
-    onSetTitle: handleStartRename,
-    onClearPaneTitle: handleClearPaneTitleShortcut,
     onPasteError: setTerminalError,
     onAgentSessionForkReady: setAgentSessionFork,
     onAgentSessionContinuationReady: setAgentSessionContinuation,
@@ -118,19 +98,19 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
   const contextMenuLeafId = getContextMenuLeafId()
 
   return {
-    handleRenameSubmit,
-    handleRenameCancel,
-    handleRenameBlur,
-    handleRemoveTitle,
-    contextMenu,
-    refreshQuickCommandRemoteHost,
-    quickCommandHostLoadFailed,
-    quickCommandHostOwnershipPending,
-    visibleQuickCommandHosts,
-    getContextMenuLeafId,
-    contextMenuLeafId
+    renameActions: {
+      handleRenameSubmit,
+      handleRenameCancel,
+      handleRenameBlur,
+      handleRemoveTitle
+    },
+    paneMenu: {
+      contextMenu,
+      quickCommandHostLoadFailed,
+      quickCommandHostOwnershipPending,
+      visibleQuickCommandHosts,
+      getContextMenuLeafId,
+      contextMenuLeafId
+    }
   }
 }
-
-export type TerminalPaneContextController = TerminalPaneMountedController &
-  ReturnType<typeof useTerminalPaneContextActions>

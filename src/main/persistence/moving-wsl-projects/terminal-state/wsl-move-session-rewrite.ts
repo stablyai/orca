@@ -1,30 +1,27 @@
 /**
  * The saved session after a WSL move commits: the desktop's focus follows a moved workspace to the
  * host, and the host's partition starts from the session the move carried, so the first paint
- * shows the moved tabs before the host publishes. Native chats stay on this computer (owner
- * decision, option C), and terminals restart on the host, so neither is seeded.
+ * shows the moved tabs before the host publishes. Native chats stay on this computer with their
+ * records, and terminals restart on the host, so neither is seeded.
  */
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WslMoveFocusBeforePause } from '../../../../shared/wsl-move/wsl-move-cutover'
-import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
-import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WslMoveFocusBeforePause } from '#shared/wsl-move/wsl-move-cutover'
+import { filterWorkspaceSessionTabs } from '#shared/workspace-session/workspace-session-tab-filter'
+import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   mergeWorkspaceSessionArrayField,
   mergeWorkspaceSessionRecordField
-} from '../../../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/workspace-session/workspace-session-host-records'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   filterWorkspaceRows,
   workspaceIdsNamedByPartition
-} from '../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
-import {
-  parseWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace-session/workspace-session-stranded-partition-adoption'
+import { parseWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { WslMoveRewriteScope } from '../desktop-state/wsl-move-rewrite-scope'
 
 type SessionGlobals = Pick<
@@ -166,8 +163,6 @@ export function withoutDesktopFocus(session: WorkspaceSessionState): WorkspaceSe
 export function withoutPtyBindings(session: WorkspaceSessionState): WorkspaceSessionState {
   const {
     remoteSessionIdsByTabId: _remoteSessions,
-    desktopRelayOwnerByTabId: _relayOwners,
-    desktopRelayAdoptionVersion: _relayAdoption,
     terminalPtyIncarnationsByPaneKey: _incarnations,
     ...rest
   } = session
@@ -193,7 +188,7 @@ function isChatTab(tab: Pick<Tab, 'contentType'>): boolean {
 }
 
 /** Chat tabs, and the groups, focus and sleeping records that name them; they stay local. */
-function withoutChatTabs(session: WorkspaceSessionState): WorkspaceSessionState {
+export function withoutChatTabs(session: WorkspaceSessionState): WorkspaceSessionState {
   const chatIds = new Set(
     Object.values(session.unifiedTabs ?? {}).flatMap((tabs) =>
       tabs.filter(isChatTab).map((tab) => tab.id)

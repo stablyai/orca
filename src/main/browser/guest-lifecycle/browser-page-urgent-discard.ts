@@ -1,4 +1,4 @@
-import { BrowserGuestPriorityIndex } from '../../../shared/browser/guest-lifecycle/browser-guest-priority-index'
+import { BrowserGuestPriorityIndex } from '#shared/browser/guest-lifecycle/browser-guest-priority-index'
 import type { SystemMemoryLevel } from '../../memory/system-memory-pressure'
 
 // Chromium's urgent discarding: under critical memory pressure, free the least recently seen page

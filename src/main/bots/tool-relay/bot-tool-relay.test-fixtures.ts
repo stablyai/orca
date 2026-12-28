@@ -8,8 +8,8 @@ import {
 } from 'node:http'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { setSecretStore } from '../../../shared/secure-storage/secret-store'
-import { botToolsPath } from '../bot-tools-path'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
+import { botToolsPath } from '../tools/bot-tools-path'
 
 const servers: Server[] = []
 

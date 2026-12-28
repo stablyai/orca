@@ -1,7 +1,8 @@
 import type { Dirent, Stats } from 'node:fs'
 import { lstat, readdir, realpath, rm, stat } from 'node:fs/promises'
-import type { SkillPackageManifestV1 } from '../../../shared/skills/packages/skill-package-manifest'
+import type { SkillPackageManifestV1 } from '#shared/skills/packages/skill-package-manifest'
 import { runSkillCandidateTasks } from './skill-candidate-concurrency'
+import { skillFolderDigest } from './skill-folder-digest'
 import {
   SKILL_PACKAGE_OBSERVATION_LIMITS,
   observeSkillPackage,
@@ -29,6 +30,8 @@ export type SkillInstallFilesystem = {
   /** Optional batch enumeration bounds guest/remote round trips. Delete refuses absent primitives rather than guessing. */
   listEntries?(directories: readonly string[]): Promise<Map<string, SkillDirectoryEntry[]>>
   inspectPaths?(paths: readonly string[]): Promise<Map<string, SkillPathInspection>>
+  /** Discovery's content digest per folder; a folder that cannot be fully read is left out. */
+  folderDigests?(directories: readonly string[]): Promise<Map<string, string>>
   prepareExtractedSkill(path: string, manifest: SkillPackageManifestV1): Promise<void>
   observeSkill(
     path: string,
@@ -85,7 +88,16 @@ export const nativeSkillInstallFilesystem: SkillInstallFilesystem = {
           }
         ])
       )
+    ),
+  folderDigests: async (directories) => {
+    const digests = await runSkillCandidateTasks(
+      directories.map((directory) => async (): Promise<[string, string] | null> => {
+        const digest = await skillFolderDigest(directory).catch(() => null)
+        return digest === null ? null : [directory, digest]
+      })
     )
+    return new Map(digests.filter((entry) => entry !== null))
+  }
 }
 
 function direntKind(entry: Dirent): SkillFilesystemEntryKind {

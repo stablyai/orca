@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import {
   applyWorkspaceEmojiSuggestion,
   getActiveWorkspaceEmojiShortcode,
@@ -12,6 +13,11 @@ import {
   loadWorkspaceEmojiShortcodeDataset,
   useWorkspaceEmojiShortcodeDataset
 } from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
+import {
+  scheduleReplacementFocus,
+  useCompleteShortcodesOnLoad,
+  writeReplacementToFocusedInput
+} from './emoji-replacement-input'
 import type { StandardEmojiShortcodeEntry } from '../../../../shared/text/emoji-shortcode-catalog'
 
 type WorkspaceEmojiShortcodeInputOptions = {
@@ -20,6 +26,7 @@ type WorkspaceEmojiShortcodeInputOptions = {
   /** The field's maxLength; it stops typing only, so a replacement that would pass it is not applied. */
   maxLength?: number
   onValueChange: (value: string) => void
+  pendingShortcodes: PendingWorkspaceEmojiShortcodes
   value: string
 }
 
@@ -28,6 +35,7 @@ export function useWorkspaceEmojiShortcodeInput({
   inputRef,
   maxLength,
   onValueChange,
+  pendingShortcodes,
   value
 }: WorkspaceEmojiShortcodeInputOptions) {
   const [cursor, setCursor] = useState<number | null>(null)
@@ -65,36 +73,30 @@ export function useWorkspaceEmojiShortcodeInput({
   useEffect(() => cancelFocusFrame, [cancelFocusFrame])
 
   const applyReplacement = useCallback(
-    (replacement: WorkspaceEmojiReplacement): boolean => {
+    (replacement: WorkspaceEmojiReplacement, refocus = true): boolean => {
       // Why: cutting the result to fit would drop the user's text after the shortcode, or half an emoji.
       if (maxLength !== undefined && replacement.value.length > maxLength) {
         return false
       }
+      writeReplacementToFocusedInput(inputRef.current, replacement)
       onValueChange(replacement.value)
       setCursor(null)
       cancelFocusFrame()
-      focusFrameRef.current = requestAnimationFrame(() => {
-        focusFrameRef.current = null
-        inputRef.current?.focus({ preventScroll: true })
-        inputRef.current?.setSelectionRange(replacement.cursor, replacement.cursor)
-      })
+      if (refocus) {
+        scheduleReplacementFocus(focusFrameRef, inputRef, replacement)
+      }
       return true
     },
     [cancelFocusFrame, inputRef, maxLength, onValueChange]
   )
 
-  // An edit made before the dataset resolved skipped completion; re-run it once when the dataset lands.
-  const skippedCompletionRef = useRef(false)
-  useEffect(() => {
-    if (!datasetReady || !skippedCompletionRef.current) {
-      return
-    }
-    skippedCompletionRef.current = false
-    const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(value, cursor)
-    if (completedEmoji) {
-      applyReplacement(completedEmoji)
-    }
-  }, [applyReplacement, cursor, datasetReady, value])
+  useCompleteShortcodesOnLoad({
+    applyReplacement,
+    datasetReady,
+    inputRef,
+    pendingShortcodes,
+    value
+  })
 
   const handleValueChange = useCallback(
     (
@@ -102,9 +104,9 @@ export function useWorkspaceEmojiShortcodeInput({
       nextCursor: number | null = inputRef.current?.selectionStart ?? nextValue.length
     ) => {
       if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
-        skippedCompletionRef.current = true
         void loadWorkspaceEmojiShortcodeDataset()
       }
+      pendingShortcodes.edit(nextValue, nextCursor, inputRef.current?.selectionEnd)
       const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
       if (completedEmoji && applyReplacement(completedEmoji)) {
         return
@@ -112,7 +114,7 @@ export function useWorkspaceEmojiShortcodeInput({
       onValueChange(nextValue)
       setCursor(nextCursor)
     },
-    [applyReplacement, inputRef, onValueChange]
+    [applyReplacement, inputRef, onValueChange, pendingShortcodes]
   )
 
   const syncCursor = useCallback(

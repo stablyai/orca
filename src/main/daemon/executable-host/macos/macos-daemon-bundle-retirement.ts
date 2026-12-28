@@ -1,8 +1,11 @@
-import { readdir } from 'node:fs/promises'
+import { lstat, readdir, rename, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { rm } from '../../../filesystem/asar-transparent-fs'
-import { MAC_TERMINAL_HOST_BUNDLE } from './macos-daemon-bundle'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { macDaemonJitCopiesToKeep } from './macos-daemon-jit-copy'
+import { isDeadOwner } from './macos-bundle-publish-lock'
+import { isMacDaemonCopyClaimed, MAC_TERMINAL_HOST_BUNDLE } from './macos-daemon-bundle'
 
 const LSREGISTER =
   '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
@@ -24,7 +27,7 @@ export async function retireUnusedMacDaemonCopy(directory: string): Promise<void
       result.code === 1 &&
       !result.timedOut &&
       !result.outputTruncated
-    if (!unused) {
+    if (!unused || isMacDaemonCopyClaimed(directory)) {
       return
     }
     // Old copies retain their original bundle name when the helper is renamed.
@@ -41,9 +44,40 @@ export async function retireUnusedMacDaemonCopy(directory: string): Promise<void
         maxOutputBytes: 8192
       }).catch(() => {})
     }
+    if (isMacDaemonCopyClaimed(directory)) {
+      return
+    }
     await rm(directory, { recursive: true, force: true })
   } catch {
     // Retain code when its use cannot be verified.
+  }
+}
+
+const isRealDirectory = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    (entry) => entry.isDirectory(),
+    () => false
+  )
+
+/** A publisher that crashed after replacing a damaged copy leaves that copy in its lock. */
+async function retireCopiesOfDeadPublishers(lockDir: string): Promise<void> {
+  if (!(await isRealDirectory(lockDir))) {
+    return
+  }
+  for (const owner of (await readdir(lockDir).catch((): string[] => [])).filter(isDeadOwner)) {
+    if (!(await isRealDirectory(join(lockDir, owner)))) {
+      continue
+    }
+    // Moved out first, so the folder lsof checks is the one removed. If it stays, for example because
+    // it is in use, the next collection finds it under this name.
+    const moved = `${lockDir}.${owner}.unused`
+    try {
+      await rename(join(lockDir, owner), moved)
+    } catch {
+      continue
+    }
+    await retireUnusedMacDaemonCopy(moved)
+    await rmdir(lockDir).catch(() => {})
   }
 }
 
@@ -54,17 +88,22 @@ async function collect(
   protectedDirs?: ReadonlySet<string>
 ): Promise<void> {
   const names = await readdir(root).catch(() => [])
+  const fetchedAhead = await macDaemonJitCopiesToKeep(root, getAppEnvironment().getVersion())
   for (const name of names) {
     if (prefix && !name.startsWith(prefix)) {
       continue
     }
     const directory = join(root, name)
+    if (name.endsWith('.lock')) {
+      await retireCopiesOfDeadPublishers(directory)
+      continue
+    }
     // Preserve current, in-flight staging dirs, and origin bundles still referenced by handed-over PTYs for TCC.
     if (
       directory !== current &&
       !protectedDirs?.has(directory) &&
-      !name.includes(`.staging-${process.pid}-`) &&
-      !name.endsWith('.lock')
+      !fetchedAhead.has(directory) &&
+      !name.includes(`.staging-${process.pid}-`)
     ) {
       await retireUnusedMacDaemonCopy(directory)
     }

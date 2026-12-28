@@ -15,7 +15,6 @@ import {
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/work-items/task-source-runtime-capabilities'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
   runtimeHostConnectionState,
   type RuntimeHostConnectionState as RuntimeServerConnectionState

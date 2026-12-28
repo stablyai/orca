@@ -33,7 +33,7 @@ export async function inspectWorkspaceHooks(
   repo: Pick<WorkspaceHookOwner, 'path' | 'kind'>,
   background?: boolean
 ) {
-  // An offline bridge project's orca.yaml is reached only over 9P (slice 10): no hooks, as loadHooks.
+  // An offline bridge project's orca.yaml is reached only over 9P: no hooks, as loadHooks.
   if (wslBridgeOfflineDistroOfPath(repo.path)) {
     return { status: 'ok' as const, hasHooks: false, hooks: null, mayNeedUpdate: false }
   }

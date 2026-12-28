@@ -43,7 +43,7 @@ import {
   type AgentSessionInstructionsReceipt,
   type AgentSessionLaunchedInstructions
 } from './agent-session-instructions-receipt'
-import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
+import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory-pin'
 import {
   pickAgentSessionOption,
   recordAgentSessionRanOptions,

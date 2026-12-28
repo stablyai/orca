@@ -1,9 +1,11 @@
 import React, { useCallback, useState } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
   loadAntigravityAccountSwitchSessions,
+  warnRunningAntigravityTerminalsUnchecked,
   readAntigravityRunningSessionsPolicy
 } from '@/lib/provider-accounts/antigravity-account-switch-prompt'
 import {
@@ -15,7 +17,7 @@ import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-accou
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { ACCOUNTS_SECTION_IDS } from '../../settings/accounts/accounts-search'
-import { useOnLaterChange } from '../../settings/accounts/providers/use-on-later-change'
+import { useOnLaterChange } from '@/runtime/provider-accounts/sign-in/use-on-later-change'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
@@ -241,6 +243,9 @@ function AntigravitySwitcherForOwner({
           ) {
             announceAntigravityAccountSwitch(next, accountId, runtimeTarget.runtime === 'host')
           }
+          if (!sessions) {
+            warnRunningAntigravityTerminalsUnchecked(next)
+          }
         } catch (cause) {
           console.error('Failed to switch Antigravity account from status bar:', cause)
           announceAntigravityAccountSwitchFailure(cause)
@@ -348,6 +353,8 @@ function AntigravitySwitcherForOwner({
       />
     ) : null
 
+  const showPanelFooter = changed || resetCreditsFooter !== null
+
   return (
     <ProviderDetailsMenu
       provider={antigravity}
@@ -360,8 +367,8 @@ function AntigravitySwitcherForOwner({
       variant="account"
       accountLabel={accountLabel}
       panelFooter={
-        changed || resetCreditsFooter ? (
-          <div className="space-y-2">
+        <Collapse open={showPanelFooter} className="!mt-0">
+          <div className="space-y-2 pt-3">
             {resetCreditsFooter}
             {changed ? (
               <p className="text-[11px] text-muted-foreground">
@@ -372,12 +379,12 @@ function AntigravitySwitcherForOwner({
               </p>
             ) : null}
           </div>
-        ) : undefined
+        </Collapse>
       }
       open={open}
       onOpenChange={handleOpenChange}
     >
-      {rows.length > 0 ? (
+      <Collapse open={rows.length > 0}>
         <AccountSwitchSection
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={rows}
@@ -409,14 +416,13 @@ function AntigravitySwitcherForOwner({
             </AccountSwitchRowItem>
           ))}
         </AccountSwitchSection>
-      ) : (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={openAccountSettings}>
-            {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-          </DropdownMenuItem>
-        </>
-      )}
+      </Collapse>
+      <Collapse open={rows.length === 0}>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={openAccountSettings}>
+          {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
+        </DropdownMenuItem>
+      </Collapse>
     </ProviderDetailsMenu>
   )
 }

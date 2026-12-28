@@ -19,7 +19,6 @@ import {
   hasExplicitTuiLaunchCommand,
   structuredAgentCommandPlan
 } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
-import '../agent-session-wire/providers/structured-agent-session-adapter'
 import {
   providerDiagnostic,
   withProviderDiagnostic
@@ -65,9 +64,12 @@ export function assertStructuredAgentResolutionCurrent(
   }
 }
 
-/** `antigravityChatAuth` picks the home a host backend launches agy in. */
+/** `antigravityChatAuth` picks the home a host backend launches agy in; `zcodePlanSite` selects Z.AI vs BigModel. */
 export type StructuredAgentCommandSettings = Partial<
-  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'antigravityChatAuth'>
+  Pick<
+    GlobalSettings,
+    'agentCmdOverrides' | 'agentDefaultEnv' | 'antigravityChatAuth' | 'zcodePlanSite'
+  >
 >
 type CommandSettings = StructuredAgentCommandSettings
 type CommandOptions = NonNullable<Parameters<typeof resolveExecutableCommand>[1]>
@@ -207,11 +209,16 @@ export async function resolveStructuredAgentCommandAsync(
   agent: TuiAgent,
   settings: CommandSettings,
   options: CommandOptions = {},
-  stock: { command?: string } = {}
+  stock: { command?: string; resolve?: typeof resolveCliCommandAsync } = {}
 ): Promise<StructuredAgentCommand> {
   if (!hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
-    const resolved = await resolveGuestNativeProgramAsync(command, options)
+    const resolved = await resolveGuestNativeProgramAsync(
+      command,
+      options,
+      undefined,
+      stock.resolve
+    )
     return finalizeStockCommand(agent, command, resolved, options)
   }
   return finalizeOverride(

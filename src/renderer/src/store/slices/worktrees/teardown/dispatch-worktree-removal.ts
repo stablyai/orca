@@ -1,12 +1,12 @@
+import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { showNestedWorktreePreservedBranchesToast } from '@/components/sidebar/workspace-actions/deletion/nested-worktree-preserved-branches-toast'
+import { showNestedWorktreePreservedBranchesToast } from '@/store/slices/worktrees/teardown/nested-worktree-preserved-branches-toast'
 import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { callRuntimeRpcResponse } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -131,11 +131,7 @@ async function readConfirmedHostRow(
   }
   const repo = getRepoIdFromWorktreeId(worktreeId)
   const read = () =>
-    callRuntimeRpcResponse<
-      DetectedWorktreeListResult & {
-        removalReceipt?: { worktreeId: string; hostId: string; result: RemoveWorktreeResult }
-      }
-    >(
+    callRuntimeRpcResponse(
       target,
       'worktree.detectedList',
       { repo, acceptRepoCatalogKind: true, removalReceiptId },
@@ -219,12 +215,13 @@ async function requestWorktreeRemoval(
   }
   const selector = toRuntimeWorktreeSelector(worktreeId)
   const effectiveHostId = proof ? hostId : qualifyRuntimeCallHost(target, hostId)
-  const { result, _meta } = await callRuntimeRpcResponse<RemoveWorktreeResult>(
+  const { result, _meta } = await callRuntimeRpcResponse<RpcResultByMethod['worktree.rm']>(
     target,
     'worktree.rm',
     {
       worktree: proof ? { selector, runtimeId: proof.runtimeId, receiptId } : selector,
       ...(proof ? { waitForBackgroundRemoval: true } : {}),
+      supportsManualBranchRetry: true,
       ...(effectiveHostId ? { hostId: effectiveHostId } : {}),
       force,
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,

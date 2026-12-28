@@ -1,5 +1,5 @@
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { readOlderOrcaChatsPending } from '../../../../native-chat/agent-session-journal/journal-legacy-chats-pending'
+import { readOlderOrcaChatsPending } from '../../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-chats-pending'
 import { sessionIdFromStructuredWorkerIncarnation } from './structured-worker-incarnation'
 
 /** The store forgets a session only at rest and after its /clear successor, so a root gone from a

@@ -9,14 +9,14 @@ import { RichMarkdownTrailingParagraph } from './rich-markdown-trailing-paragrap
 import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
 import { RichMarkdownImage } from '../links/rich-markdown-linked-image'
-import Placeholder from '@tiptap/extension-placeholder'
+import { RichMarkdownPlaceholder } from './rich-markdown-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
-import { createRichMarkdownTable } from '../tables/rich-markdown-table'
-import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
+import { createRichMarkdownTable, richMarkdownTableCells } from '../tables/rich-markdown-table'
+import { TableRow } from '@tiptap/extension-table'
 import { BlockMath } from '@tiptap/extension-mathematics'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
-import { RichMarkdownInlineMath } from './rich-markdown-inline-math'
+import { RichMarkdownInlineMath, typesetMathOnceMounted } from './rich-markdown-inline-math'
 import { RichMarkdownClipboardLinkOrigin } from '../clipboard/rich-markdown-clipboard-link-origin'
 import {
   acquireLocalImageSrcLease,
@@ -46,7 +46,9 @@ import { RichMarkdownListKeymap } from '../lists/rich-markdown-list-keymap'
 import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
-import { RichMarkdownParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownParagraph, RichMarkdownUnindentedParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownUnderline } from './rich-markdown-underline'
+import { RichMarkdownSpaceAfterCode } from './rich-markdown-space-after-code'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
@@ -59,7 +61,9 @@ import {
 
 const RichMarkdownCode = Code.extend({
   // Permit linked code labels while keeping emphasis marks excluded.
-  excludes: 'code bold italic strike underline'
+  excludes: 'code bold italic strike underline',
+  // prepareMarkdownCodeSpans adds the rest of the fence, and Tiptap's own fence would double it.
+  renderMarkdown: (node, helpers) => `\`${helpers.renderChildren(node.content ?? [])}\``
 })
 
 export function createRichMarkdownExtensions({
@@ -67,6 +71,8 @@ export function createRichMarkdownExtensions({
   includePlaceholder = false,
   allowBase64Images = true,
   imageErrorLink = false,
+  hidesIndentation = false,
+  maxHighlightedCode = Infinity,
   htmlSuperscriptLinks = false,
   htmlSuperscriptLinkContext
 }: {
@@ -74,6 +80,8 @@ export function createRichMarkdownExtensions({
   includePlaceholder?: boolean
   allowBase64Images?: boolean
   imageErrorLink?: boolean
+  hidesIndentation?: boolean
+  maxHighlightedCode?: number
   htmlSuperscriptLinks?: boolean
   htmlSuperscriptLinkContext?: RichMarkdownHtmlSuperscriptLinkContext
 }): AnyExtension[] {
@@ -91,14 +99,17 @@ export function createRichMarkdownExtensions({
       listKeymap: false,
       heading: false,
       paragraph: false,
-      trailingNode: false
+      trailingNode: false,
+      underline: false
     }),
+    RichMarkdownUnderline,
     RichMarkdownListKeymap,
     RichMarkdownListItem,
-    RichMarkdownParagraph,
+    hidesIndentation ? RichMarkdownUnindentedParagraph : RichMarkdownParagraph,
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
+    RichMarkdownSpaceAfterCode,
     RichMarkdownCodeBlockLowlight.extend({
       addNodeView() {
         // This component never reads getPos; earlier typing must not rerender it merely by shifting its position.
@@ -106,9 +117,7 @@ export function createRichMarkdownExtensions({
           update: positionStableNodeViewUpdate
         })
       }
-    }).configure({
-      defaultLanguage: null
-    }),
+    }).configure({ maxHighlightedCode }),
     RichMarkdownLink.configure({
       openOnClick: false,
       autolink: true
@@ -176,19 +185,27 @@ export function createRichMarkdownExtensions({
             releaseImageLease = undefined
             const fp = this.storage.filePath as string
             const runtimeContext = readRichMarkdownImageRuntimeContext(this.storage)
-            const contextVersionAtLoad = getImageContextVersion(this.storage)
             if (src && fp) {
               const access = documentResourceAccess(fp)
-              releaseImageLease = acquireLocalImageSrcLease(
+              const lease = acquireLocalImageSrcLease(
                 src,
                 fp,
                 undefined,
                 runtimeContext,
-                access
+                access,
+                (cachedSrc) => {
+                  // The new load ignores the read that just ended, so show its picture here.
+                  if (cachedSrc && img.src !== cachedSrc) {
+                    img.src = cachedSrc
+                  }
+                  loadImage(currentSrc)
+                }
               )
+              releaseImageLease = lease
               void loadLocalImageSrc(src, fp, undefined, runtimeContext, access).then(
                 (resolved) => {
-                  if (currentSrc !== src || currentContextVersion !== contextVersionAtLoad) {
+                  // Every reload, including one for a new context, takes a new lease.
+                  if (releaseImageLease !== lease || currentSrc !== src) {
                     return
                   }
                   if (resolved) {
@@ -269,10 +286,10 @@ export function createRichMarkdownExtensions({
     ...createOrcaDetailsExtensions(),
     createRichMarkdownTable(htmlSuperscriptLinks),
     TableRow,
-    TableHeader,
-    TableCell,
+    ...richMarkdownTableCells,
     RichMarkdownInlineMath,
     BlockMath.extend({
+      ...typesetMathOnceMounted,
       markdownTokenizer:
         BlockMath.config.markdownTokenizer &&
         typeof BlockMath.config.markdownTokenizer !== 'function'
@@ -302,12 +319,7 @@ export function createRichMarkdownExtensions({
   ]
 
   if (includePlaceholder) {
-    extensions.push(
-      Placeholder.configure({
-        includeChildren: true,
-        placeholder: getRichMarkdownPlaceholder
-      })
-    )
+    extensions.push(RichMarkdownPlaceholder.configure({ placeholder: getRichMarkdownPlaceholder }))
   }
 
   return extensions

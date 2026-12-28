@@ -1,4 +1,5 @@
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 type LocalRuntimeCapabilityObservation =
@@ -7,6 +8,7 @@ type LocalRuntimeCapabilityObservation =
 let observation: LocalRuntimeCapabilityObservation = { state: 'unlearned' }
 let localGitBashAvailable: boolean | undefined
 let localGitBashAvailableObservedAt: number | null = null
+let localGitBashRefreshCount = 0
 let refreshPromise: Promise<readonly RuntimeCapability[]> | null = null
 const knownListeners = new Set<(capabilities: readonly RuntimeCapability[]) => void>()
 const listeners = createListenerSet()
@@ -88,11 +90,15 @@ function startLocalRuntimeCapabilityProbe(): ReturnType<typeof window.api.runtim
 }
 
 export function refreshLocalRuntimeCapabilities(): Promise<readonly RuntimeCapability[]> {
+  const gitBashRefreshCountAtStart = localGitBashRefreshCount
   refreshPromise ??= startLocalRuntimeCapabilityProbe()
     .then((status) => {
-      if (typeof status.gitBashAvailable === 'boolean') {
-        localGitBashAvailable = status.gitBashAvailable
-        localGitBashAvailableObservedAt = Date.now()
+      if (
+        typeof status.gitBashAvailable === 'boolean' &&
+        // A disk search that landed since this probe started is newer than the host cache it read.
+        gitBashRefreshCountAtStart === localGitBashRefreshCount
+      ) {
+        recordLocalGitBash(status.gitBashAvailable)
       }
       const capabilities = [...(status.capabilities ?? [])]
       publish({ state: 'known', capabilities })
@@ -113,6 +119,22 @@ export function refreshLocalRuntimeCapabilities(): Promise<readonly RuntimeCapab
     publish({ state: 'pending' })
   }
   return refreshPromise
+}
+
+function recordLocalGitBash(available: boolean): void {
+  localGitBashAvailable = available
+  localGitBashAvailableObservedAt = Date.now()
+}
+
+/** The host searches the disk and updates its own cache too, so both sides give the same answer. */
+export async function refreshLocalGitBash(): Promise<void> {
+  try {
+    const available = await callRuntimeRpc<boolean>({ kind: 'local' }, 'host.gitBash.isAvailable')
+    localGitBashRefreshCount += 1
+    recordLocalGitBash(available)
+  } catch {
+    // Keep the last answer; launches fall back as before.
+  }
 }
 
 export function readLocalRuntimeGitBashObservation(): {

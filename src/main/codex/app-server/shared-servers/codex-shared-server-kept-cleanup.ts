@@ -162,7 +162,7 @@ async function runUnopenedKeptDelete(server: CodexSharedServer, input: KeptStop)
     return true
   }
   if (
-    [...server.leases].some((lease) => lease.sessionId === input.sessionId) ||
+    server.leases.hasSession(input.sessionId) ||
     roots.some((id) => server.router.isClaimed(id))
   ) {
     return false

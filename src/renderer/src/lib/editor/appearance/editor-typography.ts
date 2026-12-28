@@ -2,8 +2,6 @@ import type { CSSProperties } from 'react'
 import type { editor } from 'monaco-editor'
 import type { EditorTypography } from '../../../../../shared/editor/editor-typography'
 
-import '../../../../../shared/editor/editor-typography'
-
 /** Marks DOM code surfaces so opt-in font smoothing reaches them like Monaco. */
 export const EDITOR_TYPOGRAPHY_SURFACE_CLASS = 'editor-typography-surface'
 

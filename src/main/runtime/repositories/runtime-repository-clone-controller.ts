@@ -12,14 +12,16 @@ import type {
   CloneTargetArgs,
   CloneTargetCheck
 } from '../../../shared/git/clone/clone-target-check'
-import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { admitClonePath } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimeRepoIsRegistrationCandidate } from '../workspaces/catalog/runtime-worktree-selection'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
-import { withoutWin32Namespace } from './win32-namespaced-project-path'
+import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
 
 import {
   RepositoryCloneOperations,
@@ -106,24 +108,31 @@ export class RuntimeRepositoryCloneController {
     displayName?: string,
     cancellation?: CloneCancellation
   ): Promise<Repo> {
-    if (!this.deps.getStore()) {
+    const store = this.deps.getStore()
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const trimmedUrl = url.trim()
     const trimmedDestination = withoutWin32Namespace(destination.trim())
     if (!trimmedDestination) {
       throw new Error('Clone destination is required')
     }
-    const [{ deriveValidatedClonePath }, { runWithResolvedClonePathLock }] = await Promise.all([
-      import('../../git/repositories/cloning/repo-clone-path'),
-      import('../../git/repositories/cloning/clone-path-lock')
-    ])
-    const clonePath = deriveValidatedClonePath({
+    const [{ cloneUrlFromForgePage, deriveValidatedClonePath }, { runWithResolvedClonePathLock }] =
+      await Promise.all([
+        import('../../git/repositories/cloning/repo-clone-path'),
+        import('../../git/repositories/cloning/clone-path-lock')
+      ])
+    const trimmedUrl = cloneUrlFromForgePage(url.trim())
+    const requestedClonePath = deriveValidatedClonePath({
       url: trimmedUrl,
       destination: trimmedDestination,
       folderName
     })
     await refuseWslHostWindowsDrivePath(trimmedDestination)
+    const { clonePath, saved } = await admitClonePath(store, requestedClonePath, trimmedUrl)
+    if (saved) {
+      cancellation?.seal()
+      return saved
+    }
     return runWithResolvedClonePathLock(
       clonePath,
       async ({ resolvedDestination, resolvedClonePath }) => {
@@ -246,7 +255,7 @@ export class RuntimeRepositoryCloneController {
         onDelayedCleaned: () => cancellation?.markCleanedUpAfterUnconfirmed()
       })
       cancellation?.signal.throwIfAborted()
-      const stderr = error instanceof Error ? error.message : String(error)
+      const stderr = errorMessage(error)
       throw new Error(`Clone failed: ${getGitCloneFailureMessage(stderr, { clonePath })}`)
     }
     cancellation?.seal()

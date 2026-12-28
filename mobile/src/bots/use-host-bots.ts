@@ -9,11 +9,11 @@ import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { mergeHostBotListing, shownHostBotListings, type HostBotListing } from './host-bot-listing'
-import { hostBotsKey } from './host-bots-read'
+import { hostBotsKey } from './core/host-bots-read'
 import type { ListingTarget } from './host-bot-listing-read'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import * as botQueries from './host-bot-listing-query'
-import { useKeptServerBotListings } from './use-kept-server-bot-listings'
+import { useKeptServerBotListings } from './hosts/use-kept-server-bot-listings'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 const NO_LISTINGS: readonly HostBotListing[] = []

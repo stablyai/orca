@@ -8,7 +8,10 @@ export type SnapshotKittyKeyboardModes = {
   ) => void
 }
 
-export function bindSnapshotKittyKeyboardModes(session: ConnectPanePtySession): void {
+type SnapshotKittyKeyboardModesSession = SnapshotKittyKeyboardModes &
+  Pick<ConnectPanePtySession, 'kittyKeyboardModes' | 'rendererSequence'>
+
+export function bindSnapshotKittyKeyboardModes(session: SnapshotKittyKeyboardModesSession): void {
   session.applySnapshotKittyKeyboardModes = function (
     snapshotData: string,
     snapshot: { kittyKeyboardFlags?: number; snapshotSeq?: number }
@@ -22,6 +25,6 @@ export function bindSnapshotKittyKeyboardModes(session: ConnectPanePtySession): 
       return
     }
     // Publish the baseline atomically with flags so quiet panes can serialize coherently without waiting for more output.
-    session.recordRendererOrderedSeq({ seq: snapshot.snapshotSeq })
+    session.rendererSequence.record({ seq: snapshot.snapshotSeq })
   }
 }

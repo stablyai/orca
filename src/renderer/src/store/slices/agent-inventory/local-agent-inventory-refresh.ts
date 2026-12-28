@@ -1,3 +1,4 @@
+import { emitAgentInventoryRefreshed } from './agent-inventory-refresh-events'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { filterEnabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -37,6 +38,12 @@ export const sameAgentList = (
   const existingSet = new Set(existing)
   return existingSet.size === new Set(next).size && next.every((agent) => existingSet.has(agent))
 }
+
+export const isWslPreflightContext = (
+  context: ReturnType<typeof getLocalAgentPreflightContext>
+): boolean =>
+  Boolean(context?.wslDistro || context?.wslDefault) ||
+  (context?.projectRuntime?.status === 'resolved' && context.projectRuntime.runtime.kind === 'wsl')
 
 export function refreshLocalAgentInventory(
   set: AppStoreSet,
@@ -198,6 +205,13 @@ export function refreshLocalAgentInventory(
             )
           }
         })
+        if (
+          options.userInitiated &&
+          !isWslPreflightContext(context) &&
+          result.modelCatalogsExpired !== false
+        ) {
+          emitAgentInventoryRefreshed({ kind: 'local' })
+        }
       }
       return typed
     })
@@ -286,20 +300,14 @@ export function refreshLocalAgentInventory(
   return pending
 }
 
-/** Records whether a context's failed probe was an E9 refusal: a stopped distro, not a missing agent. */
+/** Records whether a context's failed probe was refused because its distro is stopped, not a missing agent. */
 export function markLocalAgentRefusal(
   lifecycle: Pick<LocalAgentInventoryLifecycle, 'refusedContextKeys' | 'stoppedContextKeys'>,
   contextKey: string,
   error: unknown
 ): void {
-  if (isWslDistroNotRunningRefusal(error)) {
-    lifecycle.refusedContextKeys.add(contextKey)
-  } else {
-    lifecycle.refusedContextKeys.delete(contextKey)
-  }
-  if (isWslDistroStoppedRefusal(error)) {
-    lifecycle.stoppedContextKeys.add(contextKey)
-  } else {
-    lifecycle.stoppedContextKeys.delete(contextKey)
-  }
+  const toggle = (keys: Set<string>, active: boolean) =>
+    active ? keys.add(contextKey) : keys.delete(contextKey)
+  toggle(lifecycle.refusedContextKeys, isWslDistroNotRunningRefusal(error))
+  toggle(lifecycle.stoppedContextKeys, isWslDistroStoppedRefusal(error))
 }

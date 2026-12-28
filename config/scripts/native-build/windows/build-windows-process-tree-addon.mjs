@@ -352,7 +352,7 @@ function applyWindowsProcessTreeBuildFixes() {
   }
   bindingGyp = bindingGyp.replace(
     '"include_dirs": []',
-    '"include_dirs": ["deps/node-addon-api"],\n          "defines": ["NAPI_CPP_EXCEPTIONS", "_HAS_EXCEPTIONS=1"]'
+    '"include_dirs": ["deps/node-addon-api"],\n          "defines": ["NAPI_CPP_EXCEPTIONS", "NODE_API_SWALLOW_UNTHROWABLE_EXCEPTIONS", "_HAS_EXCEPTIONS=1"]'
   )
   if (!bindingGyp.includes('"ExceptionHandling": 1')) {
     bindingGyp = bindingGyp.replace(

@@ -4,7 +4,7 @@ import { editorBufferSiblingViewIds, type EditorBufferViewIndex } from './editor
 
 export type FrameEditorDraftBaseline = {
   readonly draft: EditorDraft | null
-  /** True once this window locally edited or cleared the file after receiving it (ABA guard, H5). */
+  /** True once this window locally edited or cleared the file after receiving it (ABA guard). */
   readonly locallyEdited: boolean
 }
 

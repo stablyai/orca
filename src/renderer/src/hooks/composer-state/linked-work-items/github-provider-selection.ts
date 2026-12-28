@@ -1,45 +1,12 @@
-import type { ComposerModel } from '../composer-model'
-
-type GitHubProviderSelectionInput = Pick<
-  ComposerModel,
-  | 'applyLinkedWorkItem'
-  | 'baseBranchNamesWorkspace'
-  | 'branchAutoNameRef'
-  | 'eligibleRepos'
-  | 'handleBaseBranchPrSelect'
-  | 'isProjectGroupTarget'
-  | 'lastAutoNameRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'selectedRepo'
-  | 'selectedRepoGitHubSourceContext'
-  | 'setBaseBranch'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setName'
-  | 'setPushTarget'
-  | 'setStartFromResetHint'
-  | 'settings'
-  | 'smartSourceSelectionRef'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import {
   buildGitHubWorkspaceSource as toGitHubLinkedWorkItem,
   shouldApplyWorkspaceSourceAutoName
 } from '../../../../../shared/new-workspace/workspace-source'
-import { getLinkedItemDisplayName } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+import { getLinkedItemDisplayName } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
@@ -49,19 +16,30 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { SmartGitHubPrStartPointSelection } from './source-selection-decisions'
 
-export function useGitHubProviderSelection(input: GitHubProviderSelectionInput) {
+export function useGitHubProviderSelection(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'githubSourceApplication'
+    | 'branchStartPointActions'
+  >
+) {
+  const { eligibleRepos } = groups.composerTargetStore
+  const { isProjectGroupTarget, selectedRepo } = groups.runtimeTargetSelection
   const {
-    applyLinkedWorkItem,
-    baseBranchNamesWorkspace,
-    branchAutoNameRef,
-    eligibleRepos,
-    handleBaseBranchPrSelect,
-    isProjectGroupTarget,
-    lastAutoNameRef,
     linkedWorkItem,
     name,
-    selectedRepo,
     selectedRepoGitHubSourceContext,
+    setLinkedTaskSourceContext,
+    setLinkedWorkItem,
+    setName
+  } = groups.sourceContextState
+  const {
+    baseBranchNamesWorkspace,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -71,13 +49,12 @@ export function useGitHubProviderSelection(input: GitHubProviderSelectionInput) 
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
     setPushTarget,
-    setStartFromResetHint,
-    smartSourceSelectionRef
-  } = input
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
+  const { applyLinkedWorkItem } = groups.githubSourceApplication
+  const { handleBaseBranchPrSelect } = groups.branchStartPointActions
 
   const handleSmartGitHubItemSelect = useCallback(
     (item: GitHubWorkItem): void => {
@@ -145,6 +122,7 @@ export function useGitHubProviderSelection(input: GitHubProviderSelectionInput) 
           ? { isCrossRepository: normalizedItem.isCrossRepository }
           : {})
       })
+      startPointSelection.pending = resolvePrBase
       void resolvePrBase
         .then((result) => {
           if (smartSourceSelectionRef.current !== startPointSelection) {
@@ -166,6 +144,7 @@ export function useGitHubProviderSelection(input: GitHubProviderSelectionInput) 
           if (smartSourceSelectionRef.current !== startPointSelection) {
             return
           }
+          startPointSelection.pending = undefined
           setBaseBranch(undefined)
           setCompareBaseRef(undefined)
           setPushTarget(undefined)

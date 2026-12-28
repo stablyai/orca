@@ -11,7 +11,7 @@ import type {
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { sanitizeTerminalLayoutPaneTitlesForLabels } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
 import { resolveTerminalLayoutRoot } from '../../hosted-terminals/actions/remote-terminal-layout-resolution'
-import { retainLocalScrollbackInRemoteLayout } from '@/components/terminal-pane/snapshots/remote-layout-scrollback-retention'
+import { retainLocalScrollbackInRemoteLayout } from '@/lib/terminal/layout/remote-layout-scrollback-retention'
 import { getRemoteRuntimePtyEnvironmentId } from '../../hosted-terminals/identity/remote-runtime-pty-owner'
 import {
   HOST_TERMINAL_SURFACE_SEPARATOR,

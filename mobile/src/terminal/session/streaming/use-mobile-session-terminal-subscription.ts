@@ -1,4 +1,6 @@
+import type { MobileSessionTerminalSubscriptionScope } from './mobile-session-terminal-subscription-scope'
 import { useCallback } from 'react'
+import { releaseCreatedTabOnExit } from '../../../session/tabs/unlisted-created-tab'
 import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
 import * as nativeChatTerminalStream from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
 import {
@@ -17,42 +19,34 @@ import { updateTerminalCwdFromStreamEvent } from './terminal-stream-cwd'
 import * as terminalOutput from '../../output-flow/terminal-output-ack'
 import { acceptTerminalLayoutSeq } from './terminal-stream-layout'
 import { createTerminalStreamResumeCursor } from './terminal-stream-resume'
-import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
-import type { MobileSessionTerminalSubscriptionScope } from './mobile-session-terminal-subscription-scope'
 
 const snapshotByteBudget = mobileTerminalSnapshotByteBudget()
 
 export function useMobileSessionTerminalSubscription(
   scope: MobileSessionTerminalSubscriptionScope
 ) {
+  const { client, clientId } = scope.connection
   const {
-    client,
-    clientId,
     terminalCwdRef,
-    getTerminalPaneViewport,
     terminalUnsubsRef,
     subscribingHandlesRef,
     initializedHandlesRef,
-    terminalResume,
     terminalDiagnosticsRef,
     viewportResubscribeBudgetRef,
     webReadyHandlesRef,
-    activeHandleRef,
     subscribeSeqRef,
-    layoutSeqRef,
-    scheduleDelayedAction,
-    showToast,
-    markNativeChatInputLeaseReady,
-    showNativeChatRef,
-    getTerminalRef,
-    unsubscribeTerminal,
-    signalTerminalInventoryRecovery
-  } = scope
+    layoutSeqRef
+  } = scope.streams
+  const { getTerminalPaneViewport } = scope.panes
+  const { terminalResume, getTerminalRef, unsubscribeTerminal } = scope.subscriptions
+  const { activeHandleRef } = scope.selection
+  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { markNativeChatInputLeaseReady, showNativeChatRef } = scope.nativeChat
+  const { signalTerminalInventoryRecovery } = scope.inventoryRecovery
   const subscribeToTerminal = useCallback(
     (handle: string, options?: MobileTerminalSubscribeOptions): boolean => {
       noteExplicitTerminalOpen(scope, handle, options, subscribeToTerminal)
-      const { viewportRef, viewportMeasuredRef, terminalFrameRef } =
-        getTerminalPaneViewport?.(handle) ?? scope
+      const { viewportRef, viewportMeasuredRef, terminalFrameRef } = getTerminalPaneViewport(handle)
       const diagnostics = terminalDiagnosticsRef.current
       const logSkippedGate = (reason: string) =>
         diagnostics.streamSkipped(handle, reason, handle === activeHandleRef.current)
@@ -81,7 +75,7 @@ export function useMobileSessionTerminalSubscription(
       if (!covered) {
         const ref = getTerminalRef(handle)
         // Under another screen only native chat's input lease, which carries no output, may subscribe.
-        if (!ref || !scope.routeShownRef.current) {
+        if (!ref || !scope.panes.routeShownRef.current) {
           logSkippedGate(ref ? 'route-covered' : 'no-webview-ref')
           return false
         }
@@ -151,6 +145,14 @@ export function useMobileSessionTerminalSubscription(
           diagnostics.firstStreamEvent(handle, seq, data.type)
           if (data.type === 'end' || data.type === 'error') {
             resume.ended(data.type)
+            releaseCreatedTabOnExit(
+              {
+                pendingSelectionRef: scope.selection.pendingSelectionRef,
+                selectedSessionTabIdRef: scope.tabState.selectedSessionTabIdRef
+              },
+              handle,
+              data.type
+            )
             lifetime.end()
             return
           }
@@ -313,11 +315,5 @@ export function useMobileSessionTerminalSubscription(
       signalTerminalInventoryRecovery
     ]
   )
-  return {
-    subscribeToTerminal
-  }
+  return { subscribeToTerminal }
 }
-
-export type MobileSessionTerminalSubscriptionModel =
-  MobileSessionTerminalSubscriptionFoundationModel &
-    ReturnType<typeof useMobileSessionTerminalSubscription>

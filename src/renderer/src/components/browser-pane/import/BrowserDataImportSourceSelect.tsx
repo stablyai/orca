@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { BrowserBrandIcon } from './BrowserBrandIcon'
-import type { BrowserImportSourceOption } from './browser-data-import-model'
+import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 
 type BrowserDataImportSourceSelectProps = {
   options: readonly BrowserImportSourceOption[]

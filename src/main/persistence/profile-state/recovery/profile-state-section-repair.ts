@@ -5,10 +5,9 @@ import {
   ProfileStateRecoveryCommandError,
   profileStateRepairSectionApproval,
   type ProfileStateRecoveryRepairSection
-} from '../../../../shared/orca-profiles/profile-state-recovery-command'
+} from '#shared/orca-profiles/profile-state-recovery-command'
 import type { ProfileStateMaintenance } from '../access/profile-state-access'
 import { profileHasPendingProjectMove } from '../../../orca-profiles/project-transfer/profile-project-move-record'
-import '../automation-runs/profile-state-automation-runs'
 import { readProfileStateAutomationRunsDocument } from '../automation-runs/profile-state-automation-runs-reader'
 import { profileStateDatabaseBackups } from '../backup/profile-state-backup-path'
 import {
@@ -29,7 +28,8 @@ import {
   assertProfileStateRepairRevision,
   readProfileStateRevision
 } from '../database/profile-state-revision'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type ProfileStateRepairSection = ProfileStateRecoveryRepairSection & {
   backupCreatedAtMs?: number
@@ -65,7 +65,7 @@ export function repairProfileStateSections(options: {
   try {
     plan = planProfileStateSectionRepair(location)
   } catch (error) {
-    reason = error instanceof Error ? error.message : String(error)
+    reason = errorMessage(error)
   }
   if (plan === undefined) {
     throw new ProfileStateRecoveryCommandError(
@@ -116,7 +116,7 @@ function assertProfileOpens(
   } catch (error) {
     throw new ProfileStateRecoveryCommandError(
       'runtime_error',
-      `Orca replaced the damaged sections, but the profile still can't be opened (${error instanceof Error ? error.message : String(error)}). The profile as it was before the repair is kept in ${quarantineDirectory}.`
+      `Orca replaced the damaged sections, but the profile still can't be opened (${errorMessage(error)}). The profile as it was before the repair is kept in ${quarantineDirectory}.`
     )
   } finally {
     authority.close()

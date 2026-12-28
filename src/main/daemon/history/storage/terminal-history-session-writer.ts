@@ -112,7 +112,7 @@ export class TerminalHistorySessionWriter {
     this.logGeneration = generation
     this.logBytes = LOG_HEADER_BYTES
     this.lastRecordedCwd = effectiveCwd
-    if (meta?.lastProbedCwd !== undefined) {
+    if (meta?.lastProbedCwd !== undefined || meta?.movedFolders !== undefined) {
       await updateTerminalHistoryProbedCwd(this.dir, null)
     }
     await clearTerminalHistoryRecoveryProtectionAsync(this.dir)

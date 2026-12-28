@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
@@ -24,7 +25,7 @@ export async function readRuntimeDirectory(
       ...(access ? { access } : {})
     })
   }
-  return callRuntimeRpc<DirEntry[]>(
+  return callRuntimeRpc<Extract<RpcResultByMethod['files.readDir'], DirEntry[]>>(
     remoteArgs.target,
     'files.readDir',
     { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath, ...options },

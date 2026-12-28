@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef } from 'react'
 import type { CustomPet } from '../../../../shared/pets/pet-types'
 import type { PetAnimationName } from './pet-animation'
-import type { DetectedSpriteCacheEntry } from './pet-blob-cache'
+import type { DetectedSpriteCacheEntry } from '@/store/slices/ui/pet-blob-cache'
 import { buildSpriteAnimationCss } from './sprite-animation-css'
 
 type Sprite = NonNullable<CustomPet['sprite']>
@@ -48,7 +48,8 @@ export function SpriteFrame({
     frameWidth: sprite.frameWidth,
     scale,
     rowOffsetY: startY,
-    frameDurationsMs: anim?.frameDurationsMs
+    frameDurationsMs: anim?.frameDurationsMs,
+    animate
   })
   return (
     <>
@@ -62,8 +63,7 @@ export function SpriteFrame({
           backgroundSize: `${bgW}px ${bgH}px`,
           backgroundPosition: `${startX}px ${startY}px`,
           imageRendering: 'pixelated',
-          animation: animationCss,
-          animationPlayState: animate ? 'running' : 'paused'
+          animation: animationCss
         }}
       />
     </>

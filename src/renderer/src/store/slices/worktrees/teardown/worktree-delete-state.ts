@@ -160,10 +160,11 @@ export function createClearWorktreeDeleteState(
 export function keepReplaced(
   set: AppStoreSet,
   deleteStateKey: string,
+  deleteMark: WorktreeDeleteState | undefined,
   kept: Pick<RemoveWorktreeResult, 'replacementCheckoutUnconfirmed'>
 ): { ok: true } & KeptForCheckoutAtPath {
   set((s) => {
-    if (!s.deleteStateByWorktreeId[deleteStateKey]) {
+    if (!deleteMark || s.deleteStateByWorktreeId[deleteStateKey] !== deleteMark) {
       return s
     }
     const next = { ...s.deleteStateByWorktreeId }
