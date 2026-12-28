@@ -65,7 +65,7 @@ export class PluginSupervisor {
     this.entries.set(id, {
       state: 'running',
       crashes: options.resetRestarts ? [] : (prior?.crashes ?? []),
-      runningSince: Date.now(),
+      runningSince: performance.now(),
       restarts: options.resetRestarts ? undefined : prior?.restarts
     })
   }
@@ -81,7 +81,7 @@ export class PluginSupervisor {
     }
     const now = Date.now()
     if (info.alwaysRestart) {
-      return this.restartAlways(id, entry, now)
+      return this.restartAlways(id, entry)
     }
     const crashes = entry.crashes.filter((at) => now - at < this.config.crashWindowMs)
     if (crashes.length >= this.config.maxRestarts) {
@@ -94,10 +94,11 @@ export class PluginSupervisor {
     return { restart: true, delayMs: this.config.backoffMs[idx]!, attempt: crashes.length }
   }
 
-  private restartAlways(id: string, entry: Entry, now: number): PluginRestartDecision {
+  private restartAlways(id: string, entry: Entry): PluginRestartDecision {
     // Why not the crash window: pauses outgrow it, which would forget the crashes behind them.
     const wasHealthy =
-      entry.runningSince !== undefined && now - entry.runningSince >= ALWAYS_RESTART_HEALTHY_MS
+      entry.runningSince !== undefined &&
+      performance.now() - entry.runningSince >= ALWAYS_RESTART_HEALTHY_MS
     const restarts = wasHealthy ? 1 : (entry.restarts ?? 0) + 1
     const step = Math.min(restarts, ALWAYS_RESTART_BACKOFF_MS.length) - 1
     this.entries.set(id, { state: 'restarting', crashes: [], restarts })

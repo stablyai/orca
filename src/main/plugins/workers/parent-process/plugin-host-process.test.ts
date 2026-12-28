@@ -10,6 +10,8 @@ import { WORKER_EVENTS } from '../../../../shared/plugins/workers/plugin-host-pr
 import { startPluginWorker } from './plugin-host-process'
 
 class FakeWorkerProcess extends EventEmitter {
+  // Above any real pid, so ending its process group reaches nothing.
+  pid = 2 ** 31 - 2
   connected = true
   stdout = new PassThrough()
   stderr = new PassThrough()
@@ -109,6 +111,32 @@ describe('startPluginWorker event delivery', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // Otherwise an update during startup could run two connected workers of one plugin.
+  it('reports a cancelled start only once the connection holder is gone', async () => {
+    const abort = new AbortController()
+    let settled = false
+    const cancelled = startPluginWorker({
+      pluginId: 'test.plugin',
+      rootDir: '/plugins/test.plugin',
+      mainEntry: 'worker.js',
+      entryPath: '/app/plugin-host-entry.js',
+      grantedCapabilities: [],
+      holdsConnection: true,
+      executeHostCall: async () => ({ ok: true, value: null }),
+      log: () => undefined,
+      signal: abort.signal
+    }).catch(() => {
+      settled = true
+    })
+    abort.abort()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(settled).toBe(false)
+
+    fakeWorker.current?.emit('exit', null)
+    await cancelled
+    expect(settled).toBe(true)
   })
 
   it('kills a worker whose unacknowledged backlog passes the queue bound', async () => {

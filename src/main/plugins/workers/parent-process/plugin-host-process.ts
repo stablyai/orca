@@ -238,6 +238,12 @@ export async function startPluginWorker(
     if (options.signal?.aborted) {
       onAbort()
     }
+  }).catch(async (error: unknown) => {
+    // Why: the next worker of this plugin may start as soon as this rejects.
+    if (holdsConnection && child.pid !== undefined && !exited) {
+      await new Promise<void>((resolve) => child.once('exit', () => resolve()))
+    }
+    throw error
   })
 
   const requests: PluginWorkerRequestChannel = {
