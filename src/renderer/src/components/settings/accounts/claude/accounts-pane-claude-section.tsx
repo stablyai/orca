@@ -23,7 +23,10 @@ import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claud
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
-import { getClaudeSystemDefaultAuthWarning } from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
+import {
+  claudeCliLoginIsSignedOut,
+  getClaudeSystemDefaultAuthWarning
+} from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
 
 export function renderClaudeAccountsSection(
   model: AccountsPaneSectionModel,
@@ -91,17 +94,18 @@ function ClaudeAccounts({
   // System default belongs to the host home, never a WSL distro.
   const systemDefaultEmail =
     accountRuntime.runtime === 'host' ? claudeAccounts.systemDefaultEmail : undefined
+  const systemLogin = {
+    runtime: accountRuntime.runtime,
+    systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
+    reading: summary.systemUsage
+  }
   const systemDefaultAuthWarning = summary.systemActive
-    ? getClaudeSystemDefaultAuthWarning({
-        runtime: accountRuntime.runtime,
-        systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
-        reading: summary.systemUsage
-      })
+    ? getClaudeSystemDefaultAuthWarning(systemLogin)
     : null
   const systemClaudeNeedsSignIn =
     !skipsWslLanes && !shownLaneBlocked && systemDefaultAuthWarning !== null
   const signInFound =
-    systemDefaultAuthWarning !== 'missing' &&
+    !claudeCliLoginIsSignedOut(systemLogin) &&
     (!!systemDefaultEmail || summary.systemUsage?.status === 'ok')
   // Warn only with copy evidence; saving one’s own login as an account is normal.
   const systemDefaultIsSaved =
