@@ -6,6 +6,7 @@ import {
   type ExecutionHostId
 } from '../../execution-host/execution-host'
 import type { ExecutionHostRegistryEntry } from '../../execution-host/execution-host-registry-entry'
+import { parseRelayedWslHostEnvironmentId } from './relayed-wsl-host-id'
 import { englishTranslate, type CopyTranslate } from '../../i18n/english-translate'
 import type { RelayedWslHostView } from './relayed-wsl-host-view'
 
@@ -17,7 +18,7 @@ let answeredMachinesKey = ''
 const listeners = new Set<() => void>()
 // Machines whose contact dropped since they last answered a list: what they listed may be out of
 // date (a host may have stopped idle meanwhile), so nothing automatic follows their hosts until a
-// fresh list answers (E9).
+// fresh list answers.
 let unverifiedMachines: ReadonlySet<string> = new Set()
 // Bumped at each contact drop and regain: a list read that started before a machine's latest one
 // may carry the pre-outage list, so only a read started since can vouch for it again.
@@ -32,6 +33,10 @@ function republish(): void {
 /** Taken when a host-list read starts; pass it back with the machines that read answered for. */
 export function relayedWslContactEpoch(): number {
   return contactEpoch
+}
+
+export function relayedWslMachineContactEpoch(pairedEnvironmentId: string): number {
+  return contactChangedAt.get(pairedEnvironmentId) ?? 0
 }
 
 /** A paired machine's contact dropped: its last list no longer says which hosts are awake. */
@@ -77,7 +82,7 @@ function verifiedBy(listed: RelayedWslMachinesListed | undefined): ReadonlySet<s
   }
   const next = new Set(unverifiedMachines)
   for (const id of listed.machineIds) {
-    if ((contactChangedAt.get(id) ?? 0) <= listed.readStartedAt) {
+    if (relayedWslMachineContactEpoch(id) <= listed.readStartedAt) {
       next.delete(id)
     }
   }
@@ -101,7 +106,7 @@ export function isRelayedWslMachineUnverified(pairedEnvironmentId: string): bool
 }
 
 /** Publishes a list, and verifies the machines it answered for in the same step: no listener ever
- *  sees a machine verified alongside the list from before it answered (E9). */
+ *  sees a machine verified alongside the list from before it answered. */
 export function setRelayedWslHosts(
   next: readonly RelayedWslHostView[],
   answeredMachineIds?: readonly string[],
@@ -159,7 +164,7 @@ export function isLoadableRelayedWslHost(host: RelayedWslHostView): boolean {
 }
 
 /** Whether nothing but a person's call may reach it: streams and bot reads open on their own, so
- *  they follow only a host that is loadable and awake, never one its machine stopped idle (E9). */
+ *  they follow only a host that is loadable and awake, never one its machine stopped idle. */
 export function isFollowableRelayedWslHost(host: RelayedWslHostView): boolean {
   return (
     isLoadableRelayedWslHost(host) &&
@@ -168,7 +173,7 @@ export function isFollowableRelayedWslHost(host: RelayedWslHostView): boolean {
   )
 }
 
-/** The relayed hosts anything automatic may read: never one its machine stopped idle (E9). */
+/** The relayed hosts anything automatic may read: never one its machine stopped idle. */
 export function followableRelayedWslHostIds(hosts: readonly RelayedWslHostView[]): string[] {
   return hosts.filter(isFollowableRelayedWslHost).map((host) => host.environmentId)
 }
@@ -177,6 +182,30 @@ export function followableRelayedWslHostIds(hosts: readonly RelayedWslHostView[]
 export function relayedWslHostOf(hostId: string | null | undefined): RelayedWslHostView | null {
   const host = parseExecutionHostId(hostId)
   return host?.kind === 'runtime' ? (views.get(host.environmentId) ?? null) : null
+}
+
+/** Its machine's latest list no longer names it: removed there, so nothing will bring it back here. */
+export function isRemovedRelayedWslHost(environmentId: string | null): boolean {
+  const target = parseRelayedWslHostEnvironmentId(environmentId)
+  return (
+    target !== null &&
+    environmentId !== null &&
+    answeredMachines.has(target.pairedEnvironmentId) &&
+    !views.has(environmentId)
+  )
+}
+
+/** The distro of a relayed WSL host, listed or not: its id names it too. */
+export function relayedWslDistroOf(hostId: string | null | undefined): string | null {
+  const host = parseExecutionHostId(hostId)
+  if (host?.kind !== 'runtime') {
+    return null
+  }
+  return (
+    views.get(host.environmentId)?.distro ??
+    (parseRelayedWslHostEnvironmentId(host.environmentId)?.hostEnvironmentId.replace(/^wsl:/, '') ||
+      null)
+  )
 }
 
 /** A machine lists a host it stopped idle as not relayable (nothing answers until it wakes), yet
@@ -215,6 +244,7 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
   for (const [hostId, host] of hosts) {
     const view = relayedWslHostOf(hostId)
     if (!view) {
+      annotateUnlistedRelayedWslHost(hosts, host)
       continue
     }
     const paired = hosts.get(toRuntimeExecutionHostId(view.pairedEnvironmentId))
@@ -228,4 +258,25 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
         : { health: relayedWslHostHealth(view, paired?.health) })
     })
   }
+}
+
+/** Projects and chats still name a host its machine doesn't list: never show them its raw id. */
+function annotateUnlistedRelayedWslHost(
+  hosts: Map<ExecutionHostId, ExecutionHostRegistryEntry>,
+  host: ExecutionHostRegistryEntry
+): void {
+  const parsed = parseExecutionHostId(host.id)
+  const environmentId = parsed?.kind === 'runtime' ? parsed.environmentId : null
+  const target = parseRelayedWslHostEnvironmentId(environmentId)
+  const distro = relayedWslDistroOf(host.id)
+  const machine = target && hosts.get(toRuntimeExecutionHostId(target.pairedEnvironmentId))
+  if (!target || !distro || !machine) {
+    return
+  }
+  hosts.set(host.id, {
+    ...host,
+    label: formatRelayedWslHostLabel(distro, machine.label),
+    detail: RELAYED_WSL_HOST_DETAIL,
+    ...(isRemovedRelayedWslHost(environmentId) ? { health: 'disconnected' as const } : {})
+  })
 }

@@ -1,8 +1,8 @@
 import { createNativeChatFileHref, routeNativeChatHref } from './native-chat-href-routing'
+import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
 import { formatFileLinkLocation, parseFileLinkLocation } from '../../file-links/file-link-location'
 import {
   extractTerminalFileLinkReadings,
-  extractTerminalFileLinks,
   type ParsedTerminalFileLink
 } from '../../terminal/links/terminal-links'
 import { ROOTED_PATH_START_PATTERN } from '../../terminal/links/terminal-file-link-detection-ranges'
@@ -51,7 +51,12 @@ function looksLikeFilePath(link: ParsedTerminalFileLink, isProse: boolean): bool
   const hasLineSuffix = link.line !== null || link.column !== null
   const hasAlphabeticExtension = /\.[\p{L}][\p{L}\p{N}\p{M}_+-]*$/u.test(link.pathText)
   const hasPathExtension = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*$/u.test(link.pathText)
-  return hasRootedPrefix || hasLineSuffix || (isProse ? hasPathExtension : hasAlphabeticExtension)
+  return (
+    hasRootedPrefix ||
+    hasLineSuffix ||
+    (isProse ? hasPathExtension : hasAlphabeticExtension) ||
+    isKnownExtensionlessFilename(link.pathText.replace(/^.*[\\/]/s, ''))
+  )
 }
 
 // Require separators in prose; exact bare inline-code tokens are checked separately.
@@ -79,8 +84,13 @@ function selectExistingLinks(
   )
 }
 
-const SAFE_LEADING_BOUNDARY_PATTERN = /[\s([{'",;=]/
-const SAFE_TRAILING_BOUNDARY_PATTERN = /[\s)\]}>'",;.:。！？，、；：]/
+// Why quotes on both sides: which one opens differs by language (`“a”`, `„a“`, `»a«`).
+const SAFE_LEADING_BOUNDARY_PATTERN = /[\s\p{Ps}\p{Pi}\p{Pf}'",;=。！？，、；：｡､＂＇＜]/u
+const SAFE_TRAILING_BOUNDARY_PATTERN =
+  /[\s)\]}>'",;.:。！？，、；：｡､＂＇＞…]|(?![([{])[\p{Ps}\p{Pe}\p{Pi}\p{Pf}]/u
+// `src/a.ts（旧）.md` and `v1.0（旧）/a.md` name another file, which the detector cuts at the bracket.
+const LONGER_NAME_PATTERN =
+  /(?:…|[\p{Ps}\p{Pi}][^\r\n]{0,64}?[\p{Pe}\p{Pf}])(?:[\\/]|\.[\p{L}\p{N}])/uy
 const SENTENCE_PATH_PUNCTUATION_PATTERN =
   /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*([!?—。！？，、；：])/gu
 const QUOTED_TEXT_PATTERN = /"([^"\r\n]+)"|'([^"'\r\n]+)'/gu
@@ -102,6 +112,10 @@ function hasBoundedProseAfterDash(value: string, startIndex: number): boolean {
 
 function isSafeTrailingBoundary(value: string, endIndex: number): boolean {
   const boundary = value[endIndex]
+  LONGER_NAME_PATTERN.lastIndex = endIndex
+  if (LONGER_NAME_PATTERN.test(value)) {
+    return false
+  }
   if (boundary === undefined || SAFE_TRAILING_BOUNDARY_PATTERN.test(boundary)) {
     return true
   }
@@ -133,13 +147,20 @@ function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): 
   }
 }
 
+// Prose only links paths with a separator. Inline code can still name a bare file.
+const PROSE_OPTIONS = { skipBareFilenames: true }
+
 function appendTextSegment(
   value: string,
   find: FindFileLink,
   windowsHost: boolean,
   out: MarkdownNode[]
 ): void {
-  const { links: textLinks, guesses } = extractTerminalFileLinkReadings(value, windowsHost)
+  const { links: textLinks, guesses } = extractTerminalFileLinkReadings(
+    value,
+    windowsHost,
+    PROSE_OPTIONS
+  )
   const links = selectExistingLinks(
     [...textLinks, ...guesses]
       .filter((link) => !hasPartialPathBoundary(value, link))
@@ -190,9 +211,10 @@ function appendUnquotedText(
 function exactFileLink(
   value: string,
   find: FindFileLink,
-  windowsHost: boolean
+  windowsHost: boolean,
+  readings = extractTerminalFileLinkReadings(value, windowsHost)
 ): ParsedTerminalFileLink | null {
-  const { links, guesses } = extractTerminalFileLinkReadings(value, windowsHost)
+  const { links, guesses } = readings
   // Literal paths with an unmatched `)` are returned as guesses so host verification decides.
   const exactLink = [...links, ...guesses].find(
     (link) => link.startIndex === 0 && link.endIndex === value.length
@@ -265,22 +287,23 @@ function inlineCodeFileLink(
   if (!value) {
     return null
   }
+  const readings = extractTerminalFileLinkReadings(value, windowsHost)
   // Dotted bare words still need separators, keeping versions/model names plain.
-  const bare = extractTerminalFileLinks(value, windowsHost).find(
+  const bare = [...readings.links, ...readings.guesses].find(
     (candidate) =>
       candidate.startIndex === 0 &&
       candidate.endIndex === value.length &&
       !/[\\/]/.test(candidate.pathText) &&
       (!candidate.pathText.includes('.') || looksLikeFilePath(candidate, false))
   )
-  const link = bare ? find(bare) : exactFileLink(value, find, windowsHost)
+  const link = bare ? find(bare) : exactFileLink(value, find, windowsHost, readings)
   return link ? createFileLinkNode(link, node) : null
 }
 
 function transformFileLinks(node: MarkdownNode, find: FindFileLink, windowsHost: boolean): void {
   if (node.type === 'link') {
     const route = routeNativeChatHref(node.url)
-    if (route.kind === 'file') {
+    if (route.kind === 'file' && route.pathKind !== 'literal') {
       // The location encoding is lossy (`a.png%3A3` reads back as line 3), so keep what was written.
       node.data = {
         ...linkData(node),

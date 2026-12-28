@@ -7,7 +7,7 @@ import {
   SettingsGroupInsetList
 } from '@/components/settings/section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -22,9 +22,9 @@ import {
   type ConnectorGitHubLinkedAccount,
   gitHubLinkedAccounts
 } from '../../../../../shared/connector-bot-github-contract'
-import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
-import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
+import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
+import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { botGitHubErrorMessage } from './bot-github-copy'
 
 /** The default is one of the bots turned on for GitHub. */
@@ -129,6 +129,7 @@ function GitHubLoginRow({
           service="GitHub"
           label={finishLabel}
           choices={connectorBrowserChoices('cloud', { hostId })}
+          keepViewForForeignHome
           size="sm"
           className="w-auto shrink-0"
           onOpened={followInstall}

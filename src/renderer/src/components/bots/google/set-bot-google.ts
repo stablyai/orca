@@ -7,13 +7,10 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import {
-  GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY,
-  type GoogleStatusView
-} from '../../../../../shared/google/google-connect-types'
+import { GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY } from '../../../../../shared/google/google-connect-types'
 import { googleEmailKey } from '../../../../../shared/google/google-bot-accounts'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botConnectorRowKey, forgetBotConnectorPage } from '../bot-connector-page'
+import { botConnectorRowKey, forgetBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import { refreshGoogle } from './google-connect-client'
 
 /** The bot's Google as a caller read it; the host refuses a save when it has changed since. */
@@ -66,7 +63,7 @@ async function coversEveryHostAccount(
   accounts: readonly string[],
   shown: readonly string[]
 ): Promise<boolean> {
-  const status = await callRuntimeRpc<GoogleStatusView>(target, 'google.status', {})
+  const status = await callRuntimeRpc(target, 'google.status', {})
   const chosen = new Set(accounts.map(googleEmailKey))
   return [...status.accounts.map((account) => account.email), ...shown].every((email) =>
     chosen.has(googleEmailKey(email))

@@ -152,7 +152,7 @@ export class RuntimeBrowserScreencasts {
         format: params.format,
         ...budget,
         ...viewport,
-        holdPaint: () => browserManager.holdPaintForCapture(guest.id),
+        holdPaint: () => browserManager.paintHolds.holdPaintForCapture(guest.id),
         setHostViewport: (size, opts) =>
           browserManager.setScreencastViewportInPane?.(browserPageId, guest.id, size, opts) ??
           Promise.resolve(false),
@@ -163,7 +163,7 @@ export class RuntimeBrowserScreencasts {
           }
         },
         onError: failStream,
-        noFrameMessage: windowHost.noFrameMessage
+        ...windowHost.captureOptions
       })
       pendingRecord.lanes.push(
         createScreencastLane(

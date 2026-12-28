@@ -1,3 +1,4 @@
+import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
@@ -18,6 +19,7 @@ export async function steerCodexTurn(
   expectedTurnId: string,
   input: {
     clientMessageId: string
+    liveTurnId?: string
     body: AgentJournalMessageItem
     timeoutMs?: number
     signal?: AbortSignal
@@ -35,6 +37,12 @@ export async function steerCodexTurn(
         return { kind: 'acquire' as const, reason: 'permission' as const }
       }
       checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+      if (
+        input.liveTurnId !== undefined &&
+        (!host.activeTurnIds?.has(expectedTurnId) || host.abortedTurnIds?.has(expectedTurnId))
+      ) {
+        refuseLiveInput()
+      }
       host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
       return {
         kind: 'sent' as const,
@@ -63,6 +71,12 @@ export async function steerCodexTurn(
     const answer = await admission.response
     return { turnId: readCodexTurnId(answer), via: 'steer' }
   } catch (error) {
+    if (input.liveTurnId !== undefined) {
+      if (error instanceof StructuredAgentSessionInputNotAdmitted) {
+        host.dispatchEchoes.disarm(input.clientMessageId)
+      }
+      throw error
+    }
     if (isCodexAppServerRequestError(error)) {
       const info = readRecord(readRecord(error.data).codexErrorInfo)
       if (readRecord(info.activeTurnNotSteerable).turnKind === 'compact') {

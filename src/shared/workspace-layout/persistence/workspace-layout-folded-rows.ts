@@ -3,7 +3,7 @@
 import type { TerminalTab } from '../terminal-tab-types'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import {
-  readCanonicalPtyOwners,
+  readCanonicalPtyOwnersForLegacyRows,
   readPersistedTerminalPtyIds,
   resolveCanonicalPtyClaim
 } from '../terminal-topology/legacy-terminal-row-claims'
@@ -19,10 +19,13 @@ export function adoptTouchedFoldedRows(
   let adopted = stored
   for (const key of workspaces) {
     const rows = stored.tabsByWorktree?.[key]
-    if (!rows) {
+    if (!rows?.length) {
       continue
     }
-    const canonical = readCanonicalPtyOwners(stored, key, rows)
+    const canonical = readCanonicalPtyOwnersForLegacyRows(stored, key, rows)
+    if (!canonical) {
+      continue
+    }
     for (const row of rows) {
       if (canonical.tabIds.has(row.id)) {
         continue

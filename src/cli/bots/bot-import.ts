@@ -4,12 +4,12 @@ import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { z } from 'zod'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOT_IMPORT_APP_LABELS, type BotImportSource } from '../../shared/bots/bot-import'
+import { BOT_IMPORT_APP_LABELS, type BotImportSource } from '../../shared/bots/create/bot-import'
 import {
   BotImportDoneInputSchema,
   BotImportPlanInputSchema
-} from '../../shared/bots/bot-import-cards'
-import { BOT_TEXT_LEFT_OUT, redactBotText } from '../../shared/bots/bot-text-scan'
+} from '../../shared/bots/create/bot-import-cards'
+import { BOT_TEXT_LEFT_OUT, redactBotText } from '../../shared/bots/sharing/bot-text-scan'
 import { botImportReadRefusal } from './bot-import-read-refusal'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { decodeInputText, readStdin } from '../arguments/flag-or-stdin-payload'
@@ -124,7 +124,7 @@ async function readForImport(path: string): Promise<string> {
 
 export const BOT_IMPORT_HANDLERS: Record<string, CommandHandler> = {
   'bot import sources': async ({ client, json }) => {
-    const result = await callBots<{ sources: BotImportSource[] }>(client, 'bots.import.sources', {})
+    const result = await callBots(client, 'bots.import.sources', {})
     printResult(result, json, (value) => formatBotImportSources(value.sources))
   },
   'bot import read': async ({ flags, cwd }) => {
@@ -140,7 +140,7 @@ export const BOT_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       cwd,
       BotImportPlanInputSchema
     )
-    const result = await callBots<{ message: string }>(client, 'bots.import.plan', {
+    const result = await callBots(client, 'bots.import.plan', {
       callerSessionId,
       plan
     })
@@ -153,7 +153,7 @@ export const BOT_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       cwd,
       BotImportDoneInputSchema
     )
-    const result = await callBots<{ message: string }>(client, 'bots.import.done', {
+    const result = await callBots(client, 'bots.import.done', {
       callerSessionId,
       done
     })

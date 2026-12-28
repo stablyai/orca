@@ -1,4 +1,4 @@
-import type { BotChangeScope } from '../../bots/bot-change-scope'
+import type { BotChangeScope } from '../../bots/core/bot-change-scope'
 import type { NotificationAttentionAcknowledgement } from '../../notifications/notification-settings-types'
 import type { CreateWorktreeResult } from '../../worktree/create-types'
 import type {
@@ -31,8 +31,10 @@ export type RuntimeClientEvent =
   | { type: 'gitStatusChanged'; repoId: string; worktreeIds?: string[] }
   /** Top-level settings whose values changed; a phone re-reads only the settings it shows. */
   | { type: 'settingsChanged'; keys: string[] }
-  /** The desktop Agents list's verdicts changed; worktree.ps carries them. */
-  | { type: 'agentListChanged' }
+  /** The desktop Agents list's verdicts changed; worktree.ps carries them.
+   *  `botIds`: bots whose chats' unread marks may have moved (empty when no bot chat changed;
+   *  absent from older hosts or on a whole-list reset, meaning any bot). */
+  | { type: 'agentListChanged'; botIds?: string[] }
   | {
       type: 'worktreesChanged'
       repoId: string
@@ -54,6 +56,9 @@ export type RuntimeClientEvent =
   | { type: 'pullRequestChanged'; worktreeId: string; repoId: string; branch: string }
   | ({ type: 'nativeChatLaunchDraftResolved' } & RuntimeNativeChatLaunchDraftResolution)
   | { type: 'terminalSideEffects'; batch: TerminalSideEffectBatch }
+  /** A terminal agent in this workspace finished or needs input. A desktop whose hidden window parked
+   *  its session mirrors resumes them so the notification is not held until it is shown. Old clients drop it. */
+  | { type: 'terminalAgentAttention'; worktreeId: string }
   /** Only while this host's own phone reads the sidebar feed; every other reader drops it. */
   | SidebarInputsChangedEvent
   // Paired clients lack ssh:state-changed IPC; publish host SSH transitions so their reconnect overlays update (STA-1468).
@@ -73,7 +78,7 @@ export type RuntimeClientEvent =
       reason?: 'definition' | 'run' | 'usage'
     }
   // Why: browser profiles live on the host; old clients drop the unknown type and refetch on their old triggers.
-  | { type: 'browserProfilesChanged' }
+  | { type: 'browserProfilesChanged'; defaultProfileSet?: true }
   /** A bot, its automations or its Activity's work changed; readers re-read. Old clients drop it, and
    *  ignore the scope: which bots (all when absent) and which kinds of change (any when absent); an
    *  `items` notice also carries every bot's Needs you count. */
@@ -89,6 +94,8 @@ export type RuntimeClientEvent =
   | { type: 'peerMailReturned' }
   /** This host's MCP server list changed; clients showing it re-read. Old clients drop it. */
   | { type: 'mcpServersChanged' }
+  /** This host freed Codex history outside a cleanup run; a client showing its size re-reads. Old clients drop it. */
+  | { type: 'codexHistorySizeChanged' }
   // Old clients drop the unknown type; the report RPC has the same run.
   | WorkspaceCleanupRunFinishedEvent
   | {

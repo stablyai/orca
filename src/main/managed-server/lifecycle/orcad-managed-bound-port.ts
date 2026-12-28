@@ -2,15 +2,15 @@
 import {
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { PRIMARY_RUNTIME_METADATA_FILE } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { PRIMARY_RUNTIME_METADATA_FILE } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import type { ServeReadiness } from '../../server/serve-readiness'
@@ -30,6 +30,7 @@ import {
   execOrcadRemote,
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
+import { refreshManagedOrcadSshAuthSock } from '../install/orcad-ssh-auth-sock'
 import {
   ORCAD_RUNTIME_METADATA_MAX_BYTES,
   parseEndpointPort,
@@ -37,9 +38,7 @@ import {
   posixMetadataIncarnationCheckShell
 } from '../install/orcad-runtime-metadata-parse'
 import type { OrcadHostTarget, OrcadHostTransport } from '../install/orcad-host-transport'
-import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
-
-export { parseEndpointPort, parseOrcadRuntimeMetadataEndpoint }
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 
 export type OrcadTunnelPortInput = {
   environment: KnownRuntimeEnvironment
@@ -141,11 +140,17 @@ export async function readActiveManagedOrcadReadiness(input: {
   })
 }
 
-async function readActiveSlotBoundPort(input: OrcadTunnelPortInput): Promise<number | null> {
+async function readActiveSlotBoundPort(
+  input: OrcadTunnelPortInput,
+  options?: { refreshSshAuthSock?: boolean }
+): Promise<number | null> {
   if (!input.environment.orcadDeployment) {
     return null
   }
   const context = await resolveOrcadRemoteContext(input.target, input.connection)
+  if (options?.refreshSshAuthSock) {
+    await refreshManagedOrcadSshAuthSock(context)
+  }
   const active = context.activationRecord.active
   if (!active) {
     return null
@@ -175,7 +180,7 @@ export async function resolveManagedOrcadTunnelPort(input: OrcadTunnelPortInput)
     throw new Error('Managed orcad environment is missing its SSH tunnel dependency.')
   }
   try {
-    return (await readActiveSlotBoundPort(input)) ?? access.remotePort
+    return (await readActiveSlotBoundPort(input, { refreshSshAuthSock: true })) ?? access.remotePort
   } catch (error) {
     // Post-forward identity validation still detects a wrong server when falling back.
     console.warn(

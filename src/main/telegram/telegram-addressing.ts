@@ -1,30 +1,31 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
-import type { Bot } from '../../shared/bot-types'
-import {
-  localTurnAwayNotice,
-  takeLocalNotice
-} from '../external-conversations/local-connector-admission'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { escapeRegex } from '../../shared/text/regex-escaping'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
+import { escapeRegex } from '#shared/text/regex-escaping'
+import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 
+export const telegramReplyAccount = (id: string): string => `telegram:${id}`
+
 export type TelegramBotRef = Pick<
   TelegramBotCredential,
-  'telegramBotId' | 'botId' | 'botUsername' | 'ownerUserId'
+  'telegramBotId' | 'botId' | 'botUsername' | 'ownerUserId' | 'installationId'
 >
 
 export const toTelegramBotRef = (c: TelegramBotCredential): TelegramBotRef => ({
   telegramBotId: c.telegramBotId,
   botId: c.botId,
   botUsername: c.botUsername,
-  ownerUserId: c.ownerUserId
+  ownerUserId: c.ownerUserId,
+  ...(c.installationId ? { installationId: c.installationId } : {})
 })
 
 export type TelegramConversationTarget = {
   telegramBotId: string
   chatId: number
   kind: 'dm' | 'topic' | 'chain'
+  /** The forum topic to post in; a reply chain can be inside one too. */
   threadId?: number
   rootMessageId?: number
 }
@@ -88,13 +89,60 @@ export function isPrivateTelegramChatId(chatId: number | string): boolean {
 
 export function telegramConversationExternalId(t: TelegramConversationTarget): string {
   const base = `telegram:${t.telegramBotId}:${t.chatId}:${t.kind}`
-  return t.kind === 'dm'
-    ? base
-    : `${base}:${t.kind === 'topic' ? (t.threadId ?? 0) : (t.rootMessageId ?? 0)}`
+  if (t.kind === 'dm') {
+    return base
+  }
+  // A chain inside a topic names it too: its saved thread may be gone when the chat posts again.
+  return t.kind === 'topic'
+    ? `${base}:${t.threadId ?? 0}`
+    : `${base}:${t.rootMessageId ?? 0}${t.threadId === undefined ? '' : `:${t.threadId}`}`
+}
+
+/** Resolves the most recently used paired owner DM destination for proactive Telegram posts. */
+export async function resolveTelegramOwnerPlace(
+  botsCache: ReadonlyMap<string, TelegramBotCredential>,
+  credentialStore: { listBots(): Promise<readonly TelegramBotCredential[]> },
+  stateStore: {
+    listPeople(telegramBotId: string): readonly { userId: string; lastSeenAt: number }[]
+  },
+  botId: string
+): Promise<OwnerPlaceTarget | null> {
+  const byId = new Map<string, TelegramBotCredential>()
+  const eligible = (c: TelegramBotCredential) =>
+    c.botId === botId && Boolean(c.ownerUserId && isPrivateTelegramChatId(c.ownerUserId))
+  for (const cred of botsCache.values()) {
+    if (eligible(cred)) {
+      byId.set(cred.telegramBotId, cred)
+    }
+  }
+  for (const cred of await credentialStore.listBots().catch(() => [])) {
+    if (eligible(cred) && !byId.has(cred.telegramBotId)) {
+      byId.set(cred.telegramBotId, cred)
+    }
+  }
+  let best: OwnerPlaceTarget | null = null
+  for (const cred of byId.values()) {
+    const lastUsedAt =
+      stateStore.listPeople(cred.telegramBotId).find((p) => p.userId === cred.ownerUserId)
+        ?.lastSeenAt ?? 0
+    if (!best || lastUsedAt > best.lastUsedAt) {
+      best = {
+        source: 'telegram',
+        externalId: telegramConversationExternalId({
+          telegramBotId: cred.telegramBotId,
+          chatId: Number(cred.ownerUserId!),
+          kind: 'dm'
+        }),
+        label: 'your Telegram DM',
+        lastUsedAt
+      }
+    }
+  }
+  return best
 }
 
 export function parseTelegramConversationExternalId(id: string): TelegramConversationTarget | null {
-  const [prefix, telegramBotId, chatRaw, kind, refRaw] = id.split(':')
+  const [prefix, telegramBotId, chatRaw, kind, refRaw, topicRaw] = id.split(':')
   const chatId = Number(chatRaw)
   if (prefix !== 'telegram' || !telegramBotId || !Number.isFinite(chatId)) {
     return null
@@ -108,7 +156,13 @@ export function parseTelegramConversationExternalId(id: string): TelegramConvers
     : kind === 'topic'
       ? { telegramBotId, chatId, kind: 'topic', threadId: ref }
       : kind === 'chain'
-        ? { telegramBotId, chatId, kind: 'chain', rootMessageId: ref }
+        ? {
+            telegramBotId,
+            chatId,
+            kind: 'chain',
+            rootMessageId: ref,
+            ...(Number(topicRaw) ? { threadId: Number(topicRaw) } : {})
+          }
         : null
 }
 
@@ -123,7 +177,7 @@ export function getRealReply(msg: TelegramMessage) {
     return undefined
   }
   const forumRoot =
-    Boolean(msg.is_topic_message || msg.chat.is_forum) &&
+    msg.is_topic_message === true &&
     msg.message_thread_id !== undefined &&
     r.message_id === msg.message_thread_id
   return forumRoot ? undefined : r
@@ -133,6 +187,10 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
   if (String(getRealReply(msg)?.from?.id ?? '') === botId) {
     return true
   }
+  // Somebody else's words address no one here.
+  if (msg.forward_origin) {
+    return false
+  }
   const text = msg.text ?? msg.caption ?? ''
   const target = `@${username.toLowerCase()}`
   const byEnt = (msg.entities ?? msg.caption_entities ?? []).some((e) => {
@@ -141,8 +199,9 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
       (e.type === 'mention' && s === target) || (e.type === 'bot_command' && s.endsWith(target))
     )
   })
+  // `/@bot` is a link path; a real mention after a slash has its own entity.
   const mentionRe = new RegExp(
-    `(?:^|[^a-z0-9_]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
+    `(?:^|[^a-z0-9_/]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
   )
   return byEnt || mentionRe.test(text.toLowerCase())
 }
@@ -152,8 +211,26 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   if (from && String(from.id) !== botId) {
     return true
   }
-  const m = /^@([a-zA-Z0-9_]+)/.exec((msg.text ?? msg.caption ?? '').trimStart())
-  return Boolean(m && m[1]!.toLowerCase() !== username.toLowerCase())
+  if (msg.forward_origin) {
+    return false
+  }
+  const text = msg.text ?? msg.caption ?? ''
+  const trimmed = text.trimStart()
+  let target = /^@(\w+)/.exec(trimmed)?.[1]
+  if (trimmed.startsWith('/')) {
+    const entities = msg.entities ?? msg.caption_entities
+    if (entities) {
+      const offset = text.length - trimmed.length
+      const command = entities.find((e) => e.type === 'bot_command' && e.offset === offset)
+      if (!command) {
+        return false
+      }
+      target = /@(\w+)$/.exec(trimmed.slice(0, command.length))?.[1]
+    } else {
+      target = /^\/[a-z0-9_]{1,32}@([a-z0-9_]+bot)(?=\s|$)/i.exec(trimmed)?.[1]
+    }
+  }
+  return Boolean(target && target.toLowerCase() !== username.toLowerCase())
 }
 
 export function stripMention(text: string, username: string) {
@@ -190,30 +267,77 @@ export function parseTelegramCallbackDecision(
     : { kind: 'ignore' }
 }
 
-/** The notice for a sender the bot won't answer, at most hourly per person per chat; a notice
- *  that could not be sent leaves the next message free to try again. */
-export function telegramNotice(
-  noticeAt: Map<string, number>,
+export const telegramGreetingNotice = (
   botRef: TelegramBotRef,
-  bot: Bot,
-  role: 'owner' | 'member' | null,
+  chatId: number,
+  name: string,
+  botName: string,
+  messageThreadId?: number
+): TelegramRouteDecision => ({
+  kind: 'notice',
+  botRef,
+  chatId,
+  ...(messageThreadId !== undefined ? { messageThreadId } : {}),
+  text: `Hi ${name}! Send me a message anytime to ask ${botName}.`
+})
+
+export const telegramTurnAwayNotice = (
+  botRef: TelegramBotRef,
   msg: TelegramMessage,
+  text: string,
+  unsent: () => void,
+  messageThreadId?: number
+): TelegramRouteDecision => ({
+  kind: 'notice',
+  botRef,
+  chatId: msg.chat.id,
+  chatType: msg.chat.type,
+  messageThreadId,
+  replyToMessageId: msg.message_id,
+  text,
+  unsent
+})
+
+export const telegramGroupBinding = (
+  telegramBotId: string,
+  botId: string,
+  msg: TelegramMessage,
+  topicId: number | undefined,
+  bound: { conversationId: string; rootMessageId?: number } | null,
   now: number,
-  threadId?: number
-): TelegramRouteDecision {
-  const text = localTurnAwayNotice(bot, role)
-  const key = `${bot.paused ? 'paused:' : ''}${botRef.telegramBotId}:${msg.chat.id}:${msg.from?.id}`
-  if (!text || !takeLocalNotice(noticeAt, key, now)) {
-    return { kind: 'ignore' }
-  }
+  /** A new one is its own reply chain, though it is in a topic. */
+  asChain = false
+) => {
+  const itemIds = (msg.album ?? [msg]).map((m) => m.message_id)
+  const rootMessageId = bound?.rootMessageId ?? msg.message_id
+  // An existing thread keeps its id, and so its chat, whatever topic this message reports.
+  const target: TelegramConversationTarget =
+    (bound && parseTelegramConversationExternalId(bound.conversationId)) ??
+    (topicId !== undefined && !asChain
+      ? { telegramBotId, chatId: msg.chat.id, kind: 'topic', threadId: topicId }
+      : { telegramBotId, chatId: msg.chat.id, kind: 'chain', rootMessageId, threadId: topicId })
+  const externalId = telegramConversationExternalId(target)
+  const { id: chatId } = msg.chat
   return {
-    kind: 'notice',
-    botRef,
-    chatId: msg.chat.id,
-    chatType: msg.chat.type,
-    messageThreadId: threadId,
-    replyToMessageId: msg.message_id,
-    text,
-    unsent: () => noticeAt.delete(key)
+    target,
+    externalId,
+    itemIds,
+    place: {
+      kind: 'group' as const,
+      chatId: String(chatId),
+      threadId: bound?.conversationId,
+      externalId
+    },
+    thread: {
+      conversationId: externalId,
+      botId,
+      chatId,
+      kind: target.kind,
+      threadId: target.threadId,
+      rootMessageId: target.rootMessageId,
+      messageIds: [...new Set([rootMessageId, ...itemIds])],
+      lastHandledMessageId: msg.message_id,
+      updatedAt: now
+    }
   }
 }

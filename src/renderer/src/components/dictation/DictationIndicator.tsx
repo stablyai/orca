@@ -300,7 +300,7 @@ function DictationPill({ captureLive, anchor, failure, queued, cleanup }: Dictat
       className={cn(failedKind && 'border-destructive/40')}
     >
       {failedKind ? (
-        <DictationPillFailure kind={failedKind} />
+        <DictationPillFailure kind={failedKind} anchor={anchor} />
       ) : (
         <>
           <DictationPillCloseButton label={cancelLabel} />

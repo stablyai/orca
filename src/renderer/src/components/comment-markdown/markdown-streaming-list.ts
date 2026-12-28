@@ -3,20 +3,15 @@ import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import { rereadMarkdownNode, shiftMarkdownPositions } from './markdown-block-tree'
 import type { MarkdownBlock, MarkdownBlockSplit } from './markdown-top-level-blocks'
 
-function hasOtherBlocks(item: ListItem | undefined, allowLists: boolean, open = false): boolean {
+function hasOtherBlocks(item: ListItem | undefined, allowLists: boolean): boolean {
   if (!item) {
     return false
   }
-  return item.children.some((node) => {
-    if (allowLists && node.type === 'list') {
-      return node.children.some((child) => hasOtherBlocks(child, true, open))
-    }
-    // An unfinished fence opener can still become paragraph text.
-    if (open && node.type === 'code') {
-      return node.position?.start.line !== node.position?.end.line
-    }
-    return node.type !== 'paragraph'
-  })
+  return item.children.some((node) =>
+    allowLists && node.type === 'list'
+      ? node.children.some((child) => hasOtherBlocks(child, true))
+      : node.type !== 'paragraph'
+  )
 }
 
 export function appendToTightList(
@@ -63,8 +58,13 @@ export function appendToTightList(
   // Avoid retrying an unsupported block on every append.
   if (
     hasOtherBlocks(previousItem, allowLinksAndLists) ||
-    hasOtherBlocks(list.children.at(-1), allowLinksAndLists, true)
+    hasOtherBlocks(list.children.at(-1), allowLinksAndLists)
   ) {
+    return
+  }
+  // A tail that opens on a repeated number parses without the typed ordinals kept here.
+  const typed = previousItem.data?.hProperties?.value
+  if (typed !== undefined && typed === list.children.at(-1)?.data?.hProperties?.value) {
     return
   }
   const text = base > 0 ? ownRetainedString(source.slice(last.start)) : source.slice(last.start)

@@ -1,9 +1,9 @@
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { ipcMain, webContents, type IpcMainInvokeEvent } from 'electron'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { recordWindowPageAudioMuted } from '../../browser/guest-lifecycle/manager/window-page-rows'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { registerBrowserSiteDisplayHandlers } from './browser-site-display-ipc'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
 import {
   isBrowserViewportDimension,
@@ -43,23 +43,12 @@ export function pageGuest(
   return guest && !guest.isDestroyed() ? guest : null
 }
 
-export function registerBrowserGuestViewHandlers(): void {
-  ipcMain.removeHandler('browser:openDevTools')
-  ipcMain.removeHandler('browser:closeDevTools')
-  ipcMain.removeHandler('browser:setDevToolsDockBounds')
-  ipcMain.removeHandler('browser:addWordToDictionary')
-  ipcMain.removeHandler('browser:copyImageAt')
-  ipcMain.removeHandler('browser:setViewportOverride')
+export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar): void {
   ipcMain.removeAllListeners?.('browser:reportViewportScrollState')
-  ipcMain.removeHandler('browser:setAnnotationViewportBridge')
-  ipcMain.removeHandler('browser:acceptDownload')
-  ipcMain.removeHandler('browser:cancelDownload')
-  ipcMain.removeHandler('browser:publishClientPageMetadata')
-  ipcMain.removeHandler('browser:setPageAudioMuted')
 
-  registerBrowserSiteDisplayHandlers(pageGuestId)
+  registerBrowserSiteDisplayHandlers(pageGuestId, registrar)
 
-  ipcMain.handle(
+  registrar.handle(
     'browser:setPageAudioMuted',
     (
       event,
@@ -82,13 +71,13 @@ export function registerBrowserGuestViewHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  registrar.handle(
     'browser:openDevTools',
     (event, args: { browserPageId: string; inspectAt?: unknown; detach?: unknown }) => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return false
       }
-      return browserManager.openDevTools(
+      return browserManager.devTools.open(
         args.browserPageId,
         isPagePoint(args.inspectAt) ? args.inspectAt : undefined,
         { detach: args.detach === true }
@@ -96,13 +85,13 @@ export function registerBrowserGuestViewHandlers(): void {
     }
   )
 
-  ipcMain.handle('browser:closeDevTools', (event, args: { browserPageId: unknown }): void => {
+  registrar.handle('browser:closeDevTools', (event, args: { browserPageId: unknown }): void => {
     if (isTrustedBrowserRenderer(event.sender) && typeof args?.browserPageId === 'string') {
-      browserManager.closeDevTools(args.browserPageId)
+      browserManager.devTools.close(args.browserPageId)
     }
   })
 
-  ipcMain.handle(
+  registrar.handle(
     'browser:setDevToolsDockBounds',
     (
       event,
@@ -111,7 +100,7 @@ export function registerBrowserGuestViewHandlers(): void {
       if (!isTrustedBrowserRenderer(event.sender) || typeof args?.browserPageId !== 'string') {
         return null
       }
-      return browserManager.setDevToolsDockBounds(
+      return browserManager.devTools.setDockBounds(
         args.browserPageId,
         isValidBrowserGrabRect(args.bounds) ? args.bounds : null,
         args.snapshot === true
@@ -119,7 +108,7 @@ export function registerBrowserGuestViewHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  registrar.handle(
     'browser:addWordToDictionary',
     (event, args: { browserPageId: string; word: unknown }): boolean => {
       const guest = pageGuest(event, args?.browserPageId)
@@ -130,7 +119,7 @@ export function registerBrowserGuestViewHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  registrar.handle(
     'browser:copyImageAt',
     (event, args: { browserPageId: string; point: unknown }): boolean => {
       const guest = pageGuest(event, args?.browserPageId)
@@ -142,7 +131,7 @@ export function registerBrowserGuestViewHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  registrar.handle(
     'browser:setViewportOverride',
     (
       event,
@@ -167,7 +156,7 @@ export function registerBrowserGuestViewHandlers(): void {
           return false
         }
       }
-      return browserManager.setViewportOverride(args.browserPageId, args.override, {
+      return browserManager.viewports.setViewportOverride(args.browserPageId, args.override, {
         source: args.reapplyOnLoad === true ? 'load' : 'user'
       })
     }
@@ -203,7 +192,7 @@ export function registerBrowserGuestViewHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  registrar.handle(
     'browser:setAnnotationViewportBridge',
     (event, args: BrowserSetAnnotationViewportBridgeArgs): Promise<boolean> | boolean => {
       if (!isTrustedBrowserRenderer(event.sender)) {
@@ -242,17 +231,11 @@ export function registerBrowserGuestViewHandlers(): void {
     }
   )
 
-  registerLazyIpcHandleGroup(['browser:publishClientPageMetadata'], async (ipc) => {
-    const { registerBrowserClientPageMetadataHandler } =
-      await import('./browser-client-page-metadata-ipc')
-    registerBrowserClientPageMetadataHandler(ipc)
-  })
-
-  ipcMain.handle('browser:cancelDownload', (event, args: { downloadId: string }) => {
+  registrar.handle('browser:cancelDownload', (event, args: { downloadId: string }) => {
     if (!isTrustedBrowserRenderer(event.sender)) {
       return false
     }
-    return browserManager.cancelDownload({
+    return browserManager.downloads.cancelForRenderer({
       downloadId: args.downloadId,
       senderWebContentsId: event.sender.id
     })

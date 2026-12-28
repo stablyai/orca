@@ -17,6 +17,8 @@ import { shouldShowOnboarding } from '../onboarding/should-show-onboarding'
 export type FeatureTipsAppOpenDecision =
   | { kind: 'open'; tipId: FeatureTipId }
   | { kind: 'skip' }
+  // Everything is known and no tip is due: this launch is free for another one-time surface.
+  | { kind: 'idle' }
   | { kind: 'suppress-for-onboarding' }
 
 export function isCliFeatureTipCompleted(status: CliInstallStatus): boolean {
@@ -132,5 +134,5 @@ export function getFeatureTipsAppOpenDecision(args: {
     webClient: args.webClient,
     botsEnabled: args.botsEnabled
   })[0]
-  return nextTip ? { kind: 'open', tipId: nextTip.id } : { kind: 'skip' }
+  return nextTip ? { kind: 'open', tipId: nextTip.id } : { kind: 'idle' }
 }

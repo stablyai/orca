@@ -5,12 +5,11 @@ import type {
   BrowserPage,
   BrowserViewportPresetId
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { issueBrowserGuestNavigation } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import type { useBrowserPageReloadActions } from '../../navigate/use-browser-page-reload-actions'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { useServerPageOpenExternalResolver } from '../../describe-page/use-server-page-open-external'
-import '@/lib/browser/documents/file-preview'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
 import BrowserAddressBar from '../address-bar/BrowserAddressBar'
 import type { BrowserAddressBarEditSessionBinding } from '../address-bar/use-browser-address-bar-edit-session'
@@ -67,7 +66,7 @@ export function ClientHostedBrowserPageToolbar({
   addressBarEditSession: BrowserAddressBarEditSessionBinding
   addressBarInputRef: RefObject<HTMLInputElement | null>
   dismissAddressBarSuggestionsRef: RefObject<(() => void) | null>
-  navigateToUrl: (url: string) => void
+  navigateToUrl: (url: string) => boolean
   annotateTools: {
     elementTools: BrowserChromeElementTools
     markup: BrowserChromeMarkupTool
@@ -139,6 +138,7 @@ export function ClientHostedBrowserPageToolbar({
               </>
             }
             loading={loading}
+            navigationPending={browserTab.loading}
             loadFailed={browserTab.loadError !== null}
           />
         }

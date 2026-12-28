@@ -12,6 +12,7 @@ export const piRpcStateSchema = lazyZodSchema(() =>
     sessionId: z.string().optional(),
     isStreaming: z.boolean(),
     isCompacting: z.boolean(),
+    autoCompactionEnabled: z.boolean().optional(),
     pendingMessageCount: z.number().int().nonnegative().optional()
   })
 )
@@ -21,7 +22,7 @@ export function piRpcIdle(state: PiRpcState): boolean {
   return !state.isStreaming && !state.isCompacting && (state.pendingMessageCount ?? 0) === 0
 }
 
-export const piRpcContentSchema = lazyZodSchema(() =>
+const piRpcContentSchema = lazyZodSchema(() =>
   z.looseObject({
     type: z.string(),
     text: z.string().optional(),
@@ -36,12 +37,13 @@ export const piRpcUsageSchema = lazyZodSchema(() =>
     cacheWrite: z.number().nonnegative()
   })
 )
-export const piRpcMessageSchema = lazyZodSchema(() =>
+const piRpcMessageSchema = lazyZodSchema(() =>
   z.looseObject({
     role: z.string(),
     content: z.union([z.string(), z.array(piRpcContentSchema)]),
     stopReason: z.string().optional(),
     errorMessage: z.string().optional(),
+    provider: z.string().optional(),
     usage: piRpcUsageSchema.optional(),
     timestamp: z.number().optional()
   })
@@ -113,7 +115,6 @@ export const piRpcToolEventSchema = lazyZodSchema(() =>
     isError: z.boolean().optional()
   })
 )
-export type PiRpcToolEvent = z.infer<typeof piRpcToolEventSchema>
 
 export const piRpcPromptReplySchema = lazyZodSchema(() =>
   z.object({
@@ -155,4 +156,3 @@ export const piRpcDialogSchema = lazyZodSchema(() =>
     })
   ])
 )
-export type PiRpcDialog = z.infer<typeof piRpcDialogSchema>

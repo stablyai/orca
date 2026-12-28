@@ -17,6 +17,12 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { useAppStore } from '@/store/index'
 import { shouldShutdownSimulatorForPaneUnmountFromTabs } from './simulator-tab-shutdown'
+import {
+  cancelPendingSimulatorPaneShutdown,
+  pendingShutdownTimersByWorktree
+} from './simulator-pane-shutdown-timers'
+
+export { cancelPendingSimulatorPaneShutdown }
 
 type SimulatorTabReference = {
   id: string
@@ -35,8 +41,6 @@ type ScheduleSimulatorPaneShutdownOptions = SimulatorPaneShutdownOptions & {
 }
 
 const DEFAULT_SHUTDOWN_GRACE_MS = 1_500
-
-const pendingShutdownTimersByWorktree = new Map<string, ReturnType<typeof setTimeout>>()
 
 function getUnifiedTabsForWorktree(worktreeId: string): SimulatorTabReference[] {
   return useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []
@@ -134,15 +138,6 @@ export async function shutdownManagedSimulatorIfNoPane(
   const shutdown = options.shutdownManagedSimulator ?? shutdownManagedSimulator
   await Promise.resolve(shutdown(worktreeId)).catch(() => {})
   return true
-}
-
-export function cancelPendingSimulatorPaneShutdown(worktreeId: string): void {
-  const timer = pendingShutdownTimersByWorktree.get(worktreeId)
-  if (!timer) {
-    return
-  }
-  clearTimeout(timer)
-  pendingShutdownTimersByWorktree.delete(worktreeId)
 }
 
 export function scheduleSimulatorPaneManagedShutdown(

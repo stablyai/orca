@@ -1,17 +1,20 @@
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
-import type { TerminalSideEffectBatch } from '../../shared/terminal/output/terminal-side-effect-facts'
+import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import { EventEmitter } from 'node:events'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type {
   BackendDocumentBinding,
   BackendDocumentRetirement
-} from '../../shared/backend/backend-service-contract'
-import type { BackendStreamFrame } from '../../shared/backend/backend-terminal-port-contract'
-import type { PtyIpcSession, PtyRendererDelivery } from '../ipc/pty/session'
+} from '#shared/backend/backend-service-contract'
+import type { BackendStreamFrame } from '#shared/backend/backend-terminal-port-contract'
+import type { PtyIpcSession } from '../ipc/pty/session'
+import type { PtyRendererDelivery, PtyWebContents } from '../runtime/terminal/pty/pty-host-bindings'
 import type {
   PtyWindowDeliverySlot,
   MainHeldPtyInputSegment
 } from '../ipc/pty/delivery/pty-window-holder'
+import type { BackendAdoptedPtys } from './backend-adopted-ptys'
 import type { WindowOwnershipPtyPort } from '../runtime/window-ownership/window-ownership-ports'
 
 type Entry = {
@@ -25,8 +28,11 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
   private readonly windowsByKey = new Map<string, Entry>()
   private readonly bySender = new Map<number, Entry>()
 
-  constructor(private readonly session: PtyIpcSession) {
-    session.runtime?.setDesktopTerminalConsumerAvailable(false)
+  constructor(
+    private readonly session: PtyIpcSession,
+    private readonly adopted?: BackendAdoptedPtys
+  ) {
+    session.runtime?.parts.output.setDesktopTerminalConsumerAvailable(false)
   }
 
   admit(binding: BackendDocumentBinding, send: (frame: BackendStreamFrame) => boolean): void {
@@ -46,7 +52,6 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
       isFocused: () => false,
       isMinimized: () => false,
       isVisible: () => !isDestroyed(),
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Holder listeners ignore the Electron-specific fluent return type of on/removeListener.
       webContents: Object.assign(events, {
         id: webContentsId,
         isDestroyed,
@@ -55,13 +60,13 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
             throw new Error('Terminal document is unavailable.')
           }
         }
-      }) as unknown as PtyRendererDelivery['webContents']
+      })
     }
     const entry: Entry = { binding, events, retired: false, slot: holders.registerWindow(window) }
     this.bySender.set(webContentsId, entry)
     this.windowsByKey.set(windowKey, entry)
-    this.session.runtime?.setDesktopTerminalConsumerAvailable(true)
-    if (windowKey === 'main') {
+    this.session.runtime?.parts.output.setDesktopTerminalConsumerAvailable(true)
+    if (windowKey === MAIN_WINDOW_KEY) {
       this.session.setDefaultWindow(window)
     }
     if (previous) {
@@ -70,6 +75,10 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
       }
       holders.removeSlot(previous.slot)
     }
+    if (windowKey !== MAIN_WINDOW_KEY) {
+      this.session.runtime?.windowOwnership.syncWindowPtyHolders(windowKey)
+    }
+    this.adopted?.recordAll()
   }
 
   onRetire(binding: BackendDocumentBinding, reason: BackendDocumentRetirement['reason']): void {
@@ -78,7 +87,7 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
       return
     }
     this.bySender.delete(binding.webContentsId)
-    this.session.runtime?.setDesktopTerminalConsumerAvailable(this.bySender.size > 0)
+    this.session.runtime?.parts.output.setDesktopTerminalConsumerAvailable(this.bySender.size > 0)
     if (reason === 'closed') {
       this.windowsByKey.delete(binding.windowKey)
       entry.events.emit('destroyed')
@@ -98,10 +107,7 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     }
   }
 
-  sender(
-    id: number,
-    binding?: BackendDocumentBinding
-  ): PtyRendererDelivery['webContents'] | undefined {
+  sender(id: number, binding?: BackendDocumentBinding): PtyWebContents | undefined {
     const entry = this.bySender.get(id)
     if (binding && entry?.binding !== binding) {
       return undefined
@@ -109,11 +115,23 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     return entry?.slot.webContents
   }
 
+  windowKeyOfSender(sender: PtyWebContents): string | null {
+    const entry = this.bySender.get(sender.id)
+    return entry?.slot.webContents === sender ? entry.binding.windowKey : null
+  }
+
   resolveFullTrustWindowOfSender(
-    sender: Pick<Electron.WebContents, 'id' | 'isDestroyed'>
+    sender: Pick<PtyWebContents, 'id' | 'isDestroyed'>
   ): PtyRendererDelivery | null {
     const slot = this.bySender.get(sender.id)?.slot
     return slot?.webContents === sender ? slot.window : null
+  }
+
+  isHeldBy(id: string, windowKey: string): boolean {
+    const entry = this.windowsByKey.get(windowKey)
+    return Boolean(
+      entry && !entry.retired && this.session.ptyWindowHolders.resolveLiveSlot(id) === entry.slot
+    )
   }
 
   movePtyToWindow(
@@ -121,20 +139,27 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     key: string,
     heldInput?: readonly MainHeldPtyInputSegment[]
   ): boolean {
+    const opts = heldInput && heldInput.length > 0 ? { heldInput } : undefined
     const entry = this.windowsByKey.get(key)
-    return (
-      !!entry &&
-      !entry.retired &&
-      this.session.movePtyToWindow(id, entry.slot.window, { heldInput })
-    )
+    const moved =
+      entry && !entry.retired
+        ? this.session.movePtyToWindow(id, entry.slot.window, opts)
+        : key === MAIN_WINDOW_KEY &&
+          this.session.movePtyToWindow(id, null, { ...opts, allowUnheldFallback: true })
+    if (moved) {
+      this.adopted?.record(id)
+    }
+    return moved
   }
 
   bindPtyToWindow(id: string, key: string): void {
     this.movePtyToWindow(id, key)
   }
-
   clearPtyHolder(id: string): void {
     this.session.ptyWindowHolders.clearHolder(id)
+  }
+  onOwnersSettled(): void {
+    this.adopted?.noteWindowsSettled()
   }
 
   dispose(): void {

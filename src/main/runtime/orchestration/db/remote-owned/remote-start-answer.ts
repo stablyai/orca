@@ -20,6 +20,8 @@ export type RemoteStartAnswer = {
   agent?: string | null
   /** A failed start's error, when the answer proves the start failed. */
   failure?: string
+  /** True when the failed start tripped the server's dispatch circuit breaker. */
+  circuitBroken?: boolean
 }
 
 /**
@@ -49,7 +51,7 @@ export function settleRemoteStartAnswer(
   const record = isRemoteDispatchTerminal(adopted)
     ? adopted
     : recordRemoteDispatchState(db, adopted.dispatch_id, {
-        status: 'failed',
+        status: params.circuitBroken ? 'circuit_broken' : 'failed',
         worker_state: 'failed',
         last_failure: failure,
         agent: params.agent ?? null
@@ -57,10 +59,10 @@ export function settleRemoteStartAnswer(
   // The queue's Task half, for a Task still dispatched to this attempt: one settled or blocked
   // here, or since started again, keeps that. Marked answered, so the queue's copy of this result
   // cannot settle it again over a later edit here.
-  if (record.task_settled_here || db.getTask(params.taskId)?.status !== 'dispatched') {
+  if (record.task_settled_here || db.tasks.getTask(params.taskId)?.status !== 'dispatched') {
     return record
   }
-  const settled = db.settleRemoteAttemptResult({
+  const settled = db.workerReports.settleRemoteAttemptResult({
     taskId: params.taskId,
     dispatchId: record.dispatch_id,
     outcome: 'failed',

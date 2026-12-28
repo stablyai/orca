@@ -10,11 +10,11 @@ import { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/d
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import { AgentSessionRecordStore } from './agent-session-record-store'
 import { readDeletedChats } from './agent-session-record-forgets'
 import { openAgentSessionRecordStoreOnce } from './agent-session-record-store-slot'
-import { ensureStructuredAgentSessionHost } from '../installation/structured-agent-session-runtime'
+import type { ensureStructuredAgentSessionHost } from '../installation/structured-agent-session-runtime'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
 
 const TEST_HOST_ID = 'local'
@@ -26,6 +26,7 @@ afterAll(closeTestAgentSessionRecordStores)
 export async function ensureTestStructuredAgentSessionHost(
   deps: StructuredAgentSessionRuntimeDeps
 ): ReturnType<typeof ensureStructuredAgentSessionHost> {
+  const runtime = await import('../installation/structured-agent-session-runtime')
   await openTestAgentSessionRecordStoreSlot({
     stateDirectory: deps.stateDirectory,
     hostId: deps.hostId,
@@ -33,7 +34,7 @@ export async function ensureTestStructuredAgentSessionHost(
     legacySessionTabIds: deps.legacySessionTabIds ?? [],
     teammateHomeBots: deps.teammateHomeBots
   })
-  return ensureStructuredAgentSessionHost(deps)
+  return runtime.ensureStructuredAgentSessionHost(deps)
 }
 
 export function openTestAgentSessionRecordStoreSlot(

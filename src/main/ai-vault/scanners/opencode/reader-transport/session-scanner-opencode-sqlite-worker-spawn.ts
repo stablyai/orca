@@ -32,7 +32,6 @@ import {
 const STORED_SESSION_ID_REQUEST_CHUNK = 2000
 
 export type SqliteParseArgs = Omit<Parameters<OpenCodeSqliteWorkerClient['parse']>[0], 'agent'>
-export type SqliteCaptureArgs = Omit<Parameters<OpenCodeSqliteWorkerClient['capture']>[0], 'agent'>
 export type SqliteListArgs = Omit<Parameters<OpenCodeSqliteWorkerClient['list']>[0], 'agent'>
 
 export const listOpenCodeSqliteSessionsViaWorker = (args: SqliteListArgs) => listForHost(args)
@@ -58,14 +57,19 @@ export async function listForHost(
     return candidates
   } finally {
     for (const issue of issues) {
+      const sameScannerUnavailable = (existing: AiVault.AiVaultScanIssue): boolean =>
+        issue.messageCode === 'openCodeScannerUnavailable' &&
+        existing.messageCode === 'openCodeScannerUnavailable' &&
+        existing.executionHostId === issue.executionHostId
       if (
         !args.issues.some(
           (existing) =>
-            existing.agent === issue.agent &&
-            existing.path === issue.path &&
-            existing.kind === issue.kind &&
-            existing.message === issue.message &&
-            existing.executionHostId === issue.executionHostId
+            sameScannerUnavailable(existing) ||
+            (existing.agent === issue.agent &&
+              existing.path === issue.path &&
+              existing.kind === issue.kind &&
+              existing.message === issue.message &&
+              existing.executionHostId === issue.executionHostId)
         )
       ) {
         recordSessionScanIssue(args.issues, issue)

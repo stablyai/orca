@@ -8,7 +8,7 @@ import { readPtyForegroundGroup } from '../../pty/process-retirement/pty-master-
 import { signalPosixPtyForegroundGroup } from '../../pty/process-retirement/posix-pty-foreground-group'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
 import { isWslAvailableAsync } from '../../wsl/discovery/wsl-availability'
-import { resolveGitBashPath } from '../../pty/shell-startup/git-bash'
+import { resolveGitBashPathAsync } from '../../pty/shell-startup/git-bash'
 import { resolveProcessCwd } from '../working-directory/process-cwd'
 import {
   dataListeners,
@@ -164,7 +164,7 @@ export async function getLocalPtyProfiles(): Promise<{ name: string; path: strin
       { name: 'PowerShell', path: 'powershell.exe' },
       { name: 'Command Prompt', path: 'cmd.exe' }
     ]
-    const gitBashPath = resolveGitBashPath()
+    const gitBashPath = await resolveGitBashPathAsync()
     if (gitBashPath) {
       profiles.push({ name: 'Git Bash', path: gitBashPath })
     }

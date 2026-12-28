@@ -3,8 +3,10 @@ import type { PublicKnownRuntimeEnvironment } from '../../../shared/remote-runti
 import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import type { EphemeralVmRecipeResultWarning } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
 import type {
+  EphemeralVmCleanupOwner,
   EphemeralVmProvisionedRuntimeRecord,
   EphemeralVmRuntimeRecord,
+  EphemeralVmWorkspaceDeletion,
   EphemeralVmWorkspaceLifecycleResult
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { EphemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
@@ -41,6 +43,7 @@ export type EphemeralVmApi = {
     branch?: string
     ref?: string
     provisionId?: string
+    approvedRecipeHash?: string
   }) => Promise<
     | {
         ok: true
@@ -67,7 +70,7 @@ export type EphemeralVmApi = {
   onProvisionEvent: (
     callback: (event: { provisionId: string; stream: 'stdout' | 'stderr'; chunk: string }) => void
   ) => () => void
-  listRuntimes: () => Promise<EphemeralVmRuntimeRecord[]>
+  listRuntimes: (workspaceId?: string) => Promise<EphemeralVmRuntimeRecord[]>
   attachWorkspace: (args: {
     runtimeId: string
     workspaceId: string
@@ -77,7 +80,12 @@ export type EphemeralVmApi = {
   suspendWorkspace: (args: { workspaceId: string }) => Promise<EphemeralVmWorkspaceLifecycleResult>
   /** Fires after any runtime record write; re-list to read the new lifecycle status. */
   onRuntimesChanged: (callback: () => void) => () => void
-  cleanup: (args: { runtimeId: string }) => Promise<EphemeralVmRuntimeRecord>
+  /** Destroys the VM; after a workspace `deletion`, only once the VM is proven empty. */
+  cleanup: (args: {
+    runtimeId: string
+    owner?: EphemeralVmCleanupOwner
+    deletion?: EphemeralVmWorkspaceDeletion
+  }) => Promise<EphemeralVmRuntimeRecord>
   stopCleanup: (args: { runtimeId: string }) => Promise<EphemeralVmRuntimeRecord>
   /** Drops an interrupted write-ahead record that never received a recipe result. */
   forgetRuntime: (args: { runtimeId: string }) => Promise<void>

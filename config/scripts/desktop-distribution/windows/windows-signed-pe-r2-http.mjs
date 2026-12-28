@@ -64,8 +64,7 @@ export function createSigV4Headers({
         .slice(1)
         .map((segment) => decodeURIComponent(segment))
     )
-  const canonicalHeaders =
-    `host:${url.host}\n` + `x-amz-content-sha256:${payloadHash}\n` + `x-amz-date:${amzDate}\n`
+  const canonicalHeaders = `host:${url.host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`
   const signedHeaders = 'host;x-amz-content-sha256;x-amz-date'
   const canonicalRequest = [
     method,

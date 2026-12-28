@@ -4,14 +4,14 @@ import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
+import { useWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
 import { appStoreActions } from '@/store/actions'
 
 /** Deleting workspaces by hand, whether or not any rule is on. */
 export function WorkspaceCleanupManualSection(): React.JSX.Element {
   const t = useTranslate()
   const openModal = appStoreActions.openModal
-  const search = getWorkspaceCleanupSettingsSearchParts()
+  const search = useWorkspaceCleanupSettingsSearchParts()
   return (
     <SettingsGroup title={t('components.settings.workspaceCleanup.manual.title', 'Manual cleanup')}>
       <SearchableSetting {...search.review}>
