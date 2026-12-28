@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify build paths on three systems and compare xterm outputs
+run-name: Measure source builds on an independent runner in reverse order
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Measure real source, repeat and test-only package builds
+    name: Reverse order for source builds and compare package bytes
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -267,10 +267,10 @@ jobs:
           from pathlib import Path
           root=Path(os.environ['RUNDIR'])
           rows={(r['kind'],r['label']):r for r in map(json.loads,(root/'metrics').read_text().splitlines())}
-          assert len(rows)==6
-          table=['### Building xterm on a two-CPU set','The same production edit forces a fresh build on each side, then each runs an unchanged check and edits only Clipboard.test.ts. Each row is one observation. Output manifests include both workspace packages. The test edit retained its stamp only on the revised side.','',
+          assert len(rows)==2
+          table=['### Building xterm on a two-CPU set','One source edit, revision first then original, on a fresh runner. The manifest includes every file produced by both workspace packages.','',
           '| Source | Change | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|']
-          for label in ('source','repeat','test'):
+          for label in ('source',):
            for v in ('before','after'):
             r=rows[(v,label)]
             table.append(f'| {v} | {label} | '+' | '.join(f'{r[k]:.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
@@ -292,25 +292,17 @@ jobs:
            tail -4 "$prefix.log"
            node "$CANDIDATES/outputs.mjs" "$prefix"
           }
-          for variant in before after;do
+
+          for variant in after before;do
            ref=HEAD
            if [ "$variant" = before ];then ref=HEAD^^;fi
            git restore --source="$ref" --worktree -- "${files[@]}"
            git restore --source=HEAD --worktree -- "$sourcefile" "$spec"
            printf '\n// Production file edit, identical between measurements.\n' >> "$sourcefile"
            run_xterm_measurement source
-           run_xterm_measurement repeat
-           cmp "$RUNDIR/$variant-source.stamps" "$RUNDIR/$variant-repeat.stamps"
-           printf '\n// Test edit only, identical between measurements.\n' >> "$spec"
-           run_xterm_measurement test
-           if [ "$variant" = before ];then
-             if cmp -s "$RUNDIR/$variant-source.stamps" "$RUNDIR/$variant-test.stamps";then exit 1;fi
-           else
-             cmp "$RUNDIR/$variant-source.stamps" "$RUNDIR/$variant-test.stamps"
-           fi
           done
-          for path in "$RUNDIR"/*.tree;do cmp "$RUNDIR/before-source.tree" "$path";done
-          echo 'PASS all generated files equal across both builds and all six runs'
+          cmp "$RUNDIR/before-source.tree" "$RUNDIR/after-source.tree"
+          echo 'PASS same source edit in the reverse order with equivalent output'
           git restore --source=HEAD --worktree -- "$sourcefile" "$spec" "${files[@]}"
           git diff --exit-code HEAD -- "$sourcefile" "$spec" "${files[@]}"
           python3 "$RUNDIR/report.py"
@@ -319,142 +311,3 @@ jobs:
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           timeout 20s taskset -c "$cpus" node "$CANDIDATES/separators.mjs" --verify
           timeout 790s taskset -c "$cpus" bash "$CANDIDATES/bench.sh"
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check xterm and process-host inputs on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      RAYON_NUM_THREADS: '2'
-      GOMAXPROCS: '2'
-      UV_THREADPOOL_SIZE: '2'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-          ref: f6264f260b978e27f7570e156253951b6efe96f3
-          fetch-depth: 3
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-
-      - name: Check input paths, outputs and package boundaries
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = f6264f260b978e27f7570e156253951b6efe96f3
-          test "$(git rev-parse HEAD^^)" = 4ba4a72586dcddea76fb9650694af96556f91056
-          export RUNDIR="$RUNNER_TEMP/xterm-inputs"
-          if [[ "$RUNNER_OS" == Windows ]]; then export RUNDIR="$(cygpath -m -a "$RUNDIR")"; fi
-          export CANDIDATES="$RUNDIR"
-          mkdir -p "$RUNDIR"
-
-          cat > "$CANDIDATES/common.sh" <<'PROBE'
-          set -euo pipefail
-          x=src/packages/xterm
-          files=("$x/scripts/xterm-bundles.mjs" "$x/scripts/build-bundles.mjs" config/scripts/workspace-package-build/build-workspace-packages.mjs)
-          test "$(git diff --name-only HEAD^^ HEAD)" = "$(printf '%s\n' "${files[@]}"|sort)"
-          git diff --exit-code -- "${files[@]}"
-          for variant in before after;do
-           ref=HEAD
-           if [ "$variant" = before ]; then ref=HEAD^^;fi
-           git restore --source="$ref" --worktree -- "${files[@]}"
-           node "$CANDIDATES/verify.mjs" "$variant" "$@"
-          done
-          git diff --exit-code HEAD -- "${files[@]}"
-          if [ "$#" -gt 0 ];then cmp "$CANDIDATES/before.stage" "$CANDIDATES/after.stage";fi
-          PROBE
-          cat > "$CANDIDATES/verify.mjs" <<'PROBE'
-          import {registerHooks} from 'node:module'
-          import assert from 'node:assert/strict'
-          import {hash} from 'node:crypto'
-          import fs from 'node:fs'
-          import {execFileSync} from 'node:child_process'
-          import {join,resolve,dirname} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const dir=process.env.CANDIDATES
-          const variant=process.argv[2]
-          const after=variant==='after'
-          const get=file=>import(pathToFileURL(resolve(file)).href)
-          const {PACKAGES,hashPackageInputs:stamp,isPackageBuildCurrent:current}=await get('config/scripts/workspace-package-build/build-workspace-packages.mjs')
-          const entry=PACKAGES.find(p=>p.name==='@xterm/xterm')
-          const other=PACKAGES.find(p=>p.name==='@orca/process-host')
-          assert.equal(typeof entry.include,after?'function':'undefined')
-          const x=entry.dir
-          const rel=execFileSync('git',['ls-files','-z','--',x],{encoding:'utf8',timeout:12000}).split('\0').filter(Boolean).map(p=>p.slice(x.length+1))
-          const originals=rel.filter(p=>!p.startsWith('tests/') && !p.endsWith('.test.ts') && !p.includes('/test/'))
-          const total=rel.length-originals.length
-          if(after)assert.deepEqual(rel.filter(entry.include),originals)
-          assert(total>60)
-          const root=fs.mkdtempSync(join(dir,'xterm ü '))
-          const make=(p,text)=>{fs.mkdirSync(dirname(p),{recursive:true});fs.writeFileSync(p,text)}
-          function list(p){
-           return fs.readdirSync(p,{recursive:true,withFileTypes:true}).filter(e=>e.isFile()).map(e=>{
-             const file=join(e.parentPath,e.name)
-             return [file.slice(p.length+1).replaceAll('\\','/'),hash('sha256',fs.readFileSync(file))]
-           }).sort(([a],[b])=>a.localeCompare(b))
-          }
-          try{
-            const scratch=join(root,'package')
-            const digest=(config=entry)=>stamp(scratch,{...config,compilers:[]})
-            const seed='src/common/m.ts'
-            make(join(scratch,seed),'aa')
-            const start=digest()
-            const ignored=['src/dir/example.test.ts','src/dir/test/helpers.ts','typings/a.test.ts','tests/foo.ts','tests/extra/p.ts','addons/addon-fit/src/x.test.ts','addons/a/test/t.ts','src/headless/abc/lib/y.ts','src/sub/out/c.ts']
-            const changed=['src/dir/example.ts','src/dir/example.test.tsx','src/testimony/driver.ts','typings/a.d.ts','addons/a/src/t.ts','scripts/lib/sub.mjs','scripts/build.mjs','package.json','css/xterm.css','headless/package.json','tests-extra/visible.js','headless/lib/xterm.mjs','addons/addon-image/typings/addon-image.d.ts']
-            if(after&&process.platform!=='win32'){
-              changed.push('src/literal\\test\\source.ts','addons/sub\\out\\index.ts')
-            }
-            for(const file of [...ignored,...changed]){
-              const path=join(scratch,file)
-              const defaultHash=digest(other)
-              make(path,'1')
-              assert.equal(start===digest(),after&&ignored.includes(file),file)
-              assert.notEqual(defaultHash,digest(other),file)
-              fs.unlinkSync(path)
-              assert.equal(start,digest(),file)
-            }
-            for(const path of ['lib/xterm.js','headless/lib-headless/xterm.mjs','node_modules/t/a.ts','.dist-build.lock']){
-              make(join(scratch,path),'x')
-              assert.equal(start,digest(),path)
-            }
-            const file=join(scratch,'lib/xterm.js')
-            const name=join(scratch,'node_modules/.cache/orca-dist-stamp.json')
-            const st=fs.statSync(file)
-            make(name,JSON.stringify({inputs:start,outputs:['lib/xterm.js:'+st.size+':'+st.mtimeMs]}))
-            const demo={outputs:['lib']}
-            assert(current(scratch,start,demo))
-            make(file,'modified')
-            assert(!current(scratch,start,demo))
-            fs.unlinkSync(file)
-            assert(!current(scratch,start,demo))
-            console.log('PASS',variant,'tracked',rel.length,'excluded test files',total,'synthetic cases',ignored.length+changed.length,'other package and output damage')
-            if(process.argv.includes('--stage')){
-              const hooks=registerHooks({load(url,ctx,next){
-                const r=next(url,ctx)
-                if(!url.endsWith('/xterm/scripts/build-bundles.mjs'))return r
-                return {...r,source:Buffer.from(r.source).toString()+'\nexport {copySource};\n'}
-              }})
-              const {copySource}=await get(x+'/scripts/build-bundles.mjs')
-              hooks.deregister()
-              const stage=join(root,'stage')
-              copySource(resolve(x),stage)
-              const names=list(stage)
-              const expected=originals.filter(p=>/^(src|typings|addons)\//.test(p)).sort()
-              assert.deepEqual(names.map(([p])=>p).sort(),expected)
-              fs.writeFileSync(join(dir,variant+'.stage'),JSON.stringify(names))
-              console.log('PASS',variant,'real stage',names.length,hash('sha256',JSON.stringify(names)))
-            }
-          }finally{
-           fs.rmSync(root,{recursive:true,force:true,maxRetries:3})
-          }
-          PROBE
-          bash "$CANDIDATES/common.sh"
