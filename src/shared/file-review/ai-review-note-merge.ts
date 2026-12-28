@@ -1,12 +1,12 @@
-import type { DiffComment, DiffReviewScope } from '../file-review/diff-comment-types'
+import type { DiffComment, DiffReviewScope } from './diff-comment-types'
 import type {
   AiReviewAlsoFlagged,
   AiReviewFinding,
   AiReviewNoteKind,
   AiReviewNoteTag,
   AiReviewSeverity
-} from './ai-review-types'
-import { AI_REVIEW_HAND_OVER_REVIEWER_LIMIT } from './ai-review-types'
+} from '../ai-review/ai-review-types'
+import { AI_REVIEW_HAND_OVER_REVIEWER_LIMIT } from '../ai-review/ai-review-types'
 
 const SEVERITY_RANK: Record<AiReviewSeverity, number> = {
   blocker: 3,

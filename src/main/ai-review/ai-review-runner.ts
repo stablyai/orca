@@ -5,7 +5,7 @@ import {
   aiReviewNoteForFilter,
   applyReviewerFindings,
   findingToNote
-} from '#shared/ai-review/ai-review-note-merge'
+} from '#shared/file-review/ai-review-note-merge'
 import { renderAiReviewPrompt } from '#shared/ai-review/ai-review-prompt'
 import type {
   AiReviewCustomReviewer,

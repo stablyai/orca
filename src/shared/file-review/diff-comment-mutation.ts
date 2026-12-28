@@ -1,5 +1,5 @@
 import type { DiffComment } from './diff-comment-types'
-import { withAlso, withoutPrimaryFinding } from '../ai-review/ai-review-note-merge'
+import { withAlso, withoutPrimaryFinding } from './ai-review-note-merge'
 import {
   applyDeliveredSnapshots,
   contributionKey,

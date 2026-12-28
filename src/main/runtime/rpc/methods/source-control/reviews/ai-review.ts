@@ -80,7 +80,7 @@ export const AI_REVIEW_METHODS = [
     handler: async (params, { runtime }) => {
       const target = await runtime.parts.commands.resolveAiReviewTarget(params.worktree)
       const notes = runtime.requireStore().getWorktreeMeta(target.worktreeId)?.diffComments ?? []
-      const { aiReviewNoteForFilter } = await import('#shared/ai-review/ai-review-note-merge')
+      const { aiReviewNoteForFilter } = await import('#shared/file-review/ai-review-note-merge')
       const findings = notes.flatMap((note) => {
         const shown =
           params.includeSent === true || note.sentAt === undefined

@@ -1,5 +1,5 @@
 import type { AiReviewAlsoFlagged, AiReviewNoteTag } from '../ai-review/ai-review-types'
-import { withAlso, withoutPrimaryFinding } from '../ai-review/ai-review-note-merge'
+import { withAlso, withoutPrimaryFinding } from './ai-review-note-merge'
 import {
   matchesDeliveredDiffComment,
   sameNoteText,

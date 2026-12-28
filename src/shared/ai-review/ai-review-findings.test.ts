@@ -6,7 +6,7 @@ import {
 } from '../file-review/diff-comment-mutation'
 import { DiffCommentSchema } from '../file-review/diff-comment-schema'
 import { parseAiReviewOutput } from './ai-review-findings-parser'
-import { applyReviewerFindings, findingToNote } from './ai-review-note-merge'
+import { applyReviewerFindings, findingToNote } from '../file-review/ai-review-note-merge'
 import type { AiReviewFinding } from './ai-review-types'
 
 let nextId = 0
