@@ -7,10 +7,12 @@ import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import { dispatchPtySpawn } from './spawn-dispatch'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
 import { TerminalSpawnInputs } from '../../../runtime/terminal/launch/terminal-spawn-inputs'
-import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
-import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
-import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { AttachedWindowPublishers } from '../../../runtime/session-graph/attached-window-publishers'
+import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
+import { buildAgentResumeStartupPlan } from '#shared/agent-launch/startup/tui-agent-resume-startup'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
 
@@ -215,25 +217,39 @@ describe('Windows launch env in WSL terminals', () => {
     let blocked = false
     setAgentFullAccessPolicy(() => blocked)
 
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: splitEnv reads only readAgentHookEnv and readHostAccountEnv here.
     const inputs = new TerminalSpawnInputs(
       {
+        getWorkspaceSession: () => null,
+        getAuthoritativeWindowId: () => null,
+        getGroupGridSizes: () => ({}),
+        getSingleGroupGridSize: () => undefined,
         readAgentHookEnv: () => ({ ORCA_AGENT_HOOK_OPENCODE_TUI: '1' }),
         readHostAccountEnv: () => ({})
-      } as unknown as ConstructorParameters<typeof TerminalSpawnInputs>[0],
-      {} as unknown as ConstructorParameters<typeof TerminalSpawnInputs>[1]
+      },
+      new AttachedWindowPublishers()
     )
+    const folderWorkspace: FolderWorkspace = {
+      id: 'folder:/workspace',
+      projectGroupId: 'grp-1',
+      name: 'proj',
+      folderPath: 'C:\\Users\\me\\proj',
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      createdAt: 1,
+      updatedAt: 1
+    }
     const splitRequestedEnv = inputs.splitEnv(
       {
         id: 'folder:/workspace',
         path: 'C:\\Users\\me\\proj',
         connectionId: null,
         repo: null,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workspaceEnv reads only projectGroupId and folderPath from folderWorkspace.
-        folderWorkspace: {
-          projectGroupId: 'grp-1',
-          folderPath: 'C:\\Users\\me\\proj'
-        } as unknown as Parameters<TerminalSpawnInputs['splitEnv']>[0]['folderWorkspace']
+        folderWorkspace
       },
       {
         GOOSE_MODE: 'auto',
