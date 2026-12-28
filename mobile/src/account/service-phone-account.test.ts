@@ -8,6 +8,7 @@ const device = vi.hoisted(() => ({
   storage: new Map<string, string>(),
   locked: false,
   failsOnce: false,
+  beforeWrite: async (): Promise<void> => {},
   sheet: async (_pageUrl: string): Promise<{ type: string; url?: string }> => ({ type: 'cancel' })
 }))
 
@@ -30,6 +31,7 @@ vi.mock('expo-secure-store', () => {
     WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
     getItemAsync: async (key: string) => (unlocked(), device.keychain.get(key) ?? null),
     setItemAsync: async (key: string, value: string) => (
+      await device.beforeWrite(),
       unlocked(),
       void device.keychain.set(key, value)
     ),
@@ -183,6 +185,7 @@ beforeEach(() => {
   device.keychain.clear()
   device.storage.clear()
   device.locked = false
+  device.beforeWrite = async () => {}
   Object.assign(service, { online: true, refreshToken: '', ended: false, issued: 0 })
   service.beforeRefreshAnswer = async () => {}
   service.beforeSessionAnswer = async () => {}
@@ -292,6 +295,21 @@ it('stays signed out when the sign-out comes during a refresh', async () => {
   await vi.waitFor(() => expect(service.ended).toBe(true))
   await vi.waitFor(() => expect(device.keychain.size).toBe(0))
   expect(await settled(await startApp())).toBe('signed out')
+})
+
+it('finishes a sign-in that was started while the sign-out was still being stored', async () => {
+  const account = await signedInApp()
+  const write = Promise.withResolvers<void>()
+  device.beforeWrite = () => write.promise
+  const left = account.signOut()
+  await vi.waitFor(() => expect(account.getState()).toMatchObject({ account: null }))
+  const { PhoneAccountStore } = await import('./phone-account-store')
+  const change = vi.spyOn(PhoneAccountStore.prototype, 'change')
+  const again = account.signIn({ method: 'google' })
+  await vi.waitFor(() => expect(change).toHaveBeenCalled())
+  write.resolve()
+  await left
+  expect(await again).toBe('signed-in')
 })
 
 it('signs out without a connection, and tells the service once there is one', async () => {

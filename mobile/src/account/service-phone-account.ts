@@ -303,8 +303,10 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     signOut: async () => {
       if (await store.load()) {
         // Only the person's own sign-out also gives up a sign-in that is under way.
+        const { attempt } = store.current
         await signOut(false, { attempt: null })
-        if (store.current.attempt) {
+        // Not one that was started during that wait.
+        if (attempt && store.current.attempt === attempt) {
           await store.change({ attempt: null }).catch(() => {})
         }
       }
