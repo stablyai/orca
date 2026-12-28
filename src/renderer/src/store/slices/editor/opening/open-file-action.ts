@@ -119,7 +119,7 @@ export function createOpenFileAction(
         set({
           pendingEditorFocusRequest: createEditorFocusRequest({
             fileId: scratch.editorItemFileId,
-            worktreeId: editorItemWorktreeId,
+            worktreeId: file.worktreeId,
             viewStateId: shownId
           })
         })

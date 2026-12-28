@@ -44,7 +44,9 @@ export function createUiSettingsActions(set: AppStoreSet, get: AppStoreGet): Par
           activeView,
           pendingEditorFocusRequest: createEditorFocusRequest({
             fileId: tab.entityId,
-            worktreeId,
+            // A tab can show a file of another workspace.
+            worktreeId:
+              state.openFiles.find((file) => file.id === tab.entityId)?.worktreeId ?? worktreeId,
             viewStateId: tab.id
           })
         }
