@@ -49,6 +49,8 @@ export class RuntimeFileSearch {
     MOBILE_FILE_PATH_SEARCH_CACHE_TTL_MS
   )
 
+  private readonly mobileSearches = new Map<string, AbortController>()
+
   constructor(private readonly host: RuntimeFileSearchHost) {}
 
   async listMobileFiles(
@@ -93,7 +95,44 @@ export class RuntimeFileSearch {
     worktreeSelector: string,
     query: string,
     limit: number,
-    signal?: AbortSignal
+    caller: { signal?: AbortSignal; connectionId?: string } = {}
+  ): Promise<RuntimeFileListResult> {
+    const search = this.replaceMobileSearch(worktreeSelector, caller.connectionId)
+    try {
+      return await this.findMobileFilePaths(
+        worktreeSelector,
+        query,
+        limit,
+        caller.signal ? AbortSignal.any([caller.signal, search.signal]) : search.signal
+      )
+    } finally {
+      search.release()
+    }
+  }
+
+  /** The phone sends no cancel: its newer search ends the one it no longer waits for. */
+  private replaceMobileSearch(worktreeSelector: string, connectionId: string | undefined) {
+    const controller = new AbortController()
+    const key = `${connectionId}:${worktreeSelector}`
+    if (connectionId !== undefined) {
+      this.mobileSearches.get(key)?.abort()
+      this.mobileSearches.set(key, controller)
+    }
+    return {
+      signal: controller.signal,
+      release: () => {
+        if (this.mobileSearches.get(key) === controller) {
+          this.mobileSearches.delete(key)
+        }
+      }
+    }
+  }
+
+  private async findMobileFilePaths(
+    worktreeSelector: string,
+    query: string,
+    limit: number,
+    signal: AbortSignal
   ): Promise<RuntimeFileListResult> {
     const store = this.host.requireStore()
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
@@ -141,7 +180,10 @@ export class RuntimeFileSearch {
             query,
             limit,
             signal
-          }).catch(rankInventory)
+          }).catch(() => {
+            throwIfSignalAborted(signal)
+            return rankInventory()
+          })
         : rankInventory()
     return {
       worktree: worktree.id,

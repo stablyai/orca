@@ -68,9 +68,12 @@ export const FILE_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none' }
     },
     params: FilePathSearch,
-    handler: async (params, { runtime, signal, clientKind, requestId }) => {
+    handler: async (params, { runtime, signal, clientKind, requestId, connectionId }) => {
       if (params.mode !== 'quick-open') {
-        return runtime.searchMobileFilePaths(params.worktree, params.query, params.limit, signal)
+        return runtime.searchMobileFilePaths(params.worktree, params.query, params.limit, {
+          signal,
+          connectionId
+        })
       }
       const result = await runtime.searchQuickOpenFilePaths(
         params.worktree,
