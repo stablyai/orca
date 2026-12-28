@@ -114,7 +114,9 @@ export type ClaudeManagedHookPlan = {
 }
 
 export function getClaudeManagedHookPlan(
-  claudeVersion: string | null | undefined
+  claudeVersion: string | null | undefined,
+  /** The POSIX script asks for async in its reply; settings.json omits `async`, which Grok reports as an error. */
+  promptAsyncByReply = false
 ): ClaudeManagedHookPlan {
   const install = CLAUDE_MANAGED_EVENTS.filter(
     (event) =>
@@ -131,8 +133,12 @@ export function getClaudeManagedHookPlan(
     retire,
     statusLine: claudeKnowsStatusLine(claudeVersion) ? 'install' : 'retire',
     // Claude holds the model request for a blocking prompt hook; an unknown version keeps any installed async choice.
-    ...(versionKnown
-      ? { asyncByEvent: { UserPromptSubmit: claudeRunsAsyncPromptHook(claudeVersion) } }
+    ...(versionKnown || promptAsyncByReply
+      ? {
+          asyncByEvent: {
+            UserPromptSubmit: !promptAsyncByReply && claudeRunsAsyncPromptHook(claudeVersion)
+          }
+        }
       : {})
   }
 }

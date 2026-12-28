@@ -1,4 +1,4 @@
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   StructuredAgentSessionTurnContext,
   TurnEndedRows

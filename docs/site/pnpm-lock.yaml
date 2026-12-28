@@ -181,11 +181,6 @@ overrides:
   '@vercel/nft>glob': ^14.0.6
   '@radix-ui/react-scroll-area': 1.2.10
 
-patchedDependencies:
-  braces@3.0.3: c07bb14cec04bc891e1fe529720444cc9729a25117f9aaf24253cfe3132a34fd
-  picomatch@2.3.2: 1b0c918c7e8adbecf3de8436239bca899127fd7f80fdfa49dfbe76b352a0e254
-  picomatch@4.0.5: 7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c
-
 importers:
 
   .:
@@ -5176,7 +5171,7 @@ snapshots:
     dependencies:
       '@types/estree': 1.0.9
       estree-walker: 2.0.2
-      picomatch: 4.0.5(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.5
     optional: true
 
   '@shikijs/core@4.6.1':
@@ -5673,7 +5668,7 @@ snapshots:
       glob: 14.0.6
       graceful-fs: 4.2.11
       node-gyp-build: 4.8.4
-      picomatch: 4.0.5(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.5
       resolve-from: 5.0.0
     transitivePeerDependencies:
       - encoding
@@ -5913,7 +5908,7 @@ snapshots:
       balanced-match: 4.0.4
     optional: true
 
-  braces@3.0.3(patch_hash=c07bb14cec04bc891e1fe529720444cc9729a25117f9aaf24253cfe3132a34fd):
+  braces@3.0.3:
     dependencies:
       fill-range: 7.1.1
     optional: true
@@ -6221,9 +6216,9 @@ snapshots:
       pend: 1.2.0
     optional: true
 
-  fdir@6.5.0(picomatch@4.0.5(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)):
+  fdir@6.5.0(picomatch@4.0.5):
     optionalDependencies:
-      picomatch: 4.0.5(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.5
 
   file-uri-to-path@1.0.0:
     optional: true
@@ -7093,8 +7088,8 @@ snapshots:
 
   micromatch@4.0.8:
     dependencies:
-      braces: 3.0.3(patch_hash=c07bb14cec04bc891e1fe529720444cc9729a25117f9aaf24253cfe3132a34fd)
-      picomatch: 2.3.2(patch_hash=1b0c918c7e8adbecf3de8436239bca899127fd7f80fdfa49dfbe76b352a0e254)
+      braces: 3.0.3
+      picomatch: 2.3.2
     optional: true
 
   mime-db@1.52.0:
@@ -7351,10 +7346,10 @@ snapshots:
 
   picocolors@1.1.1: {}
 
-  picomatch@2.3.2(patch_hash=1b0c918c7e8adbecf3de8436239bca899127fd7f80fdfa49dfbe76b352a0e254):
+  picomatch@2.3.2:
     optional: true
 
-  picomatch@4.0.5(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c): {}
+  picomatch@4.0.5: {}
 
   picomatch@4.0.7: {}
 
@@ -7724,8 +7719,8 @@ snapshots:
 
   tinyglobby@0.2.17:
     dependencies:
-      fdir: 6.5.0(picomatch@4.0.5(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c))
-      picomatch: 4.0.5(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      fdir: 6.5.0(picomatch@4.0.5)
+      picomatch: 4.0.5
 
   to-regex-range@5.0.1:
     dependencies:

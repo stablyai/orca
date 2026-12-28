@@ -101,7 +101,9 @@ function heldGroups(
   const existingById = new Map(existing.map((group) => [group.id, group]))
   const builtIds = new Set(built.map((group) => group.id))
   const reconcile = (main: TabGroup | undefined, drawn: TabGroup | undefined): TabGroup[] => {
-    if (heldGroupIds.has((main ?? drawn)!.id)) {
+    // An older server's frame can put the first tab into a group the window made and holds as empty.
+    const mainFillsIt = drawn !== undefined && main?.tabOrder.some((id) => !heldIds.has(id))
+    if (heldGroupIds.has((main ?? drawn)!.id) && !mainFillsIt) {
       return drawn ? [drawn] : []
     }
     if (!touches(main) && !touches(drawn)) {

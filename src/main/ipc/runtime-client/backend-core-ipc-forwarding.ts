@@ -14,6 +14,7 @@ import {
   type BackendCoreIpcInvokeChannel,
   type BackendCoreIpcNotifyChannel
 } from '../../../shared/backend/backend-runtime-contract'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import {
@@ -93,6 +94,22 @@ export function createBackendCoreIpcForwarder(
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
     }
+    if (channel === 'workspacePorts:kill') {
+      const request = args[0]
+      // In backend mode the backend's process.pid check only protects itself, not Electron main.
+      if (
+        typeof request === 'object' &&
+        request !== null &&
+        'pid' in request &&
+        request.pid === process.pid
+      ) {
+        return {
+          ok: false,
+          reason: HOST_COPY.workspacePortCannotStopSelf,
+          reasonCode: 'workspacePortCannotStopSelf'
+        }
+      }
+    }
     if (channel === 'gh:reportVisiblePRRefreshCandidates') {
       const incarnation = options.getBackendIncarnation()
       const report = args[0]
@@ -159,13 +176,22 @@ export function createBackendCoreIpcForwarder(
       return
     }
     options.trackSender(event.sender)
+    const lifetime = channel === 'nativeChat:subscribe' ? abortWhenRendererGone(event.sender) : null
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel,
-        args,
-        senderId: event.sender.id
-      })
+      .callRuntimeControl(
+        BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+        {
+          channel,
+          args,
+          senderId: event.sender.id
+        },
+        undefined,
+        lifetime ? { waitSignal: lifetime.signal } : undefined
+      )
       .catch(() => {})
+      .finally(() => {
+        lifetime?.dispose()
+      })
   }
 
   const removeHandlers = (): void => {

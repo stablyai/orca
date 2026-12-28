@@ -10,11 +10,12 @@ export function PhoneComputersUpkeep() {
   const forgetHostClient = useForgetHostClient()
   useEffect(
     () =>
-      phoneComputers.start((hostId) => {
-        // At once; the rest first tries to tell the computer.
-        forgetHostClient(hostId)
-        return removeHostAndCloseClient(hostId, forgetHostClient, queryClient)
-      }),
+      phoneComputers.start((hostId) =>
+        // The computer is told over its connection, which then closes even if the removal fails.
+        removeHostAndCloseClient(hostId, forgetHostClient, queryClient).finally(() =>
+          forgetHostClient(hostId)
+        )
+      ),
     [forgetHostClient, queryClient]
   )
   return null

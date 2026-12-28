@@ -13,7 +13,8 @@ import type { QueuedMessageCard } from '../../../../../shared/agent-session/view
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   type NativeChatAnswerOperation,
-  formatAskAnswer
+  formatAskAnswer,
+  nativeChatAnswerRecorded
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { createNativeChatAnswerGivenBackHook } from '../../../../../shared/native-chat/input/questions/use-native-chat-answer-given-back'
 import { nativeChatAnswerSendIntent } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
@@ -154,6 +155,9 @@ export function NativeChatStructuredAsyncQuestion({
     return status
   }
   const { promptKey, memoryKey } = keys
+  if (operation?.promptKey === promptKey && nativeChatAnswerRecorded(operation, submissions)) {
+    return status
+  }
   return (
     <>
       {status}

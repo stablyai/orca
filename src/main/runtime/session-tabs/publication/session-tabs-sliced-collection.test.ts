@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import '../../../../shared/remote-runtime/protocol/protocol-version'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import * as eventLoopYield from '../../../../shared/concurrency/event-loop-yield'
+import '#shared/remote-runtime/protocol/protocol-version'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import * as eventLoopYield from '#shared/concurrency/event-loop-yield'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   listSessionTabsInventory,
@@ -31,7 +31,7 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
     })
 
   seedWorktree(worktreeId: string, title: string, version = 1): void {
-    this.storeMobileSessionSnapshot(worktreeId, {
+    this.parts.tabs.storeMobileSessionSnapshot(worktreeId, {
       worktree: worktreeId,
       publicationEpoch: 'epoch-1',
       snapshotVersion: version,
@@ -58,20 +58,20 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
   }
 
   oweStatusBump(worktreeId: string): void {
-    this.mobileSessionTabsByWorktree.oweVersion(worktreeId)
+    this.parts.tabs.mobileSessionTabsByWorktree.oweVersion(worktreeId)
     this.parts.tabs.sessionTabsPublication.schedule(worktreeId)
   }
 
   oweAndPayUnpublishedStatusBump(worktreeId: string): void {
-    this.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
-    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    this.parts.tabs.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
+    const snapshot = this.parts.tabs.mobileSessionTabsByWorktree.get(worktreeId)
     if (snapshot) {
       this.parts.tabs['lists'].settleOwedVersion(snapshot)
     }
   }
 
   removeWorktree(worktreeId: string): void {
-    this.mobileSessionTabsByWorktree.delete(worktreeId)
+    this.parts.tabs.mobileSessionTabsByWorktree.delete(worktreeId)
     this.parts.tabs.notifyMobileSessionTabsRemoved(worktreeId)
   }
 
@@ -93,7 +93,7 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
 
 async function createRuntime(): Promise<SlicedCollectionRuntime> {
   const runtime = new SlicedCollectionRuntime()
-  await runtime.syncWindowGraph(0, { tabs: [], leaves: [], mobileSessionTabs: [] })
+  await runtime.parts.graph.syncWindowGraph(0, { tabs: [], leaves: [], mobileSessionTabs: [] })
   runtime.seedWorktree('repo::/wt-1', 'Initial 1', 1)
   runtime.seedWorktree('repo::/wt-2', 'Initial 2', 1)
   runtime.seedWorktree('repo::/wt-3', 'Initial 3', 1)
@@ -273,7 +273,7 @@ describe('sliced session-tabs frame collection', () => {
 
   it('does not certify authoritative, drops removed worktrees, and schedules follow-up convergence under steady churn across 18 worktrees', async () => {
     const runtime = new SlicedCollectionRuntime()
-    await runtime.syncWindowGraph(0, { tabs: [], leaves: [], mobileSessionTabs: [] })
+    await runtime.parts.graph.syncWindowGraph(0, { tabs: [], leaves: [], mobileSessionTabs: [] })
     const count = 18
     for (let i = 0; i < count; i += 1) {
       runtime.seedWorktree(`repo::/wt-${i}`, `Initial ${i}`, 1)
@@ -290,12 +290,13 @@ describe('sliced session-tabs frame collection', () => {
       },
       (event) => {
         const parsed = toStreamEvent(event)
+        const title = firstTabTitle(parsed.tabs)
         if (
           parsed.type === 'updated' &&
           typeof parsed.worktree === 'string' &&
-          typeof parsed.tabs?.[0]?.title === 'string'
+          typeof title === 'string'
         ) {
-          receivedUpdates.set(parsed.worktree, parsed.tabs[0].title)
+          receivedUpdates.set(parsed.worktree, title)
         }
       }
     )
@@ -329,7 +330,7 @@ describe('sliced session-tabs frame collection', () => {
     })
 
     try {
-      const reply = await runtime.sessionTabsInventory.listInventory()
+      const reply = await runtime.parts.tabs.sessionTabsInventory.listInventory()
       expect(reply.authoritative).toBeUndefined()
       expect(reply.snapshots.map((frame) => frame.worktree)).toEqual(
         Array.from({ length: count - 1 }, (_, i) => `repo::/wt-${i}`)

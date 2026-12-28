@@ -42,7 +42,7 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
     })
     this.workspaceLayoutStream = new WorkspaceLayoutStream({
       store: () => deps.host.store,
-      homeHostId: (key) => deps.sessions.findSessionHostId(key),
+      homeHostId: (key) => deps.sessions.layoutStreamHostIdOf(key),
       liveTitle: (ptyId) => deps.records.terminalTitles.display(ptyId) || null,
       routeListingToken: () => deps.sessions.getTwinRepoRouteListingToken(),
       isExcludedPartition: (hostId) => deps.sessions.isLayoutPartitionExcluded(hostId),
@@ -109,9 +109,8 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
   readonly getRemoteLayoutSnapshots = (
     environmentIds?: ReadonlySet<string>
   ): Record<string, RemoteLayoutSnapshot> =>
-    this.deps.host.store?.parts?.remoteLayoutSnapshots?.getRemoteLayoutSnapshots?.(
-      environmentIds
-    ) ?? {}
+    this.deps.host.store?.parts.remoteLayoutSnapshots?.getRemoteLayoutSnapshots?.(environmentIds) ??
+    {}
 
   markPaneLiveTitlesDirty(ref: string): void {
     this.deps.records.terminalIdentity.handleTouches.touchInstallPty(ref)
@@ -138,12 +137,12 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
     command: WindowLayoutCommand,
     run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'durable'>
   ): Promise<LayoutApplyReply> {
-    const { host, records, ptyHost, restoredPanes } = this.deps
+    const { mainSurfaces, records, ptyHost, restoredPanes } = this.deps
     return this.applyLayoutCommand(
       command,
       withClosedTabPtyCleanup(
         {
-          owner: host.service,
+          mainSurfaces,
           ptysById: records.ptysById,
           ptyController: ptyHost.ptyController,
           getLeavesForPty: (ptyId) => records.getLeavesForPty(ptyId),

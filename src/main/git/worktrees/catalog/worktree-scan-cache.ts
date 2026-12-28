@@ -3,9 +3,9 @@ import {
   abortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import { isWorktreeCreatePreparation } from '../../../../shared/worktree/creation/create-preparation'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/concurrency/abort-signal-reason'
+import { isWorktreeCreatePreparation } from '#shared/worktree/creation/create-preparation'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { annotateSparseCheckoutStatus, isTrueEmptyWorktreeListing } from './worktree-listing'
 import { canonicalWorktreePath } from './worktree-path-comparison'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
@@ -90,7 +90,7 @@ function readSharedRawWorktreeGraph(
   // Strip per-caller signals so one caller aborting never cancels or splits the shared Git scan.
   // Rows are translated against the creator's repoPath spelling (WSL UNC prefix), so spellings stay
   // separate; the canonical prefix keeps generation fencing shared across them.
-  const key = `${canonicalRepo}\0${repoPath}\0${options.wslDistro ?? ''}\0${generation}\0${admissionTier}\0${effectiveTimeout}`
+  const key = `${canonicalRepo}\0${repoPath}\0${options.wslDistro ?? ''}\0${generation}\0${admissionTier}\0${effectiveTimeout}\0${options.keepDistrosStopped ? 'records' : ''}`
   let scan = inFlightRawWorktreeGraphs.get(key)
   if (!scan) {
     const sharedOptions: GitWorktreeExecOptions = {
@@ -98,6 +98,7 @@ function readSharedRawWorktreeGraph(
       ...(options.admissionTier !== undefined ? { admissionTier: options.admissionTier } : {}),
       // Keep darwin removal flows' worker-thread spawn; it changes only where uv_spawn runs.
       ...(options.spawnOnWorkerThread ? { spawnOnWorkerThread: true } : {}),
+      ...(options.keepDistrosStopped ? { keepDistrosStopped: true } : {}),
       timeout: effectiveTimeout
     }
     const created = withRepositoryGitCause(

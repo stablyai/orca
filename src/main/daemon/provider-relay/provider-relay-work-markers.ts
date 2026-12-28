@@ -1,6 +1,6 @@
 import type { ProviderRelayWorkMarker } from '../protocol/daemon-provider-relay-protocol'
-import { leadingJsonEnvelope } from '../../../shared/json-stream/json-rpc-record-prefix'
-import { jsonProperty } from '../../../shared/json-stream/json-value-property'
+import { leadingJsonEnvelope } from '#shared/json-stream/json-rpc-record-prefix'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 
 /** More open tasks than this in one group reads as busy rather than growing without bound. */
 const MAX_GROUP_TASKS = 1_024

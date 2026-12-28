@@ -1,4 +1,4 @@
-import type { BrowserSessionProfile } from '../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 
 type LoadedBrowserManager = { getGuestWebContentsId(browserPageId: string): number | null }
 type LoadedBrowserSessionRegistry = {

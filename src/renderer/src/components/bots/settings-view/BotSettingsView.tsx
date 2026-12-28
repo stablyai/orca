@@ -19,7 +19,7 @@ import {
   type BotItemOpenRequest,
   declineBotItemOpenRequest,
   usePendingBotItemOpenRequest
-} from '../items/bot-item-open'
+} from '../items/opening/bot-item-open'
 import { useBotComputerName } from './BotComputerPage'
 import {
   createBotSettingsLeaveGuards,
@@ -29,6 +29,7 @@ import {
   type BotSettingsHost,
   type BotSettingsPage,
   botSettingsPageTitle,
+  botSettingsKey,
   setBotSettingsPlace,
   useBotSettingsPlace
 } from '@/lib/bots/settings/bot-settings-place'
@@ -160,7 +161,8 @@ export function BotSettingsView({
   onDeleted: () => void
 }): React.JSX.Element {
   useResetOtherBotConnectorPage(bot)
-  const place = useBotSettingsPlace(host, bot.id)
+  const botKey = botSettingsKey(bot)
+  const place = useBotSettingsPlace(host, bot)
   const page = place?.page ?? null
   const home = useBotHome(bot)
   const offline = useBotHostOffline(bot.hostId)
@@ -185,7 +187,7 @@ export function BotSettingsView({
       }
     }
     cameFrom.current = null
-    setBotSettingsPlace(host, { botId: bot.id, page: next })
+    setBotSettingsPlace(host, { botKey, page: next })
   }
   // Resolves false when the open subpage's guard kept the view where it is.
   const go = useCallback(
@@ -198,10 +200,10 @@ export function BotSettingsView({
         return true
       }
       cameFrom.current = page
-      setBotSettingsPlace(host, { botId: bot.id, page: null })
+      setBotSettingsPlace(host, { botKey, page: null })
       return true
     },
-    [bot.id, guards, host, onExit, page]
+    [botKey, guards, host, onExit, page]
   )
   const back = useCallback(() => go(page ? 'root' : 'exit'), [go, page])
 

@@ -1,19 +1,17 @@
 import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
-import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { openBotHome, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
-import { openBotGroupRoom } from '@/lib/bot-group-catalog'
-import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
-import { refreshBotHostGroups } from '@/lib/bot-group-list'
-import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
-import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
+import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
+import {
+  hasWindowOwnershipSnapshotHydrated,
+  ownerWindowKeyOfWorkspace
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
-import { findBotGroupRoom } from '../../../../shared/bots/groups/bot-group'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { fetchBotHomeFolders } from '../ipc-events/bot-link-open'
+import { openRoutedGroupRoom } from './routed-group-room-open'
 
 /** The bot a request names, asking its computer again when this window has not listed it. */
 export async function resolveTargetBot(request: BotOpenRequest) {
@@ -29,34 +27,14 @@ export async function resolveTargetBot(request: BotOpenRequest) {
 /** Opens the room, chat, item or question a request names; false if it is gone or the person moved on. */
 export async function openRequestedBotTarget(
   request: BotOpenRequest,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  openPage = openBotHome
 ): Promise<boolean> {
   const { target } = request
   if (target.kind === 'groupRoom') {
-    cancelPendingBotThreadOpen()
-    const intent = watchChatOpenIntent()
-    try {
-      const find = () => findBotGroupRoom(readBotGroupsOnHost(request.hostId) ?? [], target.roomId)
-      if (!find()) {
-        await refreshBotHostGroups(request.hostId)
-      }
-      const room = find()
-      if (
-        !room ||
-        room.group.id !== request.botId ||
-        folderWorkspaceKey(room.group.folderWorkspaceId) !== request.homeWorkspaceKey ||
-        signal?.aborted ||
-        intent.moved()
-      ) {
-        return false
-      }
-      const label = botGroupRoomLabel(room.group, room.threadId)
-      const current = () => !intent.moved()
-      return await openBotGroupRoom(room.group, target.roomId, label, current, signal, 'shown')
-    } finally {
-      intent.stop()
-    }
+    return openRoutedGroupRoom(request, target.roomId, signal)
   }
+  const startedAt = Date.now()
   const bot = await resolveTargetBot(request)
   const home = request.homeWorkspaceKey
   if (!bot || signal?.aborted || folderWorkspaceKey(bot.folderWorkspaceId) !== home) {
@@ -71,15 +49,29 @@ export async function openRequestedBotTarget(
   const host = bot.hostId
   const state = useAppStore.getState()
   if (host !== LOCAL_EXECUTION_HOST_ID && !state.getKnownWorktreeById(home, host)) {
+    // Trust main during boot, but follow a home that moves while its folder is loading.
+    const owner = hasWindowOwnershipSnapshotHydrated()
+      ? ownerWindowKeyOfWorkspace(home, host)
+      : null
     await fetchBotHomeFolders(bot).catch(() => {})
+    if (
+      target.kind === 'item' &&
+      !request.reviewId &&
+      !signal?.aborted &&
+      hasWindowOwnershipSnapshotHydrated() &&
+      owner !== ownerWindowKeyOfWorkspace(home, host) &&
+      routeBotOpen(bot, { ...target, forwardedClickAt: target.forwardedClickAt ?? startedAt })
+    ) {
+      return true
+    }
   }
-  const reveal =
-    target.kind === 'item'
-      ? () => openBotItem(bot, target.uid)
-      : (await import('@/components/bots/needs-you/BotHoverNeedsYou')).revealBotHome
-  if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
+  const needsYou =
+    target.kind === 'needsYou' ? await import('@/components/bots/needs-you/BotHoverNeedsYou') : null
+  if (signal?.aborted || !runFromOwnerRouting(() => openPage(bot))) {
     return false
   }
-  runFromOwnerRouting(reveal)
+  runFromOwnerRouting(() =>
+    target.kind === 'item' ? openBotItem(bot, target.uid) : needsYou?.revealBotHome(bot)
+  )
   return true
 }

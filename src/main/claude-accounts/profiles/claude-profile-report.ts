@@ -1,5 +1,5 @@
 import { DirectoryLinkError } from '../../filesystem/merged-directory-link'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 /** A setup step or shared resource name, such as `hooks` or `settings.json`. */
 export type ClaudeProfileSurface = string
 

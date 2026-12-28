@@ -1,10 +1,10 @@
 // What one agent of a workflow run did, read from its own transcript on the host that runs the chat.
 
-import { WorkflowAgentTranscriptParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { WorkflowAgentTranscriptParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
   AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHOD,
   type AgentSessionWorkflowAgentTranscript
-} from '../../../../../../shared/agent-session/background-tasks/agent-session-workflow-agent-transcript'
+} from '#shared/agent-session/background-tasks/agent-session-workflow-agent-transcript'
 import { readClaudeWorkflowAgentTranscript } from '../../../../../claude/transcripts/claude-workflow-agent-transcript'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { defineMethod } from '../../../core'
@@ -17,6 +17,7 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHODS = [
     name: AGENT_SESSION_WORKFLOW_AGENT_TRANSCRIPT_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkflowAgentTranscriptParams,
     handler: async (params, ctx): Promise<AgentSessionWorkflowAgentTranscript> => {
       const host = installedStructuredSessionHost(ctx, params.sessionId)
