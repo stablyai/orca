@@ -23397,8 +23397,8 @@
           "medium": "Moy.",
           "xhigh": "Extra"
         },
-        "sessionAttachmentsFailed": "Le chat {{agent}} n'a pas pu s'ouvrir. Utilisez Réessayer dans le chat, puis joignez à nouveau les fichiers.",
-        "sessionAttachmentsStarting": "Le chat de {{agent}} est encore en cours d’ouverture. Attendez qu’il soit ouvert, puis joignez à nouveau les fichiers.",
+        "sessionAttachmentsFailed": "Le chat de {{agent}} n’a pas pu s’ouvrir. Cliquez sur Réessayer dans le chat, puis renvoyez le message.",
+        "sessionAttachmentsStarting": "Le chat de {{agent}} est encore en cours d’ouverture. Renvoyez le message une fois le chat ouvert.",
         "moreControls": "Plus de commandes de conversation",
         "exitPlanMode": "Quitter le mode plan",
         "permissionAppliesNextMessage": "{{saved}} s’applique à votre prochain message ; réglage utilisé actuellement : {{active}}",
