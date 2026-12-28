@@ -465,7 +465,7 @@
   "browser": {
     "googleCookieClear": {
       "signInKeyword": "oturum açma",
-      "unavailable": "Seçili ana bilgisayarda bu profil kullanılamıyor.",
+      "unavailable": "Seçili ana bilgisayarda bu profil için kullanılamıyor.",
       "action": "Google çerezlerini temizle…",
       "confirmTitle": "{{profile}} profilinden Google çerezleri temizlensin mi?",
       "confirmDescription": "Bu profilde Orca tarayıcısında Google oturumunuz kapatılacak. Diğer siteler oturum açmış durumda kalır.",
@@ -564,7 +564,7 @@
       "hostRowOffline": "Çevrimdışı - sayfayı barındıran cihaz kapandı",
       "hostRowNamed": "{{device}} üzerinde barındırılıyor",
       "hostRow": "Başka bir cihazda barındırılıyor",
-      "teammatePaneTitle": "{{name}} bilgisayarında aç",
+      "teammatePaneTitle": "{{name}} adlı kişinin bilgisayarında açık",
       "teammatePaneDescription": "{{name}} adlı kişinin tarayıcı sekmeleri kendi bilgisayarında görünür."
     },
     "navigation": {
@@ -613,7 +613,7 @@
       "streamedTooltip": "{{value0}} üzerinde geziniliyor",
       "clientHostedDetail": "Sayfa bu cihazda render edilir. Ağ trafiği ve DNS uzak sunucu üzerinden gider.",
       "streamedDetail": "Sayfa uzak sunucuda çalışır ve bu cihaza akış olarak iletilir.",
-      "teammateTooltip": "Localhost {{value0}} üzerinden geziniliyor",
+      "teammateTooltip": "Localhost'ta {{value0}} üzerinden geziniliyor",
       "teammateDetail": "Sayfa bu cihazda render edilir. Localhost sayfaları paylaşılan sunucu üzerinden geçer; diğer siteler kendi ağınızdan yüklenir."
     },
     "remote": {
@@ -823,7 +823,7 @@
       "grabTooltipNoKey": "Yakala: Öğenin bağlamını kopyala",
       "drawTooltipNoKey": "Çiz: Ekran görüntüsünü işaretle",
       "moveAnywhereTooltip": "Taşımak için sürükleyin veya ok tuşlarını kullanın · sıfırlamak için çift tıklayın · altını görmek için {{key}} tuşunu basılı tutun",
-      "copyMarkup": "İşaretleme kodunu kopyala",
+      "copyMarkup": "İşaretlemeyi kopyala",
       "pickFirst": "Önce bir öğe seçin",
       "moreDrawTools": "Diğer çizim araçları",
       "showNotes": "Notları göster",
@@ -2526,7 +2526,7 @@
         "count_other": "{{count}} beceri",
         "remove": "Kaldır",
         "reading": "Beceriler okunuyor…",
-        "remote": "Beceriler başka bir cihazda. {{bot}} bu bilgisayarda çalıştığı için onları henüz yükleyemiyor.",
+        "remote": "Bu proje başka bir ana makinede. {{bot}} bu bilgisayarda çalıştığı için projenin becerilerini henüz yükleyemiyor.",
         "missing": "Bu proje artık Orca’da yok.",
         "notYet": "Henüz kullanılamıyor",
         "none": "Bu projede henüz beceri yok. Becerileri eklemek için proje kurulumunu çalıştırın; beceriler {{bot}} ile bir sonraki sohbette yüklenir.",
@@ -2542,7 +2542,7 @@
         "title": "Beceriler",
         "listedTitle": "{{agent}} bu becerileri doğrudan yükleyemiyor.",
         "listedBody": "{{bot}}, talimatlarında beceri listesini alır ve gerektiğinde ilgili beceriyi okur. Beceriler / menüsünde görünmez.",
-        "remoteSsh": "Beceriler SSH üzerinden {{host}} cihazında. {{bot}} bu bilgisayarda çalıştığı için onları henüz yükleyemiyor.",
+        "remoteSsh": "Bu proje {{host}} adlı SSH sunucusunda. {{bot}} bu bilgisayarda çalıştığı için projenin becerilerini henüz yükleyemiyor.",
         "searchList": "Beceri ara",
         "noSkillsMatch": "Eşleşen beceri yok",
         "showLess": "Daha az göster"
@@ -3687,8 +3687,8 @@
     "minimizeNotice": {
       "body": "Orca sistem tepsisinde çalışmaya devam ediyor"
     },
-    "activityWaiting": "Orca - etkinlik bekleniyor",
-    "activityWaitingSuffix": "etkinlik bekleniyor"
+    "activityWaiting": "Orca - bekleyen etkinlik var",
+    "activityWaitingSuffix": "bekleyen etkinlik var"
   },
   "worktreeJumpPalette": {
     "goToWebsite": "{{value0}} adresine git",
@@ -4052,8 +4052,8 @@
           "e12dab333b": "Sunucular arasında geçiş yapılamadı"
         },
         "ui": {
-          "66e3bd7ce6": "{{value0}} adresine gönderildi",
-          "53883b7bc3": "{{value0}} adresine gönderilemedi"
+          "66e3bd7ce6": "{{value0}} ajanına gönderildi",
+          "53883b7bc3": "{{value0}} ajanına gönderilemedi"
         },
         "jira": {
           "856083302c": "Jira bağlantısının yerini daha yeni bir istek aldı."
@@ -4529,7 +4529,7 @@
               "cookiesSkipped_one": "{{value0}} çerez atlandı.",
               "cookiesSkipped_other": "{{value0}} çerez atlandı.",
               "partitionSkippedCounts": "Site bölümlendirme bilgileri okunamayan çerezler: {{value0}}. Ayrıca atlanan ilişkili çerezler: {{value1}}. Yeniden oturum açmadan önce bu profildeki ilgili siteleri kontrol edin.",
-              "partitionSkipped_one": "{{value0}} çerez, site bölümlemesi okunamadığı için içe aktarılmadı. Orca'da bu sitelerde tekrar oturum açın.",
+              "partitionSkipped_one": "{{value0}} çerez, site bölümlemesi okunamadığı için içe aktarılmadı. Orca'da bu sitede tekrar oturum açın.",
               "partitionSkipped_other": "{{value0}} çerez, site bölümlemesi okunamadığı için içe aktarılmadı. Orca'da bu sitelerde tekrar oturum açın.",
               "locationClientHosted": "{{value0}} için bu cihaza kaydedildi.",
               "locationRemoteHost": "{{value0}} üzerinde okundu ve kaydedildi.",
@@ -4773,7 +4773,7 @@
         "sshPlatformWithheld": "SSH cihazı işletim sistemini henüz bildirmedi. Cihaza bağlanıp yeniden deneyin.",
         "runtimePlatformWithheld": "Orca sunucusu işletim sistemini henüz bildirmedi. Yeniden bağlanıp tekrar deneyin.",
         "runtimePlatformUpdate": "Bu Orca sunucusu işletim sistemini bildirmiyor. Sunucuda ajan başlatmak için Orca’yı güncelleyin.",
-        "hostUnresolvedWithheld": "Orca, bu çalışma alanının hangi cihazda olduğunu henüz belirleyemedi.",
+        "hostUnresolvedWithheld": "Orca, bu çalışma alanının hangi ana makineye ait olduğunu henüz belirleyemiyor.",
         "relayedWslHostMachine": "WSL ana makinesinin çalıştığı bilgisayar",
         "relayedWslHostMachineOffline": "Orca’ya bağlantı yok ({{machine}}). Belirtilen bilgisayardaki Orca’ya yeniden bağlanıp tekrar deneyin.",
         "relayedWslHostNeedsUpdate": "Buradan bu WSL ana makinesinde ajan başlatabilmek için ana makinenin içindeki Orca’yı güncelleyin ({{machine}}).",
@@ -5104,7 +5104,7 @@
         "description": "Çalışan Orca terminalleri, önceki bir Orca kurulumu tarafından başlatılan bir arka plan hizmeti (daemon) tarafından barındırılıyor. macOS, Orca'nın Erişilebilirlik, Otomasyon veya korumalı dosya izinlerini bunlara uygulamayabilir. Erişimi geri yüklemek için Oturumları Yönet'ten arka plan hizmetini yeniden başlatın. Bu, çalışan tüm Orca terminallerini kapatacaktır.",
         "openManageSessions": "Oturumları Yönet'i Aç",
         "dismiss": "Kapat",
-        "folderAccessTitle": "Terminaller {{folder}} klasörünüzü okuyamıyor",
+        "folderAccessTitle": "Terminaller {{folder}} içeriğini okuyamıyor",
         "folderAccessDescription": "macOS, Orca'nın terminal hizmetinin bu klasöre erişimini engelliyor. Sorun giderilene kadar burada çalıştırılan komutlar başarısız olabilir.",
         "folderAccessFix": "Düzelt"
       },
@@ -6953,7 +6953,7 @@
             "stop_agent_title": "Bu ajan durdurulsun mu?"
           },
           "MobileDriverOverlay": {
-            "c6460cf584": "Geri al",
+            "c6460cf584": "Kontrolü geri al",
             "c44659e09f": "Telefon kontrolde",
             "c7e4a2b8f1": "Telefonunuz kontrolde",
             "4b7e1c9a20": "Hâlâ telefonunuzun boyutlarına göre ayarlı",
@@ -6994,7 +6994,7 @@
             "925f49f210": "Bölmeyi genişlet",
             "df766809e0": "Bölmeyi daralt",
             "cff67afad1": "Bağlamı Kopyala",
-            "15dd899676": "{{value0}}'e Ekle…"
+            "15dd899676": "{{value0}} Üzerine Ekle…"
           },
           "TerminalErrorToast": {
             "title": "Terminal sorunu",
@@ -7069,7 +7069,7 @@
             "copyFilePathFailed": "Dosya yolu kopyalanamadı",
             "download": "İndir…",
             "downloadAlreadyLocal": "“{{value0}}” zaten bu bilgisayarda.",
-            "downloadFolderUnsupported": "“{{value0}}” klasörü bu cihazdan indirilemiyor.",
+            "downloadFolderUnsupported": "“{{value0}}” klasörü bu ana makineden indirilemiyor.",
             "openFailed": "'{{value0}}' açılamadı."
           },
           "TerminalSessionStateSaveFailureDialog": {
@@ -7089,7 +7089,7 @@
             "clipboard": {
               "blocked": {
                 "toast": {
-                  "97c98f1afe": "Ayarı Aç",
+                  "97c98f1afe": "Ayara Git",
                   "7cf51f74fd": "SSH, Zellij, tmux, Neovim, fzf veya Grok'tan kopyalamak için Terminal ayarlarında TUI pano yazmalarını etkinleştirin.",
                   "89eaa3e80b": "Terminal pano yazması engellendi"
                 }
@@ -7099,7 +7099,7 @@
                   "notice": {
                     "title": "TUI pano yazmaları artık varsayılan olarak açık",
                     "description": "Zellij, tmux, Neovim ve diğer terminal programları artık panonuza kopyalayabilir. Terminal ayarlarından kapatabilirsiniz.",
-                    "action": "Ayarı Aç"
+                    "action": "Ayara Git"
                   }
                 }
               },
@@ -7198,7 +7198,7 @@
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} için kimlik doğrulama başarısız oldu. Bu terminal oturumuna devam etmek için tekrar bağlanın.",
             "reconnectFailed": "{{value0}} ile SSH bağlantısı başarısız oldu. Bu terminal oturumuna devam etmek için tekrar bağlanın.",
-            "connecting": "{{value0}}'a bağlanılıyor. Ana bilgisayar kullanılabilir olduğunda bu terminal devam edecek.",
+            "connecting": "{{value0}} ile bağlantı kuruluyor. SSH sunucusuna yeniden erişilebildiğinde terminal kaldığı yerden çalışmaya devam edecek.",
             "connected": "SSH bağlı.",
             "disconnected": "Bu terminal {{value0}} bağlantısını bekliyor. Bu SSH oturumuna devam etmek için bağlanın.",
             "connectFailed": "SSH bağlantısı başarısız oldu",
@@ -9916,7 +9916,7 @@
           "2f80cd4b97": "Gösteriliyor…",
           "e64b81d3a9": "Göster",
           "d40d436fc2": "Worktree görünürlüğü güncellenemedi. Tekrar deneyin.",
-          "unsupportedHost": "Bu host, kaynağa özel worktree görünürlüğünü desteklemiyor. Bu ayarı değiştirmek için host'taki Orca'yı güncelleyin.",
+          "unsupportedHost": "Bu ana makine, kaynağa özel worktree görünürlüğünü desteklemiyor. Bu ayarı değiştirmek için ana makinedeki Orca'yı güncelleyin.",
           "search": "Gizli worktree'lerde ara",
           "noMatches": "Eşleşen worktree yok",
           "noneFound": "Orca dışı worktree bulunamadı",
@@ -10662,13 +10662,13 @@
           "restarting": "Yeniden başlatılıyor…",
           "restart": "Yeniden Başlat",
           "restartFailed": "Yeniden başlatma başarısız. Ayarlar → Terminal → Oturumları Yönet bölümünden tekrar deneyin.",
-          "title": "{{folder}} klasörünüze erişimi düzeltin",
+          "title": "Erişimi düzeltin: {{folder}}",
           "lead": "macOS, Orca'nın terminal hizmetinin bu klasöre erişimini engelliyor.",
           "done": "Tamam",
           "cancel": "İptal",
           "stepAllowUnknown": "Doğrulanamadı. Zaten izin verildiyse atlayın.",
           "stepAllowDenied": "Orca'ya zaten izin verilmiş ancak macOS bu izni terminal hizmetine uygulamıyor. Sıfırlama işlemi, macOS'un yeniden izin istemesini sağlar. Sorulduğunda İzin Ver'e tıklayın.",
-          "stepReallow": "{{folder}} klasörünüz için Orca'ya yeniden izin verin",
+          "stepReallow": "{{folder}} için Orca'ya yeniden izin verin",
           "reset": "İzni sıfırla",
           "resetting": "Sıfırlanıyor…",
           "resetFailed": "İzin sıfırlanamadı. Bunun yerine Sistem Ayarlarını kullanın.",
@@ -21143,18 +21143,18 @@
             "4f5ffaa6a1": "Tarayıcı verilerini içe aktar"
           },
           "BrowserMobileDriverOverlay": {
-            "a6914ee43f": "Geri al",
-            "f4ecd61552": "Bu sekme telefonunuzdan kontrol ediliyor. Masaüstünde kullanmak için geri alın.",
+            "a6914ee43f": "Kontrolü geri al",
+            "f4ecd61552": "Bu sekme telefonunuzdan kontrol ediliyor. Masaüstünde kullanmak için kontrolü geri alın.",
             "d9768ec642": "Tarayıcı girişi duraklatıldı",
             "20539eca03": "Bu tarayıcı mobil cihaz tarafından kontrol ediliyor",
-            "7c31b0da94": "Bu sekme geri alınamadı. Telefon oturumunu kontrol edip tekrar deneyin."
+            "7c31b0da94": "Bu sekmenin kontrolü geri alınamadı. Telefon oturumunu kontrol edip tekrar deneyin."
           },
           "BrowserPane": {
             "1ded0d3168": "Ekran Görüntüsünü Kopyala",
             "f30d2d35a7": "Ekran görüntüsü alındı",
             "fa6ea61de3": "İptal",
             "c2ef0359b9": "İçeriği Kopyala",
-            "f2d0c22d67": "{{value0}} ek açıklamasını sil",
+            "f2d0c22d67": "{{value0}} numaralı ek açıklamayı sil",
             "95af781091": "Geri bildirimi bir ajana gönder",
             "ac39b9366b": "Gönder",
             "366bf5d62c": "Yeni Sekme",
@@ -21191,7 +21191,7 @@
             "b733a91bd9": "Seçili öğe için geri bildirim ekleyin.",
             "4328a0a062": "Sayfa öğesi yakalanamadı: {{value0}}",
             "759f32af29": "İndiriliyor",
-            "4300f38145": "{{value0}}{{value1}} adresinden indiriliyor",
+            "4300f38145": "{{value0}} adresinden indiriliyor{{value1}}",
             "572046436a": "Uzak tarayıcı",
             "b313a7275b": "Uzak tarayıcı açılıyor",
             "9f6f2e8c19": "İndirilen dosyanın yolu kullanılamıyor.",
@@ -27543,7 +27543,7 @@
       "offIntro": "Ajanlar artık zengin mesajlar, görseller ve resimlerle sohbet olarak açılabilir.",
       "offTerminal": "Terminali mi tercih ediyorsunuz? Terminal tam olarak desteklenmeye devam ediyor. Sohbeti seçene kadar ajanlarınız orada açılmaya devam eder.",
       "onIntro": "Sohbet arayüzü artık deneysel değil ve Orca’nın bir parçası. Ajanlarınız zengin mesajlar, görseller ve resimlerle sohbet olarak açılmaya devam ediyor.",
-      "onTerminal": "Terminal de tam olarak desteklenmeye devam ediyor. İstediğiniz ajanı dilediğiniz zaman geri alabilirsiniz.",
+      "onTerminal": "Terminal de tam olarak desteklenmeye devam ediyor. İstediğiniz ajanı dilediğiniz zaman yeniden terminale geçirebilirsiniz.",
       "stayInTerminal": "Terminalde kal",
       "cta": "Sohbet arayüzünü kullan",
       "demoTabTitle": "Girişi açıkla",
