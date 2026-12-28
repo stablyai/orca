@@ -24,7 +24,7 @@ function isDigitKey({ code, key }: { code: string; key: string }): boolean {
 }
 // Read directly: app-shell/chrome already imports lib/keyboard, so its helper would close a folder cycle.
 function isPairedWebClientWindow(): boolean {
-  return (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true
+  return Reflect.get(globalThis, '__ORCA_WEB_CLIENT__') === true
 }
 const HIDDEN: IndexShortcutHints = { 'workspace.selectByIndex': false, 'tab.selectByIndex': false }
 
