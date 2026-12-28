@@ -114,6 +114,34 @@ export function handleZcodeServerRequest(
   ctx.connection.respondWithError(id, -32601, `Orca does not implement ZCode request "${method}"`)
 }
 
+function reportOptions(ctx: ZcodeSessionProtocolContext): void {
+  const catalogListing = ctx.options.catalogListing()
+  ctx.onLifecycle({
+    type: 'options-reported',
+    sessionId: ctx.sessionId,
+    fence: ctx.fence,
+    acquisitionGeneration: ctx.generation,
+    reportedOptions: ctx.options.reportedOptions(),
+    ...(catalogListing ? { catalogListing } : {})
+  })
+}
+
+function adoptSessionMode(
+  ctx: ZcodeSessionProtocolContext,
+  payload: Record<string, unknown>
+): void {
+  const mode = readString(payload.mode)
+  if (
+    typeof payload.planEnabled !== 'boolean' &&
+    mode !== 'plan' &&
+    permissionModeOfZcodeMode(mode) === undefined
+  ) {
+    return
+  }
+  ctx.options.modes.adopt(mode, payload.planEnabled)
+  reportOptions(ctx)
+}
+
 export function handleZcodeNotification(
   ctx: ZcodeSessionProtocolContext,
   method: string,
@@ -141,21 +169,8 @@ export function handleZcodeNotification(
     if (type === 'message.upserted' && payloadRec?.compactBoundary) {
       ctx.instructions?.compacted()
     }
-    const reportedMode = payloadRec ? readString(payloadRec.mode) : undefined
-    const hasPlanFlag = payloadRec !== null && typeof payloadRec.planEnabled === 'boolean'
-    const hasKnownMode =
-      reportedMode === 'plan' || permissionModeOfZcodeMode(reportedMode) !== undefined
-    // Reflect live planEnabled / mode transitions (e.g. EnterPlanMode / ExitPlanMode) immediately.
-    if (type === 'session.updated' && payloadRec && (hasPlanFlag || hasKnownMode)) {
-      ctx.options.modes.adopt(reportedMode, payloadRec.planEnabled)
-      ctx.onLifecycle({
-        type: 'options-reported',
-        sessionId: ctx.sessionId,
-        fence: ctx.fence,
-        acquisitionGeneration: ctx.generation,
-        reportedOptions: ctx.options.reportedOptions(),
-        ...(ctx.options.catalogListing() ? { catalogListing: ctx.options.catalogListing() } : {})
-      })
+    if (type === 'session.updated' && payloadRec) {
+      adoptSessionMode(ctx, payloadRec)
     }
     const translated = lane.translator.sessionEvent(type, payload, now)
     if (translated.settledSend) {
@@ -200,14 +215,7 @@ export function handleZcodeNotification(
       if (usageEvents.length > 0) {
         lane.applyAll(usageEvents)
       }
-      ctx.onLifecycle({
-        type: 'options-reported',
-        sessionId: ctx.sessionId,
-        fence: ctx.fence,
-        acquisitionGeneration: ctx.generation,
-        reportedOptions: ctx.options.reportedOptions(),
-        ...(ctx.options.catalogListing() ? { catalogListing: ctx.options.catalogListing() } : {})
-      })
+      reportOptions(ctx)
     }
   }
 }
