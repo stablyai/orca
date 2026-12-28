@@ -3,6 +3,7 @@ import { appStoreActions } from '@/store/actions'
 import {
   canSwitchCreationToChat,
   findPendingLinkedWorkItemCreationId,
+  needsSetupDecision,
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation,
   type WorktreeCreationPhase,
@@ -222,6 +223,18 @@ export function continueBackgroundWorktreeCreation(
   }
   startWorktreeCreation(creationId, request, options)
   return true
+}
+
+/** Answer a create the host refused for a missing Run/Skip; the entry leaves its error, so once only. */
+export function retryWithSetupDecision(creationId: string, setupDecision: 'run' | 'skip'): void {
+  const entry = useAppStore.getState().pendingWorktreeCreations[creationId]
+  if (!entry || !needsSetupDecision(entry)) {
+    return
+  }
+  appStoreActions.updatePendingWorktreeCreation(creationId, {
+    request: { ...entry.request, setupDecision }
+  })
+  retryBackgroundWorktreeCreation(creationId)
 }
 
 /** Re-run a failed creation from its panel, reusing the captured request. */
