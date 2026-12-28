@@ -141,14 +141,20 @@ export class RuntimeGitHubReviewQueryCommands {
       status: GitHubPRFile['status']
       headSha: string
       baseSha: string
-    }
+    },
+    options: { wakeWslDistro?: boolean } = {}
   ): Promise<Awaited<ReturnType<typeof getPRFileContents>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return getPRFileContents({
-      repoPath: repo.path,
-      connectionId: getRepoRoutingConnectionId(repo),
-      localGitOptions: this.deps.getLocalGitArgs(repo)[0],
-      ...args
-    })
+    return this.readUnlessWslStopped(
+      repo,
+      (localGitArgs) =>
+        getPRFileContents({
+          repoPath: repo.path,
+          connectionId: getRepoRoutingConnectionId(repo),
+          localGitOptions: localGitArgs[0],
+          ...args
+        }),
+      options.wakeWslDistro
+    )
   }
 }
