@@ -27,7 +27,8 @@ function isOlderPage(
     typeof value.beforeOffset !== 'number' ||
     !Number.isSafeInteger(value.beforeOffset) ||
     value.beforeOffset < 0 ||
-    value.beforeOffset >= before ||
+    // SQLite returns the requested cursor when the older range is empty.
+    value.beforeOffset > before ||
     !Array.isArray(value.messages) ||
     (value.hasMore && !value.messages.length)
   ) {
@@ -90,7 +91,7 @@ export function createOpenCodeHistoryRefresh(args: {
     while (hasMore && seen.size < limit && !signal.aborted) {
       const timeoutMs = expires - Date.now()
       if (timeoutMs < RPC_REQUEST_MIN_ACK_MS) {
-        break
+        return null
       }
       const response = await nativeChatSessionPageRead
         .request(
@@ -108,7 +109,7 @@ export function createOpenCodeHistoryRefresh(args: {
         .catch(() => null)
       const reply = response && nativeChatSessionPageRead.interpret(response)
       if (!reply?.accepted || !isOlderPage(reply.value, beforeOffset, merger, limit, seen)) {
-        break
+        return null
       }
       pages.push(reply.value.messages)
       hasMore = reply.value.hasMore
@@ -117,7 +118,7 @@ export function createOpenCodeHistoryRefresh(args: {
     return { messages: pages.toReversed().flat(), hasMore, beforeOffset }
   }
 
-  const read = async () => {
+  const read = async (canRetry = true) => {
     clearTimeout(timer)
     deadline = 0
     if (!boundary) {
@@ -145,9 +146,14 @@ export function createOpenCodeHistoryRefresh(args: {
       void read()
       return
     }
-    args.publish({ ...page, messages: [...page.messages, ...merger.list.slice(limit)] })
+    // Only a complete read can prove that older rows disappeared.
+    if (page) {
+      args.publish({ ...page, messages: [...page.messages, ...merger.list.slice(limit)] })
+    }
     if (repeat) {
       void read()
+    } else if (!page && canRetry && !deadline) {
+      timer = setTimeout(() => void read(false), MAX_WAIT_MS)
     }
   }
 
