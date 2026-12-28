@@ -18304,7 +18304,7 @@
             "fresh": "Atualizado",
             "freshDescription": "Automações carregadas deste host.",
             "refreshing": "Atualizando",
-            "refreshingDescription": "Verificando este host por alterações.",
+            "refreshingDescription": "Verificando se há alterações neste host.",
             "staleError": "Não atualizado",
             "staleErrorDescription": "Mostrando as automações carregadas por último deste host. A atualização mais recente não foi concluída.",
             "unavailable": "Inacessível",
@@ -18373,7 +18373,7 @@
           "list": {
             "last": {
               "run": {
-                "done": "Concluído",
+                "done": "Concluída",
                 "failed": "Falhou",
                 "statusWithRelative": "{{status}} · {{relative}}"
               }
@@ -18385,7 +18385,7 @@
               "a95afb7483": "De hora em hora aos :{{minute}}",
               "280ccd2701": "Diariamente às {{time}}",
               "3f1422adc1": "Dias de semana às {{time}}",
-              "cc71e252ba": "{{day}}s às {{time}}"
+              "cc71e252ba": "Toda semana: {{day}} às {{time}}"
             }
           }
         },
@@ -18502,7 +18502,7 @@
           "e46c1aa9ad": "Criar",
           "a9d9dccf77": "Salvar",
           "777548c2d6": "Salvar Alterações",
-          "e8c2a14f70": "Uma vez salvo, é executado automaticamente até ser pausado."
+          "e8c2a14f70": "Uma vez salva, é executada automaticamente até ser pausada."
         },
         "emptyState": {
           "unknownHost": "este host",
@@ -18535,7 +18535,7 @@
         "createDestination": {
           "label": "Host",
           "placeholder": "Selecione um host",
-          "storedOn": "Armazenado e agendado por {authority}.",
+          "storedOn": "Armazenada e agendada por {authority}.",
           "unselected": "Escolha o host que armazena e agenda esta automação.",
           "orphan": "Automações sem host não podem manter novas. Escolha um host para criar esta automação.",
           "unavailable": "Esse host ainda não pode manter uma nova automação. Escolha outro host para criar esta.",
@@ -18673,8 +18673,8 @@
           "copyPrompt": "Copiar prompt"
         },
         "AutomationListSortHeader": {
-          "sortedAscending": "{{value0}}, ordenado crescente",
-          "sortedDescending": "{{value0}}, ordenado decrescente"
+          "sortedAscending": "{{value0}}, em ordem crescente",
+          "sortedDescending": "{{value0}}, em ordem decrescente"
         },
         "hostPicker": {
           "allHosts": "Todos os hosts",
