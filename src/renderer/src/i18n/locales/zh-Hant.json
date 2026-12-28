@@ -31591,6 +31591,16 @@
     }
   },
   "bots": {
+    "workIntro": {
+      "title": "工作者代理程式與任務追蹤現已改為選用",
+      "body": "你的 bots 也可以自行處理工作，並讓任務與問題只出現在聊天中。",
+      "openSettings": "開啟設定",
+      "keep": "維持現狀",
+      "exampleRequest": "修正登入功能的錯誤",
+      "exampleTask": "找出原因並修正",
+      "exampleWorker": "登入修正",
+      "exampleQuestion": "要停止支援 Node 18 嗎？"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
       "unshared": "此代理程式已不再分享。"
