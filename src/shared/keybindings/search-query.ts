@@ -80,7 +80,7 @@ export function buildKeybindingSearchMatcher(
   }
   const words = query.split('+').map((word) => word.trim())
   // Only the last segment of a chord can be half typed; a lone word must name a modifier.
-  const typing = words.length > 1 ? (words.pop() ?? '') : ''
+  const typing = words.length > 1 ? (words.pop() ?? '').toLowerCase() : ''
   const required = new Set<HeldModifier>()
   let key: string | null = null
   for (const word of words.filter(Boolean)) {
@@ -98,6 +98,10 @@ export function buildKeybindingSearchMatcher(
   if (required.size === 0 && !key && !typing) {
     return () => false
   }
+  const typingDoubleTap =
+    words.length === 1 &&
+    required.size === 1 &&
+    ('doubletap'.startsWith(typing) || 'double-tap'.startsWith(typing))
   const typedModifier = parseModifierToken(typing)
   const typedModifiers = typedModifier
     ? [resolveModifierToken(typedModifier, platform)]
@@ -118,7 +122,8 @@ export function buildKeybindingSearchMatcher(
       return (
         !typing ||
         typedModifiers.some((modifier) => held[modifier]) ||
-        (!key && parsed.key.toLowerCase().startsWith(typing.toLowerCase()))
+        (typingDoubleTap && Boolean(parsed.doubleTapModifier)) ||
+        (!key && parsed.key.toLowerCase().startsWith(typing))
       )
     })
 }
