@@ -39,6 +39,7 @@ import {
   TASK_CHAT,
   testChatId
 } from './bot-finished-chat-close.test-fixture'
+import { withCatalogReads } from '../../runtime/construction/test-context/catalog-reads-fixture'
 
 // The chat opens on the host clock and the journal stamps sends with Date.now, hours later.
 function stampJournalSendsHoursAfterHostClock(): void {
@@ -77,9 +78,9 @@ describe('closeFinishedBotChat', () => {
     await eventually(() =>
       expect(r.host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase).toBe('ready')
     )
-    await r.host.setSessionTabVisibility(sessionId, true)
+    await r.host.tabs.setSessionTabVisibility(sessionId, true)
     expect(await attachChat(r.host, HOME, 'thread-home')).toMatchObject({ ok: true })
-    await r.host.setSessionTabVisibility(HOME, true)
+    await r.host.tabs.setSessionTabVisibility(HOME, true)
     const bot = makeBot(HOME)
     const automations: Automation[] = []
     const itemWrites = new BotItemWriteRevisions()
@@ -98,22 +99,31 @@ describe('closeFinishedBotChat', () => {
     const runtime = asRuntime({
       ensureStructuredAgentSessionHost: async () => {},
       bots: { list: () => bg.bots, assertEnabled: () => {} },
-      requireStore: () => ({
-        getFolderWorkspaces: () => bg.folders,
-        getBots: () => bg.bots,
-        getBotsIncludingPending: () => bg.bots
-      }),
-      chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
-      chatTabPersonOf: () => 'owner' as const,
-      closeChatTabs: async () => ({ hostList: true }),
-      captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
-      currentLocalStructuredSessionPresentation: () => null,
-      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
-      removeCapturedStructuredSessionSavedTabs: vi.fn(),
-      publishStructuredAgentSessionTab: async ({ sessionId: sid }: { sessionId: string }) => {
-        await r.host.setSessionTabVisibility(sid, true)
+      requireStore: () =>
+        withCatalogReads({
+          getFolderWorkspaces: () => bg.folders,
+          getBots: () => bg.bots,
+          getBotsIncludingPending: () => bg.bots
+        }),
+      parts: {
+        chats: {
+          chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
+          chatTabPersonOf: () => 'owner' as const,
+          teammateChatTabSessionIds: () =>
+            new Set(
+              [...tabPeople].flatMap(([id, held]) => (held.some((p) => p !== 'owner') ? [id] : []))
+            ),
+          captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+          currentLocalStructuredSessionPresentation: () => null,
+          retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+          removeCapturedStructuredSessionSavedTabs: vi.fn(),
+          publishStructuredAgentSessionTab: async ({ sessionId: sid }: { sessionId: string }) => {
+            await r.host.tabs.setSessionTabVisibility(sid, true)
+          },
+          focusLaunchedChatInHostWindow: vi.fn()
+        },
+        tabClose: { closeChatTabs: async () => ({ hostList: true }) }
       },
-      focusLaunchedChatInHostWindow: vi.fn(),
       getExistingOrchestrationDb: () => d,
       getOrchestrationDb: () => d,
       listAutomations: () => automations,
@@ -158,7 +168,7 @@ describe('closeFinishedBotChat', () => {
   }
 
   const background = (r: QueuedMessageTestRig, id = TASK_CHAT) =>
-    r.host.setSessionTabVisibility(id, false, undefined, { background: true })
+    r.host.tabs.setSessionTabVisibility(id, false, undefined, { background: true })
 
   const expectTabPlace = (
     id: OrcaSessionId,
@@ -205,6 +215,11 @@ describe('closeFinishedBotChat', () => {
     setLook([TASK_CHAT])
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
     setLook([])
+
+    // 5b. A job its tools left running -> stays open.
+    r.host.deps.readDetachedJobs = async () => 'running'
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    delete r.host.deps.readDetachedJobs
 
     // 6. Enabled chat-bound automation -> stays open (disabled one does not block).
     automations.push(makeAuto('auto-1', bot.id, TASK_CHAT, true))
@@ -352,9 +367,9 @@ describe('closeFinishedBotChat', () => {
     let clock = HOST_TEST_NOW
     const { rig: r, db: d, store, bot, runtime, tabPeople } = await setup(NO_TASK_CHAT, () => clock)
     expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-bg-quiet')).toMatchObject({ ok: true })
-    await r.host.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
+    await r.host.tabs.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
     expect(await attachChat(r.host, TASK_CHAT, 'thread-open-task')).toMatchObject({ ok: true })
-    await r.host.setSessionTabVisibility(TASK_CHAT, true)
+    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
     // Open task on TASK_CHAT keeps it open even past 7 quiet days.
     addOpenItem(store, bot.id, TASK_CHAT)
     const reader = readAgentSessionRecordStore()!
@@ -411,8 +426,8 @@ describe('closeFinishedBotChat', () => {
     expect(sessionTabPlaceCheck(reader)(HOME)).toBe('tab')
 
     // Reopening a closed quiet chat restarts its 7-day quiet clock.
-    await r.host.setSessionTabVisibility(BG_TASK_CHAT, true)
-    await r.host.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
+    await r.host.tabs.setSessionTabVisibility(BG_TASK_CHAT, true)
+    await r.host.tabs.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
     expect(sessionTabPlaceCheck(reader)(BG_TASK_CHAT)).toBe('background')
     expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
 

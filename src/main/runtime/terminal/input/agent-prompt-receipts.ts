@@ -1,5 +1,5 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import type { RuntimeTerminalPromptDelivery } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type {
   AgentPromptActivity,
   AgentPromptWaitTextCache

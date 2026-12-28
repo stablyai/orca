@@ -7,8 +7,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../shared/secure-storage/windows-security-addon'
-import { createFakeWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon.test-fixture'
+} from '#shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 import type * as FolderTarget from './rewind-checkpoint-folder-target'

@@ -51,36 +51,47 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
     resumeVm: async () => null
   }
   const runtime: WorkspaceSleepRuntime = {
-    workspaceLifecycle: lifecycle,
-    workspaceSleepPlatform: platform,
     listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
     showManagedWorktree: async (selector) => {
       await lookup.promise
       return { id: selector.slice(3), repoId: 'repo-1' }
     },
-    listTerminals: async () => {
-      if (opts.silentHost?.()) {
-        throw new Error('terminal_liveness_unavailable')
+    parts: {
+      queries: {
+        listTerminals: async () => {
+          if (opts.silentHost?.()) {
+            throw new Error('terminal_liveness_unavailable')
+          }
+          return []
+        }
+      },
+      workspaces: {
+        notifyWorkspaceSleep: () => {},
+        workspaceLifecycle: lifecycle,
+        workspaceSleepPlatform: platform
       }
-      return []
     },
-    sleepTerminalsForWorktree: async (selector) => {
-      if (selector === `id:${A}` && opts.silentHost?.()) {
-        throw new Error('terminal_liveness_unavailable')
-      }
-      log.push(`stop ${selector.slice(3)}`)
-      return { ...stopped, postStopVerified: true }
-    },
-    ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host')),
-    notifyWorkspaceSleep: () => {},
-    wakeRecordsForWorktree: () => [],
-    resumeSleptWorkspaceAgents: async (worktreeId) => {
-      log.push(`wake ${worktreeId}`)
-    },
-    ensureRestoredPaneStarted: async () => null,
-    wakeWindowHibernatedAgents: () => {}
+    ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host'))
   }
-  const sleeps = new WorkspaceSleepCoordinator(runtime)
+  const sleeps = new WorkspaceSleepCoordinator(runtime, {
+    restoredPanes: { ensureRestoredPaneStarted: async () => null },
+    stops: {
+      sleepTerminalsForWorktree: async (selector) => {
+        if (selector === `id:${A}` && opts.silentHost?.()) {
+          throw new Error('terminal_liveness_unavailable')
+        }
+        log.push(`stop ${selector.slice(3)}`)
+        return { ...stopped, postStopVerified: true }
+      }
+    },
+    resume: {
+      wakeRecordsForWorktree: () => [],
+      resumeSleptWorkspaceAgents: async (worktreeId) => {
+        log.push(`wake ${worktreeId}`)
+      },
+      wakeWindowHibernatedAgents: () => {}
+    }
+  })
   /** Holds a workspace's queue with an earlier command until released. */
   const holdQueue = (worktreeId: string) => {
     const hold = deferred()

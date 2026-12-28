@@ -31,6 +31,26 @@ describe('unwrapLocalLinks', () => {
     )
   })
 
+  it('keeps target line and column numbers when shortening matching path labels', () => {
+    expect(unwrapLocalLinks('[/Users/ada/a.ts](/Users/ada/a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[/Users/ada/a.ts](/Users/ada/a.ts:42:7)')).toBe('a.ts:42:7')
+    expect(unwrapLocalLinks('[/Users/ada/a.ts:42](/Users/ada/a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[C:\\src\\a.ts](C:\\src\\a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[C:\\src\\a.ts](file:///c:/src/a.ts:42:7)')).toBe('a.ts:42:7')
+    expect(unwrapLocalLinks('[Read the source](/Users/ada/a.ts:42)')).toBe('Read the source')
+  })
+
+  it('unwraps links whose label holds paired brackets, such as a [slug] route', () => {
+    expect(
+      unwrapLocalLinks(
+        'See [app/blog/[slug]/page.tsx](/Users/ada/site/app/blog/[slug]/page.tsx:42) and [app/[[...sign-in]]/page.tsx](/Users/ada/site/app/[[...sign-in]]/page.tsx).'
+      )
+    ).toBe('See app/blog/[slug]/page.tsx and app/[[...sign-in]]/page.tsx.')
+    expect(unwrapLocalLinks('Open [draft [report](/Users/ada/report.md).')).toBe(
+      'Open [draft report.'
+    )
+  })
+
   it('unwraps Windows file:// URIs whose label repeats the drive path without leaking host paths', () => {
     expect(
       unwrapLocalLinks('Win [C:\\Users\\ada\\notes.txt](file:///C:/Users/ada/notes.txt).')
@@ -128,6 +148,33 @@ describe('unwrapLocalLinks', () => {
     )
     expect(unwrapLocalLinks('`[stay](/Users/x/a.pdf)\\` and [](</Users/x/report.pdf>)')).toBe(
       '`[stay](/Users/x/a.pdf)\\` and report.pdf'
+    )
+  })
+
+  it('unwraps sandbox:/ links and autolinks without leaking host paths', () => {
+    expect(
+      unwrapLocalLinks(
+        'See [/Users/alice/secret/report.pdf](sandbox:/Users/alice/secret/report.pdf) and [`/Users/alice/secret/report.pdf`](sandbox:/Users/alice/secret/report.pdf).'
+      )
+    ).toBe('See report.pdf and report.pdf.')
+    expect(
+      unwrapLocalLinks(
+        'Win [C:\\Users\\alice\\secret\\a.ts](sandbox:/C:/Users/alice/secret/a.ts) and [/src/C#/Program.cs](sandbox:/src/C#/Program.cs).'
+      )
+    ).toBe('Win a.ts and Program.cs.')
+    expect(
+      unwrapLocalLinks('Open [Quarterly Report](sandbox:/Users/alice/secret/report.pdf).')
+    ).toBe('Open Quarterly Report.')
+    expect(unwrapLocalLinks('Autolink <sandbox:/Users/alice/secret/report.pdf>.')).toBe(
+      'Autolink report.pdf.'
+    )
+    expect(
+      unwrapLocalLinks(
+        'See [/Users/alice/secret/a.pdf](sandbox:///Users/alice/secret/a.pdf) and <sandbox:///C:/secret/b.ts>.'
+      )
+    ).toBe('See a.pdf and b.ts.')
+    expect(unwrapLocalLinks('Keep <sandbox://remote/file.pdf> untouched.')).toBe(
+      'Keep <sandbox://remote/file.pdf> untouched.'
     )
   })
 })

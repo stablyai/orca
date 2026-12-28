@@ -76,6 +76,7 @@ export async function installOrcadBundle(
       slotDir: remoteDir,
       target: options.target,
       archivePath: options.nodeRuntimeArchive,
+      onHostNodeDownloadEnd: options.onHostNodeDownloadEnd,
       offlineArchivePath: options.nodeRuntimeOfflineArchivePath,
       hostConnectTimeoutSeconds: options.nodeRuntimeHostConnectTimeoutSeconds,
       bundledNodeExecutablePath: options.bundledNodeExecutablePath,
@@ -86,8 +87,8 @@ export async function installOrcadBundle(
         ? { posixProbeCommand: recordedRemoteNodeRuntimeProbeCommand }
         : {})
     })
-  let nodeEnsured = false
-  if (!reuseOnlySweep && !isStandaloneSlot && !localNodeDigest) {
+  let nodeEnsured = cachedReuse === 'install-slot'
+  if (!nodeEnsured && !reuseOnlySweep && !isStandaloneSlot && !localNodeDigest) {
     // Existing Node slot bytes are unusable without their referenced runtime.
     await ensureNode()
     nodeEnsured = true
@@ -101,7 +102,7 @@ export async function installOrcadBundle(
         requiredArtifacts: (host: RemoteHostPlatform) =>
           slotModel.requiredArtifacts(host, options.target)
       }
-  if (!reuseOnlySweep && !localNodeDigest) {
+  if (cachedReuse === 'unknown' && !localNodeDigest) {
     const preLockReuse = await checkCompleteSlotReuseBeforeLock({
       conn: options.conn,
       host: options.host,
@@ -240,6 +241,7 @@ export async function installOrcadBundle(
       conn,
       host: options.host,
       localOrcadDir: options.localOrcadDir,
+      packed: options.packed,
       remoteDir,
       target: options.target,
       installModel,

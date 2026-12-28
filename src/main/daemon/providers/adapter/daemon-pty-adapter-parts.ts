@@ -7,7 +7,6 @@ import { DaemonPtyCheckpointScheduler } from '../checkpointing/daemon-pty-checkp
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { HistoryManager } from '../../history/storage/history-manager'
-import { meterDaemonBusyReply } from '../../observability/daemon-busy-reply'
 import { readSystemdStopping } from '../../process-scopes/systemd-stopping-state'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { WslPaneBootIdentity } from '../wsl/daemon-wsl-pane-boot-identity'
@@ -54,7 +53,6 @@ export function createDaemonPtyAdapterParts(
     tokenPath: opts.tokenPath,
     protocolVersion: opts.protocolVersion
   })
-  meterDaemonBusyReply(client)
   const historyManager = opts.historyPath
     ? new HistoryManager(opts.historyPath, { resizeModel: () => client.getDaemonResizeModel() })
     : null
