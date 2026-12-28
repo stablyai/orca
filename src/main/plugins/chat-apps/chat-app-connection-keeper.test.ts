@@ -263,18 +263,20 @@ describe('ChatAppConnectionKeeper', () => {
   // Who can ask and the running chats hang on the account; another bot must not inherit them.
   it('refuses a login of another bot and keeps the old one', async () => {
     const { keeper, account } = await connected()
-    plugin.me = { id: 'pip', name: 'Pip' }
+    plugin.onConnect = ({ login }) => {
+      plugin.me = login.token === 'other' ? { id: 'pip', name: 'Pip' } : SCOUT
+    }
     expect(await keeper.signInAgain(account, { token: 'other' })).toEqual({
       ok: false,
       reason: 'other-bot',
       text: 'Pip'
     })
-    expect(plugin.tries[1]!.closed).toBe(true)
-    plugin.me = SCOUT
-    const again = await startOrca()
+    await passed(0)
+    expect(keeper.list()[0]).toMatchObject({ account, state: 'connected', me: SCOUT })
+    await startOrca()
     await passed(0)
     expect(plugin.last.input.login).toEqual({ token: 'first' })
-    expect(again.keeper.list()[0]).toMatchObject({ account, state: 'connected' })
+    expect(plugin.mostOpen).toBe(1)
   })
 
   it('does not connect a login that another account already uses', async () => {
