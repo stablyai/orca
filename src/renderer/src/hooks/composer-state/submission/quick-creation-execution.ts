@@ -32,7 +32,7 @@ export function useQuickCreationExecution(
     | 'workspaceIdentityState'
     | 'asyncComposerState'
     | 'setupAgentStartupPolicy'
-    | 'derivedComposerState'
+    | 'sparseCheckout'
     | 'multipleCreateReset'
     | 'quickSubmitPreparation'
   >
@@ -53,9 +53,9 @@ export function useQuickCreationExecution(
   } = groups.runtimeTargetSelection
   const { taskSourceContext } = groups.sourceContextState
   const { linkedGitLabIssue, linkedGitLabMR, parentWorktreeId } = groups.workspaceIdentityState
-  const { createMultiple, sparseEnabled } = groups.asyncComposerState
+  const { createMultiple } = groups.asyncComposerState
   const { savePolicy: saveSetupAgentStartupPolicy } = groups.setupAgentStartupPolicy
-  const { effectivePresetId, normalizedSparseDirectories } = groups.derivedComposerState
+  const { request: sparseCheckout } = groups.sparseCheckout
   const { resetForNextCreate } = groups.multipleCreateReset
   const { prepareQuickSubmit } = groups.quickSubmitPreparation
 
@@ -201,8 +201,7 @@ export function useQuickCreationExecution(
         selectedGitMemberIds,
         compareBaseRef: submitCompareBaseRef,
         setupDecision: effectiveSetupDecision,
-        sparseDirectories: selectedRepoIsGit && sparseEnabled ? normalizedSparseDirectories : null,
-        sparsePresetId: effectivePresetId,
+        sparseCheckout,
         telemetrySource,
         linkedIssue: submitLinkedIssueNumber,
         linkedPR: submitLinkedPR,
@@ -281,13 +280,11 @@ export function useQuickCreationExecution(
     },
     [
       createMultiple,
-      effectivePresetId,
       ephemeralVmRecipes,
       ephemeralVmsEnabled,
       isSubmissionCancelled,
       linkedGitLabIssue,
       linkedGitLabMR,
-      normalizedSparseDirectories,
       onCreated,
       parentWorktreeId,
       prepareQuickSubmit,
@@ -303,7 +300,7 @@ export function useQuickCreationExecution(
       selectedRepoTarget,
       selectedWorkspaceTarget,
       settings,
-      sparseEnabled,
+      sparseCheckout,
       taskSourceContext,
       telemetrySource
     ]
