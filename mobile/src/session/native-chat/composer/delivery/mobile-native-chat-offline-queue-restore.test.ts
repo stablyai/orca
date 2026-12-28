@@ -2,7 +2,10 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mobileNativeChatDraftDestination } from '../drafts/mobile-native-chat-draft-inputs'
+import {
+  mobileNativeChatDraftDestination,
+  updateMobileNativeChatDraftInputs
+} from '../drafts/mobile-native-chat-draft-inputs'
 import {
   pruneMobileNativeChatTabDrafts,
   readMobileNativeChatDraftText,
@@ -29,8 +32,18 @@ import {
   type MobileNativeChatOfflineQueue
 } from './use-mobile-native-chat-offline-sends'
 
-// The saved drafts can be held mid-read, as a slow store holds them on a cold start.
-const storage = vi.hoisted((): { hold: Promise<void> | null } => ({ hold: null }))
+// The saved drafts can be held mid-read or mid-write, as a slow store holds them.
+const storage = vi.hoisted(
+  (): {
+    hold: Promise<void> | null
+    holdWrite: Promise<void> | null
+    onWriteStart: (() => void) | null
+  } => ({
+    hold: null,
+    holdWrite: null,
+    onWriteStart: null
+  })
+)
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
   const { createInMemoryAsyncStorage } =
@@ -42,6 +55,11 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
       getItem: async (key: string) => {
         await storage.hold
         return memory.getItem(key)
+      },
+      setItem: async (key: string, value: string) => {
+        storage.onWriteStart?.()
+        await storage.holdWrite
+        return memory.setItem(key, value)
       }
     }
   }
@@ -149,6 +167,8 @@ describe('restoring the offline queue after a restart', () => {
     renderer = null
     queue = null
     storage.hold = null
+    storage.holdWrite = null
+    storage.onWriteStart = null
   })
 
   it('keeps a saved message when another is queued before the saved drafts load', async () => {
@@ -274,4 +294,65 @@ describe('restoring the offline queue after a restart', () => {
       expect(await storedQueue(worktreeId)).toEqual(['waiting', 'later'])
     }
   )
+
+  it('keeps a reopened saved draft over a smaller expanded sibling when a write settles during the move', async () => {
+    const randomCjk = (seed: number, length: number): string => {
+      let state = seed >>> 0
+      const chars: string[] = []
+      for (let index = 0; index < length; index += 1) {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+        chars.push(String.fromCharCode(0x4e00 + (state % 20_000)))
+      }
+      return chars.join('')
+    }
+    const worktreeId = 'reopened-pending-write'
+    const key = `orca:terminalDrafts:host:${worktreeId}`
+    const scopeOf = (id: string) => `host\0${worktreeId}\0${id}`
+    const savedText = randomCjk(1, 12_000)
+    const expandedSibling = randomCjk(2, 10_000)
+    const baseDraft = { skills: [], images: [], files: [], inFlight: [] }
+    await AsyncStorage.setItem(
+      key,
+      JSON.stringify({
+        chatDrafts: {
+          old: { ...baseDraft, sessionId: 'chat', text: savedText },
+          sibling: { ...baseDraft, sessionId: 'sibling-chat', text: 'short' }
+        }
+      })
+    )
+    await loadMobileNativeChatDrafts('host', worktreeId)
+
+    let releaseWrite = () => {}
+    storage.holdWrite = new Promise<void>((resolve) => (releaseWrite = resolve))
+    let markWriteStarted = () => {}
+    const writeStarted = new Promise<void>((resolve) => (markWriteStarted = resolve))
+    storage.onWriteStart = () => {
+      storage.onWriteStart = null
+      markWriteStarted()
+    }
+    // Start a write that captures `old` before the tab reopens under `TAB`.
+    updateMobileNativeChatDraftInputs(scopeOf('sibling'), (held) => ({
+      ...held,
+      images: [{ id: 'img-1', path: '/tmp/photo.png', previewUri: '/tmp/photo.png' }]
+    }))
+    await writeStarted
+
+    pruneMobileNativeChatTabDrafts(
+      'host',
+      worktreeId,
+      [chatTab(TAB, 'chat'), chatTab('sibling', 'sibling-chat')],
+      []
+    )
+    setMobileNativeChatDraftText(scopeOf('sibling'), expandedSibling, 'edit')
+
+    storage.holdWrite = null
+    releaseWrite()
+
+    await vi.waitFor(async () => {
+      const raw = await AsyncStorage.getItem(key)
+      const saved = parseSavedDrafts(JSON.parse(raw ?? 'null'))
+      expect(saved.get(TAB)?.text).toBe(savedText)
+      expect(saved.has('sibling')).toBe(false)
+    })
+  })
 })

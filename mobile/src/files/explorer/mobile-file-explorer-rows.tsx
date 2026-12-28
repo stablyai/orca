@@ -117,13 +117,15 @@ export function useMobileFileExplorerRows({
         expanded
       )
     }
-    return [
+    const found: FileExplorerRow[] = [
       ...searchResultRows(searchPaths, directoryCache),
       ...(hits.length > 0
         ? [{ id: 'section:content', relativePath: '', depth: 0 as const, kind: 'section' as const }]
         : []),
       ...hits
     ]
+    // An empty search keeps its searching and no-match screens.
+    return found.length > 0 ? withUploadRows(found, uploads, expanded) : found
   }, [compactFolders, directoryCache, expanded, filtering, hits, searchPaths, uploads])
 
   // Subscribe to all newly discovered levels of open chains in the same render.

@@ -3,6 +3,8 @@ import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import { useAppStore } from '@/store/index'
+// updateRepo loads this on first use, which can outlast waitFor on a busy CI machine.
+import '@/store/repos/repo-deferred-actions'
 import { useSetupAgentStartupPolicy } from './use-setup-agent-startup-policy'
 
 it('ends on the last pick when the choice is flipped faster than it saves', async () => {
