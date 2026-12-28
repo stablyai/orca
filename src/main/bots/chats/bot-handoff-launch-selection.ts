@@ -10,7 +10,10 @@ import { agentSessionEffortLevels } from '#shared/agent-session/options/model-ca
 import { finishedListingIds } from '#shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 import { CURSOR_CHAT_EFFORT_IDS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor'
 import { confirmsListedEffortAtSend } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { matchListedModel } from '../../native-chat/agent-model-catalog/listed-model-match'
+import {
+  matchListedModel,
+  type ListedModelMatch
+} from '../../native-chat/agent-model-catalog/listed-model-match'
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { botStartOptions } from './bot-start-options'
 import { supportedStructuredSeedOptions } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
@@ -58,7 +61,7 @@ export async function botHandoffStartOptions(
     )
   }
   const models = listing.models.filter((row) => !row.runningOnly)
-  const match = (id: string) => {
+  const match = (id: string): ListedModelMatch | null => {
     const exact = matchListedModel(agent, id, models)
     if (exact || agent !== 'opencode') {
       return exact
@@ -104,20 +107,21 @@ export async function botHandoffStartOptions(
       `Model "${model}" on ${agent} does not list support for effort "${requestedEffort}". Choose an offered effort or omit it.`
     )
   }
-  const saved = botStartOptions(settings, bot, true)
-  const savedModel =
-    saved.model ??
-    (listing.listingNamesConfiguredModel ? models.find((row) => row.isDefault)?.id : undefined)
-  const savedTarget = savedModel ? match(savedModel) : undefined
-  const sameModel =
-    savedTarget &&
-    (savedTarget.row.resolvedModel ?? savedTarget.row.id) ===
-      (target.row.resolvedModel ?? target.row.id)
-  const { effort: savedEffort, ...otherSaved } = sameModel ? saved : { effort: saved.effort }
+  const { effort: savedEffort, fastMode, serviceTier } = botStartOptions(settings, bot, true)
   const carriedEffort =
     !target.impliedEffort && savedEffort && acceptsEffort(savedEffort) ? savedEffort : undefined
   const launchEffort = effort ?? carriedEffort
-  const launch = { ...otherSaved, model, ...(launchEffort ? { effort: launchEffort } : {}) }
+  const carriedFast =
+    fastMode === 'true' && target.row.supportsFastMode !== true ? undefined : fastMode
+  const launchFast = target.impliedFastMode ? 'true' : carriedFast
+  const carriesTier =
+    serviceTier === 'default' || target.row.serviceTiers?.some((tier) => tier.value === serviceTier)
+  const launch = {
+    model,
+    ...(launchEffort ? { effort: launchEffort } : {}),
+    ...(launchFast !== undefined ? { fastMode: launchFast } : {}),
+    ...(serviceTier && carriesTier ? { serviceTier } : {})
+  }
   const supported = supportedStructuredSeedOptions(agent, launch)
   if (supported.model !== model || (effort !== undefined && supported.effort !== effort)) {
     throw new OrchestrationError(

@@ -4,7 +4,15 @@ import type { AgentModelCatalogService } from '../../../../../native-chat/agent-
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
-import { DOCS_REQUEST, setupBotMail } from './bot-recipient.test-fixture'
+import {
+  closeBotSession,
+  DOCS_REQUEST,
+  journals,
+  message,
+  RANGER_THREAD,
+  setUserConversationName,
+  setupBotMail
+} from './bot-recipient.test-fixture'
 import type * as BotChatSession from '../../../../../bots/chats/bot-chat-session'
 import type * as RecipientRouting from './recipient-routing'
 
@@ -24,7 +32,8 @@ vi.mock('../../structured-agent-session-create-background', () => ({
 vi.mock('../../../../../bots/chats/bot-chat-session', async (original) => ({
   ...(await original<typeof BotChatSession>()),
   requireStructuredHost: (await import('./bot-recipient.test-fixture')).botChatSessionMock
-    .requireStructuredHost
+    .requireStructuredHost,
+  closeBotSession: (await import('./bot-recipient.test-fixture')).botChatSessionMock.closeBotSession
 }))
 vi.mock('./recipient-routing', async (original) =>
   (await import('./bot-recipient.test-fixture')).recipientRoutingMock(
@@ -55,25 +64,26 @@ function setup(
   models?: AgentSessionModelOption[],
   onRead?: (bots: ReturnType<typeof setupBotMail>['bots']) => void
 ) {
-  const { runtime, db, bots } = setupBotMail(harness)
-  const catalog = {
-    prepareSaved: async () => {
-      onRead?.(bots)
-      return models
-        ? { origin: 'probe' as const, fetchedAt: 1, models }
-        : { origin: 'unknown' as const }
-    }
-  } satisfies Pick<AgentModelCatalogService, 'prepareSaved'>
-  vi.spyOn(runtime, 'structuredAgentModelCatalog').mockResolvedValue(
+  const { runtime, db, bots, send } = setupBotMail(harness)
+  const bot = bots[1]!
+  bot.launch = { model: 'gpt-5.5' }
+  journals[RANGER_THREAD] = [message('sender-turn')]
+  const prepareSaved = vi.fn<AgentModelCatalogService['prepareSaved']>(async () => {
+    onRead?.(bots)
+    return models ? { origin: 'probe', fetchedAt: 1, models } : { origin: 'unknown' }
+  })
+  vi.spyOn(runtime.parts.chatHost, 'structuredAgentModelCatalog').mockResolvedValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handoff reads only prepareSaved.
-    catalog as unknown as AgentModelCatalogService
+    { prepareSaved } as unknown as AgentModelCatalogService
   )
   return {
     runtime,
     db,
-    bot: bots[1]!,
+    bot,
+    bots,
+    prepareSaved,
     send: (params: { model: string; effort?: string }) =>
-      harness.call('orchestration.send', { ...handoff, ...params }, { runtime })
+      send(RANGER_THREAD, { ...handoff, ...params })
   }
 }
 
@@ -110,9 +120,55 @@ test('a Claude alias preserves compatible effort from the same resolved model', 
 test('a Claude model change drops effort the target does not offer', async () => {
   const { bot, send } = setup([listed('opus', ['max']), listed('sonnet', ['medium', 'high'])])
   bot.agent = 'claude'
-  bot.launch = { model: 'opus', options: { effort: 'max' } }
+  bot.launch = { model: 'opus', options: { effort: 'max', fastMode: 'true' } }
   await send({ model: 'sonnet' })
   expect(chats.get(DOCS_REQUEST)).toEqual({ model: 'sonnet', permissionMode: 'ask' })
+})
+
+test('a model change keeps compatible saved Fast while explicit effort wins', async () => {
+  const { bot, send } = setup([
+    listed('sonnet', ['medium', 'high']),
+    { ...listed('opus', ['medium', 'high']), supportsFastMode: true }
+  ])
+  bot.agent = 'claude'
+  bot.launch = { model: 'sonnet', options: { effort: 'medium', fastMode: 'true' } }
+  await send({ model: 'opus', effort: 'high' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'opus',
+    effort: 'high',
+    fastMode: 'true',
+    permissionMode: 'ask'
+  })
+})
+
+test('a model change keeps a saved service tier the target offers', async () => {
+  const { bot, send } = setup([
+    {
+      ...listed('gpt-5.5', ['high']),
+      serviceTiers: [{ value: 'priority', label: 'Fast' }]
+    }
+  ])
+  bot.launch = { model: 'gpt-5.6-sol', options: { serviceTier: 'priority' } }
+  await send({ model: 'gpt-5.5' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'gpt-5.5',
+    serviceTier: 'priority',
+    permissionMode: 'ask'
+  })
+})
+
+test('a Cursor Fast variant overrides saved false on the same model', async () => {
+  const { bot, send } = setup([
+    { ...listed('gpt-5.3-codex', ['high', 'extra-high']), supportsFastMode: true }
+  ])
+  bot.agent = 'cursor'
+  bot.launch = { model: 'gpt-5.3-codex', options: { effort: 'high', fastMode: 'false' } }
+  await send({ model: 'gpt-5.3-codex-xhigh-fast' })
+  expect(chats.get(DOCS_REQUEST)).toEqual({
+    model: 'gpt-5.3-codex-xhigh-fast',
+    fastMode: 'true',
+    permissionMode: 'ask'
+  })
 })
 
 test.each([
@@ -144,6 +200,98 @@ test('releases the request without starting a chat if the bot changes agents dur
   })
   expect(chats.size).toBe(0)
   expect(db.db.prepare('SELECT message_id FROM bot_requests').all()).toEqual([])
+})
+
+test('a failed validation returns the mail admitted by an overlapping identical send', async () => {
+  const { db, prepareSaved, send } = setup([listed('gpt-5.5', ['high'])])
+  const reading = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  prepareSaved.mockImplementationOnce(async () => {
+    reading.resolve()
+    await finish.promise
+    return { origin: 'unknown' }
+  })
+  const requested = { model: 'gpt-5.5' }
+  const validating = send(requested)
+  try {
+    await Promise.race([reading.promise, validating])
+    expect(db.db.prepare('SELECT message_id FROM bot_requests').all()).toEqual([])
+    const admitted = await send(requested)
+    const rows = db.db.prepare('SELECT message_id FROM bot_requests').all()
+    expect(rows).toHaveLength(1)
+    const id = rows[0]?.message_id
+    expect(typeof id).toBe('string')
+    expect(admitted).toMatchObject({ message: { id, subject: 'Review' } })
+    finish.resolve()
+    await expect(validating).resolves.toMatchObject({
+      message: { id, subject: 'Review' },
+      duplicate: true
+    })
+    expect(db.db.prepare('SELECT message_id FROM bot_requests').all()).toEqual(rows)
+  } finally {
+    finish.resolve()
+    await validating.catch(() => undefined)
+  }
+})
+
+test('a pending handoff returns a retryable refusal and can be retried after target recheck fails', async () => {
+  const { bot, bots, db, prepareSaved, send } = setup()
+  prepareSaved.mockImplementation(async ({ agent }) => ({
+    origin: 'probe',
+    fetchedAt: 1,
+    models: agent === 'codex' ? [listed('gpt-5.5', ['high'])] : [listed('sonnet', ['high'])]
+  }))
+  const requests = db.db.prepare('SELECT message_id FROM bot_requests')
+  const messages = db.db.prepare('SELECT id FROM messages')
+  const naming = Promise.withResolvers<string>()
+  const finish = Promise.withResolvers<void>()
+  setUserConversationName.mockImplementationOnce(async (id) => {
+    naming.resolve(id)
+    await finish.promise
+  })
+  const requested = { model: 'gpt-5.5' }
+  const first = send(requested)
+  try {
+    const unused = await Promise.race([naming.promise, first])
+    expect(typeof unused).toBe('string')
+    await expect(send(requested)).rejects.toMatchObject({
+      code: 'delivery_in_progress',
+      data: { effectsApplied: false, retryable: true }
+    })
+    expect(requests.all()).toEqual([])
+    expect(messages.all()).toEqual([])
+    bots[1] = { ...bot, agent: 'claude' }
+    finish.resolve()
+    await expect(first).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('changed its agent or workspace')
+    })
+    expect(closeBotSession).toHaveBeenCalledWith(unused)
+    expect(requests.all()).toEqual([])
+    expect(messages.all()).toEqual([])
+    await expect(send(requested)).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('Model "gpt-5.5" is not available for claude')
+    })
+    expect(requests.all()).toEqual([])
+    expect(messages.all()).toEqual([])
+    bots[1] = bot
+    const admitted = await send(requested)
+    const rows = messages.all()
+    expect(rows).toHaveLength(1)
+    const id = rows[0]?.id
+    expect(typeof id).toBe('string')
+    expect(admitted).toMatchObject({ message: { id, subject: 'Review' } })
+    await expect(send(requested)).resolves.toMatchObject({
+      message: { id, subject: 'Review' },
+      duplicate: true
+    })
+    expect(requests.all()).toEqual([{ message_id: id }])
+    expect(messages.all()).toEqual(rows)
+  } finally {
+    finish.resolve()
+    await first.catch(() => undefined)
+  }
 })
 
 test('uses OpenCode’s verified variants to admit a provider/model#variant selector', async () => {

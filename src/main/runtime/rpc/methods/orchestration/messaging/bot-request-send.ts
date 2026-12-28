@@ -8,7 +8,11 @@ import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bo
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
-import { assertBotHandoffTarget } from '../../../../../bots/chats/bot-handoff-launch-selection'
+import {
+  assertBotHandoffTarget,
+  botHandoffStartOptions
+} from '../../../../../bots/chats/bot-handoff-launch-selection'
+import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
 import {
   failureHeldChat,
   heldChatSentNext,
@@ -186,10 +190,20 @@ async function admitBotRequestMail(
     purpose
   }
   const messageId = args.messageId ?? generateId('msg')
+  const blockedReceipt = (blocked: Exclude<BotRequestAdmission, { kind: 'sent' }>) => {
+    if (blocked.kind === 'in_progress') {
+      throw new OrchestrationError(
+        'delivery_in_progress',
+        'Another attempt is still delivering this request. Try again shortly.',
+        { effectsApplied: false, retryable: true }
+      )
+    }
+    return duplicateBotRequestReceipt(db, target.name, blocked)
+  }
   // Checked before a conversation is made for it; the store checks again as it stores.
   const blocked = db.botRequests.botRequestBlocked(key)
   if (blocked) {
-    return duplicateBotRequestReceipt(db, target.name, blocked).receipt
+    return blockedReceipt(blocked).receipt
   }
   const questionLinked =
     record.fromBotId !== null &&
@@ -252,7 +266,7 @@ async function admitBotRequestMail(
       ? { kind: 'sent', message: db.botRequests.admitReservedBotRequest(mail, args.onAdmitted) }
       : db.botRequests.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
     if (admission.kind !== 'sent') {
-      return duplicateBotRequestReceipt(db, target.name, admission)
+      return blockedReceipt(admission)
     }
     const { message } = admission
     room?.groups.noteMailed(groupScope, target.id, message.id)
@@ -273,7 +287,30 @@ async function admitBotRequestMail(
     return { sent: true, receipt: sent.receipt }
   }
   /** `--chat new`: the request opens a chat the bot starts for it, shown in its tab bar. */
-  const inNewChat = () => {
+  const inNewChat = async () => {
+    let launchOptions: Readonly<Record<string, string>> | undefined
+    if (params.model !== undefined) {
+      try {
+        launchOptions = await botHandoffStartOptions(
+          target,
+          () => runtime.parts.host.requireStore().getSettings(),
+          { model: params.model, effort: params.effort },
+          async () =>
+            (await runtime.parts.chatHost.structuredAgentModelCatalog())?.prepareSaved({
+              agent: target.agent,
+              workspacePath: botHomeFolder(target),
+              verifiedOnly: true
+            })
+        )
+      } catch (error) {
+        const duplicate = db.botRequests.botRequestDuplicate(key)
+        if (duplicate) {
+          return duplicateBotRequestReceipt(db, target.name, duplicate).receipt
+        }
+        throw error
+      }
+      assertBotHandoffTarget(target, check(true).bot)
+    }
     return admitInNewChat(
       runtime,
       target,
@@ -288,15 +325,9 @@ async function admitBotRequestMail(
               admit: (address: string) => admit(address, true),
               release: () => db.botRequests.releaseBotRequest(messageId)
             }
-          : duplicateBotRequestReceipt(db, target.name, reservation)
+          : blockedReceipt(reservation)
       },
-      params.model === undefined
-        ? undefined
-        : {
-            model: params.model,
-            effort: params.effort,
-            recheck: () => assertBotHandoffTarget(target, check(true).bot)
-          }
+      launchOptions
     )
   }
   if (groupScope) {

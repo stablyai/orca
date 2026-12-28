@@ -38,9 +38,10 @@ export type BotRequestRow = {
   send_key: string | null
 }
 
-export type BotRequestAdmission =
-  | { kind: 'sent'; message: MessageRow }
-  | { kind: 'duplicate'; messageId: string }
+type BotRequestDuplicate = { kind: 'duplicate'; messageId: string }
+type BotRequestBlock = BotRequestDuplicate | { kind: 'in_progress' }
+
+export type BotRequestAdmission = { kind: 'sent'; message: MessageRow } | BotRequestBlock
 
 const SAVEPOINT = 'bot_request_admission'
 
@@ -64,6 +65,10 @@ type BotRequestReservation = Omit<BotRequestInput, 'message' | 'onAdmitted'> & {
   messageId: string
 }
 
+function dedupeKey(input: AdmissionKey): string | undefined {
+  return input.purpose === 'status' ? undefined : input.sendKey
+}
+
 const BOT_REQUEST_COLUMNS = everyColumnOf<BotRequestRow>()([
   'message_id',
   'root_key',
@@ -81,6 +86,9 @@ export const BOT_REQUEST_QUALIFIED_COLUMNS = `${BOT_REQUEST_COLUMNS.split(', ')
   .join(', ')}, r.taken_by, r.awaiting`
 
 export class BotRequestStore {
+  private readonly reservations = new Map<string, BotRequestReservation>()
+  private readonly reservedSendKeys = new Set<string>()
+
   constructor(
     private readonly db: Database.Database,
     private readonly orchestration: OrchestrationDb
@@ -116,24 +124,30 @@ export class BotRequestStore {
     }
   }
 
-  /** Why this request can't reach this bot now: the same send is still open. A new request to a bot
-   *  the chain already reached is no duplicate. */
-  botRequestBlocked(input: AdmissionKey): Exclude<BotRequestAdmission, { kind: 'sent' }> | null {
-    // Status holds no place: information sent twice is sent twice.
-    if (input.sendKey && input.purpose !== 'status') {
+  /** The same send was admitted and is still open. */
+  botRequestDuplicate(input: AdmissionKey): BotRequestDuplicate | null {
+    const key = dedupeKey(input)
+    if (key) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema above pins message_id as TEXT; the adapter exposes unknown.
       const earlier = this.db
         .prepare(
           `SELECT r.message_id FROM bot_requests r
          LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+         JOIN messages m ON m.id = r.message_id
          WHERE r.send_key = ? AND o.message_id IS NULL`
         )
-        .get(input.sendKey) as { message_id: string } | undefined
+        .get(key) as { message_id: string } | undefined
       if (earlier) {
         return { kind: 'duplicate', messageId: earlier.message_id }
       }
     }
     return null
+  }
+
+  botRequestBlocked(input: AdmissionKey): BotRequestBlock | null {
+    const duplicate = this.botRequestDuplicate(input)
+    const key = dedupeKey(input)
+    return duplicate ?? (key && this.reservedSendKeys.has(key) ? { kind: 'in_progress' } : null)
   }
 
   private admitWithin(input: BotRequestInput): BotRequestAdmission {
@@ -147,18 +161,21 @@ export class BotRequestStore {
   }
 
   /**
-   * Holds a request's place before anything is made for it (a new chat): the same dedupe as
-   * admission, decided and stored at once, so a competing send gets this one as its duplicate.
-   * `admitReservedBotRequest` then stores the mail; `releaseBotRequest` gives the place back.
+   * Holds a place while the host makes a chat. Only admission writes the request and its mail.
    */
-  reserveBotRequest(
-    input: BotRequestReservation
-  ): Exclude<BotRequestAdmission, { kind: 'sent' }> | { kind: 'reserved' } {
+  reserveBotRequest(input: BotRequestReservation): BotRequestBlock | { kind: 'reserved' } {
     const blocked = this.botRequestBlocked(input)
     if (blocked) {
       return blocked
     }
-    this.insertRequestRow(input.messageId, input)
+    if (this.reservations.has(input.messageId)) {
+      return { kind: 'in_progress' }
+    }
+    this.reservations.set(input.messageId, input)
+    const key = dedupeKey(input)
+    if (key) {
+      this.reservedSendKeys.add(key)
+    }
     return { kind: 'reserved' }
   }
 
@@ -167,21 +184,35 @@ export class BotRequestStore {
     message: MessageInsert & { id: string },
     onAdmitted?: () => void
   ): MessageRow {
-    if (!this.getBotRequest(message.id)) {
+    const reservation = this.reservations.get(message.id)
+    if (!reservation) {
       throw new Error(`bot request ${message.id} is not reserved`)
     }
-    return this.withinAdmission(() => {
+    const stored = this.withinAdmission(() => {
+      this.insertRequestRow(message.id, reservation)
       const stored = this.orchestration.messages.insertMessage(message)
       onAdmitted?.()
       return stored
     })
+    this.releaseBotRequest(message.id)
+    return stored
   }
 
   /** Gives back a reserved place whose mail was never stored. */
   releaseBotRequest(messageId: string): void {
+    const reservation = this.reservations.get(messageId)
+    if (reservation) {
+      this.reservations.delete(messageId)
+      const key = dedupeKey(reservation)
+      if (key) {
+        this.reservedSendKeys.delete(key)
+      }
+      return
+    }
     if (this.orchestration.inbox.getMessageById(messageId)) {
       return
     }
+    // Older hosts could persist a reservation before storing the mail.
     this.db.prepare('DELETE FROM bot_requests WHERE message_id = ?').run(messageId)
   }
 

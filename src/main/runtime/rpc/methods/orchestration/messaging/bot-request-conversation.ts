@@ -12,8 +12,6 @@ import {
   startBotSession
 } from '../../../../../bots/chats/bot-chat-session'
 import { showBotSessionTab } from '../../../../../bots/chats/bot-session-tab-show'
-import { botHandoffStartOptions } from '../../../../../bots/chats/bot-handoff-launch-selection'
-import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
 import {
   botRequestChatTitle,
   type BotRequestRecord
@@ -65,23 +63,8 @@ export async function admitInNewChat<Receipt>(
   reserve: () =>
     | { admit: (address: string) => { sent: boolean; receipt: Receipt }; release: () => void }
     | { sent: false; receipt: Receipt },
-  launch?: { model: string; effort?: string; recheck: () => void }
+  launchOptions?: Readonly<Record<string, string>>
 ): Promise<Receipt> {
-  const launchOptions =
-    launch &&
-    (await botHandoffStartOptions(
-      bot,
-      () => runtime.parts.host.requireStore().getSettings(),
-      launch,
-      async () =>
-        (await runtime.parts.chatHost.structuredAgentModelCatalog())?.prepareSaved({
-          agent: bot.agent,
-          workspacePath: botHomeFolder(bot),
-          verifiedOnly: true
-        })
-    ))
-  launch?.recheck()
-  // A refusal has no reservation for a concurrent send to mistake for admitted mail.
   const reservation = reserve()
   if ('receipt' in reservation) {
     return reservation.receipt

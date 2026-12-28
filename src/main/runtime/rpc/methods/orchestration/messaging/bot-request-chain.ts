@@ -69,7 +69,7 @@ export function botRequestSendKey(
 export function duplicateBotRequestReceipt(
   db: OrchestrationDb,
   name: string,
-  blocked: Exclude<BotRequestAdmission, { kind: 'sent' }>
+  blocked: Extract<BotRequestAdmission, { kind: 'duplicate' }>
 ): { sent: false; receipt: OrchestrationSendResult } {
   const earlier = db.inbox.getMessageById(blocked.messageId)
   return {

@@ -16,6 +16,10 @@ export function parseLegacyRelayCliArgs(argv: readonly string[]): LegacyRelayCli
   const flags = new Map<string, string | boolean>()
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i]
+    if (token === '-h') {
+      flags.set('help', true)
+      continue
+    }
     if (!token.startsWith('--')) {
       commandPath.push(token)
       continue
@@ -27,7 +31,12 @@ export function parseLegacyRelayCliArgs(argv: readonly string[]): LegacyRelayCli
       continue
     }
     const next = argv[i + 1]
-    if (!CLI_BOOLEAN_FLAGS.has(assignment) && next !== undefined && !next.startsWith('--')) {
+    if (
+      !CLI_BOOLEAN_FLAGS.has(assignment) &&
+      next !== undefined &&
+      next !== '-h' &&
+      !next.startsWith('--')
+    ) {
       flags.set(assignment, next)
       i += 1
     } else {
