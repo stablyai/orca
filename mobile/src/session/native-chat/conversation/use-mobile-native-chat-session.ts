@@ -336,9 +336,9 @@ export function useMobileNativeChatSession(args: {
         if (
           applied.windowReplaced ||
           applied.hasMore === false ||
-          (frame.type === 'snapshot' && beforeOffsetRef.current === null)
+          (frame.type !== 'appended' && beforeOffsetRef.current === null)
         ) {
-          // Replacement/replay invalidates cursorless pages; cursor pages survive only while their captured window/cursor still match.
+          // A growing-tail read can overwrite a newer replacement, even when its first row is unchanged.
           supersede()
         }
         if (applied.windowReplaced) {
