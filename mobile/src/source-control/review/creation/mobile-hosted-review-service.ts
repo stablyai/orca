@@ -70,6 +70,7 @@ export type MobileHostedReviewPrefill = {
   base: string
   title: string
   body: string
+  projectDefaults?: MobileHostedReviewEligibilityReply['projectDefaults']
   canCreate?: boolean
   // Newer hosts may publish routing tokens beyond shared closed unions.
   blockedReason?: string | null
@@ -128,6 +129,7 @@ export async function resolveMobileHostedReviewPrefill(
       base: eligibility.defaultBaseRef || fallback.base,
       title: eligibility.title || args.title,
       body: eligibility.body || '',
+      projectDefaults: eligibility.projectDefaults,
       canCreate: eligibility.canCreate,
       blockedReason: eligibility.blockedReason,
       nextAction: eligibility.nextAction,

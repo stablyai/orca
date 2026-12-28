@@ -244,16 +244,22 @@ export class RuntimeHostedReviewCommands {
               currentHeadOid: args.currentHeadOid ?? null,
               ...executionOptions
             })
-            return args.includeTemplate
-              ? {
-                  ...eligibility,
-                  body: await readHostedReviewTemplate(
-                    repoPath,
-                    hostedReviewSshConnectionId(executionHostId),
-                    eligibility.provider
-                  )
-                }
-              : eligibility
+            if (!args.includeTemplate) {
+              return eligibility
+            }
+            const { draft, useTemplate } = repo.sourceControlAi?.prCreationDefaults ?? {}
+            return {
+              ...eligibility,
+              projectDefaults: { draft: draft ?? null, useTemplate: useTemplate ?? null },
+              body:
+                useTemplate === false
+                  ? ''
+                  : await readHostedReviewTemplate(
+                      repoPath,
+                      hostedReviewSshConnectionId(executionHostId),
+                      eligibility.provider
+                    )
+            }
           },
           { wake }
         ),
