@@ -27,6 +27,7 @@ import {
   type BotPackageV1,
   type BotShareLeftOut
 } from '../../../shared/bots/sharing/bot-package'
+import { COMPOSIO_SESSION_MCP_URL } from '#shared/composio/composio-apps'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { assertBotHomePresent, botHomeFolder } from '../workspaces/bot-home'
 import { wslBridgeOfflineDistroOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
@@ -236,14 +237,15 @@ async function readAvatar(
  *  listen on. Never picked by the sharer. */
 export function deriveConnectors(
   bot: Bot,
-  parts: Pick<BotShareable, 'schedules' | 'eventSuggestions'>
+  parts: Pick<BotShareable, 'tools' | 'schedules' | 'eventSuggestions'>
 ): BotPackageConnector[] {
   const kinds = new Set<BotPackageConnector>()
   const connected: [boolean, BotPackageConnector][] = [
     [botSlackApps(bot).length > 0, 'slack'],
     [botLinearWorkspaces(bot).length > 0, 'linear'],
     [bot.github !== null, 'github'],
-    [bot.google === true, 'google']
+    [bot.google === true, 'google'],
+    [parts.tools.some((tool) => COMPOSIO_SESSION_MCP_URL.test(tool.url)), 'composio']
   ]
   for (const [on, kind] of connected) {
     if (on) {
@@ -326,15 +328,16 @@ export async function readBotShareable(
     readMemory(home, leftOut),
     readAvatar(input.bot, home, leftOut)
   ])
+  const tools = readTools(servers, homePath, leftOut)
   return {
     soul,
     purpose: landingLine(soulDescription(soul) ?? '', BOT_PACKAGE_PURPOSE_MAX),
     ...avatar,
     skills,
-    tools: readTools(servers, homePath, leftOut),
+    tools,
     ...automationParts,
     memory,
     leftOut,
-    connectors: deriveConnectors(input.bot, automationParts)
+    connectors: deriveConnectors(input.bot, { ...automationParts, tools })
   }
 }

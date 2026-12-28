@@ -75,7 +75,9 @@ export function botPackageFor(
       (entry) => entry.name
     ).map(({ name }) => ({ name })),
     tools: picked(shareable.tools, selection.tools, (entry) => entry.name),
-    connectors: deriveConnectors(bot, { schedules, eventSuggestions }).map((kind) => ({ kind })),
+    connectors: deriveConnectors(bot, { schedules, eventSuggestions, tools: shareable.tools }).map(
+      (kind) => ({ kind })
+    ),
     schedules: schedules.map(strip),
     eventSuggestions: eventSuggestions.map(strip),
     memory: picked(shareable.memory, selection.memory ?? [], (entry) => entry.topic).map(
