@@ -11,6 +11,7 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   while (
     current.parent &&
     (current.type === 'object_pattern' ||
+      current.type === 'object_assignment_pattern' ||
       current.type === 'array_pattern' ||
       current.type === 'pair_pattern' ||
       current.type === 'assignment_pattern' ||
