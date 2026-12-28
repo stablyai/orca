@@ -189,12 +189,10 @@ export async function removeOrphanOrFolderWorktree({
     ...(existingMeta?.taskFolderRoot ? { workspacePath: existingMeta.taskFolderRoot } : {}),
     runArchive: archive.runHooks,
     allowFailure: archive.allowFailedArchiveHook,
+    // The archive script could have written since the check above; nothing is stopped yet.
+    ...(keepCompanionChanges ? { afterArchive: assertCompanionsClean } : {}),
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
   })
-  // The archive script could have written since the first check; nothing is stopped yet.
-  if (keepCompanionChanges && archive.runHooks) {
-    await assertCompanionsClean()
-  }
   // Without --run-hooks, look at the folder only to warn, and never start its stopped WSL distro for that.
   const archiveSkipped =
     !archive.runHooks &&

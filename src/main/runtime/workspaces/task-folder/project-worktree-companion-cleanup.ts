@@ -211,15 +211,14 @@ export async function cleanupCompanionMembersForWorktree(args: {
           checkedOutBranch = await getGitCurrentBranchName(async (gitArgs) => ({
             stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
           }))
-          await assertCompanionSubmodulesSafe(member, args)
-          // Terminals wrote until teardown ended, and Git's --force would delete that work.
-          if (args.keepCompanionChanges) {
-            await assertCompanionMembersCleanForRemoval({
-              ...args,
-              members: [member],
-              checkForcedChanges: true
-            })
-          }
+          // Terminals wrote until teardown ended.
+          await (args.keepCompanionChanges
+            ? assertCompanionMembersCleanForRemoval({
+                ...args,
+                members: [member],
+                checkForcedChanges: true
+              })
+            : assertCompanionSubmodulesSafe(member, args))
           await removeCompanionCheckout(member, checkedOutBranch, args)
         } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.

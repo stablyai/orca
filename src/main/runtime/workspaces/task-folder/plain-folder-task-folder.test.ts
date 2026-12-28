@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -5,6 +6,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { removeCompanionCheckout } from './companion-checkout-removal'
 import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
@@ -191,16 +193,25 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
         checkForcedChanges: true
       })
     ).rejects.toThrow(/uncommitted changes: api/i)
+    const apiMember = materialized.members.find((member) => member.checkoutPath === apiCheckout)
+    assert(apiMember)
     // The last delete checks again, for a file written after the check above.
     await expect(
       cleanupCompanionMembersForWorktree({
         taskFolderRoot: taskRoot,
-        members: materialized.members.filter((member) => member.checkoutPath === apiCheckout),
+        members: [apiMember],
         anchorCheckoutPath: '',
         force: true,
         keepCompanionChanges: true
       })
     ).rejects.toThrow(/uncommitted changes/i)
+    // Git's own check covers a file written after ours.
+    await expect(
+      removeCompanionCheckout(apiMember, 'feat/billing', {
+        force: true,
+        keepCompanionChanges: true
+      })
+    ).rejects.toThrow(/modified or untracked files/i)
     expect(await fs.readFile(path.join(apiCheckout, 'dirty.txt'), 'utf8')).toBe('uncommitted\n')
 
     await fs.rm(path.join(apiCheckout, 'dirty.txt'))

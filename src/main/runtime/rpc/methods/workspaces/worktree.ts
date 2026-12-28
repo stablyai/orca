@@ -244,7 +244,12 @@ export const WORKTREE_METHODS = [
     handler: async ({ worktree, supportsManualBranchRetry: manualRetry, ...request }, context) => {
       const { runtime } = context
       const selector = removalSelector(worktree, runtime.parts.host)
-      const params = { ...request, worktree: selector }
+      const params = {
+        ...request,
+        worktree: selector,
+        keepCompanionChanges:
+          request.force && (context.clientKind === 'mobile' || request.keepCompanionChanges)
+      }
       assertCanAnswerCallerFirst(params)
       if (runtime.parts.workspaces.ownsRecipeWorkspaceRemoval(params)) {
         return runtime.parts.workspaces.removeRecipeWorkspace(params)
@@ -260,7 +265,7 @@ export const WORKTREE_METHODS = [
           runtime,
           params.worktree,
           resolvedHostId,
-          { ...params, keepCompanionChanges: context.clientKind === 'mobile' && params.force },
+          params,
           () =>
             runtime.parts.workspaces.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
           (target, removal) => {

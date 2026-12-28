@@ -135,7 +135,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       args.keepCompanionChanges
     )
   // A phone's refusal must not come only after the archive script has run.
-  if (args.keepCompanionChanges) {
+  if (args.keepCompanionChanges && args.runHooks && hooks?.scripts.archive) {
     await assertCompanionsClean()
   }
   if (hooks?.scripts.archive) {
