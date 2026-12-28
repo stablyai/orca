@@ -36,7 +36,7 @@ import {
   results
 } from './lib.mjs'
 import * as ui from './ui.mjs'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 const ON = { killSwitch: false, rolloutPercent: 0 }
 const policies = {
   ...(bunMode ? { 'linux-server': ON } : {}),
@@ -429,7 +429,7 @@ EOF`,
   process.exit(0)
 }
 /** Disconnects, connects, and times inside the page until the editor shows the unsaved text. Clicks the file tab at once. */
-async function switchWithEdit(text, tab) {
+async function switchWithEdit(text, tab, marks = false) {
   await row(G)
   await ui.tabs().nth(tab).click()
   await ui.term().waitFor()
@@ -451,6 +451,22 @@ async function switchWithEdit(text, tab) {
     }
     look()
   }, text)
+  if (marks) {
+    await p().evaluate(() => {
+      window.pageMarks = []
+      let last = ''
+      setInterval(() => {
+        const c = document.querySelector('[data-ssh-target-card]')
+        const now = c ? c.innerText.replace(/\s+/g, ' ') : ''
+        if (now !== last) pageMarks.push([Date.now(), (last = now)])
+      }, 30)
+      addEventListener(
+        'pointerdown',
+        (e) => pageMarks.push([Date.now(), `click ${e.target.innerText?.slice(0, 30)}`]),
+        true
+      )
+    })
+  }
   const connectMs = await ui.connect('h1')
   await row(G)
   await ui.fileTab('rows.txt').click()
@@ -479,7 +495,34 @@ await step(
   'switch while the UI is open: disconnect and connect',
   async (n) => {
     const tick = +hx('h1', 'cat /tmp/tick')
-    if (process.env.TYPING) {
+    if (process.env.TIMING) {
+      spawnSync('docker', ['cp', 'record.py', 'h1:/tmp/record.py'])
+      spawnSync('docker', [
+        'exec',
+        '-d',
+        '-u',
+        'root',
+        'h1',
+        'python3',
+        '/tmp/record.py',
+        'host',
+        '/tmp/record.txt'
+      ])
+      spawn(
+        'python3',
+        ['record.py', 'file', `${OUT}/marks-app.txt`, `${OUT}/app-${app.launches}.log`],
+        { stdio: 'ignore', detached: true }
+      )
+      await until('the recorder', () => hx('h1', 'test -s /tmp/record.txt && echo yes'))
+      await sleep(1000)
+      n.edit = await switchWithEdit('UNSAVED', 1, true)
+      await sleep(1500)
+      fs.writeFileSync(`${OUT}/marks-host.txt`, hx('h1', 'cat /tmp/record.txt'))
+      fs.writeFileSync(
+        `${OUT}/marks-page.json`,
+        JSON.stringify(await p().evaluate(() => pageMarks))
+      )
+    } else if (process.env.TYPING) {
       n.edit = await switchWithEdit('UNSAVED', 1)
     } else {
       await ui.disconnect('h1')
@@ -494,6 +537,10 @@ await step(
   },
   { fatal: true }
 )
+if (process.env.TIMING) {
+  await quit()
+  process.exit(0)
+}
 const pick = async (i) => {
   await ui.tabs().nth(i).click()
   await ui.term().waitFor()
