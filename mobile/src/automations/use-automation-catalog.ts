@@ -10,6 +10,10 @@ import {
   type SetStateAction
 } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import {
+  botChangeConcerns,
+  readBotChangeScope
+} from '../../../src/shared/bots/core/bot-change-scope'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
@@ -60,7 +64,13 @@ const automationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalo
   gcTime: 30 * 60_000,
   // A hidden page only marks the list stale on change events; coming back reads it.
   refetchOnWindowFocus: true,
-  signal: { events: ['automationsChanged'] }
+  // A bot paused or resumed re-reads too: its automations say so.
+  signal: {
+    events: ['automationsChanged', 'botsChanged'],
+    matches: (event) =>
+      event.type !== 'botsChanged' ||
+      botChangeConcerns(readBotChangeScope(event), { kinds: ['bot'] })
+  }
 })
 
 const serverAutomationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalog>({
