@@ -32,6 +32,12 @@ import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import {
+  sessionOptionNeedsWrite,
+  useHeldModelPick,
+  withHeldModel,
+  type HeldModelPick
+} from './native-chat-held-model-pick'
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
 import { pendingSwitchWords } from './HarnessPendingSwitchNotice'
 import {
@@ -101,6 +107,7 @@ type SessionOptionPopoverProps = {
   pendingIds: ReadonlySet<string>
   request: NativeChatOptionPickerRequest | null
   onSet: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
+  onHoldModel: (pick: HeldModelPick) => void
   onAction: (descriptor: SessionOptionDescriptor) => void
   focusComposer?: () => void
   harnessSwitch?: NativeChatHarnessSwitchControl | null
@@ -248,11 +255,7 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
       return
     }
     focusReturn.notePick()
-    if (
-      descriptor.valueSource === 'unknown' ||
-      descriptor.valueSource === 'default' ||
-      (descriptor.fallbackModel ?? descriptor.kind.currentValue) !== value
-    ) {
+    if (sessionOptionNeedsWrite(descriptor, value)) {
       props.onSet(descriptor, value)
     }
   }
@@ -360,6 +363,7 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
             cliUpdate={props.cliUpdate}
             onActiveCliUpdated={demandModelCatalog}
             onSetOption={set}
+            onHoldModel={props.onHoldModel}
             onClose={() => setOpen(false)}
             onNotePick={focusReturn.notePick}
           />
@@ -424,14 +428,6 @@ function NativeChatSessionOptionPickersInner({
   // Consume requests even without a usable picker so composer remounts cannot reopen them.
   useEffect(() => pickerRequest?.consume(), [pickerRequest])
   const reportedModel = snapshot.find((descriptor) => descriptor.category === 'model')
-  if (!surface || !reportedModel) {
-    return null
-  }
-  const model = withPendingValue(reportedModel, pending.get(reportedModel.id) ?? null)
-  const options = sortNativeChatSessionOptions(snapshot)
-    .filter((descriptor) => descriptor.id !== 'interactionMode')
-    .map((descriptor) => withPendingValue(descriptor, pending.get(descriptor.id) ?? null))
-
   const markPending = (id: string) => (pick: PendingPick | null) =>
     setPending((current) => {
       const next = new Map(current)
@@ -442,6 +438,29 @@ function NativeChatSessionOptionPickersInner({
       }
       return next.size === 0 ? NO_PENDING_PICKS : next
     })
+  const setOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
+    if (surface) {
+      runSessionOptionSurfaceCall({ id: descriptor.id, value }, markPending(descriptor.id), () =>
+        surface.setOption(descriptor.id, value)
+      )
+    }
+  }
+  const [heldModel, holdModel] = useHeldModelPick({
+    agent: popover.harnessSwitch?.selectedAgent ?? popover.agent,
+    model: surface ? reportedModel : undefined,
+    snapshot,
+    onSet: setOption
+  })
+  if (!surface || !reportedModel) {
+    return null
+  }
+  const model = withPendingValue(
+    withHeldModel(reportedModel, heldModel),
+    pending.get(reportedModel.id) ?? null
+  )
+  const options = sortNativeChatSessionOptions(snapshot)
+    .filter((descriptor) => descriptor.id !== 'interactionMode')
+    .map((descriptor) => withPendingValue(descriptor, pending.get(descriptor.id) ?? null))
 
   return (
     <div className="flex min-w-0 items-center text-chat-foreground-faint">
@@ -457,13 +476,8 @@ function NativeChatSessionOptionPickersInner({
         pendingIds={new Set(pending.keys())}
         request={pickerRequest ?? null}
         {...popover}
-        onSet={(descriptor, value) =>
-          runSessionOptionSurfaceCall(
-            { id: descriptor.id, value },
-            markPending(descriptor.id),
-            () => surface.setOption(descriptor.id, value)
-          )
-        }
+        onSet={setOption}
+        onHoldModel={holdModel}
         onAction={(descriptor) =>
           runSessionOptionSurfaceCall({ id: descriptor.id }, markPending(descriptor.id), () =>
             surface.invokeAction(descriptor.id)

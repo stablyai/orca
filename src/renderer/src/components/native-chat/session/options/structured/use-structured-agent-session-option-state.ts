@@ -5,7 +5,15 @@ import {
 import { useStructuredSessionSelectionReads } from './use-structured-session-selection-reads'
 import { applyRuntimePermissionReport } from '../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { useStructuredAgentSessionPermissionStatus } from '../../status/structured-agent-session-status-hooks'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import type { AgentSessionOptionsResult } from '../../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
@@ -129,7 +137,8 @@ export function useStructuredAgentSessionOptionState(args: {
   )
   const contextKey = JSON.stringify([identity, hostKey, newLaunch, worktree, fence, observation])
   const contextRef = useRef(contextKey)
-  useEffect(() => {
+  // Layout, so a held pick a child sends as the fence arrives finds its context current.
+  useLayoutEffect(() => {
     contextRef.current = contextKey
   }, [contextKey])
   const isCurrentContext = useCallback(() => contextRef.current === contextKey, [contextKey])

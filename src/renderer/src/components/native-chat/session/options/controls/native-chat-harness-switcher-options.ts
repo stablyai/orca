@@ -1,10 +1,12 @@
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentDedicatedChoices } from '../../../../../../../shared/agent-launch/choices/agent-launch-choices'
-import type {
-  AgentPickerDraft,
-  AgentPickerEntry
+import {
+  codexLiveSwitchDefaults,
+  type AgentPickerDraft,
+  type AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
+import { agentPickerEffectiveChoices } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import type { AgentSessionModelOption } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   independentAgentModelCatalog,
@@ -88,7 +90,7 @@ export function harnessSwitcherValue(
 }
 
 /** Apply the running agent's picks model first so its levels apply to it. */
-export function liveHarnessPick(
+function liveHarnessPick(
   picked: Record<string, string> | undefined,
   live: readonly SessionOptionDescriptor[],
   entry: AgentPickerEntry | undefined,
@@ -109,6 +111,22 @@ export function liveHarnessPick(
       }
       return [[row, row.kind.type === 'boolean' ? value === 'true' : value]]
     })
+}
+
+/** The writes a pick of the running agent makes on its live rows. */
+export function runningAgentPickWrites(
+  chat: AgentPickerDraft | undefined,
+  entry: AgentPickerEntry | undefined,
+  model: SessionOptionDescriptor,
+  live: readonly SessionOptionDescriptor[],
+  modelPicked = false
+): [SessionOptionDescriptor, SessionOptionValue][] {
+  const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
+  const defaults = chat && entry ? codexLiveSwitchDefaults(entry, chat, model, live) : {}
+  const picked = choices
+    ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
+    : undefined
+  return liveHarnessPick(picked, live, entry, modelPicked)
 }
 
 function mergeLiveActiveCatalog(
