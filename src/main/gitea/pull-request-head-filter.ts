@@ -30,7 +30,7 @@ function isForgejoWithHeadFilter(version: string): boolean {
   return major !== undefined && Number(major) >= FIRST_FORGEJO_MAJOR_WITH_HEAD_FILTER
 }
 
-function supportsHeadFilter(apiBase: string): Promise<boolean> {
+export function supportsHeadFilter(apiBase: string): Promise<boolean> {
   const known = supportByApiBase.get(apiBase)
   if (known && Date.now() < known.expiresAt) {
     return known.isSupported

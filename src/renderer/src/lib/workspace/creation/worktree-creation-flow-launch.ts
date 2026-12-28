@@ -176,6 +176,7 @@ export async function launchCreatedWorktreeInWindow(args: {
     startupAgent: result.worktree.createdWithAgent ?? undefined,
     backendSpawned,
     hostPlannedStartup: result.hostPlannedStartup === true || result.startupRefused === true,
+    keepsStartPageDraft: result.startupRefused,
     focusOnCompletion: shouldActivateOnCompletion,
     ...(crossWindowHandoff ? { skipRemovePending: true } : {})
   })
@@ -203,6 +204,7 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
     ...(payload.agentLaunchRoute ? { agentLaunchRoute: payload.agentLaunchRoute } : {}),
     ...(payload.requestedSurface ? { requestedSurface: payload.requestedSurface } : {}),
     ...(payload.launchInputs ? { launchInputs: payload.launchInputs } : {}),
+    ...(payload.terminalCommand ? { startup: { command: payload.terminalCommand } } : {}),
     ...(payload.issueCommand ? { issueCommand: payload.issueCommand } : {}),
     pendingFirstAgentMessageRename: false,
     note: '',

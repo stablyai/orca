@@ -29,7 +29,8 @@
     "close": "Fechar",
     "save": "Salvar",
     "undo": "Desfazer",
-    "deleteNamed": "Excluir “{{name}}”?"
+    "deleteNamed": "Excluir “{{name}}”?",
+    "back": "Voltar"
   },
   "quickOpen": {
     "moreMatchesAvailable": "Mais resultados podem estar disponíveis. Refine sua busca para reduzir os resultados.",
@@ -1003,6 +1004,18 @@
     },
     "threadsSplit": {
       "resize": "Ajustar a altura da seção de threads"
+    },
+    "unified": {
+      "show": "Mostrar",
+      "agentStatus": "Status do agente",
+      "openWorker": "Abrir worker · {{name}}",
+      "showThreads": "Threads",
+      "showWorkspaces": "Espaços de Trabalho",
+      "view": "Visualização",
+      "filter": "Filtro",
+      "doneThreads": "Threads marcadas como concluídas",
+      "plainTerminals": "Terminais simples",
+      "closedThreads": "Threads fechadas"
     }
   },
   "tray": {
@@ -2662,6 +2675,7 @@
       "intro": {
         "title": "Deixe a barra lateral do seu jeito",
         "body": "Mostre apenas as seções que você usa: Projetos, Bots ou a nova visualização de Threads.",
+        "bodyWithoutThreads": "Mostre apenas as seções que você usa: Projetos ou Bots.",
         "notNow": "Agora não",
         "preview": "Experimentar",
         "previewTitle": "Escolha suas seções",
@@ -4665,6 +4679,17 @@
           "noRoute": "no route to host",
           "terminal": "terminal"
         }
+      },
+      "unifiedSidebar": {
+        "title": "Barra lateral unificada",
+        "description": "Threads e espaços de trabalho compartilham uma única lista na barra lateral, e Novo abre uma página inicial em vez da caixa de diálogo de criação. Substitui a seção Threads. O histórico de threads fica neste computador.",
+        "kw": {
+          "sidebar": "barra lateral",
+          "threads": "threads",
+          "workspaces": "espaços de trabalho",
+          "projects": "projetos",
+          "archive": "arquivar"
+        }
       }
     },
     "recoverServer": {
@@ -4698,6 +4723,11 @@
     "openIn": {
       "labelRequired": "Informe um rótulo de menu para salvar este app.",
       "commandRequired": "Informe um comando de terminal para salvar este app."
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "Novos chats começam em",
+      "newChatsStartInDescription": "Último espaço de trabalho abre onde você estava. Novo espaço de trabalho sempre começa com sua própria cópia.",
+      "lastWorkspace": "Último espaço de trabalho"
     }
   },
   "auto": {
@@ -24992,6 +25022,7 @@
         "responding": "O agente está respondendo",
         "working": "Trabalhando…",
         "thinking": "Pensando",
+        "thinkingFor": "Pensando há {{duration}}",
         "workingFor": "Trabalhando há {{value0}}",
         "workedFor": "Trabalhou por {{value0}}",
         "toggleDetails": "Alternar detalhes do turno",
@@ -27443,6 +27474,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "Animar divisões de terminal",
+        "animateSplitsDescription": "Redimensiona os painéis suavemente ao dividir ou fechar um terminal.",
+        "equalizeSplits": "Igualar divisões de terminal",
+        "equalizeSplitsDescription": "Compartilha o espaço igualmente em uma linha ou coluna ao dividir ou fechar um painel.",
+        "balance": "equilibrar",
+        "equalizeSplitsFailed": "Não foi possível desativar a equalização das divisões de terminal.",
+        "equalizeSplitsNotice": "As divisões de terminal agora compartilham o espaço igualmente.",
+        "turnOff": "Desativar",
         "copyTrimsGutterDescription": "Remova apenas os espaços iniciais comuns a todas as linhas selecionadas.",
         "copyOnSelectDescription": "Copie automaticamente o texto selecionado em terminais e chats.",
         "scrollOnUserInputDescription": "Vá para a saída mais recente ao digitar ou colar.",
@@ -29810,7 +29849,8 @@
   },
   "workspace": {
     "sourceSearch": {
-      "failed": "Não foi possível pesquisar em {{value0}}."
+      "failed": "Não foi possível pesquisar em {{value0}}.",
+      "branches": "Branches"
     },
     "branchChoice": {
       "title": "Branch para esta árvore de trabalho",
@@ -31047,7 +31087,18 @@
     "fewerModels": "Menos modelos",
     "openIn": "Abrir em",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "inTerminal": "no terminal",
+    "opensInTerminal": "Abre no terminal",
+    "nothingMatches": "Nada corresponde a “{{query}}”",
+    "contactGroup": "Grupo de bots",
+    "contactBot": "Bot",
+    "reasoning": "Raciocínio",
+    "openInTerminal": "Abrir no terminal",
+    "bots": "Bots",
+    "models": "Modelos",
+    "searchBotsAndModels": "Buscar bots e modelos",
+    "countMore": "mais {{count}}"
   },
   "wslMove": {
     "leftOut": {
@@ -37541,6 +37592,7 @@
     "findAll": "Pesquisar em todas as sessões",
     "missing": "Esta conversa não está disponível no Histórico de Sessões.",
     "unavailable": "Este espaço de trabalho está indisponível. Escolha outro.",
+    "openElsewhere": "Este espaço de trabalho está aberto em outra janela. Inicie a thread nela.",
     "loading": "Aguarde o carregamento das configurações e tente novamente.",
     "host": "Threads sem projeto não estão disponíveis neste host. Comece em um espaço de trabalho aberto.",
     "homeError": "Não foi possível iniciar uma thread sem projeto.",
@@ -37552,7 +37604,28 @@
     "projectName": "Nome do projeto",
     "agentIcon": "Ícone do agente",
     "timestamp": "Horário da última atividade",
-    "status": "Indicador de status"
+    "status": "Indicador de status",
+    "limited": "Limitado",
+    "unconfirmed": "Não confirmado",
+    "newChat": "Novo chat",
+    "options": "Opções de threads",
+    "optionsActiveFilters_one": "Opções de threads ({{count}} filtro ativo)",
+    "optionsActiveFilters_other": "Opções de threads ({{count}} filtros ativos)",
+    "markDone": "Marcar como concluída",
+    "markedDoneToast": "Marcada como concluída",
+    "terminal": "Terminal",
+    "earlier": "{{count}} anteriores",
+    "none": "Nenhuma thread ainda. Inicie um agente em um espaço de trabalho para vê-la aqui.",
+    "markNotDone": "Marcar como não concluída",
+    "markRead": "Marcar como lido",
+    "markUnread": "Marcar como não lido",
+    "reopenInNewTab": "Abrir em uma nova aba",
+    "archiveRunning": "Esta thread está em execução. Pare-a ou responda primeiro.",
+    "running": "Em execução",
+    "fewer": "Mostrar menos",
+    "showMore": "Mostrar mais",
+    "moreInHistory": "mais {{count}} no Histórico de Sessões",
+    "optionsActiveFilters_many": "Opções de threads ({{count}} filtros ativos)"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "A distribuição WSL '{{distro}}' não está em execução.",
@@ -37730,5 +37803,85 @@
       "recordsUnreadable": "O Orca não conseguiu ler os registros de worktrees deste repositório em {{path}}. Confirme que a pasta está acessível e verifique novamente.",
       "failed": "O Orca não conseguiu verificar se este projeto tem espaços de trabalho dentro do WSL."
     }
+  },
+  "startPage": {
+    "searchingFor": "Buscando por “{{query}}”…",
+    "chatWith": "Conversar com {{name}}",
+    "messageContact": "Enviar mensagem para {{name}}",
+    "contactAway": "{{name}} não pode conversar agora.",
+    "notSaid": "Não foi possível contatar {{name}}. Tente novamente.",
+    "keptAsDraft": "Isto não foi enviado, então o Orca o manteve como rascunho.",
+    "openTerminal": "Abrir terminal",
+    "openAgent": "Abrir {{agent}}",
+    "createWorkspace": "Criar espaço de trabalho",
+    "title": "No que devemos trabalhar?",
+    "send": "Enviar",
+    "newWorkspace": "Novo espaço de trabalho",
+    "where": "Onde: {{place}}",
+    "whereWithOptions": "Onde: {{place}}, opções definidas",
+    "fromSource": "A partir de uma issue, PR ou branch",
+    "nameHintLink": "Nome ou link (opcional)",
+    "nameHintBranch": "Nome, #1234, branch ou link (opcional)",
+    "nameHint": "Nome, #1234 ou link (opcional)",
+    "searchIssues": "Buscar issues ou colar um link",
+    "searchSources": "Buscar issues, PRs e branches, ou colar um link",
+    "useItsBranchHint": "Novos commits vão para {{branch}}",
+    "useItsBranch": "Usar sua branch",
+    "branchName": "Nome da branch",
+    "unsavedPreset": "Predefinição de checkout não salva. Salve ou cancele nas opções de Novo espaço de trabalho para criar.",
+    "nameLabel": "Nome ou origem do espaço de trabalho",
+    "noProject": "Sem projeto",
+    "command": "Comando a executar",
+    "commandPlaceholder": "Comando a executar (opcional)",
+    "disconnected": "{{name}} está desconectado.",
+    "branchInUse": "Um espaço de trabalho já usa {{branch}}.",
+    "taskPlaceholder": "Descreva uma tarefa, / para habilidades, @ para arquivos",
+    "taskPlaceholderFiles": "Descreva uma tarefa, @ para arquivos",
+    "baseBranchLookupFailedHelp": "Tente novamente ou escolha outra branch inicial em Opções.",
+    "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou escolha outra branch inicial em Opções e tente novamente.",
+    "projectOrFolder": "Projeto ou pasta",
+    "clearProject": "Trabalhar sem projeto",
+    "startFrom": "Começar de",
+    "whereSearch": "Buscar espaços de trabalho",
+    "namedPlace": "{{place}} “{{name}}”",
+    "findSource": "Buscar issues, PRs e branches",
+    "findGroupSource": "Buscar issues e PRs",
+    "taskPlaceholderSources": "Descreva uma tarefa, / para habilidades, @ para arquivos, # para issues",
+    "findIssue": "Buscar issues",
+    "branchChoice": "Branch para este espaço de trabalho",
+    "mainCheckout": "Checkout principal",
+    "projectFolder": "Pasta do projeto",
+    "newWorkspaceOptions": "Opções de novo espaço de trabalho",
+    "githubIssues": "Issues do GitHub",
+    "pullRequests": "Pull requests",
+    "gitlab": "Issues e MRs do GitLab",
+    "linearIssues": "Issues do Linear",
+    "jiraIssues": "Issues do Jira",
+    "branches": "Branches",
+    "add": "Adicionar arquivos, issues e mais",
+    "addHeading": "Adicionar",
+    "attachFiles": "Anexar arquivos",
+    "linkHeading": "Vincular",
+    "searchGithubIssues": "Buscar issues do GitHub",
+    "searchPullRequests": "Buscar pull requests",
+    "sourceHint": "Digite para buscar ou cole um link.",
+    "emptyPasteLink": "Cole um link para usar um de outro projeto.",
+    "noOpenIssues": "Nenhuma issue aberta",
+    "noIssues": "Nenhuma issue ainda",
+    "noOpenPullRequests": "Nenhum pull request aberto",
+    "noPullRequests": "Nenhum pull request ainda",
+    "noGitlab": "Nenhuma issue ou merge request",
+    "noGitlabHelp": "Tente outro filtro ou cole um link.",
+    "noLinearIssues": "Nenhuma issue do Linear",
+    "noLinearIssuesHelp": "Tente outro espaço de trabalho ou cole um link.",
+    "findJiraIssue": "Encontrar uma issue do Jira",
+    "noBranches": "Nenhuma outra branch",
+    "noBranchesHelp": "Branches que já têm um espaço de trabalho não são listadas.",
+    "noSourcesYet": "Nada para mostrar ainda",
+    "noMatchesFor": "Nenhum resultado para “{{query}}”",
+    "noMatchesHelp": "Tente menos palavras ou cole um link.",
+    "showClosedIssues": "Mostrar issues fechadas",
+    "showClosedPullRequests": "Mostrar mesclados e fechados",
+    "noTypedSources": "Nenhuma issue ou pull request ainda"
   }
 }

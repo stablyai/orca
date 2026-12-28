@@ -708,6 +708,7 @@
       "intro": {
         "title": "Une barre latérale à votre image",
         "body": "N’affichez que les sections que vous utilisez : Projets, Bots ou la nouvelle vue Fils.",
+        "bodyWithoutThreads": "N’affichez que les sections que vous utilisez : Projets ou Bots.",
         "notNow": "Pas maintenant",
         "preview": "Essayer",
         "previewTitle": "Choisissez vos sections",
@@ -3135,6 +3136,17 @@
           "noRoute": "no route to host",
           "terminal": "terminal"
         }
+      },
+      "unifiedSidebar": {
+        "title": "Barre latérale unifiée",
+        "description": "Les fils et les espaces de travail partagent une même liste dans la barre latérale, et Nouveau ouvre une page d’accueil au lieu de la boîte de dialogue de création. Remplace la section Fils. L’historique des fils reste sur cet ordinateur.",
+        "kw": {
+          "sidebar": "barre latérale",
+          "threads": "fils",
+          "workspaces": "espaces de travail",
+          "projects": "projets",
+          "archive": "archiver"
+        }
       }
     },
     "recoverServer": {
@@ -3168,6 +3180,11 @@
     "openIn": {
       "labelRequired": "Saisissez un libellé de menu pour enregistrer cette application.",
       "commandRequired": "Saisissez une commande de terminal pour enregistrer cette application."
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "Les nouveaux chats démarrent dans",
+      "newChatsStartInDescription": "Dernier espace de travail ouvre là où vous étiez. Nouvel espace de travail démarre toujours avec sa propre copie.",
+      "lastWorkspace": "Dernier espace de travail"
     }
   },
   "menu": {
@@ -28061,7 +28078,19 @@
       "startFailed": "Impossible de lancer la suppression",
       "startFailedDetail": "Rien n'a été supprimé. Réessayez."
     },
-    "workspaceChangeNotSaved": "Impossible d'enregistrer la modification. Réessayez."
+    "workspaceChangeNotSaved": "Impossible d'enregistrer la modification. Réessayez.",
+    "unified": {
+      "show": "Afficher",
+      "agentStatus": "Statut de l’agent",
+      "openWorker": "Ouvrir le worker · {{name}}",
+      "showThreads": "Fils",
+      "showWorkspaces": "Espaces de travail",
+      "view": "Affichage",
+      "filter": "Filtrer",
+      "doneThreads": "Fils marqués comme terminés",
+      "plainTerminals": "Terminaux simples",
+      "closedThreads": "Fils fermés"
+    }
   },
   "editor": {
     "recoveredText": {
@@ -28725,7 +28754,8 @@
     "close": "Fermer",
     "save": "Enregistrer",
     "undo": "Annuler",
-    "deleteNamed": "Supprimer « {{name}} » ?"
+    "deleteNamed": "Supprimer « {{name}} » ?",
+    "back": "Retour"
   },
   "fileExplorer": {
     "root": {
@@ -29931,7 +29961,8 @@
   },
   "workspace": {
     "sourceSearch": {
-      "failed": "Impossible de rechercher dans {{value0}}."
+      "failed": "Impossible de rechercher dans {{value0}}.",
+      "branches": "Branches"
     },
     "branchChoice": {
       "title": "Branche pour cet arbre de travail",
@@ -31155,7 +31186,18 @@
     "fewerModels": "Moins de modèles",
     "openIn": "Ouvrir dans",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "inTerminal": "dans le terminal",
+    "opensInTerminal": "S’ouvre dans le terminal",
+    "nothingMatches": "Aucun résultat pour « {{query}} »",
+    "contactGroup": "Groupe de bots",
+    "contactBot": "Bot",
+    "reasoning": "Raisonnement",
+    "openInTerminal": "Ouvrir dans le terminal",
+    "bots": "Bots",
+    "models": "Modèles",
+    "searchBotsAndModels": "Rechercher des bots et des modèles",
+    "countMore": "{{count}} de plus"
   },
   "wslMove": {
     "entry": {
@@ -37540,6 +37582,7 @@
     "findAll": "Rechercher dans toutes les sessions",
     "missing": "Cette conversation n’est pas disponible dans l’historique des sessions.",
     "unavailable": "Cet espace de travail est indisponible. Choisissez-en un autre.",
+    "openElsewhere": "Cet espace de travail est ouvert dans une autre fenêtre. Démarrez-y le fil.",
     "loading": "Attendez le chargement des paramètres, puis réessayez.",
     "host": "Les fils sans projet ne sont pas disponibles sur cet hôte. Commencez plutôt dans un espace de travail ouvert.",
     "homeError": "Impossible de démarrer un fil sans projet.",
@@ -37551,7 +37594,28 @@
     "projectName": "Nom du projet",
     "agentIcon": "Icône de l’agent",
     "timestamp": "Heure de la dernière activité",
-    "status": "Indicateur d’état"
+    "status": "Indicateur d’état",
+    "limited": "Limité",
+    "unconfirmed": "Non confirmé",
+    "newChat": "Nouveau chat",
+    "options": "Options des fils",
+    "optionsActiveFilters_one": "Options des fils ({{count}} filtre actif)",
+    "optionsActiveFilters_other": "Options des fils ({{count}} filtres actifs)",
+    "markDone": "Marquer comme terminé",
+    "markedDoneToast": "Marqué comme terminé",
+    "terminal": "Terminal",
+    "earlier": "{{count}} plus anciens",
+    "none": "Aucun fil pour l’instant. Démarrez un agent dans un espace de travail pour le voir ici.",
+    "markNotDone": "Marquer comme non terminé",
+    "markRead": "Marquer comme lu",
+    "markUnread": "Marquer comme non lu",
+    "reopenInNewTab": "Ouvrir dans un nouvel onglet",
+    "archiveRunning": "Ce fil est en cours d’exécution. Arrêtez-le ou répondez-y d’abord.",
+    "running": "En cours",
+    "fewer": "Afficher moins",
+    "showMore": "Afficher plus",
+    "moreInHistory": "{{count}} de plus dans l’historique des sessions",
+    "optionsActiveFilters_many": "Options des fils ({{count}} filtres actifs)"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribution WSL « {{distro}} » n’est pas en cours d’exécution.",
@@ -37729,5 +37793,85 @@
       "recordsUnreadable": "Orca n’a pas pu lire les entrées de worktrees de ce dépôt dans {{path}}. Vérifiez que le dossier est accessible, puis relancez la vérification.",
       "failed": "Orca n’a pas pu vérifier si ce projet contient des espaces de travail dans WSL."
     }
+  },
+  "startPage": {
+    "searchingFor": "Recherche de « {{query}} »…",
+    "chatWith": "Discuter avec {{name}}",
+    "messageContact": "Envoyer un message à {{name}}",
+    "contactAway": "{{name}} ne peut pas discuter pour le moment.",
+    "notSaid": "Impossible de joindre {{name}}. Réessayez.",
+    "keptAsDraft": "L'envoi n'a pas abouti. Orca l'a conservé comme brouillon.",
+    "openTerminal": "Ouvrir un terminal",
+    "openAgent": "Ouvrir {{agent}}",
+    "createWorkspace": "Créer un espace de travail",
+    "title": "Sur quoi devrions-nous travailler ?",
+    "send": "Envoyer",
+    "newWorkspace": "Nouvel espace de travail",
+    "where": "Où : {{place}}",
+    "whereWithOptions": "Où : {{place}}, options définies",
+    "fromSource": "À partir d’une issue, d’une PR ou d’une branche",
+    "nameHintLink": "Nom ou lien (facultatif)",
+    "nameHintBranch": "Nom, #1234, branche ou lien (facultatif)",
+    "nameHint": "Nom, #1234 ou lien (facultatif)",
+    "searchIssues": "Rechercher des issues ou coller un lien",
+    "searchSources": "Rechercher des issues, PRs et branches, ou coller un lien",
+    "useItsBranchHint": "Les nouveaux commits iront sur {{branch}}",
+    "useItsBranch": "Utiliser sa branche",
+    "branchName": "Nom de branche",
+    "unsavedPreset": "Préréglage de checkout non enregistré. Enregistrez-le ou annulez-le dans les options du nouvel espace de travail pour créer.",
+    "nameLabel": "Nom ou source de l’espace de travail",
+    "noProject": "Aucun projet",
+    "command": "Commande à exécuter",
+    "commandPlaceholder": "Commande à exécuter (facultatif)",
+    "disconnected": "{{name}} est déconnecté.",
+    "branchInUse": "Un espace de travail utilise déjà {{branch}}.",
+    "taskPlaceholder": "Décrivez une tâche, / pour les compétences, @ pour les fichiers",
+    "taskPlaceholderFiles": "Décrivez une tâche, @ pour les fichiers",
+    "baseBranchLookupFailedHelp": "Réessayez ou choisissez une autre branche de départ dans les options.",
+    "missingBaseBranchHelp": "Créez un commit initial (par exemple sur main) ou choisissez une autre branche de départ dans les options, puis réessayez.",
+    "projectOrFolder": "Projet ou dossier",
+    "clearProject": "Travailler sans projet",
+    "startFrom": "Partir de",
+    "whereSearch": "Rechercher des espaces de travail",
+    "namedPlace": "{{place}} « {{name}} »",
+    "findSource": "Rechercher des issues, PRs et branches",
+    "findGroupSource": "Rechercher des issues et PRs",
+    "taskPlaceholderSources": "Décrivez une tâche, / pour les compétences, @ pour les fichiers, # pour les issues",
+    "findIssue": "Rechercher des issues",
+    "branchChoice": "Branche pour cet espace de travail",
+    "mainCheckout": "Checkout principal",
+    "projectFolder": "Dossier du projet",
+    "newWorkspaceOptions": "Options du nouvel espace de travail",
+    "githubIssues": "Issues GitHub",
+    "pullRequests": "Pull requests",
+    "gitlab": "Issues et MRs GitLab",
+    "linearIssues": "Issues Linear",
+    "jiraIssues": "Tickets Jira",
+    "branches": "Branches",
+    "add": "Ajouter des fichiers, issues et plus",
+    "addHeading": "Ajouter",
+    "attachFiles": "Joindre des fichiers",
+    "linkHeading": "Lier",
+    "searchGithubIssues": "Rechercher des issues GitHub",
+    "searchPullRequests": "Rechercher des pull requests",
+    "sourceHint": "Tapez pour rechercher ou collez un lien.",
+    "emptyPasteLink": "Collez un lien pour en utiliser un provenant d’un autre projet.",
+    "noOpenIssues": "Aucune issue ouverte",
+    "noIssues": "Aucune issue pour l’instant",
+    "noOpenPullRequests": "Aucune pull request ouverte",
+    "noPullRequests": "Aucune pull request pour l’instant",
+    "noGitlab": "Aucune issue ni merge request",
+    "noGitlabHelp": "Essayez un autre filtre ou collez un lien.",
+    "noLinearIssues": "Aucune issue Linear",
+    "noLinearIssuesHelp": "Essayez un autre espace de travail ou collez un lien.",
+    "findJiraIssue": "Rechercher un ticket Jira",
+    "noBranches": "Aucune autre branche",
+    "noBranchesHelp": "Les branches qui ont déjà un espace de travail ne sont pas listées.",
+    "noSourcesYet": "Rien à afficher pour l’instant",
+    "noMatchesFor": "Aucun résultat pour « {{query}} »",
+    "noMatchesHelp": "Essayez moins de mots ou collez un lien.",
+    "showClosedIssues": "Afficher les issues fermées",
+    "showClosedPullRequests": "Afficher fusionnées et fermées",
+    "noTypedSources": "Aucune issue ni pull request pour l’instant"
   }
 }
