@@ -760,6 +760,16 @@
   border-color: var(--ring);
 }
 
+/* A drag from the padding around the terminal must not select text in the rest of the window. */
+.pane {
+  user-select: none;
+}
+
+/* Zero specificity, so a pane child's own user-select still wins. */
+:where(.pane > :not(.xterm-container)) {
+  user-select: text;
+}
+
 /* Use CSS variables for Ghostty-imported window padding; fallbacks mirror DEFAULT_TERMINAL_PADDING_X/Y. */
 .xterm-container {
   box-sizing: border-box;

@@ -9,6 +9,7 @@ import {
   usageLimitLimitedAccountForCut,
   usageLimitContinueResetForCut,
   usageLimitContinueStateForCut,
+  usageLimitSwitchResetAtForCut,
   type NativeChatUsageLimitAutoContinueKind
 } from '../../../../../src/shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
 import type { AgentJournalRenderItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
@@ -26,6 +27,8 @@ import type {
   MobileStructuredAgentSessionArgs,
   StructuredMobileSession
 } from '../agent-session/mobile-structured-agent-session-contract'
+import { subscribeToAppState } from '../../../hooks/use-now'
+import { subscribeToNothing } from '../../../../../src/shared/collections/subscribe-to-nothing'
 
 /** The usage-limit row the person can act on: the latest cut while nothing is running or sending. */
 export type MobileNativeChatUsageLimit = {
@@ -34,6 +37,10 @@ export type MobileNativeChatUsageLimit = {
   autoContinue: Exclude<NativeChatUsageLimitAutoContinueKind, 'off'> | null
   /** The reset the host's automatic continue waits for; later than the cut's while the account is spent. */
   continueAt: number | undefined
+  /** `continueAt`, only while the host publishes a state for this very cut; no guess otherwise. */
+  waitsUntil: number | undefined
+  /** When the host expects to go on sooner, on another account; to show, never to act on. */
+  switchAt: number | undefined
   /** The account the chat moved to, itself out of quota until `continueAt`. */
   limitedAccount: string | undefined
   /** Turns the host's automatic continue for this cut on or off; null when the host takes neither
@@ -51,8 +58,44 @@ export type MobileNativeChatUsageLimit = {
   continueNow: () => void
 }
 
-const noSubscription = (): (() => void) => () => {}
 const PENDING_PUBLISH_MS = 5_000
+const MAX_TIMEOUT_MS = 2_147_483_647
+
+/** True from `at` on, by one timer that re-arms itself when it fires early. `live` also rechecks as
+ *  the app comes back to the front, where a suspended timer may be late. */
+export function useUsageLimitTimePassed(at: number | undefined, live: boolean): boolean {
+  const subscribe = useCallback(
+    (passed: () => void) => {
+      if (at === undefined || Date.now() >= at) {
+        return () => {}
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let stopWatching = () => {}
+      const stop = (): void => {
+        clearTimeout(timer)
+        stopWatching()
+      }
+      const check = (): void => {
+        clearTimeout(timer)
+        const wait = at - Date.now()
+        if (wait > 0) {
+          timer = setTimeout(check, Math.min(wait, MAX_TIMEOUT_MS))
+        } else {
+          stop()
+          passed()
+        }
+      }
+      if (live) {
+        stopWatching = subscribeToAppState(check)
+      }
+      check()
+      return stop
+    },
+    [at, live]
+  )
+  const read = () => at !== undefined && Date.now() >= at
+  return useSyncExternalStore(subscribe, read, read)
+}
 
 export function useMobileNativeChatUsageLimit(
   chat: Pick<
@@ -90,7 +133,7 @@ export function useMobileNativeChatUsageLimit(
       ? mobileStructuredSessionStatusFeed(client)
       : null
   const subscribe = useCallback(
-    (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
+    (listener: () => void) => (feed ? feed.subscribe(listener) : subscribeToNothing()),
     [feed]
   )
   const readReset = useCallback(
@@ -121,6 +164,14 @@ export function useMobileNativeChatUsageLimit(
     [feed, sessionId, cut]
   )
   const continueAt = useSyncExternalStore(subscribe, readContinueAt, readContinueAt)
+  const readSwitchAt = useCallback(
+    () =>
+      feed && sessionId
+        ? usageLimitSwitchResetAtForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, cut)
+        : undefined,
+    [feed, sessionId, cut]
+  )
+  const switchAt = useSyncExternalStore(subscribe, readSwitchAt, readSwitchAt)
   const readLimitedAccount = useCallback(
     () =>
       feed && sessionId
@@ -244,6 +295,8 @@ export function useMobileNativeChatUsageLimit(
       turnItemId,
       autoContinue: kind === 'off' ? null : kind,
       continueAt,
+      waitsUntil: state === undefined ? undefined : continueAt,
+      switchAt: state === 'scheduled' ? switchAt : undefined,
       limitedAccount,
       setAutoContinue:
         (state === 'scheduled' && canCancel) || (state === 'cancelled' && canResume)
@@ -264,6 +317,7 @@ export function useMobileNativeChatUsageLimit(
     kind,
     state,
     continueAt,
+    switchAt,
     limitedAccount,
     canCancel,
     canResume,

@@ -131,7 +131,7 @@ export function BotRowMenuItems({
           {t('bots.avatar.generate.stopPicture', 'Stop generating picture')}
         </ContextMenuItem>
       ) : null}
-      <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
+      <ContextMenuItem onSelect={() => openBotSettings(bot)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
       </ContextMenuItem>

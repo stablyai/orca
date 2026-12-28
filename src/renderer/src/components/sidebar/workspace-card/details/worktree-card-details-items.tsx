@@ -4,11 +4,13 @@ import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/worksp
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
-import { WorktreeCardPortsTrigger } from './WorktreeCardPorts'
+import { WorktreeCardPortsDetails, WorktreeCardPortsTrigger } from './WorktreeCardPorts'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import type { WorktreeCardLinearIssueDisplay } from '../metadata/worktree-card-meta-types'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import { WorktreeCardLineActivity } from './worktree-card-line-activity'
+import { lineIdentityNotes } from '../identity/worktree-card-title-display'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
 
@@ -283,8 +285,14 @@ export function WorktreeCardMetaDetailsHover({
       cliProvenance={card.metaCliProvenance}
       bot={card.metaBot}
       autoNameFailure={card.autoNameFailure}
-      ports={card.hasPorts ? workspacePorts : undefined}
-      portTarget={card.workspacePortTarget}
+      detailsAfter={
+        card.hasPorts ? (
+          <WorktreeCardPortsDetails
+            ports={workspacePorts}
+            runtimeTarget={card.workspacePortTarget}
+          />
+        ) : null
+      }
       hoverControl={card.detailsHoverControl}
       onEditIssue={affiliateListMode ? undefined : card.handleEditIssue}
       onEditComment={affiliateListMode ? undefined : card.handleEditComment}
@@ -298,6 +306,7 @@ export function WorktreeCardMetaDetailsHover({
       }
       onOpenLinearIssueInOrca={card.linearIssue?.url ? card.handleOpenLinearIssueInOrca : undefined}
       onOpenReviewInOrca={repo ? card.handleOpenReviewInOrca : undefined}
+      onOpenReviewInBrowser={metaReview?.url ? card.handleOpenReviewInBrowser : undefined}
       onOpenAutomation={affiliateListMode ? undefined : card.handleOpenAutomation}
       onOpenAutomationRun={affiliateListMode ? undefined : card.handleOpenAutomationRun}
       onUnlinkReview={canUnlink(card) ? card.handleUnlinkReview : undefined}
@@ -343,10 +352,29 @@ export function WorktreeCardIdentityHover({
       autoNameFailure={card.autoNameFailure}
       branchName={branchName}
       workspaceTitle={workspaceTitle}
+      identityNotes={card.compactLine ? lineIdentityNotes(card) : undefined}
       renameFrom={card.lineTask ? worktree.displayName : undefined}
       workspaceTitleRenameDisabled={card.isDeleting || affiliateListMode}
-      ports={workspacePorts}
-      portTarget={card.workspacePortTarget}
+      detailsAfter={
+        card.compactLine || workspacePorts.length > 0 ? (
+          <>
+            {card.compactLine ? (
+              <WorktreeCardLineActivity
+                worktreeId={worktree.id}
+                executionHostId={worktree.hostId ?? 'local'}
+                runtimeOwnerEnvironmentId={worktree.runtimeOwnerEnvironmentId}
+                workspaceMenuEnabled={!affiliateListMode}
+              />
+            ) : null}
+            {workspacePorts.length > 0 ? (
+              <WorktreeCardPortsDetails
+                ports={workspacePorts}
+                runtimeTarget={card.workspacePortTarget}
+              />
+            ) : null}
+          </>
+        ) : null
+      }
       openDelay={100}
       hoverControl={{
         ...hoverControl,
@@ -380,6 +408,7 @@ export function WorktreeCardIdentityHover({
       }
       onOpenLinearIssueInOrca={card.linearIssue?.url ? card.handleOpenLinearIssueInOrca : undefined}
       onOpenReviewInOrca={repo ? card.handleOpenReviewInOrca : undefined}
+      onOpenReviewInBrowser={hoverReview?.url ? card.handleOpenReviewInBrowser : undefined}
       onOpenAutomation={affiliateListMode ? undefined : card.handleOpenAutomation}
       onOpenAutomationRun={affiliateListMode ? undefined : card.handleOpenAutomationRun}
       onUnlinkReview={canUnlink(card) ? card.handleUnlinkReview : undefined}

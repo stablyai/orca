@@ -9,7 +9,7 @@ import { withLinkedIssueDraftContext } from '../../../../shared/source-control/a
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { getStagedCommitContext } from '../../../git/source-control/mutations/staged-commit-context'
-import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../../providers/ssh-host-not-served-error'
+import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
 import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
@@ -85,7 +85,7 @@ export class RuntimeGitGenerationCommands {
     }
 
     if (route.kind === 'ssh') {
-      return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
+      return { success: false, error: sshHostNotServedMessage(route.connectionId) }
     }
 
     return runCancelableLocalGeneration<GenerateCommitMessageResult>(
@@ -185,7 +185,7 @@ export class RuntimeGitGenerationCommands {
     }
 
     if (route.kind === 'ssh') {
-      return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
+      return { success: false, error: sshHostNotServedMessage(route.connectionId) }
     }
     const issueMeta = linkedIssueMetaForTarget(this.host, target)
     const linkedIssueDetailsPromise = loadPullRequestLinkedIssue({

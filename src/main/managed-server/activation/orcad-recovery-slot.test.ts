@@ -9,7 +9,7 @@ import { setupFailure } from '../../ssh/host-server/ssh-host-server-setup-failur
 import {
   heldDataRootOwnerFromOrcadLog,
   ORCAD_STARTUP_FAILURE_PREFIX
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import {
   acquireOrcadInstanceLock,
   ORCAD_LOCK_FILE_NAME

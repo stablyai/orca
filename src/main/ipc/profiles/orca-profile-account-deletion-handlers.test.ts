@@ -4,8 +4,8 @@ import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron'
 import type {
   AccountDeletionPreviewResult,
   DesktopAccountDeletionStartResult
-} from '../../../shared/orca-profiles/account-deletion'
-import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/account-deletion'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 
 const TRUSTED_WEB_CONTENTS_ID = 7
 

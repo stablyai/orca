@@ -4,25 +4,25 @@
 import {
   LAYOUT_CACHE_ORACLE_ENV,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../shared/workspace-layout/layout-cache-oracle-diff'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   filterUnknownServerTabKinds,
   serverLayoutForDesktop
-} from '../../../shared/workspace-layout/published-layout/server-layout-ids'
-import { workspaceLayoutFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/server-layout-ids'
+import { workspaceLayoutFromPublished } from '#shared/workspace-layout/published-layout/workspace-layout-from-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   applyWorkspaceLayoutRecordChange,
   diffPublishedLayouts,
   indexPublishedLayout,
   type IndexedLayoutRecords,
   type WorkspaceLayoutRecordChange
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import type {
   WorkspaceLayoutChangeFrame,
   WorkspaceLayoutSnapshotEntry
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   verifyRemoteCacheIndexes,
   verifyRemoteDesktopTranslation

@@ -4,7 +4,7 @@ import { X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { BotAvatar } from './BotAvatar'
 import { stopBotPictureGeneration, useBotPictureGenerating } from './avatar-generation-requests'
 

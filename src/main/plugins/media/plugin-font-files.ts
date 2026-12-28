@@ -1,12 +1,12 @@
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import {
   PLUGIN_FONT_FILE_MAX_BYTES,
   PLUGIN_FONT_MIME,
   PLUGIN_FONTS_TOTAL_MAX_BYTES,
   parsePluginFontSlot,
   pluginFontFormat
-} from '../../../shared/plugins/contributions/plugin-font-contribution'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/contributions/plugin-font-contribution'
+import { errorMessage } from '#shared/errors/error-message'
 import { readContainedPluginArtifactBytes } from '../artifacts/plugin-contained-artifact'
 
 export type CheckedPluginFont = { bytes: Buffer; mimeType: string }

@@ -2,28 +2,29 @@
  * What the WSL move driver needs from the rest of the app, as ports, so the whole run is testable
  * with fakes and the production wiring stays in one place (wsl-move-driver-wiring).
  */
+import type { WslMovedDistroVerdict } from '../orchestration/wsl-move-orchestrator-external-transitions'
 import type { WslMoveCrossProjectRows } from './wsl-move-driver-blocked-projects'
-import type { WslMoveBrowserCookieFreshPartitionReason } from '../../../../shared/wsl-move/wsl-move-browser-cookie-copy'
-import type { OrcadMigrationBlobDescriptor } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+import type { WslMoveBrowserCookieFreshPartitionReason } from '#shared/wsl-move/wsl-move-browser-cookie-copy'
+import type { OrcadMigrationBlobDescriptor } from '#shared/orcad-migration/orcad-migration-blob-transfer'
 import type {
   OrcadMigrationCatalogState,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectMoveResumeWhen } from '../../../../shared/project/move/project-move-pause'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectMoveResumeWhen } from '#shared/project/move/project-move-pause'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveProgressEvent } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveCutover,
   WslMoveFocusBeforePause,
   WslMoveInitiator
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import type {
   OrcadMigrationBlobDestination,
   OrcadMigrationBlobSource
 } from '../../../managed-server/migration/transfers/orcad-migration-blob-coordinator'
-import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/catalog/orcad-migration-destination-catalog'
 import type { OrcadMigrationSnapshotSource } from '../../../managed-server/migration/transfers/orcad-migration-snapshot-coordinator'
 import type { WslMoveHostHolding } from '../manifest-scope/wsl-move-delta-plan'
 import type {
@@ -31,7 +32,7 @@ import type {
   WslMoveSessionTabs
 } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveQuiesceDeps } from '../quiescence/wsl-move-quiesce'
-import type { WslMoveUnsavedFile } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+import type { WslMoveUnsavedFile } from '#shared/wsl-move/wsl-move-typing-lock'
 import type { WslMoveSleptScrollback } from '../terminal-state/wsl-move-slept-scrollback'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import type {
@@ -39,7 +40,7 @@ import type {
   WslMoveManifestExportRequest
 } from '../manifest-scope/wsl-move-manifest-export'
 import type { WslMoveGateInputs } from '../quiescence/wsl-move-terminal-gate'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import type { WslMoveDriveShares } from '../manifest-scope/wsl-move-mapped-drives'
 import type { WslMoveWindowsGitVerdict } from '../manifest-scope/wsl-move-windows-git-worktrees'
 
@@ -93,13 +94,15 @@ export type WslMoveTerminalScope = {
 export type WslMoveDriverDeps = {
   userDataPath: string
   readCatalog: () => WslMoveCatalogRows
-  /** Null when the distro has no connected host. */
-  connectHost: (distro: string) => Promise<WslMoveHost | null>
+  /** Null when the distro has no connected host; `no-answer` when its server didn't answer. */
+  connectHost: (distro: string) => Promise<WslMoveHost | 'no-answer' | null>
   /**
    * From the distro registrations: false only when the name is gone and so is the recorded GUID
    * (a rename keeps it, and the renamed host may hold the commit); null when unreadable.
    */
   isDistroRegistered: (distro: string, distroGuid?: string) => Promise<boolean | null>
+  /** Read from the registry now: is it still the distro the earlier moves and the saved host name? */
+  checkDistro: (distro: string) => Promise<WslMovedDistroVerdict>
   exportManifest: WslMoveManifestExporter
   /** The saved rows that can name more than one project. */
   crossProjectRows: () => WslMoveCrossProjectRows
@@ -113,6 +116,12 @@ export type WslMoveDriverDeps = {
   ) => Promise<WslMoveWindowsGitVerdict>
   /** Reads workspaces on a Windows drive; absent off Windows, where no project has one. */
   driveWorkspaces?: WslMoveDriveWorkspacePorts
+  /** Which of these Linux paths the connected host's distro has. Reads only; throws when it can't tell. */
+  foldersPresent: (
+    environmentId: string,
+    distro: string,
+    paths: readonly string[]
+  ) => Promise<ReadonlySet<string>>
   /** A fresh running check: the verdict's share reads would boot a stopped distro. */
   isDistroRunning?: (distro: string) => Promise<boolean>
   /** Busy, working, automation and dispatch facts for the scope, from their owning stores. */
@@ -187,6 +196,11 @@ export type WslMoveDriverDeps = {
   relayedPhonesLoseProjects?: () => boolean
   /** Journaled with the move, for telemetry on its later undo or host failure; absent reads `unknown`. */
   initiator?: WslMoveInitiator
+  /**
+   * Waits a while for terminals still starting in these workspaces, which no gate sees yet. The
+   * workspaces it returns hold the move: nothing is paused, and it looks again later.
+   */
+  settleTerminalStarts?: (workspaceIds: readonly string[], distro: string) => Promise<string[]>
   /**
    * Asked once the move is prepared, right before it pauses any terminal: false ends it as
    * cancelled, nothing slept. Orca's own move asks whether the user is still away.

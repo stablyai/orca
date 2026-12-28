@@ -111,6 +111,8 @@ export type LarkRestClientOptions = {
   sleep?: (ms: number) => Promise<void>
   maxRateLimitRetries?: number
   timeoutMs?: number
+  /** The monthly quota pause began or ended. */
+  onQuotaChange?: () => void
 }
 
 export class LarkHttpTransport {
@@ -141,7 +143,7 @@ export class LarkHttpTransport {
     this.sleep = options.sleep ?? defaultSleep
     this.maxRateLimitRetries = options.maxRateLimitRetries ?? DEFAULT_MAX_RATE_LIMIT_RETRIES
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-    this.quota = new LarkQuotaPause(this.appId, this.now)
+    this.quota = new LarkQuotaPause(this.appId, this.now, options.onQuotaChange)
   }
 
   quotaPause = () => this.quota.delayMs()

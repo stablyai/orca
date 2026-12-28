@@ -97,6 +97,8 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
     createsWorktree,
+    // Legacy federated worker-start runs terminals only, so reject Chat-only overrides before creating a Dispatch.
+    surface: 'terminal',
     capabilities: status.capabilities,
     serverName: server.name
   })
@@ -104,6 +106,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const childParent = createMode
     ? await resolveFederatedChildParent({
         runtime,
+        projects: runtime.parts.projects,
         worktree: createMode,
         from: params.from,
         callerSession: args.callerSession,

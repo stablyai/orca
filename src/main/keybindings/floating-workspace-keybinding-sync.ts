@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { KeybindingFileSnapshot } from '../../shared/keybindings/types'
-import { areFloatingWorkspaceShortcutsActive } from '../../shared/settings/floating-workspace-cohort'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { KeybindingFileSnapshot } from '#shared/keybindings/types'
+import { areFloatingWorkspaceShortcutsActive } from '#shared/settings/floating-workspace-cohort'
 import type { KeybindingService } from './keybinding-service'
 
 type FloatingWorkspaceKeybindingSyncArgs = {

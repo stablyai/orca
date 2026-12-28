@@ -18,7 +18,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { updateBot } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
-import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotNow } from '../../../../../shared/bots/needs-you/bot-now'
 import { lookedDay } from '../../../../../shared/bots/look-around/bot-look-around'
@@ -26,7 +26,7 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import type { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from '../core/bot-presentation'
-import { setBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
+import { botSettingsKey, setBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotPictureButton } from '../avatars/BotPictureButton'
 import { BotPictureStopFrame } from '../avatars/BotPictureStopButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
@@ -184,7 +184,7 @@ export function BotPanelHeader({
   const setRightSidebarTab = appStoreActions.setRightSidebarTab
   // Settings open in Activity's place, so the gear works from any tab showing this header.
   const openSettings = (): void => {
-    setBotSettingsPlace('panel', { botId: bot.id, page: null })
+    setBotSettingsPlace('panel', { botKey: botSettingsKey(bot), page: null })
     setRightSidebarTab('bot-activity')
   }
   // Running work is already said on the line under the name, so the picture's corner stays empty.

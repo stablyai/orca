@@ -42,10 +42,10 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     size: { cols: 120, rows: 40 }
   })
   try {
-    await runtime.listTerminals()
+    await runtime.parts.queries.listTerminals()
     // Live idle agy (e.g. OSC 7501 / shell title already verified idle).
-    runtime.onPtyData(PTY_ID, `\x1b]0;agy\x07${composer()}`, 1)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;agy\x07${composer()}`, 1)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(4_000)
 
     const run = createBoundRun(db, 'Typing mid-word into agy')
@@ -58,20 +58,20 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     expect(pointerCount(write)).toBe(0)
 
     // Terminal echoes `> h` (unsent draft); hold must persist past the brief typing window.
-    runtime.onPtyData(
+    runtime.parts.ingestion.onPtyData(
       PTY_ID,
       '\x1b[H\x1b[2J\x1b[21;1H────────────\r\n> h\r\n────────────\r\nGemini 3.8 Flash · low\x1b[22;4H',
       2
     )
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
     expect(pointerCount(write)).toBe(0)
     expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
     // Clearing the draft lets the recheck flush the queued notice cleanly.
-    runtime.onPtyData(PTY_ID, composer(), 3)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 3)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)
     expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
@@ -125,7 +125,7 @@ async function createBannerRuntime(prefix: string, foregroundProcess = 'agy') {
     foregroundProcess,
     size: { cols: 100, rows: 24 }
   })
-  await harness.runtime.listTerminals()
+  await harness.runtime.parts.queries.listTerminals()
   return { db, ...harness }
 }
 
@@ -133,8 +133,8 @@ it('does not send Esc to dismiss an announcement banner over a composer draft', 
   vi.useFakeTimers()
   const { db, runtime, write } = await createBannerRuntime('orca-agy-mail-dismiss-draft-')
   try {
-    runtime.onPtyData(PTY_ID, announcementScreen(AUTO_MODE_CARD, '> my draft'), 1)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.parts.ingestion.onPtyData(PTY_ID, announcementScreen(AUTO_MODE_CARD, '> my draft'), 1)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(4_000)
     const run = createBoundRun(db, 'Banner over a draft')
     const message = insertDirectRunMessage(db, run.id, 'Deliverable while a draft is open')
@@ -158,7 +158,7 @@ it('delivers queued mail to a statusless agy terminal with running background ta
     size: { cols: 120, rows: 40 }
   })
   try {
-    await runtime.listTerminals()
+    await runtime.parts.queries.listTerminals()
     const rule = '─'.repeat(60)
     const screen = [
       'All done.',
@@ -171,8 +171,12 @@ it('delivers queued mail to a statusless agy terminal with running background ta
       'Neon · High | ctx: 120K/512K',
       'quota: 20% left | resets: 1h 9m'
     ].join('\r\n')
-    runtime.onPtyData(PTY_ID, `\x1b[H\x1b[2J\x1b]0;Terminal 2\x07\x1b[12;1H${screen}\x1b[14;2H`, 1)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.parts.ingestion.onPtyData(
+      PTY_ID,
+      `\x1b[H\x1b[2J\x1b]0;Terminal 2\x07\x1b[12;1H${screen}\x1b[14;2H`,
+      1
+    )
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
     await vi.advanceTimersByTimeAsync(4_000)
 
     const run = createBoundRun(db, 'Background tasks + custom statusLine agy')
@@ -208,12 +212,12 @@ it.each([
         'Neon · High | ctx: 120K/512K'
       ]
       const promptRow = 10 + above.length + 1
-      runtime.onPtyData(
+      runtime.parts.ingestion.onPtyData(
         PTY_ID,
         `\x1b[H\x1b[2J\x1b]0;Terminal 2\x07\x1b[10;1H${screen.join('\r\n')}\x1b[${promptRow};2H`,
         1
       )
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
       const run = createBoundRun(db, 'Row above an idle agy composer')
       insertDirectRunMessage(db, run.id, 'Queued for agy')

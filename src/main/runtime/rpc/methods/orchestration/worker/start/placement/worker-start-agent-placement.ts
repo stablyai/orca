@@ -51,6 +51,8 @@ export type WorkerAgentPlacement = {
   extraSpec?: string
   /** True when the Windows brief pointer rode the fresh terminal's launch command line. */
   startupPromptCarried?: boolean
+  /** True when the agent runs in its new worktree's startup terminal, the only one wait-for-setup wraps. */
+  inStartupTerminal?: boolean
 }
 
 type WorkerAgentPlacementArgs = {
@@ -175,7 +177,7 @@ async function launchWorkerAgent(
         args.onStage(stage === 'worktree_create' ? 'worktree_create' : 'terminal_create'),
       workspaces: {
         createRecoveryShell: async (worktreeId) => {
-          const shell = await args.runtime.createTerminal(`id:${worktreeId}`, {
+          const shell = await args.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
             surfaceOwner: false
           })
           args.effects.push({
@@ -260,6 +262,7 @@ async function launchWorkerAgent(
     structuredSession,
     setupReceipt: created?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
     ...(startupPromptCarried ? { startupPromptCarried: true } : {}),
+    ...(created?.terminalHandle ? { inStartupTerminal: true } : {}),
     ...(warning ? { warning } : {})
   }
 }

@@ -18,7 +18,9 @@ import {
 import { scrollActiveSettingsNavItemIntoView } from './settings-navigation-foundations'
 import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
-import { SettingsSidebarFooter } from './SettingsSidebarFooter'
+import { SettingsSidebarAccountRow } from './SettingsSidebarAccountRow'
+import { SettingsSidebarProjectsHeading } from './SettingsSidebarProjectsHeading'
+import { SettingsSidebarSetupGuideRow } from './SettingsSidebarSetupGuideRow'
 import {
   SettingsProjectGroupNav,
   useSettingsProjectGroupCollapse,
@@ -281,17 +283,25 @@ export function SettingsSidebar({
         <div
           ref={navScrollRef}
           className={cn(
-            'min-h-0 flex-1 overflow-y-auto scrollbar-sleek pt-3 pb-4',
+            'min-h-0 flex-1 overflow-y-auto scrollbar-sleek pt-3',
+            // Both paddings keep rows clear of the fade above the pinned account.
+            pinnedPages.length > 0 ? 'pb-10 scroll-pb-10 mask-b-from-[calc(100%-2.5rem)]' : 'pb-3',
             inSheet && 'scrollbar-sleek-persistent'
           )}
         >
           <div className="space-y-5 ps-3 pe-[max(0px,calc(0.75rem_-_100cqi_+_100%))]">
-            <SettingsSidebarPageGroups groups={pageGroups} {...pageNav} />
+            <SettingsSidebarPageGroups
+              groups={pageGroups}
+              topGroupEnd={
+                showSetupGuide ? (
+                  <SettingsSidebarSetupGuideRow progress={setupGuideProgress} {...pageNav} />
+                ) : null
+              }
+              {...pageNav}
+            />
 
             <div className="space-y-1">
-              <p className="px-3 text-xs font-medium text-worktree-sidebar-foreground/65">
-                {t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
-              </p>
+              <SettingsSidebarProjectsHeading count={repoSections.length} {...pageNav} />
 
               {projectTree.length > 0 ? (
                 <div className="flex flex-col gap-0.5">
@@ -318,18 +328,16 @@ export function SettingsSidebar({
           </div>
         </div>
       )}
-      {isSearching ? null : (
-        <SettingsSidebarFooter
-          pinnedPages={pinnedPages.map((page) => (
-            <SettingsSidebarPageItem key={page.id} page={page} {...pageNav} />
-          ))}
-          count={repoSections.length}
-          activeSectionId={activeSectionId}
-          progress={showSetupGuide ? setupGuideProgress : null}
-          onSelect={onSelectSection}
-          onPreload={onPreloadSection}
-          navItemClassName={navItemClassName}
-        />
+      {isSearching || pinnedPages.length === 0 ? null : (
+        <div className="shrink-0 px-2 pb-2">
+          {pinnedPages.map((page) =>
+            page.id === 'orca-account' ? (
+              <SettingsSidebarAccountRow key={page.id} page={page} {...pageNav} />
+            ) : (
+              <SettingsSidebarPageItem key={page.id} page={page} {...pageNav} />
+            )
+          )}
+        </div>
       )}
     </aside>
   )

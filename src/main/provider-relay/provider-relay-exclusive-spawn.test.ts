@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import {
   installProviderRelayRoute,

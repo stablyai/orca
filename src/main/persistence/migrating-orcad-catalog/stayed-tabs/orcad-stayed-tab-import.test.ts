@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { Store } from '../../loading-store/store'
 
 const ID = 'app::/mnt/d/trees/one'
@@ -333,6 +333,28 @@ it.each([
   })
   expect(tabIds()).toEqual([file('a.txt').filePath, file('b.txt').filePath])
   expect(host.getWorkspaceSession().terminalLayoutsByTabId.shell).toMatchObject(onHost)
+})
+
+it("takes the rest when another workspace's tab bar has the id of a terminal only this bar has", () => {
+  const other = 'app::/home/dev/app'
+  const [shell] = stayed.unifiedTabs![ID]!
+  const onHost = { ...shell!, worktreeId: other, groupId: 'theirs' }
+  host = open({
+    unifiedTabs: { [other]: [onHost] },
+    tabGroups: {
+      [other]: [{ id: 'theirs', worktreeId: other, activeTabId: 'shell', tabOrder: ['shell'] }]
+    }
+  })
+  const session = { ...stayed, tabsByWorktree: {} }
+  expect(host.parts.orcadStayedTabs.importStayedTabs({ ...request, session })).toEqual({
+    state: 'imported',
+    notTaken: [{ kind: 'terminal', id: 'shell', reason: 'invalid' }]
+  })
+  expect(tabIds()).toEqual([file('a.txt').filePath, file('b.txt').filePath])
+  // With the id free, the terminal comes with its panes.
+  host = open()
+  expect(host.parts.orcadStayedTabs.importStayedTabs({ ...request, session })).toEqual(TAKEN)
+  expect(host.getWorkspaceSession().terminalLayoutsByTabId.shell?.activeLeafId).toBe(LEAF)
 })
 
 it('leaves out a browser tab whose id has other pages on the host', () => {

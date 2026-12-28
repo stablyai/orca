@@ -285,7 +285,7 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
 export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): void {
   openBotFromSidebar(bot, () => {
     onOpened()
-    revealBotHome()
+    revealBotHome(bot)
   })
 }
 

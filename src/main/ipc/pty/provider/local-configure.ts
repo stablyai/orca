@@ -1,7 +1,7 @@
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { inheritOmpLaunchEnvironment } from '../host-env/omp-launch-environment'
+import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -19,17 +19,17 @@ import {
   stampWslOrchestrationCompatibilityHost
 } from '../../../pty/shell-startup/wsl-orca-env'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { buildPtyHostEnv } from '../host-env/assembly'
+import { buildPtyHostEnv } from '../../../pty/host-env/assembly'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import {
   getCompatibleSelectedCodexHomePath,
   shouldStripInheritedOrcaCodexHome
-} from '../host-env/codex-home'
+} from '../../../pty/host-env/codex-home'
 import type { GetSelectedCodexHomePath } from '../../../pty/host-env/types'
 import { isCurrentPtyExit, ptyOwnership } from '../../../providers/pty/ownership-state'
-import { localProvider } from '../../../providers/pty/registry'
+import { inProcessProvider } from './in-process'
 import { clearProviderPtyState } from './state-cleanup'
 import { visibleRendererPtys } from '../delivery/visibility-state'
 import {
@@ -46,7 +46,8 @@ export function configureLocalPtyProvider(args: {
   invalidateHiddenRendererPtyTail?: (id: string) => void
 }): void {
   // Daemon providers assemble their own environment; configure only the in-process provider.
-  if (!(localProvider instanceof LocalPtyProvider)) {
+  const provider = inProcessProvider()
+  if (!(provider instanceof LocalPtyProvider)) {
     return
   }
   const { runtime, getSettings, getSelectedCodexHomePath, trustedTerminalHandleEnv } = args
@@ -176,7 +177,7 @@ export function configureLocalPtyProvider(args: {
     }
     return env
   }
-  localProvider.configure({
+  provider.configure({
     isHistoryEnabled: () => getSettings?.()?.terminalScopeHistoryByWorktree ?? true,
     getWindowsShell: () => getSettings?.()?.terminalWindowsShell,
     getDefaultShell: () => getSettings?.()?.terminalDefaultShell,
@@ -201,7 +202,7 @@ export function configureLocalPtyProvider(args: {
           workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
         )
       }
-      runtime?.onPtySpawned(id, incarnationId)
+      runtime?.parts.registry.onPtySpawned(id, incarnationId)
     },
     onExit: (id, code, incarnationId, cause) => {
       if (!isCurrentPtyExit({ id, incarnationId })) {
@@ -212,13 +213,19 @@ export function configureLocalPtyProvider(args: {
       args.invalidateHiddenRendererPtyTail?.(id)
       clearProviderPtyState(id, { exitProven: true })
       ptyOwnership.delete(id)
-      runtime?.onPtyExit(id, code, incarnationId, {
+      runtime?.parts.exits.onPtyExit(id, code, incarnationId, {
         providerExitObserved: true,
         ...(viewShown ? { viewShown } : {}),
         ...(cause ? { cause } : {})
       })
     },
     onData: (id, data, timestamp, sequenceChars, transformed) =>
-      runtime?.onPtyData(id, data, timestamp, sequenceChars ?? data.length, transformed)
+      runtime?.parts.ingestion.onPtyData(
+        id,
+        data,
+        timestamp,
+        sequenceChars ?? data.length,
+        transformed
+      )
   })
 }

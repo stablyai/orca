@@ -2,8 +2,8 @@ import type Database from '../../../sqlite/sync-database'
 import {
   AgentSessionRefusalError,
   refuse
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalAppendResult, JournalPromptMutationInput } from '../journal-store-contracts'
 import { validateJournalPendingPrompt } from '../writing/journal-prompt-mutation'
 import { applyJournalDomainItem } from './journal-domain-item'
@@ -13,7 +13,7 @@ import {
   type JournalDomainLifecycleCommit
 } from '../item-lifecycle/journal-domain-lifecycle'
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
-import { isPlanApprovalSubject } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { isPlanApprovalSubject } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 
 /** Revision and answer ownership are checked after every preceding writer command. */
 export function applyJournalDomainPromptMutation(

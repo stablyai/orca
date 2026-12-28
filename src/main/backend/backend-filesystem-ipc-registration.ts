@@ -9,7 +9,7 @@ import { createFilesystemHandlerContext } from '../ipc/filesystem/filesystem-han
 import { registerFilesystemWriteHandlersOn } from '../ipc/filesystem/mutations/filesystem-write-ipc-registration'
 import { registerFilesystemReadAndSearchHandlersOn } from '../ipc/filesystem/reads/filesystem-read-ipc-registration'
 import { registerFilesystemGitHandlersOn } from '../ipc/filesystem/source-control/filesystem-git-ipc-registration'
-import { disposeWatcherProcessAndWait } from '../ipc/filesystem/watcher-process/parcel-watcher-process'
+import { disposeWatcherProcessAndWait } from '../filesystem/watcher-process/parcel-watcher-process'
 import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesystem-watcher'
 import {
   clearFilesystemChannels,
@@ -20,6 +20,7 @@ import { closeAllWatchers } from '../ipc/filesystem/watchers/filesystem-watcher-
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeWorkspacesPart } from '../runtime/workspaces/runtime-workspaces-part'
 import { setWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
 import { registerLazyBackendIpcGroup, resolveBackendSenderWindow } from './backend-core-ipc-host'
 
@@ -29,11 +30,9 @@ export type RegisterBackendFilesystemIpcOptions = {
   runtime?: Partial<
     Pick<
       OrcaRuntimeService,
-      | 'getCommitMessageAgentEnvironmentResolvers'
-      | 'beforeEditorSave'
-      | 'ensureStructuredAgentSessionHost'
+      'getCommitMessageAgentEnvironmentResolvers' | 'ensureStructuredAgentSessionHost'
     >
-  >
+  > & { parts: { workspaces: Pick<RuntimeWorkspacesPart, 'beforeEditorSave'> } }
   callHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }
 
@@ -66,8 +65,10 @@ export function registerBackendFilesystemIpcHandlers(
       createSenderScopedRequestCancellations(),
       createSenderScopedRequestCancellations()
     ),
-    ...(runtime?.beforeEditorSave
-      ? { beforeEditorSave: (path: string) => runtime.beforeEditorSave!(path) }
+    ...(runtime
+      ? {
+          beforeEditorSave: (path: string) => runtime.parts.workspaces.beforeEditorSave(path)
+        }
       : {}),
     ...(callHost
       ? {

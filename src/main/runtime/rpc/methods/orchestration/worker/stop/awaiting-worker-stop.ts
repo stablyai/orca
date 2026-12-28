@@ -1,6 +1,5 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { bounceStoppedWorkerUnreadMail } from '../../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 import { errorMessage } from '../../../../../../../shared/errors/error-message'
 
 /** Stops a start still waiting on its agent. Nothing was typed and no worker identity was bound yet,
@@ -14,7 +13,7 @@ export async function stopAwaitingWorker(
   const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   const owned = resource?.ownership_state === 'owned' && resource.terminal_handle === handle
   const closed = owned
-    ? await runtime.closeTerminal(handle).catch((error: unknown) => ({
+    ? await runtime.parts.tabClose.closeTerminal(handle).catch((error: unknown) => ({
         error: errorMessage(error)
       }))
     : null
@@ -36,7 +35,6 @@ export async function stopAwaitingWorker(
     }
     db.workerStops.settleWorkerStop(dispatchId)
   }
-  bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return {
     dispatchId,

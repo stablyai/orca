@@ -36,6 +36,9 @@ const catchUpUntil = new Map<string, number>()
 // and the reads every bot view makes again when its host's stream comes back or a timer re-reads it.
 // Named rather than inferred, so a write in the window, or a new read, is never mistaken for one.
 const RELAYED_CATCH_UP_METHODS: ReadonlySet<string> = new Set([
+  'automation.list',
+  'automation.runs',
+  'automation.show',
   'bots.activity',
   'bots.chatTree',
   'bots.chats',
