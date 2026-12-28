@@ -20,16 +20,12 @@ import {
   resolveSetupRunnerShellAsync
 } from '../../../workspace-hooks/worktree-runner-script'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { WorkspaceLookups } from '../catalog/workspace-lookups-contract'
 import type { WorkspaceCreationsPart } from './workspace-creations-part'
 
 type ApprovedSetupRuntime = {
-  showManagedWorktree: (
-    selector: string,
-    requiredHostId?: undefined,
-    options?: { matchFolders?: boolean }
-  ) => Promise<Pick<Worktree, 'id' | 'repoId' | 'path' | 'displayName'>>
+  parts: { catalog: Pick<WorkspaceLookups, 'showManagedWorktree'> }
   requireStore: () => Pick<RuntimeStore, 'getRepo' | 'getSettings' | 'getProjectGroups'>
 }
 
@@ -44,7 +40,7 @@ export async function runApprovedCreatedWorktreeSetup(
   approvedSetupHash: string,
   options: { wslUserAct?: true } = {}
 ): Promise<RunApprovedWorktreeSetupResult> {
-  const worktree = await runtime.showManagedWorktree(worktreeSelector, undefined, {
+  const worktree = await runtime.parts.catalog.showManagedWorktree(worktreeSelector, undefined, {
     matchFolders: true
   })
   const store = runtime.requireStore()

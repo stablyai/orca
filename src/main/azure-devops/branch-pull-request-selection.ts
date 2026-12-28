@@ -126,6 +126,11 @@ export async function isStaleCompletedPullRequest(args: {
 
 export type PullRequestListStatus = 'all' | 'active'
 
+type BranchPullRequest = RawAzureDevOpsPullRequest & {
+  /** A fork's PR, while the branch's push repository could not be read. */
+  isUnverifiedFork?: boolean
+}
+
 function isActivePullRequest(pr: RawAzureDevOpsPullRequest): boolean {
   return pr.status?.trim().toLowerCase() === 'active'
 }
@@ -141,12 +146,12 @@ export function selectAzureDevOpsBranchPullRequest(
     linkedPRNumber: number | null | undefined
     readPushRepositoryIds: () => Promise<readonly string[] | null>
   }
-): Promise<RawAzureDevOpsPullRequest | null> {
+): Promise<BranchPullRequest | null> {
   let pushRepositoryIds: Promise<readonly string[] | null> | undefined
   const isLinked = (pr: RawAzureDevOpsPullRequest): boolean =>
     source.linkedPRNumber != null && pr.pullRequestId === source.linkedPRNumber
   // Azure DevOps matches the branch name across forks, so a page can hold a stranger's PRs.
-  const listOwned = async (status: PullRequestListStatus): Promise<RawAzureDevOpsPullRequest[]> => {
+  const listOwned = async (status: PullRequestListStatus): Promise<BranchPullRequest[]> => {
     const page = await listPage(status)
     if (page.every((pr) => !pr.forkSource)) {
       return page
@@ -168,7 +173,9 @@ export function selectAzureDevOpsBranchPullRequest(
     const provenOwned = owned.some(
       (pr) => isLinked(pr) || (!pr.forkSource && isActivePullRequest(pr))
     )
-    return pushesTo === null && !provenOwned ? page : owned
+    return pushesTo === null && !provenOwned
+      ? page.map((pr) => ({ ...pr, isUnverifiedFork: Boolean(pr.forkSource) }))
+      : owned
   }
   return selectBranchReview({
     readRecent: async () => (await listOwned('all')).sort(sortPullRequestsForBranch),

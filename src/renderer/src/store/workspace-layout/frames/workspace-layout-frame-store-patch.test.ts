@@ -65,6 +65,8 @@ function storeState(
     localOnlyScrollbackByTabId: { closed: { leaf: 'old output' } },
     openFiles: [],
     browserPagesByWorkspace: {},
+    browserAnnotationsByPageId: {},
+    browserAnnotationMarkerIdsByPageId: {},
     remoteBrowserPageHandlesByPageId: {}
   }
 }

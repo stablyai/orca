@@ -135,7 +135,8 @@ function readTextRuns(html: string): TextRun[] {
     const source = html.slice(last, match.index)
     const between: string = dropNewline ? source.replace(dropNewline, '') : source
     if (between) {
-      text += spacedFromImage(between, afterImage)
+      // `\v` is a line break typed inside `<pre>`, so blank lines there are not collapsed.
+      text += spacedFromImage(inPre ? between.replaceAll('\n', '\v') : between, afterImage)
       const shown = between.includes('&') ? decodeText(between) : between
       needsGap = /[^\s(]/.test(shown.at(-1) ?? '')
       afterImage = false
@@ -224,8 +225,9 @@ function textRunsToText(runs: TextRun[]): string {
       .replace(/(?<=[^\s\0])\0+(?=[^\s\0])/g, ' ')
       .replaceAll('\0', '')
       // Only from the first space or tab of a run, so a long run that ends in text stays linear.
-      .replace(/(?<![ \t])[ \t]+\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
+      .replace(/(?<![ \t])[ \t]+(?=[\n\v])/g, '')
+      .replace(/[\n\v]{3,}/g, (breaks) => (breaks.includes('\n') ? '\n\n' : breaks))
+      .replaceAll('\v', '\n')
       .trim()
   )
 }

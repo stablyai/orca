@@ -709,7 +709,7 @@ describe('teammate window boundary', () => {
   it("keeps a teammate's live tabs, files included, through the owner's window graph", async () => {
     const { r, K, probe } = await besideOwnerWindow()
     try {
-      await r.runtime.listMobileSessionTabs(`id:${K}`)
+      await r.runtime.parts.tabs.listMobileSessionTabs(`id:${K}`)
       const live = r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)
       expect(live?.tabs.some((tab) => tab.type !== 'terminal')).toBe(true)
 
