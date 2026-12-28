@@ -220,7 +220,10 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       {cardTrigger}
       {lineageChildren ? (
         <div
-          className={cn('relative space-y-1', newCardStyle ? 'mt-1.5' : 'mt-3')}
+          className={cn(
+            'relative space-y-1 has-[>[data-slot=collapsible]]:mt-0',
+            newCardStyle ? 'mt-1.5' : 'mt-3'
+          )}
           data-worktree-lineage-children=""
           style={{
             marginLeft: fullWidthChildMarginLeft,
