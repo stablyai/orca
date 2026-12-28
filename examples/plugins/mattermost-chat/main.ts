@@ -28,14 +28,17 @@ export default function activate(orca: OrcaWorkerApi) {
         me: { id: me.id, name: nameOf(me) },
         server: config.SiteURL || api.origin,
         limits: { text: { max: MOST_CHARACTERS } },
-        async send(post, sending) {
-          const result = await send(api, me, post, sending)
-          if (result === 'signed-out') {
-            await signedOut(chat)
-            return { kind: 'later' }
-          }
-          return result
-        },
+        send: (post, sending) => answer(chat, () => send(api, me, post, sending)),
+        edit: (at, { text }, signal) =>
+          answer(chat, () =>
+            api.call(`/posts/${at.message}/patch`, {
+              method: 'PUT',
+              body: { message: text },
+              signal
+            })
+          ),
+        remove: (at, signal) =>
+          answer(chat, () => api.call(`/posts/${at.message}`, { method: 'DELETE', signal })),
         async close() {
           socket.close()
         }
@@ -55,19 +58,25 @@ async function send(
   me: User,
   post: Outgoing,
   signal: AbortSignal
-): Promise<Result<Sent> | 'signed-out'> {
+): Promise<Sent> {
+  // A quiet post does not count as unread either.
+  const sent = await api.call<Post>(post.working ? '/posts?silent=true' : '/posts', {
+    signal,
+    body: {
+      channel_id: post.chat,
+      root_id: post.thread ?? post.replyTo ?? '',
+      message: post.text,
+      // For a short while Mattermost gives back the first post instead of making a second one.
+      pending_post_id: `${me.id}:${post.id}`
+    }
+  })
+  return { id: sent.id, thread: sent.root_id || undefined, sentAt: sent.create_at }
+}
+
+/** What became of a call, in the words of Orca. */
+async function answer<T>(chat: Chat, call: () => Promise<T>): Promise<Result<T>> {
   try {
-    const sent = await api.call<Post>('/posts', {
-      signal,
-      body: {
-        channel_id: post.chat,
-        root_id: post.thread ?? post.replyTo ?? '',
-        message: post.text,
-        // For a short while Mattermost gives back the first post instead of making a second one.
-        pending_post_id: `${me.id}:${post.id}`
-      }
-    })
-    return { kind: 'done', id: sent.id, thread: sent.root_id || undefined, sentAt: sent.create_at }
+    return { ...(await call()), kind: 'done' }
   } catch (error) {
     if (neverSent(error)) {
       return { kind: 'later' }
@@ -76,7 +85,8 @@ async function send(
       return { kind: 'unknown' }
     }
     if (error.status === 401) {
-      return 'signed-out'
+      await signedOut(chat)
+      return { kind: 'later' }
     }
     if (error.status === 429) {
       return { kind: 'later', afterMs: error.retryAfterMs }

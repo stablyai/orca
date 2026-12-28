@@ -56,9 +56,12 @@ export class MattermostApi {
     this.origin = address.replace(/\/+$/, '')
   }
 
-  async call<T>(path: string, options: { body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  async call<T>(
+    path: string,
+    options: { method?: string; body?: unknown; signal?: AbortSignal } = {}
+  ): Promise<T> {
     const response = await fetch(`${this.origin}/api/v4${path}`, {
-      method: options.body === undefined ? 'GET' : 'POST',
+      method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
       headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: options.signal
