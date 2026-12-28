@@ -114,6 +114,8 @@ export type WorkerStopFacts = {
   restartsOnMail?: true | undefined
   /** For `never-ready`: no screen only a person answers was up, so the agent itself never got ready. */
   agentUnresponsive?: true | undefined
+  /** For `start-failed`: the typed failure that kept the agent from starting. */
+  startFailureKind?: string | undefined
 }
 
 /** Only a typed failure of the agent itself qualifies: a usage limit, a sign-in wait, a start that
@@ -129,6 +131,9 @@ export function workerFallbackTrigger(stop: WorkerStopFacts): WorkerFallbackTrig
   if (stop.reason === 'never-ready') {
     return stop.agentUnresponsive ? 'start-failed' : null
   }
+  if (stop.reason === 'start-failed') {
+    return agentFallbackFailureTrigger(stop.startFailureKind)
+  }
   if (stop.reason === 'exited' && !stop.requestError) {
     return stop.midTurn && !stop.restartsOnMail ? 'crashed' : null
   }
@@ -137,7 +142,7 @@ export function workerFallbackTrigger(stop: WorkerStopFacts): WorkerFallbackTrig
 
 /** A stop whose Dispatch already ended on its own: the move starts the next agent without a stop. */
 export function workerFallbackAfterEnd(stop: WorkerStopFacts): boolean {
-  return stop.reason === 'exited' || stop.reason === 'never-ready'
+  return stop.reason === 'exited' || stop.reason === 'never-ready' || stop.reason === 'start-failed'
 }
 
 export type WorkerFallbackDecision =

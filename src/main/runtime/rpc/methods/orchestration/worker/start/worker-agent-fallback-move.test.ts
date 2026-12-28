@@ -17,12 +17,13 @@ import { moveWorkerToFallbackAgent } from './worker-agent-fallback-move'
 import { stopWorkerAndHelpers } from '../worker-stop'
 import { createWorkerReleaseFixture } from '../release/worker-release.test-fixture'
 import {
+  listedFallbackWorker,
+  movedTo,
   startOptions,
   startWithFallback,
   workerHandles
 } from './worker-agent-fallback-move.test-fixture'
 import { reportWorkerModelWait } from '../../../../../orchestration/workers/turn-stops/worker-model-wait-report'
-import { reportNeverReadyWorkerStart } from '../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { observeWorkerEnd } from '../../../../../orchestration/workers/lifecycle/worker-exit-observation'
 
 const usageLimit: Pick<WorkerTurnStop, 'reason' | 'requestError'> = {
@@ -788,31 +789,10 @@ describe('worker fallback agents when the agent stops answering', () => {
     vi.restoreAllMocks()
   })
 
-  function listedWorker(fallbackAgents: string[] = ['claude', 'gemini']) {
-    const fixture = createWorkerReleaseFixture()
-    db = fixture.db
-    workerHandles(fixture)
-    const deps = {
-      getDb: () => fixture.db,
-      isWaitingForMail: () => false,
-      notify: () => {},
-      agentFallback: workerAgentFallbackHandOff(fixture.runtime)
-    }
-    return { fixture, deps, start: () => startWithFallback(fixture, { fallbackAgents }) }
-  }
-
-  async function movedTo(
-    fixture: ReturnType<typeof createWorkerReleaseFixture>,
-    first: { taskId: string; dispatchId: string }
-  ) {
-    await vi.waitFor(() =>
-      expect(
-        fixture.db.inbox.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
-      ).toBeDefined()
-    )
-    const next = fixture.db.dispatches.getDispatchContext(first.taskId)!
-    expect(next.retry_of_dispatch_id).toBe(first.dispatchId)
-    return startOptions(fixture.db, next.id)
+  const listedWorker = (fallbackAgents?: string[]) => {
+    const listed = listedFallbackWorker(fallbackAgents)
+    db = listed.fixture.db
+    return listed
   }
 
   it.each([
@@ -963,92 +943,6 @@ describe('worker fallback agents when the agent stops answering', () => {
     })
     expect(fixture.db.dispatches.getDispatchContext(rested.taskId)?.id).toBe(rested.dispatchId)
     expect(fixture.db.dispatches.getDispatchContextById(rested.dispatchId)?.status).toBe('failed')
-  })
-
-  it('starts the next agent when the agent never got ready, never when a person had a screen to answer', async () => {
-    const { fixture, start } = listedWorker()
-    const silent = await start()
-    const screened = await start()
-    const neverReady = (dispatchId: string, unresponsive: boolean) => {
-      // The fixture's start already ran; this one is still waiting on its agent.
-      fixture.db.db
-        .prepare(`UPDATE worker_dispatches SET state='starting' WHERE dispatch_id=?`)
-        .run(dispatchId)
-      const failed = fixture.db.workerDispatches.failWorkerStart(
-        dispatchId,
-        'agent_readiness',
-        'not ready in time'
-      )
-      reportNeverReadyWorkerStart(
-        fixture.db,
-        failed,
-        'screen',
-        () => {},
-        unresponsive ? workerAgentFallbackHandOff(fixture.runtime) : undefined
-      )
-    }
-
-    neverReady(silent.dispatchId, true)
-    neverReady(screened.dispatchId, false)
-
-    expect(await movedTo(fixture, silent)).toMatchObject({
-      agent: 'claude',
-      agentFallback: { trigger: 'start-failed' }
-    })
-    expect(fixture.db.dispatches.getDispatchContext(screened.taskId)?.id).toBe(screened.dispatchId)
-  })
-
-  it('starts the next agent when the agent exits during the start’s own readiness wait', async () => {
-    const { fixture, start } = listedWorker()
-    vi.mocked(fixture.runtime.parts.input.waitForTerminal).mockResolvedValueOnce({
-      handle: 'term_worker_1',
-      condition: 'tui-idle',
-      satisfied: false,
-      status: 'exited',
-      exitCode: 1
-    })
-    const first = await start()
-    expect(fixture.db.workerDispatches.getWorkerDispatch(first.dispatchId)?.state).toBe('failed')
-    expect(await movedTo(fixture, first)).toMatchObject({
-      agent: 'claude',
-      agentFallback: { fromDispatchId: first.dispatchId, trigger: 'start-failed' }
-    })
-  })
-
-  it('starts no backup while a never-ready agent’s terminal is not confirmed closed', async () => {
-    const { fixture, start } = listedWorker()
-    const first = await start()
-    fixture.db.db
-      .prepare(`UPDATE worker_dispatches SET state='starting' WHERE dispatch_id=?`)
-      .run(first.dispatchId)
-    const failed = fixture.db.workerDispatches.failWorkerStart(
-      first.dispatchId,
-      'agent_readiness',
-      'not ready in time'
-    )
-    vi.spyOn(fixture.db.terminalReleases, 'requestWorkerTerminalRelease').mockReturnValue({
-      disposition: 'retained',
-      resource: null,
-      reason: 'identity_unproven'
-    })
-    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
-    const plan = planWorkerAgentFallback(fixture.db, dispatch, {
-      from: 'term_worker_1',
-      reason: 'never-ready',
-      lastOutput: undefined,
-      agentUnresponsive: true,
-      settled: 'failed'
-    })!
-    expect(plan?.ended).toBe(true)
-    expect(failed.state).toBe('failed')
-    const report = vi.fn(() => true)
-    await moveWorkerToFallbackAgent(fixture.runtime, {
-      ...plan,
-      report,
-      deliver: (write) => write()
-    })
-    expect(report).toHaveBeenCalledTimes(1)
-    expect(fixture.db.dispatches.getDispatchContext(first.taskId)?.id).toBe(first.dispatchId)
   })
 
   it('leaves a refused message, a failed response and a worker at the end of its list alone', async () => {
