@@ -45,7 +45,7 @@ it('lists a new terminal under its own handle while its pane binding is still sa
     }
   })
   const listedHandle = async (): Promise<unknown> => {
-    const { tabs } = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+    const { tabs } = await runtime.parts.tabs.listMobileSessionTabs(`id:${WORKTREE_ID}`)
     const tab = tabs.find((row) => row.type === 'terminal' && row.parentTabId === TAB_ID)
     return tab?.type === 'terminal' ? tab.terminal : undefined
   }
