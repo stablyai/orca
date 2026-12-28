@@ -364,7 +364,7 @@ args = ["mcp", "serve"]
 env_vars = ["ORCA_ENVIRONMENT", "ORCA_PAIRING_CODE", "ORCA_USER_DATA_PATH", "ORCA_AGENT_SESSION_ID"]
 ```
 
-`ORCA_AGENT_SESSION_ID` is what lets `list_bots` mark `self`. If you pair a server again, restart the MCP server so it uses the new pairing.
+`ORCA_AGENT_SESSION_ID` is what lets `list_bots` mark `self`; it is not available in Orca chats that share one Codex server. If you pair a server again, restart the MCP server so it uses the new pairing.
 
 The tools have the permissions the `orca` CLI has there, so an agent that can run `rename_bot` can rename any bot on that host.
 
