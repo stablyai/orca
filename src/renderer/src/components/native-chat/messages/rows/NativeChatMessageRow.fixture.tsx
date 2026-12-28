@@ -315,7 +315,7 @@ function ToolTimingRows() {
       style={nativeChatAppearanceStyle({})}
     >
       {toolTimingBlocks.map((block) => (
-        <NativeChatToolLine key={block.callId} block={block} />
+        <NativeChatToolLine key={block.callId} block={block} hasDiffRow={false} />
       ))}
     </div>
   )
