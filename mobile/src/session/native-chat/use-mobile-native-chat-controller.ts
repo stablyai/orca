@@ -8,6 +8,7 @@ import { useMobileNativeChatMessageSend } from './transcript/sending/use-mobile-
 import { useMobileNativeChatSessionOptionController } from './input/session-options/use-mobile-native-chat-session-option-controller'
 import { useMobileNativeChatSessionLane } from './conversation/use-mobile-native-chat-session-lane'
 import { useMobileStructuredNativeChatSendBridge } from './composer/delivery/use-mobile-structured-native-chat-send-bridge'
+import { useMobileNativeChatPendingHistory } from './transcript/ingestion/use-mobile-native-chat-pending-history'
 import { useMobileNativeChatTerminalTurn } from './transcript/ingestion/use-mobile-native-chat-terminal-turn'
 import type {
   MobileNativeChatController,
@@ -15,6 +16,7 @@ import type {
 } from './mobile-native-chat-controller-contract'
 import { useMobileBridgeChatPromptWrites } from './input/prompts/use-mobile-bridge-chat-prompt-writes'
 import { useMobileNativeChatActiveResolution } from './conversation/use-mobile-native-chat-active-resolution'
+import { useClaimTerminalAskDraft } from './input/prompts/mobile-native-chat-prompt-drafts'
 import { useMobileNativeChatPromptController } from './input/prompts/use-mobile-native-chat-prompt-controller'
 import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
@@ -46,11 +48,19 @@ export function useMobileNativeChatController(
     toggleTabChatView
   } = useMobileNativeChatActiveResolution(args)
 
+  const scopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
+  useClaimTerminalAskDraft(
+    showNativeChat ? null : scopeKey,
+    !showNativeChat && connState === 'connected' && activeSessionTab?.type === 'terminal'
+      ? activeSessionTab.agentStatus
+      : null
+  )
+
   // Fixed hook order mounts the lane before drafts; defer Edit’s append through a ref and delete nothing until copying succeeds.
   const appendComposerTextRef = useRef<(text: string) => boolean>(() => false)
   const nativeChatLane = useMobileNativeChatSessionLane({
     ...args,
-    composerScopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
+    composerScopeKey: scopeKey,
     structured: activeChatStructured,
     resolution: activeChatResolution,
     sourceIdentity,
@@ -121,7 +131,7 @@ export function useMobileNativeChatController(
     structured: activeChatStructured ? structuredNativeChat : null,
     status: nativeChatStatus,
     session: nativeChatSession,
-    scopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
+    scopeKey,
     sessionId: activeChatSessionId,
     streamIdentity,
     asyncSourceScope: activeChatStructured
@@ -137,6 +147,10 @@ export function useMobileNativeChatController(
     onSendResolved
   })
 
+  useMobileNativeChatPendingHistory(
+    showNativeChat && !activeChatStructured ? nativeChatSession : null,
+    chatPending
+  )
   const terminalTurn = useMobileNativeChatTerminalTurn({
     status: nativeChatStatus,
     resolution: activeChatResolution,
@@ -240,7 +254,7 @@ export function useMobileNativeChatController(
 
   return {
     reportQueuedEditError: onSendError,
-    chatComposerScopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
+    chatComposerScopeKey: scopeKey,
     sessionViewReady,
     isTabChatView,
     setTabView,
@@ -262,6 +276,7 @@ export function useMobileNativeChatController(
       : chatImagePreviewsByMessageId,
     nativeChatSession,
     nativeChatStructured: activeChatStructured,
+    nativeChatAttentionRead: activeChatStructured ? structuredNativeChat.attentionRead : null,
     nativeChatVisualSource: activeChatStructured ? structuredNativeChat.visualSource : null,
     nativeChatItemSource:
       activeChatStructured && agentSessionHostSupport?.itemDetail === true

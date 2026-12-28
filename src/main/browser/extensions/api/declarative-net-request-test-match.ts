@@ -5,7 +5,8 @@ import type { DnrHostAccess } from '../declarative-net-request/matching/extensio
 import type { DnrRequestAction } from '../declarative-net-request/matching/ruleset-matcher'
 import {
   DNR_REQUEST_METHODS,
-  DNR_RESOURCE_TYPES
+  DNR_RESOURCE_TYPES,
+  type DnrResourceType
 } from '../declarative-net-request/rule-compilation/rule-types'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
 import type { DnrExtensionRules } from '../declarative-net-request/session/browser-extension-dnr-extension-rules'
@@ -25,12 +26,28 @@ export const testMatchRequestSchema = lazyZodSchema(() =>
     .loose()
 )
 
+type DnrTestMatchHostRequest = {
+  url: string
+  initiator: string | null
+  tabId: number
+  type: DnrResourceType
+}
+
 function parseUrl(raw: string, error: string): URL {
   try {
     return new URL(raw)
   } catch {
     throw new BrowserExtensionApiError(error)
   }
+}
+
+// Node reports "null" for chrome-extension: origins, while Chromium keeps the scheme and extension id.
+function parseUrlOrigin(url: URL): string {
+  const target = url.protocol === 'blob:' ? (URL.parse(url.pathname) ?? url) : url
+  if (target.protocol === 'chrome-extension:' && target.hostname) {
+    return `chrome-extension://${target.hostname.toLowerCase()}`
+  }
+  return url.origin
 }
 
 function matchedRule(action: DnrRequestAction): { ruleId: number; rulesetId: string } {
@@ -44,33 +61,21 @@ function matchedRule(action: DnrRequestAction): { ruleId: number; rulesetId: str
 export async function testDnrMatchOutcome(
   rules: DnrExtensionRules,
   request: z.infer<typeof testMatchRequestSchema>,
-  hostAccess: (extensionId: string) => DnrHostAccess
+  hostAccess: (request: DnrTestMatchHostRequest) => DnrHostAccess,
+  hostPermissionsAlwaysRequired: () => boolean
 ): Promise<{ matchedRules: { ruleId: number; rulesetId: string }[] }> {
   const url = parseUrl(request.url, DNR_ERRORS.invalidTestUrl)
   const initiator =
     request.initiator === undefined
       ? null
-      : parseUrl(request.initiator, DNR_ERRORS.invalidTestInitiator).origin
+      : parseUrlOrigin(parseUrl(request.initiator, DNR_ERRORS.invalidTestInitiator))
   if (request.tabId !== undefined && request.tabId < -1) {
     throw new BrowserExtensionApiError(DNR_ERRORS.invalidTestTabId)
   }
   const topFrameOrigin =
     request.topUrl === undefined
       ? null
-      : parseUrl(request.topUrl, DNR_ERRORS.invalidTestTopUrl).origin
-  const [{ DnrEngine }, { compareActions }] = await Promise.all([
-    import('../declarative-net-request/engine'),
-    import('../declarative-net-request/matching/ruleset-matcher')
-  ])
-  const engine = new DnrEngine()
-  const extensionId = rules.extension.id
-  engine.setExtension(extensionId, { installTime: 0 })
-  for (const { source, built, disabledRuleIds } of rules.attachedRulesets()) {
-    engine.setRuleset(extensionId, source, built.index)
-    if (source.kind === 'static') {
-      engine.setDisabledStaticRuleIds(extensionId, source.id, disabledRuleIds)
-    }
-  }
+      : parseUrlOrigin(parseUrl(request.topUrl, DNR_ERRORS.invalidTestTopUrl))
   const info = {
     url: url.href,
     method: request.method ?? 'get',
@@ -79,29 +84,49 @@ export async function testDnrMatchOutcome(
     tabId: request.tabId ?? -1,
     topFrameOrigin
   }
-  const state = createDnrRequestState()
-  const options = { hostAccess }
-  const before = engine.evaluateBeforeRequest(info, state, options).actions
-  if (!request.responseHeaders || isIntercepted(before)) {
-    return { matchedRules: before.map(matchedRule) }
-  }
-  const after = engine.evaluateHeadersReceived(
-    info,
-    request.responseHeaders,
-    state,
-    options
-  ).actions
-  const outcome = combineStages(before, after, compareActions)
-  return { matchedRules: outcome.map(matchedRule) }
+  return rules.enqueue(async () => {
+    const [{ DnrEngine }, { compareActions }] = await Promise.all([
+      import('../declarative-net-request/engine'),
+      import('../declarative-net-request/matching/ruleset-matcher')
+    ])
+    const engine = new DnrEngine()
+    const extensionId = rules.extension.id
+    engine.setExtension(extensionId, {
+      installTime: 0,
+      hostPermissionsAlwaysRequired: hostPermissionsAlwaysRequired()
+    })
+    for (const { source, built, disabledRuleIds } of rules.attachedRulesets()) {
+      engine.setRuleset(extensionId, source, built.index)
+      if (source.kind === 'static') {
+        engine.setDisabledStaticRuleIds(extensionId, source.id, disabledRuleIds)
+      }
+    }
+    const state = createDnrRequestState()
+    let cachedAccess: DnrHostAccess | undefined
+    const evaluateOptions = { hostAccess: () => (cachedAccess ??= hostAccess(info)) }
+    const before = engine.evaluateBeforeRequest(info, state, evaluateOptions).actions
+    if (!request.responseHeaders || isIntercepted(before)) {
+      return { matchedRules: before.map(matchedRule) }
+    }
+    const after = engine.evaluateHeadersReceived(
+      info,
+      request.responseHeaders,
+      state,
+      evaluateOptions
+    ).actions
+    const allowPriority = state.allowByExtension.get(extensionId)?.indexPriority ?? 0
+    const outcome = combineStages(before, after, allowPriority, compareActions)
+    return { matchedRules: outcome.map(matchedRule) }
+  })
 }
 
 /** The outcome of both stages, in TestMatchOutcomeFunction's order of checks. */
 function combineStages(
   before: DnrRequestAction[],
   after: DnrRequestAction[],
+  allowPriority: number,
   compareActions: (left: DnrRequestAction, right: DnrRequestAction) => number
 ): DnrRequestAction[] {
-  const allowPriority = after[0] && isAllow(after[0]) ? after[0].indexPriority : 0
   const kept = before.filter((action) => action.indexPriority >= allowPriority)
   if (kept.length === 0 || isIntercepted(after)) {
     return after

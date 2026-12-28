@@ -1,10 +1,13 @@
 // Send background push after socket fan-out without making sockets wait or fail on gateway results.
-import { mobilePushAlertContent } from '../../../shared/notifications/mobile-push-alert'
+import {
+  allowsMobilePushDelivery,
+  mobilePushAlertContent
+} from '../../../shared/notifications/mobile-push-alert'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import { isAgentSessionQuestionAttentionKey } from '../../../shared/agent-session/view/agent-session-attention'
 import {
   PushBurstSlots,
-  pushAlertId,
+  pushBurstHolder,
   mirrorCoverage,
   type MirrorCoverage,
   type ExecutionHostPushCoverage
@@ -66,13 +69,11 @@ export class PushDispatcher {
   private readonly coverage: ExecutionHostPushCoverage | undefined
   private readonly replyFor: PushDispatcherOptions['replyFor']
   private readonly replyCategory: PushDispatcherOptions['replyCategory']
-  private readonly onRegistrationsDropped: (() => void) | undefined
 
   constructor(options: PushDispatcherOptions) {
     this.coverage = options.coverage
     this.replyFor = options.replyFor
     this.replyCategory = options.replyCategory
-    this.onRegistrationsDropped = options.onRegistrationsDropped
     this.client = options.client
     this.registry = options.registry
     this.prompt = options.prompt
@@ -129,14 +130,14 @@ export class PushDispatcher {
     replyTarget: NotificationReplyTarget | null
   ): void {
     try {
+      const alert =
+        event.type === 'notification' && event.emittedAt !== undefined && !event.executionHost
+          ? this.slots.beginAlert(event)
+          : undefined
       const plan = this.planSend(event, covered, replyTarget)
       if (!plan) {
         return
       }
-      const alertId =
-        event.type === 'notification' && event.emittedAt !== undefined && !event.executionHost
-          ? pushAlertId(event)
-          : undefined
       for (const sound of [true, false]) {
         const targets = plan.targets.filter(
           (target) => (target.registration.filter.sound !== false) === sound
@@ -147,18 +148,18 @@ export class PushDispatcher {
             batch,
             notificationForSound(plan.notification, sound),
             0,
-            alertId ? 'request' : covered?.receipts
+            alert ? 'request' : covered?.receipts
           )
-          for (const { slot, registration } of batch) {
+          for (const { slots, registration } of batch) {
             const { registrationId, tokenDigest } = registration
-            if (slot && tokenDigest) {
+            if (slots && tokenDigest) {
               const receipt = queued.then((results) => {
                 const result = results.get(registrationId)
                 return (
                   result && { digest: tokenDigest, registrationId, receiptId: result.receiptId }
                 )
               })
-              this.slots.recordDelivery(slot, receipt, alertId)
+              this.slots.recordDelivery(slots, registrationId, receipt, alert)
             }
           }
         }
@@ -202,7 +203,21 @@ export class PushDispatcher {
     if (!content) {
       return null
     }
-    const targets = this.slots.reserveTargets(this.registry, event, covered)
+    const targets = livePushTargets(this.registry.listDevices(), Date.now()).flatMap((target) => {
+      const { deviceId, registration } = target
+      if (
+        !allowsMobilePushDelivery(registration.filter, event) ||
+        (registration.tokenDigest !== undefined && covered?.digests.has(registration.tokenDigest))
+      ) {
+        return []
+      }
+      if (event.emittedAt === undefined) {
+        return [target]
+      }
+      const holder = pushBurstHolder(deviceId, registration.tokenDigest)
+      const slots = this.slots.reserve(holder, event, event.emittedAt)
+      return slots ? [{ ...target, slots }] : []
+    })
     if (targets.length === 0) {
       return null
     }
@@ -277,9 +292,7 @@ export class PushDispatcher {
             this.outcomes.record(entry.status)
           }
         }
-        if (dropDeadPushRegistrations(this.registry, targets, result.results)) {
-          this.onRegistrationsDropped?.()
-        }
+        dropDeadPushRegistrations(this.registry, targets, result.results)
         return queued
       }
       this.outcomes.record(result.reason)

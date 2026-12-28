@@ -10,7 +10,7 @@ import {
   isPersistedAgentSessionRecord
 } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { PersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/leases/agent-session-legacy-handoff-lease'
-import { isAgentSessionSurfaceTabId } from '#shared/agent-session/view/agent-session-surface-tab-id'
+import { isStoredAgentSessionSurfaceTabId } from '#shared/agent-session/view/agent-session-surface-tab-id'
 import type { RetiredAgentSessionClaimKey } from './agent-session-store-state'
 import type { PersistedAgentSessionTab } from './agent-session-tab-table'
 
@@ -53,7 +53,7 @@ export function isReadableAgentSessionStoreTab(entry: unknown): entry is Persist
     typeof entry === 'object' &&
     entry !== null &&
     'tabId' in entry &&
-    isAgentSessionSurfaceTabId(entry.tabId) &&
+    isStoredAgentSessionSurfaceTabId(entry.tabId) &&
     'sessionId' in entry &&
     isAgentSessionId(entry.sessionId)
   )

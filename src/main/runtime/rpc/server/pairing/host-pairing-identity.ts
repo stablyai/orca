@@ -7,6 +7,7 @@ import {
 } from '../../../host-instance-identity'
 import { publishHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeBrowserPart } from '../../../browser/runtime-browser-part'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
@@ -24,10 +25,9 @@ import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './e2ee-keypair'
 type HostPairingIdentityDeps = {
   userDataPath: string
   enableWebSocket: boolean
-  runtime: Pick<
-    OrcaRuntimeService,
-    'bots' | 'phoneAccess' | 'getRuntimeId' | 'republishClientHostedBrowserRows'
-  >
+  runtime: Pick<OrcaRuntimeService, 'bots' | 'phoneAccess' | 'getRuntimeId'> & {
+    parts: { browser: Pick<RuntimeBrowserPart, 'republishClientHostedBrowserRows'> }
+  }
   pairedDevicesChanged: (change: PairedDevicesChange) => void
 }
 
@@ -92,11 +92,11 @@ export class HostPairingIdentity {
     this.failure = identity.ok ? null : identity.failure
     this.registry?.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {
-        this.deps.runtime.republishClientHostedBrowserRows()
+        this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
       }
       this.deps.pairedDevicesChanged(change)
     })
-    this.deps.runtime.republishClientHostedBrowserRows()
+    this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
     return identity
   }
 

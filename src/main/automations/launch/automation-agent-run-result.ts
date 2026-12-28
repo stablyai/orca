@@ -42,14 +42,15 @@ export async function enrichAutomationRunTarget(
   target: AutomationChatAgentLaunch
 ): Promise<AutomationChatAgentLaunch> {
   try {
-    const shown = await runtime.showManagedWorktree(`id:${target.workspaceId}`)
+    const shown = await runtime.parts.catalog.showManagedWorktree(`id:${target.workspaceId}`)
     target.workspaceDisplayName = shown.displayName ?? null
   } catch {
     // Publication already owns the target; optional display metadata cannot erase it.
   }
   if (target.terminalHandle && !target.terminalSessionId) {
     try {
-      target.terminalSessionId = (await runtime.showTerminal(target.terminalHandle)).tabId ?? null
+      target.terminalSessionId =
+        (await runtime.parts.queries.showTerminal(target.terminalHandle)).tabId ?? null
     } catch {
       // Keep the published pane and process identity when its presentation is unavailable.
     }

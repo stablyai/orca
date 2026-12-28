@@ -34,7 +34,7 @@ export async function replyOverPeerMail(args: {
   orchestrationCaller: OrchestrationEntryCaller | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
-}): Promise<unknown> {
+}) {
   const { runtime, original, route, params } = args
   const db = runtime.getOrchestrationDb()
   const conversation = db.peerMail.getPeerMailConversation(route.conversation_id)
@@ -145,7 +145,7 @@ export async function replyOverPeerMail(args: {
       server: server.name,
       ...(held.length > 0 ? { warnings: held } : {})
     },
-    () => runtime.ensureOrchestrationPeerMailRelay(server.environmentId),
+    () => runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId),
     { kind: 'federation', environmentId: server.environmentId }
   )
 }

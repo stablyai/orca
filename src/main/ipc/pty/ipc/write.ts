@@ -119,10 +119,10 @@ export function installPtyWriteIpcHandlers(deps: {
     const claim = (
       prior
         ? prior.then(
-            () => runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows),
-            () => runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows)
+            () => runtime.parts.views.claimRemoteDesktopHost(args.id, args.cols, args.rows),
+            () => runtime.parts.views.claimRemoteDesktopHost(args.id, args.cols, args.rows)
           )
-        : runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows)
+        : runtime.parts.views.claimRemoteDesktopHost(args.id, args.cols, args.rows)
     ).catch((error) => {
       // Claim failure drops gated input; surface it instead of failing silently.
       console.error('[pty] remote desktop host claim failed; gated input will be discarded', error)

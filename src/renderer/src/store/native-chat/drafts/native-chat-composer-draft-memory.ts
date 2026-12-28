@@ -205,7 +205,7 @@ export function clearDraftMemoryForTests(): void {
 }
 
 export type NativeChatDraftAppend =
-  | NativeChatComposerDraftAddition
+  | (NativeChatComposerDraftAddition & { readonly independent?: true })
   | ((draft: NativeChatComposerDraft) => NativeChatComposerDraft)
 export const appendListeners = new Map<
   string,

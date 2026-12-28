@@ -122,7 +122,7 @@ export function BotGroupMembersDialog({
     group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
-  const showFilter = allBots.length > FILTER_FROM || (!group && (query !== '' || filterUsed))
+  const showFilter = allBots.length > FILTER_FROM || query !== '' || (!group && filterUsed)
   const noMatches = shownBots.length === 0 && query.trim() !== ''
   // Keep each row under the same parent when a computer appears or goes offline.
   const shownByHost = group ? null : Map.groupBy(shownBots, (bot) => bot.hostId)

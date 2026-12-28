@@ -105,7 +105,7 @@ export async function removeWorktreeWithoutCheckout({
     registeredWorktree.head,
     removedMeta?.pushTarget
   )
-  runtime.clearOptimisticReconcileToken(args.worktreeId)
+  runtime.parts.workspaces.clearOptimisticReconcileToken(args.worktreeId)
   clearFailedWorktreeRemovalRecord(args.worktreeId)
   await cleanupStoredWorktreeCompanions(store, args.worktreeId, canonicalWorktreePath, {
     discardSubmoduleWork: args.allowUnverifiedPtyStop,

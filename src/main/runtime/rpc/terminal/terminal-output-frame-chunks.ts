@@ -4,12 +4,12 @@ import {
   encodeTerminalStreamText
 } from '#shared/terminal/stream/terminal-stream-protocol'
 import { TERMINAL_STREAM_CHUNK_BYTES } from '#shared/terminal/stream/terminal-multiplex-flow-control'
-import { terminalStreamByteLength } from './terminal-stream-byte-length'
 
 export type TerminalOutputMeta = {
   seq?: number
   rawLength?: number
   transformed?: boolean
+  filteredReplay?: 'start' | 'continuation'
   cwd?: string
 }
 
@@ -25,39 +25,32 @@ export type TerminalOutputFrameChunk = {
 /** `span` only for subscribers that decode OutputSpan (the multiplex); `text` is the opcode-1 encoding every client reads. */
 export type TerminalOutputFrameEncoding = 'span' | 'text'
 
-export const TERMINAL_STREAM_BYTE_PROBE_CODE_UNITS = 8 * 1024
 const MAX_UTF8_BYTES_PER_CODE_UNIT = 3
 
-export function exceedsTerminalStreamChunkBytes(data: string): boolean {
-  if (data.length > TERMINAL_STREAM_CHUNK_BYTES) {
-    return true
-  }
-  if (data.length * MAX_UTF8_BYTES_PER_CODE_UNIT <= TERMINAL_STREAM_CHUNK_BYTES) {
-    return false
-  }
-  let byteLength = 0
-  for (let start = 0; start < data.length;) {
-    let end = Math.min(start + TERMINAL_STREAM_BYTE_PROBE_CODE_UNITS, data.length)
-    const high = data.charCodeAt(end - 1)
-    const low = data.charCodeAt(end)
-    if (end < data.length && high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) {
-      end -= 1
-    }
-    byteLength += terminalStreamByteLength(data.slice(start, end))
-    if (byteLength > TERMINAL_STREAM_CHUNK_BYTES) {
-      return true
-    }
-    start = end
-  }
-  return false
+// Even a lone surrogate takes at most three bytes as UTF-8.
+export function fitsTerminalOutputFrameByLength(units: number): boolean {
+  return units * MAX_UTF8_BYTES_PER_CODE_UNIT <= TERMINAL_STREAM_CHUNK_BYTES
 }
 
-/** UTF-8 lengths are additive across complete code points. Only measure the uncounted suffix. */
-function terminalOutputFrameEnd(data: string, start: number): number {
-  let limit = Math.min(start + TERMINAL_STREAM_CHUNK_BYTES, data.length)
+function terminalOutputFrameText(data: string, start: number): string {
+  const text = data.slice(start, start + TERMINAL_STREAM_CHUNK_BYTES)
+  // A cut surrogate pair cannot fit: the slice already has the maximum number of units.
+  if (fitsTerminalOutputFrameByLength(text.length)) {
+    return text
+  }
+  const byteLength = Buffer.byteLength(text, 'utf8')
+  if (byteLength <= TERMINAL_STREAM_CHUNK_BYTES) {
+    return text
+  }
+  if (byteLength === text.length * MAX_UTF8_BYTES_PER_CODE_UNIT) {
+    return text.slice(0, Math.floor(TERMINAL_STREAM_CHUNK_BYTES / MAX_UTF8_BYTES_PER_CODE_UNIT))
+  }
+  // The full slice overflowed. Only measure the uncounted suffix at each probe.
+  let limit = start + text.length - 1
   let end = start
   let remaining = TERMINAL_STREAM_CHUNK_BYTES
-  let probe = limit
+  // Estimate the first cut from the measured bytes, then bisect if the widths vary.
+  let probe = start + Math.floor((remaining * text.length) / byteLength)
   while (end < limit && remaining > 0) {
     // A probe between surrogates must include the whole pair or neither half.
     const next =
@@ -75,7 +68,7 @@ function terminalOutputFrameEnd(data: string, start: number): number {
     }
     probe = end + Math.ceil((limit - end) / 2)
   }
-  return end
+  return data.slice(start, end)
 }
 
 export function* iterateTerminalOutputFrameChunks(
@@ -98,7 +91,8 @@ export function* iterateTerminalOutputFrameChunks(
     // Why: a fully stripped span has no text, and a text frame has no field for its raw length.
     return
   }
-  if (!exceedsTerminalStreamChunkBytes(data)) {
+  const first = terminalOutputFrameText(data, 0)
+  if (first.length === data.length) {
     yield {
       bytes: encodeTerminalStreamText(data),
       displayLength: data.length,
@@ -112,9 +106,10 @@ export function* iterateTerminalOutputFrameChunks(
   const startSeq = canPreserveChunkSeq ? meta.seq! - rawLength : undefined
   let offset = 0
   while (offset < data.length) {
-    const end = terminalOutputFrameEnd(data, offset)
-    const bytes = encodeTerminalStreamText(data.slice(offset, end))
-    const displayLength = end - offset
+    const text = offset === 0 ? first : terminalOutputFrameText(data, offset)
+    const bytes = encodeTerminalStreamText(text)
+    const displayLength = text.length
+    const end = offset + displayLength
     if (shouldDelayFinalSeq) {
       yield end === data.length ? { bytes, displayLength, seq: meta.seq } : { bytes, displayLength }
     } else {

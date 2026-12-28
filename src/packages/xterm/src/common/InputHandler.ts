@@ -3608,7 +3608,7 @@ export class InputHandler extends Disposable implements IInputHandler {
    *
    * | Type                             | Request           | Response (`Pt`)                                       |
    * | -------------------------------- | ----------------- | ----------------------------------------------------- |
-   * | Graphic Rendition (SGR)          | `DCS $ q m ST`    | always reporting `0m` (currently broken)              |
+   * | Graphic Rendition (SGR)          | `DCS $ q m ST`    | `0 ; Ps m`, extended colors as `Ps : 2 : : R : G : B` |
    * | Top and Bottom Margins (DECSTBM) | `DCS $ q r ST`    | `Ps ; Ps r`                                           |
    * | Cursor Style (DECSCUSR)          | `DCS $ q SP q ST` | `Ps SP q`                                             |
    * | Protection Attribute (DECSCA)    | `DCS $ q " q ST`  | `Ps " q` (DECSCA 2 is reported as Ps = 0)             |
@@ -3616,7 +3616,6 @@ export class InputHandler extends Disposable implements IInputHandler {
    *
    *
    * TODO:
-   * - fix SGR report
    * - either check which conformance is better suited or remove the report completely
    *   --> we are currently a mixture of all up to VT400 but dont follow anyone strictly
    */
@@ -3634,10 +3633,45 @@ export class InputHandler extends Disposable implements IInputHandler {
     if (data === '"q') return f(`P1$r${this._curAttrData.isProtected() ? 1 : 0}"q`);
     if (data === '"p') return f(`P1$r61;1"p`);
     if (data === 'r') return f(`P1$r${b.scrollTop + 1};${b.scrollBottom + 1}r`);
-    // FIXME: report real SGR settings instead of 0m
-    if (data === 'm') return f(`P1$r0m`);
+    if (data === 'm') return f(`P1$r${this._sgrReport()}m`);
     if (data === ' q') return f(`P1$r${STYLES[opts.cursorStyle] - (opts.cursorBlink ? 1 : 0)} q`);
     return f(`P0$r`);
+  }
+
+  // Orca: upstream always reports `0`, so programs that read a color back think it was not applied.
+  private _sgrReport(): string {
+    const attr = this._curAttrData;
+    // An open link reports its own dashed underline; read the style the program set.
+    const extended = attr.extended.clone();
+    extended.urlId = 0;
+
+    const sgr: (number | string)[] = [0];
+    if (attr.isBold()) sgr.push(1);
+    if (attr.isDim()) sgr.push(2);
+    if (attr.isItalic()) sgr.push(3);
+    if (attr.fg & FgFlags.UNDERLINE) {
+      sgr.push(extended.underlineStyle > UnderlineStyle.SINGLE ? `4:${extended.underlineStyle}` : 4);
+    }
+    if (attr.isBlink()) sgr.push(5);
+    if (attr.isInverse()) sgr.push(7);
+    if (attr.isInvisible()) sgr.push(8);
+    if (attr.isStrikethrough()) sgr.push(9);
+    if (attr.isOverline()) sgr.push(53);
+    for (const [target, color] of [[38, attr.fg], [48, attr.bg], [58, extended.underlineColor]]) {
+      switch (color & Attributes.CM_MASK) {
+        case Attributes.CM_P16:
+          // 30-37 and 40-47, or 90-97 and 100-107 when bright
+          sgr.push(target - 8 + (color & 7) + (color & 8 ? 60 : 0));
+          break;
+        case Attributes.CM_P256:
+          sgr.push(`${target}:5:${color & Attributes.PCOLOR_MASK}`);
+          break;
+        case Attributes.CM_RGB:
+          sgr.push(`${target}:2::${AttributeData.toColorRGB(color & Attributes.RGB_MASK).join(':')}`);
+          break;
+      }
+    }
+    return sgr.join(';');
   }
 
   public markRangeDirty(y1: number, y2: number): void {

@@ -18,6 +18,7 @@ import type { AgentSessionSendResult } from '../../../../../shared/agent-session
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   findStructuredAgentSessionPendingSend,
+  updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
@@ -100,7 +101,8 @@ export function pendingQueueSendsOnTheirWay(
   }
   return pending.filter(
     (entry) =>
-      entry.phase === 'sending' &&
+      // The host's reply lands before the list that holds its card: keep this one drawn until then.
+      (entry.phase === 'sending' || entry.recordedDisposition === 'queued') &&
       entry.uploadState === undefined &&
       entry.delivery === 'queue-if-active' &&
       !recorded.has(entry.clientMessageId)
@@ -238,6 +240,12 @@ export async function deleteQueuedMessageCard(args: {
     'agentSession.queuedMessageDelete',
     { messageId: args.messageId }
   )
+  if (result && (result.deleted || result.disposition !== 'dispatched')) {
+    const settled = findStructuredAgentSessionPendingSend(args.sessionId, args.messageId)
+    if (settled?.phase === 'recorded' && settled.recordedDisposition === 'queued') {
+      updateStructuredAgentSessionPendingSend(args.sessionId, args.messageId, null)
+    }
+  }
   if (args.isCurrent() && result && !result.deleted && result.disposition === 'dispatched') {
     alreadySentQueuedMessageNotice()
   }

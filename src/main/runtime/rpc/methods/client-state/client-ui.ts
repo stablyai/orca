@@ -1,3 +1,5 @@
+import { BOT_WORK_DEFAULTS_REFUSAL } from '#shared/bots/settings/bot-work-choices'
+import { ownersRequestOnly } from '../bots/access/owner-turn'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
@@ -176,6 +178,9 @@ export const CLIENT_UI_METHODS = [
       // Redirecting the workspace root changes where host worktrees live, so only a person may change it.
       if (params.workspaceDir !== undefined && (plugin || isAgentRpcCaller(caller))) {
         throw new InvalidArgumentError('Change the workspace folder from Orca Settings.')
+      }
+      if (params.botCodeWork !== undefined || params.botQuestions !== undefined) {
+        await ownersRequestOnly(context, BOT_WORK_DEFAULTS_REFUSAL)
       }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()
