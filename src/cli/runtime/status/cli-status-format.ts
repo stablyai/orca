@@ -24,7 +24,7 @@ export function formatCliStatus(status: CliStatusResult): string {
 
 function formatHostCapacity(capacity: RuntimeHostCapacity): string {
   const { cpuCores, loadAvg, memoryFreeBytes, memoryTotalBytes, activeAgentCount } = capacity
-  return `Capacity: ${[
+  return `capacity: ${[
     `${cpuCores} ${cpuCores === 1 ? 'core' : 'cores'}`,
     `${gigabytes(memoryFreeBytes)} / ${gigabytes(memoryTotalBytes)} GB free`,
     ...(loadAvg ? [`load ${loadAvg[0].toFixed(2)}`] : []),
