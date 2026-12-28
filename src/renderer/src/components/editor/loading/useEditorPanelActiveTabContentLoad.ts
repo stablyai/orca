@@ -149,7 +149,10 @@ export function useEditorPanelActiveTabContentLoad({
           absolutePath
         )
         // Why the view's own owner: another workspace's view must load as it would, never re-owned.
-        if (view ? needsFileRead(view.id) : needsFileRead(absolutePath)) {
+        // Text read for no tab is always marked stale; the overview needs only the first read.
+        if (
+          view ? needsFileRead(view.id) : !fileContents[absolutePath] && needsFileRead(absolutePath)
+        ) {
           void (view
             ? loadFileContent(view.filePath, view.id, view.worktreeId, view.relativePath, load)
             : loadFileContent(absolutePath, absolutePath, activeFile.worktreeId, entry.path, load))
