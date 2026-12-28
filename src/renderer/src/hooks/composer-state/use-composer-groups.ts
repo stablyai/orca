@@ -80,10 +80,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     sourceContextState
   })
-  const setupAgentStartupPolicy = useSetupAgentStartupPolicy({
-    repoId: runtimeTargetSelection.repoId,
-    selectedRepo: runtimeTargetSelection.selectedRepo
-  })
+  const setupAgentStartupPolicy = useSetupAgentStartupPolicy(runtimeTargetSelection.selectedRepo)
   const selectedRepoSlug = useSelectedRepoSlug({
     repoId: runtimeTargetSelection.repoId,
     selectedRepo: runtimeTargetSelection.selectedRepo,
@@ -259,7 +256,6 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
-    setupAgentStartupPolicy,
     sparseCheckout,
     multipleCreateReset,
     quickSubmitPreparation
@@ -271,6 +267,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     workspaceIdentityState,
     asyncComposerState,
     derivedComposerState,
+    setupAgentStartupPolicy,
     sparseCheckout,
     githubSubmitResolution,
     branchStartPointActions,

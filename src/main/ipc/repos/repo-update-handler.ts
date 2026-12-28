@@ -4,6 +4,8 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import type { SetupAgentStartupPolicy } from '../../../shared/workspace-setup/orca-yaml-hook-types'
+import { buildSetupAgentStartupHookSettings } from '../../../shared/workspace-setup/repo-hook-settings-defaults'
 
 import {
   type ExecutionHostId,
@@ -80,6 +82,7 @@ export function registerRepoUpdateHandler(
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
           browserProfileId?: string | null
+          setupAgentStartupPolicy?: SetupAgentStartupPolicy
           importedExternalWorktreePathsBase?: string[]
           forgottenWorktreePathsRestore?: string[]
         }
@@ -89,7 +92,7 @@ export function registerRepoUpdateHandler(
         assertWslMoveProjectWritable(store, { repoId: args.repoId })
       }
       // Invalid preferences would silently resolve to auto; discard only the malformed field.
-      const updates = { ...args.updates }
+      const { setupAgentStartupPolicy, ...updates } = args.updates
       if (
         'issueSourcePreference' in updates &&
         updates.issueSourcePreference !== undefined &&
@@ -280,7 +283,16 @@ export function registerRepoUpdateHandler(
         if (isWslMoveSourceHost(args.hostId)) {
           assertWslMoveProjectWritable(store, { repoId: args.repoId })
         }
-        return store.updateRepo(target, { ...updates, ...proven })
+        const hookSettings = setupAgentStartupPolicy
+          ? {
+              hookSettings: buildSetupAgentStartupHookSettings(
+                updates.hookSettings ??
+                  store.getRepoForHost(target.id, getRepoExecutionHostId(target))?.hookSettings,
+                setupAgentStartupPolicy
+              )
+            }
+          : {}
+        return store.updateRepo(target, { ...updates, ...hookSettings, ...proven })
       }
       let updated: Repo | null
       if (updates.kind === 'git') {

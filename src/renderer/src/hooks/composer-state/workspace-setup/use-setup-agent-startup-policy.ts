@@ -1,111 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import type { Repo } from '#shared/repository/repo-types'
-import { isGitRepoKind } from '#shared/repository/repo-kind'
 import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
-import {
-  buildSetupAgentStartupHookSettings,
-  getRepoSetupAgentStartupPolicy
-} from '#shared/workspace-setup/repo-hook-settings-defaults'
+import { getRepoSetupAgentStartupPolicy } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { translate } from '@/i18n/i18n'
-import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store/index'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
-
-type RepoPolicy = { repoId: string; policy: SetupAgentStartupPolicy }
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { StartupPolicyPicks } from './startup-policy-picks'
 
 /** Whether the agent waits for the repo's setup script: the pick shown now, and saving it to the repo. */
-export function useSetupAgentStartupPolicy({
-  repoId,
-  selectedRepo
-}: {
-  repoId: string
-  selectedRepo: Repo | undefined
-}) {
-  const savedPolicy = getRepoSetupAgentStartupPolicy(selectedRepo)
-  const rowKey = selectedRepo ? getRepoRowIdentity(selectedRepo) : repoId
-  const [policy, setPolicy] = useState(savedPolicy)
-  const policyRef = useRef(policy)
-  const pendingSaveRef = useRef<(RepoPolicy & { promise: Promise<boolean> }) | null>(null)
-  const unsavedPickRef = useRef<RepoPolicy | null>(null)
-  const latestPicksRef = useRef(new Map<string, SetupAgentStartupPolicy>())
+export function useSetupAgentStartupPolicy(selectedRepo: Repo | undefined) {
+  const rowKey = selectedRepo ? getRepoRowIdentity(selectedRepo) : ''
+  const [picks] = useState(() => new StartupPolicyPicks())
+  const pickedPolicy = useSyncExternalStore(picks.subscribe, () => picks.get(rowKey))
 
-  useEffect(() => {
-    policyRef.current = policy
-  }, [policy])
-
-  // Depend on the saved value; refetched repo identities must not replay stale toggles.
-  useEffect(() => {
-    const unsavedPick = unsavedPickRef.current
-    if (unsavedPick?.repoId === repoId && unsavedPick.policy !== savedPolicy) {
-      return
-    }
-    policyRef.current = savedPolicy
-    setPolicy(savedPolicy)
-  }, [repoId, savedPolicy])
-
-  const savePolicy = useCallback(
-    async (pick?: SetupAgentStartupPolicy): Promise<boolean> => {
-      const next = pick ?? policyRef.current
-      const forgetUnsavedPick = (): void => {
-        const unsavedPick = unsavedPickRef.current
-        if (unsavedPick?.repoId === repoId && unsavedPick.policy === next) {
-          unsavedPickRef.current = null
-        }
-      }
-      while (true) {
-        const currentRepo = useAppStore.getState().repos.find((repo) => repo.id === repoId)
-        if (!currentRepo || !isGitRepoKind(currentRepo)) {
-          return true
-        }
-        const pendingSave = pendingSaveRef.current
-        if (pendingSave?.repoId === repoId) {
-          const saved = await pendingSave.promise
-          if (pendingSave.policy !== next) {
-            continue
-          }
-          if (saved) {
-            forgetUnsavedPick()
-          }
-          return saved
-        }
-        if (getRepoSetupAgentStartupPolicy(currentRepo) === next) {
-          forgetUnsavedPick()
-          return true
-        }
-        // A newer pick for this project, made while this one waited, has its own save.
-        if (pick && latestPicksRef.current.get(rowKey) !== pick) {
-          return true
-        }
-        const promise = appStoreActions
-          .updateRepo(repoId, {
-            hookSettings: buildSetupAgentStartupHookSettings(currentRepo.hookSettings, next)
-          })
-          .finally(() => {
-            if (pendingSaveRef.current?.promise === promise) {
-              pendingSaveRef.current = null
-            }
-          })
-        pendingSaveRef.current = { repoId, policy: next, promise }
-        const saved = await promise
-        if (saved) {
-          forgetUnsavedPick()
-        }
-        return saved
-      }
-    },
-    [repoId, rowKey]
-  )
+  useEffect(() => subscribeAppStoreKeys(['repos'], picks.dropSettled), [picks])
 
   const changePolicy = useCallback(
     (next: SetupAgentStartupPolicy) => {
-      policyRef.current = next
-      if (repoId) {
-        unsavedPickRef.current = { repoId, policy: next }
-      }
-      latestPicksRef.current.set(rowKey, next)
-      setPolicy(next)
-      void savePolicy(next).then((saved) => {
+      void picks.pick(rowKey, next).then((saved) => {
         if (!saved) {
           toast.error(
             translate(
@@ -116,8 +29,14 @@ export function useSetupAgentStartupPolicy({
         }
       })
     },
-    [repoId, rowKey, savePolicy]
+    [picks, rowKey]
   )
 
-  return { policy, changePolicy, savePolicy }
+  const saveUnsavedPolicy = useCallback(() => picks.saveUnsaved(rowKey), [picks, rowKey])
+
+  return {
+    policy: pickedPolicy ?? getRepoSetupAgentStartupPolicy(selectedRepo),
+    changePolicy,
+    saveUnsavedPolicy
+  }
 }

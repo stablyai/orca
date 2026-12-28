@@ -18,6 +18,10 @@ import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getProjectSetupRuntimeTarget } from '../projects/project-host-routing'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
 import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/projects/repo-update-params'
+import {
+  buildSetupAgentStartupHookSettings,
+  getRepoSetupAgentStartupPolicy
+} from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
 
 export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   const sanitized = { ...updates }
@@ -94,6 +98,23 @@ export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   return sanitized
 }
 
+/** A host from before the policy-only field drops it and answers with its row as saved: change that row's whole settings. */
+function wholeHookSettingsForOlderHost(
+  { setupAgentStartupPolicy }: RepoUpdate,
+  hostRow: Repo | null
+): RepoUpdate | null {
+  return setupAgentStartupPolicy &&
+    hostRow &&
+    getRepoSetupAgentStartupPolicy(hostRow) !== setupAgentStartupPolicy
+    ? {
+        hookSettings: buildSetupAgentStartupHookSettings(
+          hostRow.hookSettings,
+          setupAgentStartupPolicy
+        )
+      }
+    : null
+}
+
 export const updateRepoChainsByStore = new WeakMap<() => AppState, Map<string, Promise<boolean>>>()
 
 export function getRepoUpdateChains(get: () => AppState): Map<string, Promise<boolean>> {
@@ -145,21 +166,29 @@ export function createRepoUpdateActions(
         try {
           const sanitizedUpdates = sanitizeRepoUpdate(updates)
           const target = ownerTarget
-          const updatedRepo =
+          const writeToOwner = async (rowUpdates: RepoUpdate): Promise<Repo> =>
             target.kind === 'local'
               ? await window.api.repos.update({
                   repoId: projectId,
-                  updates: sanitizedUpdates,
+                  updates: rowUpdates,
                   ...(ownerHasExplicitHost ? { hostId: ownerHostId } : {})
                 })
               : (
                   await callRuntimeRpc(
                     target,
                     'repo.update',
-                    { repo: projectId, updates: repoUpdateForRuntimeRpc(sanitizedUpdates) },
+                    { repo: projectId, updates: repoUpdateForRuntimeRpc(rowUpdates) },
                     { timeoutMs: 15_000 }
                   )
                 ).repo
+          let updatedRepo = await writeToOwner(sanitizedUpdates)
+          const olderHostUpdate = wholeHookSettingsForOlderHost(sanitizedUpdates, updatedRepo)
+          if (olderHostUpdate) {
+            updatedRepo = await writeToOwner(olderHostUpdate)
+          }
+          if (sanitizedUpdates.setupAgentStartupPolicy && !updatedRepo) {
+            return false
+          }
           if (
             sanitizedUpdates.projectGroupOrder !== undefined &&
             (!updatedRepo ||

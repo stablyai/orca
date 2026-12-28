@@ -1,0 +1,116 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RepoHookSettings } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { useAppStore } from '@/store/index'
+// updateRepo loads this on first use, which can outlast waitFor on a busy CI machine.
+import '@/store/repos/repo-deferred-actions'
+import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
+import type { RepoUpdate } from '@/store/repos/repo-state'
+import { StartupPolicyPicks } from './startup-policy-picks'
+
+type HostAnswer = 'saves' | 'refuses' | 'is-older'
+
+const row = (executionHostId: Repo['executionHostId'], setup: string): Repo => ({
+  id: 'r',
+  path: '/r',
+  displayName: 'r',
+  badgeColor: '#666',
+  addedAt: 1,
+  executionHostId,
+  hookSettings: { mode: 'auto', scripts: { setup, archive: '' } }
+})
+const local = row('local', 'local setup')
+const ssh = row('ssh:box', 'ssh setup')
+const localKey = getRepoRowIdentity(local)
+const sshKey = getRepoRowIdentity(ssh)
+
+/** The host's own rows; each save waits until the test answers it. */
+let saved: Record<string, RepoHookSettings>
+let waiting: ((answer: HostAnswer) => void)[]
+
+async function answer(next: HostAnswer): Promise<void> {
+  await vi.waitFor(() => expect(waiting).toHaveLength(1))
+  waiting.shift()?.(next)
+}
+
+beforeEach(() => {
+  saved = { local: local.hookSettings!, 'ssh:box': ssh.hookSettings! }
+  waiting = []
+  vi.stubGlobal('api', {
+    repos: {
+      update: async ({ hostId, updates }: { hostId: string; updates: RepoUpdate }) => {
+        const reply = await new Promise<HostAnswer>((resolve) => waiting.push(resolve))
+        if (reply === 'refuses') {
+          throw new Error('host unreachable')
+        }
+        const { hookSettings = saved[hostId]!, setupAgentStartupPolicy } = updates
+        saved[hostId] = {
+          ...hookSettings,
+          ...(reply === 'saves' && setupAgentStartupPolicy ? { setupAgentStartupPolicy } : {})
+        }
+        return { ...(hostId === 'local' ? local : ssh), hookSettings: saved[hostId] }
+      }
+    }
+  })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  useAppStore.setState({ repos: [local, ssh] })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+it('ends on the last pick when the choice is flipped faster than it saves', async () => {
+  const picks = new StartupPolicyPicks()
+  void picks.pick(localKey, 'wait-for-setup')
+  void picks.pick(localKey, 'start-immediately')
+  const last = picks.pick(localKey, 'wait-for-setup')
+  await answer('saves')
+  expect(await last).toBe(true)
+  expect(saved.local?.setupAgentStartupPolicy).toBe('wait-for-setup')
+  expect(picks.get(localKey)).toBeUndefined()
+})
+
+it('keeps a refused pick on its own host and saves it there on the next try', async () => {
+  const picks = new StartupPolicyPicks()
+  const refused = picks.pick(sshKey, 'wait-for-setup')
+  await answer('refuses')
+  expect(await refused).toBe(false)
+  expect(picks.get(sshKey)).toBe('wait-for-setup')
+  expect(picks.get(localKey)).toBeUndefined()
+  expect(await picks.saveUnsaved(localKey)).toBe(true)
+
+  const retried = picks.saveUnsaved(sshKey)
+  await answer('saves')
+  expect(await retried).toBe(true)
+  expect(saved['ssh:box']?.setupAgentStartupPolicy).toBe('wait-for-setup')
+  expect(saved.local?.setupAgentStartupPolicy).toBeUndefined()
+})
+
+it('forgets a refused pick once its row held that value, so a later change elsewhere stands', async () => {
+  const picks = new StartupPolicyPicks()
+  const refused = picks.pick(localKey, 'wait-for-setup')
+  await answer('refuses')
+  await refused
+  for (const setupAgentStartupPolicy of ['wait-for-setup', 'start-immediately'] as const) {
+    const changed = { ...local, hookSettings: { ...saved.local!, setupAgentStartupPolicy } }
+    useAppStore.setState({ repos: [changed, ssh] })
+    picks.dropSettled()
+  }
+  expect(picks.get(localKey)).toBeUndefined()
+  expect(await picks.saveUnsaved(localKey)).toBe(true)
+  expect(waiting).toEqual([])
+})
+
+it('keeps a setup script saved elsewhere, also on a host that drops the policy-only field', async () => {
+  const picks = new StartupPolicyPicks()
+  saved.local = { mode: 'auto', scripts: { setup: 'newer setup', archive: '' } }
+  const picked = picks.pick(localKey, 'wait-for-setup')
+  await answer('is-older')
+  await answer('is-older')
+  expect(await picked).toBe(true)
+  expect(saved.local?.scripts.setup).toBe('newer setup')
+  expect(saved.local?.setupAgentStartupPolicy).toBe('wait-for-setup')
+})
