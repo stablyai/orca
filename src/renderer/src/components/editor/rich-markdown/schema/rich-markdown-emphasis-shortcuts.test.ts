@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
+import { TextSelection } from '@tiptap/pm/state'
 import { expect, it } from 'vitest'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
@@ -16,19 +17,21 @@ function savedAfter(edit: (view: Editor['view']) => void): string {
   }
 }
 
-function savedAfterTyping(text: string): string {
-  return savedAfter((view) => {
-    for (const char of text) {
-      const { from, to } = view.state.selection
-      const insert = () => view.state.tr.insertText(char, from, to)
-      const handled = view.someProp('handleTextInput', (handle) =>
-        handle(view, from, to, char, insert)
-      )
-      if (!handled) {
-        view.dispatch(insert())
-      }
+function typeText(view: Editor['view'], text: string): void {
+  for (const char of text) {
+    const { from, to } = view.state.selection
+    const insert = () => view.state.tr.insertText(char, from, to)
+    const handled = view.someProp('handleTextInput', (handle) =>
+      handle(view, from, to, char, insert)
+    )
+    if (!handled) {
+      view.dispatch(insert())
     }
-  })
+  }
+}
+
+function savedAfterTyping(text: string): string {
+  return savedAfter((view) => typeText(view, text))
 }
 
 function savedAfterPasting(text: string): string {
@@ -69,4 +72,54 @@ it('never marks the words between two pairs when an earlier pair stays text', ()
   const starsEndCode = '用`变量**`和**重要**的'
   expect(savedAfterTyping(starsEndCode)).toBe(starsEndCode)
   expect(savedAfterPasting(starsEndCode)).toBe('用`变量**`和\\*\\*重要\\*\\*的')
+})
+
+it('keeps typed links and the surrounding text when other input rules run', () => {
+  for (const line of [
+    'See [the docs](https://example.com/guide) for the flag.',
+    'See [local](./docs/guide.md) here.',
+    '- [*.md](docs/) and `a*b` c',
+    'see [*](u)a* b',
+    '[1](url). Next',
+    '[`run`](docs/run.md) first',
+    '[a](one)[b](two) after',
+    '[outer](https://example.com/[id](v))',
+    '[~~foo](u) and `b~~c` tail'
+  ]) {
+    expect(savedAfterTyping(line)).toBe(line)
+  }
+  expect(savedAfterTyping('See [the _id](docs/user_id.md) here.')).toBe(
+    'See [the \\_id](docs/user_id.md) here.'
+  )
+  expect(savedAfterTyping('See [docs](u) and [$x$](v) after')).toBe(
+    'See [docs](u) and \\[$x$\\](v) after'
+  )
+  expect(savedAfterTyping('- [_id](docs/id.md): `user_id` field')).toBe(
+    '- [\\_id](docs/id.md): `user_id` field'
+  )
+  expect(savedAfterTyping('- [_id](docs/id.md): see https://e.com/user_id now')).toBe(
+    '- [\\_id](docs/id.md): see [https://e.com/user_id](https://e.com/user_id) now'
+  )
+  expect(
+    savedAfterTyping('- [_app.tsx](src/_app.tsx) and [_document.tsx](src/_document.tsx) here')
+  ).toBe('- [\\_app.tsx](src/_app.tsx) and [\\_document.tsx](src/_document.tsx) here')
+})
+
+it('does not fold a link into the alt text of a later image', () => {
+  const line = '![alt](my file.png) see [docs](https://e.com/x) ![b](b.png) z'
+  const markdown = savedAfter((view) => {
+    typeText(view, line)
+    // A single image with the link in its alt text can serialize to the same string.
+    expect(view.state.doc.firstChild?.textContent).toBe('![alt](my file.png) see docs  z')
+  })
+  expect(markdown).toBe(line)
+})
+
+it('keeps syntax typed inside a link literal when its label is parsed again', () => {
+  const markdown = savedAfter((view) => {
+    typeText(view, '[label](original)')
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3)))
+    typeText(view, '[a](u)')
+  })
+  expect(markdown).toBe('[la\\[a&#93;(u)bel](original)')
 })

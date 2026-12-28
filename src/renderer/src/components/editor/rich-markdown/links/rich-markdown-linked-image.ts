@@ -6,6 +6,12 @@ const isLinkedImage = (node: JSONContent): boolean =>
   node.type === 'image' && !!node.marks?.some((mark) => mark.type === 'link')
 
 export const RichMarkdownImage = Image.extend({
+  addInputRules() {
+    // An earlier incomplete image must not consume a link or another image as its alt text.
+    const [rule] = this.parent!()
+    rule.find = /(?:^|\s)(!\[((?:(?!\]\(|!\[).)*)\]\((\S+)(?:\s+["'](\S+)["'])?\))$/
+    return [rule]
+  },
   renderMarkdown(node, helpers, context) {
     const image = Image.config.renderMarkdown?.call(this, node, helpers, context) ?? ''
     const link = node.marks?.find((mark) => mark.type === 'link')

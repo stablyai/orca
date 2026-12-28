@@ -1,4 +1,4 @@
-import type { JSONContent } from '@tiptap/core'
+import { InputRule, type JSONContent } from '@tiptap/core'
 import { OrderedList } from '@tiptap/extension-list'
 import { Plugin } from '@tiptap/pm/state'
 import { ORDERED_LIST_MARKER_PATTERN } from './rich-markdown-ordered-list-lines'
@@ -7,6 +7,21 @@ import { tokenizeRichMarkdownOrderedList } from './rich-markdown-ordered-list-to
 const NUMBERED_LINE = new RegExp(`^\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)]\\s`)
 
 export const RichMarkdownOrderedList = OrderedList.extend({
+  addInputRules() {
+    // A linked number followed by a period is not a list marker, even on Enter.
+    return (this.parent?.() ?? []).map(
+      (rule) =>
+        new InputRule({
+          find: rule.find,
+          handler: (props) => {
+            const { state, range } = props
+            return state.doc.rangeHasMark(range.from, range.to, state.schema.marks.link)
+              ? null
+              : rule.handler(props)
+          }
+        })
+    )
+  },
   addAttributes() {
     // Why: Markdown reads only numeric markers, so a lettered HTML paste shows and saves as "1."
     const { type: _letteredType, ...attributes } = this.parent?.() ?? {}
