@@ -1,4 +1,4 @@
-import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 import { collectSubtree, type ProcIndex, type ProcRow } from '../../memory/process-index'
 import type { PtyRegistration } from '../../memory/pty-registry'
 

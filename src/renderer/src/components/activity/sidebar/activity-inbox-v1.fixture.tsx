@@ -3,7 +3,7 @@
 // and its empty state. v1 is for the experimental app rail only.
 import React from 'react'
 import { DndContext } from '@dnd-kit/core'
-import { Bell, CheckCheck, FolderPlus, Plus, SlidersHorizontal } from 'lucide-react'
+import { Bell, CheckCheck, FolderPlus, ListFilter, Plus } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
@@ -76,7 +76,7 @@ function ProjectsHeader({ todayBadge }: { todayBadge?: React.ReactNode }) {
               </Button>
             ) : null}
             <HeaderIcon>
-              <SlidersHorizontal className="size-3.5" />
+              <ListFilter className="size-3.5" />
             </HeaderIcon>
             <HeaderIcon>
               <FolderPlus className="size-3.5" strokeWidth={2.25} />

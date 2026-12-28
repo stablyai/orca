@@ -79,6 +79,13 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   settlePermissionTransition: NonNullable<Adapter['settlePermissionTransition']> = (i) =>
     this.liveOwnerOrNull(i.sessionId)?.settlePermissionTransition?.(i) ?? Promise.resolve(true)
 
+  settlesPermissionTransition: NonNullable<Adapter['settlesPermissionTransition']> = (id) =>
+    this.liveOwnerOrNull(id)?.settlePermissionTransition !== undefined
+
+  permissionReplacementUnverifiable: NonNullable<Adapter['permissionReplacementUnverifiable']> = (
+    id
+  ) => this.liveOwnerOrNull(id)?.permissionReplacementUnverifiable?.(id) ?? false
+
   /** Session support may narrow the owner’s declared rewind, never widen it. */
   rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) => {
     const owner = this.capabilityOwner(sessionId, agent)
@@ -154,6 +161,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   backgroundTaskStops = (id: string) => this.live(id)?.backgroundTaskStops?.(id)
 
   private live = (id: string) => this.liveOwnerOrNull(id)
+  usageLimitResetRead = (id: string, turnItemId: string) =>
+    this.live(id)?.usageLimitResetRead?.(id, turnItemId)
   holdsDispatch = (id: string) => this.live(id)?.holdsDispatch?.(id) ?? false
   confirmIdle = (id: string) => this.live(id)?.confirmIdle?.(id)
   awaitsSchedule = (id: string, now: number, anyTime?: boolean) =>

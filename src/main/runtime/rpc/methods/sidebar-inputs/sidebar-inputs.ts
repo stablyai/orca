@@ -124,7 +124,7 @@ export const SIDEBAR_INPUT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) =>
-      requireSwitchedOn(runtime.workspaceLifecycle).creationsSnapshot()
+      requireSwitchedOn(runtime.parts.workspaces.workspaceLifecycle).creationsSnapshot()
   }),
   defineMethod({
     name: 'sidebarInputs.reportView',
@@ -158,7 +158,7 @@ export const SIDEBAR_INPUT_METHODS = [
     // Match ui.set callers because collapsedGroups is a shared-view preference.
     handler: (params, { runtime }) =>
       setCollapsedSection(
-        runtime,
+        runtime.parts.commands,
         requireSwitchedOn(runtime.parts.sidebar.collapseWriteOrder),
         params
       )

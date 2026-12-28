@@ -63,7 +63,7 @@ export function recordRuntimeFeatureInteraction(
     return
   }
   try {
-    runtime.recordFeatureInteraction(id)
+    runtime.parts.commands.recordFeatureInteraction(id)
     alreadyRecorded?.add(id)
   } catch {
     // Best-effort education state must not break runtime tools.

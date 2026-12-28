@@ -74,7 +74,6 @@ export {
 
 export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
-  'stats:summary',
   'automations:listExternalManagerForOwner',
   'automations:runExternalActionForOwner',
   'automations:retainExternalScopes',

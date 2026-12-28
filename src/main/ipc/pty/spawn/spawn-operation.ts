@@ -99,7 +99,10 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
   const inherit = (adopted: Parameters<typeof adoptedOutcome>[0]) => {
     adapter.adoption?.().validateAttach?.(adopted.result.id)
     const outcome = adoptedOutcome(adopted)
-    Object.assign(outcome.result, ctx.deps.runtime?.getTerminalLaunchResult?.(outcome.result.id))
+    Object.assign(
+      outcome.result,
+      ctx.deps.runtime?.parts.launches.getTerminalLaunchResult(outcome.result.id)
+    )
     return finish(outcome)
   }
   const complete = async (operation: PaneSpawnOperation): Promise<PtySpawnOutcome> => {
@@ -143,7 +146,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
         ctx.expectedWslDistro
       )
       await captureSavedResumeCleanup(
-        runtime,
+        runtime?.parts.agents,
         runtime?.parts.resume,
         ctx.deps.store,
         facts.savedResumePaneKey ?? null,
@@ -182,7 +185,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
           .catch((error: unknown) => console.warn('[pty] refused resume cleanup failed', error))
       }
       if (!ctx.result.isReattach) {
-        runtime?.rememberSavedTerminalLaunchResult?.(outcome.result.id, outcome.result)
+        runtime?.parts.launches.rememberSavedTerminalLaunchResult(outcome.result.id, outcome.result)
       }
     }
     // Read again: a refused launch drops its options with its command.

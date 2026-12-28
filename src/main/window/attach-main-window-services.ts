@@ -94,7 +94,7 @@ export async function attachMainWindowServices(
   // Repo IPC mutations must invalidate paired-client catalogs too (#11994).
   setRepoRemoteClientNotifier(runtime)
   setWorktreeCatalogRemoteClientNotifier({
-    workspaceChanges: runtime.workspaceChanges,
+    workspaceChanges: runtime.parts.events.workspaceChanges,
     projects: runtime.parts.projects
   })
   registerWorktreeHandlers(mainWindow, store, runtime, {
@@ -139,7 +139,8 @@ export async function attachMainWindowServices(
     resetFolderAccess: async (identity) =>
       (await import('../daemon/permissions/daemon-folder-access-reset')).resetFolderAccessForDaemon(
         identity
-      )
+      ),
+    awaitStartupLaunch: options?.awaitLocalPtyProviderStartup
   })
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
   void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {
@@ -174,7 +175,7 @@ export async function attachMainWindowServices(
       hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
         runtime.windowOwnership.bindPty(
           ptyId,
-          runtime.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
+          runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
         )
       )
     )

@@ -6,11 +6,22 @@ export function normalizeUpsertInputKey(rawText: string): string {
   return (rawText.startsWith("'") ? rawText.slice(1) : rawText).trim()
 }
 
-/** Sheets would store `007` as 7 and cut an ID past 15 digits, so the next upsert would not find the row. */
-export function keyCellForNewRow<T>(cell: T): T | string {
+/** Text Sheets reads as a plain number, never as a formula. */
+export const SHEETS_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
+
+/** Whether Sheets would show `text` differently after storing it as a number: 15 digits, `1e-7` as `1.00E-07`. */
+function changesAsNumber(text: string): boolean {
+  return (
+    SHEETS_NUMBER.test(text) &&
+    (/e/i.test(text) || String(Number(Number(text).toPrecision(15))) !== text)
+  )
+}
+
+/** Sheets would store `007` as 7 and `1.10` as 1.1, so the next upsert would not find the row. */
+export function newKeyNeedsText(cell: unknown): boolean {
   // An unsafe integer has already lost digits, so it is not kept as text.
   const text = typeof cell === 'string' || Number.isSafeInteger(cell) ? String(cell).trim() : ''
-  return /^(?:0\d+|\d{16,})$/.test(text) ? `'${text}` : cell
+  return /^\d{16,}$/.test(text) || changesAsNumber(text)
 }
 
 export function createUpsertRowIndex(keys: readonly string[], column: string): Map<string, number> {

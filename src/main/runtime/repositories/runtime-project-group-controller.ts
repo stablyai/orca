@@ -1,5 +1,6 @@
+import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { THREAD_HOME_REQUEST } from '../../../shared/folder-workspaces/thread-home'
-import { ensureThreadHome, isThreadHomeAllocation } from './thread-home'
+import { createThreadWorkspace, isThreadHomeAllocation } from './thread-home'
 import type {
   RuntimeProjectGroupDependencies,
   FolderWorkspaceUpdates
@@ -56,7 +57,7 @@ export class RuntimeProjectGroupController {
   }
 
   listFolderWorkspaces(): FolderWorkspace[] {
-    return this.deps.getStore()?.getFolderWorkspaces?.() ?? []
+    return this.deps.getStore()?.getFolderWorkspaces() ?? []
   }
 
   /** What a client may list; `listGroups`/`listFolderWorkspaces` keep the full store. */
@@ -174,24 +175,32 @@ export class RuntimeProjectGroupController {
   ): Promise<FolderWorkspaceCreateResult> {
     // Every refusal below comes before the store write, so it proves nothing was created.
     const store = this.deps.getStore()
-    if (!store?.createFolderWorkspace) {
+    if (!store) {
       throw new FolderWorkspaceCreateRefusedError('runtime_unavailable')
     }
     if (input.projectGroupId === THREAD_HOME_REQUEST) {
       if (!isThreadHomeAllocation(input)) {
         throw new FolderWorkspaceCreateRefusedError('invalid_thread_home_request')
       }
-      return ensureThreadHome(store, (projectGroupId) =>
-        this.createFolderWorkspace({
-          projectGroupId,
-          name: 'Home',
+      // No signal: a dropped connection must not undo a thread whose reply the client can still ask for.
+      return createThreadWorkspace(store, (thread) =>
+        this.createInGroup(store, {
+          ...thread,
+          name: 'New thread',
+          pendingFirstAgentMessageRename: true,
           agentLaunchMode: 'structured',
           setupDecision: 'skip',
           creatorProvenance: input.creatorProvenance
         })
       )
     }
-    const createFolder = store.createFolderWorkspace.bind(store)
+    return this.createInGroup(store, input)
+  }
+
+  private async createInGroup(
+    store: RuntimeStore,
+    input: RuntimeGroupFolderCreateInput & { workspaceId?: string }
+  ): Promise<FolderWorkspaceCreateResult> {
     const projectGroups = store.getProjectGroups()
     const group = projectGroups.find((entry) => entry.id === input.projectGroupId)
     const folderPath =
@@ -222,12 +231,15 @@ export class RuntimeProjectGroupController {
     const { terminalImageViewerSupported: _viewer, ...createInput } = input
     const { createFolderWorkspaceWithPluginHooks } =
       await import('../../plugins/hooks/workspace-create-plugin-hook')
-    const workspace = await createFolderWorkspaceWithPluginHooks(createInput, (request) =>
-      createFolder({
+    const workspace = await createFolderWorkspaceWithPluginHooks(createInput, (request) => {
+      if (store !== this.deps.getStore()) {
+        throw new FolderWorkspaceCreateRefusedError('runtime_unavailable')
+      }
+      return store.createFolderWorkspace({
         ...request,
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' }
       })
-    )
+    })
     input.onWorkspaceCreated?.(`folder:${workspace.id}`)
     this.deps.notifyReposChanged()
     try {
@@ -261,11 +273,11 @@ export class RuntimeProjectGroupController {
     options: FolderWorkspaceMutationOptions = {}
   ): Promise<FolderWorkspace | null> {
     const store = this.deps.getStore()
-    if (!store?.updateFolderWorkspace) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     assertUniqueIdWhenRequired(store, folderWorkspaceId, options)
-    const existing = store.getFolderWorkspaces?.().find((entry) => entry.id === folderWorkspaceId)
+    const existing = store.getFolderWorkspaces().find((entry) => entry.id === folderWorkspaceId)
     if (
       existing &&
       isLocalWslMoveRow(existing) &&
@@ -274,9 +286,7 @@ export class RuntimeProjectGroupController {
       return existing
     }
     if (typeof updates.folderPath === 'string' && updates.folderPath.trim().length > 0) {
-      const workspace = store
-        .getFolderWorkspaces?.()
-        .find((entry) => entry.id === folderWorkspaceId)
+      const workspace = store.getFolderWorkspaces().find((entry) => entry.id === folderWorkspaceId)
       if (!workspace) {
         return null
       }

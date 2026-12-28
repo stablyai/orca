@@ -18,13 +18,13 @@ import {
   openTestAgentSessionRecordStore
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { createStructuredAgentSessionOwnerProbe } from '../../../runtime/agent-session/ownership/structured-agent-session-owner-probe'
-import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   structuredAgentSessionMessageSendMutation,
   structuredAgentSessionSendBody
-} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 
 const THREAD = 'thread-goal'

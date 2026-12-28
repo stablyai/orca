@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import {
   closeTestStores,
   createStore,

@@ -30,7 +30,7 @@ export async function updateRuntimeAutomations(
   store: RuntimeStore | null,
   entries: readonly RuntimeAutomationBatchUpdate[]
 ): Promise<AutomationBatchUpdateResult[]> {
-  if (!store?.updateAutomations) {
+  if (!store) {
     throw new Error('runtime_unavailable')
   }
   if (entries.length === 0) {
@@ -48,11 +48,9 @@ export async function updateRuntimeAutomations(
   }
   const needsLookup = hasAgentId || (hasClearBotChat && !botsDisabledError)
   const autosById = needsLookup
-    ? new Map((store.listAutomations?.() ?? []).map((entry) => [entry.id, entry]))
+    ? new Map(store.listAutomations().map((entry) => [entry.id, entry]))
     : null
-  const botsById = needsLookup
-    ? new Map((store.getBots?.() ?? []).map((entry) => [entry.id, entry]))
-    : null
+  const botsById = needsLookup ? new Map(store.getBots().map((entry) => [entry.id, entry])) : null
   const valid: AutomationBatchUpdate[] = []
   const slots: ({ kind: 'error'; result: AutomationBatchUpdateResult } | { kind: 'ok' })[] = []
   for (const { id, updates } of entries) {

@@ -4,7 +4,7 @@
  * off for any install; a download that narrows still applies. Never read on a stable build or one
  * whose version has no channel, so it can't reach users' installs.
  */
-import type { WslHostsAutoMove } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import type { WslHostsAutoMove } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
 import { releaseAssetPolicyChannelForAppVersion } from '../../remote-policies/release-asset-policy-live-update'
 
 export const WSL_MOVE_AUTO_MOVE_QA_ENV = 'ORCA_QA_WSL_AUTO_MOVE_STAGE2'

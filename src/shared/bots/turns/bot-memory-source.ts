@@ -35,6 +35,7 @@ export function withBotMemoryLink(label: string, url: string | undefined): strin
 }
 
 type OutsideSource = { place: string; person?: string; url?: string }
+export type BotMemoryRowSource = OutsideSource
 
 const SEPARATORS = /[\u00b7<>\s]+/g
 const VISIBLE = /[^\u00b7<>\s]/
@@ -62,7 +63,7 @@ function askerSource(asker: ConnectorMessageAsker): OutsideSource {
   return { place, person: asker.name ?? asker.userId, ...(asker.url ? { url: asker.url } : {}) }
 }
 
-function outsideSource(body: AgentJournalItemBody): OutsideSource | null {
+export function botMemoryRowSource(body: AgentJournalItemBody): OutsideSource | null {
   const source = rawOutsideSource(body)
   return source
     ? {
@@ -109,14 +110,15 @@ export function gatherBotMemorySources() {
       people.add(person)
     }
   }
+  const source = (found: OutsideSource | null): void => {
+    if (found) {
+      add(found.place, found.person)
+      link(found.url)
+    }
+  }
   return {
-    row: (body: AgentJournalItemBody): void => {
-      const source = outsideSource(body)
-      if (source) {
-        add(source.place, source.person)
-        link(source.url)
-      }
-    },
+    source,
+    row: (body: AgentJournalItemBody): void => source(botMemoryRowSource(body)),
     sources: ({ places: from, urls: links }: BotMemorySources): void => {
       for (const { place, people } of from) {
         add(place)

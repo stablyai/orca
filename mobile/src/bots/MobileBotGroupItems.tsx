@@ -238,12 +238,13 @@ export function MobileBotGroupItems({
         />
       )
     }
-    // Offline is shown elsewhere.
+    // Offline is shown elsewhere; remote members aren't read on the phone yet so don't claim all-clear.
     const allClear =
       fresh &&
       botIds === null &&
       !needsYouOnly &&
       asks.length === 0 &&
+      (group?.remoteMembers?.length ?? 0) === 0 &&
       BOT_ITEM_GROUP_IDS.some((id) => visibleGroups[id].length > 0) &&
       visibleGroups.needs_you.length + working === 0
     const clearGroup = scope === 'group' ? group?.name : undefined

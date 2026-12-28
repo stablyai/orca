@@ -5,9 +5,12 @@ import {
   realpathAcrossWslDriveMount,
   windowsFsPath
 } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '#shared/file-access/local-file-access'
+import type { DeferredRootsRefresh } from './allowed-roots-cache'
 import { getAllowedRoots } from './filesystem-allowed-roots'
 import { assertWslBridgePathOnline } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { passiveReadBlockedByLink } from '../../wsl/filesystem/wsl-passive-link-read'
 import {
   isDescendantOrEqualAsync,
   isDescendantOrEqualExact,
@@ -24,6 +27,7 @@ import {
 export const PATH_ACCESS_DENIED_MESSAGE = `${PATH_OUTSIDE_ALLOWED_DIRECTORIES}. If this blocks a legitimate workflow, please file a GitHub issue.`
 /** Lazily share allowed roots across every check in one authorization. */
 type AllowedRootsSnapshot = {
+  refresh?: ResolveAuthorizedPathOptions['refresh']
   /** Roots whose own links may be followed; exact roots are excluded. */
   getCanonicalizable: () => Promise<readonly string[]>
   /** Matched as spelled only: the Unicode-identity fallback would stat through a swapped root link. */
@@ -32,13 +36,12 @@ type AllowedRootsSnapshot = {
 
 function createAllowedRootsSnapshot(
   store: RuntimeStore,
-  extraRoots: readonly string[] = [],
-  exactRoots: readonly string[] = []
+  { extraRoots = [], exactRoots = [], refresh }: ResolveAuthorizedPathOptions
 ): AllowedRootsSnapshot {
   let roots: Promise<readonly string[]> | undefined
   const getCanonicalizable = () =>
-    (roots ??= getAllowedRoots(store).then((found) => [...found, ...extraRoots]))
-  return { getCanonicalizable, exactRoots }
+    (roots ??= getAllowedRoots(store, refresh).then((found) => [...found, ...extraRoots]))
+  return { getCanonicalizable, exactRoots, refresh }
 }
 
 export async function isPathAllowed(
@@ -59,6 +62,8 @@ export async function isPathAllowed(
 }
 
 export type ResolveAuthorizedPathOptions = {
+  /** Rebuild outside a scarce read permit, then reauthorize from the current roots. */
+  refresh?: DeferredRootsRefresh
   /** Canonicalize parents but preserve the leaf so delete/rename act on a symlink, not its destination. */
   preserveSymlink?: boolean
   /** Roots one caller owns outside the store (desktop: floating workspace; runtime: chat scratch). */
@@ -76,7 +81,7 @@ export async function resolveAuthorizedPath(
   // An offline bridge project's files aren't read or written through the bridge.
   assertWslBridgePathOnline(resolvedTarget)
   // Reuse store-derived roots while fully checking each candidate.
-  const allowedRoots = createAllowedRootsSnapshot(store, options.extraRoots, options.exactRoots)
+  const allowedRoots = createAllowedRootsSnapshot(store, options)
   if (!(await isPathAllowedIncludingRegisteredWorktrees(resolvedTarget, store, { allowedRoots }))) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
@@ -102,6 +107,19 @@ export async function resolveAuthorizedPath(
       throw new Error(PATH_ACCESS_DENIED_MESSAGE)
     }
     return candidateTarget
+  }
+
+  options.refresh?.assertReadCurrent()
+  const blocked = await passiveReadBlockedByLink(resolvedTarget)
+  options.refresh?.assertReadCurrent()
+  if (blocked) {
+    // A link out of the allowed folders is refused as such; starting the distro would not help.
+    const { target } = blocked
+    const roots = [...allowedRoots.exactRoots, ...(await allowedRoots.getCanonicalizable())]
+    const allowed =
+      roots.some((root) => isPathInsideOrEqual(root, target)) ||
+      (await isRegisteredWorktreePath(target, store))
+    throw allowed ? blocked.refusal : new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
 
   try {
@@ -206,7 +224,10 @@ async function isPathAllowedIncludingRegisteredWorktrees(
     return true
   }
 
-  await ensureAuthorizedRootsCache(store)
+  if (options.allowedRoots?.refresh?.listings === 2) {
+    return false
+  }
+  await ensureAuthorizedRootsCache(store, options.allowedRoots?.refresh)
 
   // Reuse git-trusted registered roots without spawning git worktree list on each read.
   return (

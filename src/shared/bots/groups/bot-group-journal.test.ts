@@ -71,6 +71,28 @@ function steeredTurn() {
   return { turnItemId, opener, turn, steer, tool, reply, snapshot }
 }
 
+it('draws an agent switch with the first room turn after it, and no other', () => {
+  const { opener, turn, steer, tool, reply, snapshot } = steeredTurn()
+  const agentSwitch: AgentJournalRenderItem = {
+    itemId: 'switch',
+    sequence: 0,
+    revision: 1,
+    observedAt: 0,
+    turnScope: { kind: 'thread' },
+    body: {
+      kind: 'status',
+      presentation: 'harness-switched',
+      text: 'Switched from Claude to Codex',
+      harnessSwitch: { fromAgent: 'claude', toAgent: 'codex' }
+    }
+  }
+  const later = { ...turn, itemId: 'turn-2', sequence: 6, turnScope: undefined }
+  const items = [agentSwitch, ...snapshot.items, later]
+  const read = indexBotGroupJournal({ ...snapshot, items })
+  expect(read('open')).toEqual([agentSwitch, opener, turn, steer, tool, reply])
+  expect(read('steer')).toEqual([turn])
+})
+
 it('keeps the reply under the operation that opened the turn when another wake steers into it', () => {
   const { turnItemId, opener, turn, steer, tool, reply, snapshot } = steeredTurn()
   const liveItems = createBotGroupJournalIndexer()(snapshot, ['open', 'steer'])

@@ -78,6 +78,7 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   rememberLaunchRecipe: notice((_recipe, worktreeId) => ({ worktreeId })),
   resolveLegacyWorkerTerminalRecovery: notice((_paneKey, _resolution, ptyId) => ({ ptyId })),
   splitTerminal: act((_tabId, _paneRuntimeId, opts) => ({ worktreeId: opts.worktreeId })),
+  terminalSplitEqualized: notice((worktreeId) => ({ worktreeId })),
   renameTerminal: act((_tabId, _title, worktreeId) => ({ worktreeId })),
   setPaneTitle: act((_tabId, _leafId, _title, worktreeId) => ({ worktreeId })),
   focusTerminal: act((_tabId, worktreeId) => ({ worktreeId })),

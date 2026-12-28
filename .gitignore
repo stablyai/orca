@@ -113,6 +113,7 @@ docs/**
 !docs/bug-reproductions/**
 !docs/STYLEGUIDE.md
 !docs/ARCHITECTURE.md
+!docs/GLOSSARY.md
 !docs/development.md
 !docs/styleguide/
 !docs/styleguide/**

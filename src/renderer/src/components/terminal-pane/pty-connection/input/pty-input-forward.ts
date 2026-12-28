@@ -57,7 +57,7 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'captureAgentPreReadyInput'
     | 'noteTerminalInputForPty'
     | 'predictiveEcho'
-    | 'claimViewportForUserActivity'
+    | 'viewportClaim'
     | 'cancelSuspendedShellCommandInference'
     | 'markAcceptedTerminalInputSent'
     | 'observeAcceptedShellCommandInput'
@@ -151,7 +151,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
         session.interruptStatusBaselineSequence += 1
       }
       const capturedBaselineSequence = session.interruptStatusBaselineSequence
-      session.claimViewportForUserActivity(data)
+      session.viewportClaim.claimForUserActivity(data)
       if (acknowledgedIntent === 'ctrl-c') {
         // Async acknowledgments must not delay fresh inference after cancelling an oversized line.
         session.cancelSuspendedShellCommandInference()
@@ -189,7 +189,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
     }
     if (intent) {
       session.predictiveEcho?.onBoundaryInput()
-      session.claimViewportForUserActivity(data)
+      session.viewportClaim.claimForUserActivity(data)
       if (session.transport.sendInput(data, inputKind)) {
         if (wasUserInput) {
           recordAdmittedTerminalUserInput()
@@ -203,7 +203,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       session.clearPendingTerminalInputIntent()
       return
     }
-    session.claimViewportForUserActivity(data)
+    session.viewportClaim.claimForUserActivity(data)
     const sent = session.predictiveEcho?.isRemote()
       ? session.predictiveEcho.runForwardedInput(() => session.transport.sendInput(data, inputKind))
       : session.transport.sendInput(data, inputKind)

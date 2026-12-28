@@ -1,27 +1,28 @@
 // Projects a pure-client paired server's saved last-seen PublishedWorkspaceLayout records into a
 // display-only WorkspaceSessionState matching offline relaunch without triggering handover write-backs.
 
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { editorTabFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import {
   FACT_SESSION_FIELDS,
   VIEW_SESSION_FIELDS,
   type CarriedSessionFields,
   type DesktopLayoutView,
   type LayoutContentFacts
-} from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { saveWorkspaceLayout } from '../../../shared/workspace-layout/persistence/workspace-layout-save'
-import { pickStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
-import { withoutHiddenBrowserTabs } from '../../../shared/workspace-layout/published-layout/hidden-browser-tabs'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { withoutHiddenBrowserTabs } from '#shared/workspace-layout/published-layout/hidden-browser-tabs'
 import {
   filterUnknownServerTabKinds,
   serverLayoutForDesktop
-} from '../../../shared/workspace-layout/published-layout/server-layout-ids'
-import { workspaceLayoutFromPublished } from '../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/published-layout/server-layout-ids'
+import { workspaceLayoutFromPublished } from '#shared/workspace-layout/published-layout/workspace-layout-from-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import type { PureClientDesktopOverlay } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { fileBaseName } from '../files/file-paths'
 import { lastSeenTabSelection } from './last-seen-tab-selection'
 import { mergeDesktopOverlayIntoSession } from './remote-server-desktop-overlay-merge'
@@ -163,11 +164,7 @@ export function projectLastSeenWorkspaceSessionResult(
           const record = layout.browserTabs.find((b) => b.id === tab.entityId)
           labels[tab.id] = tab.customTitle?.trim() || record?.label?.trim() || 'Browser'
         } else if (tab.kind === 'editor' || tab.kind === 'diff') {
-          const file =
-            tab.editorView?.file ??
-            layout.editorFiles.find(
-              (f) => f.filePath === tab.entityId || tab.entityId.endsWith(`:${f.filePath}`)
-            )
+          const file = tab.editorView?.file ?? editorTabFile(layout, tab.entityId)
           const path = file?.relativePath || file?.filePath
           labels[tab.id] = tab.customTitle?.trim() || (path ? fileBaseName(path) : 'Editor')
         }

@@ -7,7 +7,7 @@ import { session, type Session } from 'electron'
 import {
   emptyWslMoveBrowserCookieCopyCounts,
   type WslMoveBrowserCookieCopyCounts
-} from '../../../shared/wsl-move/wsl-move-browser-cookie-copy'
+} from '#shared/wsl-move/wsl-move-browser-cookie-copy'
 import { isValidCdpCookie, type CdpCookie } from './browser-cdp-cookie'
 import {
   cdpCookieScopeKey,

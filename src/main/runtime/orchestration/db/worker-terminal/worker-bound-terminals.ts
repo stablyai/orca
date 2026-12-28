@@ -2,7 +2,7 @@
 // terminals its agent created with `orca terminal create`.
 import type { OrchestrationDb } from '../orchestration-db'
 import { isEquivalentPaneKey, paneKeyMatchSuffix } from '../pane-key-match'
-import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
+import type { WorkerAutoCloseState } from '#shared/orchestration/workers/worker-auto-close'
 
 export const WORKER_BOUND_TERMINAL_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS worker_bound_terminals (

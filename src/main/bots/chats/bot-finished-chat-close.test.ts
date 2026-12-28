@@ -39,6 +39,7 @@ import {
   TASK_CHAT,
   testChatId
 } from './bot-finished-chat-close.test-fixture'
+import { withCatalogReads } from '../../runtime/construction/test-context/catalog-reads-fixture'
 
 // The chat opens on the host clock and the journal stamps sends with Date.now, hours later.
 function stampJournalSendsHoursAfterHostClock(): void {
@@ -98,22 +99,31 @@ describe('closeFinishedBotChat', () => {
     const runtime = asRuntime({
       ensureStructuredAgentSessionHost: async () => {},
       bots: { list: () => bg.bots, assertEnabled: () => {} },
-      requireStore: () => ({
-        getFolderWorkspaces: () => bg.folders,
-        getBots: () => bg.bots,
-        getBotsIncludingPending: () => bg.bots
-      }),
-      chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
-      chatTabPersonOf: () => 'owner' as const,
-      closeChatTabs: async () => ({ hostList: true }),
-      captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
-      currentLocalStructuredSessionPresentation: () => null,
-      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
-      removeCapturedStructuredSessionSavedTabs: vi.fn(),
-      publishStructuredAgentSessionTab: async ({ sessionId: sid }: { sessionId: string }) => {
-        await r.host.tabs.setSessionTabVisibility(sid, true)
+      requireStore: () =>
+        withCatalogReads({
+          getFolderWorkspaces: () => bg.folders,
+          getBots: () => bg.bots,
+          getBotsIncludingPending: () => bg.bots
+        }),
+      parts: {
+        chats: {
+          chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
+          chatTabPersonOf: () => 'owner' as const,
+          teammateChatTabSessionIds: () =>
+            new Set(
+              [...tabPeople].flatMap(([id, held]) => (held.some((p) => p !== 'owner') ? [id] : []))
+            ),
+          captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+          currentLocalStructuredSessionPresentation: () => null,
+          retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+          removeCapturedStructuredSessionSavedTabs: vi.fn(),
+          publishStructuredAgentSessionTab: async ({ sessionId: sid }: { sessionId: string }) => {
+            await r.host.tabs.setSessionTabVisibility(sid, true)
+          },
+          focusLaunchedChatInHostWindow: vi.fn()
+        },
+        tabClose: { closeChatTabs: async () => ({ hostList: true }) }
       },
-      focusLaunchedChatInHostWindow: vi.fn(),
       getExistingOrchestrationDb: () => d,
       getOrchestrationDb: () => d,
       listAutomations: () => automations,

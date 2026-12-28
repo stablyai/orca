@@ -1,5 +1,5 @@
 import { BrowserError } from '../../browser-error'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const PASSWORD_VALUE_MASK = '\u2022'.repeat(8)
 

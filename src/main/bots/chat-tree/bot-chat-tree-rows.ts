@@ -4,7 +4,7 @@ import {
   isWindowlessAgentCleared,
   isWindowlessAgentUnread
 } from '../../../shared/agent-status/presentation/agent-turn-unread'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeEvents } from '../../runtime/events/runtime-events-contract'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { getAutomationRunLastRunAt } from '../../../shared/automations/history/automation-run'
 import { getToneForAutomationRunStatus } from '../../../shared/automation-last-run'
@@ -23,12 +23,14 @@ export function chatLive(row: AgentStatusIpcPayload | undefined): BotChatFacts['
 export type BotChatUnread = (paneKey: string, status?: AgentStatusIpcPayload) => boolean
 
 /** Snapshot the read source once for all rows. A reloading desktop still owns its marks. */
-export function botChatUnreadForTree(runtime: OrcaRuntimeService): BotChatUnread {
-  const publication = runtime.agentList.read()
+export function botChatUnreadForTree(
+  events: Pick<RuntimeEvents, 'agentList' | 'readWindowlessMarks'>
+): BotChatUnread {
+  const publication = events.agentList.read()
   if (publication) {
     return (paneKey) => publication.verdicts[paneKey]?.unread === true
   }
-  const marks = runtime.readWindowlessMarks()
+  const marks = events.readWindowlessMarks()
   return (paneKey, status) =>
     !!marks &&
     !!status &&

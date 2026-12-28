@@ -135,7 +135,8 @@ export function createRuntimeAutomationService(input: {
   const observer = createRuntimeAutomationRunTerminalObserver(
     runtime,
     {
-      getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
+      getAgentStatusRowsForPane: (paneKey) =>
+        runtime.parts.agents.getAgentStatusRowsForPane(paneKey),
       getAcceptedReply: (paneKey, leadTurnKey) =>
         runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
       subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
@@ -268,7 +269,7 @@ export function createRuntimeAutomationService(input: {
       }
     },
     isHostQuitting: input.isHostQuitting,
-    onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
+    onAutomationsChanged: (payload) => runtime.parts.events.notifyAutomationsChanged(payload),
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
     ...botAutomationServiceOptions(runtime),
     chatDispatcher,

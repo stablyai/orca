@@ -1,10 +1,10 @@
 import type {
   RuntimeMarkdownReadTabResult,
   RuntimeMarkdownSaveTabResult
-} from '../../../../shared/editor/markdown/mobile-markdown-document'
+} from '#shared/editor/markdown/mobile-markdown-document'
 import type { ListedMarkdownTab } from './markdown-tab-disk-documents'
 import type { MarkdownTabDiskRuntime } from './markdown-tab-disk-host'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export type MobileMarkdownTabsHost = {
   resolveWorktreeId(worktreeSelector: string): Promise<string>
