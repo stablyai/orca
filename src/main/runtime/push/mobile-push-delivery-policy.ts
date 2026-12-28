@@ -1,4 +1,10 @@
 import { createHash } from 'node:crypto'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { allowsMobilePushAlertKind } from '#shared/notifications/mobile-push-alert'
+import {
+  phoneAlertPane,
+  reservePhoneAlertCooldown
+} from '#shared/notifications/notification-burst-cooldown'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import type { NotificationDispatchRequest } from '../../../shared/notifications/notification-settings-types'
 import { NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS } from '../../../shared/rpc-contract/notifications/notifications-params'
@@ -60,6 +66,55 @@ export function agentPushTurnId(request: NotificationDispatchRequest): string | 
   return createHash('sha256')
     .update(JSON.stringify([at, !!prompt && 'approval' in prompt, ...details]))
     .digest('base64url')
+}
+
+export const MAX_PUSH_DELIVERIES = 256
+
+export class PhoneAlertFanout {
+  private readonly byKind = new Map<string, number>()
+  private readonly all = new Map<string, number>()
+  private readonly inputOnly = new Map<string, number>()
+  private readonly announced = new BoundedMap<string, true>({ maxEntries: MAX_PUSH_DELIVERIES })
+  private latestQuestionAt = -Infinity
+
+  prepare(
+    scope: string,
+    request: NotificationDispatchRequest,
+    desktopAllowed: boolean,
+    now: number
+  ) {
+    const { source, agentState } = request
+    const subject = JSON.stringify([desktopAllowed, scope])
+    // Presence is resolved downstream. Keep a new kind eligible when the user steps away.
+    const kind = reservePhoneAlertCooldown(
+      this.byKind,
+      JSON.stringify([desktopAllowed, source, agentState, scope]),
+      request,
+      now
+    )
+    const all = reservePhoneAlertCooldown(this.all, subject, request, now)
+    const filtered =
+      allowsMobilePushAlertKind({ onlyWhenAgentNeedsInput: true }, source, agentState) &&
+      reservePhoneAlertCooldown(this.inputOnly, subject, request, now)
+    const admitted = kind || all || filtered
+    // Only the execution host has a receipt to retire on a suppressed repeat.
+    const at =
+      !request.executionHost && phoneAlertPane(request)?.needsInput && request.agentAttentionAt
+    if (!admitted && (!at || !this.announced.size || at > this.latestQuestionAt)) {
+      return
+    }
+    const agentTurnId = agentPushTurnId(request)
+    if (at && agentTurnId) {
+      const key = JSON.stringify([scope, request.paneKey, agentState, agentTurnId])
+      // A throttled repeat must retire the earlier receipt once, even if its own send is refused.
+      if (!admitted) {
+        return this.announced.delete(key) ? { agentTurnId } : undefined
+      }
+      this.announced.set(key, true)
+      this.latestQuestionAt = Math.max(at, this.latestQuestionAt)
+    }
+    return admitted ? { agentTurnId } : undefined
+  }
 }
 
 function redactedMobilePushBody(

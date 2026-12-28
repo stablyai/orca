@@ -11,6 +11,7 @@ import {
   type PushCoverageRequest,
   type PushCoverageResult
 } from '../../../shared/rpc-contract/notifications/notifications-params'
+import { MAX_PUSH_DELIVERIES } from './mobile-push-delivery-policy'
 import { livePushTargets, type PushDispatcherRegistry } from './push-target-registry'
 import { allowsMobilePushDelivery } from '../../../shared/notifications/mobile-push-alert'
 import type { MobileNotificationDispatchEvent } from './notifications/runtime-mobile-notification-controller'
@@ -113,8 +114,6 @@ export function mirrorCoverage(
     })
 }
 
-// A phone can hold workspace and pane slots plus a displaced alert's receipt.
-const MAX_PUSH_DELIVERIES = 256
 const displacedSlot = (workspace: string, alertId: string) =>
   JSON.stringify([workspace, 'alert', alertId])
 
@@ -128,7 +127,12 @@ export class PushBurstSlots {
   private readonly reservedAt = new Map<string, number>()
   private readonly deliveries = new Map<
     string,
-    { queued: Promise<QueuedPush | undefined>; alert?: LocalAlert; recordedAt: number }
+    {
+      registrationId: string
+      queued: Promise<QueuedPush | undefined>
+      alert?: LocalAlert
+      recordedAt: number
+    }
   >()
 
   constructor(private readonly now: () => number = Date.now) {}
@@ -169,10 +173,11 @@ export class PushBurstSlots {
 
   recordDelivery(
     slots: string[],
+    registrationId: string,
     queued: Promise<QueuedPush | undefined>,
     alert?: LocalAlert
   ): void {
-    const delivery = { queued, alert, recordedAt: this.now() }
+    const delivery = { registrationId, queued, alert, recordedAt: this.now() }
     for (const slot of slots) {
       this.deliveries.set(slot, delivery)
       if (this.deliveries.size > 3 * MAX_PUSH_DELIVERIES) {
@@ -238,23 +243,49 @@ export class PushBurstSlots {
           return
         }
         const queued = await Promise.race([delivery.queued, deadline])
-        return queued?.digest === digest && (held || queued.receiptId)
-          ? { queued, at, held, sameAlert }
-          : undefined
+        if (queued?.digest !== digest || (!held && !queued.receiptId)) {
+          return
+        }
+        // Legacy peers decide at ask time, even if a send retry crosses five seconds.
+        const covers = (time: number) =>
+          held && (!request.alertId || !queued.receiptId || isNotificationCooldownActive(at, time))
+        return { queued, covers, sameAlert }
       }
 
       const answers = await Promise.all(
         Array.from(new Set(request.tokenDigests), async (digest) => {
           const workspace = notificationSlotKey(digestHolder(digest), request.subject)
           const slot = this.coverageSlot(workspace, pane, request.alertId, askedAt)
-          const current = read(digest, slot)
-          const earlier = question && displacedSlot(workspace, question.id)
-          if (!earlier || !this.deliveries.has(earlier)) {
+          const delivery = this.deliveries.get(slot)
+          const current = read(digest, slot).catch(() => undefined)
+          // A mirror can retry this pane's own failed send even during a later workspace burst.
+          const own = request.alertId && delivery?.alert?.id === request.alertId
+          const fallback = pane?.needsInput
+            ? question && displacedSlot(workspace, question.id)
+            : !own && slot !== workspace && workspace
+          if (
+            !fallback ||
+            !this.deliveries.has(fallback) ||
+            delivery === this.deliveries.get(fallback)
+          ) {
             return [await current]
           }
-          // Never delay a successful burst waiting for a superseded send.
           const deadline = current.then((answer) => (answer ? undefined : late))
-          return Promise.all([current, read(digest, earlier, deadline)])
+          const other = await read(digest, fallback, deadline)
+          // A sibling phone's retry may outlive the workspace hold. Keep the pane's answer then.
+          const until =
+            request.tokenDigests.length > 1 ? askedAt + PUSH_COVERAGE_ANSWER_BUDGET_MS : this.now()
+          if (!other?.covers(until) || other.queued.registrationId !== delivery?.registrationId) {
+            return [await current, other]
+          }
+          // Keep a pane reply that arrives before the final registration and cooldown check.
+          const replies = [other]
+          void current.then((answer) => {
+            if (answer) {
+              replies.push(answer)
+            }
+          })
+          return replies
         })
       )
       // A different phone's retry can outlast both a pairing and the burst.
@@ -271,12 +302,8 @@ export class PushBurstSlots {
           if (!answer || registered.get(answer.queued.registrationId) !== answer.queued.digest) {
             continue
           }
-          const { queued, at, held, sameAlert } = answer
-          // Legacy peers decide at ask time, even if a send retry crosses five seconds.
-          if (
-            held &&
-            (!request.alertId || !queued.receiptId || isNotificationCooldownActive(at, now))
-          ) {
+          const { queued, covers, sameAlert } = answer
+          if (covers(now)) {
             coveredTokenDigests.push(queued.digest)
             break
           } else if (sameAlert && queued.receiptId && now >= askedAt) {
@@ -287,6 +314,7 @@ export class PushBurstSlots {
       }
       return { coveredTokenDigests, ...(receipts.length ? { receipts } : {}) }
     } finally {
+      answerNow()
       clearTimeout(timer)
     }
   }

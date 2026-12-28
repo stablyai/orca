@@ -143,7 +143,7 @@ export class PushDispatcher {
                   result && { digest: tokenDigest, registrationId, receiptId: result.receiptId }
                 )
               })
-              this.slots.recordDelivery(slots, receipt, alert)
+              this.slots.recordDelivery(slots, registrationId, receipt, alert)
             }
           }
         }
