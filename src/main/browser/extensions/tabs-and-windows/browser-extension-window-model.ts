@@ -124,11 +124,19 @@ export function getBrowserExtensionWindow(
   return popout && popout.session !== sess ? null : findWindow(windowId)
 }
 
-export function listBrowserExtensionWindows(sess: Electron.Session): BrowserExtensionWindowEntry[] {
+export function listBrowserExtensionWindows(
+  sess: Electron.Session,
+  windowTypes?: readonly string[]
+): BrowserExtensionWindowEntry[] {
+  // Chromium treats an empty windowTypes list as no filter.
+  const allowed = {
+    normal: !windowTypes?.length || windowTypes.includes('normal'),
+    popup: !windowTypes?.length || windowTypes.includes('popup')
+  }
   const ids = [getBrowserExtensionMainWindow()?.id, ...popoutsByWindowId.keys()]
   return ids.flatMap((id) => {
     const entry = id === undefined ? null : getBrowserExtensionWindow(id, sess)
-    return entry ? [entry] : []
+    return entry && allowed[entry.type] ? [entry] : []
   })
 }
 
@@ -159,10 +167,13 @@ export function listPopoutWindowsInSession(sess: Electron.Session): BrowserWindo
 }
 
 /** The most recently focused window `sess` may see; another profile's popouts never count. */
-export function getLastFocusedBrowserExtensionWindowId(sess: Electron.Session): number | null {
+export function getLastFocusedBrowserExtensionWindowId(
+  sess: Electron.Session,
+  windowTypes?: readonly string[]
+): number | null {
   let lastFocused: BrowserWindow | null = null
   let lastOrder = -1
-  for (const { window } of listBrowserExtensionWindows(sess)) {
+  for (const { window } of listBrowserExtensionWindows(sess, windowTypes)) {
     const order = focusOrderByWindowId.get(window.id) ?? 0
     if (order > lastOrder) {
       lastFocused = window

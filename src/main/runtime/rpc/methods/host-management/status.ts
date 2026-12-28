@@ -33,7 +33,10 @@ export const STATUS_METHODS = [
       const { runtime, pairedDeviceId, clientKind, clientCapabilities } = context
       // Why: a liveness probe needs only an answer; the full status is ~12 KB on every idle probe.
       if (params.probe === true) {
-        return { runtimeId: runtime.getRuntimeId(), graphStatus: runtime.getGraphStatus() }
+        return {
+          runtimeId: runtime.getRuntimeId(),
+          graphStatus: runtime.parts.window.getGraphStatus()
+        }
       }
       // A workspace teammate reads the host as a paired client does, all but the update offer
       // (updates are the owner's); any other teammate, only what their Orca checks.
