@@ -47,6 +47,8 @@ jobs:
     outputs:
       should_run: ${{ steps.filter.outputs.should_run }}
       reused_run_id: ${{ steps.readiness.outputs.run_id }}
+      # Approval can start the first build on attempt 2. Partial reruns reuse the earlier routing.
+      routing_attempt: ${{ github.run_attempt }}
       # A proven success masks required work only; advisory routing still uses the full diff.
       mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
       windows_titlebar: ${{ steps.filter.outputs.windows_titlebar }}
@@ -871,13 +873,16 @@ jobs:
 
       # This job normally finishes its export a minute before the desktop packaging jobs need it.
       - name: Share mobile web bundle with desktop packages
-        if: github.run_attempt == 1 && (needs.code_paths.outputs.package == 'true' || needs.code_paths.outputs.package_windows == 'true')
+        if: >-
+          needs.code_paths.outputs.routing_attempt == github.run_attempt &&
+          (needs.code_paths.outputs.package == 'true' ||
+          (needs.code_paths.outputs.package_windows == 'true' && needs.code_paths.outputs.mobile_web_builder != 'true'))
         id: share-mobile
         background: true
         uses: actions/upload-artifact@v7
         continue-on-error: true
         with: &package_mobile_artifact
-          name: pr-package-mobile-web
+          name: pr-package-mobile-web-${{ github.run_attempt }}
           path: out/mobile-web
           retention-days: 1
           if-no-files-found: error
@@ -1091,7 +1096,7 @@ jobs:
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs
 
       - name: Install mobile dependencies and build the mobile web bundle
-        if: needs.code_paths.outputs.mobile_web_app != 'true' || github.run_attempt != 1
+        if: needs.code_paths.outputs.mobile_web_app != 'true' || needs.code_paths.outputs.routing_attempt != github.run_attempt
         shell: bash
         run: &package_mobile_bundle |
           (cd mobile && pnpm install --frozen-lockfile)
@@ -1100,7 +1105,10 @@ jobs:
 
       # Linux is the producer only when the dedicated mobile job isn't selected.
       - name: Share mobile web bundle with Windows
-        if: needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package_windows == 'true' && github.run_attempt == 1
+        if: >-
+          needs.code_paths.outputs.routing_attempt == github.run_attempt &&
+          needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package_windows == 'true' &&
+          needs.code_paths.outputs.mobile_web_builder != 'true'
         uses: actions/upload-artifact@v7
         continue-on-error: true
         with: *package_mobile_artifact
@@ -1117,11 +1125,11 @@ jobs:
 
       - name: Download the mobile web bundle
         id: shared-mobile
-        if: needs.code_paths.outputs.mobile_web_app == 'true' && github.run_attempt == 1
+        if: needs.code_paths.outputs.mobile_web_app == 'true' && needs.code_paths.outputs.routing_attempt == github.run_attempt
         uses: actions/download-artifact@v8
         continue-on-error: true
         with: &package_mobile_download
-          name: pr-package-mobile-web
+          name: pr-package-mobile-web-${{ github.run_attempt }}
           path: out/mobile-web
 
       - name: Build mobile web bundle locally if unavailable
@@ -1338,11 +1346,14 @@ jobs:
 
       - wait: full-source
 
-      # Without a producer, on a rerun, or when the page's builder changed, start a local export early.
+      # Partial reruns may have no producer, so start a local export early.
       # A builder change can break on Windows alone, which the Linux-built page would hide.
       - name: Install mobile dependencies and build the mobile web bundle
         id: windows-mobile-bundle
-        if: needs.code_paths.outputs.mobile_web_builder == 'true' || (needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package != 'true') || github.run_attempt != 1
+        if: >-
+          needs.code_paths.outputs.mobile_web_builder == 'true' ||
+          (needs.code_paths.outputs.mobile_web_app != 'true' && needs.code_paths.outputs.package != 'true') ||
+          needs.code_paths.outputs.routing_attempt != github.run_attempt
         background: true
         shell: bash
         run: *package_mobile_bundle
@@ -1391,7 +1402,10 @@ jobs:
 
       - name: Download the mobile web bundle
         id: shared-mobile
-        if: needs.code_paths.outputs.mobile_web_builder != 'true' && (needs.code_paths.outputs.mobile_web_app == 'true' || needs.code_paths.outputs.package == 'true') && github.run_attempt == 1
+        if: >-
+          needs.code_paths.outputs.mobile_web_builder != 'true' &&
+          (needs.code_paths.outputs.mobile_web_app == 'true' || needs.code_paths.outputs.package == 'true') &&
+          needs.code_paths.outputs.routing_attempt == github.run_attempt
         uses: actions/download-artifact@v8
         continue-on-error: true
         with: *package_mobile_download
