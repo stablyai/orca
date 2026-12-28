@@ -288,7 +288,7 @@ export async function createBot(
   params: BotCreateParams,
   options?: BotRpcOptions
 ): Promise<Bot> {
-  const { bot } = await callRememberedRuntimeWrite<{ bot: Bot }>(
+  const { bot } = await callRememberedRuntimeWrite(
     botHostTarget(hostId),
     'bots.create',
     params,
@@ -313,6 +313,7 @@ export async function createBot(
 /** Ordinary edits show immediately. Sharing waits for the host to confirm the save. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
+  const before = readHostBots(hostId).find((entry) => entry.id === target.id)
   if (updates.sharedSpecialty === undefined) {
     publish(
       readHostBots(hostId).map((entry) =>
@@ -335,6 +336,22 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       publishConfirmedSpecialties(hostId, generation, [bot])
     }
     return stampBotHost(hostId, bot)
+  } catch (error) {
+    // The list isn't read again while its computer is away, so the refused answer would stay shown.
+    if (updates.codeWork !== undefined || updates.questions !== undefined) {
+      const refused = {
+        ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
+        ...(updates.questions !== undefined && { questions: before?.questions })
+      }
+      publish(
+        readHostBots(hostId).map((entry) =>
+          entry.id === target.id ? { ...entry, ...refused } : entry
+        ),
+        undefined,
+        hostId
+      )
+    }
+    throw error
   } finally {
     await endUpdate(saved)
   }

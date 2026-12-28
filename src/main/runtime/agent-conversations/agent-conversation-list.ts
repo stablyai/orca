@@ -78,18 +78,20 @@ function agentConversationTitle(
  *  of every workspace. A closed chat or a terminal agent with no live or sleeping pane has none. */
 export async function agentConversationPlaces(
   runtime: {
-    orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'agentRowNamer'>
     getTerminalHandleForPaneKey(paneKey: string): string | null
     getTerminalPtyIdForHandle(handle: string): string | null
     hasLiveTerminalForPaneKey(paneKey: string): boolean
-    parts: { agents: Pick<PaneAgentsPart, 'getAgentStatusOrchestrationContextForPaneKey'> }
+    parts: {
+      agents: Pick<PaneAgentsPart, 'getAgentStatusOrchestrationContextForPaneKey'>
+      mail: { orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'agentRowNamer'> }
+    }
   },
   sessions: Pick<SavedSessionsPart, 'getWorkspaceLabel'>,
   resolved: ResolvedAgentConversation
 ): Promise<AgentConversationRow[]> {
   const { orcaSessionId } = resolved
   // One namer per show, as one `worktree.ps` pass names its rows.
-  const name = runtime.orchestrationSenderNames.agentRowNamer()
+  const name = runtime.parts.mail.orchestrationSenderNames.agentRowNamer()
   const tabOf = (status: { paneKey: string; tabId?: string }) =>
     status.tabId ?? parsePaneKey(status.paneKey)?.tabId
   return (await agentConversationStatuses(resolved)).map(({ worktreeId, ...status }) => {

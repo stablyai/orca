@@ -125,7 +125,11 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
     deps.accountSwitch?.bind({
       running: () => !this.disposed,
-      cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
+      cancelling: (id, cut) =>
+        this.cancelling.has(JSON.stringify([id, identity(cut)])) ||
+        this.cancelling.has(
+          JSON.stringify([id, identity({ turnItemId: cut.turnItemId, resetsAt: 0 })])
+        ),
       readCut: async (id) => {
         // A sweep already in flight may have read the journal before this turn failed.
         const c = deps.sessions.has(id)
