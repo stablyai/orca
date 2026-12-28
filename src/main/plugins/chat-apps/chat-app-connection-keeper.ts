@@ -15,6 +15,7 @@ import type { PluginChatConnection } from '../workers/parent-process/plugin-work
 import type { ChatAppAccount } from './chat-app-account-store'
 import type { ChatAppInbox, ChatAppInboxAccount } from './chat-app-inbox'
 import type { ChatAppOutbox } from './chat-app-outbox'
+import type { ChatAppPresses } from './chat-app-presses'
 import {
   ChatAppLine,
   type ChatAppConnectResult,
@@ -31,6 +32,7 @@ export type ChatAppConnectionKeeperDeps = Pick<ChatAppLineDeps, 'store' | 'botEx
     'connected' | 'received' | 'seen' | 'people' | 'leave' | 'forget' | 'close'
   >
   outbox: Pick<ChatAppOutbox, 'connected' | 'disconnected' | 'repliesFilled'>
+  presses: Pick<ChatAppPresses, 'pressed'>
   bot: (botId: string) => Bot | undefined
   clearPluginData: (pluginKey: string, account: string) => void | Promise<void>
   /** From before `forgetBot` until the bot is gone: no login may come after the mark. */
@@ -375,6 +377,10 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
           throw new Error('it is not known yet whose message this is')
         }
         await this.deps.inbox.received(account, message, () => this.claim(record, message))
+      },
+      pressed: async (record, press) => {
+        const account = talker(record)
+        return account ? this.deps.presses.pressed(account, press) : {}
       },
       seen: async (record) => {
         const id = listedId(record)

@@ -4,6 +4,7 @@ import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-co
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   connectorPromptText,
+  promptCardEnd,
   type ConnectorPromptCards,
   type PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
@@ -117,21 +118,11 @@ export async function retireTelegramPrompts(
   why: PromptCardRetirement
 ): Promise<void> {
   for (const entry of prompts) {
-    const how =
-      why.kind === 'closed'
-        ? 'This prompt is no longer pending.'
-        : why.kind === 'answered_here'
-          ? '✓ Answered here'
-          : `✓ ${
-              why.answeredWith
-                ? `${entry.isApproval ? '' : 'Selected: '}${why.answeredWith} in Orca`
-                : 'Answered in Orca'
-            }`
     await client
       .editMessageText({
         chatId: entry.chatId,
         messageId: entry.messageId,
-        text: promptWithStatus(entry.promptText, how),
+        text: promptWithStatus(entry.promptText, promptCardEnd(why, entry.isApproval)),
         parseMode: 'HTML'
       })
       .catch(() => undefined)

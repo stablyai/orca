@@ -10,6 +10,21 @@ export type PromptCardRetirement =
   | { kind: 'answered_here' }
   | { kind: 'closed' }
 
+/** What a card says once nothing on it can be pressed any more. */
+export function promptCardEnd(why: PromptCardRetirement, isApproval: boolean): string {
+  if (why.kind === 'closed') {
+    return 'This prompt is no longer pending.'
+  }
+  const { answeredWith } = why.kind === 'answered' ? why : {}
+  return answeredWith
+    ? `✓ ${isApproval ? '' : 'Selected: '}${answeredWith} in Orca`
+    : `✓ Answered ${why.kind === 'answered' ? 'in Orca' : 'here'}`
+}
+
+/** What a card says once `person` pressed `label`. */
+export const promptCardPressed = (label: string, person: string, isApproval: boolean): string =>
+  `✓ ${isApproval ? label : `Selected: ${label}`} by ${person}`
+
 export type PromptCardOps<C> = {
   /** Null when shown as a note that never closes; rejects when nothing was shown. */
   post: (prompt: ConnectorPrompt) => Promise<C | null>

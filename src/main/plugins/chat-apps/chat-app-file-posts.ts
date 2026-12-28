@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
-import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
+import type {
+  ChatMessageAt,
+  ChatOutgoing,
+  ChatSendResult
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import type {
   OutboundFileItem,
   OutboundFileSendResult
@@ -25,6 +30,17 @@ export const threadAround = ({
   id?: string
   thread?: string
 }): string | undefined => (thread === id ? undefined : thread)
+
+/** Where a post of ours is, for a change of it. */
+export function postAt(
+  externalId: string,
+  message: string,
+  said: { thread?: string; sentTo?: string }
+): ChatMessageAt {
+  const thread = threadAround({ id: message, thread: said.thread }) ?? said.sentTo
+  const { chat } = parsePluginConversation(externalId)
+  return { chat, message, ...(thread ? { thread } : {}) }
+}
 
 /** The conversation the files go to. */
 export type ChatAppFilePlace = {

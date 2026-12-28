@@ -33,6 +33,7 @@ export const CHAT_HOST_METHODS = {
   received: 'chat.received',
   /** A message the worker could not read, so that Orca can tell the owner. */
   refused: 'chat.refused',
+  pressed: 'chat.pressed',
   status: 'chat.status'
 } as const
 
@@ -152,6 +153,22 @@ const refusalSchema = lazyZodSchema(() =>
 )
 export type ChatRefusal = z.infer<typeof refusalSchema>
 
+const messageAtSchema = lazyZodSchema(() =>
+  z.object({ chat: id(), thread: id().optional(), message: id() })
+)
+const pressSchema = lazyZodSchema(() =>
+  z.object({ id: id(), at: messageAtSchema, button: id(), sender: personSchema })
+)
+/** Somebody pressed a button under a post. */
+export type ChatPress = z.infer<typeof pressSchema>
+export const readChatPress = (press: unknown): ChatPress => pressSchema.parse(press)
+
+export const chatPressedParamsSchema = lazyZodSchema(() =>
+  z.object({ connection: connectionId(), press: pressSchema })
+)
+/** `note`: only for who pressed. `post`: the new look of the post. */
+export type ChatPressed = { note?: string; post?: ChatChange }
+
 export const chatRefusedParamsSchema = lazyZodSchema(() =>
   z.object({ connection: connectionId(), refusal: refusalSchema })
 )
@@ -214,7 +231,8 @@ const chatConnectedSchema = lazyZodSchema(() =>
           .optional(),
         mentions: z.boolean().optional()
       }),
-      files: z.object({ maxBytes: z.number().int().positive() }).optional()
+      files: z.object({ maxBytes: z.number().int().positive() }).optional(),
+      buttons: z.object({ max: z.number().int().positive() }).optional()
     })
   })
 )
@@ -269,6 +287,11 @@ export function readChatSendResult(answer: unknown): ChatSendResult {
   return parsed.success ? parsed.data : { kind: 'unknown' }
 }
 
+/** `id`: at most 40 plain characters. */
+export type ChatButton = { id: string; label: string }
+/** Without `buttons` they stay as they are. */
+export type ChatChange = { text: string; buttons?: ChatButton[] }
+
 export type ChatOutgoing = {
   /** A UUID, the same when Orca tries again. */
   id: string
@@ -278,12 +301,13 @@ export type ChatOutgoing = {
   text: string
   tags?: ChatTag[]
   files?: { name: string; path: string }[]
+  buttons?: ChatButton[]
   /** Changed and taken away later; posted without a sound. */
   working?: true
 }
 
 /** Points at one post. */
-export type ChatMessageAt = { chat: string; thread?: string; message: string }
+export type ChatMessageAt = z.infer<typeof messageAtSchema>
 
 export type ChatLogin = Record<string, string>
 

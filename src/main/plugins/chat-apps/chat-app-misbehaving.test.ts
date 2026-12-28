@@ -8,6 +8,7 @@ import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import type { PluginService } from '../plugin-service'
 import type { ChatAppConnectionKeeper } from './chat-app-connection-keeper'
 import type { ChatAppOwnerNotice } from './chat-app-outbox'
+import { noPresses } from './chat-app-accounts.test-fixture'
 
 const KEY = 'samples.my-app'
 const ID = `${KEY}/my-app/chat.example.com/scout`
@@ -112,6 +113,7 @@ class World {
         close: () => undefined
       },
       outbox,
+      presses: noPresses,
       clearPluginData: () => undefined,
       onStateChanged: () => notices.changed({ kinds: ['settings'] })
     })

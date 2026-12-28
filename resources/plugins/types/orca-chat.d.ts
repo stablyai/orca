@@ -214,13 +214,15 @@ declare module 'orca/chat' {
     ): Promise<Result<{ messages: Incoming[] }>> // the last ones, oldest first, also those of the bot
   }
 
-  // Orca does not call the parts below yet.
-
-  // Buttons and forms.
+  // Buttons, on the choices of a question. Still written as text if there are more choices than `max`.
+  // This part may change: no app that wants its answer within seconds has used it yet.
 
   export interface Limits {
-    buttons?: { max: number; forms?: number }
-  } // forms: most questions
+    buttons?: ButtonLimits
+  }
+  export interface ButtonLimits {
+    max: number
+  }
   export interface Outgoing {
     buttons?: Button[]
   }
@@ -229,23 +231,45 @@ declare module 'orca/chat' {
   } // left out: they stay; empty: they go
   export interface Button {
     id: string // at most 40 plain characters; give it back unchanged
-    label: string
-    style?: 'good' | 'bad' // for example Allow and Deny
-    form?: true // pressing it brings a form
+    label: string // a long one also stands in the text of the post
   }
 
   export interface Chat {
-    pressed?(press: Press): Promise<{
-      note?: string // only for this person
-      post?: Change // the new look of the post
-      form?: Question[] // show it now
-    }>
+    // Answers within 2 seconds. Apply all of it at once: some apps allow it only now. If it rejects,
+    // tell the person to try again, and never show it as a yes.
+    pressed?(press: Press): Promise<PressAnswer>
   }
   export interface Press {
     id: string // of this press, so that a repeated one counts once
     at: MessageAt // the post with the button
     button: string
     sender: Person
+  }
+  export interface PressAnswer {
+    note?: string // only for this person
+    post?: Change // the new look of the post
+  }
+
+  // Orca does not call the parts below yet.
+
+  // Colours of buttons, for example Allow and Deny.
+
+  export interface Button {
+    style?: 'good' | 'bad'
+  }
+
+  // Forms: several questions at once.
+
+  export interface ButtonLimits {
+    forms?: number // most questions
+  }
+  export interface Button {
+    form?: true // pressing it brings a form
+  }
+  export interface PressAnswer {
+    form?: Question[] // show it now
+  }
+  export interface Press {
     answers?: { question: string; picked?: string[]; typed?: string }[] // when a form is sent
   }
 

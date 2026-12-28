@@ -594,8 +594,9 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
     saved: async () => undefined,
     wasQuestion: (_account: string, _chat: string, post: string) => post === 'post-1'
   }
+  const outbox = { say, connectionOf: () => undefined }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const deps = { seam: () => seam, host: () => ({}), outbox: { say }, state, working } as never
+  const deps = { seam: () => seam, host: () => ({}), outbox, state, working } as never
   const questions = new ChatAppQuestions(deps)
   questions.watch()
   await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(1))

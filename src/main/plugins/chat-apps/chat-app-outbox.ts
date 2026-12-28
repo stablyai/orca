@@ -1,10 +1,13 @@
-import { randomUUID } from 'node:crypto'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '#shared/bot-types'
 import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type {
+  ChatButton,
+  ChatOutgoing,
+  ChatSendResult
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotOwnerNoticeCode } from '../../bots/core/bot-owner-notice-copy'
@@ -14,7 +17,6 @@ import {
 } from '../../external-conversations/external-conversation-leave-lines'
 import {
   drainLocalReplies,
-  isLocalDirectDeliveryId,
   localReplyText
 } from '../../external-conversations/local-connector-replies'
 import {
@@ -26,11 +28,13 @@ import type { LocalFileWay, OutboundFileSendResult } from '../../local-connector
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import {
   sendChatAppFiles,
+  postAt,
   threadAround,
   type ChatAppAnswerEnd,
   type ChatAppFilePlace
 } from './chat-app-file-posts'
 import type { ChatAppInboxAccount } from './chat-app-inbox'
+import { answerKey, newPost, questionOf, type Row } from './chat-app-answer-rows'
 import { halvePost, toPosts } from './chat-app-post-text'
 import { keep, type ChatAppPlan, type ChatAppStateStore } from './chat-app-state-store'
 import { takeTags } from './chat-app-tags'
@@ -65,8 +69,10 @@ export type ChatAppOutboxDeps = {
   now?: () => number
 }
 
+/** `text`: the last post that was tried; `sentTo`: the thread it went to. */
+type ChatAppSaid = ChatSendResult & { text?: string; sentTo?: string }
+
 type Open = { account: ChatAppInboxAccount; connection: PluginChatConnection }
-type Row = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 /** `wait`: also what comes after it in the conversation. */
 type Outcome = 'over' | 'wait'
 
@@ -128,14 +134,21 @@ export class ChatAppOutbox {
     account: string,
     externalId: string,
     text: string,
-    { asksIn, ...options }: { replyTo?: string; joins?: true; asksIn?: string } = {}
-  ): Promise<ChatSendResult> {
+    {
+      asksIn,
+      buttons,
+      ...options
+    }: { replyTo?: string; joins?: true; asksIn?: string; buttons?: ChatButton[] } = {}
+  ): Promise<ChatAppSaid> {
     const open = this.open.get(account)
-    let result: ChatSendResult = { kind: 'later' }
+    let result: ChatAppSaid = { kind: 'later' }
     let thread: string | undefined
-    for (const post of open ? await toPosts(text, open.connection.limits.text) : []) {
-      const next = newPost(post)
-      result = (await this.send(open!, externalId, next, { ...options, thread })) ?? result
+    const posts = open ? await toPosts(text, open.connection.limits.text) : []
+    for (const [index, post] of posts.entries()) {
+      const isLast = index === posts.length - 1
+      const next = { ...newPost(post), ...(buttons && isLast ? { buttons } : {}) }
+      const sent = await this.send(open!, externalId, next, { ...options, thread })
+      result = sent ? { ...sent, text: post } : result
       if (result.kind === 'unknown' && asksIn) {
         this.notify(open!, 'answerUnsure', next.id, asksIn, post)
       }
@@ -156,9 +169,7 @@ export class ChatAppOutbox {
     if (result?.kind !== 'done' || !result.id) {
       return undefined
     }
-    const thread = threadAround(result) ?? result.sentTo
-    const { chat } = parsePluginConversation(externalId)
-    return { chat, message: result.id, ...(thread ? { thread } : {}) }
+    return postAt(externalId, result.id, result)
   }
 
   /** How files of the assistant get there; null while the account is not connected. */
@@ -461,7 +472,7 @@ export class ChatAppOutbox {
   private async send(
     open: Open,
     externalId: string,
-    post: Pick<ChatOutgoing, 'id' | 'text' | 'tags' | 'working' | 'files'>,
+    post: Pick<ChatOutgoing, 'id' | 'text' | 'tags' | 'working' | 'files' | 'buttons'>,
     options: {
       replyTo?: string
       joins?: true
@@ -487,14 +498,15 @@ export class ChatAppOutbox {
         root === undefined ? (id ?? options.thread) : state.threadOf(account.id, chat, externalId)
       const thread = options.alone ? options.thread : known
       const question = options.alone || kind === 'direct' ? undefined : (replyTo ?? root)
-      const { id: postId, text, tags, working, files } = post
+      const { id: postId, text, tags, working, files, buttons } = post
       const plain = {
         id: postId,
         chat,
         text,
         ...(tags ? { tags } : {}),
         ...(working ? { working } : {}),
-        ...(files ? { files } : {})
+        ...(files ? { files } : {}),
+        ...(buttons ? { buttons } : {})
       }
       let alone: true | undefined
       let result = await connection.send({
@@ -546,17 +558,4 @@ export class ChatAppOutbox {
       }
     }
   }
-}
-
-const answerKey = (externalId: string, answerDeliveryId: string): string =>
-  `${externalId}\0${answerDeliveryId}`
-
-const newPost = (text: string): ChatAppPlan['posts'][number] => ({ id: randomUUID(), text })
-
-/** The message that an answer is for; a report has none. */
-function questionOf({ fill }: Row): string | undefined {
-  const [, message] = fill.answerDeliveryId.split('/')
-  return message && !isLocalDirectDeliveryId(fill.answerDeliveryId)
-    ? decodeURIComponent(message)
-    : undefined
 }

@@ -30,6 +30,7 @@ export async function checkChatAppLogin(
         received: async () => {
           throw new Error('this only checks the login')
         },
+        pressed: async () => ({}),
         refused: () => undefined,
         status: ({ state, text }) => {
           if (state !== 'ok') {

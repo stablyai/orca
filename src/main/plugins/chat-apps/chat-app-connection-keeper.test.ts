@@ -8,6 +8,7 @@ import {
   emptyOutbox,
   FakePlugin,
   noConversations,
+  noPresses,
   SCOUT
 } from './chat-app-accounts.test-fixture'
 
@@ -313,6 +314,7 @@ describe('ChatAppConnectionKeeper', () => {
       listAccounts: async () => undefined,
       inbox: emptyInbox,
       outbox: emptyOutbox,
+      presses: noPresses,
       clearPluginData: () => undefined
     })
     const started = keeper.start()
