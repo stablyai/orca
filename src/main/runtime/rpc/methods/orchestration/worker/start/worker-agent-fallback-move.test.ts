@@ -512,4 +512,39 @@ describe('worker fallback agents', () => {
       vi.useRealTimers()
     }
   })
+
+  it('keeps the stop pending on disk until the move’s mail is written', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      let writable = false
+      const write = vi.fn(() => writable)
+      const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+        move.deliver(write)
+      })
+      const stored = vi.fn()
+      const deps = {
+        getDb: () => fixture.db,
+        isWaitingForMail: () => false,
+        notify: () => {},
+        agentFallback: handoffs.handOff.bind(handoffs)
+      }
+      const id = stopReportId(first.dispatchId, 'usage-limit')
+      expect(
+        sendWorkerReport(fixture.db, { kind: 'local', dispatch }, limitedStop(), id, deps, stored)
+      ).toBe(true)
+      await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+      expect(stored).not.toHaveBeenCalled()
+      writable = true
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(write.mock.results.at(-1)?.value).toBe(true)
+      expect(stored).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

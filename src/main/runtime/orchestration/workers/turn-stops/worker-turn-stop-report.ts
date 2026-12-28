@@ -150,12 +150,14 @@ export type WorkerTurnStopReportDeps = {
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
   usageLimitStall?: UsageLimitStallTimers
   /** True when Orca takes this stop over by starting the Task on the worker's next fallback agent;
-   *  `report` sends the usual report instead, when that move cannot happen. */
+   *  `report` sends the usual report instead, when that move cannot happen. `stored` runs once the
+   *  move's mail is written, so the stop stays pending on disk until then. */
   agentFallback?: (
     db: OrchestrationDb,
     dispatch: DispatchContextRow,
     stop: WorkerTurnStop,
-    report: () => boolean
+    report: () => boolean,
+    stored: () => void
   ) => boolean
 }
 
@@ -218,12 +220,14 @@ export function sendWorkerReport(
   const dispatchId = workerTurnStopDispatchId(target)
   if (
     target.kind === 'local' &&
-    deps.agentFallback?.(db, target.dispatch, stop, () =>
-      // `stored` already ran below; a later run would write back a row read before the move.
-      sendWorkerReport(db, target, stop, id, { ...deps, agentFallback: undefined })
+    deps.agentFallback?.(
+      db,
+      target.dispatch,
+      stop,
+      () => sendWorkerReport(db, target, stop, id, { ...deps, agentFallback: undefined }),
+      stored
     )
   ) {
-    stored()
     return true
   }
   const subject = describeStopSubject(stop)

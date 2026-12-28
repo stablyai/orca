@@ -110,7 +110,8 @@ export class WorkerAgentFallbackHandoffs {
     db: OrchestrationDb,
     dispatch: DispatchContextRow,
     stop: WorkerTurnStop,
-    report: () => boolean
+    report: () => boolean,
+    stored: () => void = () => {}
   ): boolean {
     const id = dispatch.id
     if (this.handoffs.has(id)) {
@@ -142,15 +143,23 @@ export class WorkerAgentFallbackHandoffs {
       entry.retry.unref?.()
     }
     let delivered = false
+    // The stop stays pending on disk until mail of the move is written, so a restart still owes it.
+    const written = (write: () => boolean) => {
+      const sent = write()
+      if (sent) {
+        stored()
+      }
+      return sent
+    }
     const deliver = (write: () => boolean) => {
       delivered = true
       if (entry.released) {
         return false
       }
-      const sent = write()
+      const sent = written(write)
       // Mail that could not be written stays owed until it is.
       if (!sent && !entry.retry) {
-        retry(write, REPORT_RETRIES)
+        retry(() => written(write), REPORT_RETRIES)
       }
       return sent
     }

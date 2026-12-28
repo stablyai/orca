@@ -314,10 +314,30 @@ function reconcileWorkerReport(
           ? stopReportId(dispatchId, row.fence)
           : (startOutcomeReportIdFor(db, target, rest) ??
             presenceReportId(dispatchId, row.generation))
-  const sent = sendWorkerReport(db, target, rest, id, deps, () =>
-    writeWorkerPresence(db, dispatchId, decided(finishedMail))
-  )
-  return sent || keep()
+  let settled = false
+  let late = false
+  const sent = sendWorkerReport(db, target, rest, id, deps, () => {
+    settled = true
+    if (!late) {
+      writeWorkerPresence(db, dispatchId, decided(finishedMail))
+      return
+    }
+    // A fallback move's mail lands later: settle the row only while it still holds this rest.
+    const now = readWorkerPresence(db, dispatchId)
+    if (now && now.generation === row.generation && now.report !== null) {
+      writeWorkerPresence(db, dispatchId, {
+        ...now,
+        report: null,
+        reportedGeneration: row.generation,
+        reportedMailCount: finishedMail ?? now.reportedMailCount
+      })
+    }
+  })
+  late = true
+  if (!settled) {
+    keep()
+  }
+  return sent
 }
 
 /** A build before the presence table may already have told the coordinator of this rest, by its own key.
