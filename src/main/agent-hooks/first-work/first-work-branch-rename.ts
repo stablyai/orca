@@ -317,8 +317,8 @@ async function runAutoRename(
   if (deps.renameWorktreeFolder && !folderBlocked) {
     try {
       folderRenamed = await deps.renameWorktreeFolder(worktreeId, newBranchLeaf)
-    } catch (error) {
-      console.warn('[auto-branch-rename] folder rename failed:', error)
+    } catch {
+      console.warn('[auto-branch-rename] folder rename failed')
     }
   }
 
