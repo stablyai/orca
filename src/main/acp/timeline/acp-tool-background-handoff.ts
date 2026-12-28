@@ -145,7 +145,7 @@ export class AcpToolBackgroundHandoff {
     return this.pruneExpiredUnverified(now)
   }
 
-  usageLimitWork(now: number, dialect: AcpDialect): 'command' | 'schedule-or-workflow' | undefined {
+  usageLimitWork(now: number, hold: AcpDialect['canOutliveFailedTurn']) {
     let command = false
     for (const entry of this.active.values()) {
       if (entry.holdUntil !== undefined && now >= entry.holdUntil) {
@@ -159,7 +159,7 @@ export class AcpToolBackgroundHandoff {
         continue
       }
       const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
-      if (name && dialect.canOutliveFailedTurn?.({ name })) {
+      if (name && hold?.({ name })) {
         return 'schedule-or-workflow'
       }
     }

@@ -284,10 +284,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   usageLimitWork = (id: string) => {
     const session = this.session(id)
     return session?.spec.agent === 'antigravity' && !session.ended
-      ? session.lane?.translator.ownership.tools.backgrounded.usageLimitWork(
-          this.now(),
-          session.spec.dialect
-        )
+      ? session.lane?.translator.usageLimitWork(this.now())
       : undefined
   }
 

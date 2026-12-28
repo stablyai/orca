@@ -399,10 +399,83 @@ it.each(['same', 'earlier'])(
         expect.objectContaining({ taskId: 'timer', state: 'unverifiable' })
       )
     }
-    const calls = h.translator.ownership.tools.backgrounded
-    expect(calls.usageLimitWork(500, ANTIGRAVITY_ACP_DIALECT)).toBe('schedule-or-workflow')
+    expect(h.translator.usageLimitWork(500)).toBe('schedule-or-workflow')
     h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' }, 600)
-    expect(calls.usageLimitWork(700, ANTIGRAVITY_ACP_DIALECT)).toBe('command')
-    expect(calls.usageLimitWork(4_000_000, ANTIGRAVITY_ACP_DIALECT)).toBeUndefined()
+    expect(h.translator.usageLimitWork(700)).toBe('command')
+    expect(h.translator.usageLimitWork(4_000_000)).toBeUndefined()
+  }
+)
+
+it.each(['20s cron', '5m timer', '40m timer'] as const)(
+  'bounds the account hold from the first quota failure for a %s',
+  (kind) => {
+    const h = createHarness()
+    const start = 60_000
+    const work = (at: number) => h.translator.usageLimitWork(at)
+    const quota = (at: number) =>
+      h.update(
+        {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: '\n⚠ You have exhausted your quota on this model.\n' }
+        },
+        at
+      )
+    h.translator.openPrompt('schedule', 10)
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'timer',
+        name: 'schedule',
+        title: 'schedule',
+        kind: 'other',
+        status: 'in_progress',
+        rawInput: {
+          IsDaemon: true,
+          DurationSeconds: kind === '20s cron' ? 20 : kind === '5m timer' ? 300 : 2400
+        }
+      },
+      100
+    )
+    h.apply(h.translator.promptResult('schedule', { stopReason: 'end_turn' }, 200), 200)
+    h.translator.openPrompt('limited', start - 100)
+    quota(start - 1)
+    h.apply(h.translator.promptResult('limited', { stopReason: 'end_turn' }, start), start)
+    const update = (status: string, at: number) =>
+      h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status }, at)
+    if (kind === '5m timer') {
+      expect(work(300_000 - 1)).toBe('schedule-or-workflow')
+      update('completed', 300_000)
+      expect(work(300_000)).toBeUndefined()
+      return
+    }
+    if (kind === '20s cron') {
+      for (let elapsed = 20_000; elapsed < 900_000; elapsed += 20_000) {
+        const at = start + elapsed
+        update('in_progress', at - 3)
+        h.update(
+          { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Timer fired.' } },
+          at - 2
+        )
+        quota(at - 1)
+        h.apply(h.translator.endAgentTurn(at), at)
+      }
+    }
+    expect(work(start + 899_999)).toBe('schedule-or-workflow')
+    expect(work(start + 900_000)).toBeUndefined()
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['timer'])
+    if (kind === '40m timer') {
+      h.translator.openPrompt('recovered', start + 910_000)
+      h.apply(
+        h.translator.promptResult('recovered', { stopReason: 'end_turn' }, start + 911_000),
+        start + 911_000
+      )
+      h.translator.openPrompt('limited-again', start + 920_000)
+      quota(start + 921_000)
+      h.apply(
+        h.translator.promptResult('limited-again', { stopReason: 'end_turn' }, start + 922_000),
+        start + 922_000
+      )
+      expect(work(start + 923_000)).toBe('schedule-or-workflow')
+    }
   }
 )

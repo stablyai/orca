@@ -66,6 +66,7 @@ export class AcpTimelineTranslator {
   beforeUpdate?: (update: SessionUpdate | undefined) => void
   /** Runs for a card this session's own agent opens live, before the card joins a turn. */
   beforeRequest?: (request: AcpSteerReadRequest) => void
+  private scheduleHoldUntil?: number
   private readonly agentTurns: AcpAgentTurns
   private readonly updateContext: AcpPreparedSessionUpdateContext
 
@@ -133,6 +134,11 @@ export class AcpTimelineTranslator {
   endAgentTurn(at: number, stopReason = 'end_turn', cancel?: AcpPromptCancel) {
     const turn = this.agentTurns.take(this.activeTurn, at, stopReason)
     return turn ? this.endTurn(turn, { stopReason, at, ...(cancel ? { cancel } : {}) }) : []
+  }
+
+  usageLimitWork(now: number) {
+    const hold = now < (this.scheduleHoldUntil ?? 0) ? this.dialect.canOutliveFailedTurn : undefined
+    return this.ownership.tools.backgrounded.usageLimitWork(now, hold)
   }
 
   isSyntheticBackgroundTask = (taskId: string): boolean => this.ownership.tools.backgrounds(taskId)
@@ -311,6 +317,11 @@ export class AcpTimelineTranslator {
         ...this.failures.ended(turn, ending),
         ...acpTurnEndEvents(this.options.sessionId, turn, resolved)
       )
+      if (this.failures.usageLimited(turn)) {
+        this.scheduleHoldUntil ??= ending.at + 15 * 60_000
+      } else if (resolved.stopReason === 'end_turn' && this.prompts.current?.turn === turn) {
+        this.scheduleHoldUntil = undefined
+      }
     }
     this.end(turn)
     if (this.prompts.current?.turn === turn) {
