@@ -102,23 +102,23 @@ export type LinearIssueListRow =
 export function getLinearIssueGridTemplate(
   visibleProperties: ReadonlySet<LinearDisplayProperty>
 ): string {
-  const columns = ['96px', 'minmax(240px,1.55fr)']
+  const columns = ['88px', 'minmax(180px,1.55fr)']
   if (visibleProperties.has('labels')) {
-    columns.push('minmax(168px,0.9fr)')
+    columns.push('minmax(104px,0.9fr)')
   }
   if (visibleProperties.has('team')) {
-    columns.push('minmax(172px,0.9fr)')
+    columns.push('minmax(80px,0.9fr)')
   }
   if (visibleProperties.has('state')) {
     columns.push('138px')
   }
   if (visibleProperties.has('assignee')) {
-    columns.push('64px')
+    columns.push('80px')
   }
   if (visibleProperties.has('updated')) {
-    columns.push('104px')
+    columns.push('96px')
   }
-  // Why: Worktrees is icon-only (open vs start); keep it narrow so issue title keeps the room.
-  columns.push('64px')
+  // Why: Workspaces is icon-only (open vs start); only its title needs this much.
+  columns.push('100px')
   return columns.join(' ')
 }
