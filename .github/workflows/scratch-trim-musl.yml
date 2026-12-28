@@ -17,8 +17,8 @@ jobs:
       - uses: ./.github/actions/build-mobile-web-bundle
       - run: |
           rm -rf node_modules
-          docker run --rm --init --detach --name a -e ORCA_BACKGROUND_LAUNCH=1 -e ORCA_TELEMETRY_DISABLED=1 -v "$GITHUB_WORKSPACE:/work" -w /work node:24.22.1-alpine@sha256:6a1c190e17215d844926b0677f4bf87273ff7d5e54db06d3b5b5863ab0b09a3d sleep infinity
-          docker exec -i a sh -s <<'IN'
+          docker run --rm --init --detach --name musl -e ORCA_BACKGROUND_LAUNCH=1 -e ORCA_TELEMETRY_DISABLED=1 -v "$GITHUB_WORKSPACE:/work" -w /work node:24.22.1-alpine@sha256:6a1c190e17215d844926b0677f4bf87273ff7d5e54db06d3b5b5863ab0b09a3d sleep infinity
+          docker exec -i musl sh -s <<'IN'
           set -eu
           apk add --no-cache bash git libstdc++ python3 make g++
           git config --global --add safe.directory /work
