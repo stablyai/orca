@@ -54,7 +54,12 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal, params.origin))
   const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
   const creationTargetFor = (callerWorktreeId: string) =>
-    resolveWorkerWorktreeCreationTarget({ runtime, requestedWorktree, callerWorktreeId, ...params })
+    resolveWorkerWorktreeCreationTarget({
+      catalog: runtime.parts.catalog,
+      requestedWorktree,
+      callerWorktreeId,
+      ...params
+    })
   const coordinatorWorktreeId = await refuseUnmatchedWorkerSelector(
     { flag: '--from', value: params.from },
     () => resolveDispatchCallerWorktreeId(runtime, params.from, callerSession)
@@ -93,7 +98,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       resolvedWorktreeId: resolvedWorktree?.id
     })
   }
-  await assertLocalWorktree(runtime, claudeAccount && resolvedWorktree?.id)
+  await assertLocalWorktree(runtime.parts.catalog, claudeAccount && resolvedWorktree?.id)
   const preflight = await preflightWorkerLaunchMode({
     ...args,
     params,

@@ -101,7 +101,7 @@ export function harness(options: {
       getSettings: () => (options.settings === undefined ? STRUCTURED_PREFERENCE : options.settings)
     }),
     getStructuredAgentSessionCreateSupport,
-    listRepos: () => options.repos ?? []
+    parts: { catalog: { listRepos: () => options.repos ?? [] } }
   }
   return {
     calls,

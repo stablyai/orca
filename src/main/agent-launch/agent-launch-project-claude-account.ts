@@ -1,10 +1,14 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { resolveProjectClaudeAccount } from '../claude-accounts/project-claude-account-resolution'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { WorkspaceLookupsPart } from '../runtime/workspaces/catalog/workspace-lookups-part'
 import type { AgentLaunchSupportPlace, CreateSupportRuntime } from './agent-launch-support-place'
 
-export type AgentLaunchModeHostRuntime = CreateSupportRuntime &
-  Partial<Pick<OrcaRuntimeService, 'listRepos' | 'showRepo'>>
+export type ProjectClaudeAccountRuntime = Pick<OrcaRuntimeService, 'showRepo'> & {
+  parts: { catalog: Pick<WorkspaceLookupsPart, 'listRepos'> }
+}
+
+export type AgentLaunchModeHostRuntime = CreateSupportRuntime & ProjectClaudeAccountRuntime
 
 export const PROJECT_CLAUDE_ACCOUNT_DETAIL =
   'this project runs Claude on its saved account, which only a terminal can do'
@@ -15,7 +19,7 @@ export const PROJECT_CLAUDE_ACCOUNT_DETAIL =
  * host-side launch downgrades the way the renderer's plan does. An unresolvable repo is unpinned.
  */
 export async function projectClaudeAccountForLaunch(
-  runtime: Partial<Pick<OrcaRuntimeService, 'listRepos' | 'showRepo'>>,
+  runtime: ProjectClaudeAccountRuntime,
   place: AgentLaunchSupportPlace,
   agent: TuiAgent | undefined
 ): Promise<string | undefined> {
@@ -23,10 +27,10 @@ export async function projectClaudeAccountForLaunch(
     return undefined
   }
   if ('repoSelector' in place) {
-    const repo = await runtime.showRepo?.(place.repoSelector).catch(() => undefined)
+    const repo = await runtime.showRepo(place.repoSelector).catch(() => undefined)
     return repo ? resolveProjectClaudeAccount({ getRepo: () => repo, repoId: repo.id }) : undefined
   }
-  const repos = runtime.listRepos?.() ?? []
+  const repos = runtime.parts.catalog.listRepos()
   return resolveProjectClaudeAccount({
     getRepo: (repoId) => repos.find((repo) => repo.id === repoId),
     worktreeId: place.worktreeId

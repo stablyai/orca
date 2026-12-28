@@ -27,7 +27,7 @@ export function resolveWorkerClaudeAccount(
  * No worktree id means no `--account` or a worktree this start creates, which is checked there.
  */
 export async function assertLocalWorktree(
-  runtime: {
+  catalog: {
     showTerminalWorkspaceLaunchScope(selector: string): Promise<{ connectionId?: string | null }>
   },
   worktreeId: string | undefined
@@ -35,7 +35,7 @@ export async function assertLocalWorktree(
   if (!worktreeId) {
     return
   }
-  const scope = await runtime.showTerminalWorkspaceLaunchScope(`id:${worktreeId}`)
+  const scope = await catalog.showTerminalWorkspaceLaunchScope(`id:${worktreeId}`)
   if (scope.connectionId) {
     throw new OrchestrationError(
       'invalid_argument',

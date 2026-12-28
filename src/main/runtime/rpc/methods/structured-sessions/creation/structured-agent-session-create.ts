@@ -88,7 +88,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     args.structuredAgentCliSourceEvidence ??
     (args.resumeFrom?.cliSource
       ? captureStructuredAgentCliSource(
-          () => args.runtime.getAgentProviderSessionRows(),
+          () => args.runtime.parts.agents.getAgentProviderSessionRows(),
           args.resumeFrom.cliSource,
           (source) => args.runtime.getStructuredAgentCliSourceRoute(source)
         )
@@ -105,7 +105,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
     ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
   })
-  refuseClaudeChatInPinnedProject(args.runtime, args.agent, resolved.location)
+  refuseClaudeChatInPinnedProject(args.runtime.parts.catalog, args.agent, resolved.location)
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
     sessionId: args.envelope.sessionId,

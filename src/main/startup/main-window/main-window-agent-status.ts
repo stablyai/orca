@@ -38,7 +38,7 @@ let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentSt
 function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
   const hint = { connectionId }
   return (
-    state.core.runtime?.resolveWorkspaceIdentity(worktreeId, hint) ??
+    state.core.runtime?.parts.catalog.resolveWorkspaceIdentity(worktreeId, hint) ??
     workspaceIdentityFor(worktreeId, hint)
   )
 }
@@ -234,8 +234,9 @@ export function installMainWindowAgentStatusListeners(
       return
     }
     const runtime = state.core.runtime
-    const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
-    const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
+    const orchestration =
+      runtime?.parts.agents.getAgentStatusOrchestrationContextForPaneKey(paneKey)
+    const terminalHandle = runtime?.parts.agents.getAgentStatusTerminalHandleForPaneKey(paneKey)
     const claudeAccountId = mainWindowPinnedClaudeAccountId({ paneKey, connectionId })
     const statusEvent = {
       ...(authorityRestartId && isReplay !== true ? { authorityRestartId } : {}),

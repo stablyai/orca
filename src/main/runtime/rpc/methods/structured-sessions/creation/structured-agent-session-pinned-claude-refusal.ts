@@ -2,16 +2,16 @@ import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-s
 import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { isClaudeChatBlockedByProjectPin } from '../../../../../claude-accounts/project-claude-account-chat-block'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { WorkspaceLookupsPart } from '../../../../workspaces/catalog/workspace-lookups-part'
 
 export function refuseClaudeChatInPinnedProject(
-  runtime: Pick<OrcaRuntimeService, 'listRepos'>,
+  catalog: Pick<WorkspaceLookupsPart, 'listRepos'>,
   agent: StructuredAgentId,
   location: AgentSessionExecutionLocation
 ): void {
   if (
     agent === 'claude' &&
-    isClaudeChatBlockedByProjectPin({ repos: runtime.listRepos(), ...location })
+    isClaudeChatBlockedByProjectPin({ repos: catalog.listRepos(), ...location })
   ) {
     throw agentSessionRefusalError(
       'agent_session_operation_invalid',
