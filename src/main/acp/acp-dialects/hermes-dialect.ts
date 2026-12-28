@@ -108,6 +108,7 @@ function requestEndsWithPrompt(method: string, params: unknown): boolean {
 export const HERMES_ACP_DIALECT: AcpDialect = {
   // Opt into ACP RFD #1992 subagent_update events once Hermes ships them (NousResearch/hermes-agent#137380).
   clientCapabilities: { subagents: {} },
+  probesModelEfforts: 'on-demand',
   steerCommand: {
     receipt(text) {
       // Match Python's 80-code-point preview, including astral characters and line breaks.
