@@ -187,7 +187,9 @@ export function getPowerShellClaudeShellFunction(): string {
   return `if (($env:ORCA_CLAUDE_PROFILE_POINTER -or $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} -or $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}') -and
     (Get-Command claude -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript)) {
 function Global:claude {
-    $ns = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', 'ANTHROPIC_CUSTOM_HEADERS', ${POWERSHELL_AUTH_NAMES})
+    $h = 'ANTHROPIC_CUSTOM_HEADERS'
+    $an = @('ORCA_CLAUDE_INJECTED_CONFIG_DIR', ${POWERSHELL_AUTH_NAMES})
+    $ns = $an + 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', $h
     $sv = @{}
     foreach ($n in $ns) { $sv[$n] = [Environment]::GetEnvironmentVariable($n) }
     try {
@@ -201,10 +203,10 @@ function Global:claude {
         }
         $u = $env:ORCA_CLAUDE_USER_CONFIG_DIR
         $ow = ("$u" -replace '/', '\\').TrimEnd('\\')
-        if ($env:${CLAUDE_PINNED_CONFIG_DIR_ENV}) {
-            foreach ($name in @('ORCA_CLAUDE_INJECTED_CONFIG_DIR', ${POWERSHELL_AUTH_NAMES})) { Remove-Item "Env:$name" -ea 0 }
-            if ($env:ANTHROPIC_CUSTOM_HEADERS -match '${AUTH_HEADER_PATTERN}') { Remove-Item Env:ANTHROPIC_CUSTOM_HEADERS }
-            $env:CLAUDE_CONFIG_DIR = $env:${CLAUDE_PINNED_CONFIG_DIR_ENV}
+        if ($pn = $env:${CLAUDE_PINNED_CONFIG_DIR_ENV}) {
+            if ($sv[$h] -match '${AUTH_HEADER_PATTERN}') { $an += $h }
+            Remove-Item ($an -replace '^', 'Env:') -ea 0
+            $env:CLAUDE_CONFIG_DIR = $pn
         } elseif (!$pt -or (
             $env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
             (!$ow -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $ow))) {
