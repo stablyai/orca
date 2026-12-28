@@ -27,7 +27,10 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
+import {
+  worktreeOwnerHostIds,
+  worktreeOwnerMatchesHost
+} from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { sortBotsBySidebarOrder } from '../../../../../shared/bots/workspaces/bot-homes'
 import {
   BOT_TAKE_OVER_GOAL_MAX,
@@ -87,11 +90,12 @@ export function HandToBotFlow({
   const [madeBotKey, setMadeBotKey] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
   // The same id can also name a copy on another computer, so the clicked row says which one this is.
-  const workspaceHostId = useAppStore((s) =>
-    worktree.hostId
-      ? worktreeOwnerHostIds(worktree)[0]
-      : getExecutionHostIdForWorktree(s, worktree.id)
-  )
+  const workspaceHostId = useAppStore((s) => {
+    const hostId = getExecutionHostIdForWorktree(s, worktree.id)
+    return !worktree.hostId || worktreeOwnerMatchesHost(worktree, hostId)
+      ? hostId
+      : worktreeOwnerHostIds(worktree)[0]
+  })
   const listed = useBots()
   // This computer's bots can take a workspace anywhere; a server's bot only one on its own server.
   const bots = useMemo(
