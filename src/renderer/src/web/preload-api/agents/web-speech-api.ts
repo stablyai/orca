@@ -99,6 +99,8 @@ export function createWebSpeechApi(): Pick<
   const stoppedListeners: Listeners<SpeechLifecycleEvent> = new Set()
   const errorListeners: Listeners<SpeechErrorEvent> = new Set()
   let active: HostDictation | null = null
+  // Stop clears `active` before the finish reply, so a cancel during finish still finds the dictation here.
+  let finishing: HostDictation | null = null
 
   const cancelOnHost = (dictation: HostDictation): Promise<unknown> =>
     callRuntimeResult('speech.dictation.cancel', { dictationId: dictation.dictationId }).catch(
@@ -205,6 +207,7 @@ export function createWebSpeechApi(): Pick<
           return
         }
         active = null
+        finishing = dictation
         const drained = dictation.sending
           ? await withTimeout(
               dictation.sending.then(() => true),
@@ -232,22 +235,30 @@ export function createWebSpeechApi(): Pick<
             MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS
           )
         )
-        if (typeof text === 'string') {
+        if (typeof text === 'string' && !dictation.failed) {
           emit(finalListeners, { sessionId, text })
         }
       } catch (error) {
-        if (dictation) {
+        if (dictation && !dictation.failed) {
           // A finish that timed out here may still hold one of the host's dictation slots.
           void cancelOnHost(dictation)
           fail(dictation, error)
         }
       } finally {
+        if (finishing === dictation) {
+          finishing = null
+        }
         emit(stoppedListeners, { sessionId })
       }
     },
     cancelDictation: async (sessionId) => {
-      const dictation = active?.sessionId === sessionId ? active : null
-      if (!dictation) {
+      const dictation =
+        active?.sessionId === sessionId
+          ? active
+          : finishing?.sessionId === sessionId
+            ? finishing
+            : null
+      if (!dictation || dictation.failed) {
         return
       }
       active = null

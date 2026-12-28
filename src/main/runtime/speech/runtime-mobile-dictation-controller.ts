@@ -51,6 +51,8 @@ type MobileDictationSession = {
   audioLimitReached: boolean
   /** Audio fed so far, so an older client's finish deadline can be recomputed. */
   audioSeconds: number
+  /** Set by a cancel that lands while finish is still stopping the recognizer. */
+  canceled?: true
   abandonTimer?: ReturnType<typeof setTimeout>
 }
 
@@ -58,8 +60,8 @@ export class RuntimeMobileDictationController {
   // One per phone (or web client); the speech service bounds how many run at once.
   private readonly sessions = new Map<string, MobileDictationSession>()
   private readonly preparing = new Map<string, { id: string; cancel: () => void }>()
-  // Finish retires the session before cleanup, so a cancel during cleanup finds the run here.
-  private readonly cleanups = new Map<string, { dictationId: string; requestId: string }>()
+  // Finish retires the session before cleanup, so a cancel during cleanup finds the run here, keyed by client and dictation.
+  private readonly cleanups = new Map<string, string>()
 
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
@@ -206,6 +208,9 @@ export class RuntimeMobileDictationController {
       this.feedChunk(session, chunk)
     }
     await this.stopSession(session, { discard: false })
+    if (session.canceled) {
+      throw new Error('dictation_canceled')
+    }
     if (session.errors.length > 0) {
       throw new Error(session.errors[0])
     }
@@ -229,8 +234,9 @@ export class RuntimeMobileDictationController {
     if (budgetSeconds < 1) {
       return { dictationId: params.dictationId, text: heard }
     }
-    const cleanup = { dictationId: params.dictationId, requestId: randomUUID() }
-    this.cleanups.set(session.clientId, cleanup)
+    const cleanupKey = `${session.clientId}\n${params.dictationId}`
+    const requestId = randomUUID()
+    this.cleanups.set(cleanupKey, requestId)
     let cleaned
     try {
       cleaned = await cleanUpDictatedText(
@@ -238,14 +244,14 @@ export class RuntimeMobileDictationController {
           text: heard,
           terms: session.terms,
           modelId: session.modelId,
-          requestId: cleanup.requestId,
+          requestId,
           timeoutSeconds: budgetSeconds
         },
         { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnv }
       )
     } finally {
-      if (this.cleanups.get(session.clientId) === cleanup) {
-        this.cleanups.delete(session.clientId)
+      if (this.cleanups.get(cleanupKey) === requestId) {
+        this.cleanups.delete(cleanupKey)
       }
     }
     return {
@@ -264,11 +270,14 @@ export class RuntimeMobileDictationController {
     }
     const session = params.clientId ? this.sessions.get(params.clientId) : undefined
     if (session?.id === params.dictationId) {
+      session.canceled = true
       await this.stopSession(session, { discard: true })
     }
-    const cleanup = params.clientId ? this.cleanups.get(params.clientId) : undefined
-    if (cleanup?.dictationId === params.dictationId) {
-      cancelDictationCleanup(cleanup.requestId)
+    const cleanupKey = `${params.clientId}\n${params.dictationId}`
+    const requestId = this.cleanups.get(cleanupKey)
+    if (requestId) {
+      this.cleanups.delete(cleanupKey)
+      cancelDictationCleanup(requestId)
     }
     return { dictationId: params.dictationId }
   }

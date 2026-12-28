@@ -154,8 +154,8 @@ export function VoiceCleanupSettings({
     if (timeoutDraft === null) {
       return
     }
-    const parsed = Number.parseInt(timeoutDraft, 10)
-    const next = Number.isNaN(parsed)
+    const parsed = timeoutDraft.trim() === '' ? Number.NaN : Number(timeoutDraft)
+    const next = !Number.isFinite(parsed)
       ? savedTimeoutSeconds
       : dictationCleanupTimeoutSeconds({ aiCleanupTimeoutSeconds: parsed })
     setTimeoutDraft(null)
