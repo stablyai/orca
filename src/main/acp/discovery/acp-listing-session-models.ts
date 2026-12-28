@@ -25,13 +25,14 @@ import {
   acpSelectByCategory,
   acpSelectChoices
 } from '../options/acp-select-choices'
-import type {
-  InitializeResponse,
-  SetSessionConfigOptionResponse
-} from '../generated/acp-protocol.generated'
-import type { AgentModelCatalogReady } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import type { AcpSessionRuntime } from '../protocol/acp-session-runtime'
+import {
+  AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS,
+  type AgentModelCatalogReady
+} from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { fillUnknownModelEfforts } from '#shared/agent-session/options/model-catalog/agent-session-model-efforts'
-import { AcpAgentError } from '../transport/acp-errors'
+import { AcpAgentError, AcpRequestTimeoutError } from '../transport/acp-errors'
 import { rethrowClassifiedAcpAuthError } from '../launch/acp-auth-error-classifier'
 
 /** Session-free capability boundary: no session methods are exposed. */
@@ -47,7 +48,7 @@ export type AcpModelCatalogSessionConnection = Omit<
 > & {
   readonly pid?: number
   start(options: AcpSessionStartOptions): Promise<AcpSessionStarted>
-  setConfigOption(configId: string, value: string): Promise<SetSessionConfigOptionResponse>
+  setConfigOption: AcpSessionRuntime['setConfigOption']
   deleteSession(sessionId: string): Promise<unknown>
 }
 
@@ -189,6 +190,12 @@ export async function readSessionModels(
       const directEffortProbe =
         !spec.dialect.effortChangesModel && Boolean(spec.dialect.probesModelEfforts)
       const eagerEffortProbe = directEffortProbe && spec.dialect.probesModelEfforts === 'eager'
+      const switchTimeoutMs =
+        spec.dialect.probesModelEfforts === 'on-demand'
+          ? AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS
+          : null
+      const switchModel = (configId: string, value: string) =>
+        connection.setConfigOption(configId, value, undefined, undefined, switchTimeoutMs)
       // effortChangesModel and on-demand agents probe only demanded models, never the whole catalog.
       const remaining = new Set(
         selectedModels ?? (eagerEffortProbe ? models.map((model) => model.id) : [])
@@ -243,7 +250,7 @@ export async function readSessionModels(
             ? acpSelectByCategory(options.configOptions, 'model')?.id
             : undefined
           if (directModelConfigId) {
-            const reply = await connection.setConfigOption(directModelConfigId, id)
+            const reply = await switchModel(directModelConfigId, id)
             if (!stopped) {
               assertStructuredAgentResolutionCurrent(operation)
               options.adoptConfigOptions(reply.configOptions)
@@ -271,7 +278,7 @@ export async function readSessionModels(
                 conclusive = true
                 break
               }
-              const reply = await connection.setConfigOption(write.configId, write.value)
+              const reply = await switchModel(write.configId, write.value)
               if (stopped) {
                 break
               }
@@ -289,8 +296,12 @@ export async function readSessionModels(
               break
             }
           }
-        } catch {
+        } catch (error) {
           assertStructuredAgentResolutionCurrent(operation)
+          // A late switch can still change this session. Retire it and leave the model retryable.
+          if (error instanceof AcpRequestTimeoutError) {
+            break
+          }
           conclusive = true
         }
         if (conclusive) {
