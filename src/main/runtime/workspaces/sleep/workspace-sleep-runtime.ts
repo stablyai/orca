@@ -12,7 +12,10 @@ import {
 import type { AgentResume } from '../../agent-session/lifecycle/agent-resume-contract'
 import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type {
   WorkspaceSleepNotice,
   WorkspaceSleepOutcome,
@@ -317,13 +320,18 @@ export class WorkspaceSleepCoordinator {
     const { runtime } = this
     const environmentKey = (environmentId: string, worktreeId: string): string =>
       workspaceLifecycleKey(toRuntimeExecutionHostId(environmentId), worktreeId)
+    // A named host needs no lookup, which refuses a folder this computer holds twice.
+    const ownKey = (worktreeId: string, hostId?: ExecutionHostId): string | null =>
+      hostId
+        ? workspaceLifecycleKey(hostId, worktreeId)
+        : explicitKey(runtime.listRepos(), `id:${worktreeId}`)
     return {
       paused: (target) => {
         const host = target.terminalHost
         const key =
           host.kind === 'environment'
             ? environmentKey(host.environmentId, target.worktreeId)
-            : explicitKey(runtime.listRepos(), `id:${target.worktreeId}`, host.hostId)
+            : ownKey(target.worktreeId, host.hostId)
         return key !== null && runtime.workspaceLifecycle?.pausedKeys().includes(key) === true
       },
       submit: (target, command) => {
@@ -347,7 +355,7 @@ export class WorkspaceSleepCoordinator {
           })
         }
         const own = { ...command, observe: observeTerminals(runtime, selector) }
-        const key = host.hostId && explicitKey(runtime.listRepos(), selector, host.hostId)
+        const key = host.hostId && ownKey(target.worktreeId, host.hostId)
         return key
           ? runWorkspaceLifecycleCommand(runtime.workspaceLifecycle, key, own)
           : queueTerminalWorkspaceCommand(runtime, selector, own)
