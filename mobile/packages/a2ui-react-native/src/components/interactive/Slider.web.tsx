@@ -114,9 +114,12 @@ export const Slider = createReactComponent(SliderApi, ({ props }) => {
             style={{ width: filledWidth, backgroundColor: accentColor }}
           />
         </View>
+        // pointerEvents none: a press on the thumb reports locationX relative to the thumb,
+        // and the track's handlers divide by the track width.
         <View
           className="absolute top-1 h-4 w-4 rounded-full border-2 border-a2ui-surface dark:border-a2ui-dark-surface"
           style={{ left: thumbLeft, backgroundColor: accentColor }}
+          pointerEvents="none"
         />
       </View>
       {validationMessage ? (

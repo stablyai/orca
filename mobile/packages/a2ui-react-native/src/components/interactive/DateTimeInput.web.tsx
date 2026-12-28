@@ -119,8 +119,22 @@ export const DateTimeInput = createReactComponent(DateTimeInputApi, ({ props }) 
     };
     const lower = anchorToBounds(parseCalendarValue(props.min), props.min);
     const upper = anchorToBounds(parseCalendarValue(props.max), props.max);
+    // A date-only upper bound parses to local midnight, but the merged value keeps the bound's
+    // time of day: the bound covers its whole calendar day, so the check is exclusive at the
+    // next midnight. A full timestamp bound keeps its exact instant.
+    const upperIsDateOnly =
+      enableDate &&
+      !enableTime &&
+      typeof props.max === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(props.max);
+    const upperLimit =
+      upper !== undefined && upperIsDateOnly
+        ? new Date(upper.getFullYear(), upper.getMonth(), upper.getDate() + 1)
+        : upper;
     const inBounds =
-      (lower === undefined || merged >= lower) && (upper === undefined || merged <= upper);
+      (lower === undefined || merged >= lower) &&
+      (upperLimit === undefined ||
+        (upperIsDateOnly ? merged < upperLimit : merged <= upperLimit));
     if (!inBounds) {
       // Out of bounds: the bound value stays, and the field snaps back to it.
       setDraft(formatted);

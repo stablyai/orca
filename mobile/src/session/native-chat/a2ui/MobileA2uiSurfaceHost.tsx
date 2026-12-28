@@ -87,8 +87,8 @@ function MobileA2uiSurfaceEngine({
   const order = useMemo<A2uiTranscriptRank>(
     () =>
       messageOrder === undefined
-        ? { space: 0, sequence: 0, index: occurrence }
-        : { ...messageOrder, index: occurrence },
+        ? { space: 0, sequence: 0, index: 0, fence: occurrence }
+        : { ...messageOrder, fence: occurrence },
     [messageOrder, occurrence]
   )
   const engine = getMobileA2uiEngine(sessionId, onAction)

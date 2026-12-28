@@ -414,6 +414,20 @@ export function recordA2uiAtomFence(
         delivered !== undefined &&
         compareA2uiTranscriptRanks(entry.order, delivered) < 0
       ) {
+        // A delete the log already delivered ended the generation this entry belongs to: its
+        // effect died with that generation, and the replay would rebuild the current one.
+        const ended =
+          delivered !== undefined &&
+          log.entries.some(
+            (held) =>
+              'deleteSurface' in held.message &&
+              held.order !== undefined &&
+              compareA2uiTranscriptRanks(held.order, entry.order as A2uiTranscriptRank) > 0 &&
+              compareA2uiTranscriptRanks(delivered, held.order) > 0
+          )
+        if (ended) {
+          continue
+        }
         aheadRank =
           aheadRank === undefined || compareA2uiTranscriptRanks(entry.order, aheadRank) < 0
             ? entry.order
@@ -423,7 +437,8 @@ export function recordA2uiAtomFence(
     if (aheadRank !== undefined) {
       const sliced = a2uiReplaySlice(log.entries, aheadRank, log.deliveredOrder, added, {
         modelPaths: (entry) => a2uiModelPaths(entry.message),
-        isBoundary: (entry) => 'createSurface' in entry.message || 'deleteSurface' in entry.message
+        isBoundary: (entry) => 'createSurface' in entry.message || 'deleteSurface' in entry.message,
+        isCreate: (entry) => 'createSurface' in entry.message
       })
       const narrowed = narrowAncestorReplayWrites(sliced, added, narrowAccessors)
       const replay = splicedFeed(sessionId, surfaceId, narrowed)

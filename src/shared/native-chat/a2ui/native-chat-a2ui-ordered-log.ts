@@ -90,6 +90,7 @@ export function a2uiReplaySlice<T extends Ranked>(
   accessors: {
     modelPaths: (entry: T) => readonly string[]
     isBoundary: (entry: T) => boolean
+    isCreate: (entry: T) => boolean
   }
 ): T[] {
   const sorted = orderedA2uiEntries(entries)
@@ -106,7 +107,9 @@ export function a2uiReplaySlice<T extends Ranked>(
   // A replay crossing a replacement create rebuilds that generation: the delivered writes after
   // it are its initialization, not stale state to filter.
   const slice = sorted.slice(at)
-  const replacementAt = slice.findIndex((entry) => accessors.isBoundary(entry) && hasCreate(entry))
+  const replacementAt = slice.findIndex(
+    (entry) => accessors.isBoundary(entry) && accessors.isCreate(entry)
+  )
   return slice.filter((entry, index) => {
     if (batch.includes(entry)) {
       return true
@@ -150,8 +153,7 @@ export function a2uiReplaySlice<T extends Ranked>(
   })
 }
 
-function hasCreate(entry: unknown): boolean {
-  const value = (entry as { value: unknown }).value
+function hasCreateValue(value: unknown): boolean {
   return typeof value === 'object' && value !== null && 'createSurface' in value
 }
 
@@ -229,32 +231,40 @@ function segmentsOf(path: string): string[] {
  *  property read: ~1 is `/` and ~0 is `~`, the order the renderer's own decoder uses. Own
  *  properties guard every step, so a `__proto__` segment reads nothing; arrays traverse their
  *  own indices. */
-function subtreeAt(value: unknown, path: string): unknown {
+function subtreeAt(value: unknown, path: string): { value: unknown; path: string } | undefined {
   let current = value
-  for (const segment of segmentsOf(path)) {
+  const segments = segmentsOf(path)
+  for (let walked = 0; walked < segments.length; walked += 1) {
+    const segment = segments[walked] as string
     const decoded = segment.replace(/~1/g, '/').replace(/~0/g, '~')
     if (Array.isArray(current)) {
       if (decoded === '' || String(Number(decoded)) !== decoded) {
-        return current
+        return { value: current, path: stopPath(segments, walked) }
       }
       const index = Number(decoded)
       if (index < 0 || index >= current.length) {
-        return current
+        return { value: current, path: stopPath(segments, walked) }
       }
       current = current[index]
       continue
     }
     // A scalar or null mid-path is the nearest conflicting ancestor: the narrowed write restores
-    // it whole instead of deleting a leaf the setter would have created around it.
+    // it whole at the path the walk stopped, instead of deleting a leaf the setter would have
+    // created around it.
     if (typeof current !== 'object' || current === null) {
-      return current
+      return { value: current, path: stopPath(segments, walked) }
     }
     if (!Object.hasOwn(current, decoded)) {
       return undefined
     }
     current = (current as Record<string, unknown>)[decoded]
   }
-  return current
+  return { value: current, path }
+}
+
+/** The ancestor path a walk stopped at: the segments it consumed, rejoined under the root. */
+function stopPath(segments: readonly string[], walked: number): string {
+  return `/${segments.slice(0, walked).join('/')}`
 }
 
 /**
@@ -275,7 +285,7 @@ export function narrowAncestorReplayWrites<T>(
   // A replay crossing a replacement create rebuilds that generation: the writes at and after it
   // are its initialization, and narrowing them to the batch's paths would strip fields the
   // replacement never carries again.
-  const replacementAt = replay.findIndex((entry) => hasCreate(entry))
+  const replacementAt = replay.findIndex((entry) => hasCreateValue(accessors.valueOf(entry)))
   for (const [index, entry] of replay.entries()) {
     // The batch's own writes stay intact: narrowing exists for retained historical writes, and
     // the batch's root write initializes fields a later batch message never carries.
@@ -303,7 +313,11 @@ export function narrowAncestorReplayWrites<T>(
       continue
     }
     for (const path of overlaps) {
-      out.push(accessors.rewrite(entry, path, subtreeAt(write.value, path)))
+      const subtree = subtreeAt(write.value, path)
+      if (subtree === undefined) {
+        continue
+      }
+      out.push(accessors.rewrite(entry, subtree.path, subtree.value))
     }
   }
   return out

@@ -77,6 +77,25 @@ function ensureLog(sessionId: string, surfaceId: string): SessionLog {
   return log
 }
 
+/** True when a delete the log already delivered ended the generation `order` belongs to: the
+ *  entry's effect died with that generation, and replaying it would rebuild the current one. */
+function endedByDeliveredDelete(
+  entries: readonly A2uiOrderedEntry<Envelope>[],
+  delivered: A2uiTranscriptRank | undefined,
+  order: A2uiTranscriptRank
+): boolean {
+  return (
+    delivered !== undefined &&
+    entries.some(
+      (held) =>
+        'deleteSurface' in held.value &&
+        held.order !== undefined &&
+        compareA2uiTranscriptRanks(held.order, order) > 0 &&
+        compareA2uiTranscriptRanks(delivered, held.order) > 0
+    )
+  )
+}
+
 export function getMobileA2uiEngine(
   sessionId: string,
   onUserAction: (action: UserAction) => void
@@ -208,6 +227,11 @@ export function feedMobileA2uiEnvelopes(
         log.delivered !== undefined &&
         compareA2uiTranscriptRanks(order, log.delivered) < 0
       ) {
+        // A delete the log already delivered ended the generation this entry belongs to: its
+        // effect died with that generation, and the replay would rebuild the current one.
+        if (endedByDeliveredDelete(log.entries, log.delivered, order)) {
+          continue
+        }
         ahead.add(surfaceId)
         aheadRank =
           aheadRank === undefined || compareA2uiTranscriptRanks(order, aheadRank) < 0
@@ -244,7 +268,8 @@ export function feedMobileA2uiEnvelopes(
         addedFor.get(surfaceId) ?? [],
         {
           modelPaths: (held) => a2uiModelPaths(held.value),
-          isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value
+          isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value,
+          isCreate: (held) => 'createSurface' in held.value
         }
       )
       const replayed = narrowAncestorReplayWrites(
@@ -333,7 +358,8 @@ export function replayPendingMobileA2uiEnvelopes(sessionId: string): void {
         ? ordered
         : a2uiReplaySlice(log.entries, minRank, log.delivered, ordered, {
             modelPaths: (held) => a2uiModelPaths(held.value),
-            isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value
+            isBoundary: (held) => 'createSurface' in held.value || 'deleteSurface' in held.value,
+            isCreate: (held) => 'createSurface' in held.value
           })
     const narrowed = narrowAncestorReplayWrites(slice, ordered, narrowAccessors)
     for (const entry of narrowed) {

@@ -76,7 +76,7 @@ export function A2uiSurfaceHost({
   // the feed effect does not see a fresh object every render.
   const messageOrder = useContext(NativeChatMessageOrderContext)
   const order = useMemo<A2uiTranscriptRank | undefined>(
-    () => (messageOrder === undefined ? undefined : { ...messageOrder, index: occurrence }),
+    () => (messageOrder === undefined ? undefined : { ...messageOrder, fence: occurrence }),
     [messageOrder, occurrence]
   )
   const sessionId = owner?.sessionId ?? null
