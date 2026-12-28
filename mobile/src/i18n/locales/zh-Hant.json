@@ -616,7 +616,7 @@
       "imageNotAnImage": "不是圖片檔案",
       "imageTooLarge": "圖片太大",
       "imageUnavailable": "圖片無法使用",
-      "unavailable": "無法顯示視覺化"
+      "unavailable": "視覺化不可用"
     },
     "notice": {
       "compaction": "已壓縮上下文",
@@ -5000,7 +5000,7 @@
       "unknown": "在此主機上找不到 {{agent}} 的聊天。請重新連線至其所在的電腦，然後再試一次。",
       "unsupported": "必須更新 Orca，才能重新開啟 {{agent}} 的聊天。",
       "unreachable": "{{agent}} 的聊天尚無法使用。請稍後重試。",
-      "paneUnavailable": "代理程式的窗格已無法使用。",
+      "paneUnavailable": "代理程式的窗格不再可用。",
       "worktreeDeleted": "工作樹已刪除。",
       "projectRemoved": "專案已從 Orca 移除。",
       "folderWorkspaceRemoved": "資料夾工作區已移除。"
@@ -6884,7 +6884,7 @@
       "schedule": "排程",
       "agent": "代理程式",
       "project": "專案",
-      "unavailable": "無法使用",
+      "unavailable": "不可用",
       "workspace": "工作區",
       "edit": "編輯",
       "deleteAutomation": "刪除自動化",
@@ -7233,7 +7233,7 @@
             "remoteOwnerNotConfigured": "未設定",
             "claudeUnknownOnHost": "無法從 {{server}} 取得 Claude 用量。可能尚未在該主機登入，或使用 API 金鑰計費。",
             "remoteOwnerSignInSavedHere": "登入資訊僅儲存在這台電腦上。",
-            "f8b8dbed85": "無法取得用量",
+            "f8b8dbed85": "用量不可用",
             "e2c6a4f917": "執行 Grok 以重新整理",
             "f90b3d7a16": "執行 Kimi 以重新整理",
             "0d8d7cfe15": "等待 Claude 工作階段",
@@ -7284,7 +7284,7 @@
             "42fdd4da1d": "正在重新整理 Claude 登入。代理程式工作階段可能仍處於登入狀態。",
             "c06c1d215d": "由於網路請求失敗，無法重新整理 Claude 用量。",
             "cabdc2a9e0": "無法讀取 Claude 登入憑證。",
-            "a7517cccb6": "目前無法取得 Claude 用量。",
+            "a7517cccb6": "Claude 用量目前不可用。",
             "8418ec448d": "{{value0}} 用量無法重新整理。代理程式工作階段可能仍處於登入狀態。",
             "deepseek": {
               "expired": {
@@ -8908,7 +8908,7 @@
         "refusedOne": "已拒絕",
         "missed": "已略過",
         "missedDetail": "超過了自動化的錯過執行寬限期",
-        "unavailable": "無法使用",
+        "unavailable": "不可用",
         "completed": "完成",
         "failed": "失敗",
         "unverifiable": "無法驗證",
@@ -9454,7 +9454,7 @@
       "toolGone": "這個 bot 已經沒有那個工具了。",
       "toolDetailsInvalid": "工具資訊無效。請檢查名稱、URL 或執行檔以及各項值。",
       "toolDestinationChanged": "憑證的目標位址已變更。請重新輸入已儲存的值，或刪除對應的列。",
-      "toolSavedValueGone": "已無法取得那個已儲存的值。請重新輸入，或刪除它所在的列。",
+      "toolSavedValueGone": "那個已儲存的值不再可用。請重新輸入，或刪除它所在的列。",
       "toolValueMissing": "請為每一列輸入值，或刪除該列。",
       "toolCredentialsUnreadable": "無法讀取 bot 已儲存的工具憑證。請重新輸入該工具的值。",
       "toolSignInManaged": "這個工具由 Orca 登入。請改為登入或登出它。",
@@ -9837,12 +9837,12 @@
       "tooLargeNotShared": "過大 · 未分享",
       "unreadableNotShared": "無法讀取 · 未分享",
       "overLimitNotShared": "超出技能數量上限 · 未分享",
-      "linkNoLongerAvailable": "此分享連結已無法使用。",
+      "linkNoLongerAvailable": "此分享連結已不可用。",
       "signInOtherSite": "電腦傳來的是其他網站的登入連結，因此沒有開啟。",
       "original": {
         "copiedFrom": "複製自 {{who}}",
         "viewOriginal": "檢視原始版本",
-        "originalGone": "已無法取得",
+        "originalGone": "已不可用",
         "sharedBy": "由 {{who}} 分享"
       },
       "sameLinkShort": "已建立的副本保持不變。",
@@ -9915,7 +9915,7 @@
       "nextChat": "技能會在 {{bot}} 的下一次聊天中載入。",
       "ownNone": "還沒有自己的技能。",
       "link": "連結專案",
-      "notYet": "目前無法使用",
+      "notYet": "暫不可用",
       "noneShort": "沒有技能",
       "back": "返回技能",
       "search": "搜尋專案",
