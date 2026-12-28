@@ -1,4 +1,4 @@
-import { opendir, realpath } from 'node:fs/promises'
+import { opendir, realpath, stat } from 'node:fs/promises'
 import { relative, isAbsolute, basename } from 'node:path'
 import {
   getRepoDialableSshTargetId,
@@ -20,6 +20,12 @@ function fileError(error: unknown): PipelineValidation {
     valid: false,
     diagnostics: [{ path: '$', message: errorMessage(error) }]
   }
+}
+
+async function resolveDirectory(directory: string) {
+  const path = await realpath(directory)
+  const { dev, ino } = await stat(path, { bigint: true })
+  return { path, dev, ino }
 }
 
 export async function readPipelineCatalog(
@@ -50,9 +56,11 @@ export async function readPipelineCatalog(
     let iterator: Awaited<ReturnType<typeof opendir>> | undefined
     let checkoutBoundary: string | undefined
     let pipelineBoundary: string | undefined
+    let checked: Awaited<ReturnType<typeof resolveDirectory>> | undefined
     try {
       const rootPath = await realpath(root)
-      const directoryPath = await realpath(directory)
+      checked = await resolveDirectory(directory)
+      const directoryPath = checked.path
       checkoutBoundary = rootPath
       pipelineBoundary = directoryPath
       const delta = relative(rootPath, directoryPath)
@@ -79,6 +87,15 @@ export async function readPipelineCatalog(
           throw new Error('At most 256 pipeline files are supported per repository')
         }
         files.push(entry.name)
+      }
+      // A directory swapped before opendir would list names from outside the checkout.
+      const listed = await resolveDirectory(directory)
+      if (
+        listed.path !== checked?.path ||
+        listed.dev !== checked.dev ||
+        listed.ino !== checked.ino
+      ) {
+        throw new Error('Pipeline directory changed during discovery')
       }
       for (const name of files.sort()) {
         const id = basename(name, '.yaml')

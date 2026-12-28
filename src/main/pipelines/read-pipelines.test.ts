@@ -1,14 +1,21 @@
 import type * as FsPromises from 'node:fs/promises'
-import { mkdtemp, mkdir, writeFile, rename, rm, utimes } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, rename, rm, symlink, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { readPipelineCatalog } from './read-pipelines'
 
-const race = vi.hoisted((): { replace?: () => Promise<void>; zeroInode: boolean } => ({
-  replace: undefined,
-  zeroInode: false
-}))
+const race = vi.hoisted(
+  (): {
+    replace?: () => Promise<void>
+    replaceDirectory?: () => Promise<void>
+    zeroInode: boolean
+  } => ({
+    replace: undefined,
+    replaceDirectory: undefined,
+    zeroInode: false
+  })
+)
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof FsPromises>()
   const inode = <T extends { ino: number | bigint } | undefined>(stats: T): T => {
@@ -19,6 +26,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
   return {
     ...real,
+    opendir: async (...args: Parameters<typeof real.opendir>) => {
+      const replaceDirectory = race.replaceDirectory
+      race.replaceDirectory = undefined
+      await replaceDirectory?.()
+      return real.opendir(...args)
+    },
     lstat: async (...args: Parameters<typeof real.lstat>) => inode(await real.lstat(...args)),
     open: async (...args: Parameters<typeof real.open>) => {
       if (String(args[0]).endsWith('demo.yaml') && race.replace) {
@@ -77,3 +90,35 @@ it.each([false, true])(
     }
   }
 )
+
+it('refuses names listed from a directory swapped in after the containment check', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-pipeline-swap-'))
+  try {
+    const checkout = join(root, 'checkout')
+    const directory = join(checkout, '.orca', 'pipelines')
+    const outside = join(root, 'outside')
+    await mkdir(directory, { recursive: true })
+    await mkdir(outside)
+    await writeFile(join(outside, 'secret.yaml'), '')
+    race.replaceDirectory = async () => {
+      await rename(directory, join(root, 'previous'))
+      await symlink(outside, directory, 'junction')
+    }
+    await expect(
+      readPipelineCatalog(
+        {
+          id: 'fixture',
+          path: checkout,
+          displayName: 'Fixture',
+          kind: 'folder',
+          badgeColor: '#737373',
+          addedAt: 0
+        },
+        []
+      )
+    ).rejects.toThrow('Pipeline directory changed during discovery')
+  } finally {
+    race.replaceDirectory = undefined
+    await rm(root, { recursive: true, force: true })
+  }
+})
