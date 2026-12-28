@@ -21,43 +21,21 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { getEventTriggersFlag } from '../automations/automation-event-triggers-cli'
 import { findBot } from '../bots/bot'
 
-type WebhookLastCall = NonNullable<WebhookSummary['lastCall']>
-
-/** A call with a wrong signature is refused and never listed, so signatureValid false means unchecked. */
-function lastCallSignature(call: WebhookLastCall): 'valid' | 'not_checked' {
-  return call.signatureValid ? 'valid' : 'not_checked'
-}
-
-type WebhookSummaryJson = Omit<WebhookSummary, 'url' | 'lastCall'> & {
-  signatureCheck: 'set_up' | 'not_set_up'
-  lastCall: (WebhookLastCall & { signature: 'valid' | 'not_checked' }) | null
-}
-
 /** What --json shows of a hook: no URL, which alone is half a credential; the owner copies the
  *  whole URL from the automation's card in Orca. */
-function hookJson(hook: WebhookSummary): WebhookSummaryJson {
-  const { url: _url, lastCall, ...shown } = hook
-  return {
-    ...shown,
-    signatureCheck: hook.adapter ? 'set_up' : 'not_set_up',
-    lastCall: lastCall && { ...lastCall, signature: lastCallSignature(lastCall) }
-  }
+function hookJson(hook: WebhookSummary) {
+  const { url: _url, ...shown } = hook
+  return { ...shown, signatureCheck: hook.adapter ? 'set_up' : 'not_set_up' }
 }
 
 function formatSummary(hook: WebhookSummary): string {
-  const { adapter, lastCall } = hook
-  // Without a signature check the last line already says it for every call.
-  const signature =
-    adapter && lastCall
-      ? `, signature ${lastCallSignature(lastCall) === 'valid' ? 'valid' : 'not checked'}`
-      : ''
-  const last = lastCall
-    ? `last call ${new Date(lastCall.at).toISOString()} (${lastCall.state}${signature})`
+  const lastCall = hook.lastCall
+    ? `last call ${new Date(hook.lastCall.at).toISOString()} (${hook.lastCall.state})`
     : 'no calls yet'
   return [
-    `${hook.hookId}  ${hook.state}  ${last}`,
+    `${hook.hookId}  ${hook.state}  ${lastCall}`,
     `automation: ${hook.automationId}`,
-    `checks: ${adapter ? `${adapter} signature` : 'key only (no signature check is set up)'}`
+    `checks: ${hook.adapter ? `${hook.adapter} signature` : 'key only (no signature check is set up)'}`
   ].join('\n')
 }
 
