@@ -98,7 +98,8 @@ function shellSegmentRanges(script: string): { start: number; end: number }[] {
       quote = char
     }
     if (char === '\\') {
-      index++
+      // A `#` right after an escape is still inside its word.
+      index += script[index + 2] === '#' ? 2 : 1
       continue
     }
     const pair = script.slice(index, index + 2)
