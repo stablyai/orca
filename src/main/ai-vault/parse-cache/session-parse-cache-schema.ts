@@ -99,7 +99,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   // Handed-off sessions titled with the opening of Orca's hand-off prompt.
   [
     'handed_off_title_rows_version',
-    `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0 OR instr(rows.session, '"title":"The saved chat history below provides context') > 0`
+    `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0`
+  ],
+  [
+    'next_message_title_rows_version',
+    `instr(rows.session, '"title":"The saved chat history below provides context') > 0`
   ],
   // Claude editor context and Codex `!` commands cached as titles or previews.
   [
