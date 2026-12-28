@@ -52,6 +52,8 @@ export function createProjectGroupMutationActions(
   | 'deleteProjectGroupWithContainedProjects'
   | 'moveProjectToGroup'
 > {
+  // Places given to moves that are still saving, so a second one lands after the first.
+  const savingRootOrders = new Set<number>()
   return {
     createProjectGroup: async (name, hostId) => {
       try {
@@ -243,6 +245,7 @@ export function createProjectGroupMutationActions(
         }
         return false
       }
+      let appendedOrder: number | undefined
       try {
         const repo = get().repos.find((candidate) => isSameRepoRow(candidate, project))
         const repoHostId = repo ? getRepoExecutionHostId(repo) : null
@@ -253,9 +256,12 @@ export function createProjectGroupMutationActions(
         if (groupId && !isProjectGroupJoinableFromCatalog(get().projectGroups, groupId, target)) {
           return fail(notifyProjectGroupOnOtherHost)
         }
-        if (groupId === null) {
+        if (groupId === null && order === undefined) {
           // Only the whole list shows what is last; a host knows just its own projects.
-          order ??= getLastRootProjectRank(get().repos, get().projectGroups) + 1
+          const last = getLastRootProjectRank(get().repos, get().projectGroups)
+          appendedOrder = Math.max(last, ...savingRootOrders) + 1
+          savingRootOrders.add(appendedOrder)
+          order = appendedOrder
         }
         const moved =
           target.kind === 'local'
@@ -301,6 +307,10 @@ export function createProjectGroupMutationActions(
       } catch (err) {
         console.error('Failed to move repo to group:', err)
         return fail(() => notifyProjectMoveFailed(readIpcErrorMessage(err)))
+      } finally {
+        if (appendedOrder !== undefined) {
+          savingRootOrders.delete(appendedOrder)
+        }
       }
     }
   }
