@@ -17,7 +17,13 @@ export async function openRuntimeStream(
   if (!client.isRemote) {
     await client.getCliStatus()
     signal?.throwIfAborted()
-    return await openLocalRuntimeStream(client.userDataPath, method, params, callbacks)
+    return await openLocalRuntimeStream(
+      client.userDataPath,
+      client.runtimeSourceFence,
+      method,
+      params,
+      callbacks
+    )
   }
   await client.call('status.get', undefined, signal ? { signal } : undefined)
   if (relayedWslRouteFor(client.environmentSelector)) {

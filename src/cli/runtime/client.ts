@@ -72,7 +72,8 @@ export class RuntimeClient {
   private orchestrationContractCheck: Promise<OrchestrationContractProbe> | null = null
   // The host records the launched agent in the caller's chat; older hosts ignore the evidence.
   private readonly requestEvidence = new OrchestrationRequestEvidence(process.env)
-  private readonly runtimeSourceFence: RuntimeSourceFence
+  /** Streams opened beside `call` carry the same launching-profile expectation. */
+  readonly runtimeSourceFence: RuntimeSourceFence
   private readonly restartWait: RuntimeRestartWait
 
   // Browser session cold starts can take 15–30 seconds; allow time for initialization.

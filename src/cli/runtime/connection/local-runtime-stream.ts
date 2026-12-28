@@ -7,6 +7,7 @@ import {
 } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { daemonSocketDirIsTrusted } from '../../../main/daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { readMetadata } from '../profile/metadata'
+import type { RuntimeSourceFence } from './runtime-source-fence'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 import {
   RUNTIME_STREAM_REQUEST_TIMEOUT_MS,
@@ -24,6 +25,7 @@ type Pending = {
 /** Opens `method` as a stream on the local runtime socket; requests share that socket. */
 export async function openLocalRuntimeStream(
   userDataPath: string,
+  fence: RuntimeSourceFence,
   method: string,
   params: unknown,
   callbacks: RuntimeStreamCallbacks
@@ -33,6 +35,8 @@ export async function openLocalRuntimeStream(
   if (!transport) {
     throw new RuntimeClientError('runtime_unavailable', 'No local Orca runtime socket was found.')
   }
+  // Every line carries it, so a runtime another profile took over refuses the stream and its input.
+  const expectedRuntimeSource = await fence.check(metadata, method)
   // A relocated socket lives in shared /tmp; never send the auth token to a planted listener.
   if (transport.kind === 'unix' && !daemonSocketDirIsTrusted(transport.endpoint)) {
     throw new RuntimeClientError(
@@ -68,6 +72,7 @@ export async function openLocalRuntimeStream(
       authToken: metadata.authToken,
       method: requestMethod,
       params: requestParams,
+      expectedRuntimeSource,
       ...(stream ? { stream: true } : {})
     })
     socket.write(`${line}\n`)
