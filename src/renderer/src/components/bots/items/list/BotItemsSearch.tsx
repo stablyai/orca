@@ -52,15 +52,11 @@ export function useBotItemsSearch({
   )
 
   const openSearch = (): void => {
-    setOpen(true)
-    if (inputRef.current && !inputRef.current.closest('[inert]')) {
+    if (inputRef.current) {
       inputRef.current.focus({ preventScroll: true })
       inputRef.current.select()
     } else {
-      requestAnimationFrame(() => {
-        inputRef.current?.focus({ preventScroll: true })
-        inputRef.current?.select()
-      })
+      setOpen(true)
     }
   }
 

@@ -35,7 +35,8 @@ const PATH = GUARDED_PATH
 const STAGE_SCOPE = {
   worktreeId: 'wt-1',
   worktreePath: '/repo',
-  repoTarget: { kind: 'local' }
+  repoTarget: { kind: 'local' },
+  connectionId: undefined
 } as const
 
 const openFile = openGuardedFile

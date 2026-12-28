@@ -105,12 +105,18 @@ export function gitHubLinkedAccounts(state: ConnectorGitHubState): ConnectorGitH
     : []
 }
 
-/** The linked user an installation's row names: the first linked one that sees it. */
-export function gitHubLoginFor(state: ConnectorGitHubState, installationId: string): string | null {
+/** The linked user an installation's row names: the first linked one that sees it, else the first. A
+ *  teammate is sent only the users this names. */
+export function gitHubUserFor(
+  state: ConnectorGitHubState,
+  installationId: string | undefined
+): ConnectorGitHubLinkedAccount | null {
   const accounts = gitHubLinkedAccounts(state)
   return (
-    accounts.find((entry) => entry.installations.includes(installationId))?.login ??
-    state.account?.login ??
+    accounts.find(
+      (entry) => installationId !== undefined && entry.installations.includes(installationId)
+    ) ??
+    accounts[0] ??
     null
   )
 }

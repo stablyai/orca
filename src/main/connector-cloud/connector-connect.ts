@@ -62,6 +62,8 @@ export type KeepConnectLogin = (
 ) => void | Promise<void>
 
 const running = new Map<ConnectorConnectSource, AbortController>()
+// The cloud keeps an account's last start to arrive, whatever its source, so each waits for the one before to be answered.
+let lastStart: Promise<unknown> = Promise.resolve()
 // When a client-return trip stops accepting its result, and the key its login is sealed to; only
 // such a trip redeems.
 const fallbacks = new Map<ConnectorConnectSource, { until: number; loginKey: LoginKey | null }>()
@@ -169,12 +171,20 @@ export async function connectConnector(
     loopback: { port: number; nonce: string } | null,
     clientReturn = loopback === null
   ): Promise<void> => {
-    const started = await client.startConnect(source, {
-      loopback,
-      switchAccount: options.switchAccount,
-      ...(loginKey ? { loginKey: loginKey.publicKey } : {}),
-      ...(options.addAccess ? { addAccess: options.addAccess } : {})
+    const begun = lastStart.then(() => {
+      // Cancelled or replaced while it waited: never sent.
+      if (controller.signal.aborted) {
+        throw new Error(FLOW_ERRORS.cancelled)
+      }
+      return client.startConnect(source, {
+        loopback,
+        switchAccount: options.switchAccount,
+        ...(loginKey ? { loginKey: loginKey.publicKey } : {}),
+        ...(options.addAccess ? { addAccess: options.addAccess } : {})
+      })
     })
+    lastStart = begun.catch(() => {})
+    const started = await begun
     if (!started.ok) {
       throw new Error(started.error)
     }
