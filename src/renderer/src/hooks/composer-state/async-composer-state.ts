@@ -41,12 +41,6 @@ export function useComposerAsyncState(
   }, [])
   const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
 
-  const [sparseEnabled, setSparseEnabled] = useState(false)
-
-  const [sparseDirectories, setSparseDirectories] = useState('')
-
-  const [sparseSelectedPresetId, setSparseSelectedPresetId] = useState<string | null>(null)
-
   const lastAutoNameRef = useRef<string>(undefined!)
   lastAutoNameRef.current ??= getInitialAutoManagedWorkspaceName({
     initialName,
@@ -124,12 +118,6 @@ export function useComposerAsyncState(
     setupChoiceRevealRequest,
     revealSetupChoice,
     clearSetupChoiceReveal,
-    sparseEnabled,
-    setSparseEnabled,
-    sparseDirectories,
-    setSparseDirectories,
-    sparseSelectedPresetId,
-    setSparseSelectedPresetId,
     lastAutoNameRef,
     branchAutoNameRef,
     lastAutoNoteRef,

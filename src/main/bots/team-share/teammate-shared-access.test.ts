@@ -257,7 +257,7 @@ describe('teammate share removal', () => {
       r.runtime.parts.host.store?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     expect(saved()?.unifiedTabs?.[K]).toHaveLength(1)
 
-    r.runtime.finishInterruptedWorktreeRemovals()
+    r.runtime.parts.workspaces.finishInterruptedWorktreeRemovals()
 
     await vi.waitFor(() =>
       expect(killed.sort()).toEqual([leftOver, leftOverSsh, terminal.ptyId].sort())
@@ -613,7 +613,7 @@ describe('teammate emulator stream', () => {
         return info.deviceUdid
       }
     } as unknown as EmulatorBridge
-    r.runtime.setEmulatorBridge(bridge)
+    r.runtime.parts.browser.setEmulatorBridge(bridge)
     return { helper, stopped }
   }
 
