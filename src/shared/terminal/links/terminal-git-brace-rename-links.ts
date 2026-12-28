@@ -94,17 +94,30 @@ function isUntabbedNumstatRow(lineText: string): boolean {
   )
 }
 
-/** The path on a git `--stat`, `--numstat` or mode line that names one file, read from the repo root. */
+/** A complete path printed by Git, including the destination of an unshortened rename. */
 export function detectGitSinglePathLinks(lineText: string): ParsedTerminalFileLink[] {
   if (isUntabbedNumstatRow(lineText)) {
     return []
   }
   const pathField = readGitPathField(lineText)
-  // Why: a shortened stat path (`.../a.ts`) is incomplete, and ` => ` names two files.
-  if (!pathField || pathField.field.startsWith('.../') || pathField.field.includes(' => ')) {
+  if (!pathField || pathField.field.startsWith('.../')) {
     return []
   }
-  const { start, field } = pathField
+  let { start, field } = pathField
+  // When Git prints both paths in full, keep the source outside the destination link.
+  const arrow = field.indexOf(' => ')
+  if (arrow !== -1) {
+    if (
+      arrow === 0 ||
+      SUMMARY_MODE_PREFIX.test(lineText) ||
+      /[{}"]/.test(field) ||
+      arrow !== field.lastIndexOf(' => ')
+    ) {
+      return []
+    }
+    start += arrow + 4
+    field = field.slice(arrow + 4)
+  }
   return [
     {
       pathText: field,
