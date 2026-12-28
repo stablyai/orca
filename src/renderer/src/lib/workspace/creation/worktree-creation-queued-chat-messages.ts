@@ -96,19 +96,26 @@ export function batchPendingChatMessages(
   }
   const attachments = [...(pending.heldChatAttachments ?? [])]
   const audio = [...(pending.heldChatAudio ?? [])]
+  const previousPicks =
+    pending.request.agent === 'codex' ? new Set(audio.map((span) => span.path)) : undefined
   let text = first
   for (const message of queued) {
     const images = message.attachments ?? []
     if (text && message.text) {
       text += '\n\n'
     }
-    // Picks are in source order. Growing [Image #9] to [Image #10] moves only later picks.
     const picks = message.pickedAudio ?? []
+    // A single prompt sends each recording once. Keep separate messages for independent picks.
+    if (previousPicks && picks.some((span) => previousPicks.has(span.path))) {
+      return pending
+    }
+    // Picks are in source order. Growing [Image #9] to [Image #10] moves only later picks.
     let next = 0
     let offset = text.length
     const appendAudioBefore = (position: number, delta = 0): void => {
       while (next < picks.length && picks[next].start < position) {
         const span = picks[next++]
+        previousPicks?.add(span.path)
         audio.push({ ...span, start: offset + span.start, end: offset + span.end })
       }
       offset += delta
@@ -267,7 +274,7 @@ export function capturePendingCreationQueuedChatMessages(
               input.attachments.map((attachment) => attachment.connectionId ?? null),
               undefined,
               body.skills,
-              undefined,
+              { independent: input.codexAudio },
               draftClaim?.draft?.owner,
               input.pickedAudio
             )

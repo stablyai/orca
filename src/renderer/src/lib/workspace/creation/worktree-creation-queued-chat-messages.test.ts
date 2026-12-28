@@ -37,6 +37,7 @@ import {
   capturePendingCreationQueuedChatMessages
 } from './worktree-creation-queued-chat-messages'
 import { retryBackgroundWorktreeCreation } from './worktree-creation-flow'
+import { makeVisiblePendingWorktreeCreation } from './pending-worktree-creation.test-fixture'
 
 // The host refuses to open the chat, as a layout refusal does.
 vi.mock('@/lib/agent-session/structured-agent-session-provisional-tab', () => ({
@@ -109,6 +110,42 @@ describe('messages queued while a worktree is created', () => {
       releaseNativeChatStagedFiles(destination)
     }
   })
+  it('keeps separate picks of the same recording through launch and a failed opening', async () => {
+    const source = pendingCreationChatDraftScopeKey('repeated')
+    const sessionId = 'repeated-queued-audio'
+    const destination = structuredAgentSessionDraftScopeKey(sessionId)
+    const text = '@/a.wav'
+    const pickedAudio = [{ path: '/a.wav', token: text, start: 0, end: 7 }]
+    const pending = batchPendingChatMessages({
+      ...makeVisiblePendingWorktreeCreation('repeated'),
+      heldChatMessage: 'listen',
+      queuedChatMessages: [
+        { id: 'one', text, pickedAudio },
+        { id: 'two', text, pickedAudio }
+      ]
+    })
+    expect(pending?.heldChatMessage).toBe('listen')
+    stageNativeChatDraftFile(source, '/a.wav')
+    const queued = capturePendingCreationQueuedChatMessages(source, pending)
+    moveNativeChatStagedFiles(source, destination)
+    try {
+      await queued.deliver({
+        sessionId,
+        target: { kind: 'local' },
+        joinsTurn: true,
+        isLive: () => true,
+        firstMessage: Promise.resolve(false)
+      })
+      const draft = readNativeChatComposerDraft(destination)
+      expect(draft.text).toBe('@/a.wav\n\n@/a.wav')
+      expect(pickedAudioFiles(draft.document, draft.text).picked.map((span) => span.start)).toEqual(
+        [0, 9]
+      )
+    } finally {
+      releaseNativeChatStagedFiles(destination)
+    }
+  })
+
   it('keep their files through a refused chat open and Retry, until the creation is dismissed', async () => {
     const creationId = 'creation-retry'
     const scope = pendingCreationChatDraftScopeKey(creationId)

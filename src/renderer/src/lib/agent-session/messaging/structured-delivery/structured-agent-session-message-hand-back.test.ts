@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import {
   reserveStructuredAgentSessionSend,
-  resetStructuredAgentSessionSendsForTests
+  resetStructuredAgentSessionSendsForTests,
+  sendStructuredAgentSessionMessage,
+  stopStructuredAgentSessionPendingSend
 } from './structured-agent-session-message-sender'
 import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import { nativeChatComposerDraftWritesSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
@@ -273,6 +275,40 @@ it('drops the last restored attachment when another window clears the draft', as
     ).toBeUndefined()
   } finally {
     other.close()
+    detachNativeChatStagedFiles(scope)
+    clearNativeChatComposerDraftsForTests()
+  }
+})
+
+it('returns the committed copy and the unfinished pick when stopped during upload', async () => {
+  const sessionId = 'stopped'
+  const scope = 'agent-session:stopped'
+  const text = '@/a.wav then @/a.wav and @/b.wav'
+  const pickedAudio = nativeChatAttachmentSpans(text).slice(1)
+  const path = '/host/agent-session-attachments/00000000-1111-2222-3333-444444444444/a.wav'
+  const second = Promise.withResolvers<{ text: string }>()
+  const prepareAttachments = Object.assign(() => second.promise, {
+    pickedAudio,
+    committedAudio: () =>
+      rewriteUploadedStagedInput({ text }, new Map([['/a.wav', path]]), pickedAudio, true)
+  })
+  try {
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId,
+      target: { kind: 'local' },
+      text,
+      prepareAttachments
+    })!
+    expect(stopStructuredAgentSessionPendingSend(sessionId, sent.clientMessageId)).toBe(true)
+    second.resolve({ text })
+    expect(await sent.outcome).toBe('returned')
+    const draft = readNativeChatComposerDraft(scope)
+    expect(draft.text).toBe(`@/a.wav then @${path} and @/b.wav`)
+    const files = pickedAudioFiles(draft.document, draft.text, sessionId)
+    expect(files.restored.map((span) => span.path)).toEqual([path])
+    expect(files.picked.map((span) => span.path)).toEqual(['/b.wav'])
+  } finally {
+    resetStructuredAgentSessionSendsForTests()
     detachNativeChatStagedFiles(scope)
     clearNativeChatComposerDraftsForTests()
   }

@@ -216,6 +216,9 @@ export function enqueueChainedSend(
     },
     cancel: (reason) => {
       attemptId += 1
+      if (reason === 'stop') {
+        preserveCommitted()
+      }
       clearAttempt(reason)
     }
   })
