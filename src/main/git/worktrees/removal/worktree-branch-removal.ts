@@ -259,7 +259,10 @@ async function deleteBranchUnlessProtected(
       await (options.signal
         ? gitExecFileAsync(
             restoreArgs,
-            gitExecOptions(repoPath, options.wslDistro ? { wslDistro: options.wslDistro } : {})
+            gitExecOptions(repoPath, {
+              wslDistro: options.wslDistro,
+              spawnOnWorkerThread: options.spawnOnWorkerThread
+            })
           )
         : runGit(restoreArgs, repoPath))
     } catch (restoreError) {

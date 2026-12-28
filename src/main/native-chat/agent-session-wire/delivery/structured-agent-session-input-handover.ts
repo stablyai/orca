@@ -127,21 +127,76 @@ export async function beginStructuredAgentSessionInputHandover(
         const restartFailed = () =>
           deps.serialize(sessionId, () => failed(unreached, binding.fence))
         try {
-          const mode = await waitForPromiseWithSignal(
-            deps.serialize(sessionId, async () => {
-              await validate(signal)
-              return reason === 'tools' || reason === 'replaced' || reason === 'account'
-                ? null
-                : deps.immediatePermission?.(sessionId)
-            }),
-            signal
-          )
+          const guardPermissionWork =
+            reason === 'permission' || reason === 'replaced' || reason === 'auto'
+          const settlesPermission = () =>
+            deps.adapter.settlesPermissionTransition?.(sessionId) ??
+            deps.adapter.settlePermissionTransition !== undefined
+          const liveWorkBlocksReplacement = () =>
+            deps.childWorkOpen(sessionId) ||
+            (!settlesPermission() &&
+              (deps.adapter.holdsDispatch?.(sessionId) === true ||
+                [...(session.child?.heldSends?.() ?? [])].some(
+                  (message) => message !== next.clientMessageId
+                )))
+          const waitForWorkChange = (sinceVersion: number) =>
+            deps.permissionReplacementWait
+              ? deps.permissionReplacementWait.wait(sessionId, sinceVersion, signal)
+              : waitForPromiseWithSignal(new Promise((r) => setTimeout(r, 25)), signal)
+          const permissionReplacementNeeded = (): boolean => {
+            // Forced non-permission replacements (e.g. ACP stale-model recovery) always acquire.
+            if (reason === 'replaced') {
+              return true
+            }
+            const latest = deps.immediatePermission?.(sessionId)
+            const adapterRequires = latest
+              ? deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest)
+              : undefined
+            return (
+              (reason === 'auto' && latest === 'auto') ||
+              (!!latest && (adapterRequires ?? latest !== binding.permissionMode))
+            )
+          }
+
+          // Wait for running background work before interrupting turns or replacing the child.
+          let mode: ReturnType<NonNullable<typeof deps.immediatePermission>> | null = null
+          for (;;) {
+            const precheck = await waitForPromiseWithSignal(
+              deps.serialize(sessionId, async () => {
+                await validate(signal)
+                if (guardPermissionWork && !permissionReplacementNeeded()) {
+                  return { kind: 'mode' as const, mode: null }
+                }
+                if (guardPermissionWork && liveWorkBlocksReplacement()) {
+                  return {
+                    kind: 'wait' as const,
+                    waitVersion: deps.permissionReplacementWait?.version(sessionId) ?? 0
+                  }
+                }
+                return {
+                  kind: 'mode' as const,
+                  mode:
+                    reason === 'tools' || reason === 'replaced' || reason === 'account'
+                      ? null
+                      : (deps.immediatePermission?.(sessionId) ?? null)
+                }
+              }),
+              signal
+            )
+            if (precheck.kind === 'wait') {
+              await waitForWorkChange(precheck.waitVersion)
+              continue
+            }
+            mode = precheck.mode
+            break
+          }
           const transitionNeeded =
-            mode &&
+            mode !== null &&
             (reason === 'auto' ||
               mode !== binding.permissionMode ||
               deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) !== undefined)
           if (
+            mode !== null &&
             transitionNeeded &&
             deps.adapter.settlePermissionTransition &&
             !(await waitForPromiseWithSignal(
@@ -163,54 +218,84 @@ export async function beginStructuredAgentSessionInputHandover(
             // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
             return restartFailed()
           }
-          const claim = await waitForPromiseWithSignal(
-            deps.serialize(sessionId, async () => {
-              await validate(signal)
-              if (
-                !ownsInput() ||
-                !continuingStructuredAgentSessionInput(session.journal, next.clientMessageId)
-              ) {
-                throw new Error('input continuation no longer owns its submission')
-              }
-              const latest = deps.immediatePermission?.(sessionId)
-              const permissionAcquire =
-                (reason === 'auto' && latest === 'auto') ||
-                (!!latest &&
-                  (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest) ??
-                    latest !== binding.permissionMode))
-              // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
-              const acquire =
-                reason === 'tools'
-                  ? await toolsDue()
-                  : reason === 'account'
-                    ? await accountDue(signal)
-                    : reason === 'replaced' || permissionAcquire
-              if (!acquire) {
-                return null
-              }
-              await (deps.stopPermissionTransitionChild && reason !== 'tools'
-                ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`, next)
-                : deps.retireOutgrownChild(sessionId, next.clientMessageId, next))
-              signal?.throwIfAborted()
-              // Work that began since the refresh fell due keeps its agent; admission decides again.
-              if (reason === 'tools' && isCurrent()) {
-                return null
-              }
-              const ended = session.lastEndedChild
-              if (
-                !ownsInput() ||
-                session.child ||
-                !ended ||
-                !sameProviderChild(ended, binding) ||
-                !ended.rootGone ||
-                ended.cause !== 'evict'
-              ) {
-                throw new Error('input continuation lost its provider binding')
-              }
-              return deps.startProviderChild(sessionId, next)
-            }),
-            signal
-          )
+          let claim: Awaited<ReturnType<typeof deps.startProviderChild>> | null = null
+          for (;;) {
+            const step = await waitForPromiseWithSignal(
+              deps.serialize(sessionId, async () => {
+                await validate(signal)
+                if (
+                  !ownsInput() ||
+                  !continuingStructuredAgentSessionInput(session.journal, next.clientMessageId)
+                ) {
+                  throw new Error('input continuation no longer owns its submission')
+                }
+                // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
+                const acquire =
+                  reason === 'tools'
+                    ? await toolsDue()
+                    : reason === 'account'
+                      ? await accountDue(signal)
+                      : permissionReplacementNeeded()
+                if (!acquire) {
+                  return { kind: 'done' as const, claim: null }
+                }
+                if (guardPermissionWork && liveWorkBlocksReplacement()) {
+                  return {
+                    kind: 'wait' as const,
+                    waitVersion: deps.permissionReplacementWait?.version(sessionId) ?? 0
+                  }
+                }
+                await (deps.stopPermissionTransitionChild && reason !== 'tools'
+                  ? deps.stopPermissionTransitionChild(
+                      sessionId,
+                      `input-${reason}`,
+                      next,
+                      guardPermissionWork ? () => !liveWorkBlocksReplacement() : undefined
+                    )
+                  : deps.retireOutgrownChild(sessionId, next.clientMessageId, next))
+                signal?.throwIfAborted()
+                // Work or pending ingress that began right before replacement keeps its agent.
+                if (guardPermissionWork && isCurrent()) {
+                  return liveWorkBlocksReplacement()
+                    ? {
+                        kind: 'wait' as const,
+                        waitVersion: deps.permissionReplacementWait?.version(sessionId) ?? 0
+                      }
+                    : { kind: 'retry-ingress' as const }
+                }
+                // Work that began since the refresh fell due keeps its agent; admission decides again.
+                if (reason === 'tools' && isCurrent()) {
+                  return { kind: 'done' as const, claim: null }
+                }
+                const ended = session.lastEndedChild
+                if (
+                  !ownsInput() ||
+                  session.child ||
+                  !ended ||
+                  !sameProviderChild(ended, binding) ||
+                  !ended.rootGone ||
+                  ended.cause !== 'evict'
+                ) {
+                  throw new Error('input continuation lost its provider binding')
+                }
+                return {
+                  kind: 'done' as const,
+                  claim: await deps.startProviderChild(sessionId, next)
+                }
+              }),
+              signal
+            )
+            if (step.kind === 'wait') {
+              await waitForWorkChange(step.waitVersion)
+              continue
+            }
+            if (step.kind === 'retry-ingress') {
+              await waitForPromiseWithSignal(new Promise((r) => setTimeout(r, 15)), signal)
+              continue
+            }
+            claim = step.claim
+            break
+          }
           if (!claim) {
             return { kind: 'ready', isCurrent }
           }
