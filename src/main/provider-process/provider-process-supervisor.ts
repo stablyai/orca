@@ -5,6 +5,7 @@ import {
   isBunStandaloneRuntime
 } from '../../shared/runtime/bun-compiled-executable'
 import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
+import { PROVIDER_SUPERVISOR_ENTRY } from '#shared/runtime/orcad-internal-child'
 import { resolveProviderExecPath } from './provider-exec-path'
 
 /** Time the provider gets to exit on its own after its stdin ends, before SIGTERM. */
@@ -46,7 +47,7 @@ process.on(${JSON.stringify(PROVIDER_SUPERVISOR_REAP_NOW_SIGNAL)}, () => {
 if (ownerGone()) process.exit(1)
 const childEnv = { ...process.env, ...spec.nodeEnv }
 delete childEnv.ORCA_PROVIDER_SUPERVISOR_SPEC
-delete childEnv.ELECTRON_RUN_AS_NODE
+if (spec.nodeEnv.ELECTRON_RUN_AS_NODE === undefined) delete childEnv.ELECTRON_RUN_AS_NODE
 delete childEnv.BUN_BE_BUN
 // The owner sees only this pid's exit; this marked last stderr line says the provider never started.
 const exitWithSpawnFailure = (error, thrown) => {
@@ -191,9 +192,6 @@ child.once('exit', (code, signal) => {
 })
 `
 
-/** Runs the script above in an AOT program, which has no `-e`; its entry must handle this name. */
-export const PROVIDER_SUPERVISOR_ENTRY = 'provider-supervisor'
-
 /** Session stdin-end requests close; one-shot stdin-end only completes the request. */
 export type ProviderSupervisorLifetime = 'session' | 'one-shot'
 
@@ -261,6 +259,10 @@ export function supervisedPosixLaunch(
     if (value !== undefined) {
       nodeEnv[key] = value
     }
+  }
+  // Preserve explicit ELECTRON_RUN_AS_NODE requested by providers (e.g. bundled Electron runtimes).
+  if (childEnv.ELECTRON_RUN_AS_NODE !== undefined) {
+    nodeEnv.ELECTRON_RUN_AS_NODE = childEnv.ELECTRON_RUN_AS_NODE
   }
   const supervisorSpec = Buffer.from(
     JSON.stringify({

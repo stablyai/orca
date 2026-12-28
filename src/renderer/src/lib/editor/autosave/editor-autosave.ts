@@ -66,6 +66,8 @@ export type EditorSaveFileTarget = {
   overwrite?: true
   /** Only the user's confirmation to replace a non-UTF-8 file's unreadable characters sets this. */
   convertToUtf8?: true
+  /** A save made for Stage: refused when the file is gone, so it cannot undo a deletion. */
+  beforeStage?: true
 }
 
 export type EditorSaveAndCloseDetail = {

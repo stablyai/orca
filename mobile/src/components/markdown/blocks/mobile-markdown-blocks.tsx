@@ -101,7 +101,7 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
   }
   return (
     (!ctx.growing && closed
-      ? renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.renderImage)
+      ? renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.textScale, ctx.renderImage)
       : null) ?? (
       <MobileMarkdownCodeBlock
         key={key}

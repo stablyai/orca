@@ -1,8 +1,8 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   SETTINGS_CHANGED_WHITELIST,
   type SettingsChangedKey
-} from '../../../shared/telemetry/schemas/telemetry-property-schemas'
+} from '#shared/telemetry/schemas/telemetry-property-schemas'
 import type { Store } from '../../persistence/loading-store/store'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../telemetry/automatic-account-switch-limit-telemetry'
 import { track } from '../../telemetry/client'

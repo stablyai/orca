@@ -49,18 +49,18 @@ async function claudeWithMail() {
   })
   let sequence = 0
   const paint = async (screen: string): Promise<void> => {
-    runtime.onPtyData(PTY_ID, screen, ++sequence)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    runtime.parts.ingestion.onPtyData(PTY_ID, screen, ++sequence)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
   }
   write.mockImplementation((_ptyId: string, data: string) => {
     if (isMailboxPointer(data)) {
-      runtime.onPtyData(PTY_ID, claudeComposer(data.trim()), ++sequence)
+      runtime.parts.ingestion.onPtyData(PTY_ID, claudeComposer(data.trim()), ++sequence)
     } else if (data === '\r') {
-      runtime.onPtyData(PTY_ID, claudeComposer(), ++sequence)
+      runtime.parts.ingestion.onPtyData(PTY_ID, claudeComposer(), ++sequence)
     }
     return true
   })
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   await paint(claudeComposer())
   await vi.advanceTimersByTimeAsync(4_000)
   const run = createBoundRun(db, 'Unsent draft')

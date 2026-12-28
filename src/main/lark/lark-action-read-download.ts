@@ -1,5 +1,5 @@
 // On-demand file download handler for `orca lark read <messageRef> --download <fileKey>`.
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import {
   classifyDownloadedAttachment,
   MAX_INBOUND_FILE_BYTES
@@ -49,8 +49,7 @@ export async function handleLarkReadDownload(
       bot: context.bot,
       appId: dest.appId,
       ownerOpenId,
-      chatId: msg.chatId,
-      isGroup: true
+      chatId: msg.chatId
     })
   ) {
     return refuse(

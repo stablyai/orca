@@ -22,8 +22,9 @@ import { registerAgentStatusRowTeardownIpcHandlers } from './agent-status-row-te
 import { createAgentPaneAuthorityOwnership } from './agent-pane-authority-ownership'
 import {
   enrichAgentStatusIpcPayload,
-  type AgentStatusRuntimeEnrichment
+  type AgentStatusIpcRuntime
 } from '../../agent-hooks/observations/agent-status-ipc-boundary'
+import type { TerminalWorkerRestartOffers } from '../../runtime/orchestration/workers/restart-resume/terminal-worker-restart-offers'
 
 export type AgentHookIpcRegistrar = IpcHandleRegistrar &
   AgentStatusNotifyRegistrar & {
@@ -32,6 +33,7 @@ export type AgentHookIpcRegistrar = IpcHandleRegistrar &
 
 type AgentHookHandlerDependencies = {
   getPtyIdForPaneKey?: (paneKey: string) => string | undefined
+  restartOffers?: Pick<TerminalWorkerRestartOffers, 'list'>
   tagSnapshot?: (
     entries: AgentStatusIpcPayload[],
     event: IpcMainInvokeEvent
@@ -50,8 +52,8 @@ function statusRowsForPanes(paneKeys: readonly unknown[]): AgentStatusIpcPayload
 // Startup auto-installs hooks; renderer removal would misleadingly revert on the next launch.
 export function registerAgentHookHandlers(
   ipc: AgentHookIpcRegistrar,
-  runtime?: AgentStatusRuntimeEnrichment &
-    Partial<Pick<OrcaRuntimeService, 'terminalWorkerRestartOffers' | 'resolveWorkspaceIdentity'>> &
+  runtime?: AgentStatusIpcRuntime &
+    Partial<Pick<OrcaRuntimeService, 'resolveWorkspaceIdentity'>> &
     Partial<OwnerWindowAgentStatusRuntime>,
   dependencies: AgentHookHandlerDependencies = {}
 ): void {
@@ -68,7 +70,7 @@ export function registerAgentHookHandlers(
       ownsPty: createAgentPaneAuthorityOwnership({
         getPtyIdForPaneKey: dependencies.getPtyIdForPaneKey,
         getRuntimeTerminalHandleForPaneKey: (paneKey) =>
-          runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
+          runtime?.parts.agents.getAgentStatusTerminalHandleForPaneKey(paneKey)
       })
     },
     ipc
@@ -105,7 +107,7 @@ export function registerAgentHookHandlers(
   // Each window asks once it mounts: a push sent before then, or to another window, never reached it.
   ipc.handle(
     'agentStatus:hasRestartOffers',
-    (): boolean => (runtime?.terminalWorkerRestartOffers?.list().length ?? 0) > 0
+    (): boolean => (dependencies.restartOffers?.list().length ?? 0) > 0
   )
   ipc.handle('agentStatus:getMigrationUnsupportedSnapshot', (): MigrationUnsupportedPtyEntry[] =>
     getMigrationUnsupportedPtySnapshot().filter((entry) =>

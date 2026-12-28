@@ -7,7 +7,7 @@ import {
   workerListWorkspaceId
 } from './worker-worktree-selection'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import type { WorkerListResult } from './worker-view-results'
+import type { WorkerListResult } from '#shared/orchestration/workers/orchestration-worker-view-results'
 
 describe('worker worktree selection', () => {
   it('requires exactly one worker-show target', () => {

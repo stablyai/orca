@@ -2,11 +2,11 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import {
   withHeldArrivals,
   withHeldProjectRecency,
-  type SidebarFeedIndex
+  type ProjectRecencyRows
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import { mergeHeldOrder } from './held-order'
+import { mergeHeldOrder } from '#shared/collections/held-order'
 import { reuseArrayIfEqual } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 
 /** The lists that hold their order; each holds only while engaged with itself. */
@@ -256,7 +256,7 @@ export function useOrderHeldWhileEngaged(
 }
 
 /** As above for project sections in Recent order: they keep the stamps they had at engagement, or when added since. */
-export function useProjectRecencyHeldWhileEngaged<T extends Pick<SidebarFeedIndex, 'worktrees'>>(
+export function useProjectRecencyHeldWhileEngaged<T extends ProjectRecencyRows>(
   index: T,
   projectOrderBy: ProjectOrderBy
 ): T {

@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { AGENT_PROMPT_BRACKETED_PASTE_END } from '#shared/agent-launch/startup/agent-prompt-injection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 const FIXTURES_DIR = join(process.cwd(), 'src/main/runtime/__fixtures__')
 const READY_COMPOSER_RAW = readFileSync(
@@ -46,9 +46,9 @@ async function createSeededRuntime(opts?: {
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       if (opts?.echoPaste !== false && data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
-        runtime.onPtyData('pty-agy', PASTE_ECHO, ++now)
+        runtime.parts.ingestion.onPtyData('pty-agy', PASTE_ECHO, ++now)
       } else if (data === '\r') {
-        runtime.onPtyData('pty-agy', TURN_START_ECHO, ++now)
+        runtime.parts.ingestion.onPtyData('pty-agy', TURN_START_ECHO, ++now)
       }
       return true
     },
@@ -57,7 +57,7 @@ async function createSeededRuntime(opts?: {
     getSize: () => ({ cols: 120, rows: 40 })
   })
   const { records, screens } = runtime.parts
-  runtime.registerPty('pty-agy', 'wt-agy')
+  runtime.parts.registry.registerPty('pty-agy', 'wt-agy')
   const pty = records.ptysById.get('pty-agy')!
   pty.launchAgent = opts?.launchAgent ?? 'antigravity'
   records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
@@ -65,7 +65,7 @@ async function createSeededRuntime(opts?: {
   const [handle] = records.handles.keys()
   const chunks = opts?.initialChunks ?? [APPROVAL_PROMPT, `\x1b[2J\x1b[H${READY_COMPOSER}`]
   for (const chunk of chunks) {
-    runtime.onPtyData('pty-agy', chunk, ++now)
+    runtime.parts.ingestion.onPtyData('pty-agy', chunk, ++now)
   }
   await screens.headlessTerminals.get('pty-agy')!.writeChain
   return {
@@ -73,7 +73,7 @@ async function createSeededRuntime(opts?: {
     pty,
     handle,
     writes,
-    feed: (chunk: string) => runtime.onPtyData('pty-agy', chunk, ++now)
+    feed: (chunk: string) => runtime.parts.ingestion.onPtyData('pty-agy', chunk, ++now)
   }
 }
 
@@ -148,12 +148,14 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
           })
         })
         await expect(
-          ctx.runtime.sendTerminalAgentPrompt(ctx.handle, 'hello world', { inputKind: 'driving' })
+          ctx.runtime.parts.input.sendTerminalAgentPrompt(ctx.handle, 'hello world', {
+            inputKind: 'driving'
+          })
         ).rejects.toThrow(expectedError)
         expect(hitFinalCatchUp).toBe(true)
         expect(ctx.writes).toEqual([])
       } finally {
-        await ctx.runtime.onPtyExit('pty-agy', 0)
+        await ctx.runtime.parts.exits.onPtyExit('pty-agy', 0)
       }
     }
   )
@@ -180,7 +182,7 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
         let beforeWriteCalls = 0
         let caughtUp = false
         await expect(
-          ctx.runtime.sendTerminalAgentPrompt(ctx.handle, 'hello world', {
+          ctx.runtime.parts.input.sendTerminalAgentPrompt(ctx.handle, 'hello world', {
             inputKind: 'driving',
             beforeWrite: () => {
               beforeWriteCalls += 1
@@ -200,7 +202,7 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
         expect(ctx.writes).toHaveLength(1)
         expect(ctx.writes.includes('\r')).toBe(false)
       } finally {
-        await ctx.runtime.onPtyExit('pty-agy', 0)
+        await ctx.runtime.parts.exits.onPtyExit('pty-agy', 0)
       }
     }
   )
@@ -227,32 +229,36 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
       try {
         let beforeWriteCalls = 0
         let caughtUp = false
-        const sent = await ctx.runtime.sendTerminalAgentPrompt(ctx.handle, 'Carry out the task.', {
-          inputKind: 'orchestration',
-          acceptQueued: true,
-          observationTimeoutMs: 0,
-          requestId: `req-${expectedHold}`,
-          withholdSubmitOnDialog: true,
-          beforeWrite: () => {
-            beforeWriteCalls += 1
-            if (beforeWriteCalls === 2) {
-              const release = holdHeadlessWriteChain(ctx.runtime, 'pty-agy')
-              ctx.feed(PASTE_ECHO)
-              interceptNextWaitScreenRead(ctx.runtime, async () => {
-                caughtUp = true
-                release()
-                await duringCatchUp(ctx)
-                await ctx.runtime.parts.screens.headlessTerminals.get('pty-agy')!.writeChain
-              })
+        const sent = await ctx.runtime.parts.input.sendTerminalAgentPrompt(
+          ctx.handle,
+          'Carry out the task.',
+          {
+            inputKind: 'orchestration',
+            acceptQueued: true,
+            observationTimeoutMs: 0,
+            requestId: `req-${expectedHold}`,
+            withholdSubmitOnDialog: true,
+            beforeWrite: () => {
+              beforeWriteCalls += 1
+              if (beforeWriteCalls === 2) {
+                const release = holdHeadlessWriteChain(ctx.runtime, 'pty-agy')
+                ctx.feed(PASTE_ECHO)
+                interceptNextWaitScreenRead(ctx.runtime, async () => {
+                  caughtUp = true
+                  release()
+                  await duringCatchUp(ctx)
+                  await ctx.runtime.parts.screens.headlessTerminals.get('pty-agy')!.writeChain
+                })
+              }
             }
           }
-        })
+        )
         expect(caughtUp).toBe(true)
         expect(ctx.writes).toHaveLength(1)
         expect(ctx.writes.includes('\r')).toBe(false)
         expect(sent.prompt?.submit).toMatchObject({ withheldFor: expectedHold })
       } finally {
-        await ctx.runtime.onPtyExit('pty-agy', 0)
+        await ctx.runtime.parts.exits.onPtyExit('pty-agy', 0)
       }
     }
   )

@@ -1,9 +1,9 @@
 // Hold newly raised prompt attention edges briefly so prompts withdrawn by a PermissionRequest hook stay silent.
 
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionAttentionEdge } from '../../../../shared/agent-session/view/agent-session-attention'
-import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionAttentionEdge } from '#shared/agent-session/view/agent-session-attention'
+import type { AgentSessionTurnCompletion } from '#shared/agent-session/view/agent-session-turn-completion-wire'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 
 // Claude cancels a tool request a user PermissionRequest hook allowed within ~2-350 ms.

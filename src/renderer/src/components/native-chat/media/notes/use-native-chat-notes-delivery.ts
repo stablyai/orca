@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { nativeChatNotesCloseBlockedText } from './native-chat-notes-reasons'
-import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesPanel'
+import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesStatus'
 import { useTranslate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { showNativeChatNotesNotice } from './native-chat-notes-notice'
-import { useNativeChatNotesClosePromptTurnedDown } from './use-native-chat-notes-close-prompt'
 import {
   copyNativeChatNotesIfUnchanged,
   nativeChatNotesCopiedText,
@@ -61,7 +60,6 @@ export function useNativeChatNotesDelivery({
   editor,
   title,
   onOpenChange,
-  showPanel,
   onRestored
 }: {
   videoTab?: NativeChatMediaViewerProps['videoTab']
@@ -70,8 +68,6 @@ export function useNativeChatNotesDelivery({
   editor: Editor
   title: string
   onOpenChange: (open: boolean) => void
-  /** Brings the notes panel back, for a question the user must answer there. */
-  showPanel: () => void
   /** Notes need the user again (a hand-off failed): resume annotating. */
   onRestored: () => void
 }) {
@@ -189,12 +185,11 @@ export function useNativeChatNotesDelivery({
           (copied) => editor.setStatus(line(nativeChatNotesCopiedText(translate, copied)))
         )
       editor.setStatus(line(message))
-      // The failure is shown where the notes are: back to annotating, the panel open, the error focused.
+      // The failure is shown where the notes are: back to annotating, the error by the toolbar, focused.
       onRestored()
-      showPanel()
       requestAnimationFrame(() => document.getElementById(NATIVE_CHAT_NOTES_ERROR_ID)?.focus())
     },
-    [editor, onRestored, showPanel]
+    [editor, onRestored]
   )
   const handOff = async (destination: NativeChatNotesDestination): Promise<boolean> => {
     if (!loaded || notes.length === 0 || busyRef.current || settled.current || gone.current) {
@@ -231,32 +226,18 @@ export function useNativeChatNotesDelivery({
     return handed
   }
 
-  // A Close turned down at its question (Keep editing) drops where it was going after, so a later
-  // Discard closes without opening the editor.
-  useNativeChatNotesClosePromptTurnedDown(editor, () => {
-    if (!busyRef.current) {
-      afterClose.current = null
-    }
-  })
-
   /** Close as the user asked it: × and Esc go nowhere after, Open in editor goes to the editor.
    *  Asked while notes are being handed off, Open in editor runs once that hand-off closes the
    *  viewer, and a × or Esc meanwhile doesn't cancel it. If the hand-off fails the viewer stays
    *  with the error, and Discard still goes to the editor. */
-  const close = (then: (() => void) | null = null): Promise<void> => {
-    if (!settled.current && !gone.current && (then || !busyRef.current)) {
-      afterClose.current = then
-    }
-    return resumeClose()
-  }
-  /** Goes on with the last Close once a prompt it raised is answered. */
-  const resumeClose = async (includePending = false): Promise<void> => {
-    if (busyRef.current || settled.current || gone.current) {
+  const close = async (then: (() => void) | null = null): Promise<void> => {
+    if (settled.current || gone.current) {
       return
     }
-    if (editor.hasUnadded && !includePending) {
-      showPanel()
-      editor.setConfirm({ reason: 'close' })
+    if (then || !busyRef.current) {
+      afterClose.current = then
+    }
+    if (busyRef.current) {
       return
     }
     if (!videoTab && notes.length > 0) {
@@ -279,13 +260,7 @@ export function useNativeChatNotesDelivery({
     }
     closeViewer()
   }
-  const saveAndReturn = (): void => {
-    if (!busyRef.current) {
-      afterClose.current = null
-      void resumeClose(true)
-    }
-  }
-  return { close, resumeClose, saveAndReturn, sendNotes: notes }
+  return { close, sendNotes: notes }
 }
 
 type GoneViewer = {

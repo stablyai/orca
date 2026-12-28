@@ -1,8 +1,8 @@
 import { Buffer } from 'node:buffer'
 import { EventEmitter } from 'node:events'
 import { expect, vi } from 'vitest'
-import { encodeBrowserScreencastUpdateViewport } from '../../../../shared/browser/screencast/browser-screencast-protocol'
-import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import { encodeBrowserScreencastUpdateViewport } from '#shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { startBrowserScreencast } from '../../../browser/cdp/screencast/browser-screencast-stream'
 import type {
   BrowserScreencastFrameBudget,

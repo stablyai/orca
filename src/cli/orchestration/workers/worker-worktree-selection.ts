@@ -5,7 +5,7 @@ import type { RuntimeClient as RuntimeClientType } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { getRequiredWorktreeSelector } from '../../workspace-selection/workspace-selector'
 import { resolveEnvironment } from '../../runtime/pairing/environments'
-import type { WorkerListResult } from './worker-view-results'
+import type { WorkerListResult } from '#shared/orchestration/workers/orchestration-worker-view-results'
 
 async function worktreeShowClient(
   client: RuntimeClientType,

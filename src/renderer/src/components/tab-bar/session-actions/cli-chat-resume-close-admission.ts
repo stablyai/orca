@@ -27,6 +27,7 @@ import {
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { agentSessionRefusalFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { cliChatResumeClosingPaneKeys } from './cli-chat-resume-close-terminal'
+import { offlineWslResumeRefusalText } from '@/lib/agent-session/resume/history/offline-wsl-resume-refusal'
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
 import { structuredLaunchesHoldingIdentity } from '@/lib/agent-session/launch/structured-agent-session-launch-holders'
 import { structuredLaunchIdentity } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
@@ -173,7 +174,8 @@ export async function admitCliChatResumeClose(
                 agentSessionRefusalFailure(support.refusal),
                 'read-history'
               )
-            : cliConversationExitGuidance(source.agent)
+            : (offlineWslResumeRefusalText(agentSessionRefusalFailure(support.refusal)) ??
+              cliConversationExitGuidance(source.agent))
     )
     return null
   }

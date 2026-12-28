@@ -1,9 +1,11 @@
+import { withoutRecentChatsForTitle } from '#shared/agent-session/conversation-naming/recent-chats-title'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { readAgentSessionContinuationSourceTitle } from '../../../shared/agent-session/conversation-context/agent-session-continuation-source-title'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isWhitespaceCode } from '../../../shared/text/whitespace-code'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const SESSION_TITLE_TEXT_LIMIT = 96
 const SESSION_PREVIEW_TEXT_LIMIT = 220
@@ -39,7 +41,7 @@ type TextBuilder = {
 }
 
 export function extractMessageText(value: unknown): string | null {
-  const message = objectRecord(value)
+  const message = asPlainRecord(value)
   return message ? extractContentText(message.content) : null
 }
 
@@ -101,14 +103,17 @@ function normalizeContentText(
 
 function normalizeStringText(value: string, limit: number, dropHiddenBlocks = true): TextBuilder {
   const builder = createTextBuilder(limit)
-  appendNormalizedString(builder, titleSource(value, limit), dropHiddenBlocks)
+  appendNormalizedString(builder, titleSource(value, limit, dropHiddenBlocks), dropHiddenBlocks)
   return builder
 }
 
 // Orca's own hand-off prompt says nothing about the work; the title it names does.
-function titleSource(value: string, limit: number): string {
-  const title = limit === SESSION_TITLE_TEXT_LIMIT && readAgentSessionContinuationSourceTitle(value)
-  return title || value
+function titleSource(value: string, limit: number, automatic = true): string {
+  if (limit !== SESSION_TITLE_TEXT_LIMIT) {
+    return value
+  }
+  const prompt = automatic ? withoutRecentChatsForTitle(value, true) : value
+  return readAgentSessionContinuationSourceTitle(prompt) ?? prompt
 }
 
 function createTextBuilder(limit: number): TextBuilder {
@@ -120,7 +125,7 @@ function contentItemText(item: unknown): string | null {
     return item
   }
 
-  const record = objectRecord(item)
+  const record = asPlainRecord(item)
   // Tool output rides in user turns but is not the user's words, so it never titles a session.
   if (!record || isClaudeToolResultContent(record)) {
     return null
@@ -310,12 +315,6 @@ export function isHiddenContextOpening(value: string, fromIndex: number): boolea
 
 function truncateWithEllipsis(value: string, limit: number): string {
   return `${sliceAtCodeUnitLimit(value, Math.max(0, limit - ELLIPSIS.length))}${ELLIPSIS}`
-}
-
-function objectRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
 }
 
 function startsWithIgnoreCase(value: string, search: string, fromIndex: number): boolean {

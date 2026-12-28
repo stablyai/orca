@@ -10,7 +10,8 @@ import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { listLinkedWorktreePaths } from '../../../shared/git/worktrees/git-worktree-admin'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
-import { lstat, stat, readFile, realpath } from 'node:fs/promises'
+import { lstat, stat, realpath } from 'node:fs/promises'
+import { readCheckoutMetadata } from '../../filesystem/checkout-marker-file'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { NESTED_WORKTREE_REMOVAL_PREFIX } from '../../../shared/worktree/removal/nested-removal'
@@ -205,9 +206,10 @@ export async function canSafelyRemoveOrphanedWorktreeDirectory(
   access: WorktreeProofAccess = {
     statPath: lstat,
     layoutStatPath: stat,
-    readPath: (path) => readFile(path, 'utf8'),
+    readPath: readCheckoutMetadata,
     realPath: realpath
-  }
+  },
+  options?: { requireAdminBacklink: true }
 ): Promise<boolean> {
   // A .git file can also belong to a dotfiles home; unknown host home must never authorize deletion.
   if (!isRemovalHomeAuthorityResolved(home)) {
@@ -225,7 +227,8 @@ export async function canSafelyRemoveOrphanedWorktreeDirectory(
     worktreePath,
     repoPath,
     pathOps,
-    access
+    access,
+    requireAdminBacklink: options?.requireAdminBacklink
   })
 }
 

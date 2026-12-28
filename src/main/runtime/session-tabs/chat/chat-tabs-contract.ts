@@ -59,37 +59,3 @@ export type ChatTabsDeps = {
   commands: Late<RuntimeCommands, 'aiVault' | 'resolveRuntimeFileTarget' | 'runtimeFileTargets'>
   recovery: Late<WorkerRecovery, 'continueAfterStartupRestoration'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const CHAT_TABS_API = [
-  'beginStructuredAgentSessionStartupOpen',
-  'captureStructuredAgentSessionPresentation',
-  'chatTabPeople',
-  'chatTabPerson',
-  'chatTabPersonOf',
-  'currentLocalStructuredSessionPresentation',
-  'focusLaunchedChatInHostWindow',
-  'hasPublishedStructuredAgentSessionTab',
-  'holdChatTabPlace',
-  'isActiveStructuredAgentSessionTab',
-  'listChatSessionTabs',
-  'mayRunInAnotherTerminal',
-  'modelCatalogWorkspaceFolder',
-  'prepareStructuredAgentSessionRevealWorkspace',
-  'prepareStructuredAgentSessionStartupRestoration',
-  'projectStructuredAgentSessionTab',
-  'projectVisibleStructuredAgentSessionTabs',
-  'publishStructuredAgentSessionTab',
-  'refreshStructuredConversationTabTitle',
-  'removeCapturedStructuredSessionSavedTabs',
-  'resolveLocalStructuredSessionSnapshotDestination',
-  'resolveLocalStructuredSessionSnapshotWorktreeId',
-  'restoreStructuredAgentSessionTabs',
-  'retireStructuredAgentSessionTabFromSnapshot',
-  'structuredAgentSessionLaunchContinuation',
-  'subscribeStructuredAgentAvailability',
-  'teammateChatList',
-  'teammateChatTabSessionIds',
-  'teammateListsChat',
-  'workspaceChatRecords'
-] as const

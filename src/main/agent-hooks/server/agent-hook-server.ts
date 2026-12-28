@@ -123,6 +123,10 @@ export class AgentHookServer {
     this.parts.subscribers.setTransportInterferenceListener(...args)
   }
 
+  setLateHookListener(...args: Args<'subscribers', 'setLateHookListener'>): void {
+    this.parts.subscribers.setLateHookListener(...args)
+  }
+
   setStartupPromptClaimListener(
     ...args: Args<'subscribers', 'setStartupPromptClaimListener'>
   ): void {

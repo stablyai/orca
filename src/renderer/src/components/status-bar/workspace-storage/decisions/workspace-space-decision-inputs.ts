@@ -1,3 +1,7 @@
+import type { AppState } from '@/store/types'
+import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
+import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
@@ -75,4 +79,19 @@ export function groupWorkspaceSpaceDecisionInputs(
     })
   }
   return result
+}
+
+export function getWorkspaceSpaceWorktreeRecord(
+  worktreesByRepo: AppState['worktreesByRepo'],
+  worktree: WorkspaceSpaceWorktree
+) {
+  return worktree.executionHostId
+    ? getWorktreeOnHostFromState({ worktreesByRepo }, worktree.worktreeId, worktree.executionHostId)
+    : worktree.isRemote
+      ? undefined
+      : getIndexedWorktreesById(worktreesByRepo, worktree.worktreeId).find(
+          (row) =>
+            !row.runtimeOwnerEnvironmentId &&
+            (!row.hostId || row.hostId === LOCAL_EXECUTION_HOST_ID)
+        )
 }
