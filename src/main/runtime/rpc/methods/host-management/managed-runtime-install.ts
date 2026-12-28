@@ -114,9 +114,9 @@ function managedRuntimeUpdatePolicy(
     isTuiAgentEnabled(agent, settings.disabledTuiAgents) &&
     spec?.managedRuntimeUpdatesAllowed?.(settings) !== false
   return {
-    updatesEnabled: () => allows(runtime.requireStore().getSettings()),
+    updatesEnabled: () => allows(runtime.parts.host.requireStore().getSettings()),
     watchUpdatesEnabled: (onDisabled: () => void) =>
-      runtime.requireStore().onSettingsChanged?.((_updates, settings) => {
+      runtime.parts.host.requireStore().onSettingsChanged?.((_updates, settings) => {
         if (!allows(settings)) {
           onDisabled()
         }
@@ -137,7 +137,7 @@ function acpInstallation(
   const releases = spec.managedRuntime.root(dataDirectory)
   // Use the launch's own lookup to find external runtimes.
   const findExternalCommand = async (): Promise<boolean> => {
-    const settings = runtime.requireStore().getSettings()
+    const settings = runtime.parts.host.requireStore().getSettings()
     const env = {
       ...(await resolveHostStructuredAgentLaunchEnvironment(agent, settings)),
       ...spec.env
@@ -162,7 +162,8 @@ function acpInstallation(
     program: 'server',
     // New chats start on a ready host program instead, so it needs no install.
     findExternal: async () =>
-      (await findExternalCommand()) || (await structuredAgentHostAlternativeReady(agent, runtime)),
+      (await findExternalCommand()) ||
+      (await structuredAgentHostAlternativeReady(agent, runtime.parts.host)),
     ...managedRuntimeUpdatePolicy(runtime, spec.agent, spec),
     // Chats, starts, copies, sign-ins and children not proven gone all hold the gate's fence.
     fence: (work) =>
@@ -183,7 +184,7 @@ function agentCliInstallation(
   const dataDirectory = getProfileUserDataPath()
   const spec = acpLaunchSpecFor(agent)
   const findExternal = async (): Promise<boolean> => {
-    const settings = runtime.requireStore().getSettings()
+    const settings = runtime.parts.host.requireStore().getSettings()
     if (!spec?.ignoreAgentCommandSetting && hasExplicitTuiLaunchCommand(settings, agent)) {
       return true
     }
