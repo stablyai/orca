@@ -1,5 +1,13 @@
-import { useCallback, useMemo, useRef, type ReactNode } from 'react'
-import { Platform, Pressable, ScrollView, Text, type ScrollViewInstance } from 'react-native'
+import { useCallback, useMemo, useRef, type ReactNode, type Ref } from 'react'
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  type HostInstance,
+  type ScrollViewInstance
+} from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import {
@@ -63,6 +71,7 @@ export function MobileBotGroupTranscript({
   rows,
   target,
   onTargetSettled,
+  endRef,
   children
 }: {
   client: RpcClient
@@ -76,6 +85,8 @@ export function MobileBotGroupTranscript({
   /** The post to scroll to, as a link or search names it. */
   target: MobileBotGroupPostTarget | null
   onTargetSettled: (found: boolean) => void
+  /** Marks the end of the newest row. */
+  endRef: Ref<HostInstance>
   children: (fontScale: number, jump: MobileBotGroupQuestionJump) => ReactNode
 }) {
   const styles = useThemedStyles(groupStylesSheet)
@@ -200,6 +211,7 @@ export function MobileBotGroupTranscript({
             <MobileBotGroupRowPlacesContext value={places}>
               {renderedPosts}
             </MobileBotGroupRowPlacesContext>
+            <View ref={endRef} />
           </ScrollView>
         </MobileNativeChatPinchZoom>
         <MobileNativeChatFloatingControls

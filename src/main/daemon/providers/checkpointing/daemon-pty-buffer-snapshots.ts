@@ -1,6 +1,7 @@
 import { normalizeDesktopTerminalSnapshotRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { boundSnapshot } from './daemon-durable-history-snapshot'
+import { RecentRestores } from './daemon-recent-restores'
 import type { CheckpointAdmission } from './daemon-checkpoint-admission'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 import type { CheckpointSessionQueue } from './daemon-checkpoint-session-queue'
@@ -18,6 +19,7 @@ import type {
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
+import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 
 const DURABLE_HISTORY_OVERLAY_DEADLINE_MS = 5_000
@@ -34,6 +36,8 @@ type BufferSnapshotsParts = {
 
 /** Reads a session's screen, deepened with the history kept on disk. */
 export class DaemonPtyBufferSnapshots {
+  private readonly recentRestores = new RecentRestores()
+
   constructor(private readonly parts: BufferSnapshotsParts) {}
 
   get supportsAuthoritativeBufferSnapshots(): boolean {
@@ -126,9 +130,26 @@ export class DaemonPtyBufferSnapshots {
     if (this.parts.queue.isSaturated(sessionId)) {
       return liveSnapshot
     }
+    const recent = this.recentRestores.take(sessionId, liveSnapshot)
+    if (recent) {
+      return recent
+    }
     // Reserve before enqueueing: simultaneous mounts and abandoned waits must count until writes settle.
-    if (!this.parts.admission.tryAdmit(sessionId)) {
+    // Wait for a slot: the live snapshot alone holds only the last DAEMON_SESSION_SCROLLBACK_ROWS rows.
+    const startedAt = performance.now()
+    const admitted = await this.parts.admission.admitWithin(
+      sessionId,
+      DURABLE_HISTORY_OVERLAY_DEADLINE_MS,
+      attachingRendererViewPtys.has(sessionId)
+    )
+    if (!admitted) {
+      this.reportOverlayDeadline(sessionId)
       return liveSnapshot
+    }
+    const rebuiltMeanwhile = this.recentRestores.take(sessionId, liveSnapshot)
+    if (rebuiltMeanwhile) {
+      this.parts.admission.release(sessionId)
+      return rebuiltMeanwhile
     }
     // Bound this session's reattach wait; timed-out compaction still commits durable history.
     return await this.parts.queue.runWithDeadline(
@@ -141,17 +162,17 @@ export class DaemonPtyBufferSnapshots {
           this.parts.admission.overlayDeadlineWarned.delete(sessionId)
         }
       },
-      DURABLE_HISTORY_OVERLAY_DEADLINE_MS,
+      Math.max(0, DURABLE_HISTORY_OVERLAY_DEADLINE_MS - (performance.now() - startedAt)),
       liveSnapshot,
-      {
-        onDeadline: () => {
-          if (!this.parts.admission.overlayDeadlineWarned.has(sessionId)) {
-            this.parts.admission.overlayDeadlineWarned.add(sessionId)
-            console.warn('[history] durable snapshot overlay deadline exceeded:', sessionId)
-          }
-        }
-      }
+      { onDeadline: () => this.reportOverlayDeadline(sessionId) }
     )
+  }
+
+  private reportOverlayDeadline(sessionId: string): void {
+    if (!this.parts.admission.overlayDeadlineWarned.has(sessionId)) {
+      this.parts.admission.overlayDeadlineWarned.add(sessionId)
+      console.warn('[history] durable snapshot overlay deadline exceeded:', sessionId)
+    }
   }
 
   private async compactDurableRestoreSnapshot(
@@ -175,6 +196,9 @@ export class DaemonPtyBufferSnapshots {
       }
       if (checkpoint.checkpoint !== 'committed' || !checkpoint.snapshot) {
         return checkpoint.snapshot ?? liveSnapshot
+      }
+      if (scrollbackRows === undefined) {
+        this.recentRestores.keep(sessionId, liveSnapshot, checkpoint.snapshot)
       }
       return scrollbackRows !== undefined && checkpoint.snapshot.scrollbackLines > scrollbackRows
         ? await boundSnapshot(checkpoint.snapshot, scrollbackRows)
