@@ -161,9 +161,11 @@ export function useChecksPanelReviewState({
   const checksFetchedAt = useAppStoreKey('checksCache', (checksCache) =>
     isPanelVisible && checksCacheKey ? checksCache[checksCacheKey]?.fetchedAt : undefined
   )
-  const commentsFetchedAt = useAppStoreKey('commentsCache', (commentsCache) =>
-    isPanelVisible && commentsCacheKey ? commentsCache[commentsCacheKey]?.fetchedAt : undefined
+  const commentsCacheEntry = useAppStoreKey('commentsCache', (commentsCache) =>
+    isPanelVisible && commentsCacheKey ? commentsCache[commentsCacheKey] : undefined
   )
+  const commentsFetchedAt = commentsCacheEntry?.fetchedAt
+  const cachedComments = commentsCacheEntry?.data
 
   const hostedReviewCreationRequestKey =
     repo && branch
@@ -374,6 +376,7 @@ export function useChecksPanelReviewState({
     prFetchedAt,
     checksFetchedAt,
     commentsFetchedAt,
+    cachedComments,
     hostedReviewCreationRequestKey,
     gitStatusInputs,
     gitStatusReadyForPanelContext,

@@ -1,7 +1,6 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isFresh } from '@/store/github/cache/cache-policy'
 import { inflightCommentsRequests } from '@/store/github/requests/request-coordination'
 import type { CheckDetailsReadOptions } from '../refresh/use-checks-list-state'
@@ -205,7 +204,7 @@ function useCommentsCacheSeedAndSync(
   const { isPanelVisible } = panel
   const { setComments, setCommentsLoading } = commentsRead
   const { activeGitLabReview } = review
-  const { commentsCacheKey } = eligibility
+  const { cachedComments, commentsCacheKey } = eligibility
   const [readCommentsIdentity, setReadCommentsIdentity] = useState<string | null>(null)
   if (readCommentsIdentity !== commentsReadIdentity) {
     const initialMount = readCommentsIdentity === null
@@ -222,31 +221,26 @@ function useCommentsCacheSeedAndSync(
       }
     }
   }
-  const cachedCommentsData = useAppStoreKey('commentsCache', (commentsCache) =>
-    isPanelVisible && !activeGitLabReview && commentsCacheKey
-      ? commentsCache[commentsCacheKey]?.data
-      : undefined
-  )
-  const lastSyncedRef = useRef<{ key: string; data: PRComment[] | undefined }>({
+  const lastSyncedRef = useRef<{ key: string; data: PRComment[] | null | undefined }>({
     key: commentsCacheKey,
-    data: cachedCommentsData
+    data: activeGitLabReview ? undefined : cachedComments
   })
   useEffect(() => {
     if (
       !isPanelVisible ||
       activeGitLabReview ||
       !commentsCacheKey ||
-      cachedCommentsData === undefined
+      cachedComments === undefined
     ) {
       return
     }
     const prev = lastSyncedRef.current
-    lastSyncedRef.current = { key: commentsCacheKey, data: cachedCommentsData }
-    if (prev.key === commentsCacheKey && prev.data === cachedCommentsData) {
+    lastSyncedRef.current = { key: commentsCacheKey, data: cachedComments }
+    if (prev.key === commentsCacheKey && prev.data === cachedComments) {
       return
     }
-    setComments(cachedCommentsData)
-  }, [isPanelVisible, activeGitLabReview, commentsCacheKey, cachedCommentsData, setComments])
+    setComments(cachedComments)
+  }, [isPanelVisible, activeGitLabReview, commentsCacheKey, cachedComments, setComments])
 }
 
 function useGitHubPRCommentsEffects(
