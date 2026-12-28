@@ -148,7 +148,7 @@ function createRuntimeClosePath(
     return { session, leafId, mobileTabId: `${PARENT_TAB_ID}::${leafId}` }
   })
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (ptyId, data) => {
       router.write(ptyId, data)
       return true
