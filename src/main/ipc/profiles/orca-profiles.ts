@@ -64,15 +64,15 @@ export function registerOrcaProfileHandlers(
   )
   ipcMain.handle('orcaProfiles:readAvatar', () => avatar.read())
   ipcMain.handle('orcaProfiles:beginAvatar', (_, version: string) => avatar.begin(version))
-  ipcMain.handle('orcaProfiles:saveAvatar', (_, id: string, src: string) => {
-    const saved = avatar.save(id, src)
+  ipcMain.handle('orcaProfiles:saveAvatar', async (_, id: string, src: string) => {
+    const saved = await avatar.save(id, src)
     if (saved) {
       broadcastAccountAvatarChanged()
     }
     return saved
   })
-  ipcMain.handle('orcaProfiles:resetAvatar', (_, version: string) => {
-    const reset = avatar.reset(version)
+  ipcMain.handle('orcaProfiles:resetAvatar', async (_, version: string) => {
+    const reset = await avatar.reset(version)
     if (reset) {
       broadcastAccountAvatarChanged()
     }

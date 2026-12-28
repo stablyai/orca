@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdir, readFile, rm, lstat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readPngDimensions } from '../../shared/file-preview/raster-image-dimensions'
-import { ACCOUNT_AVATAR_SIZE, accountAvatarKey } from '../../shared/orca-profiles/account-avatar'
-import type { OrcaAccountAvatarSnapshot } from '../../shared/orca-profiles/orca-profiles'
-import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { readPngDimensions } from '#shared/file-preview/raster-image-dimensions'
+import { ACCOUNT_AVATAR_SIZE, accountAvatarKey } from '#shared/orca-profiles/account-avatar'
+import type { OrcaAccountAvatarSnapshot } from '#shared/orca-profiles/orca-profiles'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 
 export type OrcaAccountAvatarSession = {
   userId: string
@@ -25,13 +26,13 @@ function validThumbnail(bytes: Buffer): boolean {
   )
 }
 
-function readThumbnail(path: string): string | null {
+async function readThumbnail(path: string): Promise<string | null> {
   try {
-    const stat = statSync(path)
+    const stat = await lstat(path)
     if (!stat.isFile() || stat.size > MAX_BYTES) {
       return null
     }
-    const bytes = readFileSync(path)
+    const bytes = await readFile(path)
     return validThumbnail(bytes) ? `${PREFIX}${bytes.toString('base64')}` : null
   } catch {
     return null
@@ -39,7 +40,8 @@ function readThumbnail(path: string): string | null {
 }
 
 export class OrcaAccountAvatarStore {
-  private revision = 0
+  private readonly queues = new Map<string, Promise<void>>()
+  private readonly revisions = new Map<string, number>()
   private pending: { version: string; id: string } | null = null
 
   constructor(
@@ -55,33 +57,41 @@ export class OrcaAccountAvatarStore {
     }
     const { profileId, signInOrigin, userId, generation } = session
     const key = accountAvatarKey(profileId, signInOrigin, userId)
-    const version = JSON.stringify([key, generation, this.revision])
     const name = createHash('sha256')
       .update(JSON.stringify([signInOrigin, userId]))
       .digest('hex')
+    const version = JSON.stringify([key, generation, this.revisions.get(name) ?? 0])
     const directory = join(this.userDataPath(), 'account-avatars')
-    return { key, version, directory, path: join(directory, `${name}.png`) }
+    return { key, version, name, directory, path: join(directory, `${name}.png`) }
   }
 
-  read(): OrcaAccountAvatarSnapshot | null {
+  async read(): Promise<OrcaAccountAvatarSnapshot | null> {
     const current = this.current()
     if (!current) {
       return null
     }
-    return { key: current.key, version: current.version, src: readThumbnail(current.path) }
+    return runKeyedSerializedOperation(this.queues, current.name, async () => {
+      const src = await readThumbnail(current.path)
+      const latest = this.current()
+      return latest?.key === current.key ? { key: latest.key, version: latest.version, src } : null
+    })
   }
 
-  begin(version: string): string | null {
+  async begin(version: string): Promise<string | null> {
     const current = this.current()
     if (!current || current.version !== version) {
       return null
     }
-    this.pending = { version, id: randomUUID() }
-    return this.pending.id
+    return runKeyedSerializedOperation(this.queues, current.name, async () => {
+      if (this.current()?.version !== version) {
+        return null
+      }
+      this.pending = { version, id: randomUUID() }
+      return this.pending.id
+    })
   }
 
-  // No await between checking the live session and publishing or removing the file.
-  save(id: string, src: string): boolean {
+  async save(id: string, src: string): Promise<boolean> {
     const current = this.current()
     if (
       !current ||
@@ -91,7 +101,6 @@ export class OrcaAccountAvatarStore {
     ) {
       return false
     }
-    this.pending = null
     if (
       typeof src !== 'string' ||
       src.length > PREFIX.length + Math.ceil(MAX_BYTES / 3) * 4 ||
@@ -103,20 +112,46 @@ export class OrcaAccountAvatarStore {
     if (!validThumbnail(bytes) || !this.isDecodable(bytes)) {
       return false
     }
-    mkdirSync(current.directory, { recursive: true, mode: 0o700 })
-    writeFileAtomically(current.path, bytes, { mode: 0o600 })
-    this.revision++
-    return true
+    return runKeyedSerializedOperation(this.queues, current.name, async () => {
+      if (this.pending?.id !== id || this.current()?.version !== current.version) {
+        return false
+      }
+      this.pending = null
+      await mkdir(current.directory, { recursive: true, mode: 0o700 })
+      const temp = `${current.path}.${randomUUID()}.tmp`
+      try {
+        await writeFile(temp, bytes, { mode: 0o600, flag: 'wx' })
+        // Recheck after staging and before each Windows retry. Dispatching rename commits the change.
+        const published = await renameFileWithWindowsRetryAsync(
+          temp,
+          current.path,
+          () => this.current()?.version === current.version
+        )
+        if (published) {
+          this.revisions.set(current.name, (this.revisions.get(current.name) ?? 0) + 1)
+        }
+        return published
+      } finally {
+        await rm(temp, { force: true }).catch(() => {})
+      }
+    })
   }
 
-  reset(version: string): boolean {
+  async reset(version: string): Promise<boolean> {
     const current = this.current()
     if (!current || current.version !== version) {
       return false
     }
-    rmSync(current.path, { force: true })
-    this.pending = null
-    this.revision++
-    return true
+    return runKeyedSerializedOperation(this.queues, current.name, async () => {
+      if (this.current()?.version !== version) {
+        return false
+      }
+      await rm(current.path, { force: true })
+      if (this.pending?.version === version) {
+        this.pending = null
+      }
+      this.revisions.set(current.name, (this.revisions.get(current.name) ?? 0) + 1)
+      return true
+    })
   }
 }

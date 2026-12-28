@@ -270,15 +270,15 @@ describe('commitExchangedCloudSession', () => {
         () => true
       )
     const store = open()
-    const version = () => {
-      const current = store.read()
+    const version = async () => {
+      const current = await store.read()
       if (!current) {
         throw new Error('Expected a connected account')
       }
       return current.version
     }
-    const begin = () => {
-      const id = store.begin(version())
+    const begin = async () => {
+      const id = await store.begin(await version())
       if (!id) {
         throw new Error('Expected an avatar selection')
       }
@@ -292,56 +292,72 @@ describe('commitExchangedCloudSession', () => {
 
   it('keeps the picture when an old reset or selection arrives after same-account sign-in', async () => {
     const { store, begin, version, open } = avatarStore()
-    expect(store.save(begin(), png)).toBe(true)
-    const stale = version()
-    const oldSelection = begin()
+    expect(await store.save(await begin(), png)).toBe(true)
+    const stale = await version()
+    const oldSelection = await begin()
     await expect(commit(exchangeFor('user-a', 'a-next'))).resolves.toMatchObject({
       status: 'committed'
     })
-    expect(store.save(oldSelection, png)).toBe(false)
-    const fresh = begin()
-    expect(store.reset(stale)).toBe(false)
-    expect(open().read()?.src).toBe(png)
-    expect(store.save(fresh, png)).toBe(true)
-    expect(store.save(begin(), 'data:image/png;base64,invalid')).toBe(false)
-    expect(open().read()?.src).toBe(png)
+    expect(await store.save(oldSelection, png)).toBe(false)
+    const fresh = await begin()
+    expect(await store.reset(stale)).toBe(false)
+    expect((await open().read())?.src).toBe(png)
+    expect(await store.save(fresh, png)).toBe(true)
+    expect(await store.save(await begin(), 'data:image/png;base64,invalid')).toBe(false)
+    expect((await open().read())?.src).toBe(png)
     await commit(exchangeFor('user-b', 'b-token'))
-    expect(store.read()?.src).toBeNull()
+    expect((await store.read())?.src).toBeNull()
     await commit(exchangeFor('user-a', 'a-again'))
-    expect(store.read()?.src).toBe(png)
+    expect((await store.read())?.src).toBe(png)
   })
 
-  it('orders selections and resets across windows without letting an old selection undo a reset', () => {
+  it('orders selections and resets across windows without letting an old selection undo a reset', async () => {
     const { store, begin, version, open } = avatarStore()
-    const previous = version()
-    const first = begin()
-    const second = begin()
-    expect(store.save(first, png)).toBe(false)
-    expect(store.save(second, png)).toBe(true)
-    expect(store.reset(previous)).toBe(false)
-    const pending = begin()
-    expect(store.reset(version())).toBe(true)
-    expect(store.save(pending, png)).toBe(false)
-    expect(open().read()?.src).toBeNull()
+    const previous = await version()
+    const first = await begin()
+    const second = await begin()
+    expect(await store.save(first, png)).toBe(false)
+    expect(await store.save(second, png)).toBe(true)
+    expect(await store.reset(previous)).toBe(false)
+    const pending = await begin()
+    expect(await store.reset(await version())).toBe(true)
+    expect(await store.save(pending, png)).toBe(false)
+    expect((await open().read())?.src).toBeNull()
+  })
+
+  it('cancels a save during staging and a queued reset if the same account reconnects', async () => {
+    const { store, begin, version, open } = avatarStore()
+    expect(await store.save(await begin(), png)).toBe(true)
+    const previous = await version()
+    const pending = store.save(await begin(), png)
+    const reset = store.reset(previous)
+    // Let the queued save start its filesystem work before the synchronous session exchange.
+    await Promise.resolve()
+    await expect(commit(exchangeFor('user-a', 'a-fresh'))).resolves.toMatchObject({
+      status: 'committed'
+    })
+    expect(await pending).toBe(false)
+    expect(await reset).toBe(false)
+    expect((await open().read())?.src).toBe(png)
   })
 
   it('allows a selection to finish across a dev refresh but not a new login', async () => {
     vi.stubEnv('ORCA_CLOUD_DEV_AUTH', '1')
     vi.stubEnv('ORCA_CLOUD_DEV_USER_ID', 'user-a')
     const { account, store, begin } = avatarStore()
-    const pending = begin()
+    const pending = await begin()
     expect((await account.refreshAuth()).status).toBe('refreshed')
-    expect(store.save(pending, png)).toBe(true)
-    const stale = begin()
+    expect(await store.save(pending, png)).toBe(true)
+    const stale = await begin()
     expect((await account.connect()).status).toBe('connected')
-    expect(store.save(stale, png)).toBe(false)
+    expect(await store.save(stale, png)).toBe(false)
   })
 
   it('blocks old and new changes when a switch supersedes the epoch and a newer sign-out fails', async () => {
     const { account, store, begin, version, open } = avatarStore()
-    expect(store.save(begin(), png)).toBe(true)
-    const previous = version()
-    const pending = begin()
+    expect(await store.save(await begin(), png)).toBe(true)
+    const previous = await version()
+    const pending = await begin()
     const leave = Promise.withResolvers<void>()
     left.mockImplementationOnce(async () => leave.promise).mockRejectedValueOnce(new Error('EIO'))
     const other = await createLocalOrcaProfile({ name: 'Other' }, userDataPath)
@@ -359,14 +375,14 @@ describe('commitExchangedCloudSession', () => {
     expect(account.avatarWriteSession()).toBeNull()
     await expect(account.signOut()).rejects.toThrow('EIO')
     expect(account.avatarWriteSession()).toBeNull()
-    expect(store.begin(previous)).toBeNull()
-    expect(store.save(pending, png)).toBe(false)
-    expect(store.reset(previous)).toBe(false)
+    expect(await store.begin(previous)).toBeNull()
+    expect(await store.save(pending, png)).toBe(false)
+    expect(await store.reset(previous)).toBe(false)
     leave.resolve()
     await first
-    expect(open().read()?.src).toBe(png)
-    expect(store.reset(previous)).toBe(false)
-    expect(store.reset(version())).toBe(true)
+    expect((await open().read())?.src).toBe(png)
+    expect(await store.reset(previous)).toBe(false)
+    expect(await store.reset(await version())).toBe(true)
   })
 
   it('denies avatar changes until the latest sign-out finishes', async () => {

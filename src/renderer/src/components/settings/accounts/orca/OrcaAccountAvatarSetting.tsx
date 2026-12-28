@@ -63,58 +63,53 @@ export function OrcaAccountAvatarSetting({
   const descriptionId = useId()
   const input = useRef<HTMLInputElement>(null)
   const choose = useRef<HTMLButtonElement>(null)
+  const selectedVersion = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<'size' | 'image' | 'storage' | null>(null)
 
-  const selectedVersion = useRef<string | null>(null)
-
-  async function restoreDefault(): Promise<void> {
+  async function changePicture(action: () => Promise<boolean | undefined>): Promise<void> {
     setBusy(true)
     setError(null)
     try {
-      if (!(await window.api.orcaProfiles.resetAvatar(version))) {
+      if ((await action()) === false) {
         setError('storage')
         void refreshAccountAvatar()
-        return
       }
-      choose.current?.focus()
     } catch {
       setError('storage')
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
 
-  async function select(file: File, expected: string): Promise<void> {
+  function restoreDefault(): void {
+    void changePicture(async () => {
+      const reset = await window.api.orcaProfiles.resetAvatar(version)
+      if (reset) {
+        choose.current?.focus()
+      }
+      return reset
+    })
+  }
+
+  function select(file: File, expected: string): void {
     if (file.size > 5 * 1024 * 1024) {
       setError('size')
       return
     }
-    setBusy(true)
-    setError(null)
-    try {
+    void changePicture(async () => {
       const id = await window.api.orcaProfiles.beginAvatar(expected)
       if (!id) {
-        setError('storage')
-        void refreshAccountAvatar()
-        return
+        return false
       }
       let src: string
       try {
         src = await thumbnail(file)
       } catch {
         setError('image')
-        return
+        return undefined
       }
-      if (input.current && !(await window.api.orcaProfiles.saveAvatar(id, src))) {
-        setError('storage')
-        void refreshAccountAvatar()
-      }
-    } catch {
-      setError('storage')
-    } finally {
-      setBusy(false)
-    }
+      return input.current ? window.api.orcaProfiles.saveAvatar(id, src) : undefined
+    })
   }
 
   return (
@@ -155,7 +150,7 @@ export function OrcaAccountAvatarSetting({
               const expected = selectedVersion.current
               selectedVersion.current = null
               if (file && expected && !busy && !disabled) {
-                void select(file, expected)
+                select(file, expected)
               }
             }}
           />

@@ -1,5 +1,5 @@
 import { BrowserWindow } from 'electron'
-import { ACCOUNT_AVATAR_CHANGED } from '../../../shared/orca-profiles/account-avatar'
+import { ACCOUNT_AVATAR_CHANGED } from '#shared/orca-profiles/account-avatar'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
   ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,

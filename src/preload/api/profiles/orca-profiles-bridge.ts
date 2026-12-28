@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron'
-import { ACCOUNT_AVATAR_CHANGED } from '../../../shared/orca-profiles/account-avatar'
+import { ACCOUNT_AVATAR_CHANGED } from '#shared/orca-profiles/account-avatar'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 import {
