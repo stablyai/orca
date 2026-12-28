@@ -33,6 +33,7 @@ export type BrowserScreencastFramePacer = {
     rawMetadata: BrowserScreencastFrameMetadata
   ) => boolean
   invalidateRawDuplicateCache: () => void
+  getLastStill: () => PendingScreencastFrame | null
   ackFrame: (sessionId: number | undefined) => void
   paceDuplicateAck: (sessionId: number | undefined) => void
   waitForCleanMark: (mark: number, signal?: AbortSignal) => Promise<boolean>
@@ -50,6 +51,7 @@ export function createBrowserScreencastFramePacer(
   let lastFrameSentAt: number | null = null
   let lastDuplicateAckAt: number | null = null
   let pendingFrame: PendingScreencastFrame | null = null
+  let lastStill: PendingScreencastFrame | null = null
   let pendingFrameTimer: ReturnType<typeof setTimeout> | null = null
   let pendingIntervalMs = 0
   const pendingDuplicateAcks: number[] = []
@@ -67,6 +69,7 @@ export function createBrowserScreencastFramePacer(
   )
 
   const invalidateRawDuplicateCache = (): void => {
+    lastStill = null
     dupState.lastEmittedRawBase64 = null
     dupState.lastEmittedRawMeta = null
   }
@@ -187,6 +190,7 @@ export function createBrowserScreencastFramePacer(
       frame.sharpStill ? frame.image.byteLength : undefined
     )
     if (accepted !== false) {
+      lastStill = frame.sharpStill ? frame : null
       dupState.lastEmittedImage = frame.image
       dupState.lastEmittedMeta = frame.metadata
       if (frame.rawBase64 !== undefined && frame.rawMetadata !== undefined) {
@@ -293,6 +297,7 @@ export function createBrowserScreencastFramePacer(
     queueFrame,
     isDuplicateRawLiveFrame,
     invalidateRawDuplicateCache,
+    getLastStill: () => (pendingFrame ? null : lastStill),
     ackFrame: ackScreencastFrame,
     paceDuplicateAck,
     waitForCleanMark: cleanMarkWaiters.wait,

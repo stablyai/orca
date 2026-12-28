@@ -17,7 +17,8 @@ import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
   BrowserScreencastOptions,
-  BrowserScreencastViewport
+  BrowserScreencastViewport,
+  PendingScreencastFrame
 } from './browser-screencast-stream-types'
 
 type BrowserScreencastLaneDeps = {
@@ -79,7 +80,7 @@ function createLaneEncoder(
       everyNthFrame: options.everyNthFrame
     })
 
-  const restartScreencast = async (): Promise<void> => {
+  const restartScreencast = async (onStartFailure?: () => void): Promise<void> => {
     if (isInactive()) {
       return
     }
@@ -89,7 +90,15 @@ function createLaneEncoder(
       if (isInactive()) {
         return
       }
-      await startScreencast()
+      try {
+        await startScreencast()
+      } catch (error) {
+        if (!onStartFailure || isInactive()) {
+          throw error
+        }
+        onStartFailure()
+        await startScreencast()
+      }
     } catch (error) {
       if (!isInactive()) {
         const report = options.onLaneError ?? options.onError
@@ -112,10 +121,8 @@ export function createBrowserScreencastLane(
   const stopRequested = new AbortController()
   const isClosed = (): boolean => closed || deps.isStreamClosed()
   const isStopping = (): boolean => stopping || deps.isStreamStopping()
-  const { sendCommand, startScreencast, restartScreencast } = createLaneEncoder(
-    deps,
-    () => isClosed() || isStopping()
-  )
+  const isInactive = (): boolean => isClosed() || isStopping()
+  const { sendCommand, startScreencast, restartScreencast } = createLaneEncoder(deps, isInactive)
   const framePacer = createBrowserScreencastFramePacer({
     sendCommand,
     options,
@@ -139,24 +146,40 @@ export function createBrowserScreencastLane(
     runExclusive: deps.runExclusiveCapture
   })
   let latestLiveFrame: BrowserScreencastFrameMetadata | null = null
+  const sendStill = async (
+    metadata: BrowserScreencastFrameMetadata,
+    budget: BrowserScreencastFrameBudget,
+    fallback?: PendingScreencastFrame | null
+  ): Promise<void> => {
+    const current = latestLiveFrame
+    const queued = await snapshotCapture.emitStillFrame({
+      metadata,
+      budget,
+      lowered: motionQuality.isLowered(),
+      fallback
+    })
+    if (
+      queued ||
+      current !== latestLiveFrame ||
+      isInactive() ||
+      deps.getResizeAbortSignal?.().aborted
+    ) {
+      return
+    }
+    motionQuality.onStillFailed()
+    if (!current) {
+      snapshotCapture.scheduleNavigationFrameCapture()
+    }
+  }
   const motionQuality = createBrowserScreencastMotionQuality({
     options,
     isBacklogged: () => latestLiveFrame !== null && options.isViewerBacklogged?.() === true,
-    restartScreencast: () => void enqueue(restartScreencast).catch(() => {}),
+    restartScreencast: (fallback) =>
+      void enqueue(() => restartScreencast(fallback)).catch(() => {}),
     sendSharpFrame: (metadata, budget) => {
       void enqueue(async () => {
-        if (latestLiveFrame !== metadata || isClosed() || isStopping()) {
-          return
-        }
-        const queued = await snapshotCapture.emitStillFrame({ metadata, budget })
-        if (
-          !queued &&
-          latestLiveFrame === metadata &&
-          !deps.getResizeAbortSignal?.().aborted &&
-          !isClosed() &&
-          !isStopping()
-        ) {
-          motionQuality.onStillFailed()
+        if (latestLiveFrame === metadata && !isInactive()) {
+          await sendStill(metadata, budget)
         }
       })
     }
@@ -201,23 +224,18 @@ export function createBrowserScreencastLane(
   const handle: BrowserScreencastLane = {
     updateFrameBudget: (budget: BrowserScreencastFrameBudget) =>
       enqueue(async () => {
-        if (isClosed() || isStopping()) {
+        if (isInactive()) {
           return
         }
         const metadata = latestLiveFrame
+        const fallback = framePacer.getLastStill()
         latestLiveFrame = null
         snapshotCapture.bumpGeneration()
         framePacer.clearPending(true)
         framePacer.invalidateRawDuplicateCache()
-        if (motionQuality.setFullBudget(budget)) {
-          await restartScreencast()
-        } else {
-          // A stricter viewer may have no replayable frame on a static page.
-          const queued = await snapshotCapture.emitStillFrame({ metadata: metadata ?? {}, budget })
-          if (!queued && !latestLiveFrame) {
-            snapshotCapture.scheduleNavigationFrameCapture()
-          }
-        }
+        // A stricter viewer may need a fresh image even when the encoder stays live.
+        const restart = motionQuality.setFullBudget(budget)
+        await (restart ? restartScreencast() : sendStill(metadata ?? {}, budget, fallback))
       }),
     stop: () => {
       if (isClosed() || stopping) {
@@ -263,23 +281,23 @@ export function createBrowserScreencastLane(
       snapshotCapture.scheduleNavigationFrameCapture()
     },
     emitCleanFrame: async (cleanMark, cleanOptions) => {
-      if (isClosed() || isStopping() || cleanOptions?.signal?.aborted) {
+      if (isInactive() || cleanOptions?.signal?.aborted) {
         return false
       }
       let queued = false
       await enqueue(async () => {
-        if (isClosed() || isStopping() || cleanOptions?.signal?.aborted) {
+        if (isInactive() || cleanOptions?.signal?.aborted) {
           return
         }
         queued = await snapshotCapture.emitSnapshotFrame(false, undefined, cleanMark, cleanOptions)
       })
-      if (!queued || isClosed() || isStopping() || cleanOptions?.signal?.aborted) {
+      if (!queued || isInactive() || cleanOptions?.signal?.aborted) {
         return false
       }
       return framePacer.waitForCleanMark(cleanMark, cleanOptions?.signal)
     },
     reemulate: async () => {
-      if (isClosed() || isStopping()) {
+      if (isInactive()) {
         return
       }
       snapshotCapture.bumpGeneration()

@@ -30,6 +30,7 @@ export type BrowserScreencastMotionQuality = {
   ) => number
   /** Returns true if the live CDP encoder needs a restart. */
   setFullBudget: (budget: BrowserScreencastFrameBudget) => boolean
+  isLowered: () => boolean
   onStillFailed: () => void
   dispose: () => void
 }
@@ -39,7 +40,7 @@ export function createBrowserScreencastMotionQuality(deps: {
   /** What Chromium encodes now; this module lowers and restores its size and quality. */
   options: BrowserScreencastOptions
   isBacklogged: () => boolean
-  restartScreencast: () => void
+  restartScreencast: (onStartFailure?: () => void) => void
   sendSharpFrame: (
     metadata: BrowserScreencastFrameMetadata,
     budget: BrowserScreencastFrameBudget
@@ -48,6 +49,7 @@ export function createBrowserScreencastMotionQuality(deps: {
   const { options } = deps
   let full: BrowserScreencastFrameBudget = pickBudget(options)
   let lowered: Pick<BrowserScreencastFrameBudget, 'maxWidth' | 'maxHeight'> | null = null
+  let loweringFailed = false
   let lastLiveFrameAt = 0
   let lastMotionAt = 0
   let settlingUntil = 0
@@ -65,10 +67,14 @@ export function createBrowserScreencastMotionQuality(deps: {
     })
   }
 
-  const restore = (): void => {
+  const resetQuality = (): void => {
     lowered = null
     recoveredMs = 0
     Object.assign(options, full)
+  }
+
+  const restore = (): void => {
+    resetQuality()
     deps.restartScreencast()
   }
 
@@ -80,7 +86,7 @@ export function createBrowserScreencastMotionQuality(deps: {
   }
 
   const lower = ({ imageWidth, imageHeight }: BrowserScreencastFrameMetadata): void => {
-    if (lowered || !imageWidth || !imageHeight) {
+    if (lowered || loweringFailed || !imageWidth || !imageHeight) {
       return
     }
     lowered = {
@@ -88,7 +94,11 @@ export function createBrowserScreencastMotionQuality(deps: {
       maxHeight: Math.max(MOTION_MIN_HEIGHT, Math.ceil(imageHeight * MOTION_SCALE))
     }
     applyLowered()
-    deps.restartScreencast()
+    deps.restartScreencast(() => {
+      // Avoid repeatedly stopping a working encoder for settings Chromium rejected.
+      loweringFailed = true
+      resetQuality()
+    })
   }
 
   const armQuietTimer = (metadata: BrowserScreencastFrameMetadata): void => {
@@ -172,11 +182,15 @@ export function createBrowserScreencastMotionQuality(deps: {
       const restart = !screencastEncoderSettingsEqual(full, budget)
       clearQuietTimer()
       recoveredMs = 0
+      if (restart) {
+        loweringFailed = false
+      }
       full = pickBudget(budget)
       Object.assign(options, full)
       applyLowered()
       return restart
     },
+    isLowered: () => lowered !== null,
     onStillFailed: () => {
       if (lowered) {
         restore()

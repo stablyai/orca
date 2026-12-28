@@ -1,7 +1,7 @@
 import { screencastHostViewportSize } from './browser-screencast-guest-view-limit'
 import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { Buffer } from 'node:buffer'
-import type { Debugger, NativeImage, WebContents } from 'electron'
+import { nativeImage, type Debugger, type NativeImage, type WebContents } from 'electron'
 import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 import {
   createDeferredCleanMarkTracker,
@@ -39,7 +39,7 @@ function encodeSnapshot(
   image: NativeImage,
   options: BrowserScreencastOptions,
   still: boolean,
-  liveQuality: number
+  lowered: boolean
 ): Buffer {
   const limit = options.maxStillFrameBytes
   if (still && options.format === 'jpeg' && limit) {
@@ -47,10 +47,7 @@ function encodeSnapshot(
     const scale = Math.min(1, Math.sqrt(STILL_PIXEL_LIMIT / (width * height)))
     const capture = scale < 1 ? image.resize({ width: Math.floor(width * scale) }) : image
     // On a congested stream keep the extra pixels without delaying the next swipe with a larger JPEG.
-    const quality =
-      liveQuality < options.quality
-        ? options.quality
-        : Math.max(options.quality, STILL_JPEG_QUALITY)
+    const quality = lowered ? options.quality : Math.max(options.quality, STILL_JPEG_QUALITY)
     const sharp = capture.toJPEG(quality)
     if (sharp.byteLength > 0 && sharp.byteLength <= limit) {
       return sharp
@@ -67,8 +64,37 @@ function encodeSnapshot(
       }
     }
   }
+  return encodeLiveSnapshot(image, options)
+}
+
+function encodeLiveSnapshot(image: NativeImage, options: BrowserScreencastOptions): Buffer {
   const capture = scaleSnapshotToFit(image, options)
   return options.format === 'png' ? capture.toPNG() : capture.toJPEG(options.quality)
+}
+
+// On a static page fit the last image to a stricter live budget if both capture methods fail.
+function refitCachedStill(
+  { image, metadata }: PendingScreencastFrame,
+  options: BrowserScreencastOptions
+): PendingScreencastFrame | null {
+  try {
+    const cached = nativeImage.createFromBuffer(
+      Buffer.from(image.buffer, image.byteOffset, image.byteLength)
+    )
+    if (cached.isEmpty()) {
+      return null
+    }
+    const bytes = encodeLiveSnapshot(cached, options)
+    const size = readBrowserScreencastImageSize(bytes, options.format)
+    return size
+      ? {
+          image: bytes,
+          metadata: { ...metadata, imageWidth: size.width, imageHeight: size.height }
+        }
+      : null
+  } catch {
+    return null
+  }
 }
 
 export type CleanSnapshotOptions = CleanMarkDeadline
@@ -76,6 +102,8 @@ export type CleanSnapshotOptions = CleanMarkDeadline
 type StillFrame = {
   metadata: BrowserScreencastFrameMetadata
   budget: BrowserScreencastFrameBudget
+  lowered: boolean
+  fallback?: PendingScreencastFrame | null
 }
 
 function snapshotMetadata(
@@ -297,7 +325,7 @@ export function createBrowserScreencastSnapshotCapture(
         )
         try {
           const hostScale = options.readHostDeviceScaleFactor?.() ?? 1
-          const nativeImage = await captureScreencastNativePageImage({
+          const pageImage = await captureScreencastNativePageImage({
             webContents,
             holdPaint: options.holdPaint,
             size: screencastHostViewportSize(options, hostScale)!,
@@ -307,8 +335,8 @@ export function createBrowserScreencastSnapshotCapture(
             timeoutMs: nativeTimeoutMs,
             isStale
           })
-          if (nativeImage && !isStale()) {
-            const buffer = encodeSnapshot(nativeImage, encoding, sharpStill, options.quality)
+          if (pageImage && !isStale()) {
+            const buffer = encodeSnapshot(pageImage, encoding, sharpStill, still?.lowered === true)
             if (buffer.byteLength > 0) {
               // Avoid copying dedicated large PNG/JPEG allocations while still detaching slices of Node's shared pool.
               image =
@@ -387,10 +415,24 @@ export function createBrowserScreencastSnapshotCapture(
     }
   }
 
+  const emitStillFrame = async (still: StillFrame): Promise<boolean> => {
+    const generation = advanceGeneration()
+    const resizeSignal = deps.getResizeAbortSignal?.()
+    const queued = await emitSnapshotFrame(false, generation, undefined, undefined, still)
+    if (queued || !still.fallback || isSnapshotStale(false, generation, resizeSignal)) {
+      return queued
+    }
+    const frame = refitCachedStill(still.fallback, { ...options, ...still.budget })
+    if (!frame) {
+      return false
+    }
+    queueFrame(frame)
+    return true
+  }
+
   return {
     emitSnapshotFrame,
-    emitStillFrame: (still) =>
-      emitSnapshotFrame(false, advanceGeneration(), undefined, undefined, still),
+    emitStillFrame,
     scheduleNavigationFrameCapture: (reason) => scheduleNavigationFrameCapture(reason),
     clearNavigationCaptureTimer,
     bumpGeneration: () => void advanceGeneration()
