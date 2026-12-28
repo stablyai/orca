@@ -1,7 +1,7 @@
 // Interrupted removal must preserve changed checkouts and unconfirmed host records.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -141,7 +141,7 @@ it('keeps a checkout committed while an interrupted removal waits for watchers',
 })
 
 it.skipIf(process.platform === 'win32')(
-  'preserves a replacement folder and its Finder metadata during recovery',
+  'removes Finder leftovers only from the original checkout directory',
   async () => {
     const repoPath = join(scratchDir, 'repo')
     const worktreePath = join(scratchDir, 'checkout')
@@ -167,7 +167,9 @@ it.skipIf(process.platform === 'win32')(
     const { host } = removalHost(repoPath)
     vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
     try {
-      for (const checkoutRootId of ['1:2', undefined]) {
+      const { ino, birthtimeNs } = await lstat(worktreePath, { bigint: true })
+      const reusedInode = `${ino}:${birthtimeNs + 1n}`
+      for (const checkoutRootId of [reusedInode, undefined]) {
         const job = interruptedLocalWorktreeRemovalJob(
           { ...record, checkoutRootId },
           host,
@@ -181,7 +183,7 @@ it.skipIf(process.platform === 'win32')(
       expect(await readFile(file, 'utf8')).toBe('replacement')
       await unlink(file)
       const retry = interruptedLocalWorktreeRemovalJob(
-        { ...record, checkoutRootId: '1:2' },
+        { ...record, checkoutRootId: `${ino + 1n}:${birthtimeNs}` },
         host,
         'retry'
       )
@@ -189,6 +191,16 @@ it.skipIf(process.platform === 'win32')(
         FinderCleanupIdentityRefusal
       )
       expect(existsSync(worktreePath)).toBe(true)
+      if (birthtimeNs > 0n) {
+        await writeFile(file, 'Finder')
+        const original = interruptedLocalWorktreeRemovalJob(
+          { ...record, checkoutRootId: `${ino}:${birthtimeNs}` },
+          host,
+          'retry'
+        )
+        await original.run(new AbortController().signal)
+        expect(existsSync(worktreePath)).toBe(false)
+      }
     } finally {
       vi.unstubAllGlobals()
     }
