@@ -25,14 +25,15 @@ export function authLossCloseReason(
 }
 
 export async function resolveRelayAccessTokenRefresh(
-  readContext: () => Promise<RelayAuthContext | null>,
+  readContext: (rejectedAccessToken?: string) => Promise<RelayAuthContext | null>,
   expectedIdentityKey: string,
-  isStillValid: () => boolean
+  isStillValid: () => boolean,
+  rejectedAccessToken?: string
 ): Promise<RelayAccessTokenRefresh> {
   if (!isStillValid()) {
     return { accessToken: null }
   }
-  const context = await readContext()
+  const context = await readContext(rejectedAccessToken)
   if (!isStillValid()) {
     return { accessToken: null }
   }

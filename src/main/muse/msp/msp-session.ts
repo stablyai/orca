@@ -49,6 +49,7 @@ import {
 } from './msp-session-dispatch'
 import {
   buildMuseSessionOpenResult,
+  buildMuseStartWarningRows,
   createMuseMspTimelineLane,
   fillMuseViewGap,
   finalizeMuseMspExit,
@@ -164,9 +165,12 @@ export class MuseMspSession {
     return this.timeline?.activeTurnId ?? null
   }
 
-  get permissionMode(): AgentChatPermissionChoice {
+  get permissionMode(): AgentChatPermissionChoice | undefined {
     return this.approval.current
   }
+
+  requiresPermissionAcquisition = (mode: AgentChatPermissionChoice): boolean =>
+    this.approval.requiresAcquisition(mode)
 
   get hasOpenWork(): boolean {
     return (
@@ -187,6 +191,7 @@ export class MuseMspSession {
       session: sessionSnapshot,
       viewCursor,
       newConversation,
+      resumeNotFound,
       catalog
     } = await initializeAndOpenMuseSession({
       connection: this.connection,
@@ -231,11 +236,16 @@ export class MuseMspSession {
       }).catch(() => undefined)
     }
 
+    const unsaved =
+      newConversation && resumeNotFound && this.launch.previous
+        ? (await this.launch.mayBeUnsaved?.()) === true
+        : false
     const { link, result } = buildMuseSessionOpenResult({
       sessionId: sessionSnapshot.sessionId,
       viewCursor,
       newConversation,
       previous: this.launch.previous,
+      unsaved,
       resumeSessionId: this.launch.resumeSessionId,
       fence: this.input.fence,
       model: this.currentModel,
@@ -244,6 +254,14 @@ export class MuseMspSession {
       linkId: `muse-msp-${randomUUID()}`,
       transport: MUSE_MSP_HANDLE_TRANSPORT
     })
+    const warnings = buildMuseStartWarningRows({
+      providerSessionId: sessionSnapshot.sessionId,
+      priorLosses: this.launch.lossKeys,
+      replaced: link.replaces
+    })
+    if (warnings.length > 0 && !this.connection.closed) {
+      this.lane.apply(warnings)
+    }
     this._openedLink = link
     return result
   }
@@ -306,7 +324,7 @@ export class MuseMspSession {
       heldSends: this.heldSends,
       pendingTurnItems: this.pendingTurnItems,
       getCurrentOptions: () => this.currentRanOptions(),
-      approvalModeSettled: (signal) => this.approval.settled(signal),
+      approval: this.approval,
       applyOption: (key, value, signal) => this.setOption(key, value, signal)
     })
   }

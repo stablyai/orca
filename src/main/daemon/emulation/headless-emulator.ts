@@ -27,6 +27,7 @@ import {
   buildHeadlessSnapshotMetadata,
   buildHeadlessTerminalSnapshot
 } from './headless-emulator-snapshot'
+import { restoreOscLinks, type RestoredOscLinks } from './headless-osc-link-ranges'
 import { TerminalOscCwdTitleScanner } from './terminal-osc-cwd-title-scanner'
 import {
   installTerminalViewAttributeResponder,
@@ -81,7 +82,7 @@ export class HeadlessEmulator {
   private oscText: TerminalOscCwdTitleScanner
   private readonly pathFlavor?: 'posix' | 'win32'
   private readonly remotePosixFileUriAuthority: boolean
-  private restoredOscLinks: TerminalOscLinkRange[] = []
+  private restoredOscLinks?: RestoredOscLinks
   private disposed = false
   private pendingAsyncWrites = 0
   private writeGapGeneration = 0
@@ -328,7 +329,7 @@ export class HeadlessEmulator {
     if (this.disposed || (this.terminal.cols === cols && this.terminal.rows === rows)) {
       return
     }
-    this.restoredOscLinks = []
+    this.restoredOscLinks = undefined
     const writeSync = this.partialEscapeTail ? null : (data: string) => void this.writeSync(data)
     resizeLikeOwnPty(this.terminal, cols, rows, writeSync)
   }
@@ -433,11 +434,11 @@ export class HeadlessEmulator {
   }
 
   setRestoredOscLinks(links: TerminalOscLinkRange[] | undefined): void {
-    this.restoredOscLinks = links?.slice() ?? []
+    this.restoredOscLinks = restoreOscLinks(this.terminal, links)
   }
 
   clearScrollback(): void {
-    this.restoredOscLinks = []
+    this.restoredOscLinks = undefined
     this.terminal.clear()
   }
 
