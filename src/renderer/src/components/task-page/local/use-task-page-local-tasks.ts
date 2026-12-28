@@ -5,7 +5,7 @@ import type { TaskPageGroups } from '../task-page-groups'
 import { useLocalTasks } from './use-local-tasks'
 
 /** `task` is null for a new task; it stays set while the editor closes. */
-type LocalTaskEditor = { open: boolean; task: LocalTask | null }
+type LocalTaskEditor = { open: boolean; task: LocalTask | null; projectId: string | null }
 
 export function useTaskPageLocalTasks(groups: Pick<TaskPageGroups, 'taskPage' | 'sourceState'>) {
   const { preselectedRepoId } = groups.taskPage.pageData
@@ -14,7 +14,8 @@ export function useTaskPageLocalTasks(groups: Pick<TaskPageGroups, 'taskPage' | 
   const [pickedProjectId, setLocalTaskProjectId] = useState<string | null>(null)
   const [localTaskEditor, setLocalTaskEditor] = useState<LocalTaskEditor>({
     open: false,
-    task: null
+    task: null,
+    projectId: null
   })
 
   const localTaskProjects = useMemo(
@@ -38,8 +39,13 @@ export function useTaskPageLocalTasks(groups: Pick<TaskPageGroups, 'taskPage' | 
     localTaskProjects,
     localTaskProject,
     setLocalTaskProjectId,
-    localTaskEditor,
-    openLocalTaskEditor: (task: LocalTask | null) => setLocalTaskEditor({ open: true, task }),
+    // Closed once another project shows: saving would write this project's task to that one.
+    localTaskEditor: {
+      ...localTaskEditor,
+      open: localTaskEditor.open && localTaskEditor.projectId === localTaskProject?.id
+    },
+    openLocalTaskEditor: (task: LocalTask | null) =>
+      setLocalTaskEditor({ open: true, task, projectId: localTaskProject?.id ?? null }),
     closeLocalTaskEditor: () => setLocalTaskEditor((editor) => ({ ...editor, open: false }))
   }
 }

@@ -38,7 +38,8 @@ export function openLocalTaskWorkspaceComposer(task: LocalTask, project: Project
           initialRepoId: repo.id,
           initialWorkspaceTarget: getRepoWorkspaceCreationTargetHint(repo, projectHostSetups)
         }
-      : {}),
+      : // Names the project so the composer cannot fall back to another project's repo.
+        { initialWorkspaceTarget: { projectId: project.id, hostId: LOCAL_EXECUTION_HOST_ID } }),
     prefilledName: getLinkedWorkItemSuggestedName(task),
     telemetrySource: 'sidebar'
   })

@@ -11,6 +11,7 @@ import {
   testState,
   writeDataFile
 } from '../../persistence-test-harness'
+import { copyLocalTasksToProject } from '../../tracking-repos/local-task-project-changes'
 
 const REPO = makeRepo({ id: 'r1', path: '/src/r1' })
 
@@ -92,5 +93,51 @@ describe('LocalTaskPersistence', () => {
     localTasks.deleteLocalTask('repo:r1', 1)
 
     expect(localTasks.createLocalTask('repo:r1', { title: 'Second' }).id).toBe(2)
+  })
+
+  it('drops a removed project’s tasks instead of moving them to the same repo on another host', () => {
+    const onHost = (key: string, hostId: 'local' | 'ssh:box') =>
+      makeRepo({
+        id: 'r1',
+        path: '/src/r1',
+        executionHostId: hostId,
+        gitRemoteIdentity: { canonicalKey: key, remoteName: 'origin', remoteUrl: `git@${key}` }
+      })
+    const local = onHost('gitlab.com/ws/a', 'local')
+    writeDataFile({
+      ...getDefaultPersistedState(testState.dir),
+      repos: [local, onHost('gitlab.com/ws/b', 'ssh:box')]
+    })
+    const { localTasks, repos } = createStore().parts
+    localTasks.createLocalTask('git:gitlab.com/ws/a', { title: 'Gone' })
+    localTasks.createLocalTask('git:gitlab.com/ws/b', { title: 'Stays' })
+
+    repos.removeProjectForHost(local)
+
+    expect(localTasks.listLocalTasks('git:gitlab.com/ws/b')).toMatchObject([{ title: 'Stays' }])
+    expect(localTasks.listLocalTasks('git:gitlab.com/ws/a')).toEqual([])
+  })
+
+  it.each([
+    ['the target profile', null, { a: { tasks: [] } }],
+    ['the target project', { b: { tasks: 'unreadable' } }, { a: { tasks: [] } }],
+    ['the moved project', { b: { tasks: [] } }, { a: { tasks: 'unreadable' } }]
+  ])(
+    'refuses a profile move it cannot complete: unreadable tasks of %s',
+    (_scope, saved, source) => {
+      expect(() =>
+        copyLocalTasksToProject(saved, { saved: source, fromProjectId: 'a', toProjectId: 'b' })
+      ).toThrow()
+    }
+  )
+
+  it('moves unreadable tasks as saved, and never onto an id the target already used', () => {
+    const move = (saved: unknown, bucket: unknown) =>
+      copyLocalTasksToProject(saved, { saved: { a: bucket }, fromProjectId: 'a', toProjectId: 'b' })
+
+    expect(move({}, { tasks: 'unreadable' })).toEqual({ b: { tasks: 'unreadable' } })
+    expect(move({ b: { tasks: [], nextLocalTaskId: 5 } }, { tasks: [{ id: 2 }] })).toEqual({
+      b: { tasks: [{ id: 5 }], nextLocalTaskId: 6 }
+    })
   })
 })

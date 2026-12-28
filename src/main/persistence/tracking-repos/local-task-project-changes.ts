@@ -3,6 +3,8 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   isLocalTaskBucket,
   nextLocalTaskId,
+  readLocalTaskBucket,
+  readLocalTaskBuckets,
   savedLocalTaskId,
   type LocalTaskBucket
 } from './local-task-buckets'
@@ -42,6 +44,33 @@ export function carryLocalTasksToSuccessorProjects(
   return buckets
 }
 
+/**
+ * For a repo removal the user asked for: the tasks of a project that goes with it go too. They follow
+ * only into a project the removal created, never onto the board of one that was already there.
+ */
+export function removeLocalTasksOfRepoProjects(
+  saved: unknown,
+  removedRepoId: string,
+  previousProjects: readonly ProjectRow[],
+  nextProjects: readonly ProjectRow[]
+): unknown {
+  const previousIds = new Set(previousProjects.map((project) => project.id))
+  const nextIds = new Set(nextProjects.map((project) => project.id))
+  const removed = previousProjects.filter(
+    ({ id, sourceRepoIds }) => !nextIds.has(id) && sourceRepoIds.includes(removedRepoId)
+  )
+  const renamed = previousProjects.filter((project) => !removed.includes(project))
+  const created = nextProjects.filter((project) => !previousIds.has(project.id))
+  return dropLocalTasksOfProjects(
+    carryLocalTasksToSuccessorProjects(
+      carryLocalTasksToSuccessorProjects(saved, renamed, nextProjects),
+      removed,
+      created
+    ),
+    removed.map((project) => project.id)
+  )
+}
+
 /** Drops tasks of the named projects; call only for a removal the user asked for. */
 export function dropLocalTasksOfProjects(saved: unknown, projectIds: Iterable<string>): unknown {
   if (!isPlainRecord(saved)) {
@@ -58,40 +87,36 @@ export function dropLocalTasksOfProjects(saved: unknown, projectIds: Iterable<st
   return kept
 }
 
-/** Adds one profile's project tasks to another profile's saved tasks, leaving unreadable ones alone. */
+/** Adds one profile's project tasks to another's. Throws rather than let a move drop tasks it could not add. */
 export function copyLocalTasksToProject(
   saved: unknown,
   source: { saved: unknown; fromProjectId: string; toProjectId: string }
 ): unknown {
-  const buckets = saved ?? {}
-  if (!isPlainRecord(source.saved) || !isPlainRecord(buckets)) {
+  if (!isPlainRecord(source.saved) || !Object.hasOwn(source.saved, source.fromProjectId)) {
     return saved
   }
-  const incoming = Object.hasOwn(source.saved, source.fromProjectId)
-    ? source.saved[source.fromProjectId]
-    : undefined
-  const target = Object.hasOwn(buckets, source.toProjectId)
-    ? buckets[source.toProjectId]
-    : undefined
-  if (!isLocalTaskBucket(incoming) || (target !== undefined && !isLocalTaskBucket(target))) {
-    return saved
-  }
+  const buckets = readLocalTaskBuckets(saved)
   return {
     ...buckets,
-    [source.toProjectId]: target ? mergeLocalTaskBuckets(target, incoming) : incoming
+    [source.toProjectId]: Object.hasOwn(buckets, source.toProjectId)
+      ? mergeLocalTaskBuckets(
+          readLocalTaskBucket(buckets, source.toProjectId),
+          readLocalTaskBucket(source.saved, source.fromProjectId)
+        )
+      : source.saved[source.fromProjectId]
   }
 }
 
-/** Appends `incoming` rows, giving a new id only to those the target already uses. */
+/** Appends `incoming` rows, giving a new id to those the target uses or once used. */
 export function mergeLocalTaskBuckets(
   target: LocalTaskBucket,
   incoming: LocalTaskBucket
 ): LocalTaskBucket {
-  const taken = new Set(target.tasks.map(savedLocalTaskId))
-  let nextId = Math.max(nextLocalTaskId(target), nextLocalTaskId(incoming))
+  const firstFreeId = nextLocalTaskId(target)
+  let nextId = Math.max(firstFreeId, nextLocalTaskId(incoming))
   const appended = incoming.tasks.map((row) => {
     const id = savedLocalTaskId(row)
-    return id !== null && taken.has(id) && isPlainRecord(row) ? { ...row, id: nextId++ } : row
+    return id !== null && id < firstFreeId && isPlainRecord(row) ? { ...row, id: nextId++ } : row
   })
   return { ...target, tasks: [...target.tasks, ...appended], nextLocalTaskId: nextId }
 }

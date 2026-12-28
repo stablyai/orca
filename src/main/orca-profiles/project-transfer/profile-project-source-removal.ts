@@ -1,7 +1,7 @@
 import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { rebuildRepoBackedProjectState } from './profile-project-state-file'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { dropLocalTasksOfProjects } from '../../persistence/tracking-repos/local-task-project-changes'
+import { removeLocalTasksOfRepoProjects } from '../../persistence/tracking-repos/local-task-project-changes'
 import {
   removeRepoFromHostWorkspaceSessions,
   removeRepoFromWorkspaceSession
@@ -49,11 +49,14 @@ export function removeSourceRepo(state: PersistedState, repoId: string): Persist
   delete next.retiredWorktreeNamesByRepo?.[repoId]
   removeRepoWorktreeMetadata(next, repoId)
   const rebuilt = rebuildRepoBackedProjectState(next)
-  const remaining = new Set(rebuilt.projects.map((project) => project.id))
-  const removed = state.projects.map((project) => project.id).filter((id) => !remaining.has(id))
   return {
     ...rebuilt,
-    localTasksByProject: dropLocalTasksOfProjects(rebuilt.localTasksByProject, removed)
+    localTasksByProject: removeLocalTasksOfRepoProjects(
+      state.localTasksByProject,
+      repoId,
+      state.projects,
+      rebuilt.projects
+    )
   }
 }
 

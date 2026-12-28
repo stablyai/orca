@@ -39,7 +39,7 @@ export function savedLocalTaskId(row: unknown): number | null {
 /** Never reuses an id: worktrees keep linking to deleted tasks by number. */
 export function nextLocalTaskId(bucket: LocalTaskBucket): number {
   const { nextLocalTaskId: saved } = bucket
-  const counter = typeof saved === 'number' && Number.isSafeInteger(saved) ? saved : 1
+  const counter = typeof saved === 'number' && Number.isInteger(saved) ? saved : 1
   return bucket.tasks.reduce<number>(
     (next, row) => Math.max(next, (savedLocalTaskId(row) ?? 0) + 1),
     Math.max(counter, 1)

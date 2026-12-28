@@ -110,7 +110,8 @@ export const REPO_CATALOG_IPC_INVOKE_CHANNELS = (
     ['projectGroups:checkHooks', 'projectGroups:upgradeToMultiRepoProject'],
     ['folderWorkspaces:list', 'folderWorkspaces:get', 'folderWorkspaces:getPathStatus'],
     ['folderWorkspaces:create', 'folderWorkspaces:update', 'folderWorkspaces:delete'],
-    ['sparsePresets:list', 'sparsePresets:save', 'sparsePresets:remove']
+    ['sparsePresets:list', 'sparsePresets:save', 'sparsePresets:remove'],
+    ['localTasks:list', 'localTasks:create', 'localTasks:update', 'localTasks:delete']
   ] as const
 ).flat()
 

@@ -29,6 +29,9 @@ export class LocalTaskPersistence {
   createLocalTask(projectId: string, input: LocalTaskCreateInput): LocalTask {
     const bucket = this.bucket(projectId)
     const id = nextLocalTaskId(bucket)
+    if (!Number.isSafeInteger(id)) {
+      throw new Error('No local task ids are left for this project')
+    }
     const now = Date.now()
     const row = {
       id,

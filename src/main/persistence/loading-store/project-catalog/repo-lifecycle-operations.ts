@@ -3,6 +3,7 @@ import { cancelPendingSshProjectCleanup } from '../../leasing-ssh-ptys/ssh-targe
 import { notifyOwnershipItemGone } from '../../window-ownership-item-gone'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Project } from '#shared/project/project-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
 import {
@@ -19,7 +20,7 @@ import {
   scheduleScopedRepoRemovalSaves
 } from './repo-removal-save-scope'
 import { pruneWorktreeStateForRepo } from '../../tracking-repos/repo-worktree-pruning'
-import { dropLocalTasksOfProjects } from '../../tracking-repos/local-task-project-changes'
+import { removeLocalTasksOfRepoProjects } from '../../tracking-repos/local-task-project-changes'
 import { collectDeregisteredRepoIds } from '../../tracking-repos/deregistered-repo-residue'
 import type { ProjectRemovalCaller } from '../../tracking-repos/project-removal-caller'
 import { startSpan } from '../../../observability/tracer'
@@ -147,9 +148,9 @@ export class RepoLifecycleOperations {
       delete state.sparsePresetsByRepo[id]
       delete state.retiredWorktreeNamesByRepo?.[id]
     }
-    const previousProjectIds = state.projects.map((project) => project.id)
+    const { projects: previousProjects, localTasksByProject: previousLocalTasks } = state
     this.catalog.syncProjectHostSetups()
-    this.dropLocalTasksOfRemovedProjects(previousProjectIds)
+    this.removeLocalTasks(id, previousLocalTasks, previousProjects)
     // Paired repos may be absent locally while same-ID rows remain on another host; prune only this host.
     const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
     const pruneHostId = idStillPresent || pairedHost ? hostId : null
@@ -193,12 +194,18 @@ export class RepoLifecycleOperations {
     notifyOwnershipItemGone({ kind: 'project', hostId, repoId: id })
   }
 
-  private dropLocalTasksOfRemovedProjects(previousProjectIds: readonly string[]): void {
+  /** Starts from the tasks before the sync, which treats a gone project as renamed, not removed. */
+  private removeLocalTasks(
+    repoId: string,
+    previousTasks: unknown,
+    previousProjects: readonly Project[]
+  ): void {
     const { state } = this.runtime
-    const remaining = new Set(state.projects.map((project) => project.id))
-    const localTasks = dropLocalTasksOfProjects(
-      state.localTasksByProject,
-      previousProjectIds.filter((projectId) => !remaining.has(projectId))
+    const localTasks = removeLocalTasksOfRepoProjects(
+      previousTasks,
+      repoId,
+      previousProjects,
+      state.projects
     )
     if (localTasks !== state.localTasksByProject) {
       state.localTasksByProject = localTasks
