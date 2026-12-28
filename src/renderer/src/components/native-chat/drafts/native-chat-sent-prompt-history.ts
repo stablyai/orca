@@ -45,7 +45,7 @@ export function isNativeChatRecallActive(
 export function nativeChatSentPrompts(source: NativeChatRecallSource): NativeChatSentPrompt[] {
   const prompts: NativeChatSentPrompt[] = []
   const push = (id: string, text: string): void => {
-    const prompt = text.trim()
+    const prompt = text.trimEnd()
     if (prompt === '') {
       return
     }
