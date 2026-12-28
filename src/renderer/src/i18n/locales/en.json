@@ -20705,6 +20705,7 @@
           "stagedDiff": "{{name}} (staged diff)",
           "branchDiff": "{{name}} (branch diff)",
           "commitDiff": "{{name}} (commit diff)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (preview)",
           "allChanges": "All Changes",

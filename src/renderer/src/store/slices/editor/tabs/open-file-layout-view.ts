@@ -10,6 +10,7 @@ const DIFF_VIEW_FIELDS = [
   'diffSource',
   'branchCompare',
   'commitCompare',
+  'pullRequestDiff',
   'branchOldPath',
   'stagedInSubmodule',
   'combinedAlternate',

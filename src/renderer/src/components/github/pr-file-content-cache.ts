@@ -26,7 +26,7 @@ type PRFileContentCacheEntry = {
   byteCount: number
 }
 
-type PRFileContentRequestArgs = {
+export type PRFileContentRequestArgs = {
   repoPath: string
   repoId: string
   sourceContext?: TaskSourceContext | null
@@ -161,3 +161,6 @@ export function createPRFileContentCache(): {
 
   return { load, evictRequest }
 }
+
+/** Shared cache between the pull request file views and pull-request editor diff tabs. */
+export const pullRequestFileContentCache = createPRFileContentCache()
