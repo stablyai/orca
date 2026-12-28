@@ -250,7 +250,7 @@ export function prunePendingWorktreesFromScan(
 
 export function watchFallbackOwnershipRows(params: {
   readonly listResolvedWorktrees: () => Promise<unknown>
-  readonly hasResolvedWorktrees: () => boolean
+  readonly hasCurrentResolvedWorktrees: () => boolean
   readonly onRefreshed: () => void
   readonly onScheduleReconcile: () => void
   readonly onClientEvent: (
@@ -295,7 +295,7 @@ export function watchFallbackOwnershipRows(params: {
       params.onScheduleReconcile()
     }
   })
-  if (!params.hasResolvedWorktrees()) {
+  if (!params.hasCurrentResolvedWorktrees()) {
     refreshFallbackRows()
   }
   return () => {
