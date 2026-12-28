@@ -45,6 +45,10 @@ it('still reroutes SSH and scp-like remotes, whose scheme, port, and subpath are
   expect(sshRef?.explicitHttpRemote).toBe(false)
   expect(await giteaApiBaseUrlForRepo(sshRef!)).toBe('http://gitea.example:3000/sub/api/v1')
 
+  const sshPlusGitRef = parseGiteaRepoRef('ssh+git://git@gitea.example:2222/team/repo.git')
+  expect(sshPlusGitRef?.explicitHttpRemote).toBe(false)
+  expect(await giteaApiBaseUrlForRepo(sshPlusGitRef!)).toBe('http://gitea.example:3000/sub/api/v1')
+
   const otherHostRef = parseGiteaRepoRef('git@other.example:team/repo.git')
   expect(await giteaApiBaseUrlForRepo(otherHostRef!)).toBe('https://other.example/api/v1')
 })
@@ -137,6 +141,7 @@ it('rejects mirror-proxy remotes but keeps a Gitea served under a subpath', () =
   for (const path of [
     'https://github.com',
     'https%3A%2F%2Fgithub.com',
+    'ssh+git://github.com',
     'github.com',
     'https://internal.example'
   ]) {

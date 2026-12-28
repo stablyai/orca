@@ -29,6 +29,9 @@ describe('redactPostText', () => {
   it.each([
     [['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_'), '[GitHub token removed]'],
     [['xoxb', '123456789012', 'aBcDeFgHiJkLmNoP'].join('-'), '[Slack token removed]'],
+    [['xoxe', '1', '123456789012', 'aBcDeFgHiJkLmNoP'].join('-'), '[Slack token removed]'],
+    [['xoxe.xoxb', '1', '123456789012', 'aBcDeFgHiJkLmNoP'].join('-'), '[Slack token removed]'],
+    [['xoxe.xoxp', '1', '123456789012', 'aBcDeFgHiJkLmNoP'].join('-'), '[Slack token removed]'],
     [['sk', 'proj', 'AbCdEfGhIjKlMnOpQrSt0123456789'].join('-'), '[API key removed]'],
     [['AKIA', '0123456789ABCDEF'].join(''), '[AWS key removed]'],
     [`orcawh_${'k'.repeat(43)}`, '[orca webhook key]'],
