@@ -152,3 +152,17 @@ async function ids(B, times = 1) {
   for (let n = 1; n <= times; n++) { await eOnce(B, n, P, tag); if (times > 1) await timed(`E${n} then +, ${B}`, P, P, true) } if (times > 1) await removed(B, P) }
 export const runIds = (b) => cases(['Empty workspace, distro stopped, Start pressed, ids logged', () => ids(b)])
 export const runIdsRepeat = (b) => cases(['Empty workspace, distro stopped, Start pressed, ids logged, four times', () => ids(b, 4)])
+/** case D alone: the host's server ends while the empty workspace is on screen */
+async function restarted(B) {
+  app(); const w = 'er' + Date.now().toString(36).slice(-4), P = `/home/u/${w}/cw`, NEVER = `/home/u/${w}/ok`, tag = w; q.buildAgent()
+  q.sh('git', ['init', '-q', '-b', 'main', OTHER]); q.sh('git', ['-C', OTHER, '-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'base'])
+  const add = (p, host) => js(`const r=await g().addRepoPath(A.p,'git',A.h?{runtimeEnvironmentId:A.h}:undefined);await zz(4000);return r&&[r.path,r.executionHostId]`, { p, h: host })
+  await start(tag); await step('settings', q.basics); await step('project ' + OTHER, () => add(OTHER))
+  q.hold(D); log(q.guest(D, 'guest-811.sh', w, 'unused' + w, '', '')); await step('add host', () => q.addHost(D), 300); await q.leaveSettings().catch(() => ''); await step('project on the host', () => add(P, 'wsl:qarun')); await step('second project, never opened', () => add(NEVER, 'wsl:qarun'))
+  log(await card(P, 9000)); if (!await js(`return (g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).length`)) log('no tab yet, one made: ' + J(await newTerminal('setup'), 200)); await sleep(6000)
+  await closeAll(P)
+  log(await card(OTHER)); log(await card(P, 6000)); const d0 = await look('D before the host restarts'), pid = server(), dt = Date.now(); log(`host answers ${await q.mainJs(WIRE).catch(String)}`); await js(REC); log(`D: server ${pid} ended ` + q.wsl('-d', D, '-u', 'root', '--', 'kill', '-TERM', ...pid.split(' ').filter((x) => /^\d+$/.test(x))))
+  let now, byItself = false; for (let i = 0; i < 40; i++) { await sleep(2000); now = server(); if (!gone(now) && now !== pid) { byItself = true; break } } if (!byItself) log('D: no new server in 80 s, so ' + await card(P, 0)); const dOk = await ready(120); await sleep(15000); now = server(); const d = await look('D after the host restarted'); log(`D: new server ${now}, by itself ${byItself}; seconds ${J(await changes(dt), 3500)}`)
+  verdict(`D, ${B}: the bar stays when the host restarts with the empty workspace on screen`, d0.plus && dOk && !gone(now) && now !== pid && on(d, P) && !d.tabs ? d.plus > 0 : null, { before: d0.plus, byItself, ...d })
+  for (const [k, get] of [['samples', (i) => js(`return window.__ids.samples.slice(A.i,A.i+20)`, { i })], ['steps', (i) => js(`return window.__ids.steps.slice(A.i,A.i+20)`, { i })], ['wire', (i) => q.mainJs(`return globalThis.__wire.log.slice(${i},${i + 20})`)]]) { const all = []; for (let i = 0; ; i += 20) { const part = await get(i).catch(() => null); if (!Array.isArray(part) || !part.length) break; all.push(...part) } writeFileSync(join(q.out, `D-${k}.jsonl`), all.map((x) => JSON.stringify(x)).join('\n') + '\n'); log(`D saved ${all.length} ${k}`) } }
+export const runRestart = (b) => cases(['Empty workspace on screen, its host restarts', () => restarted(b)])
