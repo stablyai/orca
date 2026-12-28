@@ -275,7 +275,9 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
       runRefresh()
     }
   }, [needsCheck, openingId, runRefresh])
-  const updatesBlocked = currentCheck === null || checking || running
+  // One server's run must not lock the other rows; the store refuses a server already updating.
+  const rowUpdateBlocked = currentCheck === null || checking
+  const updatesBlocked = rowUpdateBlocked || running
 
   // Sized to its rows when it mounts (each opening), then held there so a row that grows scrolls
   // in the list and the footer stays put. Re-measured once when this opening's check settles,
@@ -354,7 +356,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
                 <ServerUpdateRow
                   key={entry.environmentId}
                   entry={entry}
-                  disabled={updatesBlocked}
+                  disabled={rowUpdateBlocked}
                   onUpdate={() => {
                     if (currentCheck) {
                       void start(
