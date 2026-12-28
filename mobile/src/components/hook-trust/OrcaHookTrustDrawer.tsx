@@ -74,7 +74,7 @@ export function OrcaHookTrustDrawer({
       {prompt && copy ? (
         <View>
           {visible && prompt.changed ? (
-            <ChangedScriptAnnouncement key={prompt.contentHash} title={copy.title} />
+            <SheetAnnouncement key={prompt.contentHash} title={copy.title} />
           ) : null}
           <View style={styles.trustHeader}>
             <Text style={styles.title}>{copy.title}</Text>
@@ -160,7 +160,7 @@ export function OrcaHookTrustDrawer({
 }
 
 // The live region is for shells that can't speak. Keyed by the script, so the same title is heard again.
-function ChangedScriptAnnouncement({ title }: { title: string }) {
+export function SheetAnnouncement({ title }: { title: string }) {
   const announce = useAccessibilityAnnouncer()
   const [unspoken, setUnspoken] = useState('')
   useEffect(() => {

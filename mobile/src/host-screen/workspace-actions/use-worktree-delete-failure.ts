@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import * as z from 'zod'
 import { translate } from '../../i18n/mobile-i18n'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
@@ -6,9 +7,25 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { WorktreeKeptCertainty } from './worktree-remove-request'
 
+// The end says why a script stopped; it may print megabytes before that.
+const lastPart = (text: string) => text.trim().slice(-1000)
+
+// A computer that sends neither field sends its whole message, which is then shown.
+const scriptFailureSchema = z.object({
+  outcome: z.enum(['exited', 'unverifiable']).optional().catch(undefined),
+  output: z.string().transform(lastPart).optional().catch(undefined)
+})
+
 export type WorktreeDeleteFailure = {
+  id: number
   desktopClient: RpcClient
   item: Worktree
+  /** Its archive script stopped the delete, so Delete can go on despite it. */
+  script?: z.infer<typeof scriptFailureSchema> & {
+    rowClient: RpcClient
+    /** The script content approved for this delete, so Delete Anyway doesn't ask again. */
+    approvedArchiveHash?: string
+  }
   /** The computer's Orca is too old for this delete from a phone; shown as the shared update toast. */
   hostUpdate: boolean
   /** The host answered by keeping the workspace, which is not a failed delete. */
@@ -44,34 +61,60 @@ function keptMessage(kept: WorktreeKeptCertainty): string {
       )
 }
 
-/** Desktop's failure toast for a delete: held until dismissed, since a refreshed list proves nothing about why. */
+let lastId = 0
+
+/** Why deletes stopped, oldest first: each held until dismissed, since a refreshed list proves nothing about why. */
 export function useWorktreeDeleteFailure(client: RpcClient | null) {
-  const [failure, setFailure] = useState<WorktreeDeleteFailure | null>(null)
+  const [failures, setFailures] = useState<readonly WorktreeDeleteFailure[]>([])
+  const add = useCallback((failure: Omit<WorktreeDeleteFailure, 'id'>) => {
+    const id = ++lastId
+    setFailures((all) => [...all, { id, ...failure }])
+  }, [])
   const reportDeleteFailure = useCallback(
     (desktopClient: RpcClient, item: Worktree, cause: DeleteFailureCause) => {
       const reason = deleteFailureReason(cause)
       if (reason !== null) {
-        setFailure({ desktopClient, item, kept: false, ...reason })
+        add({ desktopClient, item, kept: false, ...reason })
       }
     },
-    []
+    [add]
+  )
+  const reportScriptFailure = useCallback(
+    (
+      { rowClient, desktopClient }: { rowClient: RpcClient; desktopClient: RpcClient },
+      item: Worktree,
+      { message, data }: { message: string; data?: unknown },
+      approvedArchiveHash?: string
+    ) => {
+      const script = { ...scriptFailureSchema.safeParse(data).data, rowClient, approvedArchiveHash }
+      // A known outcome has its own words, so its long message isn't kept.
+      const kept = script.outcome ? '' : message.slice(0, 1000)
+      add({ desktopClient, item, hostUpdate: false, kept: false, message: kept, script })
+    },
+    [add]
   )
   const reportWorktreeKept = useCallback(
     (desktopClient: RpcClient, item: Worktree, kept: WorktreeKeptCertainty) =>
-      setFailure({
+      add({
         desktopClient,
         item,
         hostUpdate: false,
         kept: true,
         message: keptMessage(kept)
       }),
+    [add]
+  )
+  const dismissDeleteFailure = useCallback(
+    ({ id }: WorktreeDeleteFailure) => setFailures((all) => all.filter((each) => each.id !== id)),
     []
   )
-  const dismissDeleteFailure = useCallback(() => setFailure(null), [])
+  const here = failures.filter((failure) => failure.desktopClient === client)
   return {
     // It belongs to the desktop it happened on; after a host switch it is gone.
-    deleteFailure: failure && failure.desktopClient === client ? failure : null,
+    deleteFailure: here.find(({ hostUpdate }) => !hostUpdate) ?? null,
+    hostUpdateFailure: here.find(({ hostUpdate }) => hostUpdate) ?? null,
     reportDeleteFailure,
+    reportScriptFailure,
     reportWorktreeKept,
     dismissDeleteFailure
   }

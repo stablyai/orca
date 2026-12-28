@@ -3702,6 +3702,8 @@
       "markRead": "Отметить прочитанным",
       "markUnread": "Отметить непрочитанным",
       "deleteFailed": "Не удалось удалить «{{name}}»",
+      "archiveScriptFailed": "Его скрипт архивации завершился с ошибкой.",
+      "archiveScriptUnconfirmed": "Не удалось подтвердить, что его скрипт архивации завершился.",
       "muteNotifications": "Отключить уведомления",
       "unmuteNotifications": "Включить уведомления",
       "status": "Статус",

@@ -3536,6 +3536,8 @@
       "removeHost": "移除主机",
       "removeHostMessage": "要移除“{{name}}”吗？之后可重新配对",
       "deleteFailed": "无法删除“{{name}}”",
+      "archiveScriptFailed": "其归档脚本运行失败",
+      "archiveScriptUnconfirmed": "无法确认其归档脚本是否已完成",
       "sleep": "休眠",
       "unpin": "取消置顶",
       "rename": "重命名",

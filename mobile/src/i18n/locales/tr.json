@@ -3530,6 +3530,8 @@
       "markRead": "Okundu Olarak İşaretle",
       "markUnread": "Okunmadı Olarak İşaretle",
       "deleteFailed": "“{{name}}” silinemedi",
+      "archiveScriptFailed": "Arşivleme betiği başarısız oldu.",
+      "archiveScriptUnconfirmed": "Arşivleme betiğinin tamamlandığı doğrulanamadı.",
       "muteNotifications": "Bildirimleri sessize al",
       "unmuteNotifications": "Bildirimlerin sesini aç",
       "status": "Durum",

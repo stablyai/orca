@@ -3536,6 +3536,8 @@
       "removeHost": "移除主機",
       "removeHostMessage": "要移除「{{name}}」嗎？之後可重新配對。",
       "deleteFailed": "無法刪除「{{name}}」",
+      "archiveScriptFailed": "其封存指令碼執行失敗。",
+      "archiveScriptUnconfirmed": "無法確認其封存指令碼是否已完成。",
       "markRead": "標記為已讀",
       "markUnread": "標記為未讀",
       "muteNotifications": "將通知靜音",

@@ -1,0 +1,99 @@
+import { useRef, useState } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import { KeyedBottomDrawer } from '../../components/bottom-drawer/keyed-bottom-drawer'
+import { SheetAnnouncement } from '../../components/hook-trust/OrcaHookTrustDrawer'
+import { ConfirmContent } from '../../components/sheets/ConfirmModal'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import type { WorktreeDeleteFailure } from './use-worktree-delete-failure'
+
+type Props = {
+  failure: WorktreeDeleteFailure
+  subjectOf: (failure: WorktreeDeleteFailure) => string
+  onDismiss: (failure: WorktreeDeleteFailure) => void
+  onDeleteAnyway: (failure: WorktreeDeleteFailure) => void
+}
+
+/** Why one delete stopped. While it closes it keeps its own words, and each press names its own workspace. */
+export function WorkspaceDeleteFailureSheet({
+  failure: shown,
+  ...acts
+}: Omit<Props, 'failure'> & { failure: Props['failure'] | null }) {
+  return (
+    <KeyedBottomDrawer sheet={shown} sheetKey={({ id }) => String(id)} onClose={acts.onDismiss}>
+      {(failure) => <FailureContent {...acts} failure={failure} />}
+    </KeyedBottomDrawer>
+  )
+}
+
+function FailureContent({ failure, subjectOf, onDismiss, onDeleteAnyway }: Props) {
+  const { item, script } = failure
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const [detailsShown, setDetailsShown] = useState(false)
+  // Two presses can land before the sheet redraws; only the first deletes.
+  const pressed = useRef(false)
+  const name = item.displayName || item.repo
+  const title = failure.kept
+    ? t('hostScreen.hostScreenOverlays.workspaceKept', 'Kept "{{name}}"', { name })
+    : t('hostScreen.hostScreenOverlays.deleteFailed', 'Failed to delete "{{name}}"', { name })
+  const message = !script?.outcome
+    ? failure.message
+    : script.outcome === 'exited'
+      ? t('hostScreen.hostScreenOverlays.archiveScriptFailed', 'Its archive script failed.')
+      : t(
+          'hostScreen.hostScreenOverlays.archiveScriptUnconfirmed',
+          "Couldn't confirm its archive script finished."
+        )
+  const subject = subjectOf(failure)
+  const deleteAnyway = () => {
+    if (!pressed.current) {
+      pressed.current = true
+      onDeleteAnyway(failure)
+    }
+  }
+  return (
+    <>
+      <SheetAnnouncement title={[title, subject, message].join('. ')} />
+      <ConfirmContent
+        title={title}
+        message={[subject, message]}
+        details={
+          !script?.output ? null : detailsShown ? (
+            <View style={styles.output}>
+              <Text style={styles.outputText}>{script.output}</Text>
+            </View>
+          ) : (
+            <Pressable
+              style={styles.showDetails}
+              accessibilityRole="button"
+              onPress={() => setDetailsShown(true)}
+            >
+              <Text style={styles.showDetailsText}>
+                {t('agentHistory.panel.showDetails', 'Show details')}
+              </Text>
+            </Pressable>
+          )
+        }
+        confirmLabel={script ? t('common.delete', 'Delete') : t('common.ok', 'OK')}
+        cancelLabel={script ? undefined : null}
+        destructive={script !== undefined}
+        onConfirm={script && deleteAnyway}
+        onCancel={() => onDismiss(failure)}
+      />
+    </>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  showDetails: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  showDetailsText: { ...type.footnote, color: colors.textPrimary },
+  output: {
+    backgroundColor: colors.sheetGroup,
+    borderRadius: radii.surface,
+    padding: spacing.md,
+    marginTop: spacing.md
+  },
+  outputText: { fontSize: 13, fontFamily: typography.monoFamily, color: colors.textPrimary }
+}))

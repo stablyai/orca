@@ -28,7 +28,7 @@ function HostNoticeToast({
 }) {
   const { noticeParam, routeNotice, setDismissedNotice, state } = controller
   // The update notice takes this spot while it shows.
-  const hidden = controller.hidden || controller.actions.deleteFailure?.hostUpdate === true
+  const hidden = controller.hidden || controller.actions.hostUpdateFailure !== null
   const { actionError, serverNotice, setActionError, setServerNotice } = state
   const sheetOpen =
     state.showWorkspaceOptions || state.actionTarget !== null || state.showNewWorktree
@@ -143,8 +143,8 @@ export function HostRowSheets(props: {
     [
       state.actionTarget,
       actions.archiveTrustRequest,
-      actions.archiveHookFailure,
-      actions.deleteFailure
+      actions.deleteFailure,
+      actions.hostUpdateFailure
     ].some(Boolean) || state.actionError !== ''
   // Told again for each press: one may land while something already shows.
   useEffect(() => onOpenChange(hostId, open), [hostId, onOpenChange, open, props.asked])

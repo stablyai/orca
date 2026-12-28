@@ -75,7 +75,11 @@ export function hostWorktreeActionMountAdapters(
             return performHookAction(() => actions.approveArchiveTrust(true))
           }
           if (name === 'delete-anyway') {
-            return performHookAction(() => actions.deleteDespiteArchiveHookFailure())
+            return performHookAction(() => {
+              if (actions.deleteFailure) {
+                actions.deleteDespiteArchiveHookFailure(actions.deleteFailure)
+              }
+            })
           }
           if (name === 'open-session') {
             return performHookAction(() => actions.openWorktreeSession(ROW))
@@ -86,7 +90,7 @@ export function hostWorktreeActionMountAdapters(
           projectObservable({
             ...Object.fromEntries(Object.entries(state).filter(([key]) => !key.endsWith('Ref'))),
             archiveTrustPrompt: actions?.archiveTrustRequest?.prompt ?? null,
-            archiveHookFailure: actions?.archiveHookFailure?.message ?? null
+            archiveHookFailure: actions?.deleteFailure?.message ?? null
           }),
         dispose: hook.unmount
       }
