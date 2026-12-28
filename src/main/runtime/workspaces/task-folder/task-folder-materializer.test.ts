@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createTaskFolderWorkspace, removeTaskFolderWorkspace } from './task-folder-materializer'
+import { createTaskFolderWorkspace } from './task-folder-materializer'
 
 const execFileAsync = promisify(execFile)
 
@@ -111,7 +111,5 @@ describe('TaskFolder materializer (real git)', () => {
     await expect(fs.lstat(path.join(taskRoot, 'escape.env'))).rejects.toMatchObject({
       code: 'ENOENT'
     })
-
-    await removeTaskFolderWorkspace(created)
   })
 })

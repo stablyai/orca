@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished } from 'vitest'
-import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { QueuedMessageSendParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { QueuedMessageSendParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import {
   HOST_TEST_SESSION as sessionId,
   hostTestOperationId

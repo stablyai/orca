@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { chatPaneKey } from './external-conversation-chat'
 import { ChatTurns } from './external-conversation-chat-turns'
 import { settleReadTurnEnd } from './external-conversation-origin-turn-end'
 import { TurnEndSettler } from './external-conversation-turn-state'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { ConversationEvent } from './external-conversation-events'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 const sessionId = 'chat-1'
 const paneKey = chatPaneKey(sessionId)

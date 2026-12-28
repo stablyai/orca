@@ -8,7 +8,7 @@ import {
   isManagedCommandEntry,
   type RawEntryActiveFields
 } from './hook-raw-json-fields'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function hasManagedCommand(
   definitions: HookDefinition[],

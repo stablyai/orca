@@ -74,8 +74,10 @@ export const PREFLIGHT_METHODS = [
     // Only the host knows the workspace's actual project runtime, including WSL.
     handler: async (params, { runtime }) => {
       if (params.project) {
-        // Ungated: it serves a workspace create in that project, which boots the distro anyway.
-        return runtime.detectProjectLaunchContext(params.project.repo)
+        // Only a workspace create the user started sends this; it boots the distro anyway.
+        return runtime.detectProjectLaunchContext(params.project.repo, undefined, {
+          wakeWslDistro: true
+        })
       }
       const host = await resolveQualifiedAgentDetectionHost(runtime, params)
       // A client's inventory read is background work: it must not start a stopped WSL distro.

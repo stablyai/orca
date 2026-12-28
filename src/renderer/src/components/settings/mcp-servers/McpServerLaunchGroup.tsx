@@ -101,7 +101,7 @@ export function McpServerLaunchGroup({
     return () => {
       live = false
     }
-  }, [target, id, platform, revision, server.detail, server.name])
+  }, [target, id, platform, revision, server.detail, server.name, server.revision?.digest])
 
   const groupTitle =
     server.transport === 'command'

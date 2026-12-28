@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { realpath } from 'node:fs/promises'
 import type { SearchOptions, SearchResult } from '../../shared/file-search/code-search-types'
-import { RipgrepSearchDiagnostics } from '../../shared/ripgrep/ripgrep-search-diagnostics'
+import { RipgrepSearchDiagnostics } from '#shared/file-search/ripgrep-search-diagnostics'
 import { SearchSubprocessLineAccumulator } from '../../shared/process-streams/search-subprocess-lines'
 import {
   throwIfSignalAborted,
@@ -20,7 +20,8 @@ import {
 } from '../../shared/file-search/text-search'
 import {
   fileExtensionIncludes,
-  singleIncludeFolderSegments
+  singleIncludeFolderSegments,
+  withUnicodeSpellings
 } from '../../shared/file-search/text-search-glob-patterns'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
@@ -48,10 +49,16 @@ function ignoreCompletedSearchTerminationError(): void {}
 
 const FOLDER_CHECK_TIMEOUT_MS = 2_000
 
-async function isRealFolderInRoot(rootPath: string, segments: string[]): Promise<boolean> {
+async function realIncludeFolder(rootPath: string, segments: string[]): Promise<string | null> {
   // WSL refuses file access to its drive mounts over UNC; their drive path opens the same folder.
   const fsRoot = windowsFsPath(rootPath)
-  return (await realFolderUnderRoot(fsRoot, await realpath(fsRoot), segments)) === 'real'
+  const realRoot = await realpath(fsRoot)
+  for (const path of withUnicodeSpellings([segments.join('/')])) {
+    if ((await realFolderUnderRoot(fsRoot, realRoot, path.split('/'))) === 'real') {
+      return `./${path}`
+    }
+  }
+  return null
 }
 
 type BundledTextSearch = {
@@ -97,15 +104,14 @@ async function searchWithInclude(search: TimedTextSearch): Promise<SearchResult>
   const includePattern = options.includePattern ?? ''
   const folder = singleIncludeFolderSegments(includePattern)
   // rg lets an include --glob override .gitignore but not a path argument. It follows a link named as a path, so only a real folder qualifies.
-  const searchesFolder =
-    folder !== null &&
+  const target =
+    folder &&
     (await waitForPromiseWithSignal(
-      withTimeout(isRealFolderInRoot(rootPath, folder), FOLDER_CHECK_TIMEOUT_MS, false),
+      withTimeout(realIncludeFolder(rootPath, folder), FOLDER_CHECK_TIMEOUT_MS, null),
       signal
     ))
   throwIfSignalAborted(signal)
-  if (searchesFolder) {
-    const target = `./${folder.join('/')}`
+  if (target) {
     const result = await runRipgrepProcess(search, target, {
       ...options,
       includePattern: undefined

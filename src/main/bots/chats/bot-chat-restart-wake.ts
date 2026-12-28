@@ -13,10 +13,14 @@ import { botOfSession } from './bot-session-tabs'
 type BotChatRestartWakeRuntime = {
   bots: Pick<BotController, 'list' | 'enabled'>
   getOrchestrationDb: () => OrchestrationDb
-  structuredAgentSessionLaunchContinuation: Pick<
-    StructuredAgentSessionLaunchContinuationOnce,
-    'continued'
-  >
+  parts: {
+    chats: {
+      structuredAgentSessionLaunchContinuation: Pick<
+        StructuredAgentSessionLaunchContinuationOnce,
+        'continued'
+      >
+    }
+  }
   redriveRestoredStructuredMail: (onlyChat?: (sessionId: string | undefined) => boolean) => void
 }
 
@@ -35,7 +39,7 @@ function wakeableBotChat(runtime: BotChatRestartWakeRuntime, sessionId: string):
  *  can start. Waits for the continuation that ran (a retried restoration's included); one that failed
  *  or never ran leaves what the last run cut unknown, so no bot chat is woken. */
 export function wakeRestartHeldBotChats(runtime: BotChatRestartWakeRuntime): void {
-  void runtime.structuredAgentSessionLaunchContinuation.continued
+  void runtime.parts.chats.structuredAgentSessionLaunchContinuation.continued
     .then(async (settled) => {
       if (settled.cutUnknown) {
         return

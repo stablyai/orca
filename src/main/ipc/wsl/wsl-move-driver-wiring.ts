@@ -15,6 +15,7 @@ import { HistoryReader } from '../../daemon/history/restoration/history-reader'
 import type { Store } from '../../persistence/loading-store/store'
 import { exportWslMoveManifest } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export'
 import { runGatedWslMoveDesktopRewritePass } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
+import { wslMovedChatSource } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { setWslMoveSavedTextKeeper } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-rewrite-step'
 import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
 import { keepWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
@@ -64,7 +65,12 @@ import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wir
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
 import { readWslMovePaneShellCwds } from './wsl-move-pane-shell-cwds'
 import { PhoneHoldStart } from './wsl-move-phone-hold-start'
-import { relayedPhoneHold, type RelayedPhoneRegistry } from './wsl-move-relayed-phones'
+import {
+  phoneHoldKeepingBridgeOnline,
+  type PairedDevicesSource
+} from './wsl-move-phone-hold-online'
+import { relayedPhoneHold } from './wsl-move-relayed-phones'
+import { onWslBridgeBackOnline } from '../../wsl/host-lifecycle/wsl-bridge-back-online'
 import type { WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { connectWslMoveHost } from './wsl-move-host-wiring'
 import {
@@ -93,7 +99,7 @@ const unsavedEditsKeeper =
   (cutover: WslMoveCutover): void =>
     keepWslMoveUnsavedEdits(
       store,
-      runtime.remoteServerLayouts.partitions.overlay,
+      runtime.parts.layout.remoteServerLayouts.partitions.overlay,
       userDataPath,
       cutover
     )
@@ -104,10 +110,10 @@ const isMainWindow = (senderId: number): boolean => mainWindowWebContents()?.id 
 export function registerWslMoveWiring(
   store: Store,
   runtime: OrcaRuntimeService,
-  pairedDevices: () => RelayedPhoneRegistry | null
+  pairedDevices: PairedDevicesSource
 ): void {
   const holdStart = new PhoneHoldStart(app.getPath('userData'))
-  const phoneHold = () => relayedPhoneHold(pairedDevices(), Date.now(), holdStart)
+  const phoneHold = () => relayedPhoneHold(pairedDevices.list(), Date.now(), holdStart)
   const moveDeps = (hostConnect: WslMoveHostConnectMode): WslMoveDriverDeps => ({
     ...createWslMoveDriverDeps(store, runtime, hostConnect, 'move'),
     relayedPhonesLoseProjects: () => phoneHold() === 'relayed-phone'
@@ -130,8 +136,16 @@ export function registerWslMoveWiring(
   )
   registerWslMoveWorktreeRepairHandler(store, isMainWindow)
   registerWslMoveKeptEditsHandler(store, runtime, () => app.getPath('userData'), isMainWindow)
-  registerWslMoveOrchestrator(store, moveDeps, phoneHold)
+  registerWslMoveOrchestrator(
+    store,
+    moveDeps,
+    phoneHoldKeepingBridgeOnline(phoneHold, pairedDevices.settled)
+  )
+  onWslBridgeBackOnline(() => runtime.parts.restoredPanes.startPanesRefusedOffline())
 }
+
+/** The sleeps moves made, by workspace, never one the user made; kept across runs, since a refused move leaves workspaces asleep. */
+const sleepsByMoves = new Map<string, number>()
 
 export function createWslMoveDriverDeps(
   store: Store,
@@ -225,19 +239,30 @@ export function createWslMoveDriverDeps(
       holdsUnsavedText(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), file),
     quiesce: {
       sleepWorkspaces: async (workspaceIds, pausedIds) => {
+        const sleepOf = (id: string) => wslMoveTerminals.sleepGeneration(id)
+        const notByUser = workspaceIds.filter((id) =>
+          [undefined, sleepsByMoves.get(id)].includes(sleepOf(id))
+        )
         for (const id of workspaceIds) {
           pausedByThisRun.add(id)
         }
         // Main's pause barrier: keeps browser tabs and waits for each window's session to persist.
         const outcomes = await pauseWorkspacesForProjectMove(
           (worktreeId) => windowsDrawingWorkspace(runtime, worktreeId),
-          runtime,
+          runtime.parts.workspaces,
           workspaceIds
-        )
+        ).finally(() => {
+          for (const id of notByUser) {
+            const generation = sleepOf(id)
+            if (generation !== undefined) {
+              sleepsByMoves.set(id, generation)
+            }
+          }
+        })
         const slept = await wslMoveSleepFailures(outcomes, {
           store,
           pausedIds,
-          stopChats: (worktreeId) => runtime.stopLocalWorkspaceChats(worktreeId),
+          stopChats: (worktreeId) => runtime.parts.workspaces.stopLocalWorkspaceChats(worktreeId),
           exitCheckFollows: use === 'move',
           distroRunningState: (distro) =>
             readWslDistroRunningState(distro, { startedAfter: performance.now() }),
@@ -288,6 +313,13 @@ export function createWslMoveDriverDeps(
     // The pass reloads the window it held at commit (wsl-move-window-write-hold.ts).
     finishOnDesktop: async () => {
       await runGatedWslMoveDesktopRewritePass({ userDataPath })
+      for (const [id, generation] of sleepsByMoves) {
+        // An earlier run may have paused a workspace whose move this one finishes.
+        if (pausedByThisRun.has(id) || wslMovedChatSource(id) !== null) {
+          wslMoveTerminals.forgetSleep(id, generation)
+          sleepsByMoves.delete(id)
+        }
+      }
       // A step the host could not take yet (automations back on) retries in this run too.
       scheduleWslMoveRewriteRetry(userDataPath)
     },

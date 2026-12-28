@@ -4,7 +4,7 @@ import type {
 } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { TerminalIntentionalStopKind } from '../../../runtime/terminal/stop/terminal-intentional-stops'
@@ -240,7 +240,7 @@ async function stopFencedRendererPty(
       return { outcome: 'refused', reason: 'unsupported' }
     }
     // Main attaches what it spawns, so only main sees viewers; best-effort, a later viewer sees the confirmed End.
-    if (args.requireUnattached && deps.runtime?.hasTerminalViewer(args.id)) {
+    if (args.requireUnattached && deps.runtime?.parts.views.hasTerminalViewer(args.id)) {
       return { outcome: 'refused', reason: 'attached' }
     }
     // Without a runtime to ask about viewers, keep the daemon's attached check.
@@ -263,11 +263,11 @@ async function stopFencedRendererPty(
         )
       )
       if (result.outcome === 'already_exited') {
-        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId, {
+        deps.runtime?.parts.exits.onPtyExit(args.id, -1, args.expectedIncarnationId, {
           hostExitConfirmed: true
         })
       } else {
-        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+        deps.runtime?.parts.exits.onPtyExit(args.id, -1, args.expectedIncarnationId)
       }
       deps.rememberSyntheticKillExit(args.id, args.expectedIncarnationId)
       deps.sendPtyExitToRenderer({

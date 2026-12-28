@@ -13,11 +13,16 @@ import {
 } from './local-agent-inventory-invalidation'
 import * as contextEviction from './local-agent-context-eviction'
 import { getLegacyLoadingPatch } from './local-agent-legacy-loading'
-import { markLocalAgentRefusal, refreshLocalAgentInventory } from './local-agent-inventory-refresh'
+import {
+  isWslPreflightContext,
+  markLocalAgentRefusal,
+  refreshLocalAgentInventory
+} from './local-agent-inventory-refresh'
 import { refreshStaleLocalAgentInventory } from './local-agent-inventory-stale-refresh'
 import {
   createEmptyLocalDetectedAgentState,
   createLocalAgentLifecycle,
+  type DetectedAgentWake,
   type LocalAgentRefreshOptions,
   type LocalDetectedAgentState
 } from './local-detected-agent-store-state'
@@ -55,7 +60,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       ),
     ensureNativeDetectedAgents: (): Promise<TuiAgent[]> => {
       nativeInventoryRequested = true
-      return actions.ensureDetectedAgents(undefined, true)
+      return actions.ensureDetectedAgents(undefined, { nativeHost: true })
     },
     refreshNativeDetectedAgents: (): Promise<TuiAgent[]> => {
       nativeInventoryRequested = true
@@ -64,7 +69,8 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
     ensureAllDetectedAgents: (
       worktreeId?: string | null,
       nativeHost = false
-    ): Promise<TuiAgent[]> => actions.ensureDetectedAgents(worktreeId, nativeHost, true),
+    ): Promise<TuiAgent[]> =>
+      actions.ensureDetectedAgents(worktreeId, { nativeHost, includeDisabled: true }),
     readLocalAgentInventoryRefusal: (worktreeId?: string | null) => {
       const key = localAgentInventoryContextKey(
         getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
@@ -76,8 +82,11 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
     },
     ensureDetectedAgents: (
       worktreeId?: string | null,
-      nativeHost = false,
-      includeDisabled = false
+      {
+        nativeHost = false,
+        includeDisabled = false,
+        wakeWslDistro
+      }: DetectedAgentWake & { nativeHost?: boolean; includeDisabled?: boolean } = {}
     ): Promise<TuiAgent[]> => {
       const isolatedInventory =
         includeDisabled || nativeHost || worktreeId === FLOATING_TERMINAL_WORKTREE_ID
@@ -87,6 +96,12 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       const contextKey = localAgentInventoryContextKey(context, includeDisabled)
       const hostScopeKey = localAgentInventoryHostScopeKey(context, includeDisabled)
       const existing = get().localDetectedAgentIdsByContext[contextKey]
+      const usable = existing?.length && !lifecycle.failedDetectContextKeys.has(contextKey)
+      // A click never rides a check main may refuse, nor settles for the empty list one left.
+      if (wakeWslDistro && !usable && isWslPreflightContext(context)) {
+        const wake = { wakeWslDistro }
+        return refreshLocalAgentInventory(set, get, lifecycle, worktreeId, includeDisabled, wake)
+      }
       const inflightRefresh = lifecycle.refreshPromises.get(contextKey)
       if (inflightRefresh) {
         if (!isolatedInventory) {

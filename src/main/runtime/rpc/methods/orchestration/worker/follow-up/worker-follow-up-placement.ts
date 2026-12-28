@@ -12,7 +12,10 @@ import {
   structuredWorkerSession
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { WorkerFollowUpPlacement } from './worker-follow-up-choice'
-import { publishChatTabInBackground } from '../../../../../session-tabs/chat/background-chat-tab-publication'
+import {
+  publishChatTabInBackground,
+  type ChatTabPublishing
+} from '../../../../../session-tabs/chat/background-chat-tab-publication'
 import type {
   RetainedWorkerAuthority,
   RetainedWorkerTerminal
@@ -131,10 +134,9 @@ export function placedWorkerParty(
 /** Bring a closed worker's chat back as a background tab in its own conversation; its next turn starts the agent at rest.
  *  Its custody identity comes from the worker when its row was released or stays external. */
 export async function reopenWorkerChat(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> & {
+    parts: { chats: ChatTabPublishing }
+  },
   db: OrchestrationDb,
   handle: string,
   externalCustody = false
@@ -156,7 +158,7 @@ export async function reopenWorkerChat(
     externalCustody ||
     (host.tabs.isSessionTabVisible(sessionId) &&
       host.deps.store.getRecord(sessionId)?.sleptAt === undefined)
-  await publishChatTabInBackground(runtime, host, sessionId)
+  await publishChatTabInBackground(runtime.parts.chats, host, sessionId)
   return {
     handle,
     chat: true,
@@ -172,7 +174,7 @@ export async function reopenWorkerChat(
 
 /** Recheck the exact chat and its placement just before claiming the follow-up. */
 export function prepareRetainedWorkerChat(
-  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
+  chats: ChatTabPublishing,
   db: OrchestrationDb,
   selected: RetainedWorkerTerminal,
   worktreeId: string | undefined,
@@ -212,7 +214,7 @@ export function prepareRetainedWorkerChat(
       hostScope: JSON.stringify(identity.hostScope)
     },
     publish: async () => {
-      await publishChatTabInBackground(runtime, host, running.sessionId)
+      await publishChatTabInBackground(chats, host, running.sessionId)
       return {
         handle: selected.handle,
         chat: true,

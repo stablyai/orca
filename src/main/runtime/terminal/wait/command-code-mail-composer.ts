@@ -1,4 +1,4 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { compileScreenCondition } from '../../agent-state-rules/agent-state-rule-matchers'
 import { hasTerminalCommandPainted, isShellInFront } from '../input/terminal-command-paint-record'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'

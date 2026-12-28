@@ -54,7 +54,7 @@ export function getWorktreeCardTitleDisplay({
     return visibleStoredDisplayName
   }
 
-  // Prefer confirmed task/review subjects; branch identity remains available in details.
+  // Prefer confirmed task and review subjects over generated branch titles.
   return (
     normalizeTitle(linearIssueTitle) ??
     normalizeTitle(jiraIssueTitle) ??
@@ -64,21 +64,11 @@ export function getWorktreeCardTitleDisplay({
   )
 }
 
-/** Under a worker line's title: its newest task, then its project and the workspace name people use elsewhere. */
+/** A worker's latest instruction may differ from the task shown in the sidebar. */
 export function lineIdentityNotes({
   visibleCardTitle: title,
-  lineTask,
-  worktree,
-  repo,
-  branch
-}: Pick<
-  WorktreeCardController,
-  'visibleCardTitle' | 'lineTask' | 'worktree' | 'repo' | 'branch'
->): string[] {
+  lineTask
+}: Pick<WorktreeCardController, 'visibleCardTitle' | 'lineTask'>): string[] {
   const task = lineTask?.latest ?? lineTask?.title
-  const name = [title, branch].includes(worktree.displayName) ? null : worktree.displayName
-  return [
-    ...(task && task !== title ? [task] : []),
-    [repo?.displayName, name].filter(Boolean).join(' · ')
-  ].filter((note) => note !== '')
+  return task && task !== title ? [task] : []
 }

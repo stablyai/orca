@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import type Database from '../../../sqlite/sync-database'
 import { isReadableAgentSessionStoreRecord } from '../../../runtime/agent-session/records/agent-session-store-row-rules'
-import { decodePersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   agentSessionJournalProviderHandle,
   claudeProviderHandle
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { assertJournalFence } from '../writing/journal-write-guards'
 import type { JournalWriterCommand } from '../writing/journal-writer-command'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
@@ -117,10 +117,19 @@ export function applyJournalSqlRewindCommand(
     const providerHandle = agentSessionJournalProviderHandle({
       agent: record.provider,
       providerHandle: rewind.providerFork
-        ? claudeProviderHandle(
-            rewind.providerFork.sessionId,
-            rewind.providerFork.resumeCursor ?? null
-          )
+        ? record.provider === 'claude'
+          ? claudeProviderHandle(
+              rewind.providerFork.sessionId,
+              rewind.providerFork.resumeCursor ?? null
+            )
+          : {
+              transport: handle?.transport ?? 'zcode-app-server',
+              agent: record.provider,
+              nativeId: rewind.providerFork.sessionId,
+              ...(rewind.providerFork.resumeCursor
+                ? { resumeCursor: rewind.providerFork.resumeCursor }
+                : {})
+            }
         : (handle ?? null)
     })
     const nativeOrigin =
@@ -131,8 +140,11 @@ export function applyJournalSqlRewindCommand(
             raw: {
               version: 1 as const,
               kind: 'native_copy' as const,
-              agent: 'claude',
-              unit: 'claude-entry' as const,
+              agent: record.provider,
+              unit:
+                record.provider === 'zcode'
+                  ? ('zcode-message' as const)
+                  : ('claude-entry' as const),
               providerHandle,
               ids: rewind.providerFork.coverage
             }

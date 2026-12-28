@@ -1,11 +1,5 @@
-import type {
-  ComputerActionResult,
-  ComputerLaunchAppResult,
-  ComputerListAppsResult,
-  ComputerListWindowsResult,
-  ComputerProviderCapabilities,
-  ComputerSnapshotResult
-} from '#shared/computer/computer-use-runtime-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { ComputerProviderCapabilities } from '#shared/computer/computer-use-runtime-types'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalNonNegativeIntegerFlag,
@@ -42,25 +36,17 @@ import { computerTypeTextTargetUnsupportedMessage } from '#shared/computer/compu
 
 export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
   'computer capabilities': async ({ client, json }) => {
-    const result = await client.call<ComputerProviderCapabilities>('computer.capabilities', {})
+    const result = await client.call('computer.capabilities', {})
     printResult(result, json, formatComputerCapabilities)
   },
   'computer list-apps': async ({ client, json }) => {
-    const result = await client.call<ComputerListAppsResult>('computer.listApps', {})
+    const result = await client.call('computer.listApps', {})
     printResult(result, json, formatListApps)
   },
   'computer permissions': async ({ flags, client, json }) => {
     const id = getComputerPermissionSetupId(flags)
     // Agents run this on errors; System Settings over the user's work is only worth it when something is missing.
-    const result = await client.call<{
-      platform: NodeJS.Platform
-      helperAppPath: string | null
-      openedSettings: boolean
-      launchedHelper: boolean
-      launchQueued?: boolean
-      permissions?: { id: string; status: string }[]
-      nextStep?: string | null
-    }>('computer.permissions', id ? { id, skipGranted: true } : {})
+    const result = await client.call('computer.permissions', id ? { id, skipGranted: true } : {})
     printResult(result, json, (value) => {
       if (value.platform !== 'darwin') {
         return 'Computer-use permission setup is only required on macOS.'
@@ -82,14 +68,14 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     })
   },
   'computer launch-app': async ({ flags, client, json }) => {
-    const result = await client.call<ComputerLaunchAppResult>('computer.launchApp', {
+    const result = await client.call('computer.launchApp', {
       app: getRequiredStringFlag(flags, 'app'),
       ...(flags.get('activate') === true ? { activate: true } : {})
     })
     printResult(result, json, formatLaunchApp)
   },
   'computer list-windows': async ({ flags, client, json }) => {
-    const result = await client.call<ComputerListWindowsResult>('computer.listWindows', {
+    const result = await client.call('computer.listWindows', {
       app: getRequiredStringFlag(flags, 'app')
     })
     printResult(result, json, formatListWindows)
@@ -100,7 +86,7 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     const maxElements = getOptionalPositiveIntegerFlag(flags, 'max-elements')
     const rootElementIndex = getOptionalNonNegativeIntegerFlag(flags, 'element-index')
     const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerSnapshotResult>('computer.getAppState', {
+    const result = await client.call('computer.getAppState', {
       ...target,
       ...observeFlags,
       ...(rootElementIndex === undefined ? {} : { rootElementIndex })
@@ -127,7 +113,7 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     const observeFlags = getComputerActionObserveFlags(flags)
     const actionParams = getComputerClickActionFlags(flags)
     const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.click', {
+    const result = await client.call<RpcResultByMethod['computer.click']>('computer.click', {
       ...target,
       ...actionParams,
       ...observeFlags
@@ -141,7 +127,7 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     const observeFlags = getComputerActionObserveFlags(flags)
     const actionParams = getComputerSecondaryActionFlags(flags)
     const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.performSecondaryAction', {
+    const result = await client.call('computer.performSecondaryAction', {
       ...target,
       ...actionParams,
       ...observeFlags
@@ -155,7 +141,7 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     const observeFlags = getComputerActionObserveFlags(flags)
     const actionParams = getComputerScrollActionFlags(flags)
     const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.scroll', {
+    const result = await client.call<RpcResultByMethod['computer.scroll']>('computer.scroll', {
       ...target,
       ...actionParams,
       ...observeFlags
@@ -169,7 +155,7 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     const observeFlags = getComputerActionObserveFlags(flags)
     const actionParams = getComputerDragActionFlags(flags)
     const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.drag', {
+    const result = await client.call('computer.drag', {
       ...target,
       ...actionParams,
       ...observeFlags
@@ -185,16 +171,13 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     const target = await getComputerCommandTarget(flags, cwd, client)
     if (actionParams.elementIndex !== undefined) {
       // Why: older runtimes strip elementIndex, so ask first rather than type into the focused field.
-      const capabilities = await client.call<ComputerProviderCapabilities>(
-        'computer.capabilities',
-        {}
-      )
+      const capabilities = await client.call('computer.capabilities', {})
       const unsupported = computerTypeTextTargetUnsupportedMessage(capabilities.result)
       if (unsupported) {
         throw new RuntimeClientError('unsupported_capability', unsupported)
       }
     }
-    const result = await client.call<ComputerActionResult>('computer.typeText', {
+    const result = await client.call('computer.typeText', {
       ...target,
       ...actionParams,
       ...observeFlags
@@ -208,7 +191,7 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     const observeFlags = getComputerActionObserveFlags(flags)
     const actionParams = getComputerKeyActionFlags(flags)
     const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.pressKey', {
+    const result = await client.call('computer.pressKey', {
       ...target,
       ...actionParams,
       ...observeFlags
@@ -222,7 +205,7 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     const observeFlags = getComputerActionObserveFlags(flags)
     const actionParams = getComputerHotkeyActionFlags(flags)
     const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.hotkey', {
+    const result = await client.call('computer.hotkey', {
       ...target,
       ...actionParams,
       ...observeFlags
@@ -236,7 +219,7 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     const observeFlags = getComputerActionObserveFlags(flags)
     const actionParams = await getComputerTextActionFlags(flags)
     const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.pasteText', {
+    const result = await client.call('computer.pasteText', {
       ...target,
       ...actionParams,
       ...observeFlags
@@ -250,7 +233,7 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
     const observeFlags = getComputerActionObserveFlags(flags)
     const actionParams = await getComputerSetValueActionFlags(flags)
     const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.setValue', {
+    const result = await client.call('computer.setValue', {
       ...target,
       ...actionParams,
       ...observeFlags
