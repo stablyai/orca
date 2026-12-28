@@ -122,7 +122,9 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       }
 
       const trigger = detail.overwrite
-        ? 'overwrite'
+        ? detail.convertToUtf8
+          ? 'overwrite-convert'
+          : 'overwrite'
         : detail.convertToUtf8
           ? 'convert'
           : detail.beforeStage

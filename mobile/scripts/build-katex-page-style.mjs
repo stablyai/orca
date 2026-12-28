@@ -1,6 +1,7 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { writeGeneratedModule } from './write-generated-module.mjs'
 
 const require = createRequire(import.meta.url)
 const mobileRoot = path.resolve(import.meta.dirname, '..')
@@ -47,7 +48,7 @@ async function main() {
     `export const KATEX_PAGE_STYLE = [\n  ${parts.join(',\n  ')}\n].join('')`,
     ''
   ].join('\n')
-  await writeFile(outputPath, source)
+  await writeGeneratedModule(outputPath, source)
 }
 
 await main()

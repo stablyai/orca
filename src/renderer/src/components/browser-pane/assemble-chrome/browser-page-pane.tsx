@@ -193,7 +193,6 @@ export function BrowserPagePane({
     focusWebviewNow,
     setResourceNotice,
     addressBarValueRef,
-    addressBarInputRef,
     browserTabUrl: getBrowserPageAddress(browserTab)
   })
   const { documentGeneration } = useBrowserPageWebviewLifecycle({
