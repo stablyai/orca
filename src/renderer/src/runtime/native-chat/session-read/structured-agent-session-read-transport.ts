@@ -1,3 +1,4 @@
+import type { AgentSessionCurrentRequestsPiece } from '#shared/agent-session/requests/agent-session-current-requests-wire'
 import type { StructuredAgentSessionReplyTextInterest } from './structured-agent-session-read-owner-contract'
 import { startStructuredAgentSessionLiveRead } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-live-read'
 import {
@@ -86,7 +87,11 @@ export function startStructuredAgentSessionReadTransport(
       replyText
     ),
     readCurrentRequests: (request) =>
-      callStructuredAgentSession(target, 'agentSession.currentRequests', request),
+      callStructuredAgentSession<AgentSessionCurrentRequestsPiece>(
+        target,
+        'agentSession.currentRequests',
+        request
+      ),
     subscribe: (params, onEvent, onError, onClose) =>
       subscribeStructuredAgentSession(target, params, onEvent, onError, onClose)
   })
