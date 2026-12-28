@@ -114,6 +114,7 @@ export function buildInactiveAntigravityProbeEnv(
     HOME: privateHome,
     USERPROFILE: privateHome,
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+    AGY_UNIFIED_LOGIN: '1',
     ...ANTIGRAVITY_PROBE_ENV
   }
 }

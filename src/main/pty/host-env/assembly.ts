@@ -1,3 +1,5 @@
+import { defaultAgyUnifiedLogin } from '../../antigravity/credentials/native-credential-slot'
+import { envValue } from '../../antigravity/chat/antigravity-chat-credential'
 import * as claude from './claude-agent-view'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
@@ -73,6 +75,15 @@ export function buildPtyHostEnv(
   opts: BuildPtyHostEnvOptions & PtyHookSelection
 ): Record<string, string> {
   mergePersistedWindowsPath(baseEnv)
+  // A surviving terminal daemon may predate the app's login default.
+  if (
+    !opts.isWsl &&
+    !envValue(baseEnv, 'AGY_UNIFIED_LOGIN')?.trim() &&
+    process.env.AGY_UNIFIED_LOGIN
+  ) {
+    baseEnv.AGY_UNIFIED_LOGIN = process.env.AGY_UNIFIED_LOGIN
+  }
+  defaultAgyUnifiedLogin(baseEnv)
   Object.assign(baseEnv, buildLaunchProxyEnv(opts.networkProxySettings, opts.explicitEnv))
 
   const { allowLocalHook, disabledTuiAgents } = opts

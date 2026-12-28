@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { envValue } from '../chat/antigravity-chat-credential'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
@@ -47,6 +48,20 @@ export const isAgyLoginTempFileName = (name: string): boolean => TEMP.test(name)
 /** Every file a copied agy login leaves in an app-data folder, staging temps included. */
 export const isAgyLoginArtifactFileName = (name: string): boolean =>
   ARTIFACT.test(name) || TEMP.test(name)
+
+// Let the session marker choose the login, even on agy builds that default to legacy.
+export function defaultAgyUnifiedLogin(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): void {
+  if (envValue(env, 'AGY_UNIFIED_LOGIN', platform)?.trim()) {
+    return
+  }
+  env.AGY_UNIFIED_LOGIN = '1'
+  if (platform === 'win32') {
+    addWslEnvKeys(env, ['AGY_UNIFIED_LOGIN/u'])
+  }
+}
 
 export function antigravityUnifiedLoginEnabled(
   env: NodeJS.ProcessEnv,
