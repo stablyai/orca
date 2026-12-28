@@ -14,6 +14,12 @@ const foldSearchVariants = (text: string): string =>
 
 // Turkish pairs I with \u0131 and \u0130 with i; folding all four to i matches them on any system locale.
 const foldTurkishI = (text: string): string => text.replace(/[\u0130\u0131]/g, 'i')
+// \u0130 may also be stored as I plus a combining dot; dropping the dot makes both spellings equal.
+const foldDottedI = (text: string): string => foldTurkishI(text).replace(/(?<=[Ii])\u0307/g, '')
+
+export function buildSearchFoldIndex(text: string, trackOffsets = true): LocaleLowercaseIndex {
+  return buildLocaleLowercaseIndex(foldSearchVariants(text), trackOffsets)
+}
 
 // The old wire modes keep locale casing, with (true) or without (false) quote and sigma folding.
 export type FindFoldMode = boolean | 'turkish-i'
@@ -33,13 +39,17 @@ export function foldSearchText(text: string, mode: FindFoldMode = 'turkish-i'): 
       )
       .toLocaleLowerCase()
   }
-  return foldTurkishI(variants).toLowerCase().replaceAll('\u03c2', '\u03c3')
+  return foldDottedI(variants).toLowerCase().replaceAll('\u03c2', '\u03c3')
 }
 
 export function buildContextualLocaleLowercaseIndex(original: string): LocaleLowercaseIndex {
-  // With \u0130 folded, lowercasing never changes the length, so every offset stays identical.
+  const text = foldDottedI(original).toLowerCase()
+  // Only a dropped combining dot changes the length.
+  if (text.length !== original.length) {
+    return { ...buildLocaleLowercaseIndex(original), text }
+  }
   return {
-    text: foldTurkishI(original).toLowerCase(),
+    text,
     originalStartByNormalizedOffset: null,
     originalEndByNormalizedOffset: null
   }
@@ -67,8 +77,15 @@ export function buildLocaleLowercaseIndex(
   let originalEndByNormalizedOffset: number[] | null = null
   let originalOffset = 0
 
-  for (const char of legacyLocale ? text : foldTurkishI(text)) {
-    const normalizedChar = legacyLocale ? char.toLocaleLowerCase() : char.toLowerCase()
+  const source = legacyLocale ? text : foldTurkishI(text)
+  for (const char of source) {
+    const dropsDot =
+      !legacyLocale && char === '\u0307' && /[Ii]/.test(source.charAt(originalOffset - 1))
+    const normalizedChar = legacyLocale
+      ? char.toLocaleLowerCase()
+      : dropsDot
+        ? ''
+        : char.toLowerCase()
     const originalEnd = originalOffset + char.length
     if (
       trackOffsets &&
@@ -85,6 +102,9 @@ export function buildLocaleLowercaseIndex(
     for (let i = 0; i < normalizedChar.length; i += 1) {
       originalStartByNormalizedOffset?.push(originalOffset)
       originalEndByNormalizedOffset?.push(originalEnd)
+    }
+    if (dropsDot && originalEndByNormalizedOffset) {
+      originalEndByNormalizedOffset[originalEndByNormalizedOffset.length - 1] = originalEnd
     }
     normalized += normalizedChar
     originalOffset = originalEnd

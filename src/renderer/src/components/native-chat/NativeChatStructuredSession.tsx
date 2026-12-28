@@ -190,7 +190,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     props.target,
     props.sessionId,
     controller,
-    surface.find.isOpen
+    surface.find
   )
   useVisibleChatHostAgents(props.target, props.isVisible, props.sessionId)
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)

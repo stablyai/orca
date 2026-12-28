@@ -14,6 +14,8 @@ export type NativeChatHostFind = {
   search: (input: NativeChatFindInput, signal: AbortSignal) => Promise<NativeChatFindResult>
   /** Drawn highlights must use the same folding as the host's occurrence counts. */
   foldSearchVariants: FindFoldMode
+  localFallback: boolean
+  setHostAvailable: (available: boolean, forQuery?: string) => void
   /** The rows the transcript draws now: the live tail, or an older window. */
   items: readonly AgentJournalRenderItem[]
   /** The live tail, whose settling messages refresh the count. */

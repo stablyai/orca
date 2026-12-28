@@ -4,7 +4,7 @@ import {
   type ReviewPushRepoArgs
 } from '../source-control/review-push-repo-names'
 import { mapBitbucketPullRequestState, type RawBitbucketPullRequest } from './pull-request-mappers'
-import { parseBitbucketRepoRef } from './repository-ref'
+import { resolveBitbucketRepoRef } from './repository-ref'
 
 type ReadNewest = (
   sourceFilters: readonly string[],
@@ -62,7 +62,7 @@ export async function findOwnedBranchPullRequest(
     return recent[0]
   }
 
-  const pushesTo = await readReviewPushRepoNames(args, bitbucketFullName)
+  const pushesTo = await readReviewPushRepoNames(args, (url) => bitbucketFullName(url, args))
   if (pushesTo === null) {
     // An unreadable push source proves nothing; only promote proven base-repo open PRs.
     const baseOpenInRecent = recent.find((pull) => !isFromFork(pull, base) && isOpen(pull))
@@ -118,7 +118,11 @@ export async function findOwnedBranchPullRequest(
   return candidates.find(isOwned) ?? null
 }
 
-function bitbucketFullName(url: string): string | null {
-  const repo = parseBitbucketRepoRef(url)
+async function bitbucketFullName(url: string, args: ReviewPushRepoArgs): Promise<string | null> {
+  const repo = await resolveBitbucketRepoRef(url, {
+    repoPath: args.repoPath,
+    connectionId: args.connectionId,
+    wslDistro: args.localGitOptions.wslDistro
+  })
   return repo ? `${repo.workspace}/${repo.repoSlug}` : null
 }

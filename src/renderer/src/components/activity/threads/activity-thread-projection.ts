@@ -21,9 +21,9 @@ import {
   releaseInboxOverflowThreads,
   withInboxOverflowThreads
 } from './activity-inbox-overflow-threads'
+import { activityCatalogConnections } from '../events/activity-orphaned-chat'
 import {
   subscribeActivityProjectionStore,
-  activityCatalogConnections,
   activityEventsArgsFromStoreData,
   releaseActivityTabProjection,
   sameActivityProjectionStoreInputs,
