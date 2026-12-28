@@ -128,7 +128,7 @@ export async function resolveTelegramCallback(params: {
     const cuts = [cutTelegramPrompt(asked), sliceAtCodeUnitLimit(asked, TELEGRAM_MAX_MESSAGE_CHARS)]
     const status =
       open && cuts.some((cut) => cut.trim() === shown.trim())
-        ? 'Reply in this chat to answer.'
+        ? 'A question is still open. Reply in this chat to answer it.'
         : closed
     await answer(status)
     prompts.markSettled(cb.token)

@@ -16,7 +16,7 @@ import { isRetryableDownloadError } from '../network/transient-download-error'
 import { abortableDelay } from './telegram-abortable-delay'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import {
-  stripMention,
+  hasWordsOfItsOwn,
   telegramReplyAccount,
   type TelegramBotRef,
   type TelegramConversationTarget,
@@ -322,7 +322,8 @@ export function buildTelegramStartInput(
     context: routed.context
   }
   const mentioned = !routed.isDm && senderMentionsTelegramBot(routed.message, routed.botRef)
-  const wordless = images.length === 0 && !stripMention(text, routed.botRef.botUsername)
+  const wordless =
+    !hasTelegramAttachments(routed.message) && !hasWordsOfItsOwn(routed.message, routed.botRef)
   return {
     agent: routed.bot.agent,
     target: { kind: 'bot', botId: routed.bot.id },

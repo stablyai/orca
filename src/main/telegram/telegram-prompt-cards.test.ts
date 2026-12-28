@@ -271,7 +271,7 @@ it('keeps a question from before masking open on a tap, and takes its token out'
   h.setOpenAsync({ itemId: 'a-1', text: 'Is Bearer [login token removed] right?' })
   await h.tap('', { data: 'p:before-update:0', messageText: `Is ${token} right?` })
   expect(h.edits('right?')).toEqual([
-    'Is Bearer [login token removed] right?\n\nReply in this chat to answer.'
+    'Is Bearer [login token removed] right?\n\nA question is still open. Reply in this chat to answer it.'
   ])
 
   // One that v1.4.324 cut has no line that says so.
@@ -279,7 +279,7 @@ it('keeps a question from before masking open on a tap, and takes its token out'
   h.setOpenAsync({ itemId: 'a-2', text: long })
   await h.tap('', { data: 'p:cut-before:0', messageText: long.slice(0, 4096).trim() })
   expect(h.edits('Which beds?')).toEqual([
-    expect.stringMatching(/\n\nReply in this chat to answer\.$/)
+    expect.stringMatching(/\n\nA question is still open\. Reply in this chat to answer it\.$/)
   ])
 })
 
@@ -432,6 +432,21 @@ it('keeps a group reply with the question it is about, and a bare mention out of
   const card = await lastSent()
 
   await say('@scout_a8f29c10fe_bot', 5_000, card)
+  // Telegram shows an assistant without its @username by name.
+  await h.type(500001, 'Maya', 'Scout', 5_001, {
+    chat,
+    message_thread_id: undefined,
+    is_topic_message: undefined,
+    reply_to_message: { message_id: card, date: NOW / 1000, chat },
+    entities: [
+      {
+        type: 'text_mention',
+        offset: 0,
+        length: 5,
+        user: { id: 100001001, is_bot: true, first_name: 'Scout' }
+      }
+    ]
+  })
   expect(h.answer).not.toHaveBeenCalled()
   const delivered = h.delivered.length
 

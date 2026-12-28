@@ -147,9 +147,10 @@ const knownGroups = (host: TelegramActionHost, bot: Bot, links: readonly Link[])
       [...new Set(host.stateStore.listGroupChats(botId))].map((chatId): Dest => {
         const label = `${chatId} (Telegram group${tag ? ` · ${tag}` : ''})`
         const at = { botId, client, ownerUserId, chatId, label }
-        const listedName = botMembersFrom(bot.members, 'telegram').find(
+        const listed = botMembersFrom(bot.members, 'telegram').find(
           (m) => m.kind === 'group' && m.workspaceId === botId && m.id === String(chatId)
-        )?.name
+        )
+        const listedName = listed && inlineUntrusted(listed.name, 64)
         return { ...at, kind: 'group', name: String(chatId), listedName, seen: true, lastSeenAt: 0 }
       })
     )
@@ -209,7 +210,8 @@ function uncheckedGroup(error: unknown): Failure {
 function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly = false) {
   const q = (rawQuery ?? '').trim()
   const personOnly = q.startsWith('@')
-  const needle = (personOnly ? normalizeTelegramUsername(q) : q).toLowerCase()
+  // Names are compared as they are listed: cleaned the same way.
+  const needle = (personOnly ? normalizeTelegramUsername(q) : inlineUntrusted(q, 64)).toLowerCase()
   const isExact = (e: Dest) =>
     Boolean(needle) &&
     (e.username?.toLowerCase() === needle ||

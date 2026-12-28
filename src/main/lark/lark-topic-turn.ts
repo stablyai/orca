@@ -258,7 +258,7 @@ export async function deliverLarkTopicTurn(params: {
     params.text ||
     (params.routed.isGroup && params.routed.mentionedBot ? `@${params.routed.bot.name}` : '')
   const routed = { ...params.routed, text }
-  const forwarded = params.extraContext?.some((item) => item.kind === 'forwarded')
+  const forwarded = params.routed.event.msgType === 'merge_forward'
   const wordless = images.length === 0 && !params.text
   const input = {
     agent: routed.bot.agent,

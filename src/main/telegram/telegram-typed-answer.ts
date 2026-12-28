@@ -3,7 +3,12 @@ import { answerByTyping } from '../external-conversations/connector-typed-answer
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { canActOnLocalConversation } from '../local-connectors/sender-role'
-import { getRealReply, stripMention, type TelegramRoutedMessage } from './telegram-addressing'
+import {
+  getRealReply,
+  hasWordsOfItsOwn,
+  stripMention,
+  type TelegramRoutedMessage
+} from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { telegramDeliveryId } from './telegram-bridge-slots'
 import { buildTelegramStartInput } from './telegram-media'
@@ -22,7 +27,9 @@ export async function answerTelegramByTyping(input: {
   }
   const { bot, botRef, message, senderId } = routed
   // Naming the assistant alone says nothing.
-  const text = stripMention(routed.text, botRef.botUsername)
+  const text = hasWordsOfItsOwn(message, botRef)
+    ? stripMention(routed.text, botRef.botUsername)
+    : ''
   const { asker, reply } = buildTelegramStartInput(routed, text, [])
   const replied = getRealReply(message)
   return answerByTyping({

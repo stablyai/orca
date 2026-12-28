@@ -11,7 +11,6 @@ import {
   structuredAgentSessionAwaitsAnswer
 } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
-import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { deliverLarkTopicTurn } from '../lark/lark-topic-turn'
 import type { TelegramRoutedMessage } from '../telegram/telegram-addressing'
 import { buildTelegramStartInput } from '../telegram/telegram-media'
@@ -552,7 +551,7 @@ describe('non-blocking async question state rule', () => {
           buildTelegramStartInput(routed, text, [])
         )
     }
-    const viaLark = (text: string, extraContext?: ConnectorContextItem[]) => {
+    const viaLark = (text: string, msgType = 'text') => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a named sender outside a topic needs no Lark read or saved state.
       const params = {
         client: {},
@@ -562,12 +561,12 @@ describe('non-blocking async question state rule', () => {
         existingThread: null,
         images: [],
         text,
-        extraContext,
         routed: {
           app: { appId: 'cli_demo' },
           bot,
           event: {
             messageId: 'm-2',
+            msgType,
             chatId: 'oc_garden',
             senderOpenId: 'ou_maya',
             senderType: 'user',
@@ -604,10 +603,18 @@ describe('non-blocking async question state rule', () => {
     expect(await closedAs(telegram, viaTelegram('Blue'))).toEqual(['answered_here'])
     expect(await closedAs(telegram, viaTelegram('Red', { forward_origin: {} }))).toEqual(['closed'])
     expect(await closedAs(telegram, viaTelegram('@scout_bot'))).toEqual(['closed'])
+    const byName = { type: 'text_mention', offset: 0, length: 5, user: { id: 7001 } }
+    expect(await closedAs(telegram, viaTelegram('Scout', { entities: [byName] }))).toEqual([
+      'closed'
+    ])
+    expect(await closedAs(telegram, viaTelegram('Scout Red', { entities: [byName] }))).toEqual([
+      'answered_here'
+    ])
     expect(await closedAs(lark, viaLark('Blue'))).toEqual(['answered_here'])
-    expect(
-      await closedAs(lark, viaLark('Forwarded messages.', [{ kind: 'forwarded', text: 'Red' }]))
-    ).toEqual(['closed'])
+    // Orca couldn't read what the bundle holds.
+    expect(await closedAs(lark, viaLark('Merged and Forwarded Message', 'merge_forward'))).toEqual([
+      'closed'
+    ])
     expect(await closedAs(lark, viaLark(''))).toEqual(['closed'])
   })
 
