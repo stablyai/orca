@@ -23,6 +23,7 @@ import {
   localSessionParty,
   createStructuredSessionReachContext
 } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botChatTakingMailNow } from './chat-reach'
 import { refuseUndeliverableSessionRecipientWith } from '../../orchestration/messaging/session-recipient'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -37,7 +38,8 @@ export function readBotChatsNow(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  includeHostTabs = false
 ): BotChatRow[] {
   const rows = listBotChats(
     readAgentSessionRecordStore(),
@@ -45,7 +47,8 @@ export function readBotChatsNow(
     bot,
     callerSessionId,
     runtime.lookAround,
-    view
+    view,
+    includeHostTabs ? getStructuredAgentSessionHost()?.tabs.isSessionTabVisible : undefined
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
@@ -59,13 +62,14 @@ export async function readBotChats(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  includeHostTabs = false
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily only when a persisted store exists.
   await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
     runtime.ensureStructuredAgentSessionHost()
   ).catch(() => undefined)
-  return readBotChatsNow(runtime, bot, callerSessionId, all, view)
+  return readBotChatsNow(runtime, bot, callerSessionId, all, view, includeHostTabs)
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
@@ -162,7 +166,8 @@ export function listBotChats(
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
   backgroundRuns: BotBackgroundRuns,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  isTabVisible?: (sessionId: string) => boolean
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -203,10 +208,12 @@ export function listBotChats(
       const recipient = { sessionId, address: formatOrcaSessionAddress(sessionId) }
       // The delivery check itself, so a picker lists exactly the chats mail would reach.
       const refusal = refuseUndeliverableSessionRecipientWith(context, recipient, store)
+      const local = refusal === null || refusal.unreachable === 'ended'
       return {
         ...row,
         self: row.id === self,
         closed: refusal !== null,
+        ...(local && isTabVisible ? { tab: isTabVisible(sessionId) } : {}),
         ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {})
       }
     })

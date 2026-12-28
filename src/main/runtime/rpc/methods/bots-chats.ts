@@ -27,17 +27,17 @@ const BOT_CHATS_METHOD = defineMethod({
     const { bot, caller } = namedOrCallerBot(params, context)
     // With the agent named, the claim only marks which row is the asking chat, so a paired client's
     // counts; a teammate's client asks from none (they reach every chat, rule 1).
-    const asking = botShareScopeOf(context)
-      ? undefined
-      : (caller ?? (params.botId ? params.callerSessionId : undefined))
+    const share = botShareScopeOf(context)
+    const asking = caller ?? (params.botId ? params.callerSessionId : undefined)
     return {
       bot: bot.name,
       chats: await readBotChats(
         runtime,
         bot,
-        asking ?? null,
+        share ? null : (asking ?? null),
         params.all ?? false,
-        params.excludeWorkers ? 'chats' : 'sessions'
+        params.excludeWorkers ? 'chats' : 'sessions',
+        !share
       )
     }
   }
