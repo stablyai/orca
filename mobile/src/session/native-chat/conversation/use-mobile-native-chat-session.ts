@@ -26,6 +26,7 @@ import {
   type MobileNativeChatStreamFrame
 } from '../transcript/ingestion/mobile-native-chat-stream-frame'
 import { keepMobileNativeChatStreamOpen } from '../transcript/ingestion/mobile-native-chat-stream-keeper'
+import { createOpenCodeHistoryRefresh } from '../transcript/ingestion/mobile-opencode-history-refresh'
 import {
   useMobileOlderPageLoader,
   type OlderPagePhase
@@ -265,6 +266,22 @@ export function useMobileNativeChatSession(args: {
       return
     }
 
+    const history = createOpenCodeHistoryRefresh({
+      client,
+      agent,
+      sessionId,
+      transcriptPath,
+      merger: mergerRef.current,
+      publish: (page) => {
+        if (beforeOffsetRef.current !== page.beforeOffset) {
+          supersede()
+        }
+        const next = setList(boundNativeChatWindow(page.messages, MAX_MESSAGES))
+        beforeOffsetRef.current = next.length === page.messages.length ? page.beforeOffset : null
+        limitRef.current = Math.max(INITIAL_LIMIT, next.length)
+        setHasMore(page.hasMore && next.length < MAX_MESSAGES)
+      }
+    })
     const unsubscribe = keepMobileNativeChatStreamOpen({
       client,
       agent,
@@ -283,6 +300,7 @@ export function useMobileNativeChatSession(args: {
           frame.pending &&
           (resuming || cache.heldMobileNativeChatTranscript(identity)?.messages.length)
         ) {
+          history?.cancel()
           readyRef.current = false
           setRead({ client, identity, status: 'awaiting-transcript' })
           return
@@ -292,8 +310,11 @@ export function useMobileNativeChatSession(args: {
           frame,
           // Bound by retained capacity, not the read page, so busy turns cannot drop rows under a scrolled-up reader.
           limit: MAX_MESSAGES,
-          replaceSnapshot: !snapshotSeen
+          replaceSnapshot: !snapshotSeen,
+          // Only this page's live copy can anchor the reader. Revalidate a stored copy from scratch.
+          retainOpenCodePages: !!history && (snapshotSeen || cached?.savedAt === undefined)
         })
+        history?.observe(frame, applied)
         if (applied.kind === 'ignored') {
           return
         }
@@ -349,6 +370,7 @@ export function useMobileNativeChatSession(args: {
 
     return () => {
       cancelled = true
+      history?.cancel()
       unsubscribe()
     }
   }, [
