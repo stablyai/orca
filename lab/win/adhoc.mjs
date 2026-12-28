@@ -21,12 +21,24 @@ for (const open of [true, false]) {
     break
   }
   const o = new Orca(newProfile('node'))
+  for (const c of ['stable', 'next']) {
+    fs.writeFileSync(
+      join(o.ud, `bun-aot-policy-v2-${c}.json`),
+      JSON.stringify({
+        revision: 9000,
+        rolloutPercent: 0,
+        platforms: { darwin: 100, 'darwin-pre-14.6': 100, linux: 100, win32: 100 }
+      })
+    )
+  }
   await check(`${tag}: starts, terminals answer, helpers run from its own folder`, async () => {
     await o.open()
     const shells = []
     for (const s of ['powershell.exe', 'cmd.exe']) {
       shells.push((await o.create(s)).promptMs)
     }
+    say('status', j(await o.page.evaluate(() => window.api.app.bunAotRuntime.getStatus())))
+    say('signature of the runtime', j(L.signature(RUNTIME)))
     const bun = await until(
       'a Bun helper',
       () => {
@@ -49,6 +61,7 @@ for (const open of [true, false]) {
     need(downloaded.length === 0, `downloaded: ${j(downloaded)}`)
     return { windowMs: o.windowMs, shells, daemon: o.daemon().kind, bun: bun.length, paths }
   })
+  say('log', j(o.log.split('\n').filter((l) => /bun|aot|runtime/i.test(l)).slice(0, 12), 3000))
   if (!open) {
     say('quit', j(await o.quit()))
   }
@@ -62,7 +75,7 @@ for (const open of [true, false]) {
     await until('the folder is gone', () => !fs.existsSync(HOSTS), 60000, 1000).catch(() => {})
     const left = mine().map((p) => p.exe)
     need(left.length === 0, `left running: ${j(left)}`)
-    need(!fs.existsSync(HOSTS), `left: ${j(fs.readdirSync(HOSTS))}`)
+    need(!fs.existsSync(HOSTS), 'daemon-host-profiles is still there')
     need(!fs.existsSync(L.EXE), 'Orca.exe is still there')
     return { exit: r.status, before }
   })

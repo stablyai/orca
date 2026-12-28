@@ -3,26 +3,6 @@
  "servers": "52197932752",
  "linux": [
   {
-   "name": "behave-bun",
-   "steps": [
-    {
-     "script": "behave",
-     "arm": "bun",
-     "limit": 2400
-    }
-   ]
-  },
-  {
-   "name": "behave-node",
-   "steps": [
-    {
-     "script": "behave",
-     "arm": "node",
-     "limit": 2400
-    }
-   ]
-  },
-  {
    "name": "update",
    "steps": [
     {
@@ -40,33 +20,6 @@
      "script": "update",
      "arm": "node",
      "old": 1
-    }
-   ]
-  },
-  {
-   "name": "broken",
-   "steps": [
-    {
-     "script": "broken",
-     "arm": "bun",
-     "limit": 2400
-    }
-   ]
-  },
-  {
-   "name": "appimage",
-   "steps": [
-    {
-     "script": "broken",
-     "arm": "bun",
-     "limit": 2700,
-     "appimage": 1
-    },
-    {
-     "script": "behave",
-     "arm": "bun",
-     "limit": 2400,
-     "appimage": 1
     }
    ]
   },
@@ -197,6 +150,17 @@
      "case": "sleep",
      "times": 3,
      "limit": 900
+    }
+   ]
+  },
+  {
+   "name": "appimage-behave",
+   "steps": [
+    {
+     "script": "behave",
+     "arm": "bun",
+     "appimage": 1,
+     "limit": 2400
     }
    ]
   },
@@ -388,10 +352,6 @@
    "from": "new"
   }
  ],
- "mac": [
-  "macos-15",
-  "macos-15-intel",
-  "macos-26"
- ],
+ "mac": [],
  "win": true
 }

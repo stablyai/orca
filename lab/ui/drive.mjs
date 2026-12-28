@@ -128,6 +128,20 @@ await step(
     await sw.evaluate((e) => e.scrollIntoView({ block: 'center' }))
     await sleep(500)
     n.before = await sw.getAttribute('aria-checked')
+    // Already on for everyone by the public rollout, which is not an opt-in: off, then on, as a user would.
+    if (n.before === 'true') {
+      await sw.click()
+      await until(
+        'switched off',
+        async () =>
+          (await api('window.api.settings.get()')).experimentalBunAotRuntimeOptOut === true
+      )
+      const later = p().getByRole('button', { name: 'Restart later' })
+      if (await later.isVisible().catch(() => false)) {
+        await later.click()
+      }
+      await sleep(500)
+    }
     await sw.click()
     await until(
       'saved',

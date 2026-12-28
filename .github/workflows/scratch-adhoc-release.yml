@@ -58,7 +58,7 @@ jobs:
               if [ "$script" = proof ]; then f=lab/crash/proof.mjs; export CASE=$(get case) APP_A=$APPBIN APP_B=$APPBIN; fi
               if [ "$script" = broken ]; then sudo chown -R runner /opt/Orca/resources/runtime; fi
               timeout "$(get limit 1500)" node $f < /dev/null || red=1
-              pkill -9 -f daemon-entry; pkill -9 -f orca-terminal-host; pkill -9 -x orca-ide; sleep 2; rm -rf "$LABHOME"
+              pkill -9 -f daemon-entry || true; pkill -9 -f orca-terminal-host || true; pkill -9 -x orca-ide || true; sleep 2; rm -rf "$LABHOME" || true
             done
           done < <(jq -c '.[]' <<<"$STEPS"); lscpu | grep 'Model name'; exit $red
       - if: always()
