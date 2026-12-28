@@ -31,7 +31,7 @@ export async function refreshDesktopUsage(
 
 export function registerRateLimitHandlers(
   rateLimits: RateLimitService,
-  codexAccounts: CodexAccountService,
+  codexAccounts: Pick<CodexAccountService, 'consumeCurrentRateLimitResetCredit'>,
   getSettings: () => GlobalSettings,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
@@ -106,4 +106,5 @@ export function registerRateLimitHandlers(
     (_event, target: RateLimitRuntimeTarget, explicit?: boolean) =>
       rateLimits.readAntigravityUsageForTarget(target, explicit === true)
   )
+  ipc.handle('rateLimits:refreshOllama', () => rateLimits.refreshOllama())
 }

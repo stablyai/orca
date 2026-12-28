@@ -4,6 +4,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getProviderAccountsOwnerKey,
+  normalizeProviderAccountsSnapshot,
   type ProviderAccountsSnapshot
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
@@ -41,11 +42,11 @@ async function requestRemoteProviderUsage(
       { timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS }
     )
   try {
-    return await send(true)
+    return normalizeProviderAccountsSnapshot(await send(true))
   } catch (error) {
     // Older remote hosts reject claude/codex refreshProvider; fall back to refreshUsage + displayedAccounts.
     if (hasRuntimeRpcErrorCode(error, 'invalid_argument')) {
-      return await send(false)
+      return normalizeProviderAccountsSnapshot(await send(false))
     }
     throw error
   }

@@ -30,7 +30,8 @@ export const USAGE_STATUS_BAR_PROVIDER_AGENTS: Record<UsageStatusBarProvider, re
     zcode: ['zcode'],
     muse: ['muse'],
     deepseek: ['dsh'],
-    'mistral-vibe': ['mistral-vibe']
+    'mistral-vibe': ['mistral-vibe'],
+    ollama: []
   }
 
 export const isUsageStatusBarProvider = (id: StatusBarItem): id is UsageStatusBarProvider =>

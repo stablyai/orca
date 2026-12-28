@@ -132,7 +132,8 @@ export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProv
   'kimi',
   'grok',
   'kimi',
-  'antigravity'
+  'antigravity',
+  'ollama'
 ])
 export const STALE_THRESHOLD_MS = 30 * 60 * 1000
 // 429 Retry-After and an idle Claude login's lapsed token outlast generic expiry; keep informational quota visible.
@@ -160,6 +161,7 @@ export type InternalRateLimitState = {
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
+  ollama: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {

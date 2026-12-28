@@ -46,7 +46,8 @@ const zeroPerProvider = (): Record<ActiveRateLimitProvider, number> => ({
   zcode: 0,
   muse: 0,
   deepseek: 0,
-  'mistral-vibe': 0
+  'mistral-vibe': 0,
+  ollama: 0
 })
 
 /** How often each provider has failed in a row, and when it may be retried automatically. */

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import { savedCredentialUnreadableAsync } from './saved-credential-readability'
 
 const homeState = vi.hoisted(() => ({ dir: '' }))
 
@@ -16,6 +17,7 @@ vi.mock('node:os', async (importOriginal) => {
 })
 
 import { createEncryptedApiKeyFileStore } from './encrypted-api-key-file-store'
+import { createEncryptedApiKeyFileStoreAsync } from './encrypted-api-key-file-store-async'
 
 function createStoreInstance() {
   return createEncryptedApiKeyFileStore({
@@ -96,5 +98,48 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     await expect(processA.read()).rejects.toThrow('DeepSeek API key could not be decrypted')
     await expect(processA.read()).rejects.toThrow('DeepSeek API key could not be decrypted')
     errorSpy.mockRestore()
+  })
+
+  it('uses async secret-store methods for Ollama credential save, read, and readability checks', async () => {
+    const encryptStringAsync = vi.fn(async (plaintext: string) =>
+      Buffer.from(`sealed:${plaintext}`, 'utf8')
+    )
+    const decryptStringAsync = vi.fn(async (ciphertext: Buffer) => {
+      const text = ciphertext.toString('utf8')
+      if (!text.startsWith('sealed:')) {
+        throw new Error('foreign ciphertext')
+      }
+      return text.slice('sealed:'.length)
+    })
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      encryptString: () => {
+        throw new Error('sync encryption is unavailable')
+      },
+      encryptStringAsync,
+      decryptString: () => {
+        throw new Error('sync decryption is unavailable')
+      },
+      decryptStringAsync,
+      describeProtectionGap: () => null
+    })
+
+    const store = createEncryptedApiKeyFileStoreAsync({
+      fileName: 'ollama-cloud-api-key.enc',
+      envelopePrefix: 'orca-ollama-cloud-api-key:v1:',
+      providerLabel: 'Ollama cloud',
+      logScope: 'ollama-cloud',
+      singleLine: true
+    })
+    await store.save('ollama-key')
+    expect(await store.read()).toBe('ollama-key')
+    expect(
+      await savedCredentialUnreadableAsync({
+        path: store.envelopeFile().path,
+        envelopePrefix: 'orca-ollama-cloud-api-key:v1:'
+      })
+    ).toBeUndefined()
+    expect(encryptStringAsync).toHaveBeenCalled()
+    expect(decryptStringAsync).toHaveBeenCalled()
   })
 })

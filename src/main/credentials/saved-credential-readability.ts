@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { getSecretStore, type SecretStore } from '../../shared/secure-storage/secret-store'
 
 export type SavedCredentialUnreadable =
@@ -37,6 +38,70 @@ export async function savedCredentialUnreadable(
     }
     return 'unreadable'
   }
+  return classifyCredentialText(file, text)
+}
+
+export async function savedCredentialUnreadableAsync(
+  file: SavedCredentialFile
+): Promise<SavedCredentialUnreadable | undefined> {
+  let text: string
+  try {
+    text = await readFile(file.path, 'utf8')
+  } catch (error) {
+    return isFileMissing(error) ? undefined : 'unreadable'
+  }
+  if (!text.startsWith(file.envelopePrefix)) {
+    return file.legacyRaw ? undefined : 'unreadable'
+  }
+  const rest = text.slice(file.envelopePrefix.length)
+  const separator = rest.indexOf(':')
+  const kind = separator === -1 ? null : rest.slice(0, separator)
+  if (kind === 'plaintext') {
+    return undefined
+  }
+  if (kind !== 'encrypted') {
+    return 'unreadable'
+  }
+  const payload = rest.slice(separator + 1).trim()
+  const cipher = Buffer.from(payload, 'base64')
+  if (cipher.length === 0 || cipher.toString('base64') !== payload) {
+    return 'unreadable'
+  }
+  const secretStore = getSecretStore()
+  if (!secretStore.isEncryptionAvailable() || !(await canRoundTripAsyncSecret(secretStore))) {
+    return 'unreadable'
+  }
+  try {
+    if (secretStore.decryptStringAsync) {
+      await secretStore.decryptStringAsync(cipher)
+    } else {
+      secretStore.decryptString(cipher)
+    }
+    return undefined
+  } catch {
+    return 'sealed-elsewhere'
+  }
+}
+
+async function canRoundTripAsyncSecret(store: SecretStore): Promise<boolean> {
+  try {
+    const probe = 'orca-secret-store-probe'
+    const cipher = store.encryptStringAsync
+      ? await store.encryptStringAsync(probe)
+      : store.encryptString(probe)
+    const plaintext = store.decryptStringAsync
+      ? await store.decryptStringAsync(cipher)
+      : store.decryptString(cipher)
+    return plaintext === probe
+  } catch {
+    return false
+  }
+}
+
+function classifyCredentialText(
+  file: SavedCredentialFile,
+  text: string
+): SavedCredentialUnreadable | undefined {
   if (!text.startsWith(file.envelopePrefix)) {
     return file.legacyRaw ? undefined : 'unreadable'
   }

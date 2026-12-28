@@ -161,6 +161,8 @@ function getProviderLetter(provider: ProviderRateLimits['provider']): string {
       return 'D'
     case 'mistral-vibe':
       return 'V'
+    case 'ollama':
+      return 'L'
     case 'codex':
       return 'X'
   }
@@ -177,6 +179,9 @@ function isExtraUsageActive(p: ProviderRateLimits): boolean {
       (p.extraUsage.balance === null || p.extraUsage.balance <= 0))
   ) {
     return false
+  }
+  if (p.provider === 'ollama') {
+    return true
   }
   return [p.session, p.weekly, p.monthly, p.fableWeekly].some(
     (w) => w != null && clampUsedPercent(w.usedPercent) >= CAP_THRESHOLD_PERCENT
@@ -371,6 +376,7 @@ export function ProviderSegment({
       : undefined
 
   const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(p, t) : ''
+  const showBalanceSuffix = showBalance && !(p.provider === 'ollama' && balanceLabel)
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
@@ -424,7 +430,7 @@ export function ProviderSegment({
           </React.Fragment>
         ))
       )}
-      {!template && showBalance && p.extraUsage ? (
+      {!template && showBalanceSuffix && p.extraUsage ? (
         <>
           <span className="text-muted-foreground">·</span>
           <span className="tabular-nums">{formatCompactExtraUsage(p.extraUsage, t)}</span>

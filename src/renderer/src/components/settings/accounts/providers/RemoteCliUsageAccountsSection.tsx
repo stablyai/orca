@@ -9,6 +9,7 @@ import {
   applyOwnerAccountsSnapshot,
   currentOwnerAccountsStream
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
+import { normalizeProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type {
   ProviderRateLimits,
   RateLimitState
@@ -60,9 +61,10 @@ export async function refreshRemoteCliUsage(args: {
       { refreshUsage: true, refreshProvider: args.provider },
       { timeoutMs: REMOTE_REFRESH_TIMEOUT_MS }
     )
-    applyOwnerAccountsSnapshot(args.environmentId, snapshot, startedOn)
+    const normalizedSnapshot = normalizeProviderAccountsSnapshot(snapshot)
+    applyOwnerAccountsSnapshot(args.environmentId, normalizedSnapshot, startedOn)
     if (args.isActive()) {
-      args.onRefreshed(snapshot.rateLimits)
+      args.onRefreshed(normalizedSnapshot.rateLimits)
     }
   } catch {
     // Errors keep the server's last published usage; the stream owns reachability.

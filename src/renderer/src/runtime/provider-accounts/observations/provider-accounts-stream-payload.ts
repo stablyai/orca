@@ -17,6 +17,23 @@ export type ProviderAccountsSnapshot = {
   failedProviders?: ('claude' | 'codex')[]
 }
 
+type HostRateLimitState = Omit<RateLimitState, 'ollama'> & { ollama?: RateLimitState['ollama'] }
+
+export type ProviderAccountsHostSnapshot = Omit<ProviderAccountsSnapshot, 'rateLimits'> & {
+  rateLimits: HostRateLimitState | null
+}
+
+export function normalizeProviderAccountsSnapshot(
+  snapshot: ProviderAccountsHostSnapshot
+): ProviderAccountsSnapshot {
+  return {
+    ...snapshot,
+    rateLimits: snapshot.rateLimits
+      ? { ...snapshot.rateLimits, ollama: snapshot.rateLimits.ollama ?? null }
+      : null
+  }
+}
+
 export type ProviderAccountsHandlers = {
   onSnapshot: (snapshot: ProviderAccountsSnapshot, pausedAccounts?: PausedAccounts | null) => void
   onSwitching?: (pausedAccounts: PausedAccounts | null) => void
@@ -27,7 +44,7 @@ export type ProviderAccountsHandlers = {
 
 export type ProviderAccountsSubscriptionMessage = {
   type: 'ready' | 'snapshot' | 'switching' | 'end'
-  snapshot?: ProviderAccountsSnapshot
+  snapshot?: ProviderAccountsHostSnapshot
   switching?: unknown
 }
 
