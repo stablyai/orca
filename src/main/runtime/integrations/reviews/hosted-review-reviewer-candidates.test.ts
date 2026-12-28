@@ -53,12 +53,31 @@ const GL_TARGET = {
   number: 7,
   projectRef: { host: 'gitlab.example:8443', path: 'team/app' }
 }
-
+const ghUsers = (start: number, count: number) =>
+  Array.from({ length: count }, (_, i) =>
+    JSON.stringify({ login: `u-${start + i}`, avatar_url: '' })
+  ).join('\n')
+const ghTeams = (start: number, count: number) =>
+  Array.from({ length: count }, (_, i) => JSON.stringify({ slug: `t-${start + i}` })).join('\n')
+const glMembers = (start: number, count: number) =>
+  JSON.stringify(
+    Array.from({ length: count }, (_, i) => ({
+      id: start + i + 1,
+      username: `m-${start + i}`,
+      avatar_url: ''
+    }))
+  )
 const settle = <T>(promise: Promise<T>) =>
   promise.then(
     (value) => ({ ok: true as const, value }),
     (error: unknown) => ({ ok: false as const, error })
   )
+const holdSlots = async (count: number, acquire: () => Promise<void>, release: () => void) => {
+  await Promise.all(Array.from({ length: count }, () => acquire()))
+  return () => {
+    Array.from({ length: count }, () => release())
+  }
+}
 
 beforeEach(() => {
   _resetKnownHostsCache()
@@ -72,16 +91,16 @@ afterEach(() => {
 
 it('enforces the 25 s reviewer candidate budget across host resolution and slot queueing before page 1', async () => {
   vi.useFakeTimers()
-  const gh = vi.mocked(ghExecFileAsync)
-  const glab = vi.mocked(glabExecFileAsync)
-  gh.mockReset()
-  glab.mockReset()
+  const gh = vi.mocked(ghExecFileAsync).mockReset()
+  const glab = vi.mocked(glabExecFileAsync).mockReset()
 
-  let heldGh = 0
-  while (heldGh < 4) {
-    await acquireGitHubSlot()
-    heldGh += 1
-  }
+  let heldGh = 4
+  const releaseGh = await holdSlots(4, acquireGitHubSlot, () => {
+    if (heldGh > 0) {
+      heldGh -= 1
+      releaseGitHubSlot()
+    }
+  })
   try {
     // 4 busy slots exhaust the 25 s budget -> aborts acquire before issuing page 1.
     const expiredGh = settle(readGitHubReviewerCandidates('/local/app', GH_TARGET.prRepo, null))
@@ -99,47 +118,49 @@ it('enforces the 25 s reviewer candidate budget across host resolution and slot 
     await expect(lateGh).resolves.toMatchObject({ ok: true })
     expect(gh.mock.calls[0]?.[1]?.timeout).toBeLessThanOrEqual(5_000)
   } finally {
-    while (heldGh > 0) {
-      heldGh -= 1
-      releaseGitHubSlot()
-    }
+    releaseGh()
   }
 
-  // GitLab: slow host resolution exhausting 25 s refuses before acquiring or calling page 1.
-  glab.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        setTimeout(() => resolve({ stdout: 'gitlab.example:8443:\n', stderr: '' }), 25_000)
-      })
+  // GitLab & GitHub: hanging host probes reject at 25 s BEFORE the probes settle.
+  gh.mockClear()
+  let resolveGlProbe: ((v: { stdout: string; stderr: string }) => void) | undefined
+  let resolveGhProbe: ((v: { stdout: string; stderr: string }) => void) | undefined
+  glab.mockImplementationOnce(() => new Promise((r) => (resolveGlProbe = r)))
+  gh.mockImplementationOnce(() => new Promise((r) => (resolveGhProbe = r)))
+  const slowGl = settle(readGitLabReviewerCandidates('/local/app', GL_TARGET.projectRef, null))
+  const slowGh = settle(
+    readGitHubReviewerCandidates(
+      '/local/app',
+      { host: 'ghe.example', owner: 'acme', repo: 'app' },
+      null
+    )
   )
-  const slowResolve = settle(readGitLabReviewerCandidates('/local/app', GL_TARGET.projectRef, null))
   await vi.advanceTimersByTimeAsync(25_000)
-  await expect(slowResolve).resolves.toMatchObject({ ok: false })
+  await expect(slowGl).resolves.toMatchObject({ ok: false })
+  await expect(slowGh).resolves.toMatchObject({ ok: false })
   expect(glab.mock.calls.filter(([args]) => args[0] === 'api')).toHaveLength(0)
+  expect(gh.mock.calls.filter(([args]) => args[0] === 'api')).toHaveLength(0)
+  resolveGlProbe?.({ stdout: 'gitlab.example:8443:\n', stderr: '' })
+  resolveGhProbe?.({
+    stdout: 'ghe.example\n  ✓ Logged in to ghe.example account dev\n',
+    stderr: ''
+  })
+  await Promise.resolve()
 
   // GitLab: 4 busy slots exhaust the 25 s acquire timeout before issuing page 1.
-  let heldGl = 0
-  while (heldGl < 4) {
-    await acquireGitLabSlot()
-    heldGl += 1
-  }
+  const releaseGl = await holdSlots(4, acquireGitLabSlot, releaseGitLabSlot)
   try {
     const expiredGl = settle(readGitLabReviewerCandidates('/local/app', GL_TARGET.projectRef, null))
     await vi.advanceTimersByTimeAsync(25_000)
     await expect(expiredGl).resolves.toMatchObject({ ok: false })
     expect(glab.mock.calls.filter(([args]) => args[0] === 'api')).toHaveLength(0)
   } finally {
-    while (heldGl > 0) {
-      heldGl -= 1
-      releaseGitLabSlot()
-    }
+    releaseGl()
   }
 })
 
 it('aborts and settles sibling GitHub team paging before releasing the slot when assignees fail', async () => {
-  const gh = vi.mocked(ghExecFileAsync)
-  gh.mockReset()
-
+  const gh = vi.mocked(ghExecFileAsync).mockReset()
   let teamsSignal: AbortSignal | undefined
   let resolveTeamsPage1: ((value: { stdout: string; stderr: string }) => void) | undefined
   gh.mockImplementation((args, opts) => {
@@ -147,32 +168,17 @@ it('aborts and settles sibling GitHub team paging before releasing the slot when
       return Promise.reject(new Error('HTTP 500'))
     }
     teamsSignal = opts?.signal
-    return new Promise((resolve) => {
-      resolveTeamsPage1 = resolve
-    })
+    return new Promise((r) => (resolveTeamsPage1 = r))
   })
-
-  let held = 0
-  while (held < 3) {
-    await acquireGitHubSlot()
-    held += 1
-  }
+  const releaseHeld = await holdSlots(3, acquireGitHubSlot, releaseGitHubSlot)
   let nextSlotGranted = false
   try {
     const read = settle(readGitHubReviewerCandidates('/local/app', GH_TARGET.prRepo, null))
     await vi.waitFor(() => expect(teamsSignal?.aborted).toBe(true))
-
-    const waiter = acquireGitHubSlot().then(() => {
-      nextSlotGranted = true
-    })
+    const waiter = acquireGitHubSlot().then(() => (nextSlotGranted = true))
     await Promise.resolve()
-    // Slot stays held until the aborted sibling team read settles.
     expect(nextSlotGranted).toBe(false)
-
-    const fullPage = Array.from({ length: 100 }, (_, i) => JSON.stringify({ slug: `t-${i}` })).join(
-      '\n'
-    )
-    resolveTeamsPage1?.({ stdout: fullPage, stderr: '' })
+    resolveTeamsPage1?.({ stdout: ghTeams(0, 100), stderr: '' })
     await expect(read).resolves.toMatchObject({ ok: false })
     await waiter
     expect(nextSlotGranted).toBe(true)
@@ -181,20 +187,14 @@ it('aborts and settles sibling GitHub team paging before releasing the slot when
     if (nextSlotGranted) {
       releaseGitHubSlot()
     }
-    while (held > 0) {
-      held -= 1
-      releaseGitHubSlot()
-    }
+    releaseHeld()
   }
 })
 
 it('bounds oversized reviewer candidate pages and scales candidate CLI processes linearly at N and 10N', async () => {
   const dispatcher = createDispatcher([LOCAL_REPO])
-  const gh = vi.mocked(ghExecFileAsync)
-  const glab = vi.mocked(glabExecFileAsync)
-  gh.mockReset()
-  glab.mockReset()
-
+  const gh = vi.mocked(ghExecFileAsync).mockReset()
+  const glab = vi.mocked(glabExecFileAsync).mockReset()
   const read = (id: string, target: unknown) =>
     dispatcher.dispatch({
       id,
@@ -202,13 +202,6 @@ it('bounds oversized reviewer candidate pages and scales candidate CLI processes
       method: 'hostedReview.reviewerCandidates',
       params: { repo: 'local', target }
     })
-
-  const ghUsers = (start: number, count: number) =>
-    Array.from({ length: count }, (_, i) =>
-      JSON.stringify({ login: `u-${start + i}`, avatar_url: '' })
-    ).join('\n')
-  const ghTeams = (start: number, count: number) =>
-    Array.from({ length: count }, (_, i) => JSON.stringify({ slug: `t-${start + i}` })).join('\n')
 
   // Oversized single page is capped at 1,000 users and 300 teams without requesting page 2.
   gh.mockResolvedValueOnce({ stdout: ghUsers(0, 1001), stderr: '' })
@@ -248,14 +241,6 @@ it('bounds oversized reviewer candidate pages and scales candidate CLI processes
   expect(gh).toHaveBeenCalledTimes(13)
 
   // GitLab oversized single page is capped at 1,000 members without requesting page 2.
-  const glMembers = (start: number, count: number) =>
-    JSON.stringify(
-      Array.from({ length: count }, (_, i) => ({
-        id: start + i + 1,
-        username: `m-${start + i}`,
-        avatar_url: ''
-      }))
-    )
   glab.mockResolvedValueOnce({ stdout: 'gitlab.example:8443:\n', stderr: '' })
   glab.mockResolvedValueOnce({
     stdout: `HTTP/1.1 200 OK\r\nX-Next-Page: 2\r\n\r\n${glMembers(0, 1001)}`,
@@ -289,4 +274,44 @@ it('bounds oversized reviewer candidate pages and scales candidate CLI processes
   expect(Reflect.get(Reflect.get(glTen, 'result'), 'users')).toHaveLength(1000)
   expect(glApiCalls() - beforeTen).toBe(10)
   expect(glab.mock.calls.filter(([args]) => args[0] === 'auth')).toHaveLength(authBefore)
+})
+
+it('preserves already-read candidate pages when the 25 s deadline lands mid-page after page 1', async () => {
+  vi.useFakeTimers()
+  const gh = vi.mocked(ghExecFileAsync).mockReset()
+  const glab = vi.mocked(glabExecFileAsync).mockReset()
+  const waitAbort = (signal?: AbortSignal) =>
+    new Promise<never>((_, reject) =>
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+    )
+  gh.mockImplementation((args, opts) => {
+    const endpoint = args[1] ?? ''
+    return endpoint.includes('page=1')
+      ? Promise.resolve({
+          stdout: endpoint.includes('/assignees') ? ghUsers(0, 100) : ghTeams(0, 100),
+          stderr: ''
+        })
+      : waitAbort(opts?.signal)
+  })
+  const ghPartial = readGitHubReviewerCandidates('/local/app', GH_TARGET.prRepo, null)
+  await vi.advanceTimersByTimeAsync(25_000)
+  expect(await ghPartial).toMatchObject({
+    users: expect.arrayContaining([{ login: 'u-0', avatarUrl: '' }]),
+    teams: expect.arrayContaining([{ slug: 't-0', combinedSlug: 'acme/t-0' }])
+  })
+  expect((await ghPartial).users).toHaveLength(100)
+
+  glab.mockImplementation((args, opts) =>
+    args[0] === 'auth'
+      ? Promise.resolve({ stdout: 'gitlab.example:8443:\n', stderr: '' })
+      : args.at(-1)?.includes('page=1')
+        ? Promise.resolve({
+            stdout: `HTTP/1.1 200 OK\r\nX-Next-Page: 2\r\n\r\n${glMembers(0, 100)}`,
+            stderr: ''
+          })
+        : waitAbort(opts?.signal)
+  )
+  const glPartial = readGitLabReviewerCandidates('/local/app', GL_TARGET.projectRef, null)
+  await vi.advanceTimersByTimeAsync(25_000)
+  expect((await glPartial).users).toHaveLength(100)
 })

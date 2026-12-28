@@ -477,7 +477,7 @@ it('reads one reviewer snapshot and lists teams only when the viewer may', async
     dispatcher.dispatch({ id: method, authToken: '', method, params: { repo: 'fork', target } })
   const gh = vi.mocked(ghExecFileAsync)
   gh.mockReset()
-  gh.mockResolvedValueOnce({
+  const prReply = (extra: Record<string, unknown>) => ({
     stdout: JSON.stringify({
       data: {
         repository: {
@@ -488,34 +488,34 @@ it('reads one reviewer snapshot and lists teams only when the viewer may', async
             viewerCanReopen: true,
             viewerCanUpdate: true,
             viewerCanLabel: true,
-            author: { login: 'dev' },
-            reviewRequests: {
-              nodes: [
-                { requestedReviewer: { __typename: 'User', login: 'Maya', avatarUrl: 'a' } },
-                {
-                  requestedReviewer: { __typename: 'Team', slug: 'web', combinedSlug: 'acme/web' }
-                },
-                // Null nodes and reviewer kinds added later are skipped, not fatal.
-                null,
-                { requestedReviewer: { __typename: 'FutureReviewer' } }
-              ],
-              pageInfo: { hasNextPage: false }
-            },
-            latestReviews: {
-              nodes: [
-                { state: 'CHANGES_REQUESTED', author: { login: 'maya', avatarUrl: 'a' } },
-                { state: 'APPROVED', author: { login: 'li', avatarUrl: 'b' } },
-                { state: 'DISMISSED', author: { login: 'sam', avatarUrl: 'c' } },
-                null
-              ],
-              pageInfo: { hasNextPage: false }
-            }
+            ...extra
           }
         }
       }
     }),
     stderr: ''
   })
+  gh.mockResolvedValueOnce(
+    prReply({
+      author: { login: 'dev' },
+      reviewRequests: {
+        nodes: [
+          { requestedReviewer: { __typename: 'User', login: 'Maya', avatarUrl: 'a' } },
+          { requestedReviewer: { __typename: 'Team', slug: 'web', combinedSlug: 'acme/web' } }
+        ],
+        pageInfo: { hasNextPage: false }
+      },
+      latestReviews: {
+        nodes: [
+          { state: 'CHANGES_REQUESTED', author: { login: 'maya', avatarUrl: 'a' } },
+          { state: 'APPROVED', author: { login: 'li', avatarUrl: 'b' } },
+          { state: 'DISMISSED', author: { login: 'sam', avatarUrl: 'c' } },
+          null
+        ],
+        pageInfo: { hasNextPage: false }
+      }
+    })
+  )
   await expect(call('hostedReview.properties')).resolves.toMatchObject({
     ok: true,
     result: {
@@ -528,6 +528,50 @@ it('reads one reviewer snapshot and lists teams only when the viewer may', async
       ]
     }
   })
+  // Null or unknown RequestedReviewer union members omit reviewers instead of returning [].
+  for (const nodes of [
+    [{ requestedReviewer: { __typename: 'EnterpriseTeam' } }],
+    [{ requestedReviewer: null }]
+  ]) {
+    gh.mockResolvedValueOnce(
+      prReply({
+        reviewRequests: { nodes, pageInfo: { hasNextPage: false } },
+        latestReviews: { nodes: [], pageInfo: { hasNextPage: false } }
+      })
+    )
+    const incomplete = await call('hostedReview.properties')
+    expect(incomplete).toMatchObject({ ok: true, result: { canClose: true } })
+    expect(Reflect.get(Reflect.get(incomplete, 'result'), 'reviewers')).toBeUndefined()
+  }
+  // Classic repo-only tokens without read:org retry without reviewer fields and keep access/labels.
+  gh.mockRejectedValueOnce(
+    Object.assign(new Error('gh: INSUFFICIENT_SCOPES'), {
+      code: 1,
+      stdout: JSON.stringify({
+        errors: [
+          {
+            type: 'INSUFFICIENT_SCOPES',
+            message:
+              "The 'slug' field requires one of the following scopes: ['read:org', 'read:discussion']"
+          }
+        ]
+      })
+    })
+  )
+  gh.mockResolvedValueOnce(
+    prReply({
+      labels: { nodes: [{ name: 'bug', color: 'd73a4a' }], pageInfo: { hasNextPage: false } }
+    })
+  )
+  const fallback = await call('hostedReview.properties')
+  expect(fallback).toMatchObject({
+    ok: true,
+    result: { canClose: true, canEditLabels: true, labels: [{ name: 'bug', color: 'd73a4a' }] }
+  })
+  expect(Reflect.get(Reflect.get(fallback, 'result'), 'reviewers')).toBeUndefined()
+  expect(gh.mock.calls.at(-1)?.[0]).not.toEqual(
+    expect.arrayContaining([expect.stringContaining('reviewRequests')])
+  )
   gh.mockResolvedValueOnce({ stdout: '{"login":"maya","avatar_url":"a"}\n', stderr: '' })
   gh.mockResolvedValueOnce({ stdout: '{"slug":"web"}\n{"slug":"web"}\n', stderr: '' })
   await expect(call('hostedReview.reviewerCandidates')).resolves.toMatchObject({

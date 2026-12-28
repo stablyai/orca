@@ -1,4 +1,3 @@
-import { invalidateReviewLookupsAfterPRMutation } from '../../github/pull-requests/refresh/pr-mutation-review-invalidation'
 import type {
   GitLabAssignableUser,
   GitLabDiscussionResolveResult,
@@ -268,7 +267,6 @@ export async function updateMRReviewers(
         return classifiedFailure(classifyGlabError(msg))
       } finally {
         release()
-        invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
       }
     },
     codeHostFailure('gitlab.projectUnresolved'),

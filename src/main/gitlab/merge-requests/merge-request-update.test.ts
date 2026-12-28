@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { UpdateMr } from '#shared/rpc-contract/source-control/gitlab-params'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import {
+  invalidateHostedReviewBranchCache,
+  readHostedReviewBranchCache
+} from '../../source-control/hosted-review-branch-cache'
 import { _resetKnownHostsCache } from '../projects/gitlab-known-host-probe'
 import { readGitLabReviewAccess } from './merge-request-access'
 import { readGitLabReviewerCandidates } from '../projects/project-label-and-member-lookup'
@@ -189,20 +193,22 @@ it('refuses gitlab.com under corporate env-token credentials and honors executio
     await expect(
       updateMR(wslRepo, 7, { draft: true }, undefined, null, projectRef)
     ).resolves.toMatchObject({ ok: false, errorCode: 'gitlab.projectUnresolved' })
-    await expect(
-      updateMRReviewers(wslRepo, 7, [42], undefined, null, projectRef)
-    ).resolves.toMatchObject({ ok: false, errorCode: 'gitlab.projectUnresolved' })
-    await expect(
-      updateMRReviewers(wslRepo, 7, [], undefined, null, projectRef)
-    ).resolves.toMatchObject({ ok: false, errorCode: 'gitlab.projectUnresolved' })
   }
-  // A project authorized in native glab must not carry its trust across into a WSL execution key.
+  // A project authorized in native glab must not carry its trust across into exact WSL reads.
   const nativeAuthorized = await resolveExactGitLabReviewProject('C:\\repo', gitlabCom, null)
   expect(nativeAuthorized).not.toBeNull()
-  await expect(
-    updateMRReviewers(wslRepo, 7, [42], undefined, null, nativeAuthorized)
-  ).resolves.toMatchObject({ ok: false, errorCode: 'gitlab.projectUnresolved' })
+  await expect(readGitLabReviewerCandidates(wslRepo, nativeAuthorized!, null)).rejects.toThrow(
+    'Could not resolve the GitLab merge request project.'
+  )
   expect(glab.mock.calls.some((call) => call[0]?.[0] === 'api')).toBe(false)
+  // Existing withProjectRef actions still work for Windows WSL repos logged in on host glab.
+  const gitlabCorp = { host: 'gitlab.corp', path: 'base/app' }
+  await expect(
+    updateMRReviewers(wslRepo, 7, [42], undefined, null, gitlabCorp)
+  ).resolves.toMatchObject({ ok: true })
+  await expect(
+    updateMRReviewers(wslRepo, 7, [], undefined, null, gitlabCorp)
+  ).resolves.toMatchObject({ ok: true })
 
   await expect(
     readGitLabReviewAccess(
@@ -461,4 +467,47 @@ it('keeps what others wrote in a description since the edit started', async () =
 
   expect(result).toEqual({ ok: true })
   expect(onGitLab).toBe('- [x] cart\n- [ ] total twice\n\nCause (ana): rounding.')
+})
+
+it('keeps unrelated branch-cache entries warm after successful and rejected GitLab reviewer PUTs', async () => {
+  const glab = vi.mocked(glabExecFileAsync)
+  const projectRef = { host: 'gitlab.example:8443', path: 'base/app' }
+  glab.mockResolvedValueOnce({ stdout: 'gitlab.example:8443:\n', stderr: '' })
+  await expect(
+    resolveExactGitLabReviewProject('/repo-cache-30', projectRef, null)
+  ).resolves.not.toBeNull()
+
+  for (const count of [30, 300]) {
+    const repoPath = `/repo-cache-${count}`
+    const sweep = async () => {
+      let calls = 0
+      for (let i = 0; i < count; i += 1) {
+        await readHostedReviewBranchCache(
+          { repoPath, executionHostId: 'local', branch: `branch-${i}` },
+          { headOid: `oid-${i}` },
+          async () => ((calls += 1), null)
+        )
+      }
+      return calls
+    }
+    try {
+      expect(await sweep()).toBe(count)
+      expect(await sweep()).toBe(0)
+      glab.mockResolvedValueOnce({
+        stdout: '{"reviewers":[{"id":42,"username":"maya"}]}',
+        stderr: ''
+      })
+      await expect(
+        updateMRReviewers(repoPath, 7, [42], undefined, null, projectRef)
+      ).resolves.toMatchObject({ ok: true, reviewers: [{ id: 42, username: 'maya' }] })
+      expect(await sweep()).toBe(0)
+      glab.mockRejectedValueOnce(new Error('HTTP 500'))
+      await expect(
+        updateMRReviewers(repoPath, 7, [], undefined, null, projectRef)
+      ).resolves.toMatchObject({ ok: false })
+      expect(await sweep()).toBe(0)
+    } finally {
+      invalidateHostedReviewBranchCache(repoPath, 'local')
+    }
+  }
 })

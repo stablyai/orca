@@ -92,13 +92,14 @@ export function mapGitHubReviewers(pr: Fields): HostedReviewReviewer[] | null {
   for (const node of requests.nodes) {
     const who = node?.requestedReviewer
     if (!who) {
-      continue
+      return null
     }
     if (who.__typename === 'Team' && 'slug' in who) {
-      if (teams.has(who.combinedSlug.toLowerCase())) {
+      const key = who.combinedSlug.toLowerCase()
+      if (teams.has(key)) {
         continue
       }
-      teams.add(who.combinedSlug.toLowerCase())
+      teams.add(key)
       out.push({
         kind: 'team',
         slug: who.slug,
@@ -106,8 +107,14 @@ export function mapGitHubReviewers(pr: Fields): HostedReviewReviewer[] | null {
         requested: true,
         state: null
       })
-    } else if ('login' in who && !seen.has(who.login.toLowerCase())) {
+    } else if (
+      (who.__typename === 'User' || who.__typename === 'Bot' || who.__typename === 'Mannequin') &&
+      'login' in who
+    ) {
       const key = who.login.toLowerCase()
+      if (seen.has(key)) {
+        continue
+      }
       seen.add(key)
       // A re-requested reviewer keeps their last review as the badge.
       const last = reviewed.get(key)
@@ -118,6 +125,9 @@ export function mapGitHubReviewers(pr: Fields): HostedReviewReviewer[] | null {
         requested: true,
         state: last ? (STATES[last.state] ?? null) : null
       })
+    } else {
+      // Unknown union members (such as EnterpriseTeam) make the requested list incomplete.
+      return null
     }
   }
   for (const [key, review] of reviewed) {

@@ -14,16 +14,40 @@ import {
   mapGitHubReviewers
 } from './pr-review-reviewers'
 
-const reviewAccessQuery = `query($owner: String!, $repo: String!, $number: Int!) {
+const reviewAccessQuery = (
+  includeReviewers: boolean
+) => `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     viewerPermission
     pullRequest(number: $number) {
       number viewerCanClose viewerCanReopen viewerCanUpdate viewerCanLabel
       labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
-      ${GITHUB_REVIEWER_FIELDS}
+      ${includeReviewers ? GITHUB_REVIEWER_FIELDS : ''}
     }
   }
 }`
+
+const graphQLErrorsSchema = lazyZodSchema(() =>
+  z.object({
+    errors: z
+      .array(z.object({ type: z.string().nullish(), message: z.string().nullish() }))
+      .nullish()
+  })
+)
+
+function isReviewerScopeError(payload: unknown): boolean {
+  const parsed = graphQLErrorsSchema.safeParse(payload)
+  const errors = parsed.success ? (parsed.data.errors ?? []) : []
+  return (
+    errors.length > 0 &&
+    errors.every(
+      ({ type, message }) =>
+        type === 'INSUFFICIENT_SCOPES' &&
+        (/'(?:slug|combinedSlug)'/.test(message ?? '') ||
+          /\bread:(?:org|discussion)\b/.test(message ?? ''))
+    )
+  )
+}
 
 const REVIEW_REQUESTER_PERMISSIONS = new Set(['TRIAGE', 'MODERATE', 'WRITE', 'MAINTAIN', 'ADMIN'])
 
@@ -80,12 +104,21 @@ export async function readGitHubReviewAccess(
 
   await acquire()
   try {
-    const { payload, failure } = await readGitHubGraphQLResponse(
+    let { payload, failure } = await readGitHubGraphQLResponse(
       ownerRepo,
       ghOptions,
-      reviewAccessQuery,
+      reviewAccessQuery(true),
       ['-F', `number=${target.number}`]
     )
+    // Classic repo-only tokens lack read:org for Team.slug; retry without reviewer fields.
+    if (isReviewerScopeError(payload)) {
+      ;({ payload, failure } = await readGitHubGraphQLResponse(
+        ownerRepo,
+        ghOptions,
+        reviewAccessQuery(false),
+        ['-F', `number=${target.number}`]
+      ))
+    }
     if (failure) {
       throw failure.error
     }
