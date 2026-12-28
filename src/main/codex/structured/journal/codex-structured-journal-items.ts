@@ -214,7 +214,9 @@ export class CodexJournalItems {
     item: CodexThreadItem,
     identity: AgentJournalItemIdentity
   ): CodexActiveJournalItem | undefined {
-    const written = this.streams.identity(threadId, item.id)
+    const active = this.activeItems.get(codexStructuredItemKey(threadId, item.id))
+    // A crowded chat can drop the stream before the reply ends.
+    const written = this.streams.identity(threadId, item.id) ?? active?.identity
     if (
       method !== 'item/completed' ||
       !written ||
@@ -222,7 +224,6 @@ export class CodexJournalItems {
     ) {
       return undefined
     }
-    const active = this.activeItems.get(codexStructuredItemKey(threadId, item.id))
     return active ?? { threadId, turnId, identity, item }
   }
 
