@@ -20,11 +20,13 @@ export function writeSignInXdgOpen(
     const value = userEnv[key]
     return value === undefined ? `unset ${key}` : `export ${key}=${quotePosixShell(value)}`
   })
+  const script = join(directory, 'xdg-open')
   mkdirSync(directory, { recursive: true })
   writeFileSync(
-    join(directory, 'xdg-open'),
+    script,
     ['#!/bin/sh', ...restore, `exec ${quotePosixShell(xdgOpen)} "$@"`, ''].join('\n'),
     { mode: 0o700 }
   )
-  return directory
+  // On a noexec temp mount, OpenCode stops at a script it cannot run and opens no browser at all.
+  return resolveExecutableCommand(script) ? directory : null
 }
