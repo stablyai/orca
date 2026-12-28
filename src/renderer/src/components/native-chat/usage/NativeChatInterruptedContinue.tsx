@@ -215,7 +215,7 @@ export function useNativeChatInterruptedContinuation(input: {
     setAttempt({ asked: turnItemId, failedOn: null })
     reportComposerError(null)
     void nativeChatInterruptedContinueAccepted(
-      callStructuredAgentSession<{ outcome?: string }>(target, 'agentSession.continueInterrupted', {
+      callStructuredAgentSession(target, 'agentSession.continueInterrupted', {
         sessionId,
         turnItemId
       })

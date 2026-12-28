@@ -4,6 +4,15 @@ import { openEditorSurface as surface } from '../document/rich-markdown-editor-h
 import { currentMarkdown } from '../editing/editor-content'
 
 describe('rich-markdown block round-trip boundaries', () => {
+  // The table once took in the comment's `-->` and the note's own text below it, saving `| Shown |  |`.
+  it('ends a commented-out table at the line that closes the comment', () => {
+    const table = '| a | b |\n| --- | --- |\n| 1 | --> |'
+    expect(currentMarkdown(surface(`<!--\n\n${table.replace('-->', '2')}\n-->\nShown`).scope)).toBe(
+      `<!--\n\n${table.replace('-->', '2')}\n\n-->\nShown`
+    )
+    expect(currentMarkdown(surface(table).scope)).toBe(table)
+  })
+
   it('opens a numbered checklist right under text with checkboxes while keeping plain numbered lines in the paragraph', () => {
     const checklist = surface('Next steps\n2. [ ] Package\n3. [x] Ship')
     const inputs = Array.from(

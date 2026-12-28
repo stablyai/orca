@@ -30,7 +30,7 @@ export function hostDetectionOptions(
 ): InstalledAgentDetectionOptions | undefined {
   try {
     return agentCommandOverrideDetectionOptions(
-      runtime.requireStore().getSettings().agentCmdOverrides
+      runtime.parts.host.requireStore().getSettings().agentCmdOverrides
     )
   } catch {
     // A runtime without its store still lists PATH-detected agents.
