@@ -26,6 +26,7 @@ import {
   readBotWaits,
   readBotPairedServerAsk,
   readBotWebhooks,
+  readBotWorkIntros,
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
@@ -259,6 +260,10 @@ export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
   return useCatalogRead((): boolean => readConnectorNeedsSignIn(hostId))
 }
 
+/** Without loading the list, which the sidebar keeps loaded while bots are on. */
+export const useBotWorkIntros = (): ReturnType<typeof readBotWorkIntros> =>
+  useSyncExternalStore(subscribeToBotChanges, readBotWorkIntros)
+
 /** The host's link to Orca Cloud, from its last bots.list; undefined from an older host or without Orca Cloud. */
 export function useBotHostConnectorStatus(
   hostId: ExecutionHostId
@@ -286,7 +291,7 @@ export async function createBot(
   params: BotCreateParams,
   options?: BotRpcOptions
 ): Promise<Bot> {
-  const { bot } = await callRememberedRuntimeWrite<{ bot: Bot }>(
+  const { bot } = await callRememberedRuntimeWrite(
     botHostTarget(hostId),
     'bots.create',
     params,
@@ -311,6 +316,7 @@ export async function createBot(
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
+  const before = readHostBots(hostId).find((entry) => entry.id === target.id)
   publish(
     readHostBots(hostId).map((entry) =>
       entry.id === target.id ? applyBotUpdates(entry, updates) : entry
@@ -325,6 +331,20 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       updates
     })
     return stampBotHost(hostId, bot)
+  } catch (error) {
+    // The list isn't read again while its computer is away, so the refused answer would stay shown.
+    const refused = {
+      ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
+      ...(updates.questions !== undefined && { questions: before?.questions })
+    }
+    publish(
+      readHostBots(hostId).map((entry) =>
+        entry.id === target.id ? { ...entry, ...refused } : entry
+      ),
+      undefined,
+      hostId
+    )
+    throw error
   } finally {
     await endUpdate()
   }

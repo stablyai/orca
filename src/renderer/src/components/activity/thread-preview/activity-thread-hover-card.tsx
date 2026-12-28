@@ -27,12 +27,16 @@ import { useWorktreeCardLifecycleEffects } from '../../sidebar/workspace-card/co
 import { useWorktreeCardSecondaryDetails } from '../../sidebar/workspace-card/details/use-worktree-card-secondary-details'
 import { useWorkspaceReferenceLinkActions } from '../../sidebar/workspace-card/review/use-workspace-reference-link-actions'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
-import { ActivityThreadHoverCardSummary } from './activity-thread-hover-card-summary'
+import {
+  ActivityThreadHoverCardSummary,
+  type ActivityThreadHoverCardFacts
+} from './activity-thread-hover-card-summary'
 import { ActivityThreadHoverCardRoot } from './activity-thread-hover-card-root'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 export type ActivityThreadHoverCardProps = {
   thread: AgentPaneThread
+  facts?: ActivityThreadHoverCardFacts
   children: React.ReactElement
   // Keyboard focus only; pointer hover opens on rest (see activity-thread-hover-card-intent).
   openDelay?: number
@@ -45,6 +49,7 @@ export type ActivityThreadHoverCardProps = {
 
 export function ActivityThreadHoverCard({
   thread,
+  facts,
   children,
   openDelay = 200,
   closeDelay = 120,
@@ -77,11 +82,12 @@ export function ActivityThreadHoverCard({
         <LinkActionPopover {...linkActionPopoverProps} />
       </span>
       {detailsHoverControl.detailsWanted && !suppressed ? (
-        <ActivityThreadDetailsReader thread={thread} />
+        <WorkspaceDetailsReader worktree={thread.worktree} repo={thread.repo} />
       ) : null}
       {open ? (
         <ActivityThreadHoverCardContent
           thread={thread}
+          facts={facts}
           onOpenLink={onOpenLink}
           onAuxClickCapture={onAuxClickCapture}
           detailsHoverControl={detailsHoverControl}
@@ -95,8 +101,10 @@ export function ActivityThreadHoverCard({
 
 /** Loads the card's review and tasks. Mounted from just before the card opens until it closes, so
  *  opening joins the reads already under way. */
-function ActivityThreadDetailsReader({ thread }: { thread: AgentPaneThread }): null {
-  const { worktree, repo } = thread
+export function WorkspaceDetailsReader({
+  worktree,
+  repo
+}: Pick<AgentPaneThread, 'worktree' | 'repo'>): null {
   const foundation = useWorktreeCardFoundation({ worktree, repo: repo ?? undefined })
   const review = useWorktreeCardReviewDetails({
     worktree,
@@ -134,6 +142,7 @@ function ActivityThreadDetailsReader({ thread }: { thread: AgentPaneThread }): n
 
 function ActivityThreadHoverCardContent({
   thread,
+  facts,
   onOpenLink,
   onAuxClickCapture,
   detailsHoverControl,
@@ -141,6 +150,7 @@ function ActivityThreadHoverCardContent({
   canJumpToWorkspace
 }: {
   thread: AgentPaneThread
+  facts?: ActivityThreadHoverCardFacts
   onOpenLink: (url: string, event: React.MouseEvent) => void
   onAuxClickCapture: (event: React.MouseEvent) => void
   detailsHoverControl: ReturnType<typeof useWorktreeCardDetailsHoverControl>
@@ -228,9 +238,10 @@ function ActivityThreadHoverCardContent({
       onDoubleClick={(event) => event.stopPropagation()}
       onAuxClickCapture={onAuxClickCapture}
     >
-      <SelectedTextCopyMenu className="space-y-2">
+      <SelectedTextCopyMenu className={facts ? 'space-y-3' : 'space-y-2'}>
         <ActivityThreadHoverCardSummary
           thread={thread}
+          facts={facts}
           settings={foundation.settings}
           onJumpToWorkspace={
             onJumpToWorkspace ? dismissAndRun(() => onJumpToWorkspace(thread)) : undefined

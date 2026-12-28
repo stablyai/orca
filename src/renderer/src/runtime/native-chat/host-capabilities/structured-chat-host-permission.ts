@@ -75,7 +75,7 @@ export async function readStructuredChatHostPermissionVerdict(
   }
   let settings: unknown
   try {
-    const result = await callRuntimeRpc<{ settings?: unknown }>(target, 'settings.get', undefined, {
+    const result = await callRuntimeRpc(target, 'settings.get', undefined, {
       timeoutMs: HOST_PERMISSION_READ_TIMEOUT_MS
     })
     settings = result.settings

@@ -30,7 +30,7 @@ export function hostDetectionOptions(
 ): InstalledAgentDetectionOptions | undefined {
   try {
     return agentCommandOverrideDetectionOptions(
-      runtime.requireStore().getSettings().agentCmdOverrides
+      runtime.parts.host.requireStore().getSettings().agentCmdOverrides
     )
   } catch {
     // A runtime without its store still lists PATH-detected agents.
@@ -75,7 +75,7 @@ export const PREFLIGHT_METHODS = [
     handler: async (params, { runtime }) => {
       if (params.project) {
         // Only a workspace create the user started sends this; it boots the distro anyway.
-        return runtime.detectProjectLaunchContext(params.project.repo, undefined, {
+        return runtime.parts.catalog.detectProjectLaunchContext(params.project.repo, undefined, {
           wakeWslDistro: true
         })
       }

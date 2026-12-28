@@ -10,6 +10,7 @@ import type {
   RuntimeTerminalInteractiveWait,
   RuntimeTerminalWaitBlockedReason
 } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { WORKER_MODEL_WAIT_MS } from '../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
@@ -193,7 +194,9 @@ export async function attachAutomationRunWaiting(
     return run
   }
   const waiting = await deriveAutomationRunWaiting(run, deps)
-  return waiting ? { ...run, waiting } : run
+  return waiting
+    ? ({ ...run, waiting } satisfies AddedReplyField<ReadonlyAutomationRun, 'waiting'>)
+    : run
 }
 
 export async function attachAutomationRunsWaiting(

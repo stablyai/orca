@@ -90,10 +90,12 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   }, [allDiffComments, section.path, worktreeId])
   const language = detectLanguage(section.path)
   const isEditable = isEditableDiffSection(section)
+  // Monaco reuses a live model by path. Working-tree rows share one so unsaved edits stay in step.
+  const modelScope = section.area ? '' : draftScope
   const modelPathBase = useMemo(
     () =>
-      `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
-    [section.contentGeneration, section.key, worktreeId]
+      `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(modelScope)}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
+    [modelScope, section.contentGeneration, section.key, worktreeId]
   )
 
   const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.ICodeEditor | null>(null)

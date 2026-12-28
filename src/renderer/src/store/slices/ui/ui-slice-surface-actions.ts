@@ -11,6 +11,7 @@ import { clampPetSize } from './ui-slice-hydration-sanitizers'
 import { readPersistedFloatingTerminalPanelViewState } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Partial<UISlice> {
@@ -165,7 +166,7 @@ export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Par
     // Activity view unmounts workspaces; incidental activation must not switch bodies or queue a surprise reveal.
     revealWorktreeInSidebar: (worktreeId, options) =>
       set((state) =>
-        state.sidebarBody === 'agents'
+        selectSidebarShowingAgents(state)
           ? state
           : {
               pendingRevealSidebarRow: null,
@@ -182,7 +183,7 @@ export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Par
       ),
     revealSidebarRow: (rowKey, options) =>
       set((state) =>
-        state.sidebarBody === 'agents'
+        selectSidebarShowingAgents(state)
           ? state
           : {
               pendingRevealWorktree: null,
