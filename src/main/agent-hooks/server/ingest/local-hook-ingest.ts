@@ -28,11 +28,25 @@ export class LocalHookIngest {
   ) {}
 
   /** Normalizes and applies one local hook; returns the row that owns its tool call, if any. */
-  ingest(source: AgentHookSource, aliasedBody: unknown): NormalizedLocalHook['event'] {
+  ingest(
+    source: AgentHookSource,
+    aliasedBody: unknown,
+    agentTypeOverride?: string
+  ): NormalizedLocalHook['event'] {
     if (!this.parts.localHooks.accepts(source, aliasedBody)) {
       return null
     }
-    const normalized = this.parts.normalizer.normalize(source, aliasedBody)
+    const rawNormalized = this.parts.normalizer.normalize(source, aliasedBody)
+    const normalized =
+      rawNormalized.event && agentTypeOverride
+        ? {
+            ...rawNormalized,
+            event: {
+              ...rawNormalized.event,
+              payload: { ...rawNormalized.event.payload, agentType: agentTypeOverride }
+            }
+          }
+        : rawNormalized
     if (source === 'muse' && !normalized.event) {
       this.parts.transcriptPolls.rearmIgnoredMuseHook(aliasedBody)
     }

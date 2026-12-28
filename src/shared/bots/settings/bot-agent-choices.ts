@@ -87,7 +87,20 @@ function chatAgentsIn(
   rows: readonly NewTabAgentMenuRow[],
   model: Extract<BotAgentMenuModel, { state: 'settled' }>
 ): BotNewChatAgent[] {
-  return BOT_AGENTS.filter((agent) => rows.some((row) => row.agent === agent))
+  const builtIn = BOT_AGENTS.filter((agent) => rows.some((row) => row.agent === agent))
+  const custom: BotAgent[] = []
+  for (const row of rows) {
+    if (
+      (row.kind === 'chat' || row.kind === 'chat-unavailable') &&
+      row.custom &&
+      isBotAgent(row.agent) &&
+      !builtIn.some((agent) => agent === row.agent) &&
+      !custom.includes(row.agent)
+    ) {
+      custom.push(row.agent)
+    }
+  }
+  return [...builtIn, ...custom]
     .map((agent) => botAgentOnHost(agent, model))
     .filter((entry) => entry.unavailable !== 'not-installed')
 }
@@ -205,7 +218,7 @@ export function botAgentChoices(
   if (model.state === 'loading') {
     return current ? [current] : []
   }
-  return BOT_AGENTS.filter(
+  const builtIn: BotAgent[] = BOT_AGENTS.filter(
     (agent) =>
       agent === current ||
       model.rows.some(
@@ -215,6 +228,23 @@ export function botAgentChoices(
           (!installedOnly || agentMenuRowReady(row))
       )
   )
+  const custom: BotAgent[] = []
+  if (current && !builtIn.includes(current)) {
+    custom.push(current)
+  }
+  for (const row of model.rows) {
+    if (
+      row.kind === 'chat' &&
+      row.custom &&
+      isBotAgent(row.agent) &&
+      (!installedOnly || agentMenuRowReady(row)) &&
+      !builtIn.includes(row.agent) &&
+      !custom.includes(row.agent)
+    ) {
+      custom.push(row.agent)
+    }
+  }
+  return [...builtIn, ...custom]
 }
 
 /** A new bot's agent among those a bot can start here as it is now, not by installing them first: the
@@ -235,7 +265,8 @@ export function newBotAgent(
 ): BotAgent | undefined {
   return (
     choices.find((agent) => agent === defaultAgent) ??
-    BOT_NEW_AGENT_PRIORITY.find((agent) => choices.includes(agent))
+    BOT_NEW_AGENT_PRIORITY.find((agent) => choices.includes(agent)) ??
+    choices[0]
   )
 }
 

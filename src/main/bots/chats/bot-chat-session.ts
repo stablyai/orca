@@ -4,10 +4,8 @@ import { opensHostTab } from '../../../shared/bots/access/bot-acts-for'
 import { actsForTabPerson } from '../team-share/teammate-rules'
 import type { BotSessionStart } from './bot-session-start'
 import { randomUUID } from 'node:crypto'
-import {
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  newChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { resolveBotPermissionMode } from '../bot-permission-mode'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
@@ -262,9 +260,9 @@ export async function startBotSession(
     const { botConversationActsFor } = runtime.getOrchestrationDb()
     botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
   }
-  const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
-  // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const settings = () => runtime.requireStore().getSettings()
+  const permissionMode = resolveBotPermissionMode(settings(), bot)
+  // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
   const saved = botStartOptions(settings, bot, input.background === true)
   const launch = supportedStructuredSeedOptions(bot.agent, saved)
   const dropped = Object.keys(saved).filter((key) => !(key in launch))

@@ -15,6 +15,7 @@ import {
   agentSessionSignInCommand,
   agentSessionSignInDisplayCommand
 } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { formatCustomAcpArgsText } from '#shared/acp/custom-acp-agents'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionSetupFailureKind } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
@@ -183,6 +184,10 @@ function useNativeChatSignIn(
     input.failure,
     signInFailureRows
   )
+  const customLoginCommand = useAppStoreKey('settings', (settings) => {
+    const custom = settings?.customAcpAgents?.find((entry) => entry.id === input.agent)
+    return custom?.loginCommand?.length ? formatCustomAcpArgsText(custom.loginCommand) : null
+  })
   // Why local only: a remote host's Command setting lives in that host's settings.
   const commandOverride = useAppStoreKey('settings', (settings) =>
     input.target.kind === 'local' && isTuiAgent(input.agent)
@@ -197,8 +202,9 @@ function useNativeChatSignIn(
     commandOverride,
     platform: input.target.kind === 'local' ? getRendererAppPlatform() : undefined
   }
-  const command = agentSessionSignInCommand(input.agent, signInOptions)
-  const displayCommand = agentSessionSignInDisplayCommand(input.agent, signInOptions)
+  const command = agentSessionSignInCommand(input.agent, signInOptions) ?? customLoginCommand
+  const displayCommand =
+    agentSessionSignInDisplayCommand(input.agent, signInOptions) ?? customLoginCommand
   const viaTerminal = useNativeChatTerminalSignIn(input, terminal, command, displayCommand)
   // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
   return accountId

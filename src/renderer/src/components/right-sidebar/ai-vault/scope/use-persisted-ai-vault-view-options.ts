@@ -1,17 +1,17 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
-import {
-  AI_VAULT_AGENTS,
-  type AiVaultAgent,
-  type AiVaultSessionKind,
-  type AiVaultGroup,
-  type AiVaultSearchSort,
-  type AiVaultSort
+import type {
+  AiVaultAgent,
+  AiVaultSessionKind,
+  AiVaultGroup,
+  AiVaultSearchSort,
+  AiVaultSort
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { persistedUIValuesEqual } from '../../../../../../shared/collections/persisted-ui-equality'
 import {
   AI_VAULT_VIEW_OPTIONS_STORAGE_KEY,
   createDefaultAiVaultViewOptions,
   enabledAiVaultAgents,
+  mergeAiVaultAgentCatalog,
   readAiVaultViewOptions,
   writeAiVaultViewOptions,
   toggleAiVaultCollapsedGroup,
@@ -115,8 +115,12 @@ function withAgentEnabled(
   return enabled ? disabledAgents.filter((entry) => entry !== agent) : [...disabledAgents, agent]
 }
 
-function withAllAgentsEnabled(disabledAgents: AiVaultAgent[], enabled: boolean): AiVaultAgent[] {
-  const next = enabled ? [] : [...AI_VAULT_AGENTS]
+function withAllAgentsEnabled(
+  disabledAgents: AiVaultAgent[],
+  enabled: boolean,
+  availableAgents: readonly AiVaultAgent[]
+): AiVaultAgent[] {
+  const next = enabled ? [] : [...availableAgents]
   const unchanged =
     next.length === disabledAgents.length && next.every((agent) => disabledAgents.includes(agent))
   return unchanged ? disabledAgents : next
@@ -130,8 +134,14 @@ function updateDisabledAgents(update: (disabledAgents: AiVaultAgent[]) => AiVaul
 }
 
 /** `localAgents` gives the panel its own agent filter, starting with those agents; it is never saved. */
-export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAgent[]): {
+export function usePersistedAiVaultViewOptions(
+  localAgents?: readonly AiVaultAgent[],
+  extraAgents?: readonly AiVaultAgent[]
+): {
   agents: AiVaultAgent[]
+  availableAgents: AiVaultAgent[]
+  allAgentsSelected: boolean
+  disabledAgents: readonly AiVaultAgent[]
   sort: AiVaultSort
   searchSort: AiVaultSearchSort
   sessionKind: AiVaultSessionKind
@@ -150,6 +160,10 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
 } {
   // Build batched menu writes on the updated module copy rather than stale rendered options.
   const options = useSyncExternalStore(subscribe, getOptions)
+  const availableAgents = useMemo(
+    () => mergeAiVaultAgentCatalog([...(extraAgents ?? []), ...(localAgents ?? [])]),
+    [extraAgents, localAgents]
+  )
 
   const setSort = useCallback(
     (sort: AiVaultSort) =>
@@ -192,7 +206,7 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
     []
   )
   const [localDisabledAgents, setLocalDisabledAgents] = useState(() =>
-    localAgents ? AI_VAULT_AGENTS.filter((agent) => !localAgents.includes(agent)) : null
+    localAgents ? availableAgents.filter((agent) => !localAgents.includes(agent)) : null
   )
   const local = localDisabledAgents !== null
   const updateAgents = useCallback(
@@ -208,8 +222,9 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
     [updateAgents]
   )
   const setAllAgentsEnabled = useCallback(
-    (enabled: boolean) => updateAgents((disabled) => withAllAgentsEnabled(disabled, enabled)),
-    [updateAgents]
+    (enabled: boolean) =>
+      updateAgents((disabled) => withAllAgentsEnabled(disabled, enabled, availableAgents)),
+    [updateAgents, availableAgents]
   )
   const resetViewOptions = useCallback(() => {
     updateOptions((current) => ({
@@ -226,9 +241,16 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
   }, [local])
 
   const disabledAgents = localDisabledAgents ?? options.disabledAgents
-  const agents = useMemo(() => enabledAiVaultAgents(disabledAgents), [disabledAgents])
+  const agents = useMemo(
+    () => enabledAiVaultAgents(disabledAgents, availableAgents),
+    [disabledAgents, availableAgents]
+  )
+  const allAgentsSelected = disabledAgents.length === 0
   return {
     agents,
+    availableAgents,
+    allAgentsSelected,
+    disabledAgents,
     sort: options.sort,
     searchSort: options.searchSort,
     sessionKind: options.sessionKind,

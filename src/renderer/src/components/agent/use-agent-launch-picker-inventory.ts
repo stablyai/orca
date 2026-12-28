@@ -34,6 +34,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { readHostAgentLaunchDefaults } from '../../runtime/agent-launch-settings/agent-launch-settings-transport'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { buildRouteInputForStatuses } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -105,9 +106,8 @@ export function useAgentLaunchPickerInventorySource(
     })
   const executionHostId = context?.executionHostId ?? pickerRoute().executionHostId
   const target = structuredAgentSessionTargetForHost(executionHostId)
-  const agentsVersion = useHostStructuredAgentsVersion()
   const registeredAgents = recomputeOn(
-    [agentsVersion, executionHostId, target?.kind, context?.runtimeId],
+    [useHostStructuredAgentsVersion(), executionHostId, target?.kind, context?.runtimeId],
     () =>
       readHostStructuredAgentsForRuntime(
         executionHostId,
@@ -123,13 +123,15 @@ export function useAgentLaunchPickerInventorySource(
   const hostId = parseExecutionHostId(executionHostId)?.id
   const worktrees = selectWorktreesByRepo(state)
   const folders = selectFolderWorkspaces(state)
-  const selectedWorkspace = useMemo(
+  const concreteWorkspace = useMemo(
     () =>
-      workspaceId &&
-      hostId &&
-      selectWorkspaceByHostTarget(
-        { worktreesByRepo: worktrees ?? {}, folderWorkspaces: folders ?? [] },
-        hostWorktreeTarget({ id: workspaceId, hostId })
+      Boolean(
+        workspaceId &&
+        hostId &&
+        selectWorkspaceByHostTarget(
+          { worktreesByRepo: worktrees ?? {}, folderWorkspaces: folders ?? [] },
+          hostWorktreeTarget({ id: workspaceId, hostId })
+        )
       ),
     [workspaceId, hostId, worktrees, folders]
   )
@@ -152,11 +154,11 @@ export function useAgentLaunchPickerInventorySource(
         context?.workspace.executionContext,
         executionHostId
       ]),
-      worktreeId: selectedWorkspace ? workspaceId : undefined,
+      worktreeId: concreteWorkspace ? workspaceId : undefined,
       repoId: repo?.id,
       executionHostId
     }),
-    [context, workspaceId, repo?.path, repo?.id, executionHostId, selectedWorkspace]
+    [context, workspaceId, repo?.path, repo?.id, executionHostId, concreteWorkspace]
   )
   // Without a concrete workspace, CLI discovery can only ask this machine, so other hosts keep the seed.
   // SSH discovery has no route yet, so SSH workspaces keep it too.
@@ -178,7 +180,8 @@ export function useAgentLaunchPickerInventorySource(
     hostCapabilities
   })
   const observesHostCatalog =
-    model.state === 'settled' && model.rows.some(reads.refreshOnInvalidation)
+    model.state === 'settled' &&
+    model.rows.some((r) => isTuiAgent(r.agent) && reads.refreshOnInvalidation({ agent: r.agent }))
   const canDiscoverEfforts = reads.canDiscoverEfforts
   const key = useMemo(
     () =>

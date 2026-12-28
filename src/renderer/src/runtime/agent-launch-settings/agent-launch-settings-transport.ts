@@ -161,6 +161,7 @@ export function hostAgentLaunchSettingsSource(
     defaultTuiAgent: normalizeDefaultTuiAgent(snapshot.defaultTuiAgent),
     disabledTuiAgents: snapshot.disabledTuiAgents,
     agentCmdOverrides: snapshot.agentCmdOverrides,
+    ...(snapshot.customCliAgents ? { customCliAgents: snapshot.customCliAgents } : {}),
     ...migrateAgentPermissionChoice(
       {
         agentDefaultArgs: choices?.userArgs ?? permission?.userArgs ?? snapshot.agentDefaultArgs,

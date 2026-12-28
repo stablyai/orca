@@ -8,11 +8,14 @@ import { useOpeningFocusRing } from '@/lib/keyboard/use-opening-focus-ring'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentPickerResultsScroller } from './AgentPickerResultsScroller'
 import { AgentPickerMenuRow, type AgentPickerMenuLaunch } from './AgentLaunchPickerMenuRow'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { rowId, rowLabel, rowStatusLabel } from './launch-menu/agent-menu-row-presentation'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { choiceMatches, type AgentPickerChoice } from './agent-picker-search-rows'
 import { useTranslate } from '@/i18n/use-translate'
 import { retireAgentPickerDrafts, type AgentPickerSetupIdentity } from './AgentLaunchSetupButton'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
+import type { NewTabAgentMenuRow } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
@@ -47,6 +50,75 @@ export function useRetiredAgentPickerDrafts(
       mode
     )
   }, [entries, draftScope, mode, setupDisabled])
+}
+
+function filterCustomAgentMenuRows(
+  model: NewTabAgentMenuModel | undefined,
+  mode: 'launch' | 'select' | undefined,
+  query: string,
+  t: ReturnType<typeof useTranslate>
+): NewTabAgentMenuRow[] {
+  if (mode === 'select' || model?.state !== 'settled') {
+    return []
+  }
+  const normalizedQuery = query.trim().toLowerCase()
+  return model.rows.filter((row) => {
+    if (
+      (row.kind !== 'chat' && row.kind !== 'chat-unavailable' && row.kind !== 'terminal') ||
+      !row.custom
+    ) {
+      return false
+    }
+    if (!normalizedQuery) {
+      return true
+    }
+    const label = rowLabel(row, t).toLowerCase()
+    return label.includes(normalizedQuery) || row.agent.toLowerCase().includes(normalizedQuery)
+  })
+}
+
+function CustomAgentMenuRows({
+  rows,
+  disabled,
+  showSearchDefault,
+  firstCustomRow,
+  runLaunch
+}: {
+  rows: readonly NewTabAgentMenuRow[]
+  disabled?: boolean
+  showSearchDefault: boolean
+  firstCustomRow: NewTabAgentMenuRow | undefined
+  runLaunch: AgentPickerMenuLaunch
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      {rows.map((row) => {
+        const label = rowLabel(row, t)
+        const status = rowStatusLabel(row, t)
+        const unavailable = row.kind === 'chat-unavailable'
+        return (
+          <DropdownMenuItem
+            key={rowId(row)}
+            variant="launch"
+            disabled={disabled || unavailable}
+            data-search-default={(showSearchDefault && row === firstCustomRow) || undefined}
+            onSelect={() => {
+              if (!unavailable) {
+                void runLaunch(row)
+              }
+            }}
+          >
+            <AgentIcon agent={row.agent} label={label} size={16} />
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {status ? (
+              <span className="shrink-0 text-xs text-muted-foreground">{status}</span>
+            ) : null}
+          </DropdownMenuItem>
+        )
+      })}
+    </>
+  )
 }
 
 export function AgentLaunchPickerMenu({
@@ -159,6 +231,11 @@ export function AgentLaunchPickerMenu({
     showBlankTerminal || firstEntry
       ? undefined
       : matchingSetups.find((setup) => enabled(setup.entry))
+  const customRows = filterCustomAgentMenuRows(model, mode, query, t)
+  const firstCustomRow =
+    showBlankTerminal || firstEntry || firstSetup
+      ? undefined
+      : customRows.find((row) => !disabled && row.kind !== 'chat-unavailable')
   const showSearchDefault = searchFocused && query.trim().length > 0
   const shownChoices = (choices ?? []).filter(
     (choice) => !query.trim() || choiceMatches(choice, query)
@@ -235,7 +312,7 @@ export function AgentLaunchPickerMenu({
               </DropdownMenuItem>
             </AgentDefaultContextMenu>
           ) : null}
-          {zeroReady ? (
+          {zeroReady && customRows.length === 0 ? (
             <AgentInstallOffers
               model={model}
               entries={entries}
@@ -271,6 +348,13 @@ export function AgentLaunchPickerMenu({
                   />
                 )
               })}
+              <CustomAgentMenuRows
+                rows={customRows}
+                disabled={disabled}
+                showSearchDefault={showSearchDefault}
+                firstCustomRow={firstCustomRow}
+                runLaunch={runLaunch}
+              />
               {setups.map((setup) => {
                 const source = draftForEntry?.(setup.entry)
                 return (
@@ -310,6 +394,7 @@ export function AgentLaunchPickerMenu({
           !showBlankTerminal &&
           !matchingEntries.length &&
           !matchingSetups.length &&
+          !customRows.length &&
           !shownChoices.length ? (
             <DropdownMenuItem disabled>
               {t('auto.components.agent.AgentCombobox.579c768bde', 'No agents match your search.')}

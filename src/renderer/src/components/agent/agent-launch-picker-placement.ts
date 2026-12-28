@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react'
+
 /** Below this much room under the field, the picker opens above it instead. */
 const AGENT_LAUNCH_PICKER_MIN_HEIGHT = 240
 /** A leading choice row, which sits over the tabs and takes its room from the model list. */
@@ -37,4 +39,15 @@ export function readAgentLaunchPickerPlacement(
   return boundary
     ? { side: 'top', maxHeight: window.innerHeight, boundary }
     : agentLaunchPickerPlacement(rect, window.innerHeight, gap, leadingRows)
+}
+
+/** Matches AgentLaunchPickerDropdown's settled body height without pulling its lazy chunk. */
+export function loadingTabbedBodyStyle(
+  isSwitcher: boolean,
+  selectAgentOnTab: boolean | undefined,
+  choiceCount: number
+): CSSProperties {
+  return isSwitcher
+    ? { height: '292px' }
+    : { height: `calc(17rem + ${41 * ((selectAgentOnTab ? 0 : 2) + choiceCount) + 96}px)` }
 }

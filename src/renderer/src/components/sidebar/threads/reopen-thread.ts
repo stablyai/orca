@@ -9,6 +9,7 @@ import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { translate } from '@/i18n/i18n'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   isAiVaultAgent,
   isAiVaultSessionResumableContent
@@ -157,7 +158,9 @@ export async function reopenThread(
       state: current,
       worktreeId,
       session: prepared,
-      commandOverride: current.settings?.agentCmdOverrides?.[session.agent]
+      commandOverride: isTuiAgent(session.agent)
+        ? current.settings?.agentCmdOverrides?.[session.agent]
+        : undefined
     })
     // Terminal creation dispatches by ID. Select the saved copy only when the default route differs.
     if (resumeHost(worktreeId) !== host) {

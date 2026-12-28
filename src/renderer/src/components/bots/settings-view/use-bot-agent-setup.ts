@@ -2,19 +2,17 @@ import { useState } from 'react'
 import type { BotAgent } from '../../../../../shared/bot-types'
 import type { BotAgentChatDefault, BotAgentSetup } from '../chats/BotAgentLaunchPicker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { savedChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { newBotAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
+import { botAgentPermissionSupport } from '../bot-agent-permission-support'
 import type { BotAgentMenu } from './use-bot-agent-choices'
 
 /** The owner's permission for the bot, whichever agent it ends up on: a mode, or the chats' own. */
 export type BotPermissionIntent = AgentChatPermissionMode | 'inherit'
 
 function offersPermissions(agent: BotAgent): boolean {
-  return Boolean(agentChatPermissionModes(agent)?.modes.length)
+  return Boolean(botAgentPermissionSupport(agent)?.modes.length)
 }
 
 /** The mode a bot with `intent` runs in on `agent`, as its chats resolve a saved override: the mode
@@ -23,7 +21,7 @@ function effectiveMode(
   agent: BotAgent,
   intent: BotPermissionIntent
 ): AgentChatPermissionMode | undefined {
-  const support = agentChatPermissionModes(agent)
+  const support = botAgentPermissionSupport(agent)
   return support?.modes.length && intent !== 'inherit'
     ? savedChatPermissionMode(support, intent)
     : undefined

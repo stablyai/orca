@@ -1,6 +1,6 @@
 import {
-  BOT_AGENTS,
   BotSchema,
+  isValidBotAgent,
   type Bot,
   type BotAgent,
   type BotDiscordLink,
@@ -17,6 +17,7 @@ export {
   BOT_HELD_BACK_AGENTS,
   BOT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,
+  BotAgentSchema,
   BOT_NAME_MAX_LENGTH,
   BOT_HANDED_PAIRED_WORKSPACES_MAX,
   BOT_MAX_MEMBERS,
@@ -54,7 +55,7 @@ export {
 } from './bots/core/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
-  return BOT_AGENTS.some((entry) => entry === agent)
+  return isValidBotAgent(agent)
 }
 
 /** Memory upkeep runs tool-free, so every bot agent runs it; Look around is `lookAroundSupported`. */

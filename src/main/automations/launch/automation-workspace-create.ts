@@ -1,3 +1,4 @@
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { automationTerminalLaunchInputs } from '../../../shared/automations/launch/automation-launch-setup'
 import { hostQualifiedRepoSelector } from '../../runtime/workspaces/catalog/runtime-repo-selector'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -47,6 +48,7 @@ export function buildAutomationWorktreeCreateArgs({
   createdAt?: number
 }): RuntimeManagedWorktreeCreateArgs {
   const setup = automationTerminalLaunchInputs(automation)
+  const tuiAgent = isTuiAgent(automation.agentId) ? automation.agentId : undefined
   return {
     repoSelector: hostQualifiedRepoSelector(`id:${repo.id}`, getRepoExecutionHostId(repo)),
     ...buildHeadlessAutomationWorkspaceNaming(run, repo),
@@ -55,8 +57,7 @@ export function buildAutomationWorktreeCreateArgs({
     // Only the approved content runs; a branch that changed it skips setup.
     ...(automation.setupTrustHash ? { approvedSetupHash: automation.setupTrustHash } : {}),
     activate: false,
-    createdWithAgent: automation.agentId,
-    startupAgent: automation.agentId,
+    ...(tuiAgent ? { createdWithAgent: tuiAgent, startupAgent: tuiAgent } : {}),
     startupPrompt: automation.prompt,
     startupSuppressUpdatePrompt: true,
     startupTitle: run.title,

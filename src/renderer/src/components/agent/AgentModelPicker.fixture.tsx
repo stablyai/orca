@@ -49,8 +49,10 @@ function entry(
     label,
     rows: [
       surfaces.includes('chat')
-        ? { kind: 'chat', agent }
-        : { kind: noChat ? 'cli' : 'terminal', agent },
+        ? ({ kind: 'chat', agent } as const)
+        : noChat
+          ? ({ kind: 'cli', agent } as const)
+          : ({ kind: 'terminal', agent } as const),
       ...(noChat ? [{ kind: 'chat-unavailable' as const, agent, reason: noChat }] : [])
     ],
     surfaces,

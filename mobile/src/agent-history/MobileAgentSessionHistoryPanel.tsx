@@ -82,7 +82,7 @@ function MobileAgentSessionHistoryPanelContent({
     worktreeId
   )
   const [query, setQuery] = useState('')
-  const [agents, setAgents] = useState<readonly AiVault.AiVaultAgent[]>(AiVault.AI_VAULT_AGENTS)
+  const [selectedAgents, setSelectedAgents] = useState<readonly AiVault.AiVaultAgent[] | null>(null)
   const [sessionKind, setSessionKind] = useState<AiVault.AiVaultSessionKind>('all')
   const [sort, setSort] = useState<AiVault.AiVaultSort>(AGENT_HISTORY_DEFAULT_SORT)
   const [searchBarHeight, setSearchBarHeight] = useState(0)
@@ -104,6 +104,20 @@ function MobileAgentSessionHistoryPanelContent({
   } = useMobileAgentHistoryState({ hostId, worktreeId, worktrees, worktreesLoaded, projectSetups })
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
+  const allAgents = useMemo(() => {
+    const seen = new Set<AiVault.AiVaultAgent>(AiVault.AI_VAULT_AGENTS)
+    const merged: AiVault.AiVaultAgent[] = [...AiVault.AI_VAULT_AGENTS]
+    for (const session of sessions) {
+      if (!seen.has(session.agent)) {
+        seen.add(session.agent)
+        merged.push(session.agent)
+      }
+    }
+    return merged
+  }, [sessions])
+  const agents = selectedAgents ?? allAgents
+  const setAgents = (next: readonly AiVault.AiVaultAgent[]): void =>
+    setSelectedAgents(agentHistoryShowsEveryAgent(next, allAgents) ? null : next)
   // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
   const [sheetSessions, setSheetSessions] = useState(sessions)
   if (screenState.kind === 'ready' && sheetSessions !== sessions) {
@@ -226,9 +240,9 @@ function MobileAgentSessionHistoryPanelContent({
                 clearLabel={t('agentHistory.panel.showAllSessions', 'Show all thread types')}
                 bottomInset={searchBarHeight}
               />
-            ) : !agentHistoryShowsEveryAgent(agents) ? (
+            ) : !agentHistoryShowsEveryAgent(agents, allAgents) ? (
               <MobileNoMatchState
-                onClear={() => setAgents(AiVault.AI_VAULT_AGENTS)}
+                onClear={() => setSelectedAgents(null)}
                 clearLabel={t('agentHistory.panel.showAllAgents', 'Show all agents')}
                 bottomInset={searchBarHeight}
               />

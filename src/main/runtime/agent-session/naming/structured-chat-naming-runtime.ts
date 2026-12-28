@@ -16,6 +16,7 @@ import {
 } from '../../../../shared/source-control/ai/generation/conversation-name-generation'
 import { chatAgentNamingPath } from '../../../../shared/source-control/ai/generation/chat-agent-naming-path'
 import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
+import { acpLaunchSpecFor } from '../../../agent-acp/acp-launch-registry'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { chatNamingFailure } from '../../../../shared/text-generation/chat-naming-failure-copy'
@@ -120,7 +121,11 @@ export function structuredChatNamingDeps(
       })
       const useChatAgent = usesChatAgentForNaming(recipe)
       const log = { scope: 'conversation-name', sessionId: record.sessionId }
-      if (useChatAgent && !canChatAgentGenerateName(record.provider, current)) {
+      if (
+        useChatAgent &&
+        (acpLaunchSpecFor(record.provider)?.custom === true ||
+          !canChatAgentGenerateName(record.provider, current))
+      ) {
         return null
       }
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.

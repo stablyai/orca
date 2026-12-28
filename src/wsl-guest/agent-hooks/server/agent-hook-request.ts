@@ -7,7 +7,10 @@ import {
   isHookRequestPayloadTooLargeError,
   readRequestBody
 } from '../../../shared/agent-hook-listener/request-body'
-import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
+import {
+  resolveCustomHookRoute,
+  resolveHookSource
+} from '../../../shared/agent-hook-listener/source-routing'
 import { isMatchingAgentHookToken } from '../../../shared/agent-hook-listener/transport/agent-hook-token-check'
 import type { createHookTransportInterferenceTracker } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { isHookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
@@ -78,7 +81,8 @@ export async function handleRelayHookRequest(
       res.end(JSON.stringify(reply ?? {}))
       return
     }
-    const source = resolveHookSource(pathname)
+    const customRoute = resolveCustomHookRoute(pathname)
+    const source = resolveHookSource(pathname) ?? customRoute?.source ?? null
     if (!source) {
       res.writeHead(404)
       res.end()
@@ -153,10 +157,13 @@ export async function handleRelayHookRequest(
       )
     }
     if (event) {
+      const attributedEvent = customRoute
+        ? { ...event, payload: { ...event.payload, agentType: customRoute.agentId } }
+        : event
       // TODO: once normalizeHookPayload returns validated env/version, drop bodyEnv/bodyVersion and source them from the listener result.
       const env = hookBodyEnv(hookBody)
       const version = hookBodyVersion(hookBody)
-      const stored = options.applyEvent(event, source, env, version, {
+      const stored = options.applyEvent(attributedEvent, source, env, version, {
         onAccepted: (row) => options.retryScheduler.observeClaudeHook(row)
       })
       if (stored) {

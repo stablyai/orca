@@ -144,6 +144,23 @@ export function agentChatPermissionModes(agent: string): AgentChatPermissionMode
     : support
 }
 
+/** Resolves built-in permission modes first, falling back to host-advertised modes for custom agents. */
+export function structuredAgentPermissionModes(
+  agent: string,
+  declaredModes?: readonly AgentChatPermissionMode[] | null
+): AgentChatPermissionModeSupport | null {
+  const builtIn = agentChatPermissionModes(agent)
+  if (builtIn) {
+    return builtIn
+  }
+  if (!declaredModes || declaredModes.length === 0) {
+    return null
+  }
+  const modes = isAgentFullAccessBlocked()
+    ? declaredModes.filter((mode) => mode !== 'full-access')
+    : declaredModes
+  return modes.length > 0 ? { modes } : null
+}
 /** The saved choice if this agent offers it; anything else asks, never grants more access. */
 export function savedChatPermissionMode(
   support: AgentChatPermissionModeSupport,

@@ -55,6 +55,55 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
+function useResolvedAiVaultAgents<TAgent extends string>({
+  availableAgents,
+  resolverSessions,
+  agents,
+  disabledAgents,
+  initialAgents,
+  allAgentsSelected
+}: {
+  availableAgents: readonly TAgent[]
+  resolverSessions: readonly { agent: TAgent }[]
+  agents: readonly TAgent[]
+  disabledAgents: readonly TAgent[]
+  initialAgents: readonly TAgent[] | undefined
+  allAgentsSelected: boolean
+}): { allAvailableAgents: TAgent[]; effectiveAgents: TAgent[] } {
+  // Include any custom ACP agents present in scanned history or search hits (e.g. from remote hosts or removed configs).
+  const allAvailableAgents = useMemo(() => {
+    const seen = new Set(availableAgents)
+    const extra: TAgent[] = []
+    for (const session of resolverSessions) {
+      if (!seen.has(session.agent)) {
+        seen.add(session.agent)
+        extra.push(session.agent)
+      }
+    }
+    return extra.length > 0 ? [...availableAgents, ...extra] : [...availableAgents]
+  }, [availableAgents, resolverSessions])
+  const effectiveAgents = useMemo(() => {
+    if (allAvailableAgents.length === availableAgents.length) {
+      return [...agents]
+    }
+    const disabled = new Set(disabledAgents)
+    const allowed = new Set(agents)
+    const extras = allAvailableAgents.filter(
+      (agent) =>
+        !allowed.has(agent) && !disabled.has(agent) && (!initialAgents || allAgentsSelected)
+    )
+    return extras.length > 0 ? [...agents, ...extras] : [...agents]
+  }, [
+    allAvailableAgents,
+    availableAgents.length,
+    agents,
+    disabledAgents,
+    initialAgents,
+    allAgentsSelected
+  ])
+  return { allAvailableAgents, effectiveAgents }
+}
+
 export default function AiVaultPanel({
   ref,
   workspace,
@@ -94,9 +143,16 @@ export default function AiVaultPanel({
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listKeyboardRef = useRef<AiVaultSessionListKeyboard>(null)
   const keyboardRows = onSessionOpened !== undefined
+  const configuredCustomAgents = useMemo(
+    () => (resumeTargetState.settings?.customAcpAgents ?? []).map((entry) => entry.id),
+    [resumeTargetState.settings?.customAcpAgents]
+  )
   // Why: scope depends on current workspace/project availability, so only stable view options persist.
   const {
     agents,
+    availableAgents,
+    allAgentsSelected,
+    disabledAgents,
     sort,
     searchSort,
     group,
@@ -112,7 +168,7 @@ export default function AiVaultPanel({
     setAgentEnabled,
     setAllAgentsEnabled,
     resetViewOptions
-  } = usePersistedAiVaultViewOptions(initialAgents)
+  } = usePersistedAiVaultViewOptions(initialAgents, configuredCustomAgents)
   const { executionHostScope, onExecutionHostScopeChange, hostScopeOptions } =
     useAiVaultPanelHostScope(activeWorktreeId ?? null, resumeTargetState)
   useAiVaultResumeCatalogs(executionHostScope)
@@ -178,7 +234,8 @@ export default function AiVaultPanel({
   )
   const search = useAiVaultPanelSearch(query, agents, searchWithin, executionHostScope, {
     sort: searchSort,
-    submitted: querySubmitted
+    submitted: querySubmitted,
+    allAgentsSelected
   })
   const { searching, searchHits } = search
   const { listMode, stale, sessions, titleFallback, resolverSessions } =
@@ -226,10 +283,19 @@ export default function AiVaultPanel({
     targetState: resumeTargetState,
     agentCmdOverrides
   })
+  const { allAvailableAgents, effectiveAgents } = useResolvedAiVaultAgents({
+    availableAgents,
+    resolverSessions,
+    agents,
+    disabledAgents,
+    initialAgents,
+    allAgentsSelected
+  })
   // The Session History picker always hides empty sessions, so the sidebar's empty-session setting does not apply.
   const alwaysHideEmptySessions = resumeHere !== undefined
   const viewAdjustmentCount = countAiVaultViewAdjustments({
-    agents,
+    agents: effectiveAgents,
+    availableAgents: allAvailableAgents,
     group,
     sessionKind,
     hideEmptySessions: alwaysHideEmptySessions
@@ -240,7 +306,7 @@ export default function AiVaultPanel({
 
   const { filteredSessions, counts, groups } = useAiVaultPanelSessions(sessions, listMode, group, {
     query,
-    agents,
+    agents: effectiveAgents,
     scope,
     sort,
     activeWorktreePaths,
@@ -303,7 +369,8 @@ export default function AiVaultPanel({
         scope={scope}
         executionHostScope={executionHostScope}
         hostScopeOptions={hostScopeOptions}
-        agents={agents}
+        agents={effectiveAgents}
+        availableAgents={allAvailableAgents}
         group={group}
         hideEmptySessions={hideEmptySessions}
         sessionLimit={sessionLimit}

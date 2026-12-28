@@ -23,10 +23,14 @@ import { resetSessionParseCacheForTests } from '../../parse-cache/session-parse-
 import {
   finalizeUnprojectedSearchResponse,
   OPENS_EVERY_STRUCTURED_CHAT,
+  projectStructuredAiVaultSessions,
   searchWithStructuredOwners
 } from '../../structured-sessions/structured-session-ownership'
 import { installChats } from '../../structured-sessions/structured-session-ownership.test-support'
 import { resetTranscriptConsumersForTests } from '../../transcripts/session-transcript-consumers'
+import { orcaJournalDiscoveries } from './session-scanner-orca-journal-sources'
+import { parseOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-read'
+import { makeRecord, seedJournalDb } from './session-scanner-orca-journal-seed.test-fixture'
 
 describe('Orca journal session scanner & search indexing', () => {
   let root: string
@@ -148,6 +152,121 @@ describe('Orca journal session scanner & search indexing', () => {
       if (unprojected.kind === 'results') {
         expect(unprojected.hits.map((hit) => hit.sessionId)).toEqual(['native-1'])
         expect(unprojected.hits[0]?.source.filePath).toBeUndefined()
+      }
+    } finally {
+      setSessionSearchService(null)
+    }
+  })
+
+  it('discovers, parses, projects ownership, and gates search results for custom ACP chats', async () => {
+    const dbPath = join(root, 'agent-session-domain.db')
+    const record = makeRecord({
+      sessionId: 'orca-custom-acp-1',
+      provider: 'my-custom-acp',
+      workspaceId: 'ws-custom',
+      launchDirectory: '/tmp/custom-ws',
+      conversationName: 'Custom ACP rollout',
+      handle: { transport: 'acp', agent: 'my-custom-acp', nativeId: 'native-custom-1' }
+    })
+    seedJournalDb(dbPath, [
+      {
+        record,
+        lastActivityAt: 1_775_000_005_000,
+        lastSequence: 2,
+        messages: [
+          {
+            itemId: 'item-1',
+            ordinal: 1,
+            role: 'user',
+            text: 'Verify custom ACP history indexing'
+          },
+          {
+            itemId: 'item-2',
+            ordinal: 2,
+            role: 'assistant',
+            text: 'Indexed cleanly in AI Vault'
+          }
+        ]
+      }
+    ])
+
+    const discoveries = await orcaJournalDiscoveries({ orcaJournalDbPath: dbPath }, 50, [], [])
+    const customDiscovery = discoveries.find((entry) => entry.agent === 'my-custom-acp')
+    expect(customDiscovery?.files).toHaveLength(1)
+
+    const parsed = parseOrcaJournalSqliteSession({
+      dbPath,
+      orcaSessionId: record.sessionId,
+      platform: process.platform
+    })
+    expect(parsed?.agent).toBe('my-custom-acp')
+    expect(parsed?.title).toBe('Custom ACP rollout')
+    expect(parsed?.messageCount).toBe(2)
+
+    installChats([record])
+    const projected = projectStructuredAiVaultSessions(
+      { sessions: parsed ? [parsed] : [], issues: [], scannedAt: '2026-11-30T00:01:00.000Z' },
+      OPENS_EVERY_STRUCTURED_CHAT
+    )
+    expect(projected.sessions).toHaveLength(1)
+    expect(projected.sessions[0]?.structuredSession).toEqual({
+      sessionId: record.sessionId,
+      workspaceId: 'ws-custom'
+    })
+
+    const rawResponse: AiVaultSearchResponse = {
+      kind: 'results',
+      hits: [
+        {
+          agent: 'my-custom-acp',
+          sessionId: 'native-custom-1',
+          title: 'Custom ACP rollout',
+          cwd: '/tmp/custom-ws',
+          branch: null,
+          updatedAt: '2026-11-30T00:01:00.000Z',
+          messageCount: 2,
+          score: 1,
+          source: { presence: 'present', filePath: `${dbPath}#orca-journal:${record.sessionId}` },
+          evidence: {
+            snippet: 'Verify custom ACP history indexing',
+            role: 'user',
+            timestamp: null
+          },
+          resumeCommand: ''
+        }
+      ],
+      page: { cursor: null, hasMore: false },
+      generation: 1,
+      truncated: { candidates: false, snippets: 0, query: false, freshness: false },
+      durationMs: 1
+    }
+    setSessionSearchService({
+      search: async () => rawResponse,
+      status: async () => {
+        throw new Error('unused')
+      },
+      reconcile: async () => undefined
+    })
+    try {
+      const ipcResult = await searchSessionService({ query: 'custom ACP' }, 'ipc')
+      expect(ipcResult.kind).toBe('results')
+      if (ipcResult.kind === 'results') {
+        expect(ipcResult.hits.map((hit) => hit.agent)).toEqual(['my-custom-acp'])
+      }
+
+      const legacyRemote = await searchSessionService({ query: 'custom ACP' }, 'relay')
+      expect(legacyRemote.kind).toBe('results')
+      if (legacyRemote.kind === 'results') {
+        expect(legacyRemote.hits).toEqual([])
+      }
+
+      const modernRemote = await searchSessionService(
+        { query: 'custom ACP', supportsCustomAcpHistory: true },
+        'relay'
+      )
+      expect(modernRemote.kind).toBe('results')
+      if (modernRemote.kind === 'results') {
+        expect(modernRemote.hits.map((hit) => hit.agent)).toEqual(['my-custom-acp'])
       }
     } finally {
       setSessionSearchService(null)

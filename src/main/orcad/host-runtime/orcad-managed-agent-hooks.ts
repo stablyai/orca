@@ -16,6 +16,8 @@ import type { AgentHookServer } from '../../agent-hooks/server/agent-hook-server
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
 import { botToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import { startMcpAgentFileSync } from '../../mcp-servers/agent-files/mcp-agent-file-sync'
+import { bindCustomAcpAgentsStore } from '../../acp/launch/custom-acp-launch-registry'
+import { bindCustomCliAgentsStore } from '../../agent-launch/custom-cli-agent-registry'
 
 /** SSH and WSL-host panes run beside this host, so it proves which agent owns each pane, from the
  *  first record its startup replay reads. */
@@ -46,6 +48,8 @@ export function startOrcadManagedAgentHooks(
   let stopping = false
   const agentView = getClaudeAgentViewService()
   void agentView.reconcile(store.getSettings())
+  registerCleanup(bindCustomAcpAgentsStore(store))
+  registerCleanup(bindCustomCliAgentsStore(store))
   const removeSettingsListener = store.onSettingsChanged((updates, settings) => {
     void agentView.reconcile(settings)
     if ('agentStatusHooksEnabled' in updates) {

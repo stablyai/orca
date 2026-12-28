@@ -16,6 +16,8 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog/tui-agent-config-types'
 import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
+import { customCliDetectCommand } from '#shared/agent-launch/custom-cli-agents'
+import { getCustomCliAgentConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import { readInstalledManagedAgents } from './managed-agent-detection'
 
 export type InstalledAgentDetectionOptions = {
@@ -107,17 +109,22 @@ export async function detectInstalledAgents(
   const commands = activeDetectionCommands(options)
   // Why: a CLI outside PATH (e.g. agy in a custom install dir) is reachable only through its override.
   const overrides = overrideProbeCommands(commands, options?.agentCmdOverrides, runtime)
+  const customCliEntries = options?.onlyTuiAgent ? [] : getCustomCliAgentConfigs()
+  const customCliProbes = customCliEntries
+    .map((entry) => ({ id: entry.id, command: customCliDetectCommand(entry) }))
+    .filter((entry) => Boolean(entry.command))
   const probeCommands = [
     ...new Set([
       ...getTuiAgentDetectionProbeCommands(commands, runtime),
-      ...[...overrides.values()].map((probe) => probe.command)
+      ...[...overrides.values()].map((probe) => probe.command),
+      ...customCliProbes.map((probe) => probe.command)
     ])
   ]
   const found = await detectAgentCommandsOnHost(probeCommands, {
     context,
     ...(options?.useCachedPathOnly ? { useCachedPathOnly: true } : {})
   })
-  const detected = resolveDetectedTuiAgentIds(commands, found, runtime)
+  const detected: string[] = [...resolveDetectedTuiAgentIds(commands, found, runtime)]
   // Orca's own copies live on this host, not in a WSL guest; terminals get their folders on PATH.
   if (runtime !== 'wsl') {
     const enabled = new Set(commands.map((command) => command.id))
@@ -134,6 +141,11 @@ export async function detectInstalledAgents(
       probe.requiredCommands.every((required) => found.has(required))
     ) {
       detected.push(id)
+    }
+  }
+  for (const probe of customCliProbes) {
+    if (!detected.includes(probe.id) && found.has(probe.command)) {
+      detected.push(probe.id)
     }
   }
   return detected

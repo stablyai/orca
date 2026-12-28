@@ -1,4 +1,5 @@
 import { BOT_AGENTS, type Bot, type BotAgent } from '../../../shared/bot-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import * as bo from '../../telemetry/bot-outcomes'
 import {
   mergeBotAgentSetup,
@@ -272,9 +273,10 @@ export async function prepareBotAgentSetupUpdate(
     (agentSwitch || !sameBotAgentSetup(boundSetup, setupOf(tentative))) &&
     tentative.validateLaunch
   ) {
-    const defaultModel =
-      runtime.requireStore().getSettings().agentLaunchChoices?.[tentative.agent]?.model?.trim() ||
-      undefined
+    const defaultModel = isTuiAgent(tentative.agent)
+      ? runtime.requireStore().getSettings().agentLaunchChoices?.[tentative.agent]?.model?.trim() ||
+        undefined
+      : undefined
     ctx = await loadCatalogContext(runtime, tentative.agent, boundHome, {
       cliHints: isCli,
       selectedModel: tentative.launch?.model ?? defaultModel,

@@ -2,7 +2,7 @@
 // publishes it in its hello; Orca Cloud mirrors it, resolves invites and relays teammates' accepts.
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { BOT_AGENTS } from '../core/bot-agents'
+import { BotAgentSchema } from '../core/bot-agents'
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
 export const BOT_MAX_SHARES = 50
@@ -43,7 +43,7 @@ export const BotShareSchema = lazyZodSchema(() =>
       homeStartedAt: z.number().optional().catch(undefined),
       /** As Bot.chatAgent; counts only while sessionId is homeSessionId, which older hosts move alone. */
       homeAgent: z
-        .object({ sessionId: z.string().min(1), agent: z.enum(BOT_AGENTS) })
+        .object({ sessionId: z.string().min(1), agent: BotAgentSchema })
         .optional()
         .catch(undefined)
     }),

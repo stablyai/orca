@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AiVaultSessionAccountHomeSchema } from '../../../shared/ai-vault/contracts/ai-vault-session-account-home'
 import {
-  AI_VAULT_AGENTS,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
+  isAiVaultAgent as isSharedAiVaultAgent,
   type AiVaultAgent,
   type AiVaultListResult,
   type AiVaultScanIssue,
@@ -12,10 +12,8 @@ import {
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 
-const aiVaultAgentSet = new Set<string>(AI_VAULT_AGENTS)
-
 export function isAiVaultAgent(agent: string): agent is AiVaultAgent {
-  return aiVaultAgentSet.has(agent)
+  return isSharedAiVaultAgent(agent)
 }
 
 const nodePlatformSchema = lazyZodSchema(() =>

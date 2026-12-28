@@ -1,7 +1,8 @@
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   isAgentForegroundWrapperProcess,
-  recognizeAgentProcess
+  recognizeAgentProcess,
+  recognizeCustomCliAgentProcess
 } from '#shared/agent-status/process/agent-process-recognition'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store'
@@ -34,7 +35,9 @@ export async function runsOtherWork({ paneKey }: SidebarThread): Promise<boolean
   return (
     agentLeft ||
     process === undefined ||
-    (!recognizeAgentProcess(process) && !isAgentForegroundWrapperProcess(process))
+    (!recognizeAgentProcess(process) &&
+      !recognizeCustomCliAgentProcess(process) &&
+      !isAgentForegroundWrapperProcess(process))
   )
 }
 

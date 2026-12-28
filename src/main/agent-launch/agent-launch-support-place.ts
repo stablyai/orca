@@ -1,5 +1,7 @@
-import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
+import {
+  STRUCTURED_AGENT_RUNTIME_METADATA,
+  structuredAgentRuntimeMetadata
+} from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 export type StructuredCreateSupport = Awaited<
@@ -22,10 +24,10 @@ export type CreateSupportRuntime = Pick<
 export async function readStructuredCreateSupport(
   runtime: CreateSupportRuntime,
   place: AgentLaunchSupportPlace,
-  agent: TuiAgent | undefined,
+  agent: string | undefined,
   requireChatToolIdentity: boolean
 ): Promise<StructuredCreateSupport | null> {
-  if (!agent || !REGISTERED_STRUCTURED_AGENTS.includes(agent)) {
+  if (!agent || !structuredAgentRuntimeMetadata(agent)) {
     return { supported: false, reason: 'agent' }
   }
   // These launches have no chat tab to offer the install, so they keep the agent's own CLI.

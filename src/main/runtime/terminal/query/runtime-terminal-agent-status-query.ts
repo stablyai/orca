@@ -5,7 +5,10 @@ import {
 import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
-import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
+import {
+  recognizeAgentProcess,
+  recognizeCustomCliAgentProcess
+} from '../../../../shared/agent-status/process/agent-process-recognition'
 import type { RuntimeTerminalAgentPresenceOptions } from './runtime-terminal-agent-presence'
 import type {
   RuntimeTerminalAgentStatus,
@@ -340,6 +343,9 @@ export class RuntimeTerminalAgentStatusQuery {
     this.assertTerminalAgentStatusPtyBinding(handle, ptyId)
     // Why: hook identity is generic; strong provider evidence only needs to
     // prove that some recognized agent still owns this exact PTY.
-    return recognizeAgentProcess(confirmedProcess) === null
+    return (
+      recognizeAgentProcess(confirmedProcess) === null &&
+      recognizeCustomCliAgentProcess(confirmedProcess) === null
+    )
   }
 }

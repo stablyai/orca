@@ -9145,7 +9145,8 @@
     },
     "settingsView": {
       "sharing": "Sharing",
-      "sharingOn": "On"
+      "sharingOn": "On",
+      "effort": "Effort"
     },
     "settingsPage": {
       "off": "Off",

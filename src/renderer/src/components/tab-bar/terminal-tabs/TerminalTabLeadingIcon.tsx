@@ -2,7 +2,6 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import { FilledBellIcon } from '../../sidebar/workspace-card/identity/worktree-card-glyphs'
 import { ShellIcon } from '../../terminal/shells/ShellIcon'
 import {
@@ -12,7 +11,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 
 type TerminalTabLeadingIconProps = {
-  agent: TerminalAgent | null
+  agent: string | null
   activityStatus: TerminalTabActivityStatus
   shell: TerminalTab['shellOverride']
   showUnreadActivity: boolean
@@ -24,7 +23,7 @@ type TerminalTabLeadingIconProps = {
 }
 
 type TerminalTabAgentIdentityIconProps = {
-  agent: TerminalAgent
+  agent: string
   isActive: boolean
   className?: string
 }

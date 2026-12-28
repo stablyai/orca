@@ -27,6 +27,7 @@ import {
 } from '../../agent-launch/startup/tui-agent-startup-shell'
 import {
   getTuiAgentLaunchCommand,
+  isTuiAgent,
   TUI_AGENT_CONFIG
 } from '../../agent-launch/catalog/tui-agent-config'
 import { assertOpenCodeCopyUsesLocalStore } from '../../agent-launch/startup/opencode-launch-command'
@@ -108,6 +109,9 @@ function resumeCommandOverrides(
 ): NonNullable<GlobalSettings['agentCmdOverrides']> {
   const { agent, installedAgentCommand } = args.session
   const overrides = args.settings?.agentCmdOverrides
+  if (!isTuiAgent(agent)) {
+    return { ...overrides }
+  }
   const command =
     args.commandOverride?.trim() || overrides?.[agent]?.trim() || installedAgentCommand
   return { ...overrides, ...(command ? { [agent]: command } : {}) }
@@ -282,7 +286,11 @@ export function assertAiVaultCopiedSessionStoreAllowed(args: AiVaultResumeStartu
     return
   }
   const { platform, liveShell } = args.host
-  for (const agent of CLI_CONVERSATION_ADOPTING_AGENTS[row]) {
+  const adopting =
+    row === 'opencode'
+      ? CLI_CONVERSATION_ADOPTING_AGENTS.opencode
+      : CLI_CONVERSATION_ADOPTING_AGENTS.opencode2
+  for (const agent of adopting) {
     const command =
       (agent === row ? args.commandOverride?.trim() : undefined) ||
       args.settings?.agentCmdOverrides?.[agent] ||

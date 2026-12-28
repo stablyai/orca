@@ -1,0 +1,316 @@
+import { useId, useState } from 'react'
+import {
+  customAcpAgentIdFromName,
+  parseCustomAcpEnvText,
+  type CustomAcpAgentConfig
+} from '#shared/acp/custom-acp-agents'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '../../ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '../../ui/dialog'
+import { DialogCancel, DialogDisclosure, DialogError } from '../../ui/dialog-parts'
+import { Input } from '../../ui/input'
+import { Label } from '../../ui/label'
+import { Textarea } from '../../ui/textarea'
+import {
+  hasCustomAcpAdvancedFields,
+  initialCustomAcpAgentFormState,
+  parseCustomAcpAgentForm,
+  type CustomAcpAgentFormState
+} from './custom-acp-agent-form'
+
+import { CustomAcpAdvancedFields } from './CustomAcpAdvancedFields'
+import { CustomAcpProbeSection } from './CustomAcpProbeSection'
+
+type CustomAcpAgentDialogProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  initial?: CustomAcpAgentConfig | null
+  existingIds: readonly string[]
+  target?: RuntimeClientTarget
+  onSave: (agent: CustomAcpAgentConfig) => Promise<void> | void
+}
+
+export type CustomAcpAgentFormProps = {
+  initial?: CustomAcpAgentConfig | null
+  existingIds: readonly string[]
+  target?: RuntimeClientTarget
+  onSave: (agent: CustomAcpAgentConfig) => Promise<void> | void
+  onClose: () => void
+  onCancel?: () => void
+  embedded?: boolean
+}
+
+function appendMissingEnvVars(envText: string, names: readonly string[]): string {
+  const existing = parseCustomAcpEnvText(envText).env
+  const additions = names.filter((name) => !(name in existing)).map((name) => `${name}=`)
+  if (additions.length === 0) {
+    return envText
+  }
+  return envText.trim() ? `${envText.trimEnd()}\n${additions.join('\n')}` : additions.join('\n')
+}
+
+function CustomAgentFormFooter({
+  saving,
+  isEditing,
+  onCancel
+}: {
+  saving: boolean
+  isEditing: boolean
+  onCancel?: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <DialogFooter>
+      {onCancel ? (
+        <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onCancel}>
+          {t('auto.components.ui.dialog-parts.cancel', 'Cancel')}
+        </Button>
+      ) : (
+        <DialogCancel disabled={saving} />
+      )}
+      <Button type="submit" size="sm" disabled={saving}>
+        {isEditing
+          ? t('settings.chat.customAcp.saveChanges', 'Save changes')
+          : t('settings.chat.customAcp.addButton', 'Add agent')}
+      </Button>
+    </DialogFooter>
+  )
+}
+
+export function CustomAcpAgentForm({
+  initial,
+  existingIds,
+  target,
+  onSave,
+  onClose,
+  onCancel,
+  embedded = false
+}: CustomAcpAgentFormProps): React.JSX.Element {
+  const t = useTranslate()
+  const baseId = useId()
+  const isEditing = Boolean(initial)
+  const [form, setForm] = useState<CustomAcpAgentFormState>(() =>
+    initialCustomAcpAgentFormState(initial)
+  )
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [advancedOpen, setAdvancedOpen] = useState(() => hasCustomAcpAdvancedFields(initial))
+
+  const otherIds = isEditing ? existingIds.filter((id) => id !== initial?.id) : existingIds
+  const derivedId =
+    isEditing || form.idTouched
+      ? form.id.trim()
+      : form.name.trim()
+        ? customAcpAgentIdFromName(form.name, otherIds)
+        : ''
+
+  const handleSubmit = async (event: React.FormEvent): Promise<void> => {
+    event.preventDefault()
+    if (saving) {
+      return
+    }
+    const result = parseCustomAcpAgentForm(form, derivedId, otherIds, t, initial)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setError(null)
+    setSaving(true)
+    await Promise.resolve(onSave(result.data))
+      .then(() => {
+        onClose()
+      })
+      .catch((saveError: unknown) => {
+        setError(
+          saveError instanceof Error
+            ? saveError.message
+            : t('settings.chat.customAcp.errorSaveFailed', 'Failed to save custom ACP agent.')
+        )
+      })
+      .finally(() => {
+        setSaving(false)
+      })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className={embedded ? 'space-y-4 px-6 pt-1 pb-6' : 'space-y-4'}>
+      <DialogHeader>
+        <DialogTitle>
+          {isEditing
+            ? t('settings.chat.customAcp.editTitle', 'Edit custom ACP agent')
+            : t('settings.chat.customAcp.addTitle', 'Add custom ACP agent')}
+        </DialogTitle>
+        <DialogDescription>
+          {t(
+            'settings.chat.customAcp.dialogDescription',
+            'Connect any stdio Agent Client Protocol (ACP) server to Orca Chat UI.'
+          )}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor={`${baseId}-name`}>
+              {t('settings.chat.customAcp.nameLabel', 'Name')}
+            </Label>
+            <Input
+              id={`${baseId}-name`}
+              value={form.name}
+              onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+              placeholder={t('settings.chat.customAcp.namePlaceholder', 'Mistral Vibe')}
+              autoFocus
+              autoComplete="off"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${baseId}-id`}>{t('settings.chat.customAcp.idLabel', 'ID')}</Label>
+            <Input
+              id={`${baseId}-id`}
+              variant="code"
+              value={derivedId}
+              disabled={isEditing}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, id: event.target.value, idTouched: true }))
+              }
+              placeholder={t('settings.chat.customAcp.idPlaceholder', 'mistral-vibe-acp')}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor={`${baseId}-command`}>
+              {t('settings.chat.customAcp.commandLabel', 'Command')}
+            </Label>
+            <Input
+              id={`${baseId}-command`}
+              variant="code"
+              value={form.command}
+              onChange={(event) => setForm((prev) => ({ ...prev, command: event.target.value }))}
+              placeholder={t('settings.chat.customAcp.commandPlaceholder', 'vibe-acp')}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-3">
+            <Label htmlFor={`${baseId}-args`}>
+              {t('settings.chat.customAcp.argsLabel', 'Arguments')}
+            </Label>
+            <Input
+              id={`${baseId}-args`}
+              variant="code"
+              value={form.argsText}
+              onChange={(event) => setForm((prev) => ({ ...prev, argsText: event.target.value }))}
+              placeholder={t('settings.chat.customAcp.argsPlaceholder', 'acp')}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor={`${baseId}-env`}>
+            {t('settings.chat.customAcp.envLabel', 'Environment variables (optional)')}
+          </Label>
+          <Textarea
+            id={`${baseId}-env`}
+            variant="code"
+            value={form.envText}
+            onChange={(event) => setForm((prev) => ({ ...prev, envText: event.target.value }))}
+            placeholder={t(
+              'settings.chat.customAcp.envPlaceholder',
+              'MISTRAL_API_KEY=...\nLOG_LEVEL=info'
+            )}
+            rows={3}
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'settings.chat.customAcp.envHelp',
+              'One KEY=value pair per line, passed to the agent process.'
+            )}
+          </p>
+        </div>
+
+        {target ? (
+          <CustomAcpProbeSection
+            target={target}
+            command={form.command}
+            argsText={form.argsText}
+            envText={form.envText}
+            disabled={saving}
+            onApplyLoginCommand={(loginCmd) => {
+              setForm((prev) => ({ ...prev, loginCommandText: loginCmd }))
+              setAdvancedOpen(true)
+            }}
+            onAppendEnvVars={(names) =>
+              setForm((prev) => ({
+                ...prev,
+                envText: appendMissingEnvVars(prev.envText, names)
+              }))
+            }
+          />
+        ) : null}
+
+        <DialogDisclosure
+          label={t('settings.chat.customAcp.advancedLabel', 'Advanced options')}
+          variant="plain"
+          open={advancedOpen}
+          onOpenChange={setAdvancedOpen}
+        >
+          <CustomAcpAdvancedFields baseId={baseId} form={form} setForm={setForm} />
+        </DialogDisclosure>
+      </div>
+
+      {error ? <DialogError>{error}</DialogError> : null}
+
+      <CustomAgentFormFooter saving={saving} isEditing={isEditing} onCancel={onCancel} />
+    </form>
+  )
+}
+
+export function CustomAcpAgentDialog({
+  open,
+  onOpenChange,
+  initial,
+  existingIds,
+  target,
+  onSave
+}: CustomAcpAgentDialogProps): React.JSX.Element {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open ? (
+        <DialogContent surface="security" scrollable className="sm:max-w-lg">
+          <CustomAcpAgentForm
+            key={initial?.id ?? 'new'}
+            initial={initial}
+            existingIds={existingIds}
+            target={target}
+            onSave={onSave}
+            onClose={() => onOpenChange(false)}
+          />
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  )
+}

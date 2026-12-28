@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AiVaultSessionAccountHomeSchema } from '../contracts/ai-vault-session-account-home'
 import {
-  AI_VAULT_AGENTS,
+  AiVaultAgentSchema,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   AI_VAULT_SEARCH_SORTS
 } from '../contracts/ai-vault-types'
@@ -23,7 +23,7 @@ function sinceAsStoredInstant(since: string): string {
 
 export const AiVaultSearchFiltersSchema = lazyZodSchema(() =>
   z.object({
-    agents: z.array(z.enum(AI_VAULT_AGENTS)).optional(),
+    agents: z.array(AiVaultAgentSchema).optional(),
     scopePaths: z.array(z.string().min(1).max(4096)).max(AI_VAULT_SCOPE_PATHS_MAX_COUNT).optional(),
     since: z.string().datetime({ offset: true }).transform(sinceAsStoredInstant).optional(),
     sort: z.enum(AI_VAULT_SEARCH_SORTS).optional()
@@ -43,6 +43,7 @@ export const AiVaultSearchRequestSchema = lazyZodSchema(() =>
       supportedAgents: z.array(z.string()).optional(),
       supportsQoderHistory: z.boolean().optional(),
       supportsJcodeHistory: z.boolean().optional(),
+      supportsCustomAcpHistory: z.boolean().optional(),
       /** Scope by identity, resolved into paths by whichever host answers. */
       within: AiVaultSearchScopeIdentitySchema.optional(),
       /** Sessions the caller knows by a matching name the index cannot see; older hosts ignore it. */
@@ -90,7 +91,7 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
     .object({
       accountHome: AiVaultSessionAccountHomeSchema,
       accountWslDistro: z.string().nullable().optional().catch(undefined),
-      agent: z.enum(AI_VAULT_AGENTS),
+      agent: AiVaultAgentSchema,
       executionHostId: executionHostIdSchema.optional(),
       sessionId: z.string(),
       title: z.string(),
@@ -200,6 +201,7 @@ export const AiVaultSearchStatusSchema = lazyZodSchema(() =>
     supportedAgents: z.array(z.string()).optional(),
     supportsQoderHistory: z.boolean().optional(),
     supportsJcodeHistory: z.boolean().optional(),
+    supportsCustomAcpHistory: z.boolean().optional(),
     enabled: z.boolean(),
     phase: z.enum(['idle', 'indexing', 'current', 'degraded', 'closed']),
     filesIndexed: z.number().int().nonnegative(),

@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
@@ -82,7 +83,7 @@ export async function resolveAcpLaunchCommand(
       )
     )
   const { managedRuntime } = spec
-  const explicit = hasExplicitTuiLaunchCommand(settings, spec.agent)
+  const explicit = isTuiAgent(spec.agent) && hasExplicitTuiLaunchCommand(settings, spec.agent)
   if (!managedRuntime || explicit) {
     // A Command setting names the user's own program; only the stock name has namesakes.
     return spec.refusedVersionIsAnotherProgram && !explicit
@@ -235,6 +236,7 @@ export async function acpHostBackendInput(
   let commandResolutionError: Error | undefined
   const explicitCommand =
     !backend.spec.ignoreAgentCommandSetting &&
+    isTuiAgent(backend.spec.agent) &&
     hasExplicitTuiLaunchCommand(settings, backend.spec.agent)
   if (explicitCommand) {
     try {

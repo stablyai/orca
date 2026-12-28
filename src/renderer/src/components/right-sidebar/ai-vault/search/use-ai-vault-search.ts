@@ -223,7 +223,11 @@ export function useAiVaultPanelSearch(
   /** Which scope the host resolves; undefined searches everything it has. */
   within: AiVaultSearchScopeIdentity | undefined,
   executionHostScope: ExecutionHostScope,
-  { sort, submitted }: { sort: AiVaultSearchSort; submitted: boolean }
+  {
+    sort,
+    submitted,
+    allAgentsSelected = false
+  }: { sort: AiVaultSearchSort; submitted: boolean; allAgentsSelected?: boolean }
 ) {
   const settings = useAppStoreKey('settings', (settings) => settings?.aiVaultSearch)
   const policy = resolveAiVaultSearchSettings({ aiVaultSearch: settings })
@@ -257,13 +261,17 @@ export function useAiVaultPanelSearch(
     }
     // Tab names live on this client only, so it tells the host which sessions they match.
     const namedSessions = terminalSessionsNamed(trimmed, host, agents)
+    const filters = {
+      ...(allAgentsSelected ? {} : { agents: [...agents] }),
+      ...(sort === 'relevance' ? {} : { sort })
+    }
     return {
       query: trimmed,
-      filters: { agents: [...agents], ...(sort === 'relevance' ? {} : { sort }) },
+      ...(Object.keys(filters).length > 0 ? { filters } : {}),
       ...(within ? { within } : {}),
       ...(namedSessions.length > 0 ? { namedSessions } : {})
     }
-  }, [searching, scope, agents, trimmed, within, sort, host])
+  }, [searching, scope, agents, allAgentsSelected, trimmed, within, sort, host])
   const search = useAiVaultSearch(request, scope, policyKey, undebouncedFor ? 0 : undefined)
   const hostSearchOff =
     search.response?.kind === 'unavailable' &&

@@ -20,6 +20,7 @@ import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
 import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
@@ -143,7 +144,9 @@ export function useStartPageContacts({
   const hostAgent = useHostStructuredAgent(bot ? botTarget(bot) : LOCAL, bot?.agent ?? '')
   const takesImages = bot !== null && structuredAgentAcceptsImages(hostAgent, bot.agent)
   const home = contact && ('bot' in contact.source ? contact.source.bot : contact.source.group)
-  const agent: TuiAgent | null = contact?.members[0]?.agent ?? null
+  const firstMemberAgent = contact?.members[0]?.agent
+  const agent: TuiAgent | null =
+    firstMemberAgent && isTuiAgent(firstMemberAgent) ? firstMemberAgent : null
 
   const start = useCallback(
     async (text: string, images: readonly NativeChatComposerDraftImage[]): Promise<void> => {

@@ -15,12 +15,8 @@ export async function listAiVaultSubagentSessions(
   args?: AiVaultSubagentListArgs
 ): Promise<AiVaultSubagentListResult> {
   // Untyped malformed IPC input follows the empty-result rejection contract.
-  if (
-    !args ||
-    (args.agent !== 'claude' && args.agent !== 'omp') ||
-    typeof args.parentFilePath !== 'string' ||
-    !args.parentFilePath.trim()
-  ) {
+  const agent = args?.agent === 'claude' ? 'claude' : args?.agent === 'omp' ? 'omp' : null
+  if (!args || !agent || typeof args.parentFilePath !== 'string' || !args.parentFilePath.trim()) {
     return { sessions: [], issues: [] }
   }
   // Remote transcripts must never resolve through the local filesystem.
@@ -31,11 +27,11 @@ export async function listAiVaultSubagentSessions(
   const parentFilePath = resolve(args.parentFilePath)
   const wslHomeDirs = await getAiVaultWslHomeDirs()
   const roots =
-    args.agent === 'claude'
+    agent === 'claude'
       ? claudeProjectsRootDirs({ wslHomeDirs })
       : sessionRowRootDirs('omp', {}, wslHomeDirs)
   if (!roots.some((root) => isPathInsideOrEqual(resolve(root), parentFilePath))) {
     return { sessions: [], issues: [] }
   }
-  return listAiVaultSubagentSessionsInBackground({ agent: args.agent, parentFilePath })
+  return listAiVaultSubagentSessionsInBackground({ agent, parentFilePath })
 }

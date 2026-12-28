@@ -54,6 +54,8 @@ import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktr
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
 import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { bindCustomAcpAgentsStore } from '../acp/launch/custom-acp-launch-registry'
+import { bindCustomCliAgentsStore } from '../agent-launch/custom-cli-agent-registry'
 
 import type {
   DesktopCoreComposition,
@@ -201,6 +203,8 @@ export async function composeDesktopCore(
   deps: DesktopCoreComposition
 ): Promise<void> {
   const { store, paths, native } = deps
+  deps.registerCleanup(bindCustomAcpAgentsStore(store))
+  deps.registerCleanup(bindCustomCliAgentsStore(store))
   // Load interrupted deletion records before listings so first paint shows Deleting.
   await prepareWorktreeRemovalsForStore(store)
   native.startObservers()

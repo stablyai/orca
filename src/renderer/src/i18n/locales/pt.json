@@ -9141,7 +9141,6 @@
         "AgentsPane": {
           "d83834f5e6": "Detectando agentes instalados…",
           "024bd95089": "agentes",
-          "e8da2af684": "Disponível para instalar",
           "ed3e110e61": "detectado",
           "03e1a5081a": "em {{value0}}",
           "25a41a9aad": "Detectar novamente os agentes instalados no servidor ativo",

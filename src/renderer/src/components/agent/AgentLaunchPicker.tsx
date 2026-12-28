@@ -2,11 +2,12 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { shallow } from '@/store/shallow'
 import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ComponentProps, ComponentType, CSSProperties, ReactNode } from 'react'
+import type { ComponentProps, ComponentType, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Terminal } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { sayStartPageSessionOption } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
@@ -33,6 +34,7 @@ import {
 } from './agent-launch-setup-state'
 import { useAgentLaunchPickerInventory } from './use-agent-launch-picker-inventory'
 import {
+  loadingTabbedBodyStyle,
   readAgentLaunchPickerPlacement,
   type AgentLaunchPickerPlacement
 } from './agent-launch-picker-placement'
@@ -45,17 +47,6 @@ import {
 const AGENT_LAUNCH_PICKER_SIDE_OFFSET = 4
 const AGENT_LAUNCH_PICKER_COLLISION_PADDING = 8
 const PLACEMENT_GAP = AGENT_LAUNCH_PICKER_SIDE_OFFSET + AGENT_LAUNCH_PICKER_COLLISION_PADDING
-
-// Matches AgentLaunchPickerDropdown's settled body height without pulling its lazy chunk.
-function loadingTabbedBodyStyle(
-  isSwitcher: boolean,
-  selectAgentOnTab: boolean | undefined,
-  choiceCount: number
-): CSSProperties {
-  return isSwitcher
-    ? { height: '292px' }
-    : { height: `calc(17rem + ${41 * ((selectAgentOnTab ? 0 : 2) + choiceCount) + 96}px)` }
-}
 
 // The open menu's rows, search and setup card load apart from the closed field; mounting warms them.
 // Contained in the popup's own boundary so a failed chunk never unmounts the composer or settings pane.
@@ -125,7 +116,7 @@ export const AgentLaunchPicker = memo(
     seedSource?: 'configured' | 'chat'
     value?: AgentPickerDraft
     draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
-    agent: AgentPickerEntry['agent'] | null
+    agent: string | null
     disabled?: boolean
     /** Agents only: no models, effort or Open as. */
     setupDisabled?: boolean
@@ -208,11 +199,12 @@ export const AgentLaunchPicker = memo(
       [inline, onOpenChange, leading, getPendingEntries, setInitialQuery]
     )
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
+    const tuiAgent = agent && isTuiAgent(agent) ? agent : null
     const observedEntries = useAgentLaunchPickerInventory(
       worktreeId,
       model,
       (open || Boolean(LaunchDefaultsFields)) && !setupDisabled && !suppliedEntries,
-      selected ?? agent ?? undefined,
+      selected ?? tuiAgent ?? undefined,
       seedSource
     )
     const entries = suppliedEntries ?? observedEntries
@@ -227,17 +219,21 @@ export const AgentLaunchPicker = memo(
       [ownsCatalog, onCatalogOpen]
     )
     const runLaunch = useCallback<ComponentProps<typeof AgentLaunchPickerMenu>['runLaunch']>(
-      (row, draft, entry) =>
-        onPick(
+      (row, draft, entry) => {
+        if (!isTuiAgent(row.agent)) {
+          return false
+        }
+        return onPick(
           row.agent,
           draft,
           entry,
           // Re-selecting an agent preserves the form's surface; a new chat row chooses Chat.
           !draft && row.agent !== agent && row.kind === 'chat' ? 'chat' : undefined
-        ),
+        )
+      },
       [onPick, agent]
     )
-    const catalogAgent = open && suppliedEntries ? (agent ?? undefined) : undefined
+    const catalogAgent = open && suppliedEntries ? (tuiAgent ?? undefined) : undefined
     useEffect(() => {
       if (catalogAgent) {
         onCatalogOpen?.(catalogAgent)
@@ -302,8 +298,9 @@ export const AgentLaunchPicker = memo(
         listsOnlyWhileOpen,
         inline === 'chip' ? sayStartPageSessionOption : undefined
       )
-      const speed = fast || inline === 'chip' ? speedLabel : undefined
-      const options = [level, speed].filter((part): part is string => Boolean(part))
+      const options = [level, fast || inline === 'chip' ? speedLabel : undefined].filter(
+        (part): part is string => Boolean(part)
+      )
       return { model, options, parts: model ? [model, ...options] : options }
     }, [entry, summaryKey, pickedModel, defaultModelLabel, listsOnlyWhileOpen, inline])
     const surface =
@@ -315,23 +312,20 @@ export const AgentLaunchPicker = memo(
           ? 'terminal'
           : undefined
     const selectLabel = t('agentPicker.select', 'Select agent')
-    // A form field shows the surface at its right edge, so the agent name stays plain.
     const surfaceAside = inline || triggerLabel !== undefined || !agent ? undefined : surface
-    const agentLabel = agent
-      ? surfaceAside
-        ? (entry?.label ?? getAgentLabel(agent))
-        : surface === 'terminal'
-          ? rowLabel({ kind: 'cli', agent }, t)
+    const baseLabel = entry?.label ?? (agent ? getAgentLabel(agent) : selectLabel)
+    const agentLabel = !agent
+      ? (emptyLabel ?? selectLabel)
+      : surfaceAside
+        ? baseLabel
+        : surface === 'terminal' && tuiAgent
+          ? rowLabel({ kind: 'cli', agent: tuiAgent }, t)
           : surface === 'chat'
-            ? `${entry?.label ?? getAgentLabel(agent)} ${t('agentPicker.chatTag', '(Chat)')}`
-            : (entry?.label ?? getAgentLabel(agent))
-      : (emptyLabel ?? selectLabel)
-    // The pill leads with the model, as a chat's does, and says when it opens a terminal instead.
+            ? `${baseLabel} ${t('agentPicker.chatTag', '(Chat)')}`
+            : baseLabel
     const terminalPill =
       inline === 'chip' && agent && triggerLabel === undefined && surface === 'terminal'
-    const shownLabel =
-      triggerLabel ??
-      (terminalPill ? (summary.model ?? entry?.label ?? getAgentLabel(agent)) : agentLabel)
+    const shownLabel = triggerLabel ?? (terminalPill ? (summary.model ?? baseLabel) : agentLabel)
     const inTerminal = t('agentPicker.inTerminal', 'in terminal')
     const shownDetail = triggerLabel
       ? triggerDetail
@@ -346,13 +340,11 @@ export const AgentLaunchPicker = memo(
         : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : terminalPill ? `, ${inTerminal}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
     useEffect(() => AgentLaunchPickerPopupBody.preload(), [])
-    // Why: with no entries the setup dropdown has nothing to search and renders blank.
     const searchable = setupDisabled || entries.length > 0
     const zeroReady =
       menu !== 'pending' && isAgentMenuZeroReady(model) && !(searchable && initialQuery.trim())
     const settled = model.state === 'settled'
     const tabbed = settled && !setupDisabled && !zeroReady
-    // The model list's height follows its rows, so it reserves none.
     const loadingTabbed = model.state === 'loading' && !setupDisabled && !usesModelPicker
     const tabbedFrame = tabbed || loadingTabbed
     const reservedBodyStyle =
@@ -373,7 +365,7 @@ export const AgentLaunchPicker = memo(
     const defaultChoice =
       triggerLabel !== undefined && (inline !== 'chip' || Boolean(triggerIcon))
         ? null
-        : (agent ?? (onSelectBlankTerminal ? 'blank' : null))
+        : (tuiAgent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
       <div className={inline ? 'min-w-0 max-w-full' : 'min-w-0 space-y-2'}>
         <DropdownMenu open={open} onOpenChange={setOpen} modal={!inline}>
@@ -484,7 +476,7 @@ export const AgentLaunchPicker = memo(
                   entries={entries}
                   pendingEntries={pendingEntries}
                   pending={Boolean(getPendingEntries)}
-                  agent={agent}
+                  agent={tuiAgent}
                   value={value}
                   draftForEntry={draftForEntry}
                   draftScope={draftScope ?? ownDraftScope}

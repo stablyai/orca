@@ -16,6 +16,7 @@ import { listedModelDescribing } from '../../../../src/shared/agent-session/opti
 import { parseStructuredLaunchSeedOptions } from '../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { usesModelSpecificAcpEfforts } from '../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -197,6 +198,7 @@ export function useBotModelChoices(
   online: boolean,
   bot: { agent: string; folderWorkspaceId: string; launch?: BotLaunch }
 ): BotModelChoices | null {
+  const t = useMobileTranslation()
   const { agent, folderWorkspaceId } = bot
   const canDiscoverEfforts = useOptionalRouteCapability(
     AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
@@ -208,8 +210,38 @@ export function useBotModelChoices(
     pickedModel: bot.launch?.model,
     supportsEffortDiscovery: canDiscoverEfforts
   })
-  if (!host || !isTuiAgent(agent)) {
+  if (!host) {
     return null
+  }
+  if (!isTuiAgent(agent)) {
+    const models: AgentPickerModel[] = host.catalog.origin === 'unknown' ? [] : host.catalog.models
+    const modelId =
+      bot.launch?.model ?? host.seed?.model ?? models.find((model) => model.isDefault)?.id
+    const model = modelId ? listedModelDescribing(models, undefined, modelId) : undefined
+    const efforts = model?.efforts ?? []
+    const effort = bot.launch?.model
+      ? bot.launch.options?.effort
+      : (bot.launch?.options?.effort ?? host.seed?.effort)
+    const effortOption: EffortOption | undefined =
+      efforts.length > 0
+        ? {
+            id: 'effort',
+            label: t('bots.settingsView.effort', 'Effort'),
+            kind: {
+              type: 'select',
+              defaultValue: model?.defaultEffort ?? efforts[0]!.value,
+              options: efforts
+            }
+          }
+        : undefined
+    return {
+      models,
+      modelId,
+      model,
+      effort: effortOption
+        ? { option: effortOption, value: effort ?? effortOption.kind.defaultValue }
+        : undefined
+    }
   }
   const entry = {
     agent,

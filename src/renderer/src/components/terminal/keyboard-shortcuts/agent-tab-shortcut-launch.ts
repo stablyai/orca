@@ -36,7 +36,7 @@ export function botOfHome(worktreeId: string) {
 }
 
 /** A bot home's saved model, effort and access for a new chat with `agent` there. */
-export function botChatDefaults(worktreeId: string, agent: TuiAgent) {
+export function botChatDefaults(worktreeId: string, agent: string) {
   const bot = isBotAgent(agent) ? botOfHome(worktreeId) : undefined
   if (!bot || !readBotHostListed(bot.hostId)) {
     return undefined
