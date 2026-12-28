@@ -3,7 +3,7 @@ import { useIndexShortcutHintPrefix } from '@/lib/keyboard/index-shortcut-hints'
 import { tabNumberShortcutDigit } from '@/lib/keyboard/tab-number-shortcuts'
 import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
 const subscribeToNothing = (): (() => void) => () => {}
 
