@@ -1,6 +1,6 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
 import { extractPrecedingDocComment } from './hover-doc-comment'
-import { countOpenParens } from './hover-signature-parens'
+import { countOpenParens, findParameterListEnd } from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
 import {
@@ -23,18 +23,10 @@ export type SymbolHoverPreview = {
   fenceLanguage: string
 }
 
-// Only a header that clearly goes on may pass this; a value or the next member stops here.
-const USUAL_SIGNATURE_LINES = 6
-const USUAL_SIGNATURE_CHARS = 600
-const MAX_SIGNATURE_LINES = 40
-const MAX_SIGNATURE_CHARS = 2000
-// `const x = create(` opens a call, whose arguments can hold a whole body.
-const INITIALIZER_CALL =
-  /^[^(]*(?:=|:\s)\s*(?:await\s+|new\s+)?(?!async\b|function\b)[\w$.]+\s*(?:<[^()]*>)?\s*\(/
-// Outside JavaScript, `x = (` opens a value rather than an arrow function's parameters.
-const PARENTHESIZED_VALUE = /^[^(]*=\s*\(/
-const HEADER_CONTINUATION = /^\s*(?:[|&](?![|&])|(?:where|throws)\b)/
-const UNFINISHED_WHERE_CLAUSE = /\n\s*where(?:\s[^]*,)?$/
+const MAX_SIGNATURE_LINES = 6
+const MAX_SIGNATURE_CHARS = 600
+const MAX_PARAMETER_LIST_LINES = 40
+const MAX_PARAMETER_LIST_CHARS = 2000
 // Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
 const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'python',
@@ -64,24 +56,32 @@ export function extractDeclarationSnippet(
   // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
   const sigLines: string[] = []
   let totalChars = 0
-  let openParens = 0
-  let hasClosedParens = false
-  let isCut = false
+  const parameterListEnd =
+    declarationStart +
+    findParameterListEnd(
+      sourceText.slice(declarationStart, declarationStart + MAX_PARAMETER_LIST_CHARS),
+      family
+    )
 
   let pos = declarationStart
-  for (let i = 0; pos <= sourceText.length; i += 1) {
+  for (let i = 0; i < MAX_PARAMETER_LIST_LINES && pos <= sourceText.length; i += 1) {
+    const isInParameterList = pos < parameterListEnd
+    if (i >= MAX_SIGNATURE_LINES && !isInParameterList) {
+      break
+    }
     const lf = sourceText.indexOf('\n', pos)
     const end = lf === -1 ? sourceText.length : lf
     const trimmed = sourceText.slice(pos, end).trimEnd()
     pos = end + 1
     if (i > 0 && trimmed.trim() === '') {
-      isCut = openParens > 0
       break
     }
-    const bounded = ellipsizeCodeUnits(
-      trimmed,
-      Math.min(USUAL_SIGNATURE_CHARS, MAX_SIGNATURE_CHARS - totalChars)
-    )
+    const maxChars = isInParameterList ? MAX_PARAMETER_LIST_CHARS : MAX_SIGNATURE_CHARS
+    const remaining = maxChars - totalChars
+    if (remaining <= 0) {
+      break
+    }
+    const bounded = ellipsizeCodeUnits(trimmed, remaining)
     sigLines.push(bounded)
     totalChars += bounded.length
 
@@ -90,35 +90,16 @@ export function extractDeclarationSnippet(
       bounded.endsWith(',') ||
       bounded.endsWith('=') ||
       bounded.endsWith('|')
-    const header = sigLines.join('\n')
-    openParens = countOpenParens(header, family)
     const closesHeader =
-      openParens === 0 &&
+      countOpenParens(sigLines.join('\n'), family) === 0 &&
       (bounded.endsWith('{') ||
         bounded.endsWith(';') ||
         bounded.endsWith(':') ||
         bounded.endsWith('=>') ||
         (i === 0 && !continuesNextLine))
-    if (closesHeader) {
-      // Type parameters on their own lines are not followed.
-      isCut = bounded.endsWith('<')
-      break
-    }
-    hasClosedParens ||= openParens === 0 && header.includes(')')
 
-    const isFull =
-      bounded !== trimmed || i + 1 >= MAX_SIGNATURE_LINES || totalChars >= MAX_SIGNATURE_CHARS
-    if (isFull || i + 1 >= USUAL_SIGNATURE_LINES || totalChars >= USUAL_SIGNATURE_CHARS) {
-      const goesOn =
-        openParens > 0
-          ? // Parentheses that open after the first ones close belong to the next member.
-            !hasClosedParens && !opensValue(header, family)
-          : continuesOnNextLine(header, sourceText, pos)
-      if (isFull || !goesOn) {
-        // After an enum member, a comma only leads to the next member.
-        isCut = goesOn || openParens > 0 || (continuesNextLine && !sigLines[0].endsWith(','))
-        break
-      }
+    if (closesHeader || totalChars >= maxChars) {
+      break
     }
   }
 
@@ -136,21 +117,7 @@ export function extractDeclarationSnippet(
     HASH_COMMENT_FAMILIES.has(family),
     family
   )
-  const signature = isCut && !dedentedSig.endsWith('…') ? `${dedentedSig}\n…` : dedentedSig
-  return { signature, docComment }
-}
-
-function opensValue(header: string, family: LanguageFamilyId): boolean {
-  return (
-    INITIALIZER_CALL.test(header) || (family !== 'ecmascript' && PARENTHESIZED_VALUE.test(header))
-  )
-}
-
-/** Finds a union member or a `where` or `throws` clause after the parentheses close. */
-function continuesOnNextLine(header: string, sourceText: string, nextPos: number): boolean {
-  const lf = sourceText.indexOf('\n', nextPos)
-  const nextLine = sourceText.slice(nextPos, lf === -1 ? undefined : lf)
-  return HEADER_CONTINUATION.test(nextLine) || UNFINISHED_WHERE_CLAUSE.test(header)
+  return { signature: dedentedSig, docComment }
 }
 
 function dedentLines(lines: readonly string[]): string[] {
