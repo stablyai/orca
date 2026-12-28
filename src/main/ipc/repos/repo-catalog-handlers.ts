@@ -9,9 +9,11 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
+  refreshDueRepoGitRemoteIdentities,
   scheduleMissingRepoGitRemoteIdentityEnrichment,
   scheduleRepoGitUsernameEnrichment
 } from '../../workspaces/catalog/lazy-repo-git-enrichment'
+import { onMainWindowFocused } from '../../window/visibility/main-window-visibility'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import { refreshProjectsWhenRetiredNoticeQueued } from './wsl-retired-notice-projects-refresh'
@@ -37,6 +39,8 @@ import { listEnvironments } from '../../../shared/remote-runtime/host-store/runt
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
+let stopRefreshingOnFocus: (() => void) | null = null
+
 export function registerRepoCatalogHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
@@ -47,6 +51,11 @@ export function registerRepoCatalogHandlers(
   const broadcastReposChanged = (): void => notifyReposChanged(mainWindow)
   // Paired and mobile clients and watchers too, not only this window.
   refreshProjectsWhenRetiredNoticeQueued(store, broadcastReposChanged)
+  // macOS window recreation re-registers these handlers.
+  stopRefreshingOnFocus?.()
+  stopRefreshingOnFocus = onMainWindowFocused(() =>
+    refreshDueRepoGitRemoteIdentities(store, broadcastReposChanged)
+  )
 
   ipc.handle('repos:list', () => {
     scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
@@ -76,7 +85,7 @@ export function registerRepoCatalogHandlers(
   // Desktop-only reads (environment registry and saved state): never wakes a stopped distro.
   ipc.handle('repos:listHostCatalogSnapshots', async () =>
     listHostRepoCatalogSeeds(
-      store,
+      store.parts.hostRepoCatalogSnapshots,
       (await listEnvironments(getAppEnvironment().getPath('userData'))).filter(
         (environment) => !isGatedOffWslHost(environment)
       )
@@ -135,7 +144,7 @@ export function registerRepoCatalogHandlers(
         return { status: 'rejected' }
       }
       const ids = Array.isArray(args?.orderedIds) ? args.orderedIds : []
-      const applied = store.reorderReposForHost(ids, hostId)
+      const applied = store.parts.repos.reorderReposForHost(ids, hostId)
       if (applied) {
         notifyReposChanged(mainWindow)
         return { status: 'applied' }
@@ -165,7 +174,11 @@ export function registerRepoCatalogHandlers(
     }
     store.removeProjectForHost({ id: args.repoId, executionHostId: hostId })
     if (host?.kind === 'runtime') {
-      forgetHostRepoCatalogRepo(store, host.environmentId, args.repoId)
+      forgetHostRepoCatalogRepo(
+        store.parts.hostRepoCatalogSnapshots,
+        host.environmentId,
+        args.repoId
+      )
     }
     invalidateAuthorizedRootsCache()
     notifyReposChanged(mainWindow)

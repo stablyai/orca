@@ -36,7 +36,7 @@ vi.mock('electron', () => ({
 }))
 
 // A group-room run reserves its turns before posting; the room here has none to reserve.
-vi.mock('../bots/bot-group-turn-reservation', () => ({
+vi.mock('../bots/groups/bot-group-turn-reservation', () => ({
   reserveGroupTurns: async () => ({ turns: [], contexts: [] })
 }))
 // The restart test runs the runtime wiring with its runtime-only parts stubbed.

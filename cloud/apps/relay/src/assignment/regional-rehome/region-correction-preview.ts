@@ -1,5 +1,7 @@
 import type { RelayDatabase, SqlRow } from '../../database/database.js'
-import { REGIONAL_REHOME_DEFAULT_HOST_COOLDOWN_MS } from '../../database/database.js'
+import {
+  REGIONAL_REHOME_DEFAULT_HOST_COOLDOWN_MS
+} from '../../database/schema/assignment-tables.js'
 import { rehomeSourceRegionAllowed } from './idle-regional-rehome-selection.js'
 import { REGIONAL_REHOME_ABORT_REPORT_WINDOW_MS } from './regional-rehome-abort-reason.js'
 import {

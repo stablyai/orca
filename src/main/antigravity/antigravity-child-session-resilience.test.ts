@@ -81,7 +81,7 @@ describe('antigravity child observer resilience and reattach invariants', () => 
         step_index: 1,
         type: 'PLANNER_RESPONSE',
         tool_calls: [{ name: 'send_message', args: { Recipient: `"${childId}"` } }]
-      })}\n`
+      })}\n${JSON.stringify({ step_index: 2, type: 'GENERIC', content: 'Message sent' })}\n`
     )
     appendFileSync(
       childLog,

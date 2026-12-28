@@ -36,6 +36,8 @@ type RepoIdentityStore = ProjectRuntimeResolutionStore & {
 
 type EnrichmentOptions = {
   onChanged?: () => void
+  /** Its Git config just changed, so an earlier "no remote" answer no longer holds. */
+  recheckRepoId?: string
 }
 
 type InFlightProbe = {
@@ -215,29 +217,49 @@ function isIdentityRefreshDue(repo: Repo, now: number): boolean {
   return dueAt <= now
 }
 
+function retireLocation(locationKey: string): void {
+  probeRetryAfterByLocation.delete(locationKey)
+  inFlightProbesByLocation.get(locationKey)?.controller.abort()
+  inFlightProbesByLocation.delete(locationKey)
+}
+
+// A row on an unreachable host can share the id; its hold stays.
+function retireMissingIdentityAnswers(allRepos: Repo[], repoId: string): boolean {
+  const missing = allRepos.filter(
+    (repo) =>
+      repo.id === repoId &&
+      repo.kind !== 'folder' &&
+      !repo.gitRemoteIdentity &&
+      getRepoProbeHostId(repo) === LOCAL_EXECUTION_HOST_ID
+  )
+  missing.map(getRepoLocationKey).forEach(retireLocation)
+  return missing.length > 0
+}
+
 function retireRemovedLocations(allRepos: Repo[]): void {
   const liveKeys = new Set(
     allRepos.filter((repo) => repo.kind !== 'folder').map(getRepoLocationKey)
   )
-  for (const locationKey of probeRetryAfterByLocation.keys()) {
+  // A wedged probe may never reach finally; retire it before this location can be re-added.
+  for (const locationKey of [
+    ...probeRetryAfterByLocation.keys(),
+    ...inFlightProbesByLocation.keys()
+  ]) {
     if (!liveKeys.has(locationKey)) {
-      probeRetryAfterByLocation.delete(locationKey)
-    }
-  }
-  for (const [locationKey, entry] of inFlightProbesByLocation) {
-    // A wedged probe may never reach finally; retire it before this location can be re-added.
-    if (!liveKeys.has(locationKey)) {
-      entry.controller.abort()
-      inFlightProbesByLocation.delete(locationKey)
+      retireLocation(locationKey)
     }
   }
 }
 
-function selectEnrichmentCandidates(store: RepoIdentityStore): Repo[] {
-  const now = Date.now()
-  const repos = store
+function listProbeableRepos(store: RepoIdentityStore): Repo[] {
+  return store
     .getRepos()
     .filter((repo) => repo.kind !== 'folder' && getRepoProbeHostId(repo) !== null)
+}
+
+function selectEnrichmentCandidates(store: RepoIdentityStore): Repo[] {
+  const now = Date.now()
+  const repos = listProbeableRepos(store)
   // Retry settled null markers: repos can gain remotes later.
   const candidates = repos.filter((repo) => !repo.gitRemoteIdentity)
   let refreshes = 0
@@ -271,10 +293,31 @@ async function enrichMissingRepoGitRemoteIdentitiesInBackground(
   }
 }
 
+/** Runs a sweep only when a resolved identity is due, so repeated window focus stays free of probes. */
+export function refreshDueRepoGitRemoteIdentities(
+  store: RepoIdentityStore,
+  onChanged: () => void
+): void {
+  const now = Date.now()
+  if (
+    listProbeableRepos(store).some(
+      (repo) => repo.gitRemoteIdentity && isIdentityRefreshDue(repo, now)
+    )
+  ) {
+    enrichMissingRepoGitRemoteIdentities(store, { onChanged })
+  }
+}
+
 export function enrichMissingRepoGitRemoteIdentities(
   store: RepoIdentityStore,
   options: EnrichmentOptions = {}
 ): void {
+  if (
+    options.recheckRepoId &&
+    !retireMissingIdentityAnswers(store.getRepos(), options.recheckRepoId)
+  ) {
+    return
+  }
   // Retire even during a stuck sweep so removed repos do not retain probes.
   try {
     retireRemovedLocations(store.getRepos())

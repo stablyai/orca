@@ -16,7 +16,7 @@ import type { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace
 import type { Store } from '../../loading-store/store'
 import { isHostBoundOpenFile } from '../../migrating-orcad-catalog/source/worktrees/orcad-source-draft-rename'
 import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
-import { wslMoveDesktopRewriteContext } from './wsl-move-desktop-rewrite'
+import { wslMoveDesktopRewriteContext } from './wsl-move-rewrite-step'
 import { WSL_MOVE_HOST_SESSION_SEED_STORE_ID } from './wsl-move-desktop-rewrite-stores'
 import { wslMoveRewriteScope, type WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 
@@ -68,7 +68,7 @@ export function wslMoveUnsavedEdits(
   return edits
 }
 
-const isHostSessionSeeded = ({ rewrittenStores }: Pick<WslMoveCutover, 'rewrittenStores'>) =>
+export const isHostSessionSeeded = ({ rewrittenStores }: Pick<WslMoveCutover, 'rewrittenStores'>) =>
   rewrittenStores.includes(WSL_MOVE_HOST_SESSION_SEED_STORE_ID)
 
 function currentUnsavedEdits(

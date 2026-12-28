@@ -51,7 +51,6 @@ import type { AgentPaneActivityChange } from '../../../shared/agent-status/prese
 import { AgentListVerdictMirror } from './agent-list-verdict-mirror'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { WorktreeTerminalStopOptions } from '../terminal/stop/worktree-terminal-stop-options'
-import type { PtyLivenessVerdict } from '../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { TerminalAgent } from '../../../shared/agent-status/identity/terminal-agent'
 import { GENERIC_PROCESS_NAME_AGENTS } from '../../../shared/agent-status/process/agent-process-recognition'
 
@@ -73,7 +72,7 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
     setRuntimeDesktopSurfaceGate(notifier ? (surface) => guardDesktopSurface(surface, lists) : null)
     setWindowPtyRelayLists(notifier ? lists : null)
     if (notifier) {
-      this.repositoryForkBackfill.start()
+      this.repositories.forkBackfill.start()
       queueMicrotask(() => this.retrySleptMailboxWakes())
     }
   }
@@ -227,8 +226,6 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
 
   abstract retireStructuredAgentSessionTabFromSnapshot(sessionId: string): boolean
 
-  abstract getPtyLivenessVerdict(ptyId: string): PtyLivenessVerdict | null
-
   abstract forgetStructuredSessionMail(sessionId: string): void
 
   abstract stopTerminalsForWorktree(
@@ -327,9 +324,9 @@ export abstract class RuntimeClientState extends OrcaRuntimeWithPtyController {
   }
 
   /** Bots whose chats' unread marks these panes may move; undefined when any bot's may have moved. */
-  protected agentListChangedBotIds(_paneKeys: ReadonlySet<string> | null): string[] | undefined {
-    return undefined
-  }
+  protected abstract agentListChangedBotIds(
+    paneKeys: ReadonlySet<string> | null
+  ): string[] | undefined
 
   protected wireActivityMarkChanges(): void {
     publishEveryonesActivityMarkChanges(this.store, (event, paneKeys) => {

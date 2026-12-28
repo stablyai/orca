@@ -10,6 +10,7 @@
  * Sleep runs before the export because the journal binds the manifest at `prepared` and never
  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
  */
+import { wslMoveErrorCode } from '../../../shared/wsl-move/wsl-move-error-code'
 import type { WslMoveRequest, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
 import {
   wslMoveRewriteDrives,
@@ -46,10 +47,8 @@ import {
   wslMoveCopyBytes
 } from './execution/wsl-move-driver-transfer'
 import { proveStillExited, WslMoveStop } from './execution/wsl-move-driver-exit-recheck'
-import {
-  refuseForUnkeptText,
-  saveWindowsBeforeCommit
-} from './execution/wsl-move-driver-window-save'
+import { refuseForUnkeptText } from './execution/wsl-move-driver-unkept-text'
+import { saveWindowsBeforeCommit } from './execution/wsl-move-driver-window-save'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
@@ -281,6 +280,7 @@ async function putBack(
   detail: string,
   cause?: unknown
 ): Promise<WslMoveResult> {
+  const failed = { migrationId, errorCode: wslMoveErrorCode(cause) }
   unlockWslMoveWindowsWithoutCommit(migrationId)
   let reset: Awaited<ReturnType<typeof resetWslMoveToZero>>
   try {
@@ -289,13 +289,13 @@ async function putBack(
       migrationId
     )
   } catch (error) {
-    return { outcome: 'waiting-for-host', migrationId, detail: `${detail}; ${errorMessage(error)}` }
+    return { outcome: 'waiting-for-host', ...failed, detail: `${detail}; ${errorMessage(error)}` }
   }
   if (reset.outcome === 'committed') {
     return finish(deps, reset.cutover.manifest.source.distro, migrationId)
   }
   if (reset.outcome === 'unverifiable') {
-    return { outcome: 'waiting-for-host', migrationId, detail: `${detail}; ${reset.reason}` }
+    return { outcome: 'waiting-for-host', ...failed, detail: `${detail}; ${reset.reason}` }
   }
   if (detail === 'wsl_move_cancelled') {
     return refusal(detail, { afterPause: true })
@@ -306,5 +306,5 @@ async function putBack(
   if (cause instanceof WslMoveStop && cause.refusal) {
     return cause.refusal
   }
-  return { outcome: 'reset', migrationId, detail }
+  return { outcome: 'reset', ...failed, detail }
 }

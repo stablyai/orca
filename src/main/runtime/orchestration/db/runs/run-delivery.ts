@@ -4,6 +4,7 @@ import { exposeMessageListTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { MailboxDeliveryBatch } from '../messages/role-mailbox-delivery'
 import type { MailTaker } from '../messages/mail-taker'
+import { MAIL_PRIORITY_ORDER_SQL } from '../messages/message-priority-order'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 
 export function requireCurrentConsumer(
@@ -118,16 +119,19 @@ export function getUnreadRunMailbox(
     conditions.push(`type IN (${types.map(() => '?').join(',')})`)
     params.push(...types)
   }
-  const indexClause = types?.length ? ' INDEXED BY idx_messages_unread_current_run_type' : ''
+  const index = types?.length
+    ? 'idx_messages_unread_current_run_type'
+    : 'idx_messages_unread_priority'
   params.push(Math.max(1, Math.floor(limit)))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MESSAGE_COLUMN_LIST names every MessageRow column.
   const rows = this.db
     .prepare(
-      `SELECT ${MESSAGE_COLUMN_LIST} FROM messages${indexClause} WHERE ${conditions.join(' AND ')}
-       ORDER BY sequence ASC LIMIT ?`
+      `SELECT ${MESSAGE_COLUMN_LIST} FROM messages INDEXED BY ${index} WHERE ${conditions.join(' AND ')}
+       ORDER BY ${MAIL_PRIORITY_ORDER_SQL} LIMIT ?`
     )
     .all(...params) as MessageRow[]
-  return exposeMessageListTimestamps(rows)
+  // Priority picks the batch; within it, a later message supersedes an earlier one.
+  return exposeMessageListTimestamps(rows.toSorted((a, b) => a.sequence - b.sequence))
 }
 
 export function hasOutstandingRunDelivery(this: OrchestrationDb, runId: string): boolean {

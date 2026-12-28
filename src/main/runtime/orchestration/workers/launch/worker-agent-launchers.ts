@@ -13,8 +13,12 @@ import { resolveLocalWindowsAgentStartupShell } from '../../../../../shared/shel
 import { resolveOpenCodeModelLaunchRoute } from '../../../../opencode/model-launch/opencode-model-startup-plan'
 import { resolveEffectiveWindowsTerminalShellAsync } from '../../../../pty/shell-startup/git-bash'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
-import type { AgentLaunchScope } from '../../../session-tabs/chat/structured-session-tab-restoration'
-import { resolveAgentLaunchRuntime } from '../../../terminal/launch/agent-launch-scope-runtime'
+import type { AgentLaunchScope } from '../../../session-tabs/chat/runtime-structured-session-tabs'
+import {
+  newWorktreeLaunchScope,
+  resolveAgentLaunchRuntime,
+  resolveLocalLaunchRuntime
+} from '../../../terminal/launch/agent-launch-scope-runtime'
 import { OrchestrationError } from '../../orchestration-error'
 import type { TerminalWorkspaceLaunchScope } from '../../terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { resolveConfiguredWorkerAgent } from './configured-worker-agent-selector'
@@ -71,6 +75,29 @@ export class WorkerAgentLaunchers {
       })
     )
     return this.resolve(selector, platform, shell)
+  }
+
+  /** Whether the target starts its agents on this host itself, where this host's model listing holds. */
+  async startsOnNativeHost(
+    agent: TuiAgent,
+    target: { repo?: string; worktree?: string }
+  ): Promise<boolean> {
+    const store = this.host.requireStore()
+    const scope = target.repo
+      ? newWorktreeLaunchScope(
+          await this.host.resolveRepoSelector(target.repo),
+          store.getSettings()
+        )
+      : await this.host.resolveLaunchScope(target.worktree ?? '')
+    const hostId = scope.folderWorkspace?.executionHostId ?? scope.repo?.executionHostId
+    if (scope.connectionId || (hostId && hostId !== 'local')) {
+      return false
+    }
+    const launchRuntime = resolveAgentLaunchRuntime(store, scope, undefined, agent)
+    return (
+      launchRuntime.platform === process.platform &&
+      !resolveLocalLaunchRuntime({ launchRuntime }, scope, store).wsl
+    )
   }
 
   async probeOpenCodeModelSupport(target: { worktree?: string; model?: string }): Promise<boolean> {

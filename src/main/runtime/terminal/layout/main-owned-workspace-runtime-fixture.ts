@@ -98,7 +98,27 @@ export async function setupMainOwnedWorkspace(
         written.add(listener)
         return () => written.delete(listener)
       },
-      setWorkspaceSession: (next: WorkspaceSessionState) => write(next),
+      parts: {
+        sessionSnapshots: { setWorkspaceSession: (next: WorkspaceSessionState) => write(next) },
+        ptyBindings: { persistPtyBinding: () => true },
+        layoutCommands: {
+          applyTabRenames: (batches: { hostId: string; renames: CommandOf<'renameTab'>[] }[]) =>
+            store.runDurableMutation(() => {
+              const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
+              for (const { hostId, renames } of batches) {
+                for (const rename of renames) {
+                  const change = applyCommandToSession(resolveHostId(hostId), current, rename)
+                  if (change.session) {
+                    write(change.session)
+                  } else if (!change.value.ok) {
+                    refused.push({ rename, code: change.value.code })
+                  }
+                }
+              }
+              return { value: refused, persist: false }
+            })
+        }
+      },
       // Queued behind earlier writes, as the Store's durable mutations are.
       applyLayoutCommand: (
         command: LayoutCommand,
@@ -126,28 +146,12 @@ export async function setupMainOwnedWorkspace(
             }
             return change.value
           }),
-      applyTabRenames: (batches: { hostId: string; renames: CommandOf<'renameTab'>[] }[]) =>
-        store.runDurableMutation(() => {
-          const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
-          for (const { hostId, renames } of batches) {
-            for (const rename of renames) {
-              const change = applyCommandToSession(resolveHostId(hostId), current, rename)
-              if (change.session) {
-                write(change.session)
-              } else if (!change.value.ok) {
-                refused.push({ rename, code: change.value.code })
-              }
-            }
-          }
-          return { value: refused, persist: false }
-        }),
       getSettings: () => ({ mobileAutoRestoreFitMs }),
       updateSettings: (updates: { mobileAutoRestoreFitMs?: number | null }) => {
         if (updates.mobileAutoRestoreFitMs !== undefined) {
           mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs
         }
       },
-      persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })
   )

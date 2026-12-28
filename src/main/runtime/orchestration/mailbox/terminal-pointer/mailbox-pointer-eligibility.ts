@@ -4,6 +4,7 @@ import {
   selectUndeliveredUnreadMessageIds,
   type MailOwnershipRow
 } from '../../db/messages/undelivered-inbox-query'
+import type { MailQueuePosition } from '../../db/messages/message-priority-order'
 import type { MessageRow, MessageType } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 
@@ -116,8 +117,8 @@ export function selectOrchestrationPointerOwnership(
     /** Only these types, by the typed inbox index. */
     types?: MessageType[]
     urgentOnly?: boolean
-    /** The previous page's last sequence. */
-    afterSequence?: number
+    /** The previous page's last message. */
+    after?: MailQueuePosition
   }
 ): MailOwnershipRow[] {
   if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
@@ -127,7 +128,7 @@ export function selectOrchestrationPointerOwnership(
   return selectUndeliveredMailOwnership(input.db, input.mailboxHandle, input.types, {
     ...pointerExclusions(input, held?.messageIds),
     urgentOnly: input.urgentOnly,
-    afterSequence: input.afterSequence,
+    after: input.after,
     limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })
 }

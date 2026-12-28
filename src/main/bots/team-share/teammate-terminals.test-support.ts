@@ -16,7 +16,7 @@ export type Rig = Awaited<ReturnType<typeof rig>>
  *  asked for, else one the daemon names in the workspace, recorded as it starts (before it
  *  registers); a kill its exit. */
 export function startTerminalsOnTheHost(r: Rig, onSpawn?: (shellOverride?: string) => void) {
-  r.runtime['graphStatus'] = 'ready'
+  r.runtime.graphAuthority.status = 'ready'
   r.runtime.setPtyController({
     spawn: committingSpawn(r.runtime, async ({ sessionId, worktreeId, shellOverride }) => {
       onSpawn?.(shellOverride)

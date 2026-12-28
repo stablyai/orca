@@ -18,6 +18,7 @@ import { withoutLayoutPersist } from '../persistence/without-layout-persist'
 
 export function useHostTerminalLayoutReconciliation({
   executeClosePane,
+  expandedPaneIdRef,
   hostRetiredLeafIdsRef,
   isActive,
   managerRef,
@@ -29,11 +30,13 @@ export function useHostTerminalLayoutReconciliation({
   restoredLayout,
   suppressLayoutPersistRef,
   tabId,
+  toggleExpandPane,
   worktreeId,
   hostLayoutLeafIdsRef
 }: Pick<
   TerminalPaneMountedController,
   | 'executeClosePane'
+  | 'expandedPaneIdRef'
   | 'hostRetiredLeafIdsRef'
   | 'isActive'
   | 'managerRef'
@@ -45,6 +48,7 @@ export function useHostTerminalLayoutReconciliation({
   | 'restoredLayout'
   | 'suppressLayoutPersistRef'
   | 'tabId'
+  | 'toggleExpandPane'
   | 'worktreeId'
 > & { hostLayoutLeafIdsRef: React.RefObject<ReadonlySet<string>> }): void {
   useEffect(() => {
@@ -160,6 +164,11 @@ export function useHostTerminalLayoutReconciliation({
     const nextActivePaneId =
       requestedPaneId ?? ownSplitActivePaneId ?? activePaneId ?? fallbackActivePaneId
     if (nextActivePaneId !== null) {
+      // An expanded sibling would keep the activated pane hidden; setActivePane alone decides focus.
+      const expandedPaneId = expandedPaneIdRef.current
+      if (expandedPaneId !== null && expandedPaneId !== nextActivePaneId) {
+        toggleExpandPane(expandedPaneId, { focus: false })
+      }
       manager.setActivePane(nextActivePaneId, { focus: isActive })
     }
     // Why ptyRecoveryStatesByPaneId: a host-retired pane whose PTY has not yet
@@ -168,6 +177,7 @@ export function useHostTerminalLayoutReconciliation({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- hostLayoutLeafIdsRef keeps the same mount-owned identity.
   }, [
     executeClosePane,
+    expandedPaneIdRef,
     isActive,
     paneCount,
     persistLayoutSnapshot,
@@ -179,6 +189,7 @@ export function useHostTerminalLayoutReconciliation({
     paneTransportsRef,
     suppressLayoutPersistRef,
     tabId,
+    toggleExpandPane,
     worktreeId
   ])
 }

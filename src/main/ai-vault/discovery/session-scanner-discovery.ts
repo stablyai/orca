@@ -56,6 +56,7 @@ export async function discoverFiles(args: {
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
   directoryPredicate?: (name: string, depth: number) => boolean
+  excludeFile?: (file: Omit<FileWithMtime, 'modifiedAt'>, signal?: AbortSignal) => Promise<boolean>
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
   // A scoped scan walks every file this agent has, not only the newest `limit`.
@@ -167,7 +168,7 @@ export async function discoverFiles(args: {
           if (args.signal?.aborted) {
             break
           }
-          files.push(await observe(path))
+          files.push(...(await observe(path)))
         }
         return files
       })
@@ -178,14 +179,14 @@ export async function discoverFiles(args: {
   // Sidecars can change without their transcript, so agents with one always restat.
   const statCache = args.contentDependencyPath ? undefined : args.statCache
 
-  async function observe(path: string): Promise<SessionFileObservation> {
+  async function observe(path: string): Promise<SessionFileObservation[]> {
     const reused = statCache?.reusable(path)
-    if (reused) {
-      return reused
+    const seen = reused ?? (await observeSessionFile(path, args.contentDependencyPath, args.signal))
+    if (!reused) {
+      statCache?.observed(path, 'file' in seen ? seen : null)
     }
-    const observation = await observeSessionFile(path, args.contentDependencyPath, args.signal)
-    statCache?.observed(path, 'file' in observation ? observation : null)
-    return observation
+    const excluded = 'file' in seen && (await args.excludeFile?.(seen.file, args.signal))
+    return excluded ? [] : [seen]
   }
 
   async function readDirectory(path: string): Promise<Dirent[]> {
@@ -224,7 +225,7 @@ export async function discoverFiles(args: {
         native
           ? queueNativeFile
           : async (path) => {
-              consume([await observe(path)])
+              consume(await observe(path))
               await args.overflow?.settle()
             }
       )

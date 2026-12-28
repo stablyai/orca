@@ -11,6 +11,7 @@ import {
   usePublishRemoteServerNoticeShowing,
   useRemoteServerNoticeClaim
 } from '../../recovery/server-outage/remote-server-notice-claims'
+import { useRelayedHostPairing } from '../../recovery/wsl/use-relayed-host-pairing'
 import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
 import {
@@ -53,8 +54,8 @@ export function createPaneRecoveryReconnect(
     const retry = (): void => {
       const transport = getTransport()
       // Why the wake first: Reconnect is the user's gesture, and only a wake fires a retry parked inside the automatic window.
-      transport?.wakeForUse?.()
-      transport?.retryRecovery?.()
+      transport?.wakeForUse?.(true)
+      transport?.retryRecovery?.(true)
     }
     // Why connect first: it pairs again, or makes the user's connect, which a pane retry alone does not.
     if (connectFirstEnvironmentId) {
@@ -132,11 +133,12 @@ export function TerminalPaneRecoveryPortals({
     setTerminalError((current) => (current === null ? null : strip(current)))
     setTerminalErrorsByPaneId((current) => mapPaneTerminalErrors(current, strip))
   }, [ownerWslDistro, setTerminalError, setTerminalErrorsByPaneId])
+  const relayedPairing = useRelayedHostPairing(ownerEnvironmentId)
   useRetryPanesWhenWslHostReturns(
     ownerEnvironmentId,
-    ownerWslHost?.state,
+    ownerWslHost?.state ?? relayedPairing.state,
     // A host held back by leftover files dead-ends its panes until it is ready too.
-    refusingUntilReady || distroToSetAside !== undefined,
+    refusingUntilReady || distroToSetAside !== undefined || relayedPairing.refused,
     paneTransportsRef,
     clearHostRefusalErrors
   )

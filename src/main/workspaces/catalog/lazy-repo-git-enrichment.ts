@@ -32,6 +32,13 @@ export function scheduleMissingRepoGitRemoteIdentityEnrichment(...args: RemoteId
     })
 }
 
+/** Nothing is due before a list call has loaded the module and set the first deadlines. */
+export function refreshDueRepoGitRemoteIdentities(
+  ...args: Parameters<typeof RepoGitRemoteIdentityEnrichment.refreshDueRepoGitRemoteIdentities>
+): void {
+  remoteIdentityModule?.refreshDueRepoGitRemoteIdentities(...args)
+}
+
 export function scheduleRepoGitUsernameEnrichment(...args: UsernameArgs): void {
   if (usernameModule) {
     usernameModule.enrichRepoGitUsernames(...args)

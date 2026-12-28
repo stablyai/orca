@@ -5,7 +5,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/se
 import { holderOfTabList, personTabListOf } from './person-workspace-target'
 import { findAddressedSessionTab } from '../layout/addressed-session-tab'
 
-type CloseTab = CloseMethods['closeMobileSessionTab']
+type CloseTab = CloseMethods['closeTabInList']
 
 export type PersonTabListCloseHost = {
   getBots(): readonly Bot[]

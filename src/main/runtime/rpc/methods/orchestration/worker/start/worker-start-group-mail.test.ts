@@ -1,13 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
-import { runtimeBotGroups } from '../../../../../../bots/bot-group-runtime'
+import { runtimeBotGroups } from '../../../../../../bots/groups/bot-group-runtime'
 import type { BotGroupTurn } from '../../../../../../../shared/bots/bot-group'
 import type { AgentMessageSource } from '../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   groupPeerScope,
   narrowGroupMailBatch
 } from '../../../../../../bots/bot-group-peer-requests'
-import { readNewestBotActingTurn } from '../../../../../../bots/bot-acting-turn-read'
+import { readNewestBotActingTurn } from '../../../../../../bots/turns/bot-acting-turn-read'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,

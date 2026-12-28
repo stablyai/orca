@@ -225,7 +225,7 @@ export function installWindowOwnershipReleaseListener(deps: {
       pendingLabels,
       hasFailed
     } = flushDraftsAndSessionForWorkspaces(workspaceKeys, () => {
-      flushPureClientDesktopOverlays()
+      void flushPureClientDesktopOverlays()
       return deps.flushPendingSessionWrite()
     })
 

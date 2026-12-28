@@ -56,6 +56,7 @@ it('points the windows at the host copies of their projects before they reload',
       unsavedFiles: async () => [],
       unlock: () => {},
       allowUnload: () => () => {},
+      onPageLeft: () => () => {},
       onLoadedOrGone: (listener) => {
         loaded.push(listener)
         return () => {}

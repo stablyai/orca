@@ -649,7 +649,7 @@ describe('layout-frame editor draft hydration across window moves', () => {
       seen === 'opening' ? beginPendingTab('opening', WS_KEY, id, { kind: 'open' }) : undefined
     try {
       vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
-      const holds = { ...NO_HOLDS, isSplitAcrossWindows: () => seen === 'elsewhere' }
+      const holds = { ...NO_HOLDS, isShownInAnotherWindow: () => seen === 'elsewhere' }
       for (const name of ['new.ts', 'another.ts']) {
         deliverRecordsUpdate(
           win,

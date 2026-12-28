@@ -46,9 +46,9 @@ export async function deliverPeerMailToBot(
   if (reply || (!named && !reach())) {
     return { to: params.to }
   }
-  db.assertPeerMailConversation(params.conversationId, peerFingerprint)
+  db.peerMail.assertPeerMailConversation(params.conversationId, peerFingerprint)
   const link = () => {
-    db.linkPeerMailMessage({
+    db.peerMail.linkPeerMailMessage({
       conversationId: params.conversationId,
       peerFingerprint,
       messageId: params.messageId,
@@ -71,7 +71,7 @@ export async function deliverPeerMailToBot(
     return 'delivered'
   }
   // A restart while a chat was made for it can leave its request held with no mail; nothing is in flight now.
-  db.releaseBotRequest(params.messageId)
+  db.botRequests.releaseBotRequest(params.messageId)
   admitting.add(params.messageId)
   try {
     const routed = await routeBotMail(

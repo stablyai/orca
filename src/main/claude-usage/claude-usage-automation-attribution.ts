@@ -11,7 +11,8 @@ import {
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
   isRunWorktreeEntry,
-  matchAutomationUsageSessions
+  matchAutomationUsageSessions,
+  pinnedSessionPredatesRun
 } from '../usage/provider-lifecycle/automation-usage-session-match'
 
 type ClaudeUsageStateAccess = {
@@ -85,6 +86,11 @@ export async function resolveAutomationRunUsage(
   const providerSessionId = input.providerSessionId ?? null
   if ((!input.worktreeId && !providerSessionId) || !input.startedAt || !input.completedAt) {
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
+  }
+
+  // Rescans only move a session's start earlier, so this run can never match.
+  if (pinnedSessionPredatesRun(access.getState().sessions, input)) {
+    return unavailable('no_matching_session', 'No Claude usage session matched this run.')
   }
 
   const scanState = await access.refresh(

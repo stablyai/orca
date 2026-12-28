@@ -15,6 +15,7 @@ import type { AcpStructuredSession } from './acp-structured-session-contract'
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
 import { acpSteerCommand, refuseLiveModelCommand } from '../turns/acp-pending-steers'
+import { acpSteerMode } from '../turns/acp-steer-mode'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
@@ -174,7 +175,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             steerCommand: acpSteerCommand(session, input.body),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
           },
-          mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
+          mail ? 'mail' : acpSteerMode(session, input.body)
         )
         this.children.staleModels.admitted(sessionId, session.options)
       })

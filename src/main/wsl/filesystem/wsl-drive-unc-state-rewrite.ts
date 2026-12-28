@@ -24,7 +24,7 @@ import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../shared/workspace-layout/edi
 import { withCrossStoreChildKey } from '../../../shared/worktree/lineage/cross-store-lineage-records'
 import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
 import { wslMoveDriveLetterOf } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drives'
-import { wslMoveRepoPaths } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
+import { wslMoveRepoPaths } from '../../../shared/wsl-move/wsl-move-repo-folders'
 import {
   isLocalFolderWorkspace,
   isLocalRepo,

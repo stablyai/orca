@@ -4,7 +4,7 @@ import type {
   WorkspaceSelectorOptions
 } from '../workspaces/catalog/workspace-selector-candidates'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
-import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as MarkPtyLivenessUnverifiable } from '../terminal/layout/terminal-input-floor'
+import type { PtyLiveness } from '../terminal/lifecycle/pty-liveness'
 import type { OrcaRuntimeWithWorktreeTerminalStops as TerminalStops } from '../terminal/stop/runtime-worktree-terminal-stops'
 import type { RuntimeRestartRecovery } from '../orchestration/terminal-authority/runtime-restart-recovery'
 import type { TerminalSurfaceIdentity } from '../workspaces/persisted-surfaces/terminal-surface-identity'
@@ -14,12 +14,8 @@ import type { SessionPtyOwnership } from '../session-lifecycle/projection/sessio
 import type { ExpiredSshPaneLeases } from '../session-lifecycle/projection/expired-ssh-pane-leases'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as ResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
 
-export type GetPtyLivenessVerdictArgs = Parameters<
-  MarkPtyLivenessUnverifiable['getPtyLivenessVerdict']
->
-export type GetPtyLivenessVerdictResult = ReturnType<
-  MarkPtyLivenessUnverifiable['getPtyLivenessVerdict']
->
+export type GetPtyLivenessVerdictArgs = Parameters<PtyLiveness['verdict']>
+export type GetPtyLivenessVerdictResult = ReturnType<PtyLiveness['verdict']>
 export type StopTerminalsForWorktreeArgs = Parameters<TerminalStops['stopTerminalsForWorktree']>
 export type StopTerminalsForWorktreeResult = ReturnType<TerminalStops['stopTerminalsForWorktree']>
 export type StopTerminalsForProjectArgs = Parameters<TerminalStops['stopTerminalsForProject']>

@@ -61,7 +61,7 @@ export class TabListFileOpen {
       }
     }
     if (file.mode === 'diff') {
-      // As `openDiff` answers on a host with no window (runtime-file-command-state.ts).
+      // As `openDiff` answers on a host with no window (runtime-workspace-commands.ts).
       throw new Error('renderer_unavailable')
     }
     const filePath = joinWorktreeRelativePath(worktree.path, file.relativePath)

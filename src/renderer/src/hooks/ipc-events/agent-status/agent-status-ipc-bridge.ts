@@ -10,6 +10,7 @@ import type {
   AgentStatusBatchEvent,
   PendingAgentStatusEvent
 } from './agent-status-bridge-types'
+import { createMissedAgentPanes } from './agent-status-missed-panes'
 import { shouldRetryPendingAgentStatusesAfterStoreUpdate } from './agent-status-pending-retry-gate'
 
 import {
@@ -57,7 +58,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
       replay: options?.replay === true
     })
     while (pendingAgentStatusEvents.length > MAX_PENDING_AGENT_STATUS_EVENTS) {
-      pendingAgentStatusEvents.shift()
+      missedPanes.note(pendingAgentStatusEvents.splice(0, 1))
     }
     schedulePendingAgentStatusFlush()
   }
@@ -73,9 +74,11 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     isFlushingAgentStatuses = true
     try {
       const now = Date.now()
-      const candidates = pendingAgentStatusEvents
-        .splice(0)
-        .filter((event) => now - event.firstSeenAt <= PENDING_AGENT_STATUS_TTL_MS)
+      const held = pendingAgentStatusEvents.splice(0)
+      const candidates = held.filter(
+        (event) => now - event.firstSeenAt <= PENDING_AGENT_STATUS_TTL_MS
+      )
+      missedPanes.note(held.filter((event) => !candidates.includes(event)))
       let results: AgentStatusApplyResult[]
       try {
         results = applyAgentStatusBatch(
@@ -101,10 +104,16 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     }
   }
 
+  const missedPanes = createMissedAgentPanes(
+    pendingAgentStatusEvents,
+    liveAgentStatusBurstQueue,
+    applyAgentStatusBatch
+  )
   const applyAgentStatus = createAgentStatusEventApplicator({
     pendingAgentStatusEvents,
     transientClearWatermarkByConnectionId,
-    enqueuePendingAgentStatus
+    enqueuePendingAgentStatus,
+    missedPanes
   })
   const startupSnapshot = registerAgentStatusStartupSnapshot()
   let snapshotRequestedForReadyWindow = false
@@ -132,6 +141,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     }
     snapshotRequestedForReadyWindow = true
     const requestId = ++snapshotRequestId
+    missedPanes.voidRead()
     const shouldPruneMissingLocal = pendingReconnectPrune
     pendingReconnectPrune = false
     const liveDuringPull = shouldPruneMissingLocal ? new Set<string>() : null
@@ -222,21 +232,6 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     }
   }
 
-  function drainQueuedLiveAgentStatusesForPane(paneKey: string): void {
-    const queuedForPane: AgentStatusIpcPayload[] = []
-    const remaining: AgentStatusIpcPayload[] = []
-    for (const queued of liveAgentStatusBurstQueue) {
-      if (queued.paneKey === paneKey) {
-        queuedForPane.push(queued)
-      } else {
-        remaining.push(queued)
-      }
-    }
-    liveAgentStatusBurstQueue.length = 0
-    liveAgentStatusBurstQueue.push(...remaining)
-    applyLiveAgentStatusBatch(queuedForPane)
-  }
-
   function enqueueLiveAgentStatus(data: AgentStatusIpcPayload): void {
     livePaneKeysDuringReconnectPull?.add(data.paneKey)
     const now = Date.now()
@@ -263,7 +258,8 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
   registerAgentStatusListeners({
     unsubs,
     enqueueLiveAgentStatus,
-    drainQueuedLiveAgentStatusesForPane,
+    applyLiveAgentStatusBatch,
+    missedPanes,
     pendingAgentStatusEvents,
     transientClearWatermarkByConnectionId,
     liveAgentStatusBurstQueue
@@ -293,6 +289,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     ) {
       flushPendingAgentStatuses()
     }
+    missedPanes.onStoreUpdate(state, previousState)
     syncAgentHookCompletionNotificationsForStoreUpdate(state, previousState)
   })
 
@@ -300,6 +297,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     disposeAsyncState: () => {
       disposed = true
       startupSnapshot.dispose()
+      missedPanes.dispose()
       snapshotRequestId += 1
       livePaneKeysDuringReconnectPull = null
       pendingReconnectPrune = false

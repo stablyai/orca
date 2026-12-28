@@ -174,7 +174,7 @@ beforeEach(() => {
   for (const { id, bot, actsFor } of SESSIONS) {
     workspaceOf.set(id, folderWorkspaceKey(bot.folderWorkspaceId))
     if (actsFor) {
-      db.recordBotConversationActsFor(id, { actsFor })
+      db.botConversationActsFor.recordBotConversationActsFor(id, { actsFor })
     }
   }
   setStructuredAgentSessionHost(

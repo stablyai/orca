@@ -3,7 +3,7 @@ import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-t
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
+import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {

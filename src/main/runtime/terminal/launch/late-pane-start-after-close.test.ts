@@ -21,17 +21,18 @@ const SPLIT_LEAF = '33333333-3333-4333-8333-333333333333'
 const LATE_PTY_ID = 'pty-split-late'
 
 type RuntimeInternals = {
-  store: { setWorkspaceSession: (next: unknown) => void }
+  store: { parts: { sessionSnapshots: { setWorkspaceSession: (next: unknown) => void } } }
   mobileSessionTabsByWorktree: MobileSessionSnapshotsByWorktree
-  notifyMobileSessionTabsChangedNow: (worktreeId: string, changeSequence: number) => void
   toMobileSessionTabsResult: (
     snapshot: RuntimeMobileSessionTabsSnapshot
   ) => RuntimeMobileSessionTabsResult
-  deliverTerminalStartupFollowup: (
-    terminal: { incarnationId?: string },
-    launchOpts: unknown,
-    adoptedStablePane: boolean
-  ) => Promise<unknown>
+  agentTerminalLaunches: {
+    deliverFollowup: (
+      terminal: { incarnationId?: string },
+      launchOpts: unknown,
+      adoptedStablePane: boolean
+    ) => Promise<unknown>
+  }
   applySplitWorkspaceCommand: (command: WindowLayoutCommand) => Promise<{ ok: boolean }>
   recordPtyWorktree: (
     ptyId: string,
@@ -67,7 +68,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     })
 
     const current = fixture.session()
-    internals.store.setWorkspaceSession({
+    internals.store.parts.sessionSnapshots.setWorkspaceSession({
       ...current,
       terminalPtyIncarnationsByPaneKey: {
         ...current.terminalPtyIncarnationsByPaneKey,
@@ -100,7 +101,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
       spawn: async () => {
         const current = fixture.session()
         const layout = current.terminalLayoutsByTabId[TAB_ID]!
-        internals.store.setWorkspaceSession({
+        internals.store.parts.sessionSnapshots.setWorkspaceSession({
           ...current,
           terminalLayoutsByTabId: {
             ...current.terminalLayoutsByTabId,
@@ -132,8 +133,9 @@ describe('late pane start racing rapid split/equalize/close', () => {
       folderWorkspace: null
     })
 
-    const originalDeliverFollowup = internals.deliverTerminalStartupFollowup.bind(runtime)
-    vi.spyOn(internals, 'deliverTerminalStartupFollowup').mockImplementation(
+    const launches = internals.agentTerminalLaunches
+    const originalDeliverFollowup = launches.deliverFollowup.bind(launches)
+    vi.spyOn(launches, 'deliverFollowup').mockImplementation(
       async (terminal, launchOpts, adoptedStablePane) => {
         // Inventory/restart registers a newer process reusing the same PTY ID while the split stays open.
         internals.recordPtyWorktree(LATE_PTY_ID, WORKTREE_ID, {
@@ -185,7 +187,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
       spawn: async () => {
         const current = fixture.session()
         const layout = current.terminalLayoutsByTabId[TAB_ID]!
-        internals.store.setWorkspaceSession({
+        internals.store.parts.sessionSnapshots.setWorkspaceSession({
           ...current,
           terminalLayoutsByTabId: {
             ...current.terminalLayoutsByTabId,
@@ -217,8 +219,9 @@ describe('late pane start racing rapid split/equalize/close', () => {
       folderWorkspace: null
     })
 
-    const originalDeliverFollowup = internals.deliverTerminalStartupFollowup.bind(runtime)
-    vi.spyOn(internals, 'deliverTerminalStartupFollowup').mockImplementation(
+    const launches = internals.agentTerminalLaunches
+    const originalDeliverFollowup = launches.deliverFollowup.bind(launches)
+    vi.spyOn(launches, 'deliverFollowup').mockImplementation(
       async (terminal, launchOpts, adoptedStablePane) => {
         await internals.applySplitWorkspaceCommand({
           type: 'closePane',

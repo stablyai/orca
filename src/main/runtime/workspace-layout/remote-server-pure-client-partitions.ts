@@ -142,13 +142,13 @@ export class RemoteServerPureClientPartitions {
     windowKey: string,
     cacheForEnv: (environmentId: string) => ReadableRemoteLayoutCache | undefined
   ): void {
-    const live = this.hooks.getLiveWindowKeys?.() ?? []
+    this.overlay.releaseClosedWindow(windowKey)
     for (const [envId, windows] of this.settledWindowsByEnv) {
       windows.delete(windowKey)
       if (
         !this.handoverSettledEnvs.has(envId) &&
         !this.verifiedNonPureEnvs.has(envId) &&
-        allLiveWindowsHaveSettled(windows, live)
+        allLiveWindowsHaveSettled(windows, this.hooks.getLiveWindowKeys?.() ?? [])
       ) {
         this.promoteFrozen(envId, snapshotMapFromRemoteCache(cacheForEnv(envId)))
       }

@@ -275,7 +275,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     // Reused PTY ids must not inherit predecessor title/parser state.
     this.disposePtyTitleTracker(ptyId)
     this.oscTitleScanTailByPtyId.delete(ptyId)
-    this.clearPtyEscapeTail(ptyId)
+    this.escapeTails.clear(ptyId)
     this.terminalCwds.dropPartialReport(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
     this.agentPromptLifecycles.forgetTurns(ptyId)

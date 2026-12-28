@@ -198,7 +198,13 @@ export const GITLAB_METHODS = [
     share: 'not-shared',
     params: MergeMr,
     handler: async (params, { runtime }) =>
-      runtime.mergeGitLabRepoMR(params.repo, params.iid, params.method, params.projectRef)
+      runtime.mergeGitLabRepoMR(
+        params.repo,
+        params.iid,
+        params.method,
+        params.projectRef,
+        params.expectedHeadSha
+      )
   }),
   defineMethod({
     name: 'gitlab.updateMRState',

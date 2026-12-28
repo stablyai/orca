@@ -28,7 +28,7 @@ async function headlessServerWithOnePane() {
     const session = sessions.getWorkspaceSession()
     const layout = tabId ? session.terminalLayoutsByTabId[tabId] : undefined
     if (tabId && leafId && layout) {
-      sessions.setWorkspaceSession({
+      sessions.parts.sessionSnapshots.setWorkspaceSession({
         ...session,
         terminalLayoutsByTabId: {
           ...session.terminalLayoutsByTabId,
@@ -118,7 +118,7 @@ describe('opening a pane while its server is putting it to sleep', () => {
       updatedAt: 1
     }
     const session = server.sessions.getWorkspaceSession()
-    server.sessions.setWorkspaceSession({
+    server.sessions.parts.sessionSnapshots.setWorkspaceSession({
       ...session,
       sleepingAgentSessionsByPaneKey: { [paneKey]: record }
     })

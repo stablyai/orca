@@ -26,6 +26,8 @@ export type WslMoveLeftOutProject = WslMoveRowRef & {
   hostPath: string
   /** Main found a project at that folder on the host. */
   onHost: boolean
+  /** Some of its folders are outside the distro, so the host can't open them. */
+  hasOutsideFolders?: boolean
 }
 
 export type WslMoveLeftOutStep = 'add' | 'remove'

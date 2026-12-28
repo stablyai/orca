@@ -199,15 +199,19 @@ async function runningCodexPane(
     withRuntimePaneAdmission({
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => ['local'],
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            session = next
+          }
+        },
+        ptyBindings: { persistPtyBinding: () => true }
       },
       getSettings: () => settings,
       getRepos: () => [repo],
       getRepo: (id: string) => (id === repo.id ? repo : undefined),
       getAllWorktreeMeta: () => ({}),
       setWorktreeMeta: (_target: unknown, updates: Record<string, unknown>) => updates,
-      persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })
   )

@@ -37,6 +37,7 @@ export type HostedReviewActionInfo = Pick<
       | 'mergeQueueRequired'
       | 'mergeStateStatus'
       | 'gitlabProject'
+      | 'headSha'
     >
   >
 
@@ -112,7 +113,8 @@ export function useHostedReviewActions({
               repoId: repo.id,
               iid: review.number,
               projectRef: review.gitlabProject,
-              method
+              method,
+              expectedHeadSha: review.headSha ?? null
             })
           : await mergeGitHubHostedReview({
               repo,
@@ -142,6 +144,7 @@ export function useHostedReviewActions({
       onRefreshReview,
       repo,
       review.gitlabProject,
+      review.headSha,
       review.mergeQueueRequired,
       review.number,
       setActionError,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getDefaultUIState } from '../../../../shared/orca-profiles/constants'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
+import { HeldLayouts } from '../../loading-store/workspace-sessions/held-layouts'
 import { addTerminal, fleet, key, leaf } from '../pane-admission/pane-admission-slice.test-fixture'
 import type { TerminalTopologyCommitContext } from '../terminal-topology-commit'
 import { commitLayoutCommand } from './layout-command-commit'
@@ -111,7 +111,7 @@ describe('a tab move between windows (stage 2 group transfer)', () => {
       hostIds: () => [LOCAL_EXECUTION_HOST_ID],
       getSession: () => state.workspaceSession,
       markDirty: () => {},
-      editorViews: { heldLayouts: new Map<typeof LOCAL_EXECUTION_HOST_ID, PartitionHeldLayout>() }
+      heldLayouts: new HeldLayouts()
     }
     const created = commitLayoutCommand(
       [LOCAL_EXECUTION_HOST_ID],
@@ -161,7 +161,7 @@ describe('a tab move between windows (stage 2 group transfer)', () => {
       hostIds: () => [LOCAL_EXECUTION_HOST_ID],
       getSession: () => state.workspaceSession,
       markDirty: () => {},
-      editorViews: { heldLayouts: new Map<typeof LOCAL_EXECUTION_HOST_ID, PartitionHeldLayout>() }
+      heldLayouts: new HeldLayouts()
     }
     const before = state.workspaceSession
     let ran = 0

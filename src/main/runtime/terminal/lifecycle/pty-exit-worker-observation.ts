@@ -1,8 +1,7 @@
-import { OrcaRuntimeWithHasRecentTerminalOutputPath } from '../output/terminal-output-path'
+import { OrcaRuntimeWithTerminalSizes } from '../layout/terminal-sizes-runtime'
 import { PtyExitFacts } from './pty-exit-facts'
-import { PtyExitListeners } from './pty-exit-listeners'
 import { TerminalWorkerModelWait } from './terminal-worker-model-wait'
-import type { TerminalModelWait } from '../../../agent-hooks/server/terminal-model-waits'
+import type { TerminalModelWait } from '../../../agent-hooks/server/turns/terminal-model-waits'
 import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   type TerminalExitCause,
@@ -26,7 +25,7 @@ import { agentExitEnding, CLOSED_WORKER_GONE } from './agent-exit-ending'
 import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 
 /** A worker's terminal ending or losing its agent, told to the Dispatch it runs. */
-export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithHasRecentTerminalOutputPath {
+export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithTerminalSizes {
   abstract resolveTerminalPane(paneKey: string): RuntimeTerminalResolvePane
 
   protected readonly ptyExitFacts = new PtyExitFacts(
@@ -48,12 +47,6 @@ export abstract class RuntimePtyExitWorkerObservation extends OrcaRuntimeWithHas
     },
     this.ptyExitFacts
   )
-
-  protected readonly ptyExitListeners = new PtyExitListeners({
-    hasRecord: (ptyId) => this.ptysById.has(ptyId),
-    isKnownExited: (ptyId) => this.isPtyKnownExited(ptyId),
-    getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId)
-  })
 
   private readonly terminalWorkerModelWait = new TerminalWorkerModelWait({
     getDb: () => this._orchestrationDb,

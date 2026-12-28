@@ -22,7 +22,6 @@ export function resumePendingOrchestrationMailboxPointer(args: {
   messages: readonly OrchestrationMailboxPointerMessage[]
 }): boolean {
   const { ptyId } = args.terminal
-  const newestSequence = args.messages.at(-1)?.sequence
   const expectedTarget = args.deps.resolveSubmitTarget(ptyId)
   const staged = args.messages[0]
   const messageIds = args.messages.map((message) => message.id)
@@ -34,7 +33,6 @@ export function resumePendingOrchestrationMailboxPointer(args: {
       }
     : null
   if (
-    newestSequence === undefined ||
     !expectedTarget ||
     !staged ||
     staged.pointer_pty_id !== ptyId ||

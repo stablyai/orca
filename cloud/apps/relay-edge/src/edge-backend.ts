@@ -220,7 +220,7 @@ export function edgeBackend(env: Env, objectStore?: { database: RelayDatabase; a
   return new StoreBackend(database, new PostgresAssignments(database, config.cellId))
 }
 
-// Control command failures, as the cells report them (host-session-registry controlErrorCode):
+// Control command failures, as the cells report them (control-commands controlErrorCode):
 // intentional store codes and slugs pass through; anything else could carry the database URL.
 export function controlErrorCode(error: unknown): string {
   if (error instanceof RelayStoreError) { return error.code }

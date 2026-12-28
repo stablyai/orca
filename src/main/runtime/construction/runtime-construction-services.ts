@@ -56,6 +56,10 @@ import type { TerminalInputHolds } from '../terminal/wait/terminal-input-holds'
 import type { TuiIdleHookTurns } from '../terminal/wait/tui-idle-hook-turns'
 import type { LeafPtyAbsence } from '../terminal/input/leaf-pty-absence'
 import type { AgentPromptRequestCorrelation } from '../terminal/input/agent-prompt-request-correlation'
+import type { LaunchedAgentForegrounds } from '../terminal/wait/launched-agent-foregrounds'
+import type { AgentSenderFrames } from '../session-tabs/publication/agent-sender-frames'
+import type { StructuredSessionStartup } from '../session-tabs/chat/structured-session-startup'
+import type { SessionTabsPublication } from '../session-tabs/publication/session-tabs-publication'
 
 export abstract class RuntimeConstructionServices {
   protected abstract readonly getAgentStatusSnapshotForPaneFn:
@@ -123,8 +127,6 @@ export abstract class RuntimeConstructionServices {
     ...args: Calls.ResolveTerminalWorkspaceLaunchScopeArgs
   ): Calls.ResolveTerminalWorkspaceLaunchScopeResult
 
-  protected abstract handleGraphReloadTimeout(windowId: number): void
-  protected abstract flushScheduledMobileSessionTabsChanged(worktreeId: string): void
   abstract touchSessionTabList(
     list: TabListRef,
     options?: { immediate?: boolean; statusPaneKeys?: readonly string[]; terminalOnly?: boolean }
@@ -144,7 +146,7 @@ export abstract class RuntimeConstructionServices {
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string, tail: string): string | null
   protected abstract isAgentSettledForDelivery(ptyId: string): boolean
   abstract getPtyOutputSequence(ptyId: string): number
-  protected abstract confirmReattachedRestTitle(ptyId: string, agent: TuiAgent): Promise<boolean>
+  protected abstract readonly launchedAgentForegrounds: LaunchedAgentForegrounds
   protected abstract headlessTerminals: Map<string, RuntimeHeadlessTerminal>
   protected abstract getLeafKey(tabId: string, leafId: string): string
   /** Sole reader of a PTY record's tab/pane copies. */
@@ -184,7 +186,10 @@ export abstract class RuntimeConstructionServices {
   protected abstract readonly agentPromptLifecycles: AgentPromptLifecycles
   protected abstract makeDecorativeTitleGateKey(rawTitle: string, normalizedTitle: string): string
   protected abstract readonly nativeChatLaunchDraftOwner: NativeChatLaunchDraftOwner
-  protected abstract scheduleMobileSessionTabsChanged(worktreeId: string): void
+  protected abstract readonly sessionTabsPublication: SessionTabsPublication
+  protected abstract readonly agentSenderFrames: AgentSenderFrames
+  protected abstract readonly structuredSessionStartup: StructuredSessionStartup
+  abstract refreshAgentSenderAssociations(): Promise<void>
   protected abstract emitClientEvent: RuntimeClientEventBus['emit']
   protected abstract getOrchestrationDbIfAvailable(): OrchestrationDb | null
   abstract showTerminal(handle: string): Promise<RuntimeTerminalShow>
@@ -204,7 +209,6 @@ export abstract class RuntimeConstructionServices {
     context?: IdentityRead,
     rows?: AgentStatusIpcPayload[]
   ): ReturnType<typeof readOrchestrationFleetAgentStatusSnapshot>
-  protected abstract assertStableReadyGraph(expectedGraphEpoch: number): void
   protected abstract getValidatedExplicitWorktreeIdSelector(
     selector: string | undefined
   ): string | null
@@ -270,6 +274,7 @@ export abstract class RuntimeConstructionServices {
   protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
   abstract notifyMessageArrived(handle: string, type?: string, escalationId?: string): void
   protected abstract resolveWorkspaceSelector(...args: Calls.SelectorArgs): Calls.SelectorResult
+  protected abstract isFrozenForQuit(): boolean
   protected abstract refreshPtyWorktreeRecordsWithControllerInventory(
     resolvedWorktrees: ResolvedWorktree[],
     targetWorktreeId?: string | null,

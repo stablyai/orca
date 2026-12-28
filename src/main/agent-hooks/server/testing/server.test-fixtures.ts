@@ -1,6 +1,6 @@
 import './memory-agent-identity-store.test-fixture'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { createProgramStatusProjector } from '../../../../shared/program-status/agent-status-projector'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { createProgramStatusProjector } from '#shared/program-status/agent-status-projector'
 import type { AgentHookServer } from '../agent-hook-server'
 
 export const LEAF_1 = '11111111-1111-4111-8111-111111111111'

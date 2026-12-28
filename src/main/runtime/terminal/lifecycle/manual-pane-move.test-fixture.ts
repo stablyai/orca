@@ -70,7 +70,7 @@ export async function setupMove(
   if (['failed create', 'idle', 'drag', 'stop failed'].includes(scenario)) {
     pane.pty.launchEvidence = undefined
     const layout = store.getWorkspaceSession!('local')
-    store.setWorkspaceSession!(
+    store.parts!.sessionSnapshots!.setWorkspaceSession!(
       {
         ...layout,
         sleepingAgentSessionsByPaneKey: {
@@ -151,7 +151,7 @@ export async function setupMove(
     controller.claimStablePaneCreate = () => {
       const layout = store.getWorkspaceSession!('local')
       const record = layout.sleepingAgentSessionsByPaneKey![PANE_KEY]
-      store.setWorkspaceSession!(
+      store.parts!.sessionSnapshots!.setWorkspaceSession!(
         {
           ...layout,
           sleepingAgentSessionsByPaneKey: {

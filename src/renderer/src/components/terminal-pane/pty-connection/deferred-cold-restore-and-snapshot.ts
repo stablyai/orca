@@ -13,7 +13,6 @@ import type { FreshSpawnOptions, ColdRestoreAgentResumeStartup } from './startup
 
 import type { DeferredColdRestoreSession } from './deferred-cold-restore-and-snapshot-session'
 import { bindCaptureTransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
-import { initializeHiddenOutputRestoreState } from './output-restore/hidden-output-restore-state'
 
 import { bindReplayDataDrain } from './output/replay-data-drain'
 import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
@@ -227,42 +226,6 @@ export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreS
   }
 
   bindCaptureTransportOutputCallbacks(session)
-  initializeHiddenOutputRestoreState(session)
-  session.setRestoredSnapshotBaseline = function (
-    ptyId: string,
-    snapshot: { seq?: number; pendingDeliveryStartSeq?: number },
-    paintsContent: boolean
-  ): void {
-    if (typeof snapshot.seq !== 'number') {
-      session.clearRestoredSnapshotBaseline()
-      return
-    }
-    // Only painted cell content can back a seq baseline that permanently suppresses redelivery; blank images cannot (STA-5179).
-    if (snapshot.seq > 0 && !paintsContent) {
-      session.clearRestoredSnapshotBaseline()
-      return
-    }
-    const windowStartSeq =
-      typeof snapshot.pendingDeliveryStartSeq === 'number'
-        ? Math.min(snapshot.pendingDeliveryStartSeq, snapshot.seq)
-        : null
-    if (windowStartSeq !== null && windowStartSeq >= snapshot.seq) {
-      // An empty pending backlog cannot redeliver earlier seqs; arming a baseline would drop new output from restarted/foreign counters.
-      session.clearRestoredSnapshotBaseline()
-      return
-    }
-    session.restoredSnapshotBaselineSeq = snapshot.seq
-    session.restoredSnapshotBaselinePtyId = ptyId
-    session.restoredSnapshotExpectedStartSeq = snapshot.seq
-    session.restoredSnapshotDeliveryWindowStartSeq = windowStartSeq
-  }
-
-  session.clearRestoredSnapshotBaseline = function (): void {
-    session.restoredSnapshotBaselineSeq = null
-    session.restoredSnapshotBaselinePtyId = null
-    session.restoredSnapshotExpectedStartSeq = null
-    session.restoredSnapshotDeliveryWindowStartSeq = null
-  }
   session.foregroundImmediateBudget = createForegroundImmediateBudget()
   session.foregroundRewriteChunkEndedWithCarriageReturn = false
   session.foregroundRewriteCsiScanTail = ''

@@ -154,7 +154,7 @@ it("resolves a moved folder's chat with its rows gone, and never as its host twi
   })
   // Set after load: load normalization would re-home a host folder row to this computer.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test only replaces the loaded folder rows.
-  const state = (store as unknown as { state: PersistedState }).state
+  const state = (store as unknown as { runtime: { state: PersistedState } }).runtime.state
   const selector = 'id:folder:folder-1'
 
   state.folderWorkspaces = [folderRow('local', MOVED_FOLDER_PATH)]

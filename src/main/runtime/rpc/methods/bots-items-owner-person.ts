@@ -8,8 +8,8 @@ import {
   sameBotItemActivityMarks,
   type BotItemActivityMark
 } from '../../../../shared/bots/items/bot-item-activity-marks'
-import { BotItemError } from '../../../bots/bot-item-error'
-import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/bot-item-author'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import { BOT_ITEM_OWNER_VIEWER } from '../../../bots/items/bot-item-author'
 import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
 import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import { isOwnersView } from '../../../bots/team-share/teammate-view-caller'

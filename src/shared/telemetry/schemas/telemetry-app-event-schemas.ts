@@ -55,6 +55,8 @@ export const appOpenedSchema = lazyZodSchema(() =>
       app_rail_enabled: z.boolean().optional(),
       activity_center_enabled: z.boolean().optional(),
       app_rail_auto_hide: z.boolean().optional(),
+      slack_question_cards_enabled: z.boolean().optional(),
+      bot_workspace_cleanup_enabled: z.boolean().optional(),
       hook_profile: agentHookProfileSchema.optional(),
       hooks: agentHookStateSchema.optional(),
       surface: agentHookSurfaceSchema.optional(),

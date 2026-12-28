@@ -57,6 +57,8 @@ export type PullRequestLookupData = {
 export type PullRequestLookupPolicy = {
   accepts: (data: PullRequestLookupData, prRepo: OwnerRepo | null) => Promise<boolean>
   isRejected: (prRepo: OwnerRepo, number: number) => boolean
+  /** Records a PR refused outside `accepts`, so a remembered number cannot bring it back. */
+  reject: (data: PullRequestLookupData, prRepo: OwnerRepo) => void
   rejectedPRUrls: ReadonlySet<string>
 }
 

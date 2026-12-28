@@ -32,7 +32,11 @@ import {
   classifyLocalWslProject,
   type WslUsageSnapshotInput
 } from './wsl-usage-snapshot'
-import { collectWslProjects, type WslUsageStore } from './wsl-usage-projects'
+import {
+  collectWslProjects,
+  countProjectsOnUnknownDrives,
+  type WslUsageStore
+} from './wsl-usage-projects'
 import { gatherWslUsageMoveState } from './wsl-usage-move-state'
 import { legacyWslAuthDrainOutcomeCounts } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 
@@ -159,6 +163,7 @@ export async function gatherWslUsageSnapshotInput(
     wslPackageVersion: readWslPackageVersion(),
     wslAvailableCached: getCachedWslAvailability(),
     projects,
+    projectsOnUnknownDrives: countProjectsOnUnknownDrives(store),
     windowsDriveReposWithWslWorktrees: await countWindowsDriveReposWithWslWorktrees(store),
     wslHostsGateOpen: gateOpen,
     wslHostsGateState: wslHostsGateState(),

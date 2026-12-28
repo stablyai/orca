@@ -3,12 +3,7 @@ import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-s
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
 import { resolveStatusBarCompactChangeNoticeDismissed } from '../../../../shared/status-bar/status-bar-compact-change-notice'
 import { migrateExplorerDisplayRoots } from '../../../../shared/file-listing/file-explorer-display-root'
-import {
-  getWorktreeCardModeProperties,
-  isCurrentCompactWorktreeCardProperties,
-  isDefaultedCompactWorktreeCardProperties,
-  normalizeWorktreeCardProperties
-} from '../../../../shared/worktree/row-display/card-properties'
+import { getWorktreeCardModeProperties } from '../../../../shared/worktree/row-display/card-properties'
 import { isExistingPersistedProfile } from '../../../../shared/sidebar-list/sections/project-order-manual-default-notice'
 import { resolveUsagePercentageDisplayChangeNoticeDismissed } from '../../../../shared/status-bar/usage-percentage-display-change-notice'
 import { normalizePersistedWorkspaceStatuses } from '../../../../shared/workspace/status/workspace-statuses'
@@ -20,13 +15,68 @@ import {
   normalizeSortBy
 } from '../../applying-settings/ui-selection-normalization'
 import { stripMainOwnedTelemetryMarkerFromUI } from '../../applying-settings/ui-interaction-merge'
-import {
-  readDeprecatedExperimentFlag,
-  resolveSetupGuideSidebarDismissedOnLoad
-} from '../../applying-settings/onboarding-normalization'
+import { resolveSetupGuideSidebarDismissedOnLoad } from '../../applying-settings/onboarding-normalization'
+import { migrateLoadedWorktreeCardProperties } from './migrate-loaded-worktree-card-properties'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+
+/** Stamps of migrations that run once; a profile missing any of them is saved with it set. */
+const ONE_SHOT_UI_STAMPS = [
+  '_explorerDisplayRootMigrated',
+  '_workspaceStatusesDefaultOrderMigrated',
+  '_workspaceStatusesReorderedDefaultRepaired',
+  '_workspaceStatusesDefaultWorkflowMigrated',
+  '_workspaceStatusesDefaultVisualsMigrated',
+  '_inlineAgentsDefaultedForAllUsers',
+  '_expandedWorktreeCardPropertiesDefaulted',
+  '_jiraIssueWorktreeCardPropertyDefaulted',
+  '_hostWorktreeCardPropertyDefaulted'
+] as const satisfies readonly (keyof PersistedState['ui'])[]
+
+/** The retired Appearance setting seeds chrome only without an explicit preference. */
+function resolveRightSidebarOpen(parsed: PersistedState, defaults: PersistedState): boolean {
+  if (typeof parsed.ui?.rightSidebarOpen === 'boolean') {
+    return parsed.ui.rightSidebarOpen
+  }
+  return typeof parsed.settings?.rightSidebarOpenByDefault === 'boolean'
+    ? parsed.settings.rightSidebarOpenByDefault
+    : defaults.ui.rightSidebarOpen
+}
+
+function resolveUsageDisplayNotices(parsed: PersistedState, onboarding: OnboardingState) {
+  const isExistingProfile = isExistingPersistedProfile({
+    repoCount: parsed.repos?.length ?? 0,
+    onboardingClosedAt: onboarding.closedAt,
+    ui: parsed.ui
+  })
+  // Only upgraded profiles on the new default need the usage-display notice.
+  const percentageNoticeDismissed = resolveUsagePercentageDisplayChangeNoticeDismissed({
+    rawDismissed: parsed.ui?.usagePercentageDisplayChangeNoticeDismissed,
+    rawUsagePercentageDisplay: parsed.ui?.usagePercentageDisplay,
+    isExistingProfile
+  })
+  const statusBarCompactChangeNoticeDismissed = resolveStatusBarCompactChangeNoticeDismissed({
+    rawDismissed: parsed.ui?.statusBarCompactChangeNoticeDismissed,
+    rawUsageMode: parsed.ui?.statusBarUsageMode,
+    isExistingProfile
+  })
+  return {
+    // Compact rollout notice supersedes the percentage notice.
+    usagePercentageDisplayChangeNoticeDismissed:
+      percentageNoticeDismissed || !statusBarCompactChangeNoticeDismissed,
+    statusBarCompactChangeNoticeDismissed
+  }
+}
+
+/** Whether the raw view must be repaired on disk before defaults hide its legacy Search shape. */
+function explorerViewNeedsSave(
+  saved: unknown,
+  normalized: PersistedState['ui']['rightSidebarExplorerView'],
+  defaults: PersistedState
+): boolean {
+  return (saved === undefined ? defaults.ui.rightSidebarExplorerView : saved) !== normalized
+}
 
 export function normalizeLoadedUiState(
   parsed: PersistedState,
@@ -36,182 +86,41 @@ export function normalizeLoadedUiState(
   osc52ClipboardNoticePending: boolean,
   markNeedsSave: () => void
 ): PersistedState['ui'] {
-  const explorerDisplayRootByWorktree = migrateExplorerDisplayRoots(
-    parsed.ui?.explorerDisplayRootByWorktree,
-    parsed.ui?._explorerDisplayRootMigrated === true,
-    parsed.worktreeMeta ?? {}
-  )
-  if (parsed.ui?._explorerDisplayRootMigrated !== true) {
-    markNeedsSave()
-  }
-  const rawSort = parsed.ui?.sortBy
-  const sort = normalizeSortBy(rawSort)
-  const migrate = !parsed.ui?._sortBySmartMigrated && rawSort === 'recent'
-  const rightSidebarOpen =
-    typeof parsed.ui?.rightSidebarOpen === 'boolean'
-      ? parsed.ui.rightSidebarOpen
-      : typeof parsed.settings?.rightSidebarOpenByDefault === 'boolean'
-        ? parsed.settings.rightSidebarOpenByDefault
-        : defaults.ui.rightSidebarOpen
-  if (typeof parsed.ui?.rightSidebarOpen !== 'boolean') {
-    markNeedsSave()
-  }
-  const workspaceStatusesDefaultOrderMigrated =
-    parsed.ui?._workspaceStatusesDefaultOrderMigrated === true
-  // Repair only the exact former status order, once; preserve user reorders.
-  const workspaceStatusesReorderedDefaultRepaired =
-    parsed.ui?._workspaceStatusesReorderedDefaultRepaired === true
-  // Preserve customized labels, colors, icons and ordering.
-  const workspaceStatusesDefaultWorkflowMigrated =
-    parsed.ui?._workspaceStatusesDefaultWorkflowMigrated === true
-  // Separate the visual migration guard so later choices of legacy visuals survive.
-  const workspaceStatusesDefaultVisualsMigrated =
-    parsed.ui?._workspaceStatusesDefaultVisualsMigrated === true
-  const workspaceStatuses = normalizePersistedWorkspaceStatuses(parsed.ui?.workspaceStatuses, {
-    migrateDefaultWorkflowStatuses: !workspaceStatusesDefaultWorkflowMigrated,
-    repairReorderedDefaultStatuses: !workspaceStatusesReorderedDefaultRepaired,
-    migrateLegacyDefaultStatusVisuals: !workspaceStatusesDefaultVisualsMigrated
+  const ui: PersistedState['ui'] | undefined = parsed.ui
+  const migratesRecentSort = !ui?._sortBySmartMigrated && ui?.sortBy === 'recent'
+  // Each repair runs once, so later reorders, custom labels and legacy visuals survive.
+  const workspaceStatuses = normalizePersistedWorkspaceStatuses(ui?.workspaceStatuses, {
+    migrateDefaultWorkflowStatuses: ui?._workspaceStatusesDefaultWorkflowMigrated !== true,
+    repairReorderedDefaultStatuses: ui?._workspaceStatusesReorderedDefaultRepaired !== true,
+    migrateLegacyDefaultStatusVisuals: ui?._workspaceStatusesDefaultVisualsMigrated !== true
   })
-  if (
-    !workspaceStatusesDefaultOrderMigrated ||
-    !workspaceStatusesReorderedDefaultRepaired ||
-    !workspaceStatusesDefaultWorkflowMigrated ||
-    !workspaceStatusesDefaultVisualsMigrated
-  ) {
-    markNeedsSave()
-  }
-  const rawCardProps = parsed.ui?.worktreeCardProperties
-  const inlineAgentsMigrated = parsed.ui?._inlineAgentsDefaultedForAllUsers === true
-  const expandedCardPropsMigrated = parsed.ui?._expandedWorktreeCardPropertiesDefaulted === true
-  const jiraIssueCardPropDefaulted = parsed.ui?._jiraIssueWorktreeCardPropertyDefaulted === true
-  const hostCardPropDefaulted = parsed.ui?._hostWorktreeCardPropertyDefaulted === true
-  const hadExperimentOn = readDeprecatedExperimentFlag(parsed)
-  const deliberateUncheck =
-    hadExperimentOn && Array.isArray(rawCardProps) && !rawCardProps.includes('inline-agents')
-  const needsInlineAgentsMigration =
-    !inlineAgentsMigrated &&
-    !deliberateUncheck &&
-    Array.isArray(rawCardProps) &&
-    !rawCardProps.includes('inline-agents')
-  const hasDefaultedCompactPreset =
-    loadedCompactWorktreeCards &&
-    parsed.ui?._worktreeCardModeDefaulted === true &&
-    isDefaultedCompactWorktreeCardProperties(rawCardProps)
-  const migratedCardProps = (() => {
-    if (!Array.isArray(rawCardProps)) {
-      return undefined
-    }
-    if (hasDefaultedCompactPreset) {
-      // Only legacy presets need rewriting; returning a current one would save on every load.
-      return isCurrentCompactWorktreeCardProperties(rawCardProps)
-        ? undefined
-        : getWorktreeCardModeProperties('Compact')
-    }
-    const candidate = needsInlineAgentsMigration
-      ? [...rawCardProps, 'inline-agents' as const]
-      : rawCardProps
-    const expandedCandidate = (() => {
-      if (expandedCardPropsMigrated) {
-        return candidate
-      }
-      const next = [...candidate]
-      // Preserve cards formerly coupled to issue visibility or always shown.
-      if (candidate.includes('issue') && !candidate.includes('linear-issue')) {
-        next.push('linear-issue' as const)
-      }
-      if (!candidate.includes('ports')) {
-        next.push('ports' as const)
-      }
-      return next
-    })()
-    // Jira arrived after the expansion migration, so it needs a separate backfill guard.
-    const jiraCandidate =
-      jiraIssueCardPropDefaulted || expandedCandidate.includes('jira-issue')
-        ? expandedCandidate
-        : [...expandedCandidate, 'jira-issue' as const]
-    // Preserve the formerly unconditional host pill once when making it configurable.
-    const hostCandidate =
-      hostCardPropDefaulted || jiraCandidate.includes('host')
-        ? jiraCandidate
-        : [...jiraCandidate, 'host' as const]
-    const normalized = normalizeWorktreeCardProperties(hostCandidate)
-    const changed =
-      normalized.length !== rawCardProps.length ||
-      normalized.some((property, index) => property !== rawCardProps[index])
-    return changed ? normalized : undefined
-  })()
-  if (
-    migratedCardProps !== undefined ||
-    !inlineAgentsMigrated ||
-    !expandedCardPropsMigrated ||
-    !jiraIssueCardPropDefaulted ||
-    !hostCardPropDefaulted
-  ) {
-    markNeedsSave()
-  }
-  const rawExplorerView = parsed.ui?.rightSidebarExplorerView
+  const migratedCardProps = migrateLoadedWorktreeCardProperties(parsed, loadedCompactWorktreeCards)
   const rightSidebarExplorerView = normalizeRightSidebarExplorerView(
-    rawExplorerView,
-    parsed.ui?.rightSidebarTab
+    ui?.rightSidebarExplorerView,
+    ui?.rightSidebarTab
   )
-  // Persist raw legacy Search-view repair before defaults hide its original shape.
-  if (
-    rawExplorerView === undefined
-      ? rightSidebarExplorerView !== defaults.ui.rightSidebarExplorerView
-      : rawExplorerView !== rightSidebarExplorerView
-  ) {
-    markNeedsSave()
-  }
   const setupGuideSidebarDismissed = resolveSetupGuideSidebarDismissedOnLoad(
-    parsed.ui?.setupGuideSidebarDismissed,
+    ui?.setupGuideSidebarDismissed,
     normalizedOnboarding
   )
-  if (
-    parsed.ui?.setupGuideSidebarDismissed !== setupGuideSidebarDismissed &&
-    (setupGuideSidebarDismissed || parsed.ui?.setupGuideSidebarDismissed !== undefined)
-  ) {
-    markNeedsSave()
-  }
-  // Only upgraded profiles on the new default need the usage-display notice.
-  const percentageNoticeDismissed = resolveUsagePercentageDisplayChangeNoticeDismissed({
-    rawDismissed: parsed.ui?.usagePercentageDisplayChangeNoticeDismissed,
-    rawUsagePercentageDisplay: parsed.ui?.usagePercentageDisplay,
-    isExistingProfile: isExistingPersistedProfile({
-      repoCount: parsed.repos?.length ?? 0,
-      onboardingClosedAt: normalizedOnboarding.closedAt,
-      ui: parsed.ui
-    })
-  })
-  const statusBarCompactChangeNoticeDismissed = resolveStatusBarCompactChangeNoticeDismissed({
-    rawDismissed: parsed.ui?.statusBarCompactChangeNoticeDismissed,
-    rawUsageMode: parsed.ui?.statusBarUsageMode,
-    isExistingProfile: isExistingPersistedProfile({
-      repoCount: parsed.repos?.length ?? 0,
-      onboardingClosedAt: normalizedOnboarding.closedAt,
-      ui: parsed.ui
-    })
-  })
-  if (parsed.ui?.statusBarCompactChangeNoticeDismissed !== statusBarCompactChangeNoticeDismissed) {
-    markNeedsSave()
-  }
-  // Compact rollout notice supersedes the percentage notice.
-  const usagePercentageDisplayChangeNoticeDismissed =
-    percentageNoticeDismissed || !statusBarCompactChangeNoticeDismissed
-  if (
-    parsed.ui?.usagePercentageDisplayChangeNoticeDismissed !==
-    usagePercentageDisplayChangeNoticeDismissed
-  ) {
-    markNeedsSave()
-  }
+  const usageDisplayNotices = resolveUsageDisplayNotices(parsed, normalizedOnboarding)
   // Why here: a headless serve never runs the renderer, and its usage fetches read this list.
-  const statusBarDefaultOn = applyDefaultOnStatusBarItems(parsed.ui)
-  if (statusBarDefaultOn.needsSave) {
-    markNeedsSave()
-  }
-  const cleanedActivityMarkSeeds = withoutTeammateViewActivityMarkSeeds(
-    parsed.ui?.activityMarkSeeds
-  )
-  if (cleanedActivityMarkSeeds !== parsed.ui?.activityMarkSeeds) {
+  const statusBarDefaultOn = applyDefaultOnStatusBarItems(ui)
+  const cleanedActivityMarkSeeds = withoutTeammateViewActivityMarkSeeds(ui?.activityMarkSeeds)
+  if (
+    ONE_SHOT_UI_STAMPS.some((stamp) => ui?.[stamp] !== true) ||
+    typeof ui?.rightSidebarOpen !== 'boolean' ||
+    migratedCardProps !== undefined ||
+    explorerViewNeedsSave(ui.rightSidebarExplorerView, rightSidebarExplorerView, defaults) ||
+    (ui.setupGuideSidebarDismissed !== setupGuideSidebarDismissed &&
+      (setupGuideSidebarDismissed || ui.setupGuideSidebarDismissed !== undefined)) ||
+    ui.statusBarCompactChangeNoticeDismissed !==
+      usageDisplayNotices.statusBarCompactChangeNoticeDismissed ||
+    ui.usagePercentageDisplayChangeNoticeDismissed !==
+      usageDisplayNotices.usagePercentageDisplayChangeNoticeDismissed ||
+    statusBarDefaultOn.needsSave ||
+    cleanedActivityMarkSeeds !== ui.activityMarkSeeds
+  ) {
     markNeedsSave()
   }
   return {
@@ -219,32 +128,33 @@ export function normalizeLoadedUiState(
     worktreeCardProperties: getWorktreeCardModeProperties(
       loadedCompactWorktreeCards ? 'Compact' : 'Default'
     ),
-    ...stripMainOwnedTelemetryMarkerFromUI(parsed.ui),
-    ...(cleanedActivityMarkSeeds !== parsed.ui?.activityMarkSeeds && cleanedActivityMarkSeeds
+    ...stripMainOwnedTelemetryMarkerFromUI(ui),
+    ...(cleanedActivityMarkSeeds !== ui?.activityMarkSeeds && cleanedActivityMarkSeeds
       ? { activityMarkSeeds: [...cleanedActivityMarkSeeds] }
       : {}),
-    // The retired Appearance setting seeds chrome only without an explicit preference.
-    rightSidebarOpen,
-    rightSidebarTab: normalizeRightSidebarTab(parsed.ui?.rightSidebarTab),
+    rightSidebarOpen: resolveRightSidebarOpen(parsed, defaults),
+    rightSidebarTab: normalizeRightSidebarTab(ui?.rightSidebarTab),
     rightSidebarExplorerView,
     setupGuideSidebarDismissed,
-    usagePercentageDisplayChangeNoticeDismissed,
-    statusBarCompactChangeNoticeDismissed,
+    ...usageDisplayNotices,
     setupGuideBrowserMilestoneMigrated:
-      typeof parsed.ui?.setupGuideBrowserMilestoneMigrated === 'boolean'
-        ? parsed.ui.setupGuideBrowserMilestoneMigrated
+      typeof ui?.setupGuideBrowserMilestoneMigrated === 'boolean'
+        ? ui.setupGuideBrowserMilestoneMigrated
         : false,
-    setupGuideBrowserMilestoneLegacyComplete:
-      parsed.ui?.setupGuideBrowserMilestoneLegacyComplete === true,
+    setupGuideBrowserMilestoneLegacyComplete: ui?.setupGuideBrowserMilestoneLegacyComplete === true,
     // Persist pending notices before windows exist so a crash cannot discard them.
     osc52ClipboardDefaultOnNoticePending: osc52ClipboardNoticePending,
-    sortBy: migrate ? ('smart' as const) : sort,
+    sortBy: migratesRecentSort ? ('smart' as const) : normalizeSortBy(ui?.sortBy),
     _explorerDisplayRootMigrated: true,
-    explorerDisplayRootByWorktree,
-    gitGraphFiltersByWorktree: normalizeGitGraphFilters(parsed.ui?.gitGraphFiltersByWorktree),
-    showDotfilesByWorktree: normalizeShowDotfilesByWorktree(parsed.ui?.showDotfilesByWorktree),
+    explorerDisplayRootByWorktree: migrateExplorerDisplayRoots(
+      ui?.explorerDisplayRootByWorktree,
+      ui?._explorerDisplayRootMigrated === true,
+      parsed.worktreeMeta ?? {}
+    ),
+    gitGraphFiltersByWorktree: normalizeGitGraphFilters(ui?.gitGraphFiltersByWorktree),
+    showDotfilesByWorktree: normalizeShowDotfilesByWorktree(ui?.showDotfilesByWorktree),
     notificationsMutedByWorktree: normalizeNotificationsMutedByWorktree(
-      parsed.ui?.notificationsMutedByWorktree
+      ui?.notificationsMutedByWorktree
     ),
     workspaceStatuses,
     _workspaceStatusesDefaultOrderMigrated: true,

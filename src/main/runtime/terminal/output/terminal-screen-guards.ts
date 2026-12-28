@@ -1,6 +1,5 @@
 import { OrcaRuntimeWithSerializeMainTerminalBuffer } from './terminal-buffer-operations'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
-import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { TerminalHandleLeaves } from '../identity/terminal-handle-leaves'
 import { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-file-reader'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
@@ -81,7 +80,7 @@ export abstract class OrcaRuntimeWithTerminalScreenGuards extends OrcaRuntimeWit
       prefersProvider: (ptyId) => this.providerSnapshotPreferredPtys.has(ptyId),
       isHydrating: (ptyId) => this.headlessHydrationState.get(ptyId) === 'pending',
       getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
-      getLifecycleGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
+      getLifecycleGeneration: (ptyId) => this.ptyGenerations.of(ptyId),
       isMailGuardTarget: (ptyId) => this.antigravityMailGuard.isTarget(ptyId)
     },
     this.terminalScreens
@@ -90,7 +89,7 @@ export abstract class OrcaRuntimeWithTerminalScreenGuards extends OrcaRuntimeWit
   protected readonly antigravityMailGuard = new AntigravityMailGuard(
     {
       getPty: (ptyId) => this.ptysById.get(ptyId),
-      getRecipientAgent: (ptyId) => this.getMailRecipientAgent(ptyId),
+      getRecipientAgent: (ptyId) => this.mailForeground.getRecipientAgent(ptyId),
       getDisplayTitle: (ptyId) => this.terminalTitles.display(ptyId),
       getRespawnedAt: (ptyId) => this.agentPromptLifecycles.explicitStatusFloor(ptyId),
       prefersProvider: (ptyId) => this.providerSnapshotPreferredPtys.has(ptyId),
@@ -125,7 +124,7 @@ export abstract class OrcaRuntimeWithTerminalScreenGuards extends OrcaRuntimeWit
 
   protected readonly terminalInputHolds = new TerminalInputHolds(
     {
-      getRecipientAgent: (ptyId) => this.getMailRecipientAgent(ptyId),
+      getRecipientAgent: (ptyId) => this.mailForeground.getRecipientAgent(ptyId),
       hasOpenApproval: (paneKey) => this.hasOpenApproval(paneKey),
       getRespawnedAt: (ptyId) => this.agentPromptLifecycles.explicitStatusFloor(ptyId)
     },
@@ -149,9 +148,7 @@ export abstract class OrcaRuntimeWithTerminalScreenGuards extends OrcaRuntimeWit
     this.ptyHookRows
   )
 
-  protected hasOpenApproval(_paneKey?: string): boolean {
-    return false
-  }
+  protected abstract hasOpenApproval(paneKey?: string): boolean
 
   async clearTerminalBuffer(handle: string): Promise<{ handle: string; cleared: boolean }> {
     const leaf = this.resolveLeafForHandle(handle)
@@ -185,8 +182,6 @@ export abstract class OrcaRuntimeWithTerminalScreenGuards extends OrcaRuntimeWit
       clearStamp: () => this.waitBlockedChecks.clearStamp(ptyId)
     })
   }
-
-  protected abstract getMailRecipientAgent(ptyId: string): TerminalAgent | null
 
   /** Unsent text shown right now; false while the screen is behind its output. */
   composerHoldsUnsentText(ptyId: string): boolean {

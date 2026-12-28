@@ -70,7 +70,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       const queueBoundary = ctx.deps.adapter.queueBoundaryState?.(sessionId)
-      const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record?.provider)
+      const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record)
       return {
         ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
@@ -138,8 +138,8 @@ export function wireStructuredAgentSessionQueuedMessages(
     onOpened: (sessionId: string) => {
       const journal = sessions.get(sessionId)?.journal
       if (journal) {
-        // Installed before anything reads the next card, so every reader applies the one mail rule.
-        journal.queuedMessages.mailOwed = (source) =>
+        // Installed before anything reads the next card, so every reader applies the one custody rule.
+        journal.queuedMessages.messageOwed = (source) =>
           context().deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed'
       }
       journal?.queuedMessages.editLeases.onDeadline(() => {

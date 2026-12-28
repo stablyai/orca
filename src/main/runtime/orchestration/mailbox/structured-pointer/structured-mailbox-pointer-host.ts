@@ -145,6 +145,7 @@ export function createStructuredMailboxPointerHost(
       const host = getStructuredAgentSessionHost()
       return !!host && host.agentRunning(sessionId) && !host.reads.agentStarting(sessionId)
     },
+    agentStartedFor: (id) => getStructuredAgentSessionHost()?.reads.agentStartedFor(id),
     takesRestoredMail: (sessionId, mailboxHandle) =>
       chatTakesRestoredMail(getStructuredAgentSessionHost(), sessionId, mailboxHandle),
     chatGone(sessionId) {

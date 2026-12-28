@@ -51,6 +51,7 @@ export const NATIVE_CHAT_NOTICE_COPY = {
   contextCleared: 'Context cleared',
   forkedFrom: 'Forked from',
   forkedFromUnknown: 'Forked from another chat',
+  forkedFromSchedules: 'Scheduled tasks stayed with the original chat.',
   plan: 'Plan'
 } as const
 
@@ -70,6 +71,8 @@ export type NativeChatNoticeLook =
       sourceForked: boolean
       /** The host has no readable record of the source: nothing to open, no name to show. */
       sourceMissing: boolean
+      /** The source's scheduled tasks were left out of this copy. */
+      sourceKeepsSchedules: boolean
     }
   /** The quiet rule marking an in-chat switch of agent, or of model on the same agent. */
   | ({
@@ -150,7 +153,8 @@ export function nativeChatNoticeLook(
       sourceSessionId: block.forkedFrom.sessionId,
       sourceName: forkedFromSourceName(block.text),
       sourceForked: block.forkedFrom.sourceForked === true,
-      sourceMissing: block.forkedFrom.sourceMissing === true
+      sourceMissing: block.forkedFrom.sourceMissing === true,
+      sourceKeepsSchedules: block.forkedFrom.sourceKeepsSchedules === true
     }
   }
   if (

@@ -1,5 +1,9 @@
 import { PtyControllerListings } from '../terminal/lifecycle/pty-controller-listings'
-import { RuntimeAgentStatusSources } from './runtime-agent-status-sources'
+import { OrcaRuntimeWithTerminalDrivers } from '../terminal/driver/terminal-driver-resources'
+import { PaneAgentStatuses } from '../agent-session/status/pane-agent-statuses'
+import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { windowStatusReplicaPool } from '../session-graph/window-status-replica-pool'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ClaudeAccountSelectedHandler } from '../../../shared/agent-accounts/managed-account-types'
 import type * as Calls from './runtime-host-service-calls'
@@ -21,16 +25,16 @@ import { RuntimeLegacyWorkerTerminalRecoveryPersistence } from '../orchestration
 import { RuntimeLegacyWorkerTerminalRecoveryController } from '../orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-controller'
 import { RuntimeAccountController } from '../agent-session/environment/runtime-account-controller'
 import { createLazyMobileSpeechOwners } from '../speech/lazy-mobile-speech-owners'
-import { RuntimeProjectHostSetupController } from '../repositories/runtime-project-host-setup-controller'
 import { RuntimeProjectGroupController } from '../repositories/runtime-project-group-controller'
 import { RuntimeWorkspaceSessionController } from '../workspaces/session-hosts/runtime-workspace-session-controller'
 import { ClaudeAgentTeamsService } from '../terminal/agent-teams/claude-agent-teams-service'
-import * as Lazy from './lazy-runtime-host-controllers'
+import { LazyRuntimeAiVaultCommands } from './lazy-runtime-host-controllers'
+import { RuntimeRepositoryCommands } from '../repositories/runtime-repository-commands'
 import { teardownFolderWorkspacePtys } from '../workspaces/removal/folder-workspace-pty-teardown'
 import { countRepoTerminalsNotKnownExited } from '../workspaces/removal/project-removal-impact'
 import { OrchestrationSshAttachments } from '../orchestration/terminal-authority/orchestration-ssh-attachments'
 
-export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgentStatusSources {
+export abstract class RuntimeHostServices extends OrcaRuntimeWithTerminalDrivers {
   protected abstract finishGroupFolderCreation(
     ...args: Parameters<Calls.FinishGroupFolderCreation>
   ): ReturnType<Calls.FinishGroupFolderCreation>
@@ -61,6 +65,64 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   readonly preservedBranchCleanup = new RuntimePreservedBranchCleanup(() =>
     this.store ? this.requireStore() : null
   )
+
+  protected getPaneAgentIdentityFn: HostBindings['getPaneAgentIdentity'] | null = null
+
+  readonly getAgentStatusSnapshotFn!: HostBindings['getAgentStatusSnapshot'] | null
+
+  protected readonly structuredAgentStatusSinkFn!: HostBindings['structuredAgentStatusSink'] | null
+
+  readonly readObservedAgentStatusPaneIdentityFn!: HostBindings['readObservedAgentStatusPaneIdentity']
+
+  protected readonly getAgentProviderSessionSnapshotFn!:
+    | HostBindings['getAgentProviderSessionSnapshot']
+    | null
+
+  protected readonly getAgentProviderSessionRowsForSessionFn!:
+    | HostBindings['getAgentProviderSessionRowsForSession']
+    | null
+
+  protected readonly getAgentProviderSessionRowsForPaneFn!:
+    | HostBindings['getAgentProviderSessionRowsForPane']
+    | null
+
+  protected readonly paneAgentStatuses = new PaneAgentStatuses({
+    getIdentityReader: () => this.getPaneAgentIdentityFn,
+    allRows: () =>
+      this.getAgentProviderSessionSnapshotFn?.() ?? this.getAgentStatusSnapshotFn?.() ?? [],
+    hookRowsOfPane: (paneKey) => this.getAgentProviderSessionRowsForPaneFn?.(paneKey),
+    windowStatusOfPane: (paneKey) =>
+      this.authoritativeWindowId ? windowStatusReplicaPool(this).get(paneKey) : undefined
+  })
+
+  readPaneAgentIdentity(
+    ...args: Parameters<PaneAgentStatuses['readIdentity']>
+  ): ReturnType<PaneAgentStatuses['readIdentity']> {
+    return this.paneAgentStatuses.readIdentity(...args)
+  }
+
+  /** `getAgentStatusSnapshotFn`'s rows for these panes only, without copying every pane's. */
+  readAgentStatusOfPanes(paneKeys: readonly string[]): AgentStatusIpcPayload[] {
+    return this.paneAgentStatuses.list(
+      paneKeys.flatMap((paneKey) => this.getAgentStatusSnapshotForPaneFn?.(paneKey) ?? [])
+    )
+  }
+
+  getAgentRowsForProviderSession(
+    agent: string,
+    session: AgentProviderSessionMetadata
+  ): AgentStatusIpcPayload[] {
+    return this.getAgentProviderSessionRowsForSessionFn?.(agent, session) ?? []
+  }
+
+  /** Includes resume-identity-only provider rows. */
+  getAgentProviderSessionRows(tabId?: string): AgentStatusIpcPayload[] {
+    return this.getAgentProviderSessionSnapshotFn?.(tabId) ?? []
+  }
+
+  getAgentStatusRowsForPane(paneKey: string): AgentStatusIpcPayload[] {
+    return this.getAgentProviderSessionRowsForPaneFn?.(paneKey) ?? []
+  }
 
   protected readonly getLocalProviderFn!: HostBindings['getLocalProvider'] | null
 
@@ -215,26 +277,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly mobileSpeechOwners = createLazyMobileSpeechOwners(() => this.store)
 
-  protected readonly projectHostSetups = new RuntimeProjectHostSetupController({
-    getStore: () => this.store,
-    listRepos: () => this.listRepos(),
-    addRepo: ({ path, hostId, displayName }, kind) =>
-      this.repositoryRegistrations.add(path, kind, hostId, displayName, {
-        preserveExistingKind: true
-      }),
-    cloneRepo: ({ url, destination, hostId, folderName, displayName }) =>
-      this.repositoryClones.clone(url, destination, hostId, folderName, displayName),
-    resolveRepositoryMetadata: (repo) => this.repositoryForkBackfill.resolve(repo),
-    enqueueRepositoryMetadata: (repos) => void this.repositoryForkBackfill.enqueue(repos),
-    invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),
-    invalidateWorktreeScan: (repoId) => this.invalidateWorktreeScanCacheForRepo(repoId),
-    notifyReposChanged: () => this.notifyReposChanged(),
-    countLiveTerminalsForRepo: (repo) =>
-      countRepoTerminalsNotKnownExited(repo, this.ptysById.values(), (ptyId) =>
-        this.isPtyKnownExited(ptyId)
-      )
-  })
-
   protected readonly projectGroups = new RuntimeProjectGroupController({
     finishFolderCreation: (...args) => this.finishGroupFolderCreation(...args),
     getStore: () => this.store,
@@ -257,49 +299,23 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     },
     emitWorktreeLifecycle: (event) => this.worktreeLifecycleEvents.emit(event),
     isBotGroupHome: async (id) =>
-      (await import('../../bots/bot-group-runtime')).isBotGroupHomeFolderWorkspace(this, id)
+      (await import('../../bots/groups/bot-group-runtime')).isBotGroupHomeFolderWorkspace(this, id)
   })
 
-  private readonly repositoryCatalogDeps = {
+  readonly repositories = new RuntimeRepositoryCommands({
     getStore: () => this.store,
-    invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),
-    invalidateWorktreeScan: (repoId: string) => this.invalidateWorktreeScanCacheForRepo(repoId),
-    notifyReposChanged: () => this.notifyReposChanged()
-  }
-
-  protected readonly nestedRepoImport = new Lazy.LazyRuntimeNestedRepoImport(
-    this.repositoryCatalogDeps
-  )
-  protected readonly repositoryRegistrations = new Lazy.LazyRuntimeRepositoryRegistrationController(
-    this.repositoryCatalogDeps
-  )
-  protected readonly repositoryClones = new Lazy.LazyRuntimeRepositoryCloneController(
-    this.repositoryCatalogDeps
-  )
-
-  protected readonly repositorySettings = new Lazy.LazyRuntimeRepositorySettingsController({
-    ...this.repositoryCatalogDeps,
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
+    invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),
+    invalidateWorktreeScan: (repoId) => this.invalidateWorktreeScanCacheForRepo(repoId),
+    notifyReposChanged: () => this.notifyReposChanged(),
+    countLiveTerminalsForRepo: (repo) =>
+      countRepoTerminalsNotKnownExited(repo, this.ptysById.values(), (ptyId) =>
+        this.isPtyKnownExited(ptyId)
+      ),
     forgetTerminalTopology: (repoId) => this.terminalTopologyRevisionByRepoId.delete(repoId),
     stopProjectTerminals: (repo, options) => this.stopTerminalsForProject(repo, options),
     notifyWorktreesChanged: (repoId, options) => this.notifyWorktreesChanged(repoId, options)
   })
-
-  protected readonly repositorySparsePresets = new Lazy.LazyRuntimeRepositorySparsePresets({
-    getStore: () => this.store,
-    resolveRepo: (selector) => this.resolveRepoSelector(selector)
-  })
-
-  protected readonly repositoryRefQueries = new Lazy.LazyRuntimeRepositoryRefQueries({
-    resolveRepo: (selector) => this.resolveRepoSelector(selector)
-  })
-
-  protected readonly serverEnvironment = new Lazy.LazyRuntimeServerEnvironmentCommands()
-
-  readonly repositoryForkBackfill = new Lazy.LazyRuntimeRepositoryForkBackfill(
-    () => this.store,
-    () => this.notifyReposChanged()
-  )
 
   protected readonly workspaceSessions = new RuntimeWorkspaceSessionController({
     getStore: () => this.store,
@@ -310,7 +326,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     getCachedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees ?? null
   })
 
-  protected readonly aiVault = new Lazy.LazyRuntimeAiVaultCommands(
+  protected readonly aiVault = new LazyRuntimeAiVaultCommands(
     () => this.prepareAiVaultSessionResumeFn
   )
 

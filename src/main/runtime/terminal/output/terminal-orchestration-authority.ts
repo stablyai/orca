@@ -157,9 +157,12 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     }
   }
 
+  protected abstract noteAutomaticSwitchPtyExited(ptyId: string): void
+
   /** `confirmedExit`: a command mark finished the launched command (whether its agent quit or
    *  stopped is the host's proof to tell); undefined when the PTY exited. */
   protected retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
+    this.noteAutomaticSwitchPtyExited(ptyId)
     this.antigravityPaneMoves.forget(ptyId)
     const finishedBefore = this.ptysById.get(ptyId)?.launchEvidence?.kind === 'gone'
     const pty = this.daemonLaunchNotes.retireHeld(ptyId)

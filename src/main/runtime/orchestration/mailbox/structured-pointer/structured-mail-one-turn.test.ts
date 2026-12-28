@@ -214,6 +214,23 @@ describe('structured mail: one turn per wake', () => {
     })
   })
 
+  it('lists an urgent message after the older mail it supersedes in one card', async () => {
+    const older = send('Deploy build 42 now')
+    const urgent = db.insertMessage({
+      from: 'orca_session_id:peer',
+      to: MAILBOX,
+      subject: 'STOP: do not deploy build 42',
+      body: 'STOP',
+      priority: 'urgent'
+    }).id
+    lane(db, chat).deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([[older, urgent]])
+    expect([...chat.cards.values()][0]!.body.blocks[0]).toMatchObject({
+      text: expect.stringMatching(/oldest first[^]*Deploy build 42 now[^]*STOP: do not deploy/)
+    })
+  })
+
   it('a takeover mid-batch leaves the rest to the new owner', async () => {
     let owner = SESSION
     const other = testOrcaSessionId('00000000-0000-4000-8000-000000000002')
@@ -250,7 +267,7 @@ describe('structured mail: one turn per wake', () => {
       // Never admitted: each goes again alone. Admitted: the card answers for every message.
       expect(chat.handed()).toEqual(when === 'before' ? ids.map((id) => [id]) : [ids])
       expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
-      expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+      expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )
 
@@ -273,7 +290,7 @@ describe('structured mail: one turn per wake', () => {
     await drain()
     expect(chat.handed()).toEqual([ids])
     expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
-    expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+    expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
   })
 
   it.each([1, 3])(
@@ -315,7 +332,7 @@ describe('structured mail: one turn per wake', () => {
       // The content went once; every later card only points at it, and the mail waits for `check`.
       expect(texts().map((text) => pointer.test(text))).toEqual([false, true, true])
       expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual(ids.map(() => 0))
-      expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+      expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )
 
@@ -341,7 +358,7 @@ describe('structured mail: one turn per wake', () => {
     delivery.withdrawStale([MAILBOX])
     await drain()
     expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
-    expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+    expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
   })
 
   describe('a working chat holds later mail behind its waiting card', () => {

@@ -14,6 +14,7 @@ import {
 export function createRuntimeProjectCatalogRefreshScheduler(): RuntimeProjectRefreshScheduler {
   return createRuntimeProjectRefreshScheduler({
     refresh: async (environmentId) => {
+      const sidebar = refreshRuntimeSidebar(environmentId, { refreshGroups: true })
       // Why: project events can reveal target CRUD, but known target states already arrive by push.
       void refreshRuntimeEnvironmentSshTargetMetadata(environmentId).catch(() => {})
       // Why: hosts without workspaceViewChanged still refresh their columns here.
@@ -24,7 +25,7 @@ export function createRuntimeProjectCatalogRefreshScheduler(): RuntimeProjectRef
       refreshRemoteAgentOrchestration(environmentId)
       // Marks other devices set while this window was away.
       readHostActivityMarks(environmentId)
-      await refreshRuntimeSidebar(environmentId, { refreshGroups: true })
+      await sidebar
     },
     onError: (error) => {
       console.error('Failed to refresh runtime projects:', error)

@@ -26,11 +26,11 @@ import { ProcessQueuedByteBudget } from './connections/splice-forwarder.js'
 import { attachRelayUpgrades } from './connections/upgrades/relay-upgrades.js'
 import { UpgradeAdmission } from './connections/upgrades/upgrade-admission.js'
 import { RelayCredentialStore } from './credentials/credential-store.js'
+import type { RelayDatabase } from './database/database.js'
 import {
   readRelayDatabasePoolOldestWaitMs,
-  readRelayDatabasePoolPressure,
-  type RelayDatabase
-} from './database/database.js'
+  readRelayDatabasePoolPressure
+} from './database/relay-database-pressure.js'
 import { observeRelayDatabase } from './database/observed-relay-database.js'
 import type { EdgeControl } from './edge-relay-control.js'
 import { startDirectorEdge } from './edge-relay-director.js'

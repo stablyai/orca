@@ -6,6 +6,7 @@ import type {
   AgentSessionFastModeSupport,
   AgentSessionOptionChoice
 } from '../../../../shared/agent-session/agent-session-wire'
+import { agentSessionEffortLevels } from '../../../../shared/agent-session/options/model-catalog/agent-session-effort-levels'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexOpenedThread } from '../threads/codex-structured-thread-open'
@@ -98,7 +99,7 @@ export function reportedCodexThreadOptions(
   }
 }
 
-/** A turn's options: an unoffered tier runs as standard; the chat's saved tier is kept. */
+/** A turn's options: an unoffered tier or effort runs as one the model has; the chat's saved pick is kept. */
 export function codexTurnRequestOptions(
   session: Parameters<typeof codexSessionCapabilities>[0],
   supplied: Readonly<Record<string, string>> = Object.fromEntries(session.options)
@@ -144,15 +145,20 @@ export function captureCodexMessageCompilerInputs(
     active: { ...session.appliedTurnOptions },
     activeInput: { ...session.appliedTurnInputOptions },
     defaults,
-    models: capabilities.models.map((model) => ({
-      id: model.id,
-      ...(model.serviceTiers === undefined
-        ? {}
-        : { serviceTiers: model.serviceTiers.map((tier) => tier.value) }),
-      ...(codexFastServiceTier(model) === undefined
-        ? {}
-        : { fastServiceTier: codexFastServiceTier(model) })
-    })),
+    models: capabilities.models.map((model) => {
+      const efforts = agentSessionEffortLevels(model)
+      return {
+        id: model.id,
+        ...(model.serviceTiers === undefined
+          ? {}
+          : { serviceTiers: model.serviceTiers.map((tier) => tier.value) }),
+        ...(codexFastServiceTier(model) === undefined
+          ? {}
+          : { fastServiceTier: codexFastServiceTier(model) }),
+        ...(efforts ? { efforts: [...efforts] } : {}),
+        ...(model.defaultEffort ? { defaultEffort: model.defaultEffort } : {})
+      }
+    }),
     listedServiceTiers: [...capabilities.listedServiceTiers],
     reportedServiceTier: session.reportedOptions?.serviceTier
   }

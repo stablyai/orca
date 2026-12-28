@@ -4,8 +4,8 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-meth
 // person sets it from Orca or a phone: the transport names the caller, and any agent's `orca` CLI
 // is refused whatever it claims, so a bot never grants itself the user's servers and sign-ins.
 import { BotToolsSetHostMcpServers } from '../../../../shared/rpc-contract/bots-tools-params'
-import { botHomeFolder } from '../../../bots/bot-home'
-import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
+import { advanceBotToolsEpoch } from '../../../bots/tools/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { defineMethod, InvalidArgumentError } from '../core'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'

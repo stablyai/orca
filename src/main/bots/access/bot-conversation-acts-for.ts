@@ -43,7 +43,8 @@ export function readBotConversationActsForMany(
   db = sources.getExistingOrchestrationDb()
 ): Map<string, BotConversationActsFor> {
   const recorded =
-    db?.listBotConversationActsFor(roots) ?? new Map<string, BotConversationActsFor>()
+    db?.botConversationActsFor.listBotConversationActsFor(roots) ??
+    new Map<string, BotConversationActsFor>()
   for (const [root, record] of recorded) {
     recorded.set(root, withoutLegacyRunUnknown(sources, root, record))
   }

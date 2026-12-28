@@ -60,6 +60,8 @@ export type QueuedMessageRow = {
   optionsAgent?: string
   targetSelection?: StructuredAgentSessionTargetSelection
   steerIntoTurnItemId?: string
+  /** The sender chose no settings: only while joining a running turn does it take that turn's. */
+  steerWithRunningTurnOptions?: true
   deliveryMode?: 'queue' | 'steer'
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean

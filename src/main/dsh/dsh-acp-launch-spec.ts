@@ -13,6 +13,7 @@ import {
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
 import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
+import { dshDesktopProviderArgs } from './dsh-desktop-provider-patch'
 import { dshInstallDirectories } from './dsh-install-directories'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
@@ -44,7 +45,7 @@ async function dshSessionFolderArgs(folder: string, args: string[]): Promise<str
 const deliverDshInstructions: AcpInstructionsDelivery = {
   eachStart: true,
   withoutText: true,
-  launch: async ({ text, emptyFolder, fullAccess }) => {
+  launch: async ({ text, emptyFolder, fullAccess, env }) => {
     const dir = await emptyFolder()
     const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
     try {
@@ -119,7 +120,7 @@ export function apply(ctx) {
       await writeFile(pluginPath, plugin, { mode: 0o600 })
       await writeFile(patchPath, patch, { mode: 0o600 })
       return {
-        args: ['--patch', patchPath],
+        args: [...(await dshDesktopProviderArgs(dir, env)), '--patch', patchPath],
         reopenNotice: () =>
           access(sandboxKeptPath).then(
             () => 'dsh-sandbox-kept' as const,
@@ -184,7 +185,10 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
-    argsInSessionFolder: dshSessionFolderArgs
+    argsInSessionFolder: async (folder, args, env) => [
+      ...(await dshSessionFolderArgs(folder, args)),
+      ...(await dshDesktopProviderArgs(folder, env))
+    ]
   },
   modelConfigFiles: ({ env, homePath }) => {
     const dshHome = resolveDshHomeForEnv(env, homePath)

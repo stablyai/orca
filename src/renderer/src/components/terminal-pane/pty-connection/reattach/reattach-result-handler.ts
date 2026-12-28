@@ -58,7 +58,7 @@ type ReattachResultSession = ReattachPayloadSession &
     | 'scheduleReattachIdleAgentCursorReset'
     | 'mainLaunchFacts'
     | 'applyInitialAgentStatus'
-    | 'hiddenOutputRestoreLegacyPtyId'
+    | 'hiddenRestore'
   >
 
 export function bindHandleReattachResult(sessionBag: ReattachResultSession): void {

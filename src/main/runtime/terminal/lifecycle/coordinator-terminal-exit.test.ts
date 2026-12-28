@@ -26,8 +26,12 @@ describe("a Run whose coordinator's terminal ended", () => {
     let session = getDefaultWorkspaceSession()
     const store = withDurableRuntimeStore({
       getWorkspaceSession: () => session,
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            session = next
+          }
+        }
       },
       getSettings: () => ({}),
       flushOrThrow: () => undefined
@@ -177,8 +181,12 @@ describe("a Run whose coordinator's terminal ended", () => {
     }
     const store = withDurableRuntimeStore({
       getWorkspaceSession: () => session,
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            session = next
+          }
+        }
       },
       getSettings: () => ({}),
       flushOrThrow: () => undefined

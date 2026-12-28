@@ -1,3 +1,5 @@
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-journal-turn-lifecycle'
 import type { AgentJournalPosition } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -8,12 +10,19 @@ import {
 
 export type CodexHistoryJournalView = {
   epoch: string
+  limited?: string
+  runningTools?: Set<string>
+  snapshots?: string[]
+  helperQueue?: string[][]
+  workingRuns?: ReadonlyMap<string, string>
+  retryAfter?: number
   nativePromptKeys: ReadonlySet<string>
   physicalCursor?: AgentJournalCursor
   unresolvedIds?: ReadonlySet<string>
   /** Provider turns represented by saved rows or native receipts. */
   known: ReadonlySet<string>
   terminal?: ReadonlySet<string>
+  spawns?: ReadonlyMap<string, NonNullable<AgentJournalTurnLifecycle['codexSpawnedHelpers']>>
   assistants?: ReadonlySet<string>
   replySlots?: ReadonlyMap<string, number>
   /** Turns with a tool row still saved as running: a later read may hold its end (a background
@@ -46,11 +55,25 @@ export async function readCodexHistoryJournalView(
   threadId: string,
   signal: AbortSignal,
   helper = false,
-  helperCards = false
+  helperCards = false,
+  savedSpawns = false,
+  workingHelpers?: ReadonlyMap<string, string | null>,
+  relay?: CodexAppServerConnection['relay']
 ): Promise<CodexHistoryJournalView & HistoryCatchUpJournalView> {
+  const query = { threadId, helper, helperCards, savedSpawns, workingHelpers }
   return captureHistoryCatchUpView(
     journal,
-    () => journal.reads.codexHistory({ threadId, helper, helperCards }, signal),
+    async () => {
+      const view = await journal.reads.codexHistory(query, signal)
+      const held = relay?.heldByOther
+      const conflict =
+        held &&
+        (view.workingHelpers?.keys().some(held) ||
+          view.helperQueue?.some((chain) => chain.some(held)))
+      return conflict && relay.heldThreads
+        ? journal.reads.codexHistory({ ...query, blocked: relay.heldThreads() }, signal)
+        : view
+    },
     signal
   )
 }

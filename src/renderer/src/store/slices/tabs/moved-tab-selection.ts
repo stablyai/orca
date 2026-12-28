@@ -248,7 +248,7 @@ export function showFramePatch(
   const moved = withMovedTabSelections(before, patch)
   const created = withCreatedTabSelections(before, moved.patch)
   const focused = withPendingChatFocusSelections(before, created.patch, rebuiltWorkspaces)
-  const followed = withPendingFrameDrawnFollowSelections(before, focused.patch, rebuiltWorkspaces)
+  const followed = withPendingFrameDrawnFollowSelections(before, focused.patch)
   const finalPatch = withSyncedGlobalSurface(storeBefore, followed.patch)
   const nextTabsByWorktree = finalPatch.unifiedTabsByWorktree ?? storeBefore.unifiedTabsByWorktree
   for (const key of rebuiltWorkspaces) {

@@ -71,7 +71,9 @@ export function botOfferCreation(deps: BotOfferCreationDeps) {
       if (!proposer) {
         throw new Error('bot_not_found')
       }
-      if (store.getBotOfferRow?.('botOfferSource', botOfferSourceKey(input.fromOffer))) {
+      if (
+        store.parts?.bots?.getBotOfferRow?.('botOfferSource', botOfferSourceKey(input.fromOffer))
+      ) {
         throw new Error('This offer already has a reservation on another computer.')
       }
       const accepted = proposer.acceptedOffers?.find(

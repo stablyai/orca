@@ -23562,6 +23562,7 @@
         "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
         "forkedFrom": "分支來源",
         "forkedFromUnknown": "分支來源：另一個聊天",
+        "forkedFromSchedules": "排程任務仍保留在原始聊天中。",
         "antigravityOutdated": "你的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理程式可能會被停止；已完成的背景命令可能要在你傳送下一則訊息後才會顯示。請執行「agy update」，然後開始新的對話。",
         "dshSandboxKept": "此聊天儲存時已開啟 DeepSeek Harness 沙箱，因此命令和檔案變更一開始都會在沙箱中執行。若使用「完整存取權」，Orca 會自動核准在沙箱外執行的請求。若不想使用沙箱，請開始新的聊天。",
         "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
@@ -24215,6 +24216,8 @@
         "restoreFilesLabel": "一併回溯工作區檔案",
         "restoreFilesDescription": "復原自此回合起的所有檔案變更，包括代理程式和你手動所做的編輯。",
         "checkingSnapshot": "正在檢查檔案快照...",
+        "folderUnverified": "Orca 無法檢查此磁碟機指向何處。未做任何變更。請再試一次。若持續發生，請重新啟動或更新 Orca。",
+        "folderChanged": "Orca 無法確認此磁碟機代號是否仍指向建立快照時的資料夾。未做任何變更。",
         "checkpointUnavailable": "此訊息的檔案快照已無法使用。未做任何變更。",
         "workspaceBusy": "此工作區中仍有另一個聊天在進行。請先停止該聊天再回溯檔案，或保留檔案變更。",
         "gitIndexLocked": "此工作區的 Git 正在使用中（.git/index.lock 已被佔用）。請等待其他 Git 操作完成後再試。",
@@ -24223,8 +24226,11 @@
         "unavailableWorkspaceBusy": "此工作區中仍有另一個聊天在進行。請先停止該聊天再回溯檔案。",
         "unavailableCaptureFailed": "無法儲存此訊息的檔案快照。",
         "unavailableNoCheckpoint": "此訊息未儲存檔案快照。",
+        "unavailableFolderUnverified": "Orca 無法檢查此磁碟機指向何處。請再試一次。若持續發生，請重新啟動或更新 Orca。",
+        "unavailableFolderChanged": "Orca 無法確認此磁碟機代號是否仍指向建立快照時的資料夾。",
         "unavailableExpired": "此訊息的檔案快照已無法使用。",
         "filesRestoreFailedAfterRewind": "聊天已回溯，但無法還原工作區檔案。磁碟上的檔案變更已保留。",
+        "filesPartlyRestored": "聊天已回溯，但 {{folder}} 中的檔案可能只還原了一部分。回溯前的檔案已備份在 {{backupDir}}。",
         "filesRestorePartialAfterRewind": "聊天已回溯，但工作區檔案未能完整還原，也未能完全回到回溯前的狀態。磁碟上已保留回溯前的檔案備份。"
       },
       "drop": {
@@ -24330,7 +24336,8 @@
         "unverifiable": "無法檢查 {{value0}}：{{value1}}",
         "unresolved": "無法在此工作區中解析 {{value0}}",
         "folderUnavailable": "這台電腦無法開啟資料夾 {{value0}}",
-        "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}"
+        "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}",
+        "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那裡找不到它。"
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
@@ -30470,11 +30477,12 @@
       "unknownTerminalService": "未移動任何內容，因為 Orca 無法判斷其終端機服務的另一個版本是否仍在執行。請於一分鐘後再試一次。如果持續發生，請重新啟動電腦。",
       "scopeChanged": "準備移動期間有專案發生變更，因此未移動任何內容。請檢查專案後再試一次。",
       "cancelled": "移動已取消。未移動任何內容。",
+      "earlierMoveWaitsForText": "此次移動未開始。Orca 仍在完成先前移到 {{distro}} 的操作，該操作正在等待以下檔案中未儲存的變更。請儲存或復原這些變更，然後再試一次。如果檔案未開啟，請重新開啟你編輯它時所用的變更檢視，例如「所有變更」。重新啟動 Orca 也會完成先前的移動，但可能會捨棄這些變更。",
       "cancelledAfterPause": "移動已取消。未移動任何內容。已暫停的終端機會在你開啟時重新啟動。",
       "finishedEarlierMove": "Orca 先完成了先前一次移至 {{distro}} 的操作。請重新載入視窗，然後重新開始此次移動。",
       "mappedDriveUnverifiable": "Orca 無法檢查部分專案所在的磁碟機代號。請確認該磁碟機已連線，然後再試一次。",
       "nothingMovable": "這些專案目前都還無法移至 {{distro}} 主機。每個專案都會說明原因。",
-      "unsavedTextNotKept": "未移動任何內容，因為移動無法保留這些檔案中未儲存的變更。請儲存或關閉它們後再試一次：",
+      "unsavedTextNotKept": "未移動任何內容，因為移動無法保留以下檔案中未儲存的變更。請儲存或復原這些變更，然後再試一次。如果檔案未開啟，請重新開啟你編輯它時所用的變更檢視，例如「所有變更」。重新啟動 Orca 後也可以移動，但可能會捨棄這些變更。",
       "windowNotSaved": "未移動任何內容，因為有 Orca 視窗未能及時儲存其未儲存的文字。請再試一次。",
       "windowNotPaused": "未移動任何內容，因為 Orca 無法暫停其視窗「{{window}}」。請再試一次。如果問題持續發生，請先關閉該視窗。"
     },
@@ -30526,6 +30534,9 @@
       "mappedDriveUnverifiable": "Orca 剛才無法確認此專案的磁碟機代號指向何處。請在 File Explorer 中開啟該磁碟機，讓 Windows 重新連線，再選擇「重新檢查」。",
       "hostPathConflict": "其資料夾在 WSL 主機上已是另一個專案，因此會留在這台電腦上。請移除其中一個，再選擇「重新檢查」。",
       "movePathDuplicate": "此移動中的另一個專案使用了同一個資料夾，因此會留在這台電腦上。請移除其中一個，再選擇「重新檢查」。",
+      "savedStateBlocked": "Orca 目前還無法移動其部分已儲存的資料，因此它會留在這台電腦上。",
+      "sharedAutomationBlocked": "它與另一個專案共用自動化，而 Orca 目前還無法移動這些專案的部分已儲存資料，因此它們會留在這台電腦上。",
+      "savedStateClash": "其已儲存的資料與此移動中的另一個專案衝突，因此會留在這台電腦上。",
       "outsideWorkspaceTabsMore": "它有開啟中的分頁位於此發行版無法存取的資料夾（{{paths}}，以及另外 {{more}} 個）。請在 WSL 中掛載這些資料夾所在的磁碟機，或關閉這些工作區中的終端機、檔案和瀏覽器分頁，再選擇「重新檢查」。聊天可以保持開啟。",
       "outsideWorkspaceTabs": "它有開啟中的分頁位於此發行版無法存取的資料夾（{{paths}}）。請在 WSL 中掛載該資料夾所在的磁碟機，或關閉其中的終端機、檔案和瀏覽器分頁，再選擇「重新檢查」。聊天可以保持開啟。"
     },
@@ -30582,6 +30593,9 @@
       "autoMovedNoticeOk": "確定",
       "autoStoppedNotice": "Orca 已停止自動移動你的 {{distro}} 專案。",
       "autoStoppedNoticeDetail": "請在「設定」中檢查 {{distro}} 主機，然後選擇「重新檢查」。",
+      "autoMovedNoticeBlockedNamed_other": "{{count}} 個專案留在此電腦上，因為 Orca 目前還無法移動其部分已儲存的資料：{{names}}。原因請見設定中 {{distro}} 主機的「移動專案」。",
+      "autoMovedNoticeBlocked_other": "{{count}} 個專案留在此電腦上，因為 Orca 目前還無法移動其部分已儲存的資料。原因請見設定中 {{distro}} 主機的「移動專案」。",
+      "autoMovedNoticeUnlisted_other": "另有 {{count}} 個專案也留在此電腦上。原因請見設定中 {{distro}} 主機的「移動專案」。",
       "autoLeftBehindNotice": "部分 {{distro}} 專案留在此電腦上。",
       "autoMovedNoticeSkipped_one": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
       "autoMovedNoticeSkipped_other": "{{count}} 個專案留在此電腦上，因為其資料夾已是 WSL 主機上的專案。請移除不需要的副本。若要改為保留此電腦上的副本，請先在 {{distro}} 主機上移除該專案，然後在設定中對該主機使用「移動專案」。",
@@ -30652,6 +30666,34 @@
       "title": "正在完成專案移動…",
       "giveBackTitle": "正在準備再次移動專案…",
       "description": "未儲存的文字會保留。稍後即可繼續輸入。終端機和聊天會繼續執行。"
+    },
+    "keptEdits": {
+      "answerNotSaved": "Orca 無法儲存你的選擇，因此此通知會保留。請再試一次。",
+      "openFailed": "部分編輯無法開啟。請先開啟工作區，再試一次。",
+      "label": "移至 WSL 之前未儲存的編輯",
+      "title_one": "找到 {{count}} 處未儲存的編輯",
+      "title_other": "找到 {{count}} 處未儲存的編輯",
+      "fromProjects": "來自移至 WSL 之前：{{projects}}。「開啟」會將每處編輯以新檔案加入其所屬工作區（無法使用時則加入目前的工作區），並以原檔案命名。已儲存的檔案不會變更。",
+      "fromMove": "來自移至 WSL 之前。「開啟」會將每處編輯以新檔案加入其所屬工作區（無法使用時則加入目前的工作區），並以原檔案命名。已儲存的檔案不會變更。",
+      "openSome": "開啟 {{n}} 處",
+      "open": "開啟",
+      "later": "稍後",
+      "hide": "不再顯示"
+    },
+    "leftOut": {
+      "remove": "從這台電腦移除",
+      "nowOnHost": "其資料夾現在已是 {{distro}} 主機上的專案。",
+      "removeFolderConfirm": "這只會從這台電腦上的 Orca 移除 {{name}}。其檔案會保留在原處，所屬群組的封存指令碼也不會執行。",
+      "adding": "正在新增…",
+      "openChats_one": "此專案中開啟的 {{count}} 個聊天將會關閉。",
+      "openChats_other": "此專案中開啟的 {{count}} 個聊天將會關閉。",
+      "openTerminals_one": "此專案中開啟的 {{count}} 個終端機將會關閉。",
+      "openTerminals_other": "此專案中開啟的 {{count}} 個終端機將會關閉。",
+      "addConfirm": "這會在 {{distro}} 主機上將同一個資料夾開啟為新專案；如果 {{distro}} 已停止，也會啟動它。其聊天、歷史記錄和自動化會留在這台電腦上，不會一併帶過去。這裡的副本會一直保留到你將其移除，但無法再移動到該主機。",
+      "addFolderConfirm": "這會在 {{distro}} 主機上將同一個資料夾開啟為新的資料夾專案，不放入它在這裡所屬的群組；如果 {{distro}} 已停止，也會啟動它。其聊天、歷史記錄和自動化會留在這台電腦上，不會一併帶過去。這裡的副本會一直保留到你將其移除。",
+      "removeFailed": "無法從 Orca 移除 {{name}}",
+      "removeLeavesHistory": "{{distro}} 主機上不會有任何變化。此副本的分頁和終端機歷史記錄會從 Orca 移除，其聊天也不再顯示在任何專案下。其自動化仍會列出，但會停止執行。這些都不會轉移到主機上。",
+      "nowInHostProject": "在 {{distro}} 主機上，其資料夾會在位於 {{path}} 的專案中開啟。"
     }
   },
   "automations": {
@@ -35366,6 +35408,7 @@
       "rename": "重新命名資料夾",
       "icon": "變更圖示",
       "add": "加入 bots 或群組聊天",
+      "addTo": "加入「{{name}}」",
       "delete": "刪除資料夾",
       "keep": "要刪除「{{name}}」嗎？bots 和群組聊天會移回最上層，所有對話都會保留。",
       "moveInto": "將所選項目移至「{{name}}」。",
@@ -35376,6 +35419,7 @@
       "stale": "無法套用變更。請重新開啟資料夾後再試一次。",
       "moveSelected": "移動（{{count}}）",
       "moveEmpty": "移動",
+      "fromFolder": "來自「{{name}}」",
       "create": "建立資料夾",
       "noColor": "無顏色",
       "missing": "目標資料夾已不存在。",

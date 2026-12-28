@@ -34,6 +34,8 @@ export type FleetDurableWorker = {
   pendingInput?: boolean
   pendingApproval?: boolean
   terminationReason?: 'operator_close' | 'signaled' | 'exited' | 'unknown' | null
+  /** Its start failed while creating its workspace, with no leftover recorded. */
+  neverAttached?: boolean
   outcome?: FleetWorkerOutcome
   resource: {
     id: string
@@ -79,6 +81,8 @@ export type FleetLiveness =
         | 'unsupervised_settled'
         /** Settled, and its terminal now runs a follow-up that has not released it. */
         | 'handed_on'
+        /** Its start failed before it had a terminal, so no status can ever arrive. */
+        | 'never_attached'
       observedAt?: number
       /** What the host could not verify, when it said. */
       detail?: string

@@ -13,7 +13,8 @@ import { claimChordForPlugin } from '../../../../plugins/commands/plugin-chord-c
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import {
   matchesGuestTabShortcut,
-  matchesGuestReboundWorktreeChord
+  matchesGuestReboundWorktreeChord,
+  matchesGuestRightSidebarPanelShortcut
 } from './browser-guest-tab-shortcut'
 import {
   shortcutProducesText,
@@ -111,6 +112,10 @@ export function forwardGuestShortcutInput(
       const renderer = resolveRenderer(browserTabId)
       return renderer !== null && isLocalRenderer?.(renderer) === true
     })()
+  const matchesRightSidebarPanel =
+    !page &&
+    !mayBeAltGraph &&
+    matchesGuestRightSidebarPanelShortcut(input, process.platform, keybindings)
   // Why: a key Orca takes from the page as its own action runs a plugin bound to it instead, as in Orca's
   // own UI; keys the page keeps (its zoom, address bar and browser chords, undelivered dictation) stay.
   if (
@@ -148,6 +153,7 @@ export function forwardGuestShortcutInput(
       replayRightSidebar ||
       matchesPlugins ||
       action?.type === 'toggleLeftSidebar' ||
+      matchesRightSidebarPanel ||
       // Why: Orca claims a held tab or worktree chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
         input,
@@ -274,6 +280,7 @@ export function forwardGuestShortcutInput(
   } else if (
     replayRightSidebar ||
     matchesPlugins ||
+    matchesRightSidebarPanel ||
     matchesGuestTabShortcut(
       input,
       process.platform,

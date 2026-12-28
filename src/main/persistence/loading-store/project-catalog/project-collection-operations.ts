@@ -21,18 +21,10 @@ import { ProjectHostPersistenceOperations } from '../../tracking-repos/project-h
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 
-import {
-  type RepoLifecycleOperations,
-  hydrateRepo,
-  updateRepoBackedProjectHostSetup,
-  updateIndependentProjectHostSetup,
-  pruneMobileClientTabSelections
-} from './repo-lifecycle-operations'
-import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
-import {
-  type MetadataLineageOperations,
-  removeWorkspaceLineageForRemovedFolder
-} from '../workspace-lineage/metadata-lineage-operations'
+import type { RepoCatalog } from './repo-catalog'
+import type { RepoLifecycleOperations } from './repo-lifecycle-operations'
+import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
+import type { MetadataLineageOperations } from '../workspace-lineage/metadata-lineage-operations'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { dropOrcadTerminalRestoreHintsForWorktrees } from '../../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -50,182 +42,164 @@ import {
 
 type ProjectCollectionOperationsRuntime = Pick<
   StoreRuntimeState,
-  | 'folderWorkspaceOperations'
-  | 'gitUsernameCache'
-  | 'projectGroupOperations'
-  | 'projectHostOperations'
-  | 'state'
-  | 'stateWriteListeners'
-  | 'orcadTerminalRestoreHints'
+  'listeners' | 'state' | 'orcadTerminalRestoreHints'
 >
 
-const projectCollectionOperationsContext = Symbol('ProjectCollectionOperations')
-type ProjectCollectionOperationsContext = {
-  runtime: ProjectCollectionOperationsRuntime
-  repos: RepoLifecycleOperations
-  scheduling: WriteSchedulingOperations
-  metadata: MetadataLineageOperations
-}
-
 export class ProjectCollectionOperations {
-  readonly [projectCollectionOperationsContext]: ProjectCollectionOperationsContext
+  private projectHosts: ProjectHostPersistenceOperations | null = null
+  private projectGroups: ProjectGroupPersistenceOperations | null = null
+  private folderWorkspaces: FolderWorkspacePersistenceOperations | null = null
 
   constructor(
-    runtime: ProjectCollectionOperationsRuntime,
-    repos: RepoLifecycleOperations,
-    scheduling: WriteSchedulingOperations,
-    metadata: MetadataLineageOperations
-  ) {
-    this[projectCollectionOperationsContext] = {
-      runtime,
-      repos,
-      scheduling,
-      metadata
-    }
-  }
+    private readonly runtime: ProjectCollectionOperationsRuntime,
+    private readonly catalog: RepoCatalog,
+    private readonly repos: RepoLifecycleOperations,
+    private readonly scheduling: WriteSchedulingOperations,
+    private readonly metadata: MetadataLineageOperations,
+    private readonly gitUsernameCache: Map<string, string>
+  ) {}
 
   updateLocalForgottenPaths(
     ...args: Parameters<ProjectHostPersistenceOperations['updateLocalForgottenPaths']>
   ) {
-    return getProjectHostOperations(this).updateLocalForgottenPaths(...args)
+    return this.hosts().updateLocalForgottenPaths(...args)
   }
 
   getRepos(): Repo[] {
-    return getProjectHostOperations(this).getRepos()
+    return this.hosts().getRepos()
   }
 
   getProjects(): Project[] {
-    return getProjectHostOperations(this).getProjects()
+    return this.hosts().getProjects()
   }
 
   createProject(args: ProjectCreateArgs): Project {
-    return getProjectHostOperations(this).createProject(args)
+    return this.hosts().createProject(args)
   }
 
   deleteStandaloneProject(target: { projectId: string }): Project | null {
-    return getProjectHostOperations(this).deleteStandaloneProject(target)
+    return this.hosts().deleteStandaloneProject(target)
   }
 
   updateProject(id: string, updates: ProjectUpdateArgs['updates']): Project | null {
-    return getProjectHostOperations(this).updateProject(id, updates)
+    return this.hosts().updateProject(id, updates)
   }
 
   upgradeProjectGroupToMultiRepoProject(target: { groupId: string }): FolderScanGroupUpgradeResult {
-    const context = this[projectCollectionOperationsContext]
-    const result = upgradeFolderScanGroupToMultiRepoProject(context.runtime.state, target.groupId, {
+    const result = upgradeFolderScanGroupToMultiRepoProject(this.runtime.state, target.groupId, {
       allowCustomHooks: true
     })
     if (result.upgraded) {
-      scheduleSave(context.scheduling, FOLDER_SCAN_UPGRADE_SAVE_DOMAINS)
+      this.scheduling.scheduleSave(FOLDER_SCAN_UPGRADE_SAVE_DOMAINS)
     }
     return result
   }
 
   getProjectHostSetups(): ProjectHostSetup[] {
-    return getProjectHostOperations(this).getProjectHostSetups()
+    return this.hosts().getProjectHostSetups()
   }
 
   createProjectHostSetup(args: ProjectHostSetupCreateArgs): ProjectHostSetupCreateResult | null {
-    return getProjectHostOperations(this).createProjectHostSetup(args)
+    return this.hosts().createProjectHostSetup(args)
   }
 
   updateProjectHostSetup(args: ProjectHostSetupUpdateArgs): ProjectHostSetupUpdateResult | null {
-    return getProjectHostOperations(this).updateProjectHostSetup(args)
+    return this.hosts().updateProjectHostSetup(args)
   }
 
   deleteProjectHostSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult | null {
-    return getProjectHostOperations(this).deleteProjectHostSetup(args)
+    return this.hosts().deleteProjectHostSetup(args)
   }
 
   getRepoCount(): number {
-    return getProjectHostOperations(this).getRepoCount()
+    return this.hosts().getRepoCount()
   }
 
   getRepo(id: string): Repo | undefined {
-    return getProjectHostOperations(this).getRepo(id)
+    return this.hosts().getRepo(id)
   }
 
   getRepoForHost(id: string, hostId: ExecutionHostId): Repo | undefined {
-    return getProjectHostOperations(this).getRepoForHost(id, hostId)
+    return this.hosts().getRepoForHost(id, hostId)
   }
 
   getRepoRegistrations(id: string): readonly RepoHostTarget[] {
-    return getProjectHostOperations(this).getRepoRegistrations(id)
+    return this.hosts().getRepoRegistrations(id)
   }
 
   setResolvedRepoGitUsername(
     target: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>,
     username: string
   ): boolean {
-    return getProjectHostOperations(this).setResolvedRepoGitUsername(target, username)
+    return this.hosts().setResolvedRepoGitUsername(target, username)
   }
 
   getProjectGroup(id: string): ProjectGroup | undefined {
-    return getProjectGroupOperations(this).getProjectGroup(id)
+    return this.groups().getProjectGroup(id)
   }
 
   getProjectGroups(): ProjectGroup[] {
-    return getProjectGroupOperations(this).getProjectGroups()
+    return this.groups().getProjectGroups()
   }
 
   createProjectGroup(
     input: Parameters<ProjectGroupPersistenceOperations['createProjectGroup']>[0]
   ): ProjectGroup {
-    return getProjectGroupOperations(this).createProjectGroup(input)
+    return this.groups().createProjectGroup(input)
   }
 
   updateProjectGroup(
     groupId: string,
     updates: Parameters<ProjectGroupPersistenceOperations['updateProjectGroup']>[1]
   ): ProjectGroup | null {
-    return getProjectGroupOperations(this).updateProjectGroup(groupId, updates)
+    return this.groups().updateProjectGroup(groupId, updates)
   }
 
   setProjectGroupParents(
     moves: Parameters<ProjectGroupPersistenceOperations['setProjectGroupParents']>[0]
   ): ProjectGroup[] {
-    return getProjectGroupOperations(this).setProjectGroupParents(moves)
+    return this.groups().setProjectGroupParents(moves)
   }
 
   deleteProjectGroup(groupId: string): boolean {
-    return getProjectGroupOperations(this).deleteProjectGroup(groupId)
+    return this.groups().deleteProjectGroup(groupId)
   }
 
   updateProjectGroups(
     mutations: Parameters<ProjectGroupPersistenceOperations['updateProjectGroups']>[0]
   ): ProjectGroup[] | null {
-    return getProjectGroupOperations(this).updateProjectGroups(mutations)
+    return this.groups().updateProjectGroups(mutations)
   }
 
   getFolderWorkspaces(): FolderWorkspace[] {
-    return getFolderWorkspaceOperations(this).getFolderWorkspaces()
+    return this.folders().getFolderWorkspaces()
   }
 
   getFolderWorkspace(id: string): FolderWorkspace | undefined {
-    return getFolderWorkspaceOperations(this).getFolderWorkspace(id)
+    return this.folders().getFolderWorkspace(id)
   }
 
   createFolderWorkspace(
     input: Parameters<FolderWorkspacePersistenceOperations['createFolderWorkspace']>[0]
   ): FolderWorkspace {
-    return getFolderWorkspaceOperations(this).createFolderWorkspace(input)
+    return this.folders().createFolderWorkspace(input)
   }
 
   updateFolderWorkspace(
     id: string,
     updates: Parameters<FolderWorkspacePersistenceOperations['updateFolderWorkspace']>[1]
   ): FolderWorkspace | null {
-    return getFolderWorkspaceOperations(this).updateFolderWorkspace(id, updates)
+    return this.folders().updateFolderWorkspace(id, updates)
   }
 
   removeFolderWorkspace(id: string): boolean {
-    const operations = getFolderWorkspaceOperations(this)
+    const operations = this.folders()
     const keepSessions = keepsWslMovedFolderSessions(operations.getFolderWorkspace(id))
     const removed = operations.removeFolderWorkspace(id)
     if (removed && !keepSessions) {
       const workspaceKey = folderWorkspaceKey(id)
       dropOrcadTerminalRestoreHintsForWorktrees(
-        this[projectCollectionOperationsContext].runtime.orcadTerminalRestoreHints,
+        this.runtime.orcadTerminalRestoreHints,
         (worktreeId) => worktreeId === workspaceKey
       )
     }
@@ -233,107 +207,77 @@ export class ProjectCollectionOperations {
   }
 
   moveProjectToGroup(target: RepoHostTarget, groupId: string | null, order?: number): Repo | null {
-    return getFolderWorkspaceOperations(this).moveProjectToGroup(target, groupId, order)
+    return this.folders().moveProjectToGroup(target, groupId, order)
   }
 
   /** The WSL mover's retention pass only; returns how many rows changed. */
   setWslMoveRetainedMarks(marks: readonly WslMoveRetainedMark[]): number {
-    const { runtime, scheduling } = this[projectCollectionOperationsContext]
+    const { runtime, scheduling } = this
     return applyWslMoveRetainedMarks(runtime.state, marks, (domains) =>
-      scheduleSave(scheduling, domains)
+      scheduling.scheduleSave(domains)
     )
   }
 
   /** The moved-row purge only: drops local rows, never their sessions or metadata. */
   purgeWslMovedRows(refs: Parameters<typeof removeWslMovedRows>[1]): number {
-    const { runtime, scheduling } = this[projectCollectionOperationsContext]
-    return removeWslMovedRows(runtime.state, refs, (domains) => scheduleSave(scheduling, domains))
+    const { runtime, scheduling } = this
+    return removeWslMovedRows(runtime.state, refs, (domains) => scheduling.scheduleSave(domains))
   }
-}
 
-export function getProjectHostOperations(
-  owner: ProjectCollectionOperations
-): ProjectHostPersistenceOperations {
-  const { runtime } = owner[projectCollectionOperationsContext]
-  if (!runtime.projectHostOperations) {
-    const operations = createProjectHostOperations(owner)
-    // Repo writes save the `repos` domain; load and migration save everything.
-    runtime.stateWriteListeners.add((domains) => {
-      if (!domains || domains.includes('repos')) {
-        operations.invalidateRepoIndex()
-      }
-    })
-    runtime.projectHostOperations = operations
+  private hosts(): ProjectHostPersistenceOperations {
+    if (!this.projectHosts) {
+      const operations = this.createProjectHostOperations()
+      // Repo writes save the `repos` domain; load and migration save everything.
+      this.runtime.listeners.onStateWritten((domains) => {
+        if (!domains || domains.includes('repos')) {
+          operations.invalidateRepoIndex()
+        }
+      })
+      this.projectHosts = operations
+    }
+    return this.projectHosts
   }
-  return runtime.projectHostOperations
-}
 
-function createProjectHostOperations(
-  owner: ProjectCollectionOperations
-): ProjectHostPersistenceOperations {
-  const { runtime, repos, scheduling } = owner[projectCollectionOperationsContext]
-  return new ProjectHostPersistenceOperations({
-    state: runtime.state,
-    gitUsernameCache: runtime.gitUsernameCache,
-    bumpLocalWorktreeScanGeneration,
-    hydrateRepo: (repo) => hydrateRepo(repos, repo),
-    updateRepoBackedProjectHostSetup: (setup, repo, updates) =>
-      updateRepoBackedProjectHostSetup(repos, setup, repo, updates),
-    updateIndependentProjectHostSetup: (setup, updates) =>
-      updateIndependentProjectHostSetup(repos, setup, updates),
-    removeProjectForHost: (target) => repos.removeProjectForHost(target),
-    scheduleSave: (domains, options) =>
-      scheduleSave(scheduling, domains, undefined, undefined, options)
-  })
-}
-
-export function getProjectGroupOperations(
-  owner: ProjectCollectionOperations
-): ProjectGroupPersistenceOperations {
-  owner[projectCollectionOperationsContext].runtime.projectGroupOperations ??=
-    new ProjectGroupPersistenceOperations({
-      state: owner[projectCollectionOperationsContext].runtime.state,
-      scheduleSave: (domains) =>
-        scheduleSave(owner[projectCollectionOperationsContext].scheduling, domains),
-      removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>
-        removeWorkspaceLineageForRemovedFolder(
-          owner[projectCollectionOperationsContext].metadata,
-          folderWorkspaceId
-        ),
-      pruneMobileClientTabSelections: (matchesWorktreeId) =>
-        pruneMobileClientTabSelections(
-          owner[projectCollectionOperationsContext].repos,
-          matchesWorktreeId
-        )
-    })
-  return owner[projectCollectionOperationsContext].runtime.projectGroupOperations
-}
-
-export function getFolderWorkspaceOperations(
-  owner: ProjectCollectionOperations
-): FolderWorkspacePersistenceOperations {
-  owner[projectCollectionOperationsContext].runtime.folderWorkspaceOperations ??=
-    new FolderWorkspacePersistenceOperations({
-      state: owner[projectCollectionOperationsContext].runtime.state,
+  private createProjectHostOperations(): ProjectHostPersistenceOperations {
+    const { runtime, catalog, repos, scheduling } = this
+    return new ProjectHostPersistenceOperations({
+      state: runtime.state,
+      gitUsernameCache: this.gitUsernameCache,
+      bumpLocalWorktreeScanGeneration,
+      hydrateRepo: (repo) => catalog.hydrateRepo(repo),
+      updateRepoBackedProjectHostSetup: (setup, repo, updates) =>
+        catalog.updateRepoBackedProjectHostSetup(setup, repo, updates),
+      updateIndependentProjectHostSetup: (setup, updates) =>
+        catalog.updateIndependentProjectHostSetup(setup, updates),
+      removeProjectForHost: (target) => repos.removeProjectForHost(target),
       scheduleSave: (domains, options) =>
-        scheduleSave(
-          owner[projectCollectionOperationsContext].scheduling,
-          domains,
-          undefined,
-          undefined,
-          options
-        ),
-      removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>
-        removeWorkspaceLineageForRemovedFolder(
-          owner[projectCollectionOperationsContext].metadata,
-          folderWorkspaceId
-        ),
-      pruneMobileClientTabSelections: (matchesWorktreeId) =>
-        pruneMobileClientTabSelections(
-          owner[projectCollectionOperationsContext].repos,
-          matchesWorktreeId
-        ),
-      hydrateRepo: (repo) => hydrateRepo(owner[projectCollectionOperationsContext].repos, repo)
+        scheduling.scheduleSave(domains, undefined, undefined, options)
     })
-  return owner[projectCollectionOperationsContext].runtime.folderWorkspaceOperations
+  }
+
+  private groups(): ProjectGroupPersistenceOperations {
+    this.projectGroups ??= new ProjectGroupPersistenceOperations({
+      state: this.runtime.state,
+      scheduleSave: (domains) => this.scheduling.scheduleSave(domains),
+      removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>
+        this.metadata.removeWorkspaceLineageForRemovedFolder(folderWorkspaceId),
+      pruneMobileClientTabSelections: (matchesWorktreeId) =>
+        this.repos.pruneMobileClientTabSelections(matchesWorktreeId)
+    })
+    return this.projectGroups
+  }
+
+  private folders(): FolderWorkspacePersistenceOperations {
+    this.folderWorkspaces ??= new FolderWorkspacePersistenceOperations({
+      state: this.runtime.state,
+      scheduleSave: (domains, options) =>
+        this.scheduling.scheduleSave(domains, undefined, undefined, options),
+      removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>
+        this.metadata.removeWorkspaceLineageForRemovedFolder(folderWorkspaceId),
+      pruneMobileClientTabSelections: (matchesWorktreeId) =>
+        this.repos.pruneMobileClientTabSelections(matchesWorktreeId),
+      hydrateRepo: (repo) => this.catalog.hydrateRepo(repo)
+    })
+    return this.folderWorkspaces
+  }
 }

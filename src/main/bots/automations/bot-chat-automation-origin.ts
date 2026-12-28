@@ -44,10 +44,11 @@ export function recordedAutomationChatOrigins(
     (id) => !named.homeRoots.has(id) && !named.originBySessionId.has(id)
   )
   return new Map(
-    [...db.listBotConversationActsFor(unnamed)].flatMap(([id, { automationId }]) =>
-      automationId
-        ? [[id, named.originByAutomationId.get(automationId) ?? UNNAMED_AUTOMATION] as const]
-        : []
+    [...db.botConversationActsFor.listBotConversationActsFor(unnamed)].flatMap(
+      ([id, { automationId }]) =>
+        automationId
+          ? [[id, named.originByAutomationId.get(automationId) ?? UNNAMED_AUTOMATION] as const]
+          : []
     )
   )
 }

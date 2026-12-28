@@ -34,7 +34,7 @@ async function dormantAgentPane(ptyId: string, scrollback?: string) {
     getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, worktree]])
   })
   const saved = withBoundPane(session(), { ...pane, ptyId })
-  store.setWorkspaceSession({
+  store.parts.sessionSnapshots.setWorkspaceSession({
     ...saved,
     tabsByWorktree: {
       [WORKTREE_ID]: saved.tabsByWorktree[WORKTREE_ID].map((tab) => ({

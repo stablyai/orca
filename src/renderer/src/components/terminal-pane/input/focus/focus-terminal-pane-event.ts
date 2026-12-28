@@ -1,6 +1,7 @@
 import type { FocusTerminalPaneDetail } from '@/constants/terminal'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { resolveLeafIdForManager } from '@/lib/pane-manager/pane-key-resolution'
+import { useAppStore } from '@/store/index'
 import { flashFocusedPaneRim } from './focused-pane-rim-flash'
 
 type FocusTerminalPaneManager = {
@@ -15,9 +16,10 @@ type FocusTerminalPaneEventDeps = {
   acknowledgeAgents: (paneKeys: string[]) => void
   surfaceStaleAgentRow: (tabId: string, leafId: string) => void
   scrollToBottomIfOutputSinceLastView?: (paneId: number) => void
-  /** The saved layout's expanded leaf; it is known even right after a parked pane remounts. */
-  expandedLeafId?: string | null
-  toggleExpandPane?: (paneId: number) => void
+  /** The pane this window has expanded; a paired host's saved layout can name another. */
+  expandedPaneIdRef: React.RefObject<number | null>
+  toggleExpandPane: (paneId: number) => void
+  persistLayoutSnapshot: () => void
 }
 
 export function handleFocusTerminalPaneDetail(
@@ -28,8 +30,9 @@ export function handleFocusTerminalPaneDetail(
     acknowledgeAgents,
     surfaceStaleAgentRow,
     scrollToBottomIfOutputSinceLastView,
-    expandedLeafId,
-    toggleExpandPane
+    expandedPaneIdRef,
+    toggleExpandPane,
+    persistLayoutSnapshot
   }: FocusTerminalPaneEventDeps
 ): void {
   if (!detail?.tabId || detail.tabId !== tabId) {
@@ -51,15 +54,19 @@ export function handleFocusTerminalPaneDetail(
     }
     return
   }
-  const expandedPaneId =
-    detail.collapseExpandedPane && expandedLeafId && expandedLeafId !== detail.leafId
-      ? manager.getNumericIdForLeaf(expandedLeafId)
-      : null
-  if (expandedPaneId !== null) {
+  const expandedPaneId = detail.collapseExpandedPane ? expandedPaneIdRef.current : null
+  if (expandedPaneId !== null && expandedPaneId !== resolution.numericPaneId) {
     // Toggling the expanded pane collapses it, as moving to another pane does.
-    toggleExpandPane?.(expandedPaneId)
+    toggleExpandPane(expandedPaneId)
   }
   manager.setActivePane(resolution.numericPaneId, { focus: true })
+  if (detail.collapseExpandedPane) {
+    const savedExpandedLeafId = useAppStore.getState().terminalLayoutsByTabId[tabId]?.expandedLeafId
+    if (savedExpandedLeafId && savedExpandedLeafId !== detail.leafId) {
+      // A paired host expanded this pane; it is not expanded in this window.
+      persistLayoutSnapshot()
+    }
+  }
   if (detail.scrollToBottomIfOutputSinceLastView) {
     scrollToBottomIfOutputSinceLastView?.(resolution.numericPaneId)
   }

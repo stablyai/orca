@@ -1,5 +1,5 @@
-import { dispatchItemUid } from '../../../../../bots/bot-item-dispatch-facts'
-import type { BotItemsRemote } from '../../../../../bots/bot-items-ops'
+import { dispatchItemUid } from '../../../../../bots/items/bot-item-dispatch-facts'
+import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import { resolveItem } from '../../bots-items-write-support'
 import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'

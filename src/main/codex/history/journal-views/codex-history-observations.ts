@@ -234,7 +234,7 @@ export function createCodexHistoryObservations(input: {
         }
         const invocationValid =
           (!previous || compatibleHistoryInvocation(previous.item, observed)) &&
-          (native || constrainSavedHistoryItem(chosen.saved, anchorOnly) !== null)
+          (native || constrainSavedHistoryItem(chosen.saved, anchorOnly, turnId) !== null)
         if (!invocationValid) {
           refusedInvocations.add(parsed.id)
           continue

@@ -2,11 +2,8 @@ import { withRuntimeBrowserEngineSessionTabsPass } from '../../browser/installat
 import { SessionPtyRecordsRefresh } from '../../session-tabs/restoration/session-pty-records-refresh'
 import type { SessionRowTerminals } from '../../session-tabs/terminal-retirement/session-row-terminals'
 import type { CoordinatorPaneRetirement } from '../../terminal/lifecycle/coordinator-pane-retirement'
-import type { OrcaRuntimeWithCreateMobileSessionTerminal as MobileTerminalStartup } from '../../terminal/launch/mobile-terminal-create'
-import type { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal as OwnedMobileTerminalCreate } from '../../terminal/launch/mobile-terminal-owned-create'
+import type { OrcaRuntimeWithMobileTerminals as MobileTerminals } from '../../terminal/launch/mobile-terminals-runtime'
 import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as StructuredSessionClose } from '../../session-tabs/chat/structured-session-tab-close'
-import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState as SessionGraphAuthority } from '../../session-graph/session-graph-authority'
-import type { OrcaRuntimeWithWaitForMobileTerminalSurface as MobileTerminalSurface } from '../../terminal/view/mobile-terminal-surface'
 import type { OrcaRuntimeWithCloseHeadlessMobileTerminalTab as HeadlessTerminalClose } from '../../session-tabs/terminal-retirement/headless-terminal-tab-close'
 import { OrcaRuntimeWithTouchMobileSessionTabsForWorktree } from '../../session-tabs/restoration/mobile-session-membership'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -39,21 +36,9 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     ...args: Parameters<StructuredSessionClose['republishMobileSessionTabsSnapshot']>
   ): ReturnType<StructuredSessionClose['republishMobileSessionTabsSnapshot']>
 
-  protected abstract captureReadyGraphEpoch(
-    ...args: Parameters<SessionGraphAuthority['captureReadyGraphEpoch']>
-  ): ReturnType<SessionGraphAuthority['captureReadyGraphEpoch']>
-
-  protected abstract captureRendererGraphFence(
-    ...args: Parameters<SessionGraphAuthority['captureRendererGraphFence']>
-  ): ReturnType<SessionGraphAuthority['captureRendererGraphFence']>
-
-  protected abstract assertRendererGraphFence(
-    ...args: Parameters<SessionGraphAuthority['assertRendererGraphFence']>
-  ): ReturnType<SessionGraphAuthority['assertRendererGraphFence']>
-
   protected abstract resolvePtyTabCloseSurfaceAuthority(
-    ...args: Parameters<MobileTerminalSurface['resolvePtyTabCloseSurfaceAuthority']>
-  ): ReturnType<MobileTerminalSurface['resolvePtyTabCloseSurfaceAuthority']>
+    ...args: Parameters<MobileTerminals['resolvePtyTabCloseSurfaceAuthority']>
+  ): ReturnType<MobileTerminals['resolvePtyTabCloseSurfaceAuthority']>
 
   protected abstract closeHeadlessMobileTerminalTab(
     ...args: Parameters<HeadlessTerminalClose['closeHeadlessMobileTerminalTab']>
@@ -64,11 +49,11 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
   ): ReturnType<StructuredSessionClose['notifyRendererOfHeadlessTerminalClose']>
 
   protected abstract resolveMobileSessionTerminalCommand(
-    ...args: Parameters<MobileTerminalStartup['resolveMobileSessionTerminalCommand']>
-  ): ReturnType<MobileTerminalStartup['resolveMobileSessionTerminalCommand']>
+    ...args: Parameters<MobileTerminals['resolveMobileSessionTerminalCommand']>
+  ): ReturnType<MobileTerminals['resolveMobileSessionTerminalCommand']>
   protected abstract createRuntimeOwnedMobileSessionTerminal(
-    ...args: Parameters<OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']>
-  ): ReturnType<OwnedMobileTerminalCreate['createRuntimeOwnedMobileSessionTerminal']>
+    ...args: Parameters<MobileTerminals['createRuntimeOwnedMobileSessionTerminal']>
+  ): ReturnType<MobileTerminals['createRuntimeOwnedMobileSessionTerminal']>
   protected abstract readonly coordinatorPanes: CoordinatorPaneRetirement
 
   protected captureTerminalTabRetirement(worktreeId: string, tabId: string) {
@@ -96,7 +81,11 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     options: TerminalSurfaceCloseOptions = {}
   ): Promise<string[]> {
     const store = this.store
-    if (!store?.getWorkspaceSession || !store.setWorkspaceSession || !store.runDurableMutation) {
+    if (
+      !store?.getWorkspaceSession ||
+      !store.parts?.sessionSnapshots?.setWorkspaceSession ||
+      !store.runDurableMutation
+    ) {
       throw new Error('workspace_session_unavailable')
     }
     // Already-removed layout tabs have no newer owner to protect; refusing would strand them.
@@ -125,7 +114,8 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
           ownerMatches: () => !acknowledgeTabRetirement || acknowledgeTabRetirement().matches,
           hostIds,
           getSession: (hostId) => store.getWorkspaceSession!(hostId),
-          setSession: (session, hostId) => store.setWorkspaceSession!(session, hostId),
+          setSession: (session, hostId) =>
+            store.parts!.sessionSnapshots!.setWorkspaceSession!(session, hostId),
           onClosed: (closedPtyIds) => {
             ptyIdsToKill = closedPtyIds
           }
@@ -244,9 +234,9 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     if (this.mobileSessionTabListeners.size === 0) {
       return
     }
-    this.createMobileSessionTabsDelivery()(
+    this.sessionTabsPublication.createDelivery()(
       this.toMobileSessionTabsResult(snapshot),
-      ++this.mobileSessionTabsChangeSequence
+      this.sessionTabsPublication.nextSequence()
     )
   }
 
@@ -263,7 +253,7 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
 
   protected withSessionTabsHolds(result: RuntimeMobileSessionTabsResult, navigationId?: string) {
     const held = this.clientHostedPageReconciliation.holdFor(result, navigationId, Date.now())
-    return holdAgentSessionInventory(held, this.structuredAgentSessionInventoryUnverifiable)
+    return holdAgentSessionInventory(held, this.structuredSessionStartup.inventoryUnverifiable)
   }
 
   protected readonly sessionPtyRecordsRefresh = new SessionPtyRecordsRefresh({

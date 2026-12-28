@@ -1,3 +1,4 @@
+import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import { answerAgentCliAutoUpdateCard } from '../../agent-cli-update/agent-cli-consent'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
@@ -9,7 +10,8 @@ import {
   pendingAgentCliAutoUpdateDefault
 } from '../../../shared/updater/agent-cli-update-mode'
 
-type DefaultStore = Pick<Store, 'getSettings' | 'getOnboarding' | 'updateSettings'>
+type DefaultStore = Pick<Store, 'getSettings' | 'updateSettings'> &
+  StorePartsPick<{ preferences: 'getOnboarding' }>
 
 /** Turns auto-update on by default when it is due, holding one timer only during a first day. */
 export function followAgentCliAutoUpdateDefault(store: DefaultStore, installedVersion: string) {
@@ -23,7 +25,7 @@ export function followAgentCliAutoUpdateDefault(store: DefaultStore, installedVe
   }
   const settle = () => {
     const now = Date.now()
-    const onboardingOpen = store.getOnboarding().closedAt === null
+    const onboardingOpen = store.parts.preferences.getOnboarding().closedAt === null
     const next = nextAgentCliAutoUpdateDefault(
       store.getSettings(),
       onboardingOpen,

@@ -172,7 +172,7 @@ function persistSleepRecord(
     updatedAt: 1,
     ...fields
   }
-  store.setWorkspaceSession!(
+  store.parts!.sessionSnapshots!.setWorkspaceSession!(
     {
       ...session,
       sleepingAgentSessionsByPaneKey: {

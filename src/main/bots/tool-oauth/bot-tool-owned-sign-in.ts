@@ -7,9 +7,9 @@ import {
   type BotToolSignInFailed,
   type BotToolSignInProgress
 } from '../../../shared/bot-tool-sign-in'
-import { newBotToolCredentialId } from '../bot-tool-credentials'
-import { readBotToolCredentialsReader } from '../bot-tool-credentials-async'
-import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../bot-tools-file'
+import { newBotToolCredentialId } from '../tools/bot-tool-credentials'
+import { readBotToolCredentialsReader } from '../tools/bot-tool-credentials-async'
+import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../tools/bot-tools-file'
 import type { BotToolsHome } from '../bot-tools-host'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'

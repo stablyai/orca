@@ -152,7 +152,7 @@ class World {
   startReconciler(): void {
     const write = (messageId: string, kind: QuestionKind, taker: string) => {
       if (kind === 'bot') {
-        this.db.recordBotRequestOutcome(messageId, 'unanswered')
+        this.db.botRequestOutcomes.recordBotRequestOutcome(messageId, 'unanswered')
       } else {
         this.tellWorker(messageId, taker)
       }
@@ -245,7 +245,10 @@ class World {
         this.db.markAsDelivered(ids, mailbox)
       }
       for (const id of ids) {
-        this.db.retireStructuredMailSend(this.reserve(id), { read: false, taker })
+        this.db.structuredMailSends.retireStructuredMailSend(this.reserve(id), {
+          read: false,
+          taker
+        })
       }
     }
     for (const question of this.questions) {
@@ -256,9 +259,11 @@ class World {
     this.pending = this.pending.filter((mail) => !ids.includes(mail.id))
   }
 
-  reserve(id: string): Parameters<OrchestrationDb['retireStructuredMailSend']>[0] {
+  reserve(
+    id: string
+  ): Parameters<OrchestrationDb['structuredMailSends']['retireStructuredMailSend']>[0] {
     const message = this.db.getMessageById(id)!
-    const held = this.db.getStructuredMailSend(message.to_handle, id)
+    const held = this.db.structuredMailSends.getStructuredMailSend(message.to_handle, id)
     if (held) {
       return held
     }
@@ -269,7 +274,7 @@ class World {
       operation_id: `op-${this.seq++}`,
       minted_at_ms: 1_700_000_000_000
     }
-    this.db.reserveStructuredMailSend(row)
+    this.db.structuredMailSends.reserveStructuredMailSend(row)
     return row
   }
 
@@ -345,7 +350,7 @@ class World {
         if (STOPPED.includes(this.state[op.to]!) && this.state[op.to] !== 'closed') {
           return
         }
-        const admitted = this.db.admitBotRequest({
+        const admitted = this.db.botRequests.admitBotRequest({
           rootKey: `root-${this.seq++}`,
           fromBotId: 'asker',
           toBotId: `R${op.to}`,
@@ -428,7 +433,7 @@ class World {
         const held = this.holderOf(op.by + op.pick)
         if (held) {
           if (held.question.kind === 'bot') {
-            this.db.recordBotAnswer(held.question.id)
+            this.db.botRequestOutcomes.recordBotAnswer(held.question.id)
             if (this.db.getMessageById(held.question.id)?.read === 0) {
               this.db.markAsRead([held.question.id], { kind: 'reply' })
             }
@@ -658,7 +663,7 @@ class World {
     const taker: MailTaker = { kind: 'session', sessionId: session(to) }
     if (end === 'refused') {
       for (const id of ids) {
-        this.db.releaseStructuredMailSend(this.reserve(id))
+        this.db.structuredMailSends.releaseStructuredMailSend(this.reserve(id))
       }
       this.pending.push(...ended)
     } else if (

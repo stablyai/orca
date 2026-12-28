@@ -23,7 +23,7 @@ import {
   unifiedTab
 } from '../../__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
-import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-desktop-rewrite'
+import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-rewrite-step'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
 import { applyWslMoveHostSessionSeed } from '../desktop-state/wsl-move-main-rewrite-stores'
 import { wslMoveRewriteScope } from '../desktop-state/wsl-move-rewrite-scope'
@@ -79,8 +79,12 @@ function seededSession(store: ReturnType<typeof createStore>, manifest: OrcadMig
   applyWslMoveHostSessionSeed(
     {
       getWorkspaceSession: (hostId) => (hostId === 'local' ? store.getWorkspaceSession() : seeded),
-      setWorkspaceSession: (next) => {
-        seeded = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next) => {
+            seeded = next
+          }
+        }
       }
     },
     cutover,

@@ -1,18 +1,20 @@
+import { resolveNestedWorkerMaxDepth } from '#shared/orchestration/workers/nested-worker-depth'
+import type { AgentActivityOrchestrationResult } from '#shared/rpc-contract/agent-activity/agent-activity-params'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
+import { OrcaRuntimeWithStateFields } from '../../construction/runtime-construction'
+import type { RuntimeCrewReadModelHost } from '../crew/runtime-crew-read-model'
+import {
+  disposeStrandedWorkerMailMonitor,
+  retireStrandedWorkerMailMonitor
+} from '../workers/reports/unread-worker-mail-bounce'
+import { OrchestrationChangeAnnouncements } from './orchestration-change-announcements'
+import { OrchestrationDatabase } from './orchestration-database'
+import { orchestrationDbFile } from './orchestration-db-file'
+import { whenOrchestrationDbClassLoads } from './orchestration-db-class'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import type { OrchestrationDb } from './orchestration-db'
-import { constructOrchestrationDb, orchestrationDbClassLoaded } from './orchestration-db-class'
-import { hasOrchestrationState } from './orchestration-state-probe'
-import {
-  OrchestrationDbMaintenance,
-  reclaimOrchestrationFreePagesAtQuit
-} from './maintenance/orchestration-db-maintenance'
-import {
-  checkpointOffMainThread,
-  type OrchestrationCheckpointThread
-} from './maintenance/orchestration-checkpoint-thread'
-import { isReleasedChatReadable } from './maintenance/released-chat-readable'
-import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
 import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
 import { HelperMailHandBack } from '../mailbox/notifications/helper-mail-hand-back'
 import type {
@@ -21,32 +23,83 @@ import type {
 } from '../federation/environment-transport'
 import type { RuntimeOrchestrationEnvelope } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
-import { existsSync } from 'node:fs'
 import {
   chatMayHoldMailbox,
   structuredMailboxCustody
 } from '../mailbox/routing/structured-session-mail-target'
-import { disposeStrandedWorkerMailMonitor } from '../workers/reports/unread-worker-mail-bounce'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
 import { ChatWorkerModelWait } from '../workers/turn-stops/chat-worker-model-wait'
-import { OrcaRuntimeWithOrchestrationDatabaseBinding } from '../../workspaces/persisted-surfaces/orchestration-database-binding'
 
-export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithOrchestrationDatabaseBinding {
+export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithStateFields {
+  abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
+
+  protected readonly orchestrationDatabase = new OrchestrationDatabase({
+    path: () => this.orchestrationDbPath(),
+    liveness: {
+      isLiveHandle: (handle) => this.isLiveOrchestrationHandle(handle),
+      isLivePane: (paneKey) => this.hasLiveTerminalForPaneKey(paneKey),
+      waitedMailboxes: () => this.messageWaiters.map.keys()
+    },
+    getItemDispatchHolds: () => this.botItemDispatchHolds,
+    startServices: (db) => {
+      this.bindOrchestrationReaders(db)
+      // Recover deadlines armed before a restart.
+      getWorkerTerminalAutoReleaseScheduler(this).rearm()
+      this.continueRestoredWorkerMail(db)
+      // No terminal prompt's hold survives a restart; its card must not stay answerable.
+      closeOrphanedTerminalApprovals(db)
+    },
+    stopDelivery: () => {
+      this.restoredMailRedrive.stop()
+      this.mailPointerRepointScheduler.clear()
+      disposeStrandedWorkerMailMonitor(this)
+    },
+    releaseForConversion: () => {
+      this.restoredMailRedrive.stop()
+      this.disposeChatWorkerModelWaits()
+      this.releaseUsageLimitStalls()
+    }
+  })
+
+  protected get _orchestrationDb(): OrchestrationDb | null {
+    return this.orchestrationDatabase.current
+  }
+
+  protected set _orchestrationDb(db: OrchestrationDb | null) {
+    this.orchestrationDatabase.current = db
+  }
+
+  private readonly orchestrationChanges = new OrchestrationChangeAnnouncements({
+    getDb: () => this._orchestrationDb,
+    getStore: () => this.store,
+    readLineageByPaneKey: () => this.agentOrchestrationByPaneKey(),
+    workerProgressed: (dispatchId) => this.announceBotWorkerProgress(dispatchId),
+    workerStatusChanged: (dispatchId, change) => {
+      this.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
+      retireStrandedWorkerMailMonitor(this, () => this._orchestrationDb, dispatchId)
+      this.botDispatchChanged(dispatchId, change)
+    },
+    federatedWorkersChanged: (dispatchIds) => this.botFederatedWorkersChanged(dispatchIds),
+    sessionWorkersChanged: (sessionId) => {
+      this.notifier?.orchestrationSessionWorkersChanged?.(sessionId)
+      this.emitClientEvent({ type: 'orchestrationSessionWorkersChanged', sessionId })
+    },
+    repliesChanged: () => this.agentProjections.orchestrationReply.invalidate(),
+    // Paired desktops re-read this host's worker lineage on it, whether a chat or a terminal created the Dispatch.
+    lineageChanged: () => this.emitClientEvent({ type: 'agentOrchestrationChanged' }),
+    rearmAutoRelease: () => getWorkerTerminalAutoReleaseScheduler(this).rearm()
+  })
+
   protected readonly chatWorkerModelWait = new ChatWorkerModelWait({
     ...this.workerTurnStopReportDeps,
     getDb: () => this.getExistingOrchestrationDb(),
     isWaitingForQuestion: (dispatchId) => this.messageWaiters.hasQuestionAnswerWait(dispatchId)
   })
-  private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
-  private orchestrationCheckpoints: OrchestrationCheckpointThread | undefined
-  private orchestrationDbServicesStarted = false
-  private orchestrationDbConversionAllowed = false
-  private orchestrationDbClosedForQuit = false
   private readonly coordinatorBindRedrive = new RunCoordinatorBindRedrive({
     isCurrentDb: (db) => this._orchestrationDb === db,
-    isShuttingDown: () => this.orchestrationDbClosedForQuit || isHostShuttingDown(),
+    isShuttingDown: () => this.orchestrationDatabase.closedForQuit || isHostShuttingDown(),
     getReportDeps: () => this.workerTurnStopReportDeps,
     notifyWorkerReport: (...mail) =>
       this.orchestrationMailboxNotifications.notifyWorkerReport(...mail)
@@ -73,105 +126,92 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   /** Mail a worker left unread when it reported before a restart still continues it. */
   protected abstract continueRestoredWorkerMail(db: OrchestrationDb): void
 
-  // Defer until userData is final; tests can inject an in-memory DB.
-  private openOrchestrationDbHandle(): OrchestrationDb {
-    if (this.orchestrationDbClosedForQuit) {
-      throw new Error('The orchestration database is closed for quit.')
-    }
-    if (!this._orchestrationDb) {
-      const db = constructOrchestrationDb(this.orchestrationDbPath())
-      this._orchestrationDb = db
-      // Preserve off-main-thread WAL checkpointing for receipt writes without arming an idle 5s poll timer.
-      const checkpoints = checkpointOffMainThread(db, { pollWhenIdle: false })
-      this.orchestrationCheckpoints = checkpoints
-      let receiptWrites = 0
-      db.receiptWriteListener = () => {
-        if (this._orchestrationDb === db && ++receiptWrites % 64 === 0) {
-          checkpoints.nudge()
-        }
-      }
-    }
-    return this._orchestrationDb
+  protected orchestrationDbPath(): string {
+    return orchestrationDbFile(getAppEnvironment().getPath('userData'))
   }
 
   /** Receipt-only access: opens the handle without starting maintenance timers or orchestration recovery. */
   getOrchestrationDbForReceipts(): OrchestrationDb {
-    return this.openOrchestrationDbHandle()
+    return this.orchestrationDatabase.openForReceipts()
   }
 
   /** Receipt-only access when the database already exists; starts no maintenance timers. */
   getExistingOrchestrationDbForReceipts(): OrchestrationDb | null {
-    if (this.orchestrationDbClosedForQuit) {
-      return null
-    }
-    return this.hasExistingOrchestrationDb() ? this.getOrchestrationDbForReceipts() : null
+    return this.orchestrationDatabase.openExistingForReceipts()
   }
 
   getOrchestrationDb(): OrchestrationDb {
-    const db = this.openOrchestrationDbHandle()
-    if (!this.orchestrationDbServicesStarted) {
-      const filename = this.orchestrationDbPath()
-      const maintenance = new OrchestrationDbMaintenance(
-        db,
-        (dispatchId) => isReleasedChatReadable(db, dispatchId),
-        {
-          isLiveHandle: (handle) => this.isLiveOrchestrationHandle(handle),
-          isLivePane: (paneKey) => this.hasLiveTerminalForPaneKey(paneKey),
-          waitedMailboxes: () => this.messageWaiters.map.keys()
-        },
-        filename,
-        this.orchestrationCheckpoints,
-        () => this.botItemDispatchHolds
-      )
-      this.orchestrationDbMaintenance = maintenance
-      try {
-        maintenance.start()
-      } catch (error) {
-        this.orchestrationDbMaintenance = undefined
-        void maintenance.stop()
-        throw error
-      }
-      this.orchestrationDbServicesStarted = true
-      this.mailHandBack.bind(db)
-      this.crewDatabaseWatch.bind(db)
-      this.ensureOrchestrationFederationRelay()
-      this.scheduleRestoredMessageRepoints()
-      this.bindWorkerTerminalAutoRelease(db)
-      // Recover deadlines armed before a restart.
-      getWorkerTerminalAutoReleaseScheduler(this).rearm()
-      this.continueRestoredWorkerMail(db)
-      // No terminal prompt's hold survives a restart; its card must not stay answerable.
-      closeOrphanedTerminalApprovals(db)
-    }
-    return db
+    return this.orchestrationDatabase.open()
   }
 
-  /** The database, opened only if it already exists; a receipt-only DB stays unpromoted until orchestration data exists. */
+  /** The database, opened only if it already exists. */
   getExistingOrchestrationDb(): OrchestrationDb | null {
-    if (this.orchestrationDbClosedForQuit || !this.hasExistingOrchestrationDb()) {
-      return null
-    }
-    const db = this.openOrchestrationDbHandle()
-    if (!this.orchestrationDbServicesStarted && hasOrchestrationState(db)) {
-      return this.getOrchestrationDb()
-    }
-    return db
+    return this.orchestrationDatabase.openExisting()
   }
 
-  private hasExistingOrchestrationDb(): boolean {
-    return Boolean(
-      this._orchestrationDb || (this.orchestrationDbFileExists() && orchestrationDbClassLoaded())
-    )
+  /** For sync hooks that may create the database: writes now, or once its code has loaded. */
+  withOrchestrationDb(write: (db: OrchestrationDb) => void): void {
+    whenOrchestrationDbClassLoads(() => write(this.getOrchestrationDb()))
   }
 
-  protected orchestrationDbFileExists(): boolean {
-    return existsSync(this.orchestrationDbPath())
+  /** A paired computer handed back replies to asks: the asking chats' cards read them again. */
+  notifyPeerMailReturned(): void {
+    this.notifier?.peerMailReturned?.()
+    this.emitClientEvent({ type: 'peerMailReturned' })
+  }
+
+  readAgentOrchestrationSince(sinceRevision?: number): AgentActivityOrchestrationResult {
+    return this.orchestrationChanges.lineageSince(sinceRevision)
+  }
+
+  private announceBotWorkerProgress(dispatchId: string): void {
+    // Progress notes only touch active dispatches (never cached in the settled worker cache)
+    // and never alter lineage or usage-limit facts.
+    const owners = this.botChatTreeIndex?.knownDispatchOwners(dispatchId)
+    if (owners?.size !== 0) {
+      this.botChangeNotices.changed({
+        ...(owners ? { botIds: [...owners] } : {}),
+        kinds: ['workers']
+      })
+    }
+  }
+
+  private bindOrchestrationReaders(db: OrchestrationDb): void {
+    this.mailHandBack.bind(db)
+    this.crewDatabaseWatch.bind(db)
+    this.ensureOrchestrationFederationRelay()
+    this.scheduleRestoredMessageRepoints()
+    this.orchestrationChanges.bind(db)
+  }
+
+  getCrewReadModelHost(): RuntimeCrewReadModelHost {
+    return {
+      crewRuntimeReaders: () => this.crewRuntimeReaders(),
+      getOrchestrationDb: () => this._orchestrationDb,
+      // Read only while no database is bound: a status wake must not stat the disk.
+      hasUnboundOrchestrationDbFile: () =>
+        !this._orchestrationDb && this.orchestrationDatabase.fileExists(),
+      runtimeId: this.runtimeId,
+      getStore: () => this.store,
+      crewChanges: this.crewChanges,
+      crewStatusFreshness: this.crewStatusFreshness,
+      orchestrationDbChanges: this.crewDatabaseWatch.changes,
+      agentTransitions: this.agentTransitions,
+      // Every list's terminals: a crew shows workers wherever they run.
+      onClientEvent: (listener) => this.onClientEvent(listener, { tabLists: 'every' })
+    }
+  }
+
+  getNestedWorkerMaxDepth(): number {
+    return resolveNestedWorkerMaxDepth({
+      nestedWorkerMaxDepth: this.store?.getSettings?.()?.nestedWorkerMaxDepth
+    })
   }
 
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */
   protected readonly restoredMailRedrive = createRuntimeRestoredMailRedrive({
     hasDb: () => this._orchestrationDb !== null,
-    closedForQuit: () => this.orchestrationDbClosedForQuit,
+    closedForQuit: () => this.orchestrationDatabase.closedForQuit,
     resolveTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
     deliver: (handle, ordinary) =>
       this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle, ordinary)
@@ -188,8 +228,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     const db = this._orchestrationDb
     if (
       !db ||
-      !this.orchestrationDbServicesStarted ||
-      this.orchestrationDbClosedForQuit ||
+      !this.orchestrationDatabase.servicesStarted ||
+      this.orchestrationDatabase.closedForQuit ||
       isHostShuttingDown()
     ) {
       return
@@ -198,7 +238,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       // Only mailboxes a chat can hold: a terminal's mail and routing did not change with the chat host.
       const handles = new Set([
         ...db.getUndeliveredUnreadMailboxHandles(),
-        ...db.getStructuredMailSendMailboxes()
+        ...db.structuredMailSends.getStructuredMailSendMailboxes()
       ])
       this.restoredMailRedrive.start(
         [...handles].filter(
@@ -214,57 +254,11 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
 
   /** Desktop only: only the desktop quit converts the file. */
   allowOrchestrationDbConversion(): void {
-    this.orchestrationDbConversionAllowed = true
+    this.orchestrationDatabase.allowConversion()
   }
 
-  /**
-   * At the end of a clean quit or host stop, when no cache can be read again: returns an incremental file's
-   * free pages, or, with `convert` on a desktop, switches a small legacy file to incremental auto-vacuum (3 tries per file).
-   */
-  async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
-    this.restoredMailRedrive.stop()
-    this.mailPointerRepointScheduler.clear()
-    disposeStrandedWorkerMailMonitor(this)
-    const db = this._orchestrationDb
-    if (!db || db.db.isTransaction) {
-      return { kind: 'none' }
-    }
-    const filename = this.orchestrationDbPath()
-    const { convertToIncrementalAtQuit, legacyLiveBytes, mayConvertAtQuit } =
-      await import('./maintenance/orchestration-db-incremental-conversion')
-    const liveBytes = legacyLiveBytes(db.db)
-    if (liveBytes === null) {
-      const reclaimed = this.orchestrationDbMaintenance
-        ? await this.orchestrationDbMaintenance.reclaimFreePagesAtQuit()
-        : await reclaimOrchestrationFreePagesAtQuit(db, this.orchestrationCheckpoints)
-      return reclaimed ? { kind: 'reclaimed', ...reclaimed } : { kind: 'none' }
-    }
-    if (
-      !convert ||
-      !this.orchestrationDbConversionAllowed ||
-      !(await mayConvertAtQuit(filename, liveBytes))
-    ) {
-      return { kind: 'none' }
-    }
-    return convertToIncrementalAtQuit(filename, async (childHoldsFile) => {
-      // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
-      this.orchestrationDbClosedForQuit = true
-      this.orchestrationDbServicesStarted = false
-      this.restoredMailRedrive.stop()
-      this.disposeChatWorkerModelWaits()
-      this.workerTurnStopReportDeps.usageLimitStall?.dispose()
-      disposeStrandedWorkerMailMonitor(this)
-      this._orchestrationDb = null
-      const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
-      const checkpointsStopped = this.orchestrationCheckpoints?.stop() ?? Promise.resolve()
-      this.orchestrationDbMaintenance = undefined
-      this.orchestrationCheckpoints = undefined
-      await Promise.all([stopped, checkpointsStopped, closeOrchestrationReader()])
-      // As the last connection its close would checkpoint on main; the process exits with it open instead.
-      if (childHoldsFile()) {
-        db.close()
-      }
-    })
+  maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
+    return this.orchestrationDatabase.maintainForQuit(convert)
   }
 
   /** A reset removed the escalations held workers' reminders keep: none is owed any more. */
@@ -280,21 +274,13 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   setOrchestrationDb(db: OrchestrationDb): void {
     this.disposeChatWorkerModelWaits()
     this.releaseUsageLimitStalls()
-    void this.orchestrationDbMaintenance?.stop()
-    void this.orchestrationCheckpoints?.stop()
-    this.orchestrationDbMaintenance = undefined
-    this.orchestrationCheckpoints = undefined
-    this.orchestrationDbServicesStarted = true
-    this.orchestrationFederation.resetForDatabaseChange()
-    this.mailPointerRepointScheduler.clear()
-    this.restoredMailRedrive.stop()
-    this.coordinatorBindRedrive.reset()
-    this._orchestrationDb = db
-    this.mailHandBack.bind(db)
-    this.crewDatabaseWatch.bind(db)
-    this.ensureOrchestrationFederationRelay()
-    this.scheduleRestoredMessageRepoints()
-    this.bindWorkerTerminalAutoRelease(db)
+    this.orchestrationDatabase.replace(db, () => {
+      this.orchestrationFederation.resetForDatabaseChange()
+      this.mailPointerRepointScheduler.clear()
+      this.restoredMailRedrive.stop()
+      this.coordinatorBindRedrive.reset()
+    })
+    this.bindOrchestrationReaders(db)
   }
 
   /** Whether anyone can still read this mailbox: a waiter, an open terminal or a reachable chat. */
@@ -341,11 +327,16 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     return this.orchestrationFederation.syncDispatchAfterCurrent(dispatchId)
   }
 
+  abstract ensureOrchestrationPeerMailRelay(): void
+  protected abstract stopOrchestrationPeerMailRelay(): void
+
   ensureOrchestrationFederationRelay(runId?: string, options?: { keepAwake?: boolean }): void {
     this.orchestrationFederation.ensureRelay(runId, options)
+    this.ensureOrchestrationPeerMailRelay()
   }
 
   stopOrchestrationFederationRelay(): void {
     this.orchestrationFederation.stopRelay()
+    this.stopOrchestrationPeerMailRelay()
   }
 }

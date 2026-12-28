@@ -13,7 +13,7 @@ import {
   collectWorktreePrItemRefs,
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
+import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
 import type { BotItemsCleanupHolds } from './workspace-cleanup-bot-holds'
 
 /** Queries bot-items active holds strictly from `active_item_links`; fails closed on error or missing table. */

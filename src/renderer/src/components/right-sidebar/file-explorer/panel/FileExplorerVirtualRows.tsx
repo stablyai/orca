@@ -13,6 +13,7 @@ import {
   shouldShowIgnoredDecoration
 } from '../../../../../../shared/git/status/git-path-decoration'
 import type { DirCache, FileExplorerOperationOwner, TreeNode } from '../tree/file-explorer-types'
+import { useFileExplorerShownReadError } from '../tree/use-file-explorer-shown-read-error'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
@@ -166,6 +167,7 @@ const VirtualFileExplorerRow = React.memo(function VirtualFileExplorerRow(
 })
 
 export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): React.JSX.Element {
+  const shownReadError = useFileExplorerShownReadError()
   const {
     virtualizer,
     inlineInputIndex,
@@ -296,7 +298,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               node={n}
               isExpanded={expanded.has(n.path)}
               isLoading={n.isDirectory && loadingDirPaths.has(n.path)}
-              loadError={n.isDirectory ? (dirCache?.[n.path]?.error ?? null) : null}
+              loadError={n.isDirectory ? shownReadError(dirCache?.[n.path]?.error ?? null) : null}
               isSelected={selected || activeFileId === n.path}
               selectedPaths={selected ? selectedPaths : NO_DRAG_SELECTION}
               isFlashing={flashingPath === n.path}

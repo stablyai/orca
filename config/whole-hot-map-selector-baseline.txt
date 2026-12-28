@@ -67,7 +67,6 @@
 1 src/renderer/src/components/bots/groups/use-bot-group-room-read.ts:wildcard
 3 src/renderer/src/components/bots/home-chat/use-bot-home-status.ts:wildcard
 3 src/renderer/src/components/bots/hosts/use-bot-host-label.ts:wildcard
-1 src/renderer/src/components/bots/hosts/use-bot-host-read.ts:wildcard
 1 src/renderer/src/components/bots/panel/use-bot-panel-memory.ts:wildcard
 2 src/renderer/src/components/bots/sidebar/use-bot-sidebar-older-chats.ts:wildcard
 1 src/renderer/src/components/bots/work/use-bot-worker-statuses.ts:wildcard
@@ -217,14 +216,9 @@
 1 src/renderer/src/components/right-sidebar/checks-panel/comments/comment-controls.tsx:wildcard
 3 src/renderer/src/components/right-sidebar/checks-panel/panel/use-checks-panel-controller-state.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/checks-panel/review-state/use-checks-panel-context-state.tsx:wildcard
-3 src/renderer/src/components/right-sidebar/file-explorer/content-search/useFileSearchRunner.ts:wildcard
-2 src/renderer/src/components/right-sidebar/file-explorer/content-search/useFileSearchScope.ts:wildcard
 2 src/renderer/src/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner.ts:wildcard
-5 src/renderer/src/components/right-sidebar/file-explorer/panel/FileExplorer.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/selection/useFileExplorerKeys.ts:wildcard
-1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-load-effects.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/watching/file-explorer-windows-drive-focus-refresh.ts:wildcard
-2 src/renderer/src/components/right-sidebar/file-explorer/watching/useFileExplorerWatch.ts:wildcard
 2 src/renderer/src/components/right-sidebar/folder-workspaces/FolderWorkspaceSourceControlPanel.tsx:wildcard
 2 src/renderer/src/components/right-sidebar/folder-workspaces/FolderWorkspaceWorktreesPanel.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-generation-request-outcome.ts:wildcard
@@ -333,7 +327,6 @@
 1 src/renderer/src/components/sidebar/workspace-card/metadata/WorktreeMetaDialog.tsx:wildcard
 2 src/renderer/src/components/sidebar/workspace-card/metadata/use-worktree-meta-workspace.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/slots/worktree-card-slot-jump.tsx:wildcard
-1 src/renderer/src/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/surface/worktree-card-title-status.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-creation/folder/folder-workspace-composer-path-status.ts:wildcard
 2 src/renderer/src/components/sidebar/workspace-status/presentation/use-workspace-board-statuses.ts:wildcard
@@ -522,7 +515,6 @@
 1 src/renderer/src/lib/workspace/ownership/worktree-host-connection-phase.ts:wildcard
 1 src/renderer/src/runtime/activity-marks/activity-mark-host-sync.ts:wildcard
 1 src/renderer/src/runtime/agent-orchestration/remote-agent-orchestration.ts:wildcard
-1 src/renderer/src/runtime/agent-orchestration/worker-auto-close.ts:wildcard
 1 src/renderer/src/runtime/browser/creation/web-runtime-browser-creation-context.ts:wildcard
 1 src/renderer/src/runtime/browser/creation/web-runtime-browser-materialization-wait.ts:wildcard
 1 src/renderer/src/runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey.ts:wildcard

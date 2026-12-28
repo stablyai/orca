@@ -173,17 +173,17 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orca-teammate-completions-'))
   db = new OrchestrationDb(join(dir, 'orchestration.db'))
   previousHost = getStructuredAgentSessionHost()
-  db.recordBotConversationActsFor(SESSIONS.aliceHome.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceHome.id, {
     actsFor: [
       { kind: 'person', source: 'orca', userId: ALICE_ID, workspaceId: null, role: 'member' }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.aliceSide.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceSide.id, {
     actsFor: [
       { kind: 'person', source: 'orca', userId: ALICE_ID, workspaceId: null, role: 'member' }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.aliceSlack.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceSlack.id, {
     actsFor: [
       {
         kind: 'person',
@@ -195,16 +195,18 @@ beforeEach(() => {
       }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.bobHome.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.bobHome.id, {
     actsFor: [{ kind: 'person', source: 'orca', userId: BOB_ID, workspaceId: null, role: 'member' }]
   })
-  db.recordBotConversationActsFor(SESSIONS.ownerHome.id, { actsFor: [...OWNER_ACTS_FOR] })
-  db.recordBotConversationActsFor(SESSIONS.slackGuest.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.ownerHome.id, {
+    actsFor: [...OWNER_ACTS_FOR]
+  })
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.slackGuest.id, {
     actsFor: [
       { kind: 'person', source: 'slack', userId: 'U_GUEST', workspaceId: 'T_ORG', role: 'member' }
     ]
   })
-  db.recordBotConversationActsFor(SESSIONS.aliceBetaHome.id, {
+  db.botConversationActsFor.recordBotConversationActsFor(SESSIONS.aliceBetaHome.id, {
     actsFor: [
       { kind: 'person', source: 'orca', userId: ALICE_ID, workspaceId: null, role: 'member' }
     ]

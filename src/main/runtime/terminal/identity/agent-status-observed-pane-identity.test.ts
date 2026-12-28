@@ -8,8 +8,8 @@ import {
   resumeStatusFromHookRow,
   type TrackedHookStatus
 } from '../stop/hook-status-resume-records'
-import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/server-status-identity'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 
 function makeEnrichedStatus(
   overrides: Partial<EnrichedAgentHookEventPayload>

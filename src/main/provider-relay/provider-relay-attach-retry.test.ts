@@ -12,6 +12,7 @@ import type {
   ProviderRelayExit
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import { ProviderRelayChannel, type ProviderRelaySink } from './provider-relay-channel'
 import { RelayedProviderChild } from './relayed-provider-child'
 
@@ -51,6 +52,7 @@ function harness(answers: Answer[], paused?: () => boolean) {
       emit = listener
       return () => {}
     },
+    connectedListeners: new DaemonClientListeners<() => void>(),
     onConnectionClosed: (listener: (explicit: boolean) => void) => {
       closed = listener
       return () => {}

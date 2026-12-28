@@ -44,7 +44,9 @@ async function usageWriteWork(retained: number, removedDuringCollection: boolean
   const writer = createAutomationRunWriter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run update path calls only these store methods.
     {
-      updateAutomationRun: (result) => updateAutomationRun(operations, result),
+      parts: {
+        automations: { updateAutomationRun: (result) => updateAutomationRun(operations, result) }
+      },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {
         work.flushes++

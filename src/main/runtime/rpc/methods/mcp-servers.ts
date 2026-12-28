@@ -20,8 +20,8 @@ import {
   McpServersList
 } from '../../../../shared/rpc-contract/mcp-servers-params'
 import { botToolProblems } from '../../../bots/bot-tools-host'
-import { listProjectBoundBotHomeKeys } from '../../../bots/bot-project-session-context'
-import { botToolsEpoch } from '../../../bots/bot-tools-revision'
+import { listProjectBoundBotHomeKeys } from '../../../bots/workspaces/bot-project-session-context'
+import { botToolsEpoch } from '../../../bots/tools/bot-tools-revision'
 import {
   cancelHostListHealthChecks,
   joinHostListHealthCheck

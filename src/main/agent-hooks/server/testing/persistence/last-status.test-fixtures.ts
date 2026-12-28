@@ -2,8 +2,8 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 import SyncDatabase from '../../../../sqlite/sync-database'
-import { lastStatusDatabasePath } from '../../last-status-store'
-import { assemble } from '../../last-status-saved-rows'
+import { lastStatusDatabasePath } from '../../persistence/last-status-store'
+import { assemble } from '../../persistence/last-status-saved-rows'
 
 /** What a restart restores, in the last-status file shape, read straight from the saved rows. */
 export function readSavedStatus(lastStatusPath: string): string {

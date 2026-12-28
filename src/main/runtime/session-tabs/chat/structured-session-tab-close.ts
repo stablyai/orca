@@ -51,7 +51,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     run?: Pick<LayoutCommands.LayoutCommandRunOptions, 'admit'>
   ): Promise<LayoutApplyReply>
 
-  protected ownerPlacementVisibilityFor?: (
+  protected abstract ownerPlacementVisibilityFor: (
     command: LayoutCommands.WindowLayoutCommand
   ) => LayoutClientVisibility | undefined
 
@@ -82,7 +82,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
 
   protected readonly sessionRowTerminals = new SessionRowTerminals({
     findPty: (...row) => this.findPtyForMobileTerminalTab(...row),
-    handleOfPty: (ptyId) => this.handleByPtyId.get(ptyId) ?? this.findHandleForPtyRecord(ptyId),
+    handleOfPty: (ptyId) => this.handleByPtyId.get(ptyId) ?? this.terminalHandles.findForPty(ptyId),
     leafPtyIdsOf: (row) => this.getMobileTerminalLeafPtyIds(row),
     paneKeyOf: (row) => this.getMobileTerminalPaneKey(row),
     getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId)
@@ -120,8 +120,6 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     this.savedBrowserTabClose
   )
 
-  protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
-
   private readonly browserRowRetirement = new BrowserRowRetirement({
     closeSaved: (...page) => this.serveBrowserTabs.closed(...page),
     republishClientRows: (worktreeId) => {
@@ -135,7 +133,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
         this.headlessBrowserTabs.reconcile(worktreeId, stored)
         stored = this.mobileSessionTabsByWorktree.get(worktreeId) ?? stored
         this.cancelBrowserMetadataChanges(worktreeId)
-        this.cancelScheduledMobileSessionTabsChanged(worktreeId)
+        this.sessionTabsPublication.cancelScheduled(worktreeId)
       }
       this.emitMobileSessionTabsSnapshot(stored)
     }
@@ -146,7 +144,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     ownProjectedFrame: (worktreeId, clientNavigationId) =>
       this.clientTabLists.ownFrame(worktreeId, clientNavigationId, false, true),
     emitToClient: (frame, clientNavigationId) =>
-      this.emitMobileSessionTabsSnapshotToClient(frame, clientNavigationId),
+      this.sessionTabsPublication.sendToClient(frame, clientNavigationId),
     republish: (worktreeId) => this.republishMobileSessionTabsSnapshot(worktreeId)
   })
 
@@ -332,7 +330,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     hostIdOf: (id) => this.getWorkspaceSessionHostIdForWorktree(id),
     hostIdsForTab: (id, tabId) => this.getWorkspaceSessionHostIdsForTab(id, tabId),
     tryHostIdForWorktree: (id) => this.tryGetWorkspaceSessionHostIdForWorktree(id),
-    ownerPlacementVisibilityFor: (command) => this.ownerPlacementVisibilityFor?.(command),
+    ownerPlacementVisibilityFor: (command) => this.ownerPlacementVisibilityFor(command),
     apply: (command, run) => this.applyLayoutCommand(command, run),
     answerLayoutWrite: (request) => this.answerLayoutWrite(request)
   })

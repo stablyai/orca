@@ -72,7 +72,7 @@ export function countBlockingApis(sources) {
         }
       }
     }
-    if (text.loadsSqlite) {
+    if (text.mayCallSqlite) {
       const sql = eventLoopSourceFacts(sources, file).sqliteCallSites.length
       if (sql) {
         counts.get('sqlite').set(file, sql)

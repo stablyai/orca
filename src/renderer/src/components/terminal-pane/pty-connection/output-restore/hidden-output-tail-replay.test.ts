@@ -7,7 +7,10 @@ import { deliverPulledPtyModelRestoreMarkers } from '../../pty-transport/deliver
 import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
 import { isPaneReplaying, replayIntoTerminal } from '../../snapshots/replay-guard'
 import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
-import { bindHiddenOutputRestoreDemand } from './hidden-output-restore-state'
+import {
+  bindHiddenOutputRestoreDemand,
+  initializeHiddenOutputRestoreState
+} from './hidden-output-restore-state'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 const PTY = 'pty-1'
@@ -62,22 +65,10 @@ function createRevealedPane({ painted = true } = {}) {
     agentCompletionCoordinator: { observeHiddenOutputActivity: () => {} },
     modelRestoreSubscribedPtyId: null,
     unregisterModelRestoreNeeded: null,
-    hiddenOutputRestoreNeeded: false,
-    hiddenOutputRestoreInFlight: null,
-    hiddenOutputRestoreScheduled: false,
-    hiddenOutputRestoreRetryDeferred: false,
-    hiddenOutputRestorePendingChunks: [],
-    hiddenOutputRestorePendingOverflow: false,
-    hiddenOutputRestorePtyId: null,
-    hiddenOutputRestoreLatestDropEpisode: null,
-    hiddenOutputRestoreDisclosedGap: null,
     hiddenRendererStateDirty: false,
     hiddenStartupRendererQueryPending: '',
     deferredReattachLiveData: null,
     pendingReplayData: null,
-    restoredSnapshotBaselinePtyId: null,
-    restoredSnapshotBaselineSeq: null,
-    restoredSnapshotExpectedStartSeq: null,
     isHiddenDeliveryGateManagedPty: () => true,
     canUseHiddenOutputSnapshot: () => true,
     isForegroundRestoreBackpressureContext: () => false,
@@ -93,6 +84,7 @@ function createRevealedPane({ painted = true } = {}) {
     requestHiddenOutputRestoreIfNeeded: requestSnapshotRestore,
     ackHiddenOutputRestoreApplied: ackRestoreApplied
   })
+  initializeHiddenOutputRestoreState(session)
   bindHiddenOutputRestoreDemand(session)
   bindModelRestoreNeededSubscription(session)(PTY)
   if (painted) {
@@ -187,7 +179,7 @@ describe('hidden output tail replay on reveal', () => {
       await pane.settle()
 
       expect(pane.requestSnapshotRestore).toHaveBeenCalledTimes(1)
-      expect(pane.session.hiddenOutputRestoreNeeded).toBe(true)
+      expect(pane.session.hiddenRestore.needed).toBe(true)
       expect(pane.ackRestoreApplied).not.toHaveBeenCalled()
       expect(pane.terminal.buffer.active.getLine(0)?.translateToString(true)).toBe(PAINTED)
       expect(pane.replies).toEqual([])

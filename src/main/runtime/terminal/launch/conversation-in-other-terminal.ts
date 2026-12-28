@@ -1,4 +1,4 @@
-import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
+import { refusesPaneResume } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { TerminalLaunchResult } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {

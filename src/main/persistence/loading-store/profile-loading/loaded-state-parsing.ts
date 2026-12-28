@@ -48,11 +48,8 @@ type LoadedStateParsingOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'automationRunsChanges'
   | 'dataFile'
-  | 'githubCacheDirty'
-  | 'githubCacheLegacyFileHash'
-  | 'githubCachePersistenceDisabled'
-  | 'loadNeedsSave'
-  | 'originalExperimentalNativeChat'
+  | 'githubCache'
+  | 'load'
   | 'protectedSecrets'
   | 'storageAuthority'
   | 'terminalScrollbackSnapshotStorage'
@@ -121,10 +118,11 @@ export class LoadedStateParsingOperations {
         parsed = this.cohorts.migrateCohortSeeds(parsed, true)
         // Freeze audience before defaults or migrations alter the saved Chat UI state.
         chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(rawSavedProfile)
-        this.runtime.originalExperimentalNativeChat =
+        this.runtime.load.keepExperimentalNativeChat(
           parsed.settings && Object.hasOwn(parsed.settings, 'experimentalNativeChat')
             ? { experimentalNativeChat: parsed.settings.experimentalNativeChat }
             : undefined
+        )
         if (parsed.settings?.opencodeSessionCookie) {
           parsed.settings.opencodeSessionCookie = this.runtime.protectedSecrets.decrypt(
             PROTECTED_SECRET_SLOT.opencodeSessionCookie,
@@ -153,7 +151,7 @@ export class LoadedStateParsingOperations {
             )
             parsed.settings.httpProxyUrl = ''
             this.runtime.protectedSecrets.removeRetainedBlob(PROTECTED_SECRET_SLOT.httpProxyUrl)
-            this.runtime.loadNeedsSave = true
+            this.runtime.load.requestSave()
           }
         }
         if (parsed.ui?.browserKagiSessionLink) {
@@ -190,17 +188,17 @@ export class LoadedStateParsingOperations {
           .filter((record): record is SshPtyConsumerRecovery => record !== null)
 
         const terminalSettings = prepareLoadedTerminalSettings(parsed, () => {
-          this.runtime.loadNeedsSave = true
+          this.runtime.load.requestSave()
         })
         const profileSettings = prepareLoadedProfileSettings(
           parsed,
           terminalSettings.defaults,
           () => {
-            this.runtime.loadNeedsSave = true
+            this.runtime.load.requestSave()
           }
         )
         result = normalizeLoadedProfileState(parsed, terminalSettings, profileSettings, () => {
-          this.runtime.loadNeedsSave = true
+          this.runtime.load.requestSave()
         })
       }
     } catch (err) {
@@ -220,12 +218,12 @@ export class LoadedStateParsingOperations {
       this.runtime.terminalScrollbackSnapshotStorage
     )
     if (migratedScrollback.changed) {
-      this.runtime.loadNeedsSave = true
+      this.runtime.load.requestSave()
     }
     const repos = clearMissingProjectGroupMemberships(result.repos, result.projectGroups ?? [])
     const projectHostSetupCompatibility = mergeProjectHostSetupCompatibilityState(result, repos)
     if (!projectHostSetupCompatibilityStateEqual(result, projectHostSetupCompatibility)) {
-      this.runtime.loadNeedsSave = true
+      this.runtime.load.requestSave()
     }
 
     result = migrateLoadedAutomations(
@@ -241,19 +239,19 @@ export class LoadedStateParsingOperations {
       workspaceSession: migratedScrollback.session
     })
     if (folderScopeConnectionMigration.changed) {
-      this.runtime.loadNeedsSave = true
+      this.runtime.load.requestSave()
     }
     result = folderScopeConnectionMigration.state
 
     if (normalizeWorktreeLinkedItemMetadata(result)) {
-      this.runtime.loadNeedsSave = true
+      this.runtime.load.requestSave()
     }
 
     // The retired upgrade tip's audience record is dropped from saved state.
     const loaded: PersistedState & { nativeChatUpgradeTipAudience?: unknown } = result
     const { nativeChatUpgradeTipAudience: retiredUpgradeTipAudience, ...current } = loaded
     if (retiredUpgradeTipAudience !== undefined) {
-      this.runtime.loadNeedsSave = true
+      this.runtime.load.requestSave()
     }
     const audience =
       chatUiLaunchTipAudience ?? this.cohorts.captureChatUiLaunchTipAudience(undefined)
@@ -297,17 +295,18 @@ export class LoadedStateParsingOperations {
       Object.keys(legacyCache?.issue ?? {}).length > 0
     const stored = readStoredGitHubCache(this.runtime.dataFile)
     if (hasLegacyCache) {
-      this.runtime.loadNeedsSave = true
-      // Persist the seed even when no cache poll refresh occurs this session.
-      this.runtime.githubCacheDirty = true
+      this.runtime.load.requestSave()
     } else if (stored?.cache) {
       migrated.githubCache = stored.cache
-      // A sidecar import, or rows that already hold it, saves so the sidecar retires.
-      this.runtime.githubCacheDirty ||= stored.sidecarHash !== null
     }
-    this.runtime.githubCacheLegacyFileHash = stored?.sidecarHash ?? null
-    // Unread rows or an unread sidecar may hold newer entries than this session will poll.
-    this.runtime.githubCachePersistenceDisabled = stored?.unavailable ?? false
+    const sidecarHash = stored?.sidecarHash ?? null
+    this.runtime.githubCache.adoptLoaded({
+      // An inline cache saves even if no poll refreshes it; an imported sidecar saves so it retires.
+      needsSave: hasLegacyCache || (Boolean(stored?.cache) && sidecarHash !== null),
+      legacyFileHash: sidecarHash,
+      // Unread rows or an unread sidecar may hold newer entries than this session will poll.
+      unreadable: stored?.unavailable ?? false
+    })
 
     logStartupMilestone('persistence-load-done', () => ({
       repos: migrated.repos.length,

@@ -10,7 +10,8 @@ import { bindHiddenOutputRestoreDrain } from './hidden-output-restore-drain'
 import { bindHiddenOutputRestoreRequest } from './hidden-output-restore-request'
 import {
   bindHiddenOutputRestoreDemand,
-  bindHiddenOutputRestoreReset
+  bindHiddenOutputRestoreReset,
+  initializeHiddenOutputRestoreState
 } from './hidden-output-restore-state'
 import { bindSerializeHiddenOutputSnapshot } from './hidden-output-snapshot-serialize'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -40,40 +41,14 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
     transport,
     streamPosition: new TerminalStreamPosition(),
     transportStreamGeneration: 1,
-    hiddenOutputRestoreNeeded: true,
-    hiddenOutputRestoreInFlight: null,
-    hiddenOutputRestorePtyId: ptyId,
-    hiddenOutputRestorePendingChunks: [],
-    hiddenOutputRestorePendingChars: 0,
-    hiddenOutputRestorePendingOverflow: false,
-    hiddenOutputRestoreFreshSnapshotNeeded: false,
-    hiddenOutputRestoreRetryDeferred: false,
-    hiddenOutputRestoreScheduled: false,
-    hiddenOutputRestoreDeferredRetryTimer: null,
-    hiddenOutputRestoreForegroundDeadlineTimer: null,
-    hiddenOutputRestoreDeferredRetryAttempts: 0,
-    hiddenOutputRestoreRemoteOutcomeAttempts: 0,
-    hiddenOutputRestoreLocalGateAttempts: 0,
-    hiddenOutputRestoreAbandonCycles: 0,
-    hiddenOutputRestoreLegacyPtyId: null,
-    hiddenOutputRestoreLatestDropEpisode: null,
-    hiddenOutputRestoreUnhideSeq: null,
-    hiddenOutputRestoreReplayingSnapshot: null,
-    hiddenOutputRestoreGeneration: 0,
-    hiddenOutputRestoreFloodRepaintTimer: null,
-    hiddenOutputRestoreFloodSuppressedUntil: 0,
-    cancelHiddenOutputRestoreFloodRepaintPark: null,
-    hiddenOutputSnapshotScrollRestore: null,
     pendingHiddenSnapshotFit: null,
     hiddenStartupRendererQueryPending: '',
     hiddenRendererStateDirty: false,
-    restoredSnapshotExpectedStartSeq: null,
     canUseMainBufferSnapshot: (id: string | null) => id === ptyId,
     canUseHiddenOutputSnapshot: (id: string | null) => id === ptyId,
     resetHiddenOutputRestoreIfPtyChanged: vi.fn(),
     salvageRendererQueriesFromDiscardedRestoreData: vi.fn(),
     answerSnapshotCoveredQueries: vi.fn(),
-    setRestoredSnapshotBaseline: vi.fn(),
     ackHiddenOutputRestoreApplied: vi.fn(),
     recordRendererOrderedSeq: vi.fn(),
     admitStreamBytes: (data: string) => data,
@@ -84,6 +59,7 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
     writeRestoreUnavailableWarning: () => writes.push('unavailable-warning'),
     writePtyOutputToXterm: (data: string) => writes.push(data)
   })
+  initializeHiddenOutputRestoreState(session)
   bindForegroundOutputRefresh(session)
   bindHiddenOutputFloodRepaint(session)
   bindHiddenOutputRestoreDemand(session)
@@ -112,17 +88,15 @@ it('restores queued output lost on port replacement before draining later live b
     rows: 24,
     seq: 2
   }))
-  session.hiddenOutputRestoreNeeded = false
-  session.hiddenOutputRestorePtyId = null
   const subscribe = bindModelRestoreNeededSubscription(session)
   subscribe(LOCAL_PTY)
   try {
     session.writePtyOutputToXterm('X', true)
     // Y was queued on the retired port. Only the snapshot contains it.
     restorePtyModelsAfterPortReplacement()
-    if (session.hiddenOutputRestoreInFlight) {
+    if (session.hiddenRestore.inFlight) {
       session.queueLiveChunkDuringRestore('Z', { seq: 3 })
-      await session.hiddenOutputRestoreInFlight
+      await session.hiddenRestore.inFlight
     } else {
       session.writePtyOutputToXterm('Z', true)
     }

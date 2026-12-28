@@ -1,0 +1,143 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { BotItemsStore } from './bot-items-store'
+import { botItemChangeMail } from './bot-items-mail-text'
+
+const BOT_A = {
+  id: 'bot-a',
+  name: 'Builder Bot',
+  folderWorkspaceId: 'ws-a',
+  agent: 'codex' as const,
+  paused: false,
+  chatSessionId: '11111111-1111-4111-8111-111111111111',
+  chatAgent: 'codex' as const
+}
+const BOT_B = {
+  id: 'bot-b',
+  name: 'Release Bot',
+  folderWorkspaceId: 'ws-b',
+  agent: 'codex' as const,
+  paused: false,
+  chatSessionId: '22222222-2222-4222-8222-222222222222',
+  chatAgent: 'codex' as const
+}
+
+const ACTOR_A = { kind: 'bot', botId: BOT_A.id, chatId: BOT_A.chatSessionId } as const
+const ACTOR_B = { kind: 'bot', botId: BOT_B.id, chatId: BOT_B.chatSessionId } as const
+const OWNER = { kind: 'owner' } as const
+
+describe('bot item reassignment', () => {
+  const dirs: string[] = []
+  const closers: (() => void)[] = []
+  afterEach(() => {
+    setStructuredAgentSessionHost(null)
+    closers.splice(0).forEach((close) => close())
+    dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+  })
+
+  function openStore(): { store: BotItemsStore; dir: string } {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-item-reassign-'))
+    dirs.push(dir)
+    const store = BotItemsStore.open(join(dir, 'bot-items.sqlite'))
+    closers.push(() => store.dispose())
+    return { store, dir }
+  }
+
+  function seedItem(store: BotItemsStore): string {
+    const { uid } = store.add(
+      {
+        ownerBotId: BOT_A.id,
+        chatId: BOT_A.chatSessionId,
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Investigate flaky CI check',
+        description: 'Fails intermittently on Linux.',
+        doneMeans: 'Green across 3 runs.',
+        status: 'working',
+        links: [
+          { kind: 'pr', ref: 'stablyai/orca#12345' },
+          { kind: 'dispatch', ref: 'ctx_worker_1' },
+          { kind: 'file', ref: 'report.md' }
+        ]
+      },
+      ACTOR_A,
+      1_000
+    )
+    store.comment(uid, 'Captured trace logs.', ACTOR_A, [], 2_000)
+    return uid
+  }
+
+  it('reassigns between bots preserving links, comments, status and routing future mail to the new bot', () => {
+    const { store } = openStore()
+    const uid = seedItem(store)
+
+    const outcome = store.reassign(
+      uid,
+      {
+        kind: 'bot',
+        botId: BOT_B.id,
+        name: BOT_B.name,
+        chatId: BOT_B.chatSessionId,
+        source: { kind: 'home', title: 'Home Chat' }
+      },
+      OWNER,
+      {
+        note: 'Release team owns this check.',
+        fromBotId: BOT_A.id,
+        fromBotName: BOT_A.name,
+        fromBotFolder: '/bots/a'
+      },
+      3_000
+    )
+
+    expect(outcome.eventId).not.toBeNull()
+    expect(outcome.previousOwnerBotId).toBe(BOT_A.id)
+
+    const updated = store.get(uid)!
+    expect(updated.ownerBotId).toBe(BOT_B.id)
+    expect(updated.chatId).toBe(BOT_B.chatSessionId)
+    expect(updated.assigneeKind).toBeNull()
+    expect(updated.status).toBe('working')
+    expect(updated.description).toBe('Fails intermittently on Linux.')
+    expect(updated.doneMeans).toBe('Green across 3 runs.')
+    expect(store.links(uid).map((l) => `${l.kind}:${l.ref}`)).toEqual([
+      `file:${resolve('/bots/a', 'report.md')}`,
+      'dispatch:ctx_worker_1',
+      'pr:stablyai/orca#12345'
+    ])
+
+    const events = store.events(uid, 0, 20)
+    expect(events.map((e) => e.kind)).toEqual(['made', 'commented', 'reassigned'])
+    expect(events.at(-1)?.data).toEqual({
+      from: { kind: 'bot', botId: BOT_A.id, name: BOT_A.name },
+      to: { kind: 'bot', botId: BOT_B.id, name: BOT_B.name },
+      note: 'Release team owns this check.'
+    })
+
+    // Wake mail goes to the new bot with clear handoff context.
+    const { mails } = store.owedMail(0)
+    expect(mails).toHaveLength(1)
+    expect(mails[0]!.ownerBotId).toBe(BOT_B.id)
+    expect(mails[0]!.chatId).toBe(BOT_B.chatSessionId)
+    const wakeText = botItemChangeMail(mails[0]!.changes)
+    expect(wakeText?.subject).toContain('reassigned it to you')
+    expect(wakeText?.body).toContain('Release team owns this check.')
+    expect(wakeText?.body).toContain('orca bot item show 1')
+    store.markMailSent(mails[0]!.changes.map(({ event }) => event.id))
+
+    // Old bot can no longer mutate the item; new bot can.
+    expect(() => store.set(uid, { title: 'Nope' }, ACTOR_A)).toThrow(/belongs to another bot/)
+    expect(
+      store.comment(uid, 'Picked up by Release Bot.', ACTOR_B, [], 4_000).eventId
+    ).not.toBeNull()
+
+    // Subsequent owner comments route to the new bot, not the old bot.
+    store.ownerComment(uid, 'Please prioritize today.', OWNER, [], 5_000)
+    const followUp = store.owedMail(0).mails
+    expect(followUp).toHaveLength(1)
+    expect(followUp[0]!.ownerBotId).toBe(BOT_B.id)
+    expect(followUp[0]!.chatId).toBe(BOT_B.chatSessionId)
+  })
+})

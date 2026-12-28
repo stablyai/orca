@@ -37,6 +37,10 @@ function renderInlineInput(): {
   const dirs = new Set<string>()
   const isInside = (path: string, dir: string): boolean => path.startsWith(`${dir}/`)
   vi.stubGlobal('api', {
+    ui: {
+      onAppMenuPaste: () => () => {},
+      onWindowShortcutConsumed: () => () => {}
+    },
     fs: {
       createFile: async ({ filePath }: { filePath: string }) => {
         files.set(filePath, initialContentForNewFile(basename(filePath)))

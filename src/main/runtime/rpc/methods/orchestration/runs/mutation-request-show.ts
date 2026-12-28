@@ -20,8 +20,9 @@ export const ORCHESTRATION_MUTATION_REQUEST_METHODS = [
       const db = runtime.getOrchestrationDb()
       // Receipt caller keys come from the paired fingerprint or the local mutation identity.
       const callerFingerprint =
-        authenticatedCallerFingerprint ?? db.getOrCreateLocalMutationCallerFingerprint()
-      const row = db.getMutationReceipt(callerFingerprint, params.request)
+        authenticatedCallerFingerprint ??
+        db.mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
+      const row = db.mutationReceipts.getMutationReceipt(callerFingerprint, params.request)
       if (!row) {
         return {
           requestId: params.request,

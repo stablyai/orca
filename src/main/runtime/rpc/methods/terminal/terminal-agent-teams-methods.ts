@@ -15,7 +15,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
     ...notShared('workspace'),
     params: AgentTeamsTmuxCompat,
     handler: async (params, { runtime, signal }) => ({
-      tmux: await runtime.handleAgentTeamsTmuxCompat(params, signal)
+      tmux: await runtime.claudeTeamLeads.handleTmuxCompat(params, signal)
     })
   }),
   defineMethod({
@@ -65,7 +65,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
         )
       }
       return {
-        launch: await runtime.prepareClaudeAgentTeamsLeader({
+        launch: await runtime.claudeTeamLeads.prepareLeader({
           paneKey,
           baseEnv: env,
           prepareAuth,

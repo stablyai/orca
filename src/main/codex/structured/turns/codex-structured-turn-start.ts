@@ -71,6 +71,7 @@ export async function startCodexTurn(
   }
   let previousApplied = host.appliedTurnOptions
   let previousInput = host.appliedTurnInputOptions
+  let retainedApplied: Record<string, string> = {}
   let previousOptions: Map<string, string> | null | undefined
   let requested: Readonly<Record<string, string>> = {}
   let inputChoices: Readonly<Record<string, string | undefined>> = {}
@@ -116,8 +117,13 @@ export async function startCodexTurn(
       mode: interactionMode,
       settings: {
         model: nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model,
+        // A pick dropped as unsupported must not bring back the thread's earlier effort.
         reasoning_effort:
-          nativeOptions.effort ?? previousApplied?.effort ?? host.reportedOptions?.effort ?? null,
+          nativeOptions.effort ??
+          (inputChoices.effort === undefined
+            ? (previousApplied?.effort ?? host.reportedOptions?.effort)
+            : undefined) ??
+          null,
         developer_instructions: null
       }
     }
@@ -128,13 +134,13 @@ export async function startCodexTurn(
         ? { effort: collaborationMode.settings.reasoning_effort }
         : {})
     }
-    const known = { ...previousApplied }
+    retainedApplied = { ...previousApplied }
     const knownInput = { ...previousInput }
     for (const key of new Set([...Object.keys(requested), ...Object.keys(inputChoices)])) {
-      delete known[key]
+      delete retainedApplied[key]
       delete knownInput[key]
     }
-    host.appliedTurnOptions = known
+    host.appliedTurnOptions = retainedApplied
     host.appliedTurnInputOptions = knownInput
     discardSettingsAttempt = host.appliedSettings?.attempt(requested)
     enqueued = true
@@ -221,7 +227,7 @@ export async function startCodexTurn(
     }
     throw error
   }
-  host.appliedTurnOptions = { ...previousApplied, ...requested }
+  host.appliedTurnOptions = { ...retainedApplied, ...requested }
   host.appliedTurnInputOptions = codexMessageInputOptions(
     inputChoices,
     {

@@ -13,7 +13,7 @@ import {
   writesNamedTabList
 } from './teammate-rules'
 import { botLinearWorkspaces, botSlackApps } from '../../../shared/bot-types'
-import { botOfSession } from '../bot-session-tabs'
+import { botOfSession } from '../chats/bot-session-tabs'
 import { webhookAgentOf } from '../../runtime/rpc/methods/bots-composio-ingress'
 import {
   admitBotShareCall,

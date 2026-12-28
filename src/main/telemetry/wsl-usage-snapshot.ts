@@ -15,6 +15,11 @@ import {
   wslMoveHostDistro,
   type WslMoveProjectRef
 } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { toWslDistroUncPath } from '../../shared/wsl-move/wsl-mapped-drive-paths'
+import {
+  wslMappedDriveLastKnownShare,
+  wslMappedDriveLetterForCheck
+} from '../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { countWslBridgeProjects } from './wsl-usage-bridge-projects'
 import type { WslUsageMoveState } from './wsl-usage-move-state'
@@ -33,7 +38,7 @@ export type WslUsageProject = {
   kind: 'git' | 'folder'
   /** Distro name, or null for "the default distro"; only ever counted. */
   distro: string | null
-  /** A movable `\\wsl$` project run from Windows; `moved` once a move took it to the host. */
+  /** A movable project run from Windows, on `\\wsl$` or a drive mapped to it; `moved` once a move took it to the host. */
   bridge?: 'unmoved' | 'moved'
   /** A folder workspace rather than a repo; never sent. */
   folderWorkspace?: true
@@ -56,6 +61,8 @@ export type WslUsageSnapshotInput = {
   wslPackageVersion: string | null
   wslAvailableCached: boolean | null
   projects: readonly WslUsageProject[]
+  /** Unmoved local projects on a drive letter Windows never said the target of. */
+  projectsOnUnknownDrives: number
   /** Of the Windows-drive WSL git repos, those with a linked worktree WSL Git made. */
   windowsDriveReposWithWslWorktrees: number
   wslHostsGateOpen: boolean
@@ -95,22 +102,44 @@ function runtimeWslDistro(resolution: ProjectExecutionRuntimeResolution | undefi
   return { wsl: false, distro: null }
 }
 
-/** A project (repo or folder workspace) on this machine: in a distro when its path is a `\\wsl$` share, else a Windows drive run through WSL. */
+type LocalRow = Pick<Repo, 'path' | 'orcadRetained'>
+
+/** Moved per the journal (as the orchestrator's in-use check reads it), or its retained source row. */
+const isMoved = (row: LocalRow, ref: WslMoveProjectRef): boolean =>
+  row.orcadRetained !== undefined || wslMoveHostDistro(ref) !== null
+
+/** A mapped drive's path as its last known share; never opens the drive. */
+function asSharePath(path: string): string {
+  const letter = wslMappedDriveLetterForCheck(path)
+  const share = letter && wslMappedDriveLastKnownShare(letter)?.share
+  return share ? toWslDistroUncPath(path, [{ letter, share }]) : path
+}
+
+/** An unmoved project whose drive may lead into a distro, so a bridge count of 0 can't vouch for it. */
+export function isUnmovedOnUnknownDrive(row: LocalRow, ref: WslMoveProjectRef): boolean {
+  const letter = wslMappedDriveLetterForCheck(row.path)
+  const known = letter && wslMappedDriveLastKnownShare(letter)
+  // An older build saved "nowhere" without saying whether the lookup had failed.
+  const isKnown = known && (known.share !== null || known.lookup === 'read')
+  return letter !== null && !isKnown && !isMoved(row, ref)
+}
+
+/** A project (repo or folder workspace) on this machine: in a distro when its path is a `\\wsl$` share or on a drive mapped to one, else a Windows drive run through WSL. */
 export function classifyLocalWslProject(
   repo: Pick<Repo, 'path' | 'kind' | 'orcadRetained'>,
   ref: WslMoveProjectRef,
   resolution: ProjectExecutionRuntimeResolution | undefined
 ): WslUsageProject | null {
   const kind = repo.kind === 'folder' ? 'folder' : 'git'
-  const unc = parseWslUncPath(repo.path)
+  const path = asSharePath(repo.path)
+  const unc = parseWslUncPath(path)
   if (unc) {
     // A `\\wsl$\<d>\mnt\c` path is a Windows drive the mover refuses, so it is no bridge project.
-    if (!wslHostMovableDistroOfPath(repo.path)) {
+    if (!wslHostMovableDistroOfPath(path)) {
       return { location: 'distro_fs', kind, distro: unc.distro }
     }
-    // Moved per the journal (as the orchestrator's in-use check reads it), or its retained source row.
-    const moved = repo.orcadRetained !== undefined || wslMoveHostDistro(ref) !== null
-    return { location: 'distro_fs', kind, distro: unc.distro, bridge: moved ? 'moved' : 'unmoved' }
+    const bridge = isMoved(repo, ref) ? 'moved' : 'unmoved'
+    return { location: 'distro_fs', kind, distro: unc.distro, bridge }
   }
   const runtime = runtimeWslDistro(resolution)
   return runtime.wsl ? { location: 'windows_drive', kind, distro: runtime.distro } : null
@@ -176,6 +205,7 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
       new Map(userDistros.flatMap((d) => (d.distro ? [[d.distro.toLowerCase(), d.version]] : []))),
       input.moveRecords ?? null
     ),
+    bridge_projects_unknown_drive: bucketWslUsageCount(input.projectsOnUnknownDrives),
     ...input.moveState,
     ...(input.codexAuthDrain
       ? {

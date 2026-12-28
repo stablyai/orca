@@ -4,7 +4,8 @@ import type {
   SessionTitleAuthority,
   ScopedSessionTitleAuthority
 } from '../session-tabs/publication/session-title-publisher'
-import { OrcaRuntimeWithAdmitWindowPublisher } from './session-window-publisher'
+import type { WindowGraphAuthority } from './window-graph-authority'
+import { OrcaRuntimeWithWindowGraphLifecycle } from './window-graph-lifecycle-runtime'
 import {
   HEADLESS_RUNTIME_WINDOW_ID,
   type RuntimeRendererSyncWindowGraph,
@@ -24,7 +25,7 @@ import * as windowGraphLeaves from './window-graph-stale-leaves'
 
 type Graph = RuntimeSyncWindowGraph
 
-export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeWithAdmitWindowPublisher {
+export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeWithWindowGraphLifecycle {
   protected readonly leafRecordReuse = new LeafRecordReuse()
   protected lastInstalledGraphToken: symbol | null = null
   protected lastInstalledGraphStructureVersion = -1
@@ -55,12 +56,12 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
 
   protected finishInstalledWindowGraph(
     args: FinishInstalledWindowGraphArgs<
-      ReturnType<OrcaRuntimeWithIncrementalWindowGraph['admitWindowPublisher']>,
+      ReturnType<WindowGraphAuthority['admitPublisher']>,
       ScopedSessionTitleAuthority | null,
       SessionTitleAuthority | null
     >
   ): void {
-    this.markGraphReady(args.windowId)
+    this.graphLifecycle.markGraphReady(args.windowId)
     if (
       args.isAuthoritativeGraphPublisher &&
       (args.windowId === HEADLESS_RUNTIME_WINDOW_ID || args.graph.mobileSessionTabs !== undefined)
@@ -71,13 +72,13 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
         this.sessionTabsInventoryPublication.withdraw()
       }
     }
-    const statusEpoch = this.recordWindowGenerationAndStatusEpoch(
+    const statusEpoch = this.graphAuthority.recordGeneration(
       args.windowId,
       args.isAuthoritativeGraphPublisher,
       args.rendererGeneration
     )
     if (typeof statusEpoch === 'string') {
-      this.reconcileRendererStatusMembership(
+      this.rendererStatusMembership.reconcile(
         args.windowId,
         statusEpoch,
         args.isAuthoritativeGraphPublisher,
@@ -93,11 +94,14 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       this.sessionTitles.republishChanges(args.previousTitleAuthority, args.changedMobileWorktrees)
     }
     if (args.absorbedMobileAliases.size > 0) {
-      this.emitAbsorbedMobileSessionAliases(args.absorbedMobileAliases, args.changedMobileWorktrees)
+      this.sessionTabsPublication.publishAbsorbedAliases(
+        args.absorbedMobileAliases,
+        args.changedMobileWorktrees
+      )
     }
     for (const worktreeId of args.changedMobileWorktrees) {
       if (this.mobileSessionTabsByWorktree.has(worktreeId)) {
-        this.scheduleMobileSessionTabsChanged(worktreeId)
+        this.sessionTabsPublication.schedule(worktreeId)
       }
     }
     windowGraphLeaves.settleInstalledWindowGraphLeaves({
@@ -108,7 +112,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       graphWasReady: args.graphWasReady,
       hasOrchestrationDb: Boolean(this._orchestrationDb),
       hasDispatchContexts: Boolean(this._orchestrationDb?.hasAnyDispatchContexts()),
-      adoptPreAllocatedHandle: (leaf) => this.adoptPreAllocatedHandle(leaf),
+      adoptPreAllocatedHandle: (leaf) => this.terminalHandles.adoptPreAllocated(leaf),
       issueHandle: (leaf) => this.issueHandle(leaf),
       deliverPendingMessagesForPty: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
     })
@@ -125,7 +129,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
     rendererGraph: Graph | RuntimeRendererSyncWindowGraph
     graphDelta: ComposedGraphDelta | null
     trackedMainOwned: ReadonlySet<string> | null
-    rendererGeneration: ReturnType<OrcaRuntimeWithIncrementalWindowGraph['admitWindowPublisher']>
+    rendererGeneration: ReturnType<WindowGraphAuthority['admitPublisher']>
     scopedTitleAuthority: ScopedSessionTitleAuthority | null
     previousTitleAuthority: SessionTitleAuthority | null
   }): Set<string> | null {
@@ -195,9 +199,14 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
           windowId
         ),
       consumeWindowGraphMobileResync: (resyncWorktrees) =>
-        this.consumeWindowGraphMobileResync(windowId, graph.mobileSessionTabs, resyncWorktrees),
+        this.graphAuthority.publishers.consumeWindowMobileResync(
+          windowId,
+          graph.mobileSessionTabs,
+          this.mobileSessionTabsByWorktree,
+          resyncWorktrees
+        ),
       captureRendererStatusBindings: (changedMobileWorktrees, boundStatusWorktrees) =>
-        this.captureRendererStatusBindings(
+        this.rendererStatusMembership.captureBindings(
           rendererGraph,
           changedMobileWorktrees,
           boundStatusWorktrees
@@ -236,7 +245,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       },
       retainOrInvalidateLeafHandle: (leafKey, nextLeaf, previousPtyId, ptyId, ptyGeneration) => {
         if (!this.sleptLeafHandles.retain(nextLeaf, previousPtyId, ptyId, ptyGeneration)) {
-          this.invalidateLeafHandle(leafKey)
+          this.terminalHandleRetirement.retireLeaf(leafKey)
         }
       },
       reconcileRemovedLeaf: (oldLeafKey, oldLeaf, nextPtyIds, upsertedRecords, removedSet) =>
@@ -253,10 +262,10 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
           unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
           carrySleptLeafHandle: (leafKey) =>
             this.sleptLeafHandles.carryIncremental(leafKey, upsertedRecords, removedSet),
-          invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
+          invalidateLeafHandle: (leafKey) => this.terminalHandleRetirement.retireLeaf(leafKey)
         }),
       followExportedPaneKeys: () => this.followExportedPaneKeys(),
-      reconcilePtyIncarnationHandles: () => this.reconcilePtyIncarnationHandles(),
+      reconcilePtyIncarnationHandles: () => this.terminalHandles.reconcileIncarnations(),
       bumpGraphOnlyMobileChangedWorktrees: (visibleChanged, changedMobile) =>
         windowGraphLeaves.bumpGraphOnlyMobileChangedWorktrees(
           visibleChanged,

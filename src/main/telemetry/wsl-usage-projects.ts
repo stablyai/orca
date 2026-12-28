@@ -1,8 +1,10 @@
 // The WSL-backed projects (repos and folder workspaces) the usage snapshot counts.
 import type { Store } from '../persistence/loading-store/store'
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../shared/execution-host/execution-host'
@@ -11,22 +13,21 @@ import {
   resolveLocalLaunchScopeRuntime,
   resolveLocalWorkspaceRuntime
 } from '../workspaces/execution-host/local-project-runtime-resolution'
+import { noWslForMappedDrives } from '../wsl/filesystem/wsl-mapped-drive-verification'
 import {
   classifyLocalWslProject,
   classifyWslHostProject,
+  isUnmovedOnUnknownDrive,
   type WslUsageProject
 } from './wsl-usage-snapshot'
 
 export type WslUsageStore = Pick<
   Store,
-  | 'getRepos'
-  | 'getProjects'
-  | 'getFolderWorkspaces'
-  | 'getProjectGroups'
-  | 'getHostRepoCatalogSnapshots'
-> & {
-  getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry'>>
-}
+  'getRepos' | 'getProjects' | 'getFolderWorkspaces' | 'getProjectGroups'
+> &
+  StorePartsPick<{ hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots' }> & {
+    getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry'>>
+  }
 
 export function collectWslProjects(
   store: WslUsageStore,
@@ -98,4 +99,29 @@ export function collectWslProjects(
     }
   }
   return projects
+}
+
+/** Local projects on a drive letter whose target Windows never gave; 0 where no WSL can be behind it. */
+export function countProjectsOnUnknownDrives(store: WslUsageStore): number {
+  if (noWslForMappedDrives()) {
+    return 0
+  }
+  const repos = store.getRepos()
+  const folderWorkspaces = store.getFolderWorkspaces()
+  const catalog = { folderWorkspaces, projectGroups: store.getProjectGroups(), repos }
+  return (
+    repos.filter(
+      (repo) =>
+        getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+        isUnmovedOnUnknownDrive(repo, { repoId: repo.id })
+    ).length +
+    folderWorkspaces.filter(
+      (folder) =>
+        resolveFolderWorkspaceRowHost(catalog, folder).kind === 'local' &&
+        isUnmovedOnUnknownDrive(
+          { path: folder.folderPath, orcadRetained: folder.orcadRetained },
+          { folderWorkspaceId: folder.id }
+        )
+    ).length
+  )
 }

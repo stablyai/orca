@@ -304,6 +304,10 @@ function startProbe(): Promise<GetRateLimitResult> {
   return probe
 }
 
+export function lastRateLimitReading(): GitHubRateLimitSnapshot | null {
+  return cached
+}
+
 export async function getRateLimit(options?: { force?: boolean }): Promise<GetRateLimitResult> {
   if (!options?.force && cached && Date.now() - cached.fetchedAt < RATE_LIMIT_CACHE_TTL_MS) {
     return { ok: true, snapshot: cached }

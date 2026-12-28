@@ -6,6 +6,7 @@ import { agentRequiredValueOptions } from '../../agent-session/options/launch/ag
 import { agentPermissionArgs, agentPermissionChoices } from './tui-agent-permission-choice'
 import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { ANTIGRAVITY_LAUNCH_SWITCHES } from './antigravity-launch-option-names'
 import { GROK_LAUNCH_SWITCHES, GROK_LAUNCH_VALUE_OPTIONS } from './grok-launch-option-names'
 import {
   COPILOT_LAUNCH_SWITCHES,
@@ -108,7 +109,8 @@ const EXTRA_SWITCHES: Partial<Record<TuiAgent, readonly string[]>> = {
   'claude-agent-teams': CLAUDE_SWITCHES,
   openclaude: [...CLAUDE_SWITCHES, '--yolo'],
   grok: GROK_LAUNCH_SWITCHES,
-  copilot: COPILOT_LAUNCH_SWITCHES
+  copilot: COPILOT_LAUNCH_SWITCHES,
+  antigravity: ANTIGRAVITY_LAUNCH_SWITCHES
 }
 const MODEL_VALUES = ['--model', '--effort']
 export const CLAUDE_VARIADIC = [

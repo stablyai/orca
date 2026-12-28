@@ -102,7 +102,8 @@ function makeStore(optedIn: boolean | null): Store {
     updateSettings: (patch: Partial<GlobalSettings>) => {
       settings = { ...settings, ...patch }
     },
-    getActivityBarPosition: () => 'left'
+    getActivityBarPosition: () => 'left',
+    parts: {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the Store methods called by account services and telemetry.
   return stub as unknown as Store

@@ -19,7 +19,7 @@ import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type {
   DaemonIdentityChangeEvent,
   DaemonIdleRetirementResult
-} from '../adapter/daemon-pty-runtime-state'
+} from '../adapter/daemon-pty-adapter-options'
 import { DaemonPtyRouter } from './daemon-pty-router'
 
 const savedRow = { id: 'saved-pty', incarnationId: 'saved-incarnation', cwd: '/tmp', title: '' }
@@ -137,8 +137,12 @@ function pane(router: DaemonPtyRouter, persisted = savedRow) {
   // The Store's binding retirement and incarnation fence, applied to this mutable session.
   const storePort = withDurableRuntimeStore({
     getWorkspaceSession: () => session,
-    setWorkspaceSession: (next: WorkspaceSessionState) => {
-      session = next
+    parts: {
+      sessionSnapshots: {
+        setWorkspaceSession: (next: WorkspaceSessionState) => {
+          session = next
+        }
+      }
     },
     flushOrThrow: () => undefined
   })

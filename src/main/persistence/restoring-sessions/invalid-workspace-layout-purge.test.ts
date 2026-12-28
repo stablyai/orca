@@ -98,16 +98,20 @@ describe('dropWorkspacesTheListingInvalidates', () => {
         makeSession([]),
       getWorkspaceSessionHostIds: () => [...sessions.keys()],
       getAllWorkspaceSessionPartitionIds: () => [...sessions.keys()],
-      removeWorkspaceSessionStateForWorktrees: (
-        targets: readonly { id: string; hostId: ExecutionHostId }[]
-      ) => {
-        for (const target of targets) {
-          removed.push(target)
-          const current = sessions.get(target.hostId)
-          if (current) {
-            const nextTabs = { ...current.tabsByWorktree }
-            delete nextTabs[target.id]
-            sessions.set(target.hostId, { ...current, tabsByWorktree: nextTabs })
+      parts: {
+        sessions: {
+          removeWorkspaceSessionStateForWorktrees: (
+            targets: readonly { id: string; hostId: ExecutionHostId }[]
+          ) => {
+            for (const target of targets) {
+              removed.push(target)
+              const current = sessions.get(target.hostId)
+              if (current) {
+                const nextTabs = { ...current.tabsByWorktree }
+                delete nextTabs[target.id]
+                sessions.set(target.hostId, { ...current, tabsByWorktree: nextTabs })
+              }
+            }
           }
         }
       }
@@ -258,7 +262,7 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     }
 
     const store = createInMemoryStore(state)
-    store.removeWorktreeMetaBatch([
+    store.parts.metadata.removeWorktreeMetaBatch([
       hostWorktreeTarget({ id: removedWithoutTabs, hostId: sshHost }),
       hostWorktreeTarget({ id: removedEmptyAll1, hostId: sshHost }),
       hostWorktreeTarget({ id: removedEmptyAll2, hostId: sshHost })

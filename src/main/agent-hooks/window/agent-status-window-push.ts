@@ -1,5 +1,5 @@
-import type { EnrichedAgentHookEventPayload } from '../server/server-types'
-import { toAgentStatusIpcPayload } from '../server/server-status-identity'
+import type { EnrichedAgentHookEventPayload } from '../server/rows/status-row-types'
+import { toAgentStatusIpcPayload } from '../server/rows/status-ipc-payload'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentAwakeStatus } from '../../power/agent-awake-status-lease'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'

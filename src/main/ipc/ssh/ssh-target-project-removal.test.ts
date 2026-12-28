@@ -123,8 +123,12 @@ function createCompletedAutomationRun(
     },
     { resolvedRepo: owner }
   )
-  const run = store.createAutomationRun(automation, 1_700_000_000_000, 'scheduled')
-  store.updateAutomationRun({
+  const run = store.parts.automations.createAutomationRun(
+    automation,
+    1_700_000_000_000,
+    'scheduled'
+  )
+  store.parts.automations.updateAutomationRun({
     runId: run.id,
     status: 'completed',
     workspaceId,

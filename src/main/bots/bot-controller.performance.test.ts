@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { BotController } from './bot-controller'
 import { makeTestBot } from './bot.test-fixture'
-import { localBotHomeFilesystem, readBotRoster, type BotSpecialty } from './bot-home'
+import { localBotHomeFilesystem, readBotRoster, type BotSpecialty } from './workspaces/bot-home'
 
 // #70483: unchanged and overlapping rosters must not reread every SOUL.md.
 it.each([1, 100])('reads only changed descriptions among %i bots', async (count) => {

@@ -3,6 +3,7 @@ import { acquire, release } from '../execution/github-operation-slots'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { isMissingDuplicateOfFlag, setClosedIssueReason } from '../issues/issue-update'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 import { runRest } from './project-rest'
@@ -140,6 +141,17 @@ async function updateIssueState(args: UpdateIssueBySlugArgs): Promise<GitHubProj
     await ghExecFileAsync(stateArgs, {
       encoding: 'utf-8',
       ...projectGhExecOptions(args.host)
+    }).catch((error: unknown) => {
+      if (stateReason !== 'duplicate' || !isMissingDuplicateOfFlag(error)) {
+        throw error
+      }
+      return setClosedIssueReason(
+        args,
+        args.number,
+        stateReason,
+        duplicateOf,
+        projectGhExecOptions(args.host)
+      )
     })
     return { ok: true }
   } catch (error) {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { providerRelayChannel } from './provider-relay-channel'
 import { stopListedDedicatedProviderRelay } from './provider-relay-chat-drop'
@@ -35,7 +36,7 @@ function fakeDaemonClient(
   const relays = new Map<string, ProviderRelayInfo>()
   const closeCalls: string[] = []
   const client = {
-    connectedListeners: new Set<() => void>(),
+    connectedListeners: new DaemonClientListeners<() => void>(),
     isConnected: () => true,
     ensureConnectedWithin: async () => {},
     getAuthenticatedConnectionGeneration: () => 1,

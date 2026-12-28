@@ -1,5 +1,6 @@
 // Prune unused fork remotes after removal; reconciliation reuses these ownership and usage predicates.
 
+import type { OptionalStorePartsPick } from '../../persistence/loading-store/store-parts'
 import { isQuietGitControlFlowExit } from '../command-runner/host-routing/git-command-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -20,12 +21,8 @@ export type GitRemoteExec = (
   canDispatch?: () => boolean
 ) => Promise<{ stdout: string; stderr?: string }>
 export type WorktreePushTargetStore = Pick<Store, 'getAllWorktreeMeta'> &
-  Partial<
-    Pick<
-      Store,
-      'setWorktreeMeta' | 'getRepos' | 'getAllWorktreeMetaForHost' | 'getWorktreePushTargetAliases'
-    >
-  >
+  Partial<Pick<Store, 'setWorktreeMeta' | 'getRepos' | 'getAllWorktreeMetaForHost'>> &
+  OptionalStorePartsPick<{ metadata: 'getWorktreePushTargetAliases' }>
 
 export function sameGitHubRemoteUrl(left: string, right: string): boolean {
   if (left === right) {
@@ -58,8 +55,8 @@ export function listRepoPushTargets(
   hostId: ExecutionHostId
 ): WorktreePushTargetRow[] {
   const all = store.getAllWorktreeMeta()
-  const found = store.getWorktreePushTargetAliases?.(hostId, repoId) ?? []
-  if (!store.getWorktreePushTargetAliases && store.getAllWorktreeMetaForHost) {
+  const found = store.parts?.metadata?.getWorktreePushTargetAliases?.(hostId, repoId) ?? []
+  if (!store.parts?.metadata?.getWorktreePushTargetAliases && store.getAllWorktreeMetaForHost) {
     const scoped = store.getAllWorktreeMetaForHost(hostId, repoId)
     for (const [worktreeId, meta] of Object.entries(scoped)) {
       if (

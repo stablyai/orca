@@ -19,7 +19,7 @@ import {
   mobileTerminalTabPaneKey
 } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
+import { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import type { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-state'
 import type {

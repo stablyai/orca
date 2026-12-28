@@ -158,8 +158,12 @@ function setupRuntime(args: {
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => ['local'],
-      setWorkspaceSession: (next) => {
-        session = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next) => {
+            session = next
+          }
+        }
       },
       getSettings: () => ({
         claudeManagedAccounts: args.claudeManagedAccounts ?? [],

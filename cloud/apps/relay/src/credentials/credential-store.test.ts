@@ -6,7 +6,8 @@ import {
   type CredentialReservation,
   type RelayIdentity
 } from './credential-store.js'
-import { openInMemoryRelayDatabase, type RelayDatabase } from '../database/database.js'
+import type { RelayDatabase } from '../database/database.js'
+import { openInMemoryRelayDatabase } from '../database/open-relay-database.js'
 
 const identity: RelayIdentity = { userId: 'user-1', relayHostId: 'abcdefghijklmnop' }
 const relayDeviceId = 'device-1'

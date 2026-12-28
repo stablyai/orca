@@ -28,7 +28,7 @@ export const ORCHESTRATION_PEER_RUN_METHODS = [
       const db = runtime.getOrchestrationDb()
       const runId = orchestrationCaller.peerRun.run_id
       // Committed before any stop, so nothing more starts in it while the stops run.
-      db.closePeerRun(runId)
+      db.peerRuns.closePeerRun(runId)
       for (const dispatchId of liveWorkerDispatchIds(db, runId)) {
         // Each stop's own outcome stays on its Dispatch; the count below is the answer.
         await stopWorkerAndHelpers(runtime, dispatchId, undefined).catch(() => undefined)

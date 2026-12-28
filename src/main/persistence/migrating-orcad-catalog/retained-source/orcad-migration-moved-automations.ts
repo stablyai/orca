@@ -6,7 +6,7 @@ import { isRetainedOrcadMigrationSourceCutover } from '../../../../shared/orcad-
 import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
 import {
   ORCAD_MIGRATION_DESTINATION_UNSUPPORTED,
-  sendSupportedMigrationRequest,
+  migrationRequestsToAnsweringServer,
   type CatalogRequestOptions
 } from '../../../managed-server/migration/catalog/orcad-migration-request'
 import {
@@ -108,13 +108,9 @@ export async function enableRemoteOrcadAutomation(
   if (!pairing) {
     throw new Error('orcad_migration_pairing_code_invalid')
   }
+  const request = migrationRequestsToAnsweringServer(pairing, options)
   try {
-    const shown = await sendSupportedMigrationRequest(
-      pairing,
-      'automation.show',
-      { id: automation.id },
-      options
-    )
+    const shown = await request('automation.show', { id: automation.id })
     if (!shown.ok) {
       return false
     }
@@ -126,12 +122,10 @@ export async function enableRemoteOrcadAutomation(
     if (server.data.automation.updatedAt !== automation.updatedAt) {
       return true
     }
-    const updated = await sendSupportedMigrationRequest(
-      pairing,
-      'automation.update',
-      { id: automation.id, updates: { enabled: true, dtstart: automation.dtstart } },
-      options
-    )
+    const updated = await request('automation.update', {
+      id: automation.id,
+      updates: { enabled: true, dtstart: automation.dtstart }
+    })
     return updated.ok
   } catch (error) {
     if (error instanceof Error && error.message === ORCAD_MIGRATION_DESTINATION_UNSUPPORTED) {

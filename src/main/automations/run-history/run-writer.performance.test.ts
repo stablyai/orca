@@ -58,7 +58,9 @@ async function lateCompletionWork(retained: number) {
   const writer = createAutomationRunWriter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run update path calls only these store methods.
     {
-      updateAutomationRun: (result) => updateAutomationRun(operations, result),
+      parts: {
+        automations: { updateAutomationRun: (result) => updateAutomationRun(operations, result) }
+      },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {
         work.flushes++
@@ -184,7 +186,9 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
   const retryWriter = createAutomationRunWriter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
     {
-      updateAutomationRun: (result) => updateAutomationRun(retryOps, result),
+      parts: {
+        automations: { updateAutomationRun: (result) => updateAutomationRun(retryOps, result) }
+      },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {
         flushes++
@@ -224,7 +228,9 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
   const startingWriter = createAutomationRunWriter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
     {
-      updateAutomationRun: (result) => updateAutomationRun(startingOps, result),
+      parts: {
+        automations: { updateAutomationRun: (result) => updateAutomationRun(startingOps, result) }
+      },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {}
     } as unknown as Parameters<typeof createAutomationRunWriter>[0],
@@ -281,7 +287,9 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
   const concurrentWriter = createAutomationRunWriter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
     {
-      updateAutomationRun: (result) => updateAutomationRun(concurrentOps, result),
+      parts: {
+        automations: { updateAutomationRun: (result) => updateAutomationRun(concurrentOps, result) }
+      },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {
         await flushBarrier

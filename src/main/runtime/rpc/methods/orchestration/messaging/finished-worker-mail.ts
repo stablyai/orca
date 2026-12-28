@@ -50,7 +50,7 @@ export function finishedWorkerDispatch(
     return undefined
   }
   const task = type === 'worker_done' ? db.getTask(dispatch.task_id) : undefined
-  return task && reportCorrectsUnobservedPrompt(dispatch, task) ? undefined : dispatch
+  return task && reportCorrectsUnobservedPrompt(db, dispatch, task) ? undefined : dispatch
 }
 
 /** Mail from a finished worker is ordinary mail to its coordinator, so no report or escalation reopens the Task. */

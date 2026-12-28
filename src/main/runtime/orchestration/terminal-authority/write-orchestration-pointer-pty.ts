@@ -1,4 +1,3 @@
-import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { unmountedSleptLeafHandle } from '../mailbox/routing/unmounted-slept-leaf'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness } from '../../terminal/lifecycle/floating-session-liveness'
@@ -29,11 +28,6 @@ import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tai
 import { unshownPtyTitle } from '../../terminal/query/unshown-pty-title'
 
 export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness {
-  protected abstract issueHandle(
-    leaf: RuntimeLeafRecord,
-    context?: TerminalIdentityReadContext
-  ): string
-
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
       writePty: (ptyId, data) =>
@@ -44,7 +38,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>
         this.terminalInputHolds.prepareScreenBeforeEnter(ptyId, options),
-      confirmForegroundBeforeEnter: (ptyId) => this.confirmForegroundBeforeEnter(ptyId),
+      confirmForegroundBeforeEnter: (ptyId) => this.mailForeground.confirmBeforeEnter(ptyId),
       isPtyBlockedBeforeEnter: (ptyId) => this.terminalInputHolds.blocksMail(ptyId),
       verifyDeferredPointerInComposer: (ptyId, pointer) =>
         this.heldPromptDrafts.verifyDeferredMailPointer(ptyId, pointer),

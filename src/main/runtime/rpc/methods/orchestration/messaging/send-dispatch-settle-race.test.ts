@@ -3,7 +3,7 @@ import type { StructuredAgentSessionHost } from '../../../../../native-chat/agen
 import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { BotItemsStore } from '../../../../../bots/bot-items-store'
+import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
 import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { getQuestionTaker } from '../../../../orchestration/db/messages/mail-taker'
@@ -130,7 +130,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
   }
 
   function admitQuestion(rootKey: string, take: boolean): string {
-    const admitted = h.db.admitBotRequest({
+    const admitted = h.db.botRequests.admitBotRequest({
       rootKey,
       fromBotId: 'bot_asker',
       toBotId: 'bot_target',

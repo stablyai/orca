@@ -28,6 +28,8 @@ module.exports = {
   clearStdHandleInheritance: () => getAddon().clearStdHandleInheritance(),
   spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
     getAddon().spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),
+  spawnDetachedAppIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
+    getAddon().spawnDetachedAppIsolated(file, commandLine, cwd, environmentBlock, onExit),
   isolatedSpawnBreaksAwayFromJob: () => getAddon().isolatedSpawnBreaksAwayFromJob(),
   tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
     getAddon().tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),

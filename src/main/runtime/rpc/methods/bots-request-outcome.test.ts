@@ -7,7 +7,7 @@ import { BOT_REQUEST_OUTCOME_METHOD } from './bots-request-outcome'
 
 // A handoff the receiving bot has answered, as the host's orchestration record holds it.
 const dbFor = (fromBotId: string | null) => ({
-  getBotRequest: () => ({ from_bot_id: fromBotId }),
+  botRequests: { getBotRequest: () => ({ from_bot_id: fromBotId }) },
   getMessageById: () => ({
     id: 'msg_1',
     thread_id: null,
@@ -17,7 +17,7 @@ const dbFor = (fromBotId: string | null) => ({
   getThreadMessagesFor: () => [
     { id: 'msg_2', body: 'Done.', payload: JSON.stringify({ botAnswer: true, requestId: 'msg_1' }) }
   ],
-  getBotRequestOutcome: () => 'answered'
+  botRequestOutcomes: { getBotRequestOutcome: () => 'answered' }
 })
 
 function contextFor(db: object, caller: RpcCallerIdentity, callerScope?: RpcCallerScope) {
@@ -63,7 +63,7 @@ describe('bots.request.outcome', () => {
       ).not.toBe(true)
 
       // Reserved for --chat new before the mail is stored: still not delivered.
-      db.reserveBotRequest({
+      db.botRequests.reserveBotRequest({
         messageId: 'msg_reserved',
         rootKey: 'msg_reserved',
         fromBotId: null,
@@ -77,7 +77,7 @@ describe('bots.request.outcome', () => {
       ).not.toBe(true)
 
       // Committed into bot_requests + messages: confirmed delivered.
-      db.admitBotRequest({
+      db.botRequests.admitBotRequest({
         rootKey: 'msg_delivered',
         fromBotId: null,
         toBotId: 'bot-answers',

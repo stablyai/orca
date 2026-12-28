@@ -1,8 +1,8 @@
 import { hookRowWorkspace } from '../session-tabs/person/hook-row-workspace'
 import { watchHookRowsForCrews } from '../orchestration/crew/crew-changes'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
-import { worktreesUnderHomes } from '../../bots/bot-handed-workspaces'
-import { forgetPairedReads } from '../../bots/bot-paired-handed-agents'
+import { worktreesUnderHomes } from '../../bots/work/bot-handed-workspaces'
+import { forgetPairedReads } from '../../bots/work/bot-paired-handed-agents'
 import type { SlackMirror } from '../../external-conversations/slack-mirror'
 import type { AdmittedMessage } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { botChatTakingMail } from '../rpc/methods/bots-chats'
@@ -40,10 +40,7 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/s
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
 import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
 import { isOwnerFiled } from '../terminal/records/pty-audience'
-import {
-  TerminalAgentPhonePush,
-  type TerminalAgentWorkspaceLabels
-} from '../push/notifications/terminal-agent-phone-push'
+import { TerminalAgentPhonePush } from '../push/notifications/terminal-agent-phone-push'
 import { TerminalUsageLimit } from '../terminal/recovery/terminal-usage-limit'
 
 /** All hosts/builds own transition detection and windowless phone pushes. */
@@ -124,7 +121,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     ? null
     : new WorktreeRowsChanges((event) => this.emitClientEvent(event))
 
-  protected override hasOpenApproval(paneKey?: string): boolean {
+  protected hasOpenApproval(paneKey?: string): boolean {
     return this.terminalWorkerApprovals.hasOpenApproval(paneKey)
   }
   readonly reconcileHydratedTerminalLimit = (k: string): void =>
@@ -298,6 +295,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
 
   /** Attach after higher layers subscribe; also drive generated tab titles. */
   attachAgentStatusStore(store: AgentStatusStoreView): () => void {
+    // The sidebar subscribes first, so the statuses present at attach reach it as seeds.
+    const detachSidebar = this.sidebarFacts?.attachAgentStatusStore(store)
     // Attach connector watches at hook-store startup, before any connector call.
     this.externalConversations.current()
     // Before any row is read: each is filed under its terminal's workspace as it arrives.
@@ -324,13 +323,11 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       detachTitles()
       detachTransitions()
       store.setHookRowWorkspace?.(null)
+      detachSidebar?.()
     }
   }
 
-  private readTerminalAgentWorkspaceLabels(
-    worktreeId: string,
-    paneKey: string
-  ): TerminalAgentWorkspaceLabels {
+  private readTerminalAgentWorkspaceLabels(worktreeId: string, paneKey: string) {
     const tabId = parsePaneKey(paneKey)?.tabId
     const fallback =
       (tabId ? this.tabs.get(tabId)?.title?.trim() : undefined) ||

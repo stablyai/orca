@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { withSavedStrandedDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { showPaneWithCaret } from './moved-in-pane-caret'
@@ -110,6 +111,10 @@ function mergeNonClobberingMainOwnedState(
     return
   }
   const patch: Partial<AppState> = {}
+  if (workspaceKeys.length > 0) {
+    const stranded = fresh.strandedEditorDrafts
+    patch.strandedEditorDrafts = withSavedStrandedDrafts(stranded, workspaceKeys, session)
+  }
   const bwIds = new Set(
     workspaceKeys.flatMap((ws) => (session.browserTabsByWorktree?.[ws] ?? []).map((t) => t.id))
   )

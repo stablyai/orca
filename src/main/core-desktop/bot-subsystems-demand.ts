@@ -1,3 +1,4 @@
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import { access, readFile } from 'node:fs/promises'
 import {
   getRepoExecutionHostId,
@@ -24,13 +25,9 @@ import {
 
 type ProfileStore = Pick<
   Store,
-  | 'getBots'
-  | 'listAutomations'
-  | 'listAutomationRuns'
-  | 'hasWorktreeConversationLinks'
-  | 'getRepos'
-  | 'getFolderWorkspaces'
->
+  'getBots' | 'listAutomations' | 'listAutomationRuns' | 'getRepos' | 'getFolderWorkspaces'
+> &
+  StorePartsPick<{ metadata: 'hasWorktreeConversationLinks' }>
 
 function signedInToOrcaCloud(): boolean {
   return getActiveOrcaProfileAccount() !== null
@@ -42,7 +39,7 @@ function hasExternalConversationLinks(store: ProfileStore): boolean {
   if (store.getFolderWorkspaces().some(linked)) {
     return true
   }
-  return store.hasWorktreeConversationLinks(
+  return store.parts.metadata.hasWorktreeConversationLinks(
     () =>
       new Set<ExecutionHostId>([
         LOCAL_EXECUTION_HOST_ID,

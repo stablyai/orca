@@ -76,7 +76,7 @@ export async function checkDirectMailbox(args: {
         ...(params.format || params.inject
           ? {
               formatted: visibleMessages
-                .map((message) => formatMessageBanner(message, { peerMail: db }))
+                .map((message) => formatMessageBanner(message, { senderRecords: db }))
                 .join('\n\n')
             }
           : {})

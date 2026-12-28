@@ -8,6 +8,7 @@ import {
   wslMoveAddOnHostConfirm,
   wslMoveOpenChatsClose,
   wslMoveOpenTerminalsClose,
+  wslMoveOutsideFoldersStay,
   wslMoveRemoveLeavesHistory
 } from './wsl-move-left-out-copy'
 import {
@@ -85,7 +86,12 @@ export function WslMoveLeftOutProjectActions({
       {confirming ? (
         <div className="space-y-1.5 rounded-md border border-border p-2" role="alert">
           {step === 'add' ? (
-            <p className="text-foreground">{wslMoveAddOnHostConfirm(project.kind, distro, t)}</p>
+            <>
+              <p className="text-foreground">{wslMoveAddOnHostConfirm(project.kind, distro, t)}</p>
+              {project.hasOutsideFolders ? (
+                <p className="text-foreground">{wslMoveOutsideFoldersStay(distro, t)}</p>
+              ) : null}
+            </>
           ) : (
             <>
               <p className="text-foreground">

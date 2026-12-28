@@ -18,10 +18,10 @@ export type PendingInvokeLabel = {
 export type ParentTranscriptDirective =
   | { kind: 'clear-pending-labels' }
   | { kind: 'pending-label'; label: string; expectedStepIndex?: number }
-  | { kind: 'tool-result-settled'; stepIndex: number }
-  | { kind: 'spawned'; id: string; stepIndex?: number }
+  | { kind: 'tool-result-settled'; stepIndex: number; createdAt?: string }
+  | { kind: 'spawned'; id: string; createdAt?: string; stepIndex?: number }
   | { kind: 'child-message'; id: string }
-  | { kind: 'wake'; id: string }
+  | { kind: 'pending-wake'; id: string; expectedStepIndex: number }
   | { kind: 'idle'; id: string }
   | { kind: 'failed'; id: string; error?: string }
   | { kind: 'stop-all'; endOffset?: number }
@@ -112,13 +112,13 @@ export function parseParentTranscriptEntry(
     if (entry.tool_calls) {
       for (let idx = 0; idx < entry.tool_calls.length; idx += 1) {
         const call = entry.tool_calls[idx]
+        const expectedStepIndex =
+          entry.step_index !== undefined ? entry.step_index + 1 + idx : undefined
         if (call.name === 'invoke_subagent' && call.args) {
           const label =
             unquoteTranscriptArg(call.args.Role) ||
             unquoteTranscriptArg(call.args.TypeName) ||
             'Subagent'
-          const expectedStepIndex =
-            entry.step_index !== undefined ? entry.step_index + 1 + idx : undefined
           directives.push({
             kind: 'pending-label',
             label,
@@ -126,8 +126,8 @@ export function parseParentTranscriptEntry(
           })
         } else if (call.name === 'send_message' && call.args) {
           const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
-          if (recipient) {
-            directives.push({ kind: 'wake', id: recipient })
+          if (recipient && expectedStepIndex !== undefined) {
+            directives.push({ kind: 'pending-wake', id: recipient, expectedStepIndex })
           }
         } else if (call.name === 'manage_subagents' && call.args) {
           const action = unquoteTranscriptArg(call.args.Action)
@@ -154,14 +154,29 @@ export function parseParentTranscriptEntry(
     if (id) {
       directives.push({
         kind: 'spawned',
+        createdAt: entry.created_at,
         id,
         ...(entry.step_index !== undefined ? { stepIndex: entry.step_index } : {})
       })
     } else if (entry.step_index !== undefined) {
-      directives.push({ kind: 'tool-result-settled', stepIndex: entry.step_index })
+      directives.push({
+        kind: 'tool-result-settled',
+        stepIndex: entry.step_index,
+        createdAt: entry.created_at
+      })
     }
   } else if (entry.type === 'SYSTEM_MESSAGE' && content) {
-    const { sender, body } = parseSystemMessageEnvelope(content)
+    return parseParentMessage(parseSystemMessageEnvelope(content), lineEndOffset)
+  }
+  return directives
+}
+
+export function parseParentMessage(
+  { sender, body }: { sender?: string; body: string },
+  lineEndOffset?: number
+): ParentTranscriptDirective[] {
+  const directives: ParentTranscriptDirective[] = []
+  if (sender || body) {
     if (sender && sender.toLowerCase() !== 'system') {
       directives.push({ kind: 'child-message', id: sender })
     } else {
