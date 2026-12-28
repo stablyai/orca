@@ -18,10 +18,8 @@ export async function dispatchPtySpawn<State extends PtySpawnOperationState>(
     args,
     deps: { runtime }
   } = ctx
-  const acquire = runtime?.acquireWorktreeTerminalSpawn
-  ctx.releaseWorktreeSpawn = acquire
-    ? await acquire.call(
-        runtime,
+  ctx.releaseWorktreeSpawn = runtime
+    ? await runtime.parts.ptyHost.acquireWorktreeTerminalSpawn(
         spawnWorktreeTarget(
           args.worktreeId && physicalWorkspaceOf(args.worktreeId),
           args.connectionId

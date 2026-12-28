@@ -4,7 +4,7 @@ import {
   WorkerDockAcknowledge,
   WorkerDockResultRead,
   WorkerDockStop
-} from '../../../../../shared/orchestration/dock/worker-dock'
+} from '#shared/orchestration/dock/worker-dock'
 import {
   defineOrchestrationMethod,
   defineOrchestrationStreamingMethod
