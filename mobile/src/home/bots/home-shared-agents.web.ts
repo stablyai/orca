@@ -48,18 +48,20 @@ function watch(
     if (client === bound) {
       return
     }
+    // A pending reopen is for the watch this replaces.
+    clearTimeout(again)
     stop()
     bound = client
     stop =
       client?.subscribe(SHARED_AGENTS_WATCH_METHOD, {}, (data) => {
         const event = sharedAgentsWatchEventSchema.safeParse(data).data
+        clearTimeout(again)
         if (event) {
           wait = REOPEN_MIN_MS
           onEvent(event)
           return
         }
         // Pairing it again ends the watch and keeps this client, so nothing else would open it.
-        clearTimeout(again)
         again = setTimeout(() => {
           bound = null
           bind()
