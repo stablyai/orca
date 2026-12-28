@@ -1,4 +1,12 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType
+} from 'react'
 import {
   ActivityIndicator,
   Animated,
@@ -79,7 +87,6 @@ export function MobileImageViewer({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
-  const isTopRoute = useContext(RouteBackActiveContext)
   const controlsTop = insets.top + spacing.sm
   const stepping = onPrevious !== undefined || onNext !== undefined
   const contentInsets = useMemo(
@@ -110,8 +117,7 @@ export function MobileImageViewer({
     return true
   })
   return (
-    // Drawn above every screen, so it hides while another one covers its own.
-    <Modal visible={isTopRoute} transparent animationType="none" onRequestClose={close}>
+    <Modal visible transparent animationType="none" onRequestClose={close}>
       <Animated.View style={[styles.backdrop, style]}>
         <Animated.View key={attempt.count} style={[styles.stage, stageStyle]}>
           <MobilePanZoomImage
@@ -273,6 +279,13 @@ function useViewerPresence(onClose: () => void) {
   const reducedMotion = useReduceMotion()
   const shown = useRef(new Animated.Value(0)).current
   const closing = useRef(false)
+  const isTopRoute = useContext(RouteBackActiveContext)
+  // Drawn above every screen, so one opening on top closes it for good, even in the middle of closing.
+  useLayoutEffect(() => {
+    if (!isTopRoute) {
+      onClose()
+    }
+  }, [isTopRoute, onClose])
   useEffect(() => {
     if (closing.current) {
       return
