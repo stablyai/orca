@@ -40,7 +40,7 @@ function pauseTimes(
   shownSeconds: number | undefined
 ): Pick<NativeChatMessage, 'state' | 'completedAt' | 'timestamp'> {
   const shownUntil = (timestamp ?? 0) + (shownSeconds ?? 0) * 1000
-  return shownSeconds === undefined || (completedAt ?? 0) >= shownUntil + 2000
+  return shownSeconds === undefined || completedAt === undefined || completedAt >= shownUntil + 2000
     ? { state, timestamp, completedAt }
     : { state, timestamp, completedAt: shownUntil }
 }

@@ -123,7 +123,7 @@ export class CodexJournalItems {
       const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes, event)
       return {
         handled: true,
-        admission: CODEX_JOURNAL_ADMITTED,
+        admission: this.cutThoughts(event, turnId),
         ...(echo ? { dispatchEcho: echo } : {})
       }
     }
@@ -304,6 +304,31 @@ export class CodexJournalItems {
       }
     }
     return identity
+  }
+
+  /** Codex drops the thought a message interrupts without reporting its end. */
+  private cutThoughts(
+    { threadId, observedAt }: CodexJournalItemNotification,
+    turnId: string | null
+  ): CodexJournalTranslationAdmission {
+    const at = observedAt ?? this.deps.now?.() ?? Date.now()
+    for (const active of this.activeItems.values()) {
+      if (
+        active.item.type !== 'reasoning' ||
+        active.threadId !== threadId ||
+        active.turnId !== turnId
+      ) {
+        continue
+      }
+      const words = this.streams.snapshot(threadId, active.item.id)?.text ?? ''
+      active.cut = active.cut?.words === words ? active.cut : { at, words }
+      const body = interruptedCodexItemBody(active, this.streams)
+      if (body) {
+        const attribution = this.deps.attributionFor(threadId, turnId)
+        appendCodexLifecycleItem(this.deps.sink, active.identity, body, attribution)
+      }
+    }
+    return publishCodexLifecycle(this.deps.sink)
   }
 
   /** Its row was saved with words. The person writing mid-turn clears that note, not the item's words. */

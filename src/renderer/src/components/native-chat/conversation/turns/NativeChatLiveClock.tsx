@@ -92,11 +92,8 @@ export function NativeChatLiveStepScope(props: { step: NativeChatLiveStep; child
   )
 }
 
-/** How long the running call has run. */
-export function NativeChatLiveClock(): React.JSX.Element {
+function StepSeconds({ seconds }: { seconds: number }): React.JSX.Element {
   const t = useTranslate()
-  const { startedAt } = useContext(NativeChatLiveStepContext)
-  const seconds = useNativeChatElapsedSeconds(startedAt, true)
   return (
     <span aria-hidden className="-ms-0.5 shrink-0 text-sm tabular-nums text-chat-foreground-faint">
       {formatNativeChatDuration(seconds, t)}
@@ -104,16 +101,25 @@ export function NativeChatLiveClock(): React.JSX.Element {
   )
 }
 
+/** How long the running call has run. */
+export function NativeChatLiveClock(): React.JSX.Element {
+  const { startedAt } = useContext(NativeChatLiveStepContext)
+  return <StepSeconds seconds={useNativeChatElapsedSeconds(startedAt, true)} />
+}
+
 /** Counts from when the turn went quiet. */
 export function NativeChatThinkingLabel({
   startedAt,
   endedAt,
-  thoughtId
+  thoughtId,
+  headed
 }: {
   startedAt: number | null
   endedAt?: number
   /** The pause's newest thought, once it has one. */
   thoughtId?: string
+  /** Its headline stands beside it, so only the seconds are drawn, as a running command's. */
+  headed?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const counted = useNativeChatElapsedSeconds(startedAt, endedAt === undefined)
@@ -128,6 +134,9 @@ export function NativeChatThinkingLabel({
       shownPauses.set(thoughtId, { startedAt, ...(seen ? { seconds } : {}) })
     }
   }, [thoughtId, seconds, shownPauses, startedAt, inView])
+  if (headed) {
+    return <StepSeconds seconds={seconds} />
+  }
   const words = t('components.native-chat.status.thinkingFor', 'Thinking for {{duration}}', {
     duration: formatNativeChatDuration(seconds, t)
   })
