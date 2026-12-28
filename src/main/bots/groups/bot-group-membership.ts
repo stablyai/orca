@@ -228,11 +228,13 @@ export function deleteBotGroup(
     groups.untrackHomeFolderId?.(group.folderWorkspaceId)
     publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()
-    if (group.avatar) {
-      await removeBotGroupAvatar(group)
+    const removingPicture = removeBotGroupAvatar(group)
+    try {
+      await closeSessions(groups, botGroupRoomMembers(group).flat())
+      await removeBotGroupHome(groups.runtime, group)
+    } finally {
+      await removingPicture
     }
-    await closeSessions(groups, botGroupRoomMembers(group).flat())
-    await removeBotGroupHome(groups.runtime, group)
   })
 }
 
@@ -297,13 +299,16 @@ async function retireMembers(
   if (leaving.length) {
     publishMembershipRevocation(leaving)
   }
-  if (changed && previous.avatar) {
-    await removeBotGroupAvatar(previous)
+  const removingPicture = changed && previous.avatar ? removeBotGroupAvatar(previous) : undefined
+  try {
+    if (leaving.length) {
+      await closeSessions(groups, leaving)
+    }
+    groups.changed()
+  } finally {
+    // Keep the queue until unlink finishes: a later upload can reuse the same filename.
+    await removingPicture
   }
-  if (leaving.length) {
-    await closeSessions(groups, leaving)
-  }
-  groups.changed()
   return group
 }
 

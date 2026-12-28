@@ -163,7 +163,8 @@ export function useMobileBotGroupTranscript(
         return
       }
       reading = true
-      const fetchRoster = includeRoster || !rosterLoaded
+      // A failed picture read is only retried by a bot list read, including on relayed polls.
+      const fetchRoster = includeRoster || !rosterLoaded || hasWaitingBotAvatar(hostKey)
       if (fetchRoster) {
         relay?.cancel()
         // A failed required read still retries on the next refresh.
@@ -231,8 +232,7 @@ export function useMobileBotGroupTranscript(
         // A groups change naming other rooms leaves this one as it is.
         const roster = botChangeConcerns(changed, { kinds: ['bot'] })
         if (roster || (rooms && botGroupRoomConcerned(changed, groupId))) {
-          // A failed picture read is only retried by a bot list read.
-          runRead(roster || hasWaitingBotAvatar(hostKey))
+          runRead(roster)
         }
         return
       }
