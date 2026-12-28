@@ -243,6 +243,138 @@ describe('Headless API Tests', function (): void {
       deepStrictEqual(calls, ['\x1b[0n']);
     });
 
+    // Orca: resize flushes writes, including from a parser event.
+    it('keeps a large decode buffer private through a resize and a nested terminal write', async () => {
+      const other = new Terminal({ allowProposedApi: true });
+      try {
+        other.parser.registerCsiHandler({ final: 'm' }, () => Promise.resolve(true));
+        const nested = new Promise<void>(resolve => {
+          const listener = term.onBell(() => {
+            listener.dispose();
+            term.resize(40, 5);
+            other.input('x');
+            other.write('\x1b[0mB'.padEnd(17000, '\0'), resolve);
+          });
+        });
+        await Promise.all([writeSync('\x07A'.padEnd(17000, '\0')), nested]);
+        lineEquals(0, 'A');
+        strictEqual(other.buffer.active.getLine(0)!.translateToString(true), 'B');
+      } finally {
+        other.dispose();
+      }
+    });
+
+    it('does not replay a partially printed chunk after a handler throws', async () => {
+      const handler = term.parser.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      term.input('x');
+      throws(() => term.write('a\x1b[0m'), /handler/);
+      handler.dispose();
+      term.resize(40, 5);
+      await writeSync('b');
+      lineEquals(0, 'ab');
+    });
+
+    it('releases a discarded write once without acknowledging its partial output', async () => {
+      const handler = term.parser.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      const events: string[] = [];
+      const parsed = (): void => { events.push('parsed'); };
+      parsed.onWriteFailure = (error: unknown) => {
+        events.push(String(error));
+        throw new Error('cleanup');
+      };
+      term.write('a\x1b[mb', parsed);
+      term.write('c', () => events.push('next'));
+      throws(() => term.resize(21, 5), /handler/);
+      handler.dispose();
+      await writeSync('d');
+      lineEquals(0, 'acd');
+      deepStrictEqual(events, ['Error: handler', 'next']);
+    });
+
+    it('does not acknowledge a failed writeln when the newline still parses', async () => {
+      const handler = term.parser.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      let completed = false;
+      term.writeln('a\x1b[mb', () => { completed = true; });
+      throws(() => term.resize(21, 5), /handler/);
+      handler.dispose();
+      await writeSync('c');
+      strictEqual(completed, false);
+      strictEqual(term.buffer.active.getLine(1)!.translateToString(true), 'c');
+    });
+
+    it('keeps the completion barrier when the cursor listener throws after parsing', async () => {
+      const listener = term.onCursorMove(() => {
+        listener.dispose();
+        throw new Error('cursor');
+      });
+      term.input('x');
+      throws(() => term.write('a', () => term.write('b')), /cursor/);
+      await writeSync('c');
+      lineEquals(0, 'abc');
+    });
+
+    it('discards an incomplete UTF-8 character from a failed write', async () => {
+      const handler = term.parser.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      term.input('x');
+      throws(() => term.write(new Uint8Array([65, 27, 91, 109, 240, 159])), /handler/);
+      handler.dispose();
+      await writeSync(new Uint8Array([153, 130, 66]));
+      lineEquals(0, 'AB');
+    });
+
+    it('discards a high surrogate from a failed write', async () => {
+      const handler = term.parser.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      term.input('x');
+      throws(() => term.write('A\x1b[m\ud83d'), /handler/);
+      handler.dispose();
+      await writeSync('\ude42B');
+      lineEquals(0, 'A\ude42B');
+    });
+
+    it('continues on the new buffer when a line feed listener resets', async () => {
+      const listener = term.onLineFeed(() => {
+        listener.dispose();
+        term.reset();
+      });
+      await writeSync('before\r\nafter');
+      lineEquals(0, 'after');
+    });
+
+    it('uses the new buffer and attributes when a wrap triggers a reset', async () => {
+      term.resize(5, 2);
+      const listener = term.onScroll(() => {
+        listener.dispose();
+        term.reset();
+      });
+      await writeSync('\x1b[31m\x1b[2;1H12345after');
+      lineEquals(0, 'after');
+      strictEqual(term.buffer.active.getLine(0)!.getCell(0)!.getFgColor(), -1);
+    });
+
+    it('keeps each character once when a line feed listener resizes during a write', async () => {
+      term.resize(20, 8);
+      const listener = term.onLineFeed(() => {
+        listener.dispose();
+        term.resize(5, 8);
+      });
+      await writeSync('test\r\nabcdefghij');
+      lineEquals(0, 'test');
+      lineEquals(1, 'abcde');
+      lineEquals(2, 'fghij');
+    });
+
+    it('wraps the rest of the write at the new width after a scroll listener resizes', async () => {
+      term.resize(10, 2);
+      await writeSync('\x1b[2;10H.');
+      const listener = term.onScroll(() => {
+        listener.dispose();
+        term.resize(4, 2);
+      });
+      await writeSync('abcdefgh');
+      lineEquals(2, 'abcd');
+      lineEquals(3, 'efgh');
+    });
+
     it('onLineFeed', async () => {
       let callCount = 0;
       term.onLineFeed(() => callCount++);

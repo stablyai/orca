@@ -8,8 +8,12 @@ import {
 } from '../../worktree/execution-hosts/server-host-health'
 import { withServerHosts } from '../../worktree/execution-hosts/server-workspaces'
 import { buildWorktreeHostContextOf } from '../../worktree/row-presentation/worktree-host-context-labels'
-import { applyWorktreeRowDisplayState } from '../../worktree/row-presentation/worktree-host-row-identity'
+import {
+  applyWorktreeRowDisplayState,
+  withoutEmptyChatRows
+} from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import type { useHostWorktreeCatalog } from '../catalog/use-host-worktree-catalog'
 import type { HostScreenState } from '../use-host-screen-state'
 
 /** The desktop's platform: its own report, or the paired descriptor's before that lands. */
@@ -52,9 +56,13 @@ export function useHostDisplayWorktrees(
   connState: ConnectionState,
   state: HostScreenState,
   hostPlatform: NodeJS.Platform | null,
-  t: Translate
+  t: Translate,
+  catalog: Pick<ReturnType<typeof useHostWorktreeCatalog>, 'localChatRows' | 'serverChatRows'>
 ) {
   const { serverWorkspaces } = state
+  const localLive =
+    connState === 'connected' && state.catalogError === null ? catalog.localChatRows : null
+  const serversLive = connState === 'connected' ? catalog.serverChatRows : null
   const hostLabelById = useMemo(
     () => withServerHosts(state.hostLabelById, serverWorkspaces.hosts, (host) => host.label),
     [state.hostLabelById, serverWorkspaces.hosts]
@@ -70,8 +78,12 @@ export function useHostDisplayWorktrees(
   return useMemo(() => {
     // Use live rows only while connected; connecting/handshaking must preserve the cached list too.
     const base = connState === 'connected' ? state.worktrees : state.lastKnownWorktrees
+    const servers = serverWorkspaces.worktrees
     const worktrees = applyWorktreeRowDisplayState(
-      hostListRows(base, serverWorkspaces.worktrees),
+      hostListRows(
+        localLive ?? withoutEmptyChatRows(base),
+        serversLive ?? withoutEmptyChatRows(servers)
+      ),
       state.sleptIds,
       state.optimisticActiveWorktreeIdentity
     )
@@ -85,6 +97,8 @@ export function useHostDisplayWorktrees(
     return { worktrees, hostContextOf }
   }, [
     connState,
+    localLive,
+    serversLive,
     state.worktrees,
     state.lastKnownWorktrees,
     serverWorkspaces.worktrees,

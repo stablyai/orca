@@ -3,14 +3,14 @@ import {
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupScanArgs,
   type WorkspaceCleanupScanResult
-} from '../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   readSidecarSnapshot,
   sidecarSnapshotFile,
   withSidecarSnapshotQueue,
   writeSidecarSnapshot
 } from '../../filesystem/sidecar-snapshot-file'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   activeWorkspaceSnapshotPruneKeys,
   registerWorkspaceSnapshotPrunesForFile,
@@ -20,7 +20,7 @@ import {
   type WorkspaceSnapshotPruneTombstone
 } from './workspace-snapshot-prune-index'
 import { withRefusedRepoRowsKept } from './workspace-cleanup-refused-repo-rows'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const SNAPSHOT_FILE_NAME = 'orca-workspace-cleanup-scan.json'
 const SNAPSHOT_VERSION = 3

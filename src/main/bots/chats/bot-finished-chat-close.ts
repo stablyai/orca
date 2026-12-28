@@ -1,4 +1,5 @@
 // Automatically closes a finished bot side chat when it is idle, tabless, and owes nothing.
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isOrcaSessionId,
@@ -124,7 +125,7 @@ export function closeableBotChat(
     !botOfHomeWorkspace([bot], record.location.workspaceId) ||
     (backgroundRun &&
       (why !== 'quiet' || isProtectedBackgroundRun(runtime.lookAround, bot.id, record, chatIds))) ||
-    isHeldInChatTab(host.deps.store, sessionId, runtime, teammateTabs)
+    isHeldInChatTab(host.deps.store, sessionId, runtime.parts.chats, teammateTabs)
   ) {
     return null
   }
@@ -214,6 +215,12 @@ export async function closeIdleFinishedChat(
   { sessionId, fromIds, matchIds, backgroundRun }: CloseableBotChat,
   why: FinishedBotChatCloseReason
 ): Promise<boolean> {
+  if (
+    !backgroundRun &&
+    botWorkChoiceTexts(runtime.bots.workChoices(bot)).questions.keepsFinishedChats
+  ) {
+    return false
+  }
   const chatIds = [...matchIds]
   const itemsRev = runtime.botItems?.itemWrites?.value
   let taskClosedAt: number | null = null

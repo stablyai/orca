@@ -77,20 +77,24 @@ export function unparsedRemoteRuntimeFrameError(
 
 /** A whole reply was refused for exceeding the reader's JSON structure limit. */
 export function isJsonStructureLimitError(error: unknown): boolean {
+  return hasErrorReason(error, JSON_STRUCTURE_LIMIT_REASON)
+}
+
+function hasErrorReason(error: unknown, reason: string): boolean {
   if (!(error instanceof RemoteRuntimeClientError)) {
     return false
   }
   const data = error.data
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    'reason' in data &&
-    data.reason === JSON_STRUCTURE_LIMIT_REASON
-  )
+  return typeof data === 'object' && data !== null && 'reason' in data && data.reason === reason
 }
 
 // data.reason when the server's E2EE v2 ready frame carries a different public key than pinned.
 export const HOST_KEY_MISMATCH_REASON = 'host_key_mismatch'
+
+/** Another server answered: its key is not the one this client pinned. */
+export function isHostKeyMismatchError(error: unknown): boolean {
+  return hasErrorReason(error, HOST_KEY_MISMATCH_REASON)
+}
 
 export function hostKeyMismatchError(): RemoteRuntimeClientError {
   return new RemoteRuntimeClientError(
