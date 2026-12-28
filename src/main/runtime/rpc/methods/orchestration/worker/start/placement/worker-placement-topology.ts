@@ -1,3 +1,4 @@
+import type { TerminalCreateOptions } from '../../../../../../terminal/launch/terminal-create-options'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
@@ -83,6 +84,38 @@ export function requireWorkerAuthority(runtime: OrcaRuntimeService, terminalHand
   }
 }
 
+export async function createWorkerTerminal(
+  runtime: OrcaRuntimeService,
+  worktreeId: string,
+  assertStarting: (() => void) | undefined,
+  options: TerminalCreateOptions
+): Promise<RuntimeTerminalCreate> {
+  const terminal = await runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
+    ...options,
+    surfaceOwner: false,
+    onPtySpawnDispatched: assertStarting,
+    onBeforeProviderSpawn: assertStarting,
+    assertCanCommitPty: assertStarting
+  })
+  // Stop can also win while the committed pane is being saved or revealed.
+  try {
+    assertStarting?.()
+  } catch (error) {
+    const { handle, ptyId, incarnationId } = terminal
+    const { records, tabClose } = runtime.parts
+    if (
+      !terminal.isReattach &&
+      ptyId &&
+      records.getTerminalPtyIdForHandle(handle) === ptyId &&
+      (!incarnationId || records.ptysById.get(ptyId)?.incarnationId === incarnationId)
+    ) {
+      await tabClose.closeTerminal(handle)
+    }
+    throw error
+  }
+  return terminal
+}
+
 export async function createExistingWorktreeWorkerTerminal(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
@@ -105,20 +138,16 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     )
   }
   const list = homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
-  const terminal = await args.runtime.parts.launches.createTerminal(`id:${args.worktreeId}`, {
+  const terminal = await createWorkerTerminal(args.runtime, args.worktreeId, args.assertStarting, {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
     launchSource: 'orchestration',
     suppressStartupUpdatePrompt: true,
-    onPtySpawnDispatched: args.assertStarting,
-    onBeforeProviderSpawn: args.assertStarting,
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
-    title: args.title,
-    // Worker creation is background work and must not pull the sidebar away.
-    surfaceOwner: false
+    title: args.title
   })
   args.effects.push({
     kind: 'terminal',
@@ -227,7 +256,11 @@ export function monitorWorkerSetup(args: {
   }
   // A running hook can outlive its worker, including one that timed out before launch.
   void args.runtime.parts.workspaceCreation
-    .waitForSetupTerminalCompletion(setupTerminal.id)
+    .waitForSetupTerminalCompletion(
+      setupTerminal.id,
+      undefined,
+      args.setupWaitEnded ? 'marker' : 'marker-or-exit'
+    )
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'
       const evidence = args.db.workerStages.updateWorkerSetupEvidence({

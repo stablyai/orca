@@ -13,7 +13,11 @@ import { WORKER_START_VOCABULARY } from '../../../structured-workers/orchestrati
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { tearDownFailedWorkerStart } from '../readiness/failed-worker-start-teardown'
 import type { WorkerStartInput } from '../worker-start-input'
-import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
+import {
+  createWorkerTerminal,
+  type WorkerEffect,
+  type WorkerSetupReceipt
+} from './worker-placement-topology'
 import {
   findEarlierSameNameWorker,
   formatSameNameWorkerWarning,
@@ -184,17 +188,12 @@ async function launchWorkerAgent(
           if (stoppedBeforeLaunch()) {
             return
           }
-          // A stop can land while the terminal is being prepared.
           const assertStarting = (): void => {
             if (stoppedBeforeLaunch()) {
               throw new Error('The worker stopped before launch.')
             }
           }
-          const shell = await args.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
-            surfaceOwner: false,
-            onPtySpawnDispatched: assertStarting,
-            onBeforeProviderSpawn: assertStarting
-          })
+          const shell = await createWorkerTerminal(args.runtime, worktreeId, assertStarting, {})
           args.effects.push({
             kind: 'terminal',
             role: 'recovery_shell',

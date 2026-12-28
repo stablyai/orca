@@ -43,7 +43,7 @@ export async function waitForWorkerSetupBeforeLaunch(
       residualResources: residualWorkerEffects(effects)
     })
   record()
-  const watch = watchStructuredWorkerSetup(args)
+  const watch = watchStructuredWorkerSetup({ ...args, requireMarker: true })
   if (!watch) {
     throw new Error(
       setup.state === 'spawn_failed'

@@ -28,6 +28,7 @@ export function watchStructuredWorkerSetup(args: {
   workspaceCreation: Pick<WorkspaceCreationsPart, 'waitForSetupTerminalCompletion'>
   setup: WorkerSetupReceipt
   effects: WorkerEffect[]
+  requireMarker?: boolean
 }): StructuredWorkerSetupWatch | null {
   if (args.setup.startupPolicy !== 'wait-for-setup' || args.setup.state !== 'running') {
     return null
@@ -38,7 +39,11 @@ export function watchStructuredWorkerSetup(args: {
   }
   const stop = new AbortController()
   const verdict = args.workspaceCreation
-    .waitForSetupTerminalCompletion(setupTerminal, stop.signal)
+    .waitForSetupTerminalCompletion(
+      setupTerminal,
+      stop.signal,
+      args.requireMarker ? 'marker' : 'marker-or-exit'
+    )
     .then(
       (completion): StructuredWorkerSetupGate => ({
         satisfied: completion.exitCode === 0,
