@@ -34,6 +34,8 @@ export type UsageLimitFallbackAttempt = {
   count: number
   at: number
   sent?: true
+  /** The sent move, which its agent switch may still refuse after the send was taken. */
+  sentMove?: { clientMessageId: string; entry: string; agent: string }
   /** Entries whose move this cut's host refused; the next attempt tries the one after them. */
   refused?: readonly string[]
 }
@@ -64,9 +66,24 @@ export async function sendUsageLimitProviderFallback(args: {
     return 'none'
   }
   const identity = attemptIdentity(cut)
-  const prior = attempts.get(id)?.identity === identity ? attempts.get(id) : undefined
+  let prior = attempts.get(id)?.identity === identity ? attempts.get(id) : undefined
   if (prior?.sent) {
-    return 'waiting'
+    const move = prior.sentMove
+    // Only a switch that never committed can still have refused the move after its send was taken.
+    if (
+      !move ||
+      record.provider === move.agent ||
+      !(await deps.moveRefused?.(id, move.clientMessageId))
+    ) {
+      return 'waiting'
+    }
+    prior = {
+      identity,
+      count: prior.count,
+      at: prior.at,
+      refused: [...(prior.refused ?? []), move.entry]
+    }
+    attempts.set(id, prior)
   }
   const now = deps.now()
   if (prior && prior.count >= FALLBACK_MAX_ATTEMPTS) {
@@ -112,6 +129,7 @@ export async function sendUsageLimitProviderFallback(args: {
     ...(refused.length ? { refused } : {})
   }
   const target: StructuredAgentSessionTargetSelection = fallbackEntryTarget(to)
+  let sentId: string | undefined
   try {
     const mutation = await usageLimitContinueMutation({
       sessionId: id,
@@ -120,7 +138,8 @@ export async function sendUsageLimitProviderFallback(args: {
       expectedRuntimeFence: record.lease.runtimeFence,
       targetSelection: target
     })
-    fallback.begin(id, to, mutation.envelope.clientOperationId, runsOnEntry(record))
+    sentId = mutation.envelope.clientOperationId
+    fallback.begin(id, to, sentId, runsOnEntry(record))
     const result = await deps.send({
       ...mutation,
       expectedContinuationLaunch: {
@@ -148,7 +167,11 @@ export async function sendUsageLimitProviderFallback(args: {
         await keepMovedModel(deps, id, to, record.options)
       }
       fallback.sent?.(record, mutation.envelope.clientOperationId)
-      attempts.set(id, { ...attempt, sent: true })
+      attempts.set(id, {
+        ...attempt,
+        sent: true,
+        sentMove: { clientMessageId: sentId, entry: fallbackEntryKey(to), agent: to.agent }
+      })
       deps.publish(id)
       void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
       return 'sent'
@@ -177,8 +200,14 @@ export async function sendUsageLimitProviderFallback(args: {
       drop()
       return failedAttempt(deps, attempts, id, attempt)
     }
-    // An exception cannot prove the message was refused; never send it twice.
-    attempts.set(id, { ...attempt, sent: true })
+    // An exception cannot prove the message was refused; never send it twice unless it reads so.
+    attempts.set(id, {
+      ...attempt,
+      sent: true,
+      ...(sentId
+        ? { sentMove: { clientMessageId: sentId, entry: fallbackEntryKey(to), agent: to.agent } }
+        : {})
+    })
     deps.publish(id)
     return 'waiting'
   }

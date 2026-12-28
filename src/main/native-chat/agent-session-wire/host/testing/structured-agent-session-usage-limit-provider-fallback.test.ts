@@ -1,5 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
-import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  readAgentSessionFailureFact
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
 import type {
   UsageLimitFallbackEntry,
@@ -32,14 +35,18 @@ afterEach(async () => rig?.dispose())
 /** A claude chat with fallback agents [codex], stopped by `fail` well before its reset. */
 async function limitedChat(
   fail: (journal: Parameters<typeof appendUsageLimitedTurn>[0], fence: number) => Promise<void>,
-  fallbackAgents: readonly ('codex' | 'gemini' | UsageLimitFallbackEntry)[] = ['codex']
+  fallbackAgents: readonly ('codex' | 'gemini' | UsageLimitFallbackEntry)[] = ['codex'],
+  more: Pick<Parameters<typeof createQueuedMessageTestRig>[0] & {}, 'now'> &
+    Partial<Pick<StructuredAgentSessionHostDeps, 'resolveSwitchAccountHome'>> = {}
 ) {
   const events: string[] = []
   const moves: { from?: UsageLimitFallbackFrom; to: UsageLimitFallbackEntry }[] = []
+  const sends: string[] = []
   const usageLimitProviderFallback: StructuredAgentSessionHostDeps['usageLimitProviderFallback'] = {
     candidates: () =>
       fallbackAgents.map((step) => (typeof step === 'string' ? { agent: step } : step)),
-    begin: (id, to, _send, from) => {
+    begin: (id, to, send, from) => {
+      sends.push(send)
       events.push(`begin ${id} ${to.agent}`)
       moves.push({ from, to })
     },
@@ -49,6 +56,7 @@ async function limitedChat(
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
+    ...(more.now ? { now: more.now } : {}),
     usageLimitAutoContinue: {
       isEnabled: () => true,
       isWorkspaceAsleep: () => false,
@@ -57,7 +65,9 @@ async function limitedChat(
     hostDeps: {
       usageLimitProviderFallback,
       isProviderSwitchReleased: () => true,
-      resolveSwitchAccountHome: async (target) => (target === 'codex' ? CODEX_HOME : CLAUDE_HOME)
+      resolveSwitchAccountHome:
+        more.resolveSwitchAccountHome ??
+        (async (target) => (target === 'codex' ? CODEX_HOME : CLAUDE_HOME))
     }
   })
   const { host, store } = rig
@@ -67,7 +77,7 @@ async function limitedChat(
   await store.setSessionTabVisibility(SESSION, true)
   const { journal } = await host.conversation(SESSION)
   await fail(journal, store.getRecord(SESSION)!.lease.runtimeFence)
-  return { host, store, journal, events, moves }
+  return { host, store, journal, events, moves, sends }
 }
 
 it('continues a usage-limited chat on its next fallback agent before the limit resets', async () => {
@@ -81,6 +91,36 @@ it('continues a usage-limited chat on its next fallback agent before the limit r
   expect((await journal.reads.pendingSubmissions()).map(({ origin }) => origin)).toEqual(['host'])
   await host.usageLimitContinue.tick()
   expect((await journal.reads.pendingSubmissions()).length).toBeLessThanOrEqual(1)
+})
+
+it('moves on to the next entry when the first one’s account lookup fails after the send', async () => {
+  let now = NOW
+  const { host, events, store, journal, sends } = await limitedChat(
+    (journal, fence) => appendUsageLimitedTurn(journal, { fence, resetsAt: RESET }),
+    ['codex', { agent: 'claude', model: 'sonnet' }],
+    {
+      now: () => now,
+      resolveSwitchAccountHome: async (target) => {
+        if (target === 'codex') {
+          throw new Error('codex is signed out')
+        }
+        return CLAUDE_HOME
+      }
+    }
+  )
+  await host.usageLimitContinue.tick()
+  expect(events).toEqual([`begin ${SESSION} codex`, `sent ${SESSION}`])
+  await eventually(async () =>
+    expect(
+      readAgentSessionFailureFact((await journal.reads.submission(sends[0]))?.rejection)
+    ).toMatchObject({
+      kind: 'agentSwitchFailed'
+    })
+  )
+  now += 61_000
+  await host.usageLimitContinue.tick()
+  expect(events.slice(2)).toEqual([`begin ${SESSION} claude`, `sent ${SESSION}`])
+  expect(store.getRecord(SESSION)?.provider).toBe('claude')
 })
 
 it('moves a chat onto its fallback entry’s model and effort', async () => {
