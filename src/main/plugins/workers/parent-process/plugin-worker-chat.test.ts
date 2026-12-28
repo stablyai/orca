@@ -306,6 +306,27 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(await (await connect()).send(POST)).toEqual({ ...refusal, text: shown })
   })
 
+  it('finds a secret in every way an address can carry it', async () => {
+    const token = 'a:b c~d&e'
+    const { connect, lines } = await start(
+      () => ({
+        ...ME,
+        send: () => {
+          const address = new URL('https://chat.example.com/send')
+          address.password = token
+          address.searchParams.set('key', token)
+          throw new Error(`${address.href} ${encodeURIComponent(token)} ${token}`)
+        },
+        close: () => null
+      }),
+      token
+    )
+    await (await connect()).send(POST)
+    expect(lines).toEqual([
+      'my-app: send failed: https://:[hidden]@chat.example.com/send?key=[hidden] [hidden] [hidden]'
+    ])
+  })
+
   // Two connections of one login answer twice, or the app throws one of them out for good.
   it('closes what a connect that was given up opens after all', async () => {
     const opened = Promise.withResolvers<unknown>()
