@@ -22691,6 +22691,7 @@
         "queueAfterStop": "停止後に実行するメッセージをキューに追加",
         "sendAfterStop": "停止後に実行するメッセージを送信",
         "thinking": "思考中",
+        "thinkingFor": "{{duration}} 思考中",
         "workingFor": "{{value0}} 処理中",
         "workedFor": "{{value0}} で完了",
         "interruptedAfter": "{{value0}} 後に中断",
@@ -24933,6 +24934,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "ターミナルの分割をアニメーション化",
+        "animateSplitsDescription": "ターミナルを分割または閉じるときにペインのサイズをスムーズに変更します。",
+        "equalizeSplits": "ターミナルの分割を均等化",
+        "equalizeSplitsDescription": "ペインを分割または閉じるときに、行または列のスペースを均等に共有します。",
+        "balance": "調整",
+        "equalizeSplitsFailed": "ターミナルの分割の均等化をオフにできませんでした。",
+        "equalizeSplitsNotice": "ターミナルの分割がスペースを均等に共有するようになりました。",
+        "turnOff": "オフにする",
         "copyTrimsGutterDescription": "選択した全行に共通する行頭の空白だけを除去します。",
         "copyOnSelectDescription": "ターミナルやチャットで選択したテキストを自動コピーします。",
         "scrollOnUserInputDescription": "入力や貼り付け時に最新の出力へ移動します。",
