@@ -147,6 +147,7 @@ import {
 } from './schemas/telemetry-wsl-move-event-schemas'
 import { agentHookEventSchemas as agentHookControlsEventSchemas } from './schemas/telemetry-agent-hook-controls-event-schemas'
 import { orchestrationOutcomeEventSchemas } from './schemas/telemetry-orchestration-outcome-event-schemas'
+import { pullRequestSidebarEventSchemas } from './schemas/telemetry-pull-request-sidebar-event-schemas'
 
 // Breaking payload changes require a new event name to keep historical rows distinguishable; optional additions are safe.
 export const eventSchemas = {
@@ -303,5 +304,6 @@ export const eventSchemas = {
   ...botOutcomeEventSchemas,
   ...browserExtensionsEventSchemas,
   ...agentHookLifecycleEventSchemas,
-  ...orchestrationOutcomeEventSchemas
+  ...orchestrationOutcomeEventSchemas,
+  ...pullRequestSidebarEventSchemas
 } as const
