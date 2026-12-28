@@ -128,14 +128,12 @@ const BranchRow = memo(function BranchRow({
       onSelect={() => void onSelect(row)}
     >
       <span className={cn('min-w-0 flex-1 truncate', row.searching && 'text-muted-foreground')}>
-        {row.searching
-          ? t('auto.components.settings.BaseRefPicker.a4a9372eb2', 'Searching branches...')
-          : row.target.kind === 'new'
-            ? t('sourceControl.branchPicker.create', 'Create branch {{name}} from {{branch}}', {
-                name: row.label,
-                branch
-              })
-            : row.label}
+        {row.target.kind === 'new' && !row.searching
+          ? t('sourceControl.branchPicker.create', 'Create branch {{name}} from {{branch}}', {
+              name: row.label,
+              branch
+            })
+          : row.label}
       </span>
       {row.current ? (
         <>
