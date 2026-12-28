@@ -251,6 +251,12 @@ it.skipIf(process.platform === 'win32')(
     await writeFile(path.join(repo, 'app', 'code.txt'), 'agent\n')
     await writeFile(path.join(repo, 'app', 'new.txt'), 'agent\n')
 
+    // Windows calls the agent's file missing, but Git still lists it.
+    disk.unfollowedLink = path.join(repo, 'app', 'new.txt')
+    await expect(restore()).resolves.toEqual({ ok: false, reason: 'file-restore-failed' })
+    disk.unfollowedLink = link
+    await expect(readFile(path.join(repo, 'app', 'code.txt'), 'utf8')).resolves.toBe('agent\n')
+
     // wsl.exe's own failure.
     folderLookup.exitCode = 4294967295
     await expect(restore()).resolves.toEqual({ ok: false, reason: 'file-restore-failed' })
