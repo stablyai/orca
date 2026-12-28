@@ -4,6 +4,7 @@ import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE as CLAUDE_CODE_REFUSED } from '../c
 import * as codex from '../../shared/agent-accounts/codex/codex-auth-errors'
 import type { AccountSignInResultProps as Props } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { SIGN_IN_REPLACED } from '../runtime/caller-owned-sign-in-flows'
+import { signInReason, type SignInReason } from './sign-in-failure'
 import { track } from './client'
 
 type Result = Props['result']
@@ -48,11 +49,12 @@ export function createSignInAttempt(
   let activeWay = way
   return {
     setWay: (next: Props['way']) => void (activeWay = next),
-    finish: (result?: Result): void => {
+    finish: (result?: Result, reason: SignInReason = 'unknown'): void => {
       if (!done && result) {
         done = true
         try {
-          track('account_sign_in_result', { provider, kind, way: activeWay, result, runtime })
+          const props = { provider, kind, way: activeWay, result, runtime }
+          track('account_sign_in_result', result === 'error' ? { ...props, reason } : props)
         } catch {}
       }
     }
@@ -92,7 +94,7 @@ export function createSignInTracker(
         return res
       } catch (err) {
         const wasReplaced = replaced || ch?.signal.reason === SIGN_IN_REPLACED
-        attempt.finish(classifySignInError(err, wasReplaced, ch?.stopped?.()))
+        attempt.finish(classifySignInError(err, wasReplaced, ch?.stopped?.()), signInReason(err))
         throw err
       } finally {
         active = active === mark ? null : active

@@ -1,3 +1,4 @@
+import { withSignInReason } from '../../telemetry/sign-in-failure'
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
@@ -115,7 +116,9 @@ export class CodexManagedHomeLifecycle {
     accountId: string,
     target?: CodexAccountAddTarget
   ): Promise<ManagedCodexHomeLocation> {
-    const wslHome = await this.tryCreateWslHome(accountId, target)
+    const wslHome = await this.tryCreateWslHome(accountId, target).catch((error) => {
+      throw withSignInReason(error, 'wsl_setup')
+    })
     if (wslHome) {
       return wslHome
     }

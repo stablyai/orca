@@ -348,9 +348,26 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
       kind: z.enum(['add', 'sign_in_again']),
       way: z.enum(['browser', 'copy_link', 'device', 'pasted_code']),
       result: z.enum(RES),
+      reason: z
+        .enum([
+          'cli_missing',
+          'cli_unrunnable',
+          'unsupported_cli',
+          'config_blocked',
+          'wsl_setup',
+          'callback_busy',
+          'link_failed',
+          'network',
+          'process_exit',
+          'identity_missing',
+          'storage',
+          'unknown'
+        ])
+        .optional(),
       runtime: z.enum(['local', 'wsl'])
     })
     .strict()
+    .refine(({ result, reason }) => result === 'error' || reason === undefined)
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 

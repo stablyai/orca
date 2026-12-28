@@ -1,3 +1,4 @@
+import { withSignInReason, loginFailureReason } from '../../telemetry/sign-in-failure'
 import { spawnProcess } from '@orca/process-host'
 import { buildWindowsCmdShimCommandLine } from '@orca/process-host/windows-command-line'
 import { withCliRuntimeOnPath } from '#shared/shell/command-resolution/node-cli-command-resolution'
@@ -102,7 +103,8 @@ export async function runClaudeCommandProcess(
         child.stdin?.destroy()
       }
       child.kill()
-      rejectPromise(new Error('Claude command failed to open output streams.'))
+      const error = new Error('Claude command failed to open output streams.')
+      rejectPromise(withSignInReason(error, 'cli_unrunnable'))
       return
     }
     const completesOnExit = isWindowsHostInteractiveLogin
@@ -172,10 +174,13 @@ export async function runClaudeCommandProcess(
         if (isSpawnEnoent(error)) {
           const windowsOnly = windowsOnlyCliMessage(spawnConfig.command, 'Claude')
           if (windowsOnly) {
-            failure = new Error(windowsOnly)
+            failure = withSignInReason(new Error(windowsOnly), 'cli_missing')
           } else if (spawnConfig.command === 'claude') {
             failure = new HostCopyError('claudeCliNotFound')
           }
+        }
+        if (failure === error) {
+          withSignInReason(error, configDir.wslDistro ? 'wsl_setup' : 'cli_unrunnable')
         }
         settle(() => rejectPromise(failure))
       }
@@ -193,7 +198,7 @@ export async function runClaudeCommandProcess(
       if (terminationPending || settled) {
         return
       }
-      const code = relayExitCode ?? exitEventCode
+      const code = typeof relayExitCode === 'string' ? 1 : (relayExitCode ?? exitEventCode)
       if (code === 0 && interactiveLogin !== null && relayExitCode === null) {
         const failure = await resolveClaudeUnknownExitError(
           configDir.windowsPath,
@@ -212,13 +217,14 @@ export async function runClaudeCommandProcess(
           resolvePromise(output)
           return
         }
-        rejectPromise(
-          formatClaudeCommandExitError({
-            output,
-            code,
-            missingCli: Boolean(interactiveLogin && hostClaudeCommand() === 'claude')
-          })
-        )
+        const failure = formatClaudeCommandExitError({
+          output,
+          code,
+          missingCli: Boolean(interactiveLogin && hostClaudeCommand() === 'claude')
+        })
+        const reason =
+          typeof relayExitCode === 'string' ? relayExitCode : loginFailureReason(output)
+        rejectPromise(withSignInReason(failure, reason))
       })
     }
 

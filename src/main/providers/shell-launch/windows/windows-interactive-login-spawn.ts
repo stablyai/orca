@@ -19,7 +19,7 @@ export type WindowsHostInteractiveLoginSpawn = {
   getTerminationPid: () => number | null
   waitForTerminationPid: () => Promise<number | null>
   /** The login's own exit code; `start /wait` always exits 0, so read this instead. */
-  readExitCode: () => Promise<number | null>
+  readExitCode: () => Promise<number | null | 'cli_missing' | 'cli_unrunnable'>
 }
 
 const PID_RELAY_WAIT_TIMEOUT_MS = 2_000
@@ -43,12 +43,11 @@ function buildPidRelayScript(
     `$Command = Read-OrcaValue '${encodeUtf8(command)}'`,
     `$Arguments = @(${encodedArgs})`,
     `[IO.File]::WriteAllText((Read-OrcaValue '${encodeUtf8(pidFilePath)}'), [string]$PID)`,
-    '& $Command @Arguments',
-    // Only a waited native program sets $LASTEXITCODE. A missing command leaves it unset, and so does
-    // an extensionless shim handed to ShellExecute, where $? is still true: neither is a success.
-    '$OrcaExitCode = if ($null -eq $LASTEXITCODE) { 1 } else { $LASTEXITCODE }',
+    // Only a waited native program sets $LASTEXITCODE. Keep launch failures distinct from exit 1.
+    "$OrcaExitCode = 'cli_unrunnable'",
+    "try { & $Command @Arguments; if ($null -ne $LASTEXITCODE) { $OrcaExitCode = $LASTEXITCODE } } catch [System.Management.Automation.CommandNotFoundException] { $OrcaExitCode = 'cli_missing'; Write-Error $_ } catch { Write-Error $_ }",
     `[IO.File]::WriteAllText((Read-OrcaValue '${encodeUtf8(exitCodeFilePath)}'), [string]$OrcaExitCode)`,
-    'exit $OrcaExitCode'
+    'if ($OrcaExitCode -is [string]) { exit 1 }; exit $OrcaExitCode'
   ].join('; ')
 }
 
@@ -66,8 +65,8 @@ function readPidFile(pidFilePath: string): number | null {
   }
 }
 
-function readRelayInteger(filePath: string): Promise<number | null> {
-  return readFile(filePath, 'utf8').then(parseRelayInteger, () => null)
+function parseExit(text: string) {
+  return text === 'cli_missing' || text === 'cli_unrunnable' ? text : parseRelayInteger(text)
 }
 
 async function removeRelayFiles(filePaths: string[]): Promise<void> {
@@ -118,6 +117,6 @@ export function buildWindowsHostInteractiveLoginSpawn(
     cleanup: () => removeRelayFiles([pidFilePath, exitCodeFilePath]),
     getTerminationPid: () => readPidFile(pidFilePath),
     waitForTerminationPid: () => waitForPidFile(pidFilePath),
-    readExitCode: () => readRelayInteger(exitCodeFilePath)
+    readExitCode: () => readFile(exitCodeFilePath, 'utf8').then(parseExit, () => null)
   }
 }

@@ -12,7 +12,7 @@ import { readClaudeFolderLoginAsync } from './claude-account-folder'
 const { spawnProcess, resolveClaudeCommand, readExitCode } = vi.hoisted(() => ({
   spawnProcess: vi.fn(),
   resolveClaudeCommand: vi.fn(),
-  readExitCode: vi.fn<() => Promise<number | null>>()
+  readExitCode: vi.fn<() => Promise<number | null | 'cli_missing' | 'cli_unrunnable'>>()
 }))
 
 vi.mock('@orca/process-host', () => ({ spawnProcess }))
@@ -30,6 +30,7 @@ vi.mock('../../providers/shell-launch/windows/windows-interactive-login-spawn', 
   })
 }))
 
+import { signInReason } from '../../telemetry/sign-in-failure'
 import { runClaudeCommandProcess } from './claude-command-process'
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
@@ -45,7 +46,7 @@ function runWindowsLogin(
   resolvedCommand: string,
   options: {
     configPath?: string
-    relayExitCode?: number | null
+    relayExitCode?: number | null | 'cli_missing' | 'cli_unrunnable'
     onSpawn?: (child: EventEmitter) => void
   } = {}
 ): Promise<string> {
@@ -75,6 +76,21 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
     Object.defineProperty(process, 'platform', platform)
     vi.restoreAllMocks()
     roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
+  })
+
+  it('distinguishes launch failures from a real exit 1 with the same user message', async () => {
+    for (const [relayExitCode, reason] of [
+      ['cli_missing', 'cli_missing'],
+      ['cli_unrunnable', 'cli_unrunnable'],
+      [1, 'process_exit']
+    ] as const) {
+      const failure = await runWindowsLogin('claude', {
+        relayExitCode,
+        configPath: createTempDir()
+      }).catch((error: unknown) => error)
+      expect(failure).toMatchObject({ message: CLAUDE_CLI_NOT_FOUND_MESSAGE })
+      expect(signInReason(failure)).toBe(reason)
+    }
   })
 
   it('rejects reauthentication when the console closes without changing auth state or credentials', async () => {

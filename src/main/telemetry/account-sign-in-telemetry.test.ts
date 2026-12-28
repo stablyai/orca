@@ -235,6 +235,11 @@ describe('account_sign_in_result telemetry', () => {
     }
     expect(validate('account_sign_in_result', valid).ok).toBe(true)
     expect(validate('account_sign_in_result', { ...valid, email: 'a@b.com' }).ok).toBe(false)
+    const failed = { ...valid, result: 'error' }
+    expect(validate('account_sign_in_result', failed).ok).toBe(true)
+    expect(validate('account_sign_in_result', { ...failed, reason: 'cli_missing' }).ok).toBe(true)
+    expect(validate('account_sign_in_result', { ...failed, reason: 'a@b.com' }).ok).toBe(false)
+    expect(validate('account_sign_in_result', { ...valid, reason: 'unknown' }).ok).toBe(false)
     const attempt = {
       provider: 'antigravity',
       surface: 'chat',
@@ -425,11 +430,12 @@ describe('account_sign_in_result telemetry', () => {
     ])
   })
 
-  it('drives CodexAccountService copy-link OAuth denial as refused', async () => {
+  it('keeps copy-link failures and pinned provider details private', async () => {
     const store = makeStore(true)
     appRoot.dir = makeRoot()
+    vi.stubEnv('HOME', appRoot.dir)
+    vi.stubEnv('USERPROFILE', appRoot.dir)
     copyCompletion.success = false
-    copyCompletion.error = 'OAuth callback returned access_denied'
     const rateLimits = { refreshForCodexAccountChange: async () => {} }
     const runtimeHome = {
       clearLastWrittenAuthJson: () => {},
@@ -438,15 +444,41 @@ describe('account_sign_in_result telemetry', () => {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake boundaries for CodexAccountService copy-link test.
     const codex = new CodexAccountService(store, rateLimits as never, runtimeHome as never)
-    await expect(codex.addAccount({ copyLink: true })).rejects.toThrow('Codex sign-in failed.')
-    expect(signInEvents()).toHaveLength(1)
-    expect(signInEvents()[0]!.properties).toMatchObject({
-      provider: 'codex',
-      kind: 'add',
-      way: 'copy_link',
-      result: 'refused',
-      runtime: 'local'
+    const cases = [
+      ['OAuth callback returned access_denied', 'refused', undefined],
+      ['Login server error: Login cancelled', 'cancelled', undefined],
+      ['Login server error: ECONNRESET https://example.invalid?code=private', 'error', 'network'],
+      ['Login server error: Port 127.0.0.1:1457 is already in use', 'error', 'callback_busy'],
+      [
+        'Login server error: Sign-in completed but credentials could not be saved locally.',
+        'error',
+        'storage'
+      ],
+      ['private@example.invalid', 'error', 'unknown']
+    ] as const
+    for (const [detail, result, reason] of cases) {
+      copyCompletion.error = detail
+      await expect(codex.addAccount({ copyLink: true })).rejects.toThrow('Codex sign-in failed.')
+      expect(signInEvents().at(-1)!.properties).toMatchObject({
+        provider: 'codex',
+        kind: 'add',
+        way: 'copy_link',
+        result,
+        runtime: 'local'
+      })
+      const properties = signInEvents().at(-1)!.properties
+      expect(properties.reason).toBe(reason)
+      expect(JSON.stringify(properties)).not.toContain(detail)
+    }
+    mkdirSync(join(appRoot.dir, '.codex'), { recursive: true })
+    writeFileSync(join(appRoot.dir, '.codex', 'config.toml'), 'model_provider = "private-provider"')
+    await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
+    expect(signInEvents().at(-1)!.properties).toMatchObject({
+      result: 'error',
+      reason: 'config_blocked'
     })
+    expect(JSON.stringify(signInEvents().at(-1))).not.toContain('private-provider')
+    expect(signInEvents()).toHaveLength(cases.length + 1)
   })
 
   it('drives startAntigravityChatSignIn through save outcomes, signInAgain, settings change, refusal, and cancel', async () => {
@@ -557,7 +589,12 @@ describe('account_sign_in_result telemetry', () => {
         result: 'ok',
         runtime: 'local'
       }),
-      expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'error' }),
+      expect.objectContaining({
+        provider: 'antigravity',
+        kind: 'add',
+        result: 'error',
+        reason: 'storage'
+      }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'error' }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'refused' }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'cancelled' })
