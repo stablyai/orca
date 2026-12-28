@@ -85,11 +85,12 @@ export function sanitizeLinearErrorMessage(message: string): string {
   // Preserve useful provider diagnostics while removing secrets and user payloads from SDK errors.
   return stripLinearStackTrace(message)
     .replace(
-      /(headers?\s*[:=]\s*)\{[^{}]*(?:authorization|token|api[-_]?key)[^{}]*\}/gi,
+      /(["']?headers?["']?\s*[:=]\s*)\{[^{}]*(?:authorization|token|api[-_]?key)[^{}]*\}/gi,
       '$1[REDACTED]'
     )
-    .replace(/(authorization\s*[:=]\s*bearer\s+)[^\s]+/gi, '$1[REDACTED]')
-    .replace(/((?:api[-_]?key|token)\s*[:=]\s*)[^\s,}\]]+/gi, '$1[REDACTED]')
+    .replace(/(["']?authorization["']?\s*[:=]\s*["']?bearer\s+)[^\s,}\]"']+/gi, '$1[REDACTED]')
+    .replace(/(["']?(?:api[-_]?key|token)["']?\s*[:=]\s*["']?)[^\s,}\]"']+/gi, '$1[REDACTED]')
+    .replace(/\blin_(?:api|oauth)_[A-Za-z0-9_-]+/g, '[REDACTED]')
     .replace(/(variables\s*[:=]\s*)\{[\s\S]*?\}/gi, '$1[REDACTED]')
     .replace(/((?:body|comment|description)\s*[:=]\s*)\{[\s\S]*?\}/gi, '$1[REDACTED]')
     .replace(/((?:body|comment|description)\s*[:=]\s*)(["']).*?\2/gi, '$1[REDACTED]')
