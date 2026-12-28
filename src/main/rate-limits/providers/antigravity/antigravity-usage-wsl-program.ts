@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { PROXY_ENV_KEYS } from '#shared/network/network-proxy'
-import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { buildWslCapturedLoginShellCommand } from '#shared/shell/wsl/wsl-login-shell-command'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
@@ -38,10 +37,6 @@ import {
   type WslTaggedAttempt,
   type WslUsageProbeResult
 } from './antigravity-usage-wsl-proxy-env'
-import {
-  resolveAntigravityAgentProxyEnv,
-  type AntigravityUsageProxySettings
-} from './antigravity-usage-proxy-env'
 
 const GUEST_RECENT_MS = 5_000
 const GUEST_PROBE_TIMEOUT_MS = 3_000
@@ -67,91 +62,13 @@ const setBounded = <V>(map: Map<string, V>, key: string, value: V) => {
   map.set(key, value)
 }
 
-type WslProxyEnv = Readonly<Record<string, string>>
-type WslAgentProxy = {
-  env: Record<string, string>
-  urlEnv: Record<string, string>
-  merge: (guestEnv?: WslProxyEnv) => WslProxyEnv | undefined
-  guestRoute: (guestEnv?: WslProxyEnv) => WslProxyEnv | undefined
-}
-
-function pickAgentProxyUrlEnv(agentProxyEnv: WslProxyEnv): Record<string, string> {
-  const urls: Record<string, string> = {}
-  for (const key of PROXY_ENV_KEYS) {
-    const value = agentProxyEnv[key]
-    if (value !== undefined) {
-      urls[key] = value
-    }
-  }
-  return urls
-}
-
-function createWslAgentProxy(
-  settings: AntigravityUsageProxySettings | undefined,
-  platform: NodeJS.Platform
-): WslAgentProxy {
-  const env = resolveAntigravityAgentProxyEnv(settings, platform)
-  const hasEnv = Object.keys(env).length > 0
-  const merge = (guestEnv?: WslProxyEnv): WslProxyEnv | undefined =>
-    hasEnv ? { ...guestEnv, ...env } : guestEnv
-  const loopbackProxy = envHasLoopbackHttpsProxyUrl(env)
-  // A loopback proxy configured on the host needs the WSL host-gateway rewrite, so it takes the host route.
-  const guestRoute = (guestEnv?: WslProxyEnv): WslProxyEnv | undefined =>
-    loopbackProxy ? undefined : merge(guestEnv)
-  return { env, urlEnv: pickAgentProxyUrlEnv(env), merge, guestRoute }
-}
-
-function overlayAgentProxyUrls(
-  env: Readonly<Record<string, string | undefined>>,
-  agentProxyUrlEnv: Readonly<Record<string, string>>,
-  platform: NodeJS.Platform
-): Record<string, string> {
-  const overlaid =
-    Object.keys(agentProxyUrlEnv).length > 0
-      ? overlayEnvironmentVariables(env, agentProxyUrlEnv, platform)
-      : env
-  return Object.fromEntries(
-    Object.entries(overlaid).filter((entry): entry is [string, string] => entry[1] !== undefined)
-  )
-}
-
-function buildWslHostProxySeed(
-  rawHostEnv: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform,
-  guestProxyEnv: WslProxyEnv | undefined,
-  agentProxy: WslAgentProxy
-): NodeJS.ProcessEnv {
-  const hostEnv =
-    Object.keys(agentProxy.env).length > 0
-      ? overlayEnvironmentVariables(rawHostEnv, agentProxy.env, platform)
-      : rawHostEnv
-  return overlayAgentProxyUrls(
-    buildHostProxySeedEnv(hostEnv, platform, guestProxyEnv),
-    agentProxy.urlEnv,
-    platform
-  )
-}
-
-function toWslAttemptEnvWithAgentProxy(
-  attemptEnv: NodeJS.ProcessEnv,
-  guestProxyEnv: WslProxyEnv | undefined,
-  agentProxy: WslAgentProxy,
-  platform: NodeJS.Platform
-): Record<string, string> {
-  return overlayAgentProxyUrls(
-    toWslAttemptEnv(attemptEnv, guestProxyEnv),
-    agentProxy.urlEnv,
-    platform
-  )
-}
-
 export function prepareWslAntigravityRunner(options: {
   command: string
   distro: string
   runWsl: WslAntigravityRunner
   cacheKeyRunner?: object
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
-  networkProxySettings?: AntigravityUsageProxySettings
+  networkProxySettings?: NetworkProxySettings
   refreshProxy?: boolean
   platform?: NodeJS.Platform
   signal?: AbortSignal
@@ -162,7 +79,6 @@ export function prepareWslAntigravityRunner(options: {
   const now = options.now ?? Date.now
   const runnerKey = options.cacheKeyRunner ?? DEFAULT_KEY
   const distroKey = distro.trim().toLowerCase()
-  const agentProxy = createWslAgentProxy(options.networkProxySettings, platform)
 
   const runWithEnv = (
     args: readonly string[],
@@ -234,7 +150,6 @@ export function prepareWslAntigravityRunner(options: {
     const deadline = now() + timeoutMs
     const cachedGuest = peekWslGuestEnvironment(distro)
     let guestProxyEnv = cachedGuest?.proxyEnv
-    let guestRouteProxy = agentProxy.guestRoute(guestProxyEnv)
     const age = cachedGuest?.proxyProbedAt !== undefined ? now() - cachedGuest.proxyProbedAt : -1
     let guestRefreshed = age >= 0 && age < GUEST_RECENT_MS
 
@@ -246,19 +161,17 @@ export function prepareWslAntigravityRunner(options: {
       }
       if (fresh) {
         guestProxyEnv = fresh.proxyEnv
-        guestRouteProxy = agentProxy.guestRoute(guestProxyEnv)
         guestRefreshed = true
       }
     }
 
-    if (hasGoHttpsProxy(guestRouteProxy)) {
+    if (hasGoHttpsProxy(guestProxyEnv)) {
       const remaining = deadline - now()
       if (remaining <= 0) {
         return emptyWslProbeResult({ timedOut: true })
       }
-      const firstGuestRouteProxy = guestRouteProxy
       const first = await runWithEnv(args, remaining, {
-        ...guestRouteProxy,
+        ...guestProxyEnv,
         ...ANTIGRAVITY_PROBE_ENV
       })
       if (
@@ -277,22 +190,20 @@ export function prepareWslAntigravityRunner(options: {
       if (!fresh || deadline - now() < MIN_PROXY_FAILOVER_REMAINING_MS) {
         return first
       }
-      guestProxyEnv = fresh.proxyEnv
-      guestRouteProxy = agentProxy.guestRoute(guestProxyEnv)
-      if (hasGoHttpsProxy(guestRouteProxy)) {
-        return sameEnvRecord(guestRouteProxy, firstGuestRouteProxy)
+      if (hasGoHttpsProxy(fresh.proxyEnv)) {
+        return sameEnvRecord(fresh.proxyEnv, guestProxyEnv)
           ? first
-          : runWithEnv(args, deadline - now(), { ...guestRouteProxy, ...ANTIGRAVITY_PROBE_ENV })
+          : runWithEnv(args, deadline - now(), { ...fresh.proxyEnv, ...ANTIGRAVITY_PROBE_ENV })
       }
+      guestProxyEnv = fresh.proxyEnv
     }
 
     const rawHostEnv = await (options.resolveEnvironment?.() ?? hostShellEnvironment(true))
     if (signal?.aborted) {
       return emptyWslProbeResult()
     }
-    const guestProxyForBypass = agentProxy.merge(guestProxyEnv)
     const resolved = await resolveWslHostProxyAttempts(
-      buildWslHostProxySeed(rawHostEnv, platform, guestProxyForBypass, agentProxy),
+      buildHostProxySeedEnv(rawHostEnv, platform, guestProxyEnv),
       { settings: options.networkProxySettings, platform, signal, remainingMs: deadline - now() }
     )
     if (!resolved.ok) {
@@ -322,12 +233,7 @@ export function prepareWslAntigravityRunner(options: {
     const loopback: WslTaggedAttempt[] = []
     const direct: WslTaggedAttempt[] = []
     for (const attempt of resolved.attempts) {
-      const normalized = toWslAttemptEnvWithAgentProxy(
-        attempt,
-        guestProxyForBypass,
-        agentProxy,
-        platform
-      )
+      const normalized = toWslAttemptEnv(attempt, guestProxyEnv)
       if (!hasGoHttpsProxy(attempt)) {
         direct.push({ kind: 'direct', env: normalized })
       } else {
@@ -344,10 +250,7 @@ export function prepareWslAntigravityRunner(options: {
     }
     // Preserve pre-fix direct reachability only when every proxied route is a Windows loopback proxy across NAT.
     if (!direct.length && allProxiedAreLoopback && gw?.mode !== 'mirrored') {
-      direct.push({
-        kind: 'direct',
-        env: toWslAttemptEnvWithAgentProxy({}, guestProxyForBypass, agentProxy, platform)
-      })
+      direct.push({ kind: 'direct', env: toWslAttemptEnv({}, guestProxyEnv) })
     }
 
     const ordered = [...primary, ...loopback, ...direct]
