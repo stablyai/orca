@@ -425,21 +425,30 @@ describe('account_sign_in_result telemetry', () => {
     ])
   })
 
-  it('stops a sign-in cancelled while its folder is still being prepared', async () => {
+  it('keeps an early cancel with its own sign-in when another one is queued behind it', async () => {
     const started: boolean[] = []
-    const claude = makeClaudeService(
-      makeStore(true),
-      makeRoot(),
-      async (_args, _folder, _ms, o) => {
-        started.push(o?.signal?.aborted === true)
-        throw new Error('Claude sign-in was cancelled.')
-      }
-    )
-    const cancelled = claude.addAccount()
+    const root = makeRoot()
+    const claude = makeClaudeService(makeStore(true), root, async (_args, _folder, _ms, o) => {
+      started.push(o?.signal?.aborted === true)
+      throw new Error('Claude sign-in was cancelled.')
+    })
+    const first = claude.addAccount()
+    const second = claude.addAccount()
     expect(claude.cancelPendingLogin()).toBe(true)
-    await expect(cancelled).rejects.toThrow('Claude sign-in was cancelled.')
+    const third = claude.addAccount()
+    await Promise.allSettled([first, second, third])
+    expect(started).toEqual([true, true, false])
+    expect(signInEvents().map(({ properties }) => properties.result)).toEqual([
+      'replaced',
+      'cancelled',
+      'cancelled'
+    ])
+    // One that fails before its login leaves nothing to cancel.
+    rmSync(root, { recursive: true, force: true })
+    writeFileSync(root, '')
     await expect(claude.addAccount()).rejects.toThrow()
-    expect(started).toEqual([true, false])
+    expect(started).toHaveLength(3)
+    expect(claude.cancelPendingLogin()).toBe(false)
   })
 
   it('drives CodexAccountService copy-link OAuth denial as refused', async () => {
