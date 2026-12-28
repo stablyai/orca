@@ -34,6 +34,10 @@ Locally, `react-compiler-compat` caches per-file results in the clone's Git dire
 `ORCA_REACT_COMPILER_RATCHET_CACHE=0` to turn it off. `lint:ast-grep-gates` does the same under
 `orca-cache/ast-grep-v1/`; `ORCA_AST_GREP_CACHE=0` turns that off.
 
+The grouped main-process blocking checks share parsed file facts under
+`orca-cache/event-loop-facts-shards/`. Each run resolves imports and traces callers again.
+Set `ORCA_EVENT_LOOP_FACTS_CACHE=0` to bypass it. CI and standalone checks always parse the sources.
+
 The local unused-export check shares file facts under `orca-cache/module-export-facts-v4-shards/`.
 Set `ORCA_MODULE_EXPORT_FACTS_CACHE=0` to bypass it. CI always reads the sources directly.
 Once no worktree uses the previous format, you can remove the old `orca-cache/module-export-facts-v4/`
