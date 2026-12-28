@@ -44,8 +44,15 @@ export function parseRunFilters(args) {
   }
   try {
     const { filter, options } = parseCLI(['vitest', ...args])
-    return filter.length > 0 &&
-      Object.keys(options).every((name) => SCOPE_NEUTRAL_OPTIONS.has(name))
+    if (!filter.length || !filter.every((item) => typeof item === 'string' && item.length > 0)) {
+      return undefined
+    }
+    return Object.entries(options).every(([name, value]) =>
+      // The dashed spelling can consume a filename as its value.
+      name === 'dangerouslyIgnoreUnhandledErrors'
+        ? typeof value === 'boolean'
+        : SCOPE_NEUTRAL_OPTIONS.has(name)
+    )
       ? filter
       : undefined
   } catch {
