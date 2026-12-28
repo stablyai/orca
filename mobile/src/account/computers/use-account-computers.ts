@@ -65,9 +65,9 @@ export function useShownHosts(): HostProfile[] | null {
 }
 
 /** Reads the stored computers when the page comes to the front, and again as in `useShownHosts`. */
-export function useReadOnFocus(read: () => () => void): void {
+export function useReadOnFocus(read: (signInKey: string | null | undefined) => () => void): void {
   const signInKey = useSignInKey()
-  useFocusEffect(useCallback(() => read(), [read, signInKey]))
+  useFocusEffect(useCallback(() => read(signInKey), [read, signInKey]))
 }
 
 /** Keeps the account's list fresh while `shown`; asks nothing while signed out. */
