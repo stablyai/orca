@@ -123,7 +123,8 @@ export function EditorEditFileSurface({
     () => ({ fileId: activeFile.id, tabId: viewStateScopeId }),
     [activeFile.id, viewStateScopeId]
   )
-  useClearedTabTitle(viewStateScopeId, Boolean(fileContent?.loadError))
+  // Not while the file loads: a tab keeps its title in the background, and back in view.
+  useClearedTabTitle(viewStateScopeId, fileContent !== undefined && !customEditor)
   if (activeFile.conflict?.kind === 'conflict-placeholder') {
     return <ConflictPlaceholderView file={activeFile} />
   }

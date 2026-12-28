@@ -165,7 +165,7 @@ export function useTabCustomEditor(file: {
   return resolveCustomEditorChoice(customEditors, customEditorChoice)
 }
 
-/** `replaced`: Orca shows a notice where the editor was, so its tab goes back to the file's name. */
+/** `replaced`: Orca shows something else where the editor was, so its tab goes back to the file's name. */
 export function useClearedTabTitle(tabId: string, replaced: boolean): void {
   useEffect(() => {
     if (replaced) {
@@ -174,7 +174,7 @@ export function useClearedTabTitle(tabId: string, replaced: boolean): void {
   }, [replaced, tabId])
 }
 
-/** The name `editor` gave its tab; pass null while the tab shows Source or Changes. */
+/** The name `editor` gave its tab; null when another editor or Source is picked. */
 export function useCustomEditorTabTitle(
   tabId: string,
   editor: ActivePluginCustomEditor | null

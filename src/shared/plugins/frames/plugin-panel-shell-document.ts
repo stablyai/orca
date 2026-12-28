@@ -33,6 +33,19 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
   function markDocumentSubscribed() {
     if (!documentSubscribed) { documentSubscribed = true; post({ kind: 'evt', event: E.editorSubscribed }) }
   }
+  var titleTimer = null
+  // Undefined when none waits.
+  var nextTitle
+  function postTitle(title) {
+    if (titleTimer !== null) { nextTitle = title; return }
+    post({ kind: 'evt', event: E.editorTitle, payload: title })
+    titleTimer = setTimeout(function () {
+      var next = nextTitle
+      titleTimer = null
+      nextTitle = undefined
+      if (next !== undefined) postTitle(next)
+    }, C.titleIntervalMs)
+  }
   if (C.surface === 'editor') {
     orca.document = Object.freeze({
       get: function () {
@@ -66,7 +79,7 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
       },
       setTitle: function (title) {
         if (title != null && typeof title !== 'string') throw new TypeError('title must be a string or null')
-        post({ kind: 'evt', event: E.editorTitle, payload: title == null ? null : title.slice(0, C.titleMaxChars) })
+        postTitle(title == null ? null : title.slice(0, C.titleMaxChars))
       }
     })
   }

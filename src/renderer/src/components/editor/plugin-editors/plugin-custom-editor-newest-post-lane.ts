@@ -1,5 +1,9 @@
 import { CUSTOM_EDITOR_NEWEST_POST_RATE_LIMIT } from '#shared/plugins/frames/plugin-custom-editor-bridge'
-import { createPanelMessageBudget } from '#shared/plugins/frames/plugin-panel-message-budget'
+import { PANEL_MESSAGE_MAX_BYTES } from '#shared/plugins/frames/plugin-frame-bridge'
+import {
+  createPanelMessageBudget,
+  structuredCloneMessageBytes
+} from '#shared/plugins/frames/plugin-panel-message-budget'
 import { PLUGIN_PROTOCOL_VERSION } from '#shared/plugins/frames/plugin-protocol'
 import { isPluginJsonObject } from '#shared/plugins/manifest/plugin-json-object'
 
@@ -60,7 +64,11 @@ export function createNewestPostLane<T>({
       if (!isPluginJsonObject(data) || data.kind !== 'evt' || data.event !== event) {
         return false
       }
-      const value = data.orca === PLUGIN_PROTOCOL_VERSION ? read(data.payload) : undefined
+      // Claimed ahead of the shared budget, so its message cap applies here.
+      const admitted =
+        data.orca === PLUGIN_PROTOCOL_VERSION &&
+        structuredCloneMessageBytes(data) <= PANEL_MESSAGE_MAX_BYTES
+      const value = admitted ? read(data.payload) : undefined
       if (value !== undefined) {
         held = value
         commitWithinBudget()

@@ -423,11 +423,10 @@ A custom editor's tab carries its file's name. An editor that shows something el
 viewer that steps through files or one sheet of a workbook, names its tab with
 `orca.document.setTitle('upload.ts')`; `null` goes back to the file's name. The title is one line of
 plain text, cut at 120 characters. The tab keeps it in memory while Orca runs, also in the
-background, and shows it only while it shows your editor: in Source or Changes, with the plugin off,
-or once the editor stopped responding, the file's name is back. The tab's hover card still shows the file's path. Like views, titles do not
-spend the frame's message budget, and Orca coalesces a burst to its newest title. A desktop frame may
-send 600 messages of any kind in 10 seconds, though; Orca drops views and titles past that. Check `'setTitle'
-in orca.document` to support older Orca.
+background. When Orca shows something else in the editor's place (Source, Changes, a notice), the
+file's name is back, so set the title each time the editor starts. The tab's hover card still shows
+the file's path. The frame sends at most ten titles a second and the newest always goes last. Check
+`'setTitle' in orca.document` to support older Orca.
 
 The lower-level calls, for an editor that does its own sync:
 
