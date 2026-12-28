@@ -476,6 +476,10 @@ function pendingChanges(root, { options, ref, mergeBase }) {
   return { files, hash, metadataOnly }
 }
 
+function inputsStillMatch(root, mergeBase, hash) {
+  return computePassHash(root, mergeBase, collectChangedFiles(root, mergeBase)) === hash
+}
+
 function planChecks(root, mergeBase, files) {
   // Working-tree and merge-base text; null where the file is absent on that side.
   return planForFiles(root, files, (file) => [
@@ -521,13 +525,16 @@ export async function main(root, argv) {
     return 0
   }
   const plan = initial.metadataOnly ? await metadataPlan(root, context, initial.files) : null
-  if (plan) {
-    return runChecks(root, context, initial, plan)
+  if (plan && inputsStillMatch(root, context.mergeBase, initial.hash)) {
+    const status = await runChecks(root, context, initial, plan)
+    if (status !== null) {
+      return status
+    }
   }
   const turn = await acquireGateTurn()
   try {
     // Edits, reverts or a passing run in this checkout can all arrive during the wait.
-    const current = turn ? pendingChanges(root, context) : initial
+    const current = turn || initial.metadataOnly ? pendingChanges(root, context) : initial
     return current ? await runChecks(root, context, current) : 0
   } finally {
     turn?.release()
@@ -611,6 +618,11 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }, change, p
       `\n✗ ${failed.length} of ${results.length} check(s) failed in ${seconds(startedAt)}: ${failed.map((result) => result.task.name).join(', ')}`
     )
     return 1
+  }
+  // An edit during file-only checks can add tests or a build. Replan under the normal queue.
+  if (preparedPlan && !inputsStillMatch(root, mergeBase, hash)) {
+    console.log('Files changed during preflight. Checking the updated diff.')
+    return null
   }
   writePassHash(root, hash)
   console.log(`✓ ${results.length} check(s) passed in ${seconds(startedAt)}.`)
