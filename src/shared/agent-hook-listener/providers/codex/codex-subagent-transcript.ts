@@ -5,7 +5,6 @@ import {
   rolloutCursorReadDeferred,
   rolloutReadsPrefetched
 } from './codex-rollout-prefetch-scope'
-
 import {
   childTurnState,
   mergeCodexRolloutRateLimits,
@@ -17,8 +16,11 @@ import {
   type CodexTranscriptTurn,
   type CodexTurnEnd
 } from './codex-turn-transcript'
-import { normalizedTranscriptPath, resolveChildTranscript } from './codex-rollout-paths'
-
+import {
+  normalizedTranscriptPath,
+  resolveChildTranscript,
+  sameRollout
+} from './codex-rollout-paths'
 import {
   isCodexParentStatusTranscriptLine,
   isCodexStatusTranscriptLine
@@ -123,7 +125,7 @@ function beginCodexTranscriptReconcile(
   if (!normalizedPath) {
     return undefined
   }
-  if (state.parent.filePath === normalizedPath) {
+  if (sameRollout(state.parent.filePath, normalizedPath)) {
     return { path: normalizedPath, changed: false }
   }
   for (const id of state.subagents.keys()) {
@@ -305,6 +307,8 @@ export function reconcileCodexSubagentTranscript(
     )
     changed = applyCodexParentTranscript(state, roster, parentRecords) || changed
   }
+  // Consume the prefetch keyed by the previous spelling before following the reported path.
+  state.parent.filePath = begun.path
   const entriesByDirectory = new Map<string, string[]>()
   const entriesFor = (directory: string): string[] => {
     let entries = entriesByDirectory.get(directory)

@@ -149,3 +149,17 @@ it('honors a manual resume after exit', async () => {
   await hook('UserPromptSubmit', { prompt: 'again', transcript_path: system })
   expect(savedPath()).toBe(system)
 })
+
+it('keeps children started before the first parent hook after a mid-turn restart', async () => {
+  const { system, b } = sharedRollout()
+  relaunch(1, b)
+  await hook('UserPromptSubmit', { prompt: 'hello', transcript_path: system })
+  await restart()
+  const counts = []
+  for (const agent_id of ['one', 'two', 'three', 'four']) {
+    await hook('SubagentStart', { agent_id })
+    await hook('PreToolUse', { tool_name: 'shell', transcript_path: system })
+    counts.push(server.getStatusSnapshot()[0].subagents?.length ?? 0)
+  }
+  expect(counts).toEqual([1, 2, 3, 4])
+})
