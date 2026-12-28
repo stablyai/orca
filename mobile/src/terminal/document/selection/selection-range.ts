@@ -209,8 +209,11 @@ export function isStartFirst(
 // A handle can land on any cell of a grapheme that spans several cells: a wide character's
 // tail, or a flag made of two regional indicators. Snap it to that grapheme's first or last
 // cell, so copying takes the whole character. Past `cols`, rows can hold stale cells.
-// A flag split across a soft wrap is one grapheme on two rows, so the cells of every connected
-// wrapped row are segmented together.
+// A flag split across a soft wrap is one grapheme on two rows, so the cells of nearby connected
+// wrapped rows are segmented together. The walk is capped at WRAP_WINDOW rows each way: a long
+// wrapped message can span thousands of rows, and this runs on every handle move.
+const WRAP_WINDOW = 2
+
 function snapToGraphemeEdge(
   scope: TerminalDocumentScope,
   col: number,
@@ -223,11 +226,15 @@ function snapToGraphemeEdge(
     return { row, col }
   }
   let top = row
-  while (top > 0 && buffer.getLine(top)?.isWrapped) {
+  for (let i = 0; i < WRAP_WINDOW && top > 0 && buffer.getLine(top)?.isWrapped; i++) {
     top--
   }
   let bottom = row
-  while (bottom + 1 < buffer.length && buffer.getLine(bottom + 1)?.isWrapped) {
+  for (
+    let i = 0;
+    i < WRAP_WINDOW && bottom + 1 < buffer.length && buffer.getLine(bottom + 1)?.isWrapped;
+    i++
+  ) {
     bottom++
   }
   const cells: SelectionCell[] = []
