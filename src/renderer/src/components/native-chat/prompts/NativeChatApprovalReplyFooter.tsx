@@ -91,7 +91,7 @@ export function NativeChatApprovalReplyFooter({
           }
         }}
         placeholder={words.placeholder}
-        className="scrollbar-sleek block max-h-[calc(6lh+var(--spacing)*5+2px)] w-full resize-none overflow-y-auto rounded-md border border-foreground/20 bg-background px-3 py-2.5 dark:bg-background/60 text-sm text-foreground outline-none transition-colors [field-sizing:content] placeholder:text-muted-foreground hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-50"
+        className="scrollbar-sleek block max-h-[calc(6lh+var(--spacing)*5+2px)] w-full resize-none overflow-y-auto rounded-lg border border-foreground/20 bg-background px-3 py-2.5 dark:bg-background/60 text-sm text-foreground outline-none transition-colors [field-sizing:content] placeholder:text-muted-foreground hover:border-foreground/30 focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-50"
       />
       <div
         className={cn(
