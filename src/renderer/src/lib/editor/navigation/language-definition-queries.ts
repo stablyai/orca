@@ -176,6 +176,7 @@ export const CSHARP_DEFINITIONS = `
   (record_declaration name: (identifier) @name)
   (delegate_declaration name: (identifier) @name)
   (method_declaration name: (identifier) @name)
+  (local_function_statement name: (identifier) @name)
   (property_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
   (destructor_declaration name: (identifier) @outline_name)
