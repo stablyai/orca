@@ -1,0 +1,8 @@
+{
+  "from": "52309801543",
+  "trial": "1",
+  "arch": ["x64"],
+  "rounds": [1],
+  "arms": ["pre51", "pre51!", "post51", "post51~", "m27", "m27~"],
+  "builds": []
+}

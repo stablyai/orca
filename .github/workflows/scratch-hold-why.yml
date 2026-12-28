@@ -1,0 +1,102 @@
+# SCRATCH, never merged: lab/why/METHOD.md
+name: scratch hold why
+on:
+  push:
+    branches: [nwparker/scratch-hold-why]
+    paths: [lab/why/run.json]
+permissions: { contents: read, actions: read }
+env:
+  {
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    OLD: 1.4.324,
+    NEW: 1.4.325-adhoc.20261228004214,
+    GH_TOKEN: '${{ github.token }}'
+  }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/why/run.json)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).from == ''
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 3,
+        matrix: { b: '${{ fromJSON(needs.plan.outputs.j).builds }}' }
+      }
+    name: build ${{ matrix.b.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: '${{ matrix.b.sha }}', persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - run: |
+          set -euo pipefail
+          npm pkg set version=$NEW; pnpm run build:electron-vite:parallel; mkdir -p /tmp/o; cp -r out/main out/preload out/renderer /tmp/o/; find /tmp/o -name '*.map' -delete; git rev-parse HEAD > /tmp/o/commit.txt; du -sh /tmp/o
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'out-${{ matrix.b.name }}',
+            path: /tmp/o,
+            retention-days: 14,
+            include-hidden-files: true
+          }
+  test:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 4,
+        matrix:
+          {
+            arch: '${{ fromJSON(needs.plan.outputs.j).arch }}',
+            round: '${{ fromJSON(needs.plan.outputs.j).rounds }}'
+          }
+      }
+    name: why ${{ matrix.arch }} ${{ matrix.round }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 300
+    env:
+      {
+        ARCH: '${{ matrix.arch }}',
+        ROUND: '${{ matrix.round }}',
+        PLAN: '${{ needs.plan.outputs.j }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - run: |
+          set -euo pipefail
+          from=$(jq -r .from <<<"$PLAN"); gh run download ${from:-$GITHUB_RUN_ID} -R "$GITHUB_REPOSITORY" -p 'out-*' -D /tmp/outs
+          D=$([ $ARCH = arm64 ] && echo arm64 || echo amd64); mkdir -p ~/out
+          gh release download v$NEW -R stablyai/orca-adhoc -p "orca-ide_${NEW}_$D.deb" -D ~/pkg
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox ~/pkg/orca-ide_${NEW}_$D.deb > /tmp/apt.log 2>&1
+          sudo mkdir -p /pkg; sudo cp -a /opt/Orca /pkg/m27
+          for o in /tmp/outs/out-*; do v=${o##*/out-}; sudo cp -a /opt/Orca /pkg/$v; sudo $(which node) lab/depth/overlay.mjs /pkg/$v/resources $o; done
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger runner; sleep 3
+          (cd lab/rel324; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1)
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) LAB_XDG=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus ARM=node APPBIN=/opt/Orca/orca-ide DISPLAY=:99 PW_TEST_SCREENSHOT_NO_FONTS_READY=1
+          export TRIAL=$(jq -r '.trial // ""' <<<"$PLAN"); mapfile -t all < <(jq -r '.arms[]' <<<"$PLAN"); N=${#all[@]}; red=0; free -m
+          for i in $(seq 0 $((N-1))); do
+            a=${all[$(( (i + ROUND) % N ))]}; b=${a%[~!]}; export MODE=as-built JSF='--trace-gc --trace-gc-verbose'; case $a in *!) MODE=still;; *~) MODE=animated;; esac
+            sudo rsync -a --delete /pkg/$b/ /opt/Orca/; sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+            export LABHOME=$HOME/p-$b-$MODE OUT=$HOME/out/$((i+1))-$b-$MODE; mkdir -p $LABHOME $OUT; echo "=== $b $MODE"; sha256sum /opt/Orca/resources/app.asar | cut -c1-16 > $OUT/build.txt
+            timeout 2700 node lab/rel324/why.mjs < /dev/null || red=1
+            pkill -9 -f daemon-entry || true; pkill -9 -f orca-terminal-host || true; pkill -9 -x orca-ide || true; sleep 3
+          done; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          { name: 'why-${{ matrix.arch }}-${{ matrix.round }}', path: ~/out, retention-days: 14 }

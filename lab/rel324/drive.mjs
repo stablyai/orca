@@ -75,18 +75,18 @@ export function policy(arm) {
   fs.mkdirSync(UD, { recursive: true })
   revision++
   for (const c of ['next', 'stable']) {
-  fs.writeFileSync(
-    `${UD}/bun-aot-policy-v2-${c}.json`,
-    JSON.stringify({
-      revision,
-      rolloutPercent: 0,
-      platforms: { darwin: 100, 'darwin-pre-14.6': 100, linux: 100, win32: 100 }
-    })
-  )
-  fs.writeFileSync(
-    `${UD}/bun-aot-staged-helpers-policy-${c}.json`,
-    JSON.stringify({ revision, helpers: { ...PUBLIC, ...EXTRA[arm] } })
-  )
+    fs.writeFileSync(
+      `${UD}/bun-aot-policy-v2-${c}.json`,
+      JSON.stringify({
+        revision,
+        rolloutPercent: 0,
+        platforms: { darwin: 100, 'darwin-pre-14.6': 100, linux: 100, win32: 100 }
+      })
+    )
+    fs.writeFileSync(
+      `${UD}/bun-aot-staged-helpers-policy-${c}.json`,
+      JSON.stringify({ revision, helpers: { ...PUBLIC, ...EXTRA[arm] } })
+    )
   }
 }
 export function profile({ optIn = true } = {}) {
@@ -262,6 +262,7 @@ const FLAGS = [
   '--disable-dev-shm-usage',
   '--in-process-gpu',
   '--remote-debugging-port=0',
+  ...(process.env.JSF ? [`--js-flags=${process.env.JSF}`] : []),
   '--password-store=basic',
   ...(process.env.NO_SANDBOX ? ['--no-sandbox'] : [])
 ]
