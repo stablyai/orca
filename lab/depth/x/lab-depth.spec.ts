@@ -10,13 +10,13 @@ import { execInTerminal, waitForActiveTerminalManager } from './layout/terminal-
 import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
 
 const N = 12
-const ORDER = ['before', 'next', 'next', 'before', 'before', 'next', 'next', 'before', 'before', 'next']
-const use = (v: string) => { for (const d of ['main', 'preload', 'renderer']) fs.cpSync(path.join(`out-${v}`, d), path.join('out', d), { recursive: true, force: true }) }
+const ORDER = 'before same next next same before same next before before next same next before same same before next'.split(' ')
+const use = (v: string) => { for (const d of ['main', 'preload', 'renderer']) fs.cpSync(path.join(`out-${v === 'same' ? 'before' : v}`, d), path.join('out', d), { recursive: true, force: true }) }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // oxlint-disable-next-line no-empty-pattern
 test('depth', async ({}, info) => {
-  test.setTimeout(45 * 60_000)
+  test.setTimeout(60 * 60_000)
   const repo = createSeededTestRepo({ publishPath: false })
   const script = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lab-rows-')), 'rows.cjs')
   fs.writeFileSync(script, `let s='';for(let i=1;i<=8000;i++)s+='T'+process.argv[2]+' row '+i+';\\r\\n';process.stdout.write(s)`)

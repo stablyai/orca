@@ -11,3 +11,7 @@ CLICK    12 terminals, every rebuild made 1,500 ms slower. Right after the first
 
 CHANGED after one trial runner (12 terminals, script check, its numbers are not counted): dialogs are closed before the keys are typed, because three first reopens stopped there; the click test uses
 1,500 ms instead of 800 ms, so that waiting behind others and rebuilding itself can be told apart. Counted runners are 1-8.
+
+MACOS / WINDOWS (scratch-depth-x, written before the counted rounds; round 0d was the trial and is not counted)
+12 terminals, dev build swapped in place, 18 reopens per runner: before, same (the same files as before, control) and next, 6 each, every order once. 6 clean runners each of macos-15, windows-2022, ubuntu-24.04.
+PASS per system: 0 short in next; the 95 % t-interval of the 6 per-runner differences next - before includes 0 or ends <= +50 ms, and is no worse than same - before by more than that interval's own width. If the control's interval is wider than +-300 ms the run cannot decide and says so.
