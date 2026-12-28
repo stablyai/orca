@@ -1,0 +1,69 @@
+# SCRATCH, never merged: lab/full/RULE.md, part 2, on the servers built by run 52156103402
+name: scratch ctrlc servers
+on:
+  push:
+    branches: [nwparker/scratch-bun-ctrlc-full]
+    paths: ['lab/full/servers.mjs', '.github/workflows/scratch-ctrlc-servers.yml']
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  full:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    env: { MODE: full, SECONDS_EACH: '1500', NAME: 'full-${{ matrix.os }}' }
+    steps: &steps
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - uses: actions/download-artifact@v8
+        with:
+          {
+            name: 'ctrlc-${{ matrix.os }}',
+            path: '${{ runner.temp }}',
+            run-id: 52156103402,
+            github-token: '${{ github.token }}'
+          }
+      - name: Press
+        run: |
+          set -euo pipefail
+          zstd -dc "$RUNNER_TEMP/lab.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/lab.tar.zst"; cat ~/lab/COMMIT; uname -a
+          cp lab/full/servers.mjs lab/full/agent-text.mjs ~/lab/; D=$PWD; cd ~/lab; node agent-text.mjs agent.txt
+          node servers.mjs "$SECONDS_EACH" "$NAME.jsonl" "$MODE"; python3 -I "$D/lab/full/sum2.py" "$NAME.jsonl"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: '${{ env.NAME }}', path: '~/lab/${{ env.NAME }}.jsonl', retention-days: 30 }
+  # At most four Macs at once over all runs.
+  wait-1:
+    needs: full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for r in 52197535086 52196910234; do
+            until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r" --jq .status)" = completed ]; do sleep 120; done
+          done
+  old-1:
+    needs: wait-1
+    strategy: { matrix: { os: [macos-15] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    env: { MODE: old, SECONDS_EACH: '19000', NAME: 'old-1' }
+    steps: *steps
+  wait-2:
+    needs: full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for r in 52197535086 52196910234 52198712520; do
+            until [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$r" --jq .status)" = completed ]; do sleep 120; done
+          done
+  old-2:
+    needs: wait-2
+    strategy: { matrix: { os: [macos-15] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    env: { MODE: old, SECONDS_EACH: '19000', NAME: 'old-2' }
+    steps: *steps
