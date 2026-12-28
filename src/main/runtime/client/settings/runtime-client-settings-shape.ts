@@ -22,6 +22,7 @@ import type {
   NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
 import type { SourceControlAiActionDefaults } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlAiPrCreationDefaults } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   applyHostChatNamingUpdate,
@@ -174,6 +175,8 @@ export type RuntimeClientSourceControlAi = {
   /** Absent on older hosts, which read as on. */
   enabled: boolean
   actions: SourceControlAiActionDefaults
+  /** Absent on older hosts, which read as all off. */
+  prCreationDefaults?: SourceControlAiPrCreationDefaults
 }
 
 /** Safe paired projection: host labels only; filesystem defaults stay host-private. */

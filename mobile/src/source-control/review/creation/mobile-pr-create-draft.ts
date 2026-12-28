@@ -8,7 +8,10 @@ import {
   normalizeCreateReviewBaseSearchResults
 } from '../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../src/shared/text-generation/text-generation-client-timeout'
-import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import {
+  hostedReviewProviderSupportsDraft,
+  type HostedReviewProvider
+} from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import { fetchMobileGitHistory } from '../../history/mobile-git-history'
 import type {
@@ -16,6 +19,7 @@ import type {
   MobileGitHistoryResult
 } from '../../history/git-history-reply-schema'
 import { getMobilePrEligibilityReadiness } from './mobile-open-pr-prefill'
+import { readMobilePrCreationDefaults } from './mobile-pr-creation-defaults'
 import {
   mobileRepoSelectorFromWorktreeId,
   resolveMobileHostedReviewPrefill as resolveMobilePrPrefill
@@ -33,6 +37,7 @@ export type MobilePrCreateDraft = {
   title: string
   body: string
   base: string
+  draft: boolean
 }
 
 const HOSTED_PROVIDERS: readonly HostedReviewProvider[] = [
@@ -51,6 +56,7 @@ export async function loadMobilePrCreateDraft(
   /** The sheet's opening, once: its reads may start a stopped WSL distro. */
   wakeWslDistro: boolean
 ): Promise<MobilePrCreateDraft> {
+  const defaultsRead = readMobilePrCreationDefaults(client, worktreeId)
   const readHistory = () =>
     fetchMobileGitHistory(client, worktreeId, undefined, wakeWslDistro).catch(() => null)
   const historyRead = readHistory()
@@ -78,11 +84,14 @@ export async function loadMobilePrCreateDraft(
     },
     commits
   })
+  const defaults = await defaultsRead
   return {
     prefill,
     title: seed.title,
-    body: seed.body,
-    base: prefill.base
+    // The host fills only an empty description from the template, so the commits' text stays out.
+    body: defaults.useTemplate ? prefill.body : seed.body,
+    base: prefill.base,
+    draft: defaults.draft && hostedReviewProviderSupportsDraft(prefill.provider)
   }
 }
 
@@ -100,6 +109,7 @@ export async function generateMobilePrFields(
   input: { base: string; title: string; body: string; draft: boolean; provider: string }
 ): Promise<MobileGeneratePullRequestFieldsResult> {
   const provider = HOSTED_PROVIDERS.find((value) => value === input.provider)
+  const { useTemplate } = await readMobilePrCreationDefaults(client, worktreeId)
   const reply = await gitGeneratePullRequestFieldsRun.request(
     client,
     {
@@ -108,6 +118,7 @@ export async function generateMobilePrFields(
       title: input.title,
       body: input.body,
       draft: input.draft,
+      useTemplate,
       ...(provider ? { provider } : {})
     },
     { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }

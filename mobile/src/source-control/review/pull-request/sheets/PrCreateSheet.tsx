@@ -125,7 +125,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         title: loaded.title,
         body: loaded.body,
         base: loaded.base,
-        draft: false,
+        draft: loaded.draft,
         provider: loaded.prefill.provider
       }),
     onError: setSeedError

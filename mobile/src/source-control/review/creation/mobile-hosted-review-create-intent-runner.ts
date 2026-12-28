@@ -1,5 +1,6 @@
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import { translate } from '../../../i18n/mobile-i18n'
+import { readMobilePrCreationDefaults } from './mobile-pr-creation-defaults'
 import { getMobilePrCreateBlockMessage, getMobilePrCreateSuccessWarning } from './mobile-pr-create'
 import {
   createMobileHostedReview as createMobilePr,
@@ -73,13 +74,17 @@ export async function runMobileHostedReviewCreateIntent(
   }
 
   input.onProgress?.('creating_review')
+  const body = input.fields?.body ?? prepared.prefill.body
+  // The host reads the template only for an empty description.
+  const defaults = body.trim() ? null : await readMobilePrCreationDefaults(client, worktreeId)
   const created = await createMobilePr(client, worktreeId, {
     provider: prepared.prefill.provider,
     base: input.fields?.base || prepared.prefill.base,
     head: input.branch,
     title: input.fields?.title.trim() || prepared.prefill.title,
-    body: input.fields?.body ?? prepared.prefill.body,
+    body,
     draft: input.fields?.draft ?? false,
+    useTemplate: defaults?.useTemplate,
     pushBeforeCreate: shouldPushBeforeMobilePrCreate(prepared.prefill)
   })
   if (!created.ok) {

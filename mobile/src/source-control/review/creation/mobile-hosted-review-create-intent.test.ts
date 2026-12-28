@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { prepareMobileHostedReviewCreateIntent } from './mobile-hosted-review-create-intent'
+import { loadMobilePrCreateDraft } from './mobile-pr-create-draft'
 
 vi.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-US' }] }))
 
@@ -35,6 +36,47 @@ function createWithCappedListing(replies: RpcResponse[]) {
   )
   return { outcome, sendRequest }
 }
+
+describe('Create PR defaults', () => {
+  const on = { draft: true, useTemplate: true }
+  const off = { draft: false, useTemplate: false }
+  it.each([
+    ['host setting', on, undefined, { draft: true, body: '' }],
+    ['project over host', on, off, { draft: false, body: '- one\n- two' }],
+    ['host too old to send it', undefined, undefined, { draft: false, body: '- one\n- two' }]
+  ])('follows the %s', async (_name, prCreationDefaults, project, expected) => {
+    const sendRequest = vi.fn<RpcClient['sendRequest']>(async (method) => {
+      switch (method) {
+        case 'settings.get':
+          return ok({ settings: { sourceControlAi: { enabled: true, prCreationDefaults } } })
+        case 'repo.list':
+          return ok({
+            repos: [{ id: 'repo', sourceControlAi: { prCreationDefaults: project } }]
+          })
+        case 'git.history':
+          return ok({
+            items: [
+              { id: 'b', subject: 'two', message: 'two', parentIds: ['a'] },
+              { id: 'a', subject: 'one', message: 'one', parentIds: ['0'] }
+            ]
+          })
+        case 'hostedReview.getCreationEligibility':
+          return ok({ provider: 'github', canCreate: true, defaultBaseRef: 'origin/main' })
+        default:
+          throw new Error(`unexpected ${method}`)
+      }
+    })
+
+    const draft = await loadMobilePrCreateDraft(
+      { sendRequest },
+      'repo::/wt',
+      { branch: 'feature/x', status: null, commitsAhead: 2 },
+      false
+    )
+
+    expect({ draft: draft.draft, body: draft.body }).toEqual(expected)
+  })
+})
 
 describe('Create PR with a capped change listing', () => {
   it('stages every change on the host, not only the listed paths', async () => {
