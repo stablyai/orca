@@ -1,6 +1,6 @@
 /** What this logon has at a drive letter, asked of Windows without opening the drive. */
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { loadWindowsSecurityAsync } from '../../../shared/secure-storage/windows-security-addon'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
 
 const TIMEOUT_MS = 2_000
 

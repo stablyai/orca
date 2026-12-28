@@ -1,12 +1,14 @@
 import { useMemo } from 'react'
 import {
   runningStructuredAgentSessionTurnId,
-  structuredAgentSessionHostSaysWorking
+  structuredAgentSessionHostSaysWorking,
+  isStructuredAgentSessionThinking
 } from '../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { structuredAgentSessionQueueSendsNext } from '../../../../../../shared/agent-session/view/structured-agent-session-queue-sends-next'
 import { isStructuredAgentSessionMainAgentWorking } from '../../../../../../shared/agent-session/view/structured-agent-session-main-agent-working'
 import type { StructuredAgentSessionState } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
+import { codexActivityStands } from '#shared/native-chat/tools/native-chat-live-step'
 import { selectStructuredAgentTurnActivity } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-activity'
 import {
   offersQueuedCommandStop,
@@ -26,6 +28,9 @@ const NO_SUBAGENT_ROSTER: StructuredAgentSubagentRoster = new Map()
 export type StructuredAgentSessionHostWork = {
   actionablePromptIds?: readonly string[]
   working?: boolean
+  /** Client minus host clock, for starts the host stamped in the running turn. */
+  hostClockOffsetMs?: number
+  stopTaken?: boolean
 }
 
 export function useStructuredAgentSessionTransportState(
@@ -54,16 +59,12 @@ export function useStructuredAgentSessionTransportState(
   )
   const retryHostClock =
     enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
-  const turnActivity = useMemo(
-    () =>
-      selectStructuredAgentTurnActivity(
-        rows,
-        turnId,
-        enabled ? state.activity : null,
-        retryHostClock
-      ),
-    [enabled, retryHostClock, rows, state.activity, turnId]
-  )
+  const activity = enabled ? state.activity : null
+  const turnActivity = useMemo(() => {
+    const thinking = () => isStructuredAgentSessionThinking({ items: rows, latestTurn })
+    const stands = agent !== 'codex' || !activity || codexActivityStands(activity, thinking)
+    return selectStructuredAgentTurnActivity(rows, turnId, stands ? activity : null, retryHostClock)
+  }, [activity, agent, latestTurn, retryHostClock, rows, turnId])
   const turnTiming = useStructuredAgentTurnTiming(
     {
       items: journalItems,
@@ -91,12 +92,15 @@ export function useStructuredAgentSessionTransportState(
       ),
     [agent, isMonitoring, isWorking, nextQueuedMessageId, state.queuedMessages]
   )
+  const { hostClockOffsetMs, stopTaken } = turnTiming
   const hostWork = useMemo<StructuredAgentSessionHostWork>(
     () => ({
       ...(actionablePromptIds ? { actionablePromptIds } : {}),
-      ...(hostWorking !== undefined ? { working: hostWorking } : {})
+      ...(hostWorking !== undefined ? { working: hostWorking } : {}),
+      ...(hostClockOffsetMs !== undefined ? { hostClockOffsetMs } : {}),
+      stopTaken
     }),
-    [actionablePromptIds, hostWorking]
+    [actionablePromptIds, hostWorking, hostClockOffsetMs, stopTaken]
   )
   return {
     journalItems,

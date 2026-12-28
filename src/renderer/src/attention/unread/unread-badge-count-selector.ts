@@ -15,7 +15,9 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import {
   countUnreadFolderRows,
   countUnreadRowsKeptByLineage,
+  countUnreadThreadHomes,
   countUnreadWorktreesInBucket,
+  createOpenUnreadThreadHomeReader,
   indexUnreadBadgeLineage,
   NO_HIDDEN_UNREAD,
   type BucketUnread,
@@ -107,6 +109,8 @@ export function createUnreadBadgeCountSelector(): (
   let worktreeCount = 0
   let keptRowCount = 0
   let folderCount = 0
+  const readOpenUnreadThreadHomes = createOpenUnreadThreadHomeReader()
+  let previousThreadHomes = ''
 
   return (state, relayedWslCopies) => {
     const previous = previousState
@@ -136,7 +140,13 @@ export function createUnreadBadgeCountSelector(): (
       selectWorktreesByRepo(previous) !== selectWorktreesByRepo(state)
     const previousFolders = previous ? selectFolderWorkspaces(previous) : undefined
     const nextFolders = selectFolderWorkspaces(state)
-    const foldersStale = previous === undefined || scopeStale || !sameFolderInputs(previous, state)
+    const threadHomes = readOpenUnreadThreadHomes(state)
+    const foldersStale =
+      previous === undefined ||
+      scopeStale ||
+      threadHomes !== previousThreadHomes ||
+      !sameFolderInputs(previous, state)
+    previousThreadHomes = threadHomes
     const trackLineageGraph = cachedLineage !== null
     const lineageMetaStale =
       trackLineageGraph &&
@@ -261,6 +271,9 @@ export function createUnreadBadgeCountSelector(): (
           hiddenOtherDevicePairings: pairings,
           relayedWslCopies
         })
+        if (threadHomes) {
+          folderCount += countUnreadThreadHomes(state, scopeOf())
+        }
       }
     }
     if (lineageGraphStale) {

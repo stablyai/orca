@@ -76,16 +76,22 @@ function isFolderHandoff(value: unknown): value is FolderHandoff {
   )
 }
 
-const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
+type NonGitFolderDialogProps = {
+  hosted?: { data: Record<string, unknown>; pending: boolean; onDismiss: () => void }
+}
+
+const NonGitFolderDialog = React.memo(function NonGitFolderDialog({
+  hosted
+}: NonGitFolderDialogProps) {
   const t = useTranslate()
   useUiLanguageRevision()
   const activeModal = useAppStoreKey('activeModal')
-  const modalData = useAppStoreKey('modalData')
-  const closeModal = appStoreActions.closeModal
+  const modalData = useAppStoreKey('modalData', (data) => hosted?.data ?? data)
+  const closeModal = hosted?.onDismiss ?? appStoreActions.closeModal
   const addNonGitFolder = appStoreActions.addNonGitFolder
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
 
-  const isOpen = activeModal === 'confirm-non-git-folder'
+  const isOpen = Boolean(hosted) || activeModal === 'confirm-non-git-folder'
   const folderHandoff = isFolderHandoff(modalData.folderHandoff)
     ? modalData.folderHandoff
     : undefined
@@ -179,16 +185,18 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
       })
       reportNonGitFolderAdd(modalData, added)
       if (folderHandoff) {
-        void added.then((repo) => {
-          folderHandoff.onPendingChange(false)
-          if (repo) {
-            return folderHandoff.onProjectAdded(repo.id, getRepoExecutionHostId(repo))
-          }
-        })
+        void added
+          .then((repo) =>
+            repo ? folderHandoff.onProjectAdded(repo.id, getRepoExecutionHostId(repo)) : undefined
+          )
+          .finally(() => folderHandoff.onPendingChange(false))
       }
     }
-    closeModal()
+    if (!hosted) {
+      closeModal()
+    }
   }, [
+    hosted,
     addNonGitFolder,
     closeModal,
     displayName,
@@ -274,7 +282,7 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
           <Button variant="outline" onClick={() => handleOpenChange(false)}>
             {t('auto.components.sidebar.NonGitFolderDialog.05b33a17a9', 'Cancel')}
           </Button>
-          <Button onClick={handleConfirm}>
+          <Button disabled={hosted?.pending} onClick={handleConfirm}>
             {t('auto.components.sidebar.NonGitFolderDialog.e52454b7f6', 'Open as Folder')}
           </Button>
         </DialogFooter>

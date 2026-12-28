@@ -14,6 +14,7 @@ import { worktreeSummaryRead } from './mobile-worktree-metadata-operations'
 import {
   resolveSourceControlBaseRefs,
   reviewSetsSourceControlBaseRef,
+  worktreeBaseRefForBranch,
   type SourceControlReviewBase
 } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
 
@@ -66,7 +67,9 @@ export async function readMobileSavedBaseRefs(
     ? repos.value.find((candidate) => candidate.id === repoId)
     : undefined
   return {
-    worktreeBaseRef: (worktree?.accepted && worktree.value?.baseRef?.trim()) || null,
+    worktreeBaseRef: worktree?.accepted
+      ? worktreeBaseRefForBranch(worktree.value?.baseRef, worktree.value?.branch)
+      : null,
     repoBaseRef: repo?.worktreeBaseRef?.trim() || null,
     complete: worktreeReply !== null && repoReply !== null
   }

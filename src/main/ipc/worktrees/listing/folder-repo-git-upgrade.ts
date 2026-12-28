@@ -5,7 +5,7 @@ import { recordedCopyWorktreeIds } from '../../../perforce/perforce-copy-worktre
 import { findExtraFolderWorkspaceIds } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder-repo-git-conversion'
-import { prepareLocalWorktreeRootForRepo } from '../../../workspaces/creation/worktree-root-preparation'
+import { prepareLocalWorktreeRootUnlessStopped } from '../../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { findReposWithChangedRemoteConfig } from '../../../workspaces/catalog/missing-remote-config'
 import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
@@ -120,7 +120,7 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<Upgra
   if (!upgraded) {
     return 'upgraded'
   }
-  await prepareLocalWorktreeRootForRepo(watch.store, upgraded)
+  await prepareLocalWorktreeRootUnlessStopped(watch.store, upgraded)
   invalidateAuthorizedRootsCache()
   if (watch.disposed) {
     return 'upgraded'

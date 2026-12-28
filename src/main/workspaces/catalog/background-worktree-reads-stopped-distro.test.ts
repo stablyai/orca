@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { DaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-routing'
 import type * as DaemonProviderState from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type * as WorktreeListReader from '../../git/worktrees/catalog/worktree-list-reader'

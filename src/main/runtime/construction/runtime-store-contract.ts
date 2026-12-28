@@ -131,6 +131,8 @@ export type RuntimeStore = {
   removeBot: Store['removeBot']
   saveBotOfferDraft: Store['saveBotOfferDraft']
   getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
+    terminalEqualizeSplits?: boolean
+    terminalEqualizeSplitsNoticePending?: boolean
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
@@ -211,6 +213,8 @@ export type RuntimeStore = {
     nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
     nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
     botFollowUps?: GlobalSettings['botFollowUps']
+    botCodeWork?: GlobalSettings['botCodeWork']
+    botQuestions?: GlobalSettings['botQuestions']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']

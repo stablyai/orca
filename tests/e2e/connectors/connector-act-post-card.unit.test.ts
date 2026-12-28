@@ -10,6 +10,7 @@ import { setStructuredAgentSessionHost } from '../../../src/main/native-chat/age
 import type { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
 import { CONNECTOR_ACT_METHOD } from '../../../src/main/runtime/rpc/methods/connectors/connector-act'
+import { noClientBrowserPages } from '../../../src/main/runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 
 const { callRuntime } = vi.hoisted(() => ({ callRuntime: vi.fn() }))
 vi.mock('../../../src/cli/runtime/client', () => ({
@@ -51,6 +52,7 @@ async function fixture(hello: () => string[] = () => ['actions', 'post.card']) {
   const sends: unknown[] = []
   const runtime = {
     getRuntimeId: () => 'runtime',
+    parts: { browser: noClientBrowserPages },
     bots: { enabled: () => true, list: () => [{ id: 'bot', folderWorkspaceId: 'bot-home' }] },
     lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
     getExternalConversationSeam: () => undefined,

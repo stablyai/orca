@@ -1,7 +1,7 @@
-import { RELAYED_WSL_WAKE_BUDGET_MS } from '../../../../shared/remote-runtime/relay/relayed-wsl-wake-budget'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { englishTranslate } from '../../../../shared/i18n/english-translate'
+import { RELAYED_WSL_WAKE_BUDGET_MS } from '#shared/remote-runtime/relay/relayed-wsl-wake-budget'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 
 /**

@@ -5,7 +5,7 @@ import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs
 } from '#shared/shell/wsl/wsl-login-shell-command'
-import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
+import { resolveWslInteropSpawnCwdAsync } from '../../../wsl/execution/wsl-interop-spawn-directory'
 
 export type WslGitReadEnvironment = { gitPath: string; home: string; path: string }
 
@@ -74,7 +74,7 @@ function parseProbe(payload: string | null): WslGitReadEnvironment | null {
   return { gitPath, home, path }
 }
 
-function probeWslGitReadEnvironment(distro: string): Promise<ProbeOutcome> {
+async function probeWslGitReadEnvironment(distro: string): Promise<ProbeOutcome> {
   const probeCommand = [
     '_orca_git_path=$(command -v git 2>/dev/null || true)',
     'case "$_orca_git_path" in /*) [ -x "$_orca_git_path" ] || exit 127 ;; *) exit 127 ;; esac',
@@ -84,6 +84,7 @@ function probeWslGitReadEnvironment(distro: string): Promise<ProbeOutcome> {
   const captured = buildWslCapturedLoginShellCommand(probeCommand)
   const args = buildWslExecArgs(distro, ['sh', '-lc', captured.command])
   const wslExe = windowsSystem32Binary('wsl.exe')
+  const cwd = await resolveWslInteropSpawnCwdAsync()
   return new Promise((resolve) => {
     try {
       assertWslDistroAllowed(wslExe, args)
@@ -99,7 +100,7 @@ function probeWslGitReadEnvironment(distro: string): Promise<ProbeOutcome> {
         maxBuffer: PROBE_MAX_BUFFER,
         timeout: PROBE_TIMEOUT_MS,
         windowsHide: true,
-        cwd: resolveWslInteropSpawnCwd()
+        cwd
       },
       (error, stdout) => {
         if (error) {

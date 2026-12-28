@@ -33,6 +33,7 @@ export type OrchestrationMessageSummary = {
 export type LegacyCompatibilityResult = {
   recovery?: boolean
   readOnly?: boolean
+  acknowledged?: boolean
   ackMessageIds?: string[]
   answerAcknowledgement?: {
     questionId: string
@@ -54,11 +55,23 @@ export type OrchestrationCheckOutput = {
   deliveryId?: string | null
   // Older runtimes omit it and replay the batch until an explicit --ack.
   deliveryAcknowledged?: boolean
-  acknowledged?: string | null
+  /** Message IDs when a legacy page was acknowledged, else the delivery. */
+  acknowledged?: string | string[] | null
   timedOut?: boolean
   cancelled?: boolean
   connectionLost?: boolean
   legacyCompatibility?: LegacyCompatibilityResult
+}
+
+export type OrchestrationCheckResult = OrchestrationCheckOutput & {
+  runId?: string
+  /** Null for a legacy Run's coordinator. */
+  dispatchId?: string | null
+  /** A legacy page that was acknowledged before. */
+  duplicate?: boolean
+  /** Why a wait ended after its `--ack` was already applied. Only older hosts send 'waiter_exists'. */
+  waitInterrupted?: 'consumer_fenced' | 'outcome_unknown' | 'waiter_exists'
+  next?: string
 }
 
 export function formatMessageReadOnlyTag(
@@ -116,6 +129,7 @@ export function formatOrchestrationCheckText(
         : 'Wait cancelled; no messages were consumed.'
       return `${legacyHeader}${cancelled}${deliveryNotice}`
     }
+    // oxlint-disable-next-line typescript/restrict-template-expressions -- a list of message IDs reads fine joined by commas.
     const empty = prepared.acknowledged ? `Acknowledged ${prepared.acknowledged}.` : 'No messages.'
     return `${legacyHeader}${empty}${deliveryNotice}`
   }

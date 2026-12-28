@@ -8,6 +8,11 @@ export function getExecutableNames(platform: NodeJS.Platform, commandName: strin
   return [commandName]
 }
 
+/** VS Code's `copilot` stand-in: it runs the real CLI from elsewhere on PATH, or only offers to install one. */
+export function isVsCodeCopilotShim(platform: NodeJS.Platform, candidate: string): boolean {
+  return platform === 'win32' && /[\\/]copilot-shim[\\/]copilot(\.\w+)?$/i.test(candidate)
+}
+
 export function isWindowsExtensionlessPath(platform: NodeJS.Platform, candidate: string): boolean {
   if (platform !== 'win32' || candidate.endsWith('\\') || candidate.endsWith('/')) {
     return false
