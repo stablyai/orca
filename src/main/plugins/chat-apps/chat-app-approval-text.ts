@@ -1,3 +1,4 @@
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
 import type { ChatConnected } from '#shared/plugins/workers/plugin-chat-protocol'
 import { toSafeDisplayBlock } from '#shared/text/display-text-safety'
 import { fenced } from '../../external-conversations/external-conversation-approval-summary'
@@ -15,15 +16,20 @@ export const isAllOnButtons = (options: readonly Option[]): boolean =>
 
 /** All that somebody decides on, sign by sign in one post; null when a part would be missing or hidden. */
 export async function approvalInOnePost(
+  prompt: Exclude<ConnectorPrompt, { kind: 'unsupported' }>,
   text: string,
-  options: readonly Option[],
   limits: ChatConnected['limits']['text']
 ): Promise<string | null> {
+  const { options } = prompt
   const list = options.map(({ label, description }) =>
     [`\u2022 ${label}`, description].filter(Boolean).join(': ')
   )
   const all = [text, ...list].join('\n')
-  if (CUT.test(all) || toSafeDisplayBlock(all) !== all.trim()) {
+  if (
+    (prompt.kind === 'approval' && prompt.isPartial) ||
+    CUT.test(all) ||
+    toSafeDisplayBlock(all) !== all.trim()
+  ) {
     return null
   }
   const block = fenced(isAllOnButtons(options) ? text : `${text}\n\n${list.join('\n')}`)

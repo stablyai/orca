@@ -35,6 +35,9 @@ const stopButton = (): ChatButton => ({
   style: 'bad'
 })
 const NOTHING: ChatPressed = { note: 'No active turn to stop.' }
+const NOT_YET: ChatPressed = {
+  note: 'The work has not begun, so it cannot be stopped yet. Try again in a moment.'
+}
 
 /** A "working" post. `at`: once the app has it. */
 type Post = {
@@ -44,8 +47,6 @@ type Post = {
   at?: ChatMessageAt
   text?: string
   stop?: ChatButton
-  /** Somebody pressed it before the work began, such as while files still come. */
-  stopNext?: () => Promise<unknown>
   nextEditAt: number
 }
 
@@ -153,23 +154,16 @@ export class ChatAppWorkingPosts {
     }
     const key = { source: 'plugin' as const, externalId: post.conversation }
     const turn = this.turns.get(post.conversation)
-    // Without a turn it would stop whatever comes to run.
     if (turn !== undefined) {
-      const delivery = [at.chat, at.message, 'stop', id, `${turn}`].map(pluginIdPart).join('/')
+      const delivery = [at.chat, at.message, 'stop', id].map(pluginIdPart).join('/')
       const said = await seam.cancel(host, key, delivery, turn)
       if (said.outcome !== 'refused' || said.reason !== 'turn_not_running') {
         return said.outcome === 'accepted' ? { note: 'Stopping…' } : NOT_STOPPED
       }
     }
-    const stop = () => this.stop(seam, host, account, press)
-    if (this.turns.get(post.conversation) !== turn) {
-      return stop()
-    }
-    if (!post.deliveryIds.some((delivery) => this.onTheWay.has(`${account}\0${delivery}`))) {
-      return NOTHING
-    }
-    post.stopNext = stop
-    return { note: 'It stops as soon as it starts.' }
+    // Without a turn a stop would hit whatever comes to run.
+    const isWaiting = post.deliveryIds.some((its) => this.onTheWay.has(`${account}\0${its}`))
+    return isWaiting ? NOT_YET : NOTHING
   }
 
   private savePost({ account, conversation, at, deliveryIds }: Post): void {
@@ -193,12 +187,6 @@ export class ChatAppWorkingPosts {
       this.turns.set(externalId, Math.max(turn, this.turns.get(externalId) ?? 0))
     } else if (event.kind === 'unlinked') {
       this.turns.delete(externalId)
-    }
-    if (event.kind === 'turn-started' && post?.stopNext) {
-      void post
-        .stopNext()
-        .catch((error: unknown) => console.warn('[chat-apps] could not stop the work', error))
-      post.stopNext = undefined
     }
     const live = post && this.deps.outbox.connectionOf(account)
     if (live && event.kind === 'activity') {

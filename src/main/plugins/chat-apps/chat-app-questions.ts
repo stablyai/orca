@@ -98,7 +98,7 @@ export class ChatAppQuestions {
   /** Questions on their way to the chat app: somebody may press before Orca hears that it arrived. */
   private readonly onTheWay = new Map<string, Promise<Card | null>>()
   /** Cards that are being answered. */
-  private readonly answering = new Set<Card>()
+  private readonly answering = new Map<Card, Promise<void>>()
   private unwatch: (() => void) | null = null
 
   constructor(
@@ -151,7 +151,25 @@ export class ChatAppQuestions {
     const isDirect = kind === 'direct'
     const text = message.text.trim()
     const hasFiles = Boolean(message.files?.length)
+    const choice = ({ choices }: Card) => choices && typedChoice(choices, text)
+    const answers = (card: Card) =>
+      mayAnswer &&
+      !sender.bot &&
+      (replyTo
+        ? replyTo.id === card.at.message
+        : (isDirect || addressed === 'me') && Number(sentAt) > Number(card.sentAt)) &&
+      !(card.isAside && choice(card) === null)
+    const asked = this.cards.awaitingWords(key.externalId)
+    // Somebody may be answering the same question right now, such as by a press.
+    while (asked && !hasFiles && this.answering.has(asked) && answers(asked)) {
+      await this.answering.get(asked)
+    }
     const card = this.cards.awaitingWords(key.externalId)
+    if (asked && asked !== card && !replyTo && answers(asked) && choice(asked)) {
+      // A lone number would be an order that nobody gave.
+      await this.say(key.externalId, 'That question is closed. Write in full what you want.')
+      return true
+    }
     const isOpen = replyTo && card?.at.message === replyTo.id
     if (
       replyTo &&
@@ -169,7 +187,6 @@ export class ChatAppQuestions {
     if (hasFiles) {
       return false
     }
-    const choice = ({ choices }: Card) => choices && typedChoice(choices, text)
     const answer = answerByTyping({
       cards: this.cards,
       seam,
@@ -177,24 +194,22 @@ export class ChatAppQuestions {
       key,
       deliveryId,
       message: { text, asker, reply },
-      mayAnswer: (card) =>
-        mayAnswer &&
-        !sender.bot &&
-        (replyTo
-          ? replyTo.id === card.at.message
-          : (isDirect || addressed === 'me') && Number(sentAt) > Number(card.sentAt)) &&
-        !(card.isAside && choice(card) === null),
+      mayAnswer: answers,
       sendsItself: ({ isAside }) => isAside,
       choice,
       retire: this.retire,
       say: (text) => this.say(key.externalId, text)
     })
-    // A press meanwhile must not speak for the same question.
+    // Nobody else may answer the same question meanwhile.
     if (card && !this.answering.has(card)) {
-      this.answering.add(card)
-      void answer.catch(() => undefined).then(() => this.answering.delete(card))
+      this.hold(card, answer)
     }
     return answer
+  }
+
+  private hold(card: Card, answer: Promise<unknown>): void {
+    const over = () => void this.answering.delete(card)
+    this.answering.set(card, answer.then(over, over))
   }
 
   /** Somebody who may answer pressed a button. */
@@ -220,7 +235,8 @@ export class ChatAppQuestions {
     if (this.answering.has(card)) {
       return { note: 'Somebody is answering this already.' }
     }
-    this.answering.add(card)
+    const over = Promise.withResolvers<void>()
+    this.hold(card, over.promise)
     try {
       const key = { source: 'plugin' as const, externalId: card.externalId }
       const answer = { optionId: choice.id }
@@ -250,7 +266,7 @@ export class ChatAppQuestions {
       const end = promptCardPressed(choice.label, sender.name ?? sender.id, card.isApproval)
       return { post: { text: this.withEnd(card, end), buttons: [] } }
     } finally {
-      this.answering.delete(card)
+      over.resolve()
     }
   }
 
@@ -327,10 +343,9 @@ export class ChatAppQuestions {
     const limits = outbox.connectionOf(account)?.limits
     const isApproval = prompt.kind === 'approval'
     // An approval, or something that Orca itself asks.
-    const decides =
-      !masked && prompt.kind !== 'unsupported' && !choices ? prompt.options : undefined
-    const whole = decides && limits ? await approvalInOnePost(text, decides, limits.text) : null
-    const options = choices ?? (whole ? decides : undefined) ?? []
+    const decides = !masked && prompt.kind !== 'unsupported' && !choices ? prompt : undefined
+    const whole = decides && limits ? await approvalInOnePost(decides, text, limits.text) : null
+    const options = choices ?? (whole ? decides?.options : undefined) ?? []
     const buttons = buttonsOf(options, limits?.buttons?.max, token, isApproval)
     const list = fitOptionMeanings((room) => optionMeanings(choices ?? [], room, true).join('\n'))
     const how = takesWords

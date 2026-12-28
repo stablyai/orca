@@ -124,8 +124,8 @@ async function ask(
     })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an answer in words reads only what follows.
   const answered = questions.answered.bind(questions) as (...of: unknown[]) => Promise<boolean>
-  const type = (text: string) => {
-    const message = { text, chat: { id: 'room' }, sender: NOOR, replyTo: { id: 'post-1' } }
+  const type = (text: string, more: object = { replyTo: { id: 'post-1' } }) => {
+    const message = { text, chat: { id: 'room' }, sender: NOOR, ...more }
     return answered(seam, conversation, 'd1', {}, message, true)
   }
   return { answer, say, edit, seam, news, press, type, presses, bot, reconnect, stop }
@@ -252,6 +252,7 @@ it('names on the post what a button may cut, and leaves it to Orca without room 
 })
 
 it.each([
+  ['is not all of what runs', { isPartial: true }],
   ['is too long for one post', { summary: `echo ${'x'.repeat(200)}; rm -rf .` }],
   ['was cut before', { summary: `rm -rf .${PROMPT_CUT_LINE}` }],
   [
@@ -376,4 +377,35 @@ it('lets nobody stop the work who may not ask, and waits for no slow stop', asyn
     note: expect.stringContaining("Couldn't stop")
   })
   expect(answer).not.toHaveBeenCalled()
+})
+
+it('waits with an answer in words for a press on the same question', async () => {
+  const { answer, press, type, say } = await ask(() => ({ kind: 'done', id: 'post-1', sentAt: 5 }))
+  const taken = Promise.withResolvers<object>()
+  answer.mockReturnValueOnce(taken.promise)
+  const pressed = press()
+  const later = { addressed: 'me', sentAt: 9 }
+  const typed = [type('Tea'), type('1', later)]
+  // What is no answer goes on to the assistant at once.
+  expect(await type('What else is there?', { sentAt: 9 })).toBe(false)
+  expect(answer).toHaveBeenCalledOnce()
+  taken.resolve({ outcome: 'accepted' })
+  expect(await pressed).toHaveProperty('post')
+  expect(await Promise.all(typed)).toEqual([true, true])
+  expect(answer).toHaveBeenCalledOnce()
+  expect(say).toHaveBeenLastCalledWith(
+    ACCOUNT,
+    PLACE,
+    expect.stringContaining('closed'),
+    expect.anything()
+  )
+})
+
+it('takes an answer in words after a press that did not count', async () => {
+  const { answer, press, type } = await ask()
+  answer.mockResolvedValueOnce({ outcome: 'refused', reason: 'agent_not_reachable' })
+  const pressed = press()
+  expect(await type('Tea')).toBe(true)
+  expect(await pressed).toEqual({ note: expect.any(String) })
+  expect(answer).toHaveBeenCalledTimes(2)
 })

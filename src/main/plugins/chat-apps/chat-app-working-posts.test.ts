@@ -491,19 +491,23 @@ it('stops only the work that its post shows, and only from there', async () => {
   expect(stopped).toHaveLength(4)
 })
 
-it('stops work that begins only after the press, and never without knowing which', async () => {
+it('stops nothing without knowing which work, and no newer one instead', async () => {
   hasButtons = true
   const orca = await startOrca()
   const handedOver = orca.ask('q1')
   await expect.poll(texts).toEqual([WORKING])
-  const { press, stopped } = await stopping(orca)
-  expect(await press()).toEqual({ note: 'It stops as soon as it starts.' })
+  const { press, stopped, answers } = await stopping(orca)
+  expect(await press()).toEqual({ note: expect.stringContaining('cannot be stopped yet') })
   expect(stopped).toEqual([])
   orca.working.handle(turn('turn-started', 7))
   handedOver()
-  expect(stopped).toEqual([[ROOM, 7]])
+  expect(stopped).toEqual([])
+  // While Orca looks, the next work begins.
+  answers({ outcome: 'refused', reason: 'turn_not_running' })
+  const late = press()
   orca.working.handle(turn('turn-started', 9))
-  expect(stopped).toHaveLength(1)
+  expect(await late).toEqual({ note: 'No active turn to stop.' })
+  expect(stopped).toEqual([[ROOM, 7]])
   orca.working.forget(ID)
   expect(await press()).toEqual({ note: 'No active turn to stop.' })
   expect(stopped).toHaveLength(1)
