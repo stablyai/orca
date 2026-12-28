@@ -151,7 +151,7 @@ it('searches folded folder descendants in flat row order without matching anothe
     [
       studio({ Other: ['folder:remote'], Remote: ['local/chief'] }),
       air({
-        'Engineering Work': ['folder:remote'],
+        'Enginéering Work': ['folder:remote'],
         Remote: ['folder:work-api'],
         'Work-API': [`${AIR_SERVER}/triage`]
       }),

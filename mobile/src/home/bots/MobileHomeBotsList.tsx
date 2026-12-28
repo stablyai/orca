@@ -9,6 +9,7 @@ import {
   botFolderPath,
   indexBotFolders
 } from '../../../../src/shared/bots/folders/bot-folder-tree'
+import { botSearchTextMatcher } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { Presence } from '../../components/motion/AutoHeight'
@@ -167,11 +168,11 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   }, [listedRows, folders, asks, titles, places])
   const named = useMemo(() => {
     const keys = sameNameKeys(narrowed ? rows : listedRows)
-    const words = props.query.trim().toLowerCase()
-    if (narrowed && words) {
+    if (narrowed) {
+      const found = botSearchTextMatcher(props.query, new Map())
       // A row its computer's name found says which computer that is.
       for (const { key, title, hostLabel } of rows) {
-        if (!title.toLowerCase().includes(words) && hostLabel.toLowerCase().includes(words)) {
+        if (!found(title) && found(hostLabel)) {
           keys.add(key)
         }
       }

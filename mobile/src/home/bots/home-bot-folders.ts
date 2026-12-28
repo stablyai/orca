@@ -7,6 +7,7 @@ import {
   botFolderKey,
   indexBotFolders
 } from '../../../../src/shared/bots/folders/bot-folder-tree'
+import { botSearchTextMatcher } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
@@ -122,11 +123,11 @@ export function filterHomeBotRows(
   query: string,
   folders: readonly HomeBotFolder[]
 ): readonly HomeBotRow[] {
-  const words = query.trim().toLowerCase()
-  if (!words) {
+  if (query.trim() === '') {
     return rows
   }
-  const pending = folders.filter(({ name }) => name.toLowerCase().includes(words))
+  const found = botSearchTextMatcher(query, new Map())
+  const pending = folders.filter(({ name }) => found(name))
   const byId = new Map(folders.map((folder) => [folder.id, folder]))
   const visited = new Set<string>()
   const inFoundFolder = new Set<string>()
@@ -149,10 +150,7 @@ export function filterHomeBotRows(
     }
   }
   return rows.filter(
-    (row) =>
-      row.title.toLowerCase().includes(words) ||
-      row.hostLabel.toLowerCase().includes(words) ||
-      inFoundFolder.has(row.key)
+    (row) => found(row.title) || found(row.hostLabel) || inFoundFolder.has(row.key)
   )
 }
 
