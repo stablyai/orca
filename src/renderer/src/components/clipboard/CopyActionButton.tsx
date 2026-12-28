@@ -3,6 +3,7 @@ import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 
 type Props = Pick<
   React.ComponentProps<typeof Button>,
@@ -18,12 +19,18 @@ export function CopyActionButton({ copy, children, disabled, ...props }: Props):
   const [pending, setPending] = useState(false)
   const { announce, clear, message, statusRegion } = useStatusAnnouncement(1500)
 
+  const copiedLabel = t('auto.components.editor.CheckRunCopyButton.copied', 'Copied')
+  const checkClassName =
+    props.variant === 'ghost' || props.variant === 'ghost-muted'
+      ? 'size-3.5 text-status-success'
+      : 'size-3.5'
+
   const handleCopy = async (): Promise<void> => {
     clear()
     setPending(true)
     const copied = await copy().finally(() => setPending(false))
     if (copied) {
-      announce(t('auto.components.editor.CheckRunCopyButton.copied', 'Copied'))
+      announce(copiedLabel)
     }
   }
 
@@ -35,16 +42,24 @@ export function CopyActionButton({ copy, children, disabled, ...props }: Props):
         disabled={disabled || pending}
         onClick={() => void handleCopy()}
       >
-        {message ? (
-          <Check
-            className={
-              props.variant === 'ghost' || props.variant === 'ghost-muted'
-                ? 'size-3.5 text-status-success'
-                : 'size-3.5'
-            }
-          />
-        ) : null}
-        {message ?? children}
+        <span className="inline-grid items-center justify-items-center">
+          <span
+            aria-hidden={Boolean(message) || undefined}
+            className={cn('col-start-1 row-start-1', message && 'invisible')}
+          >
+            {children}
+          </span>
+          <span
+            aria-hidden={!message || undefined}
+            className={cn(
+              'col-start-1 row-start-1 inline-flex items-center gap-1.5',
+              !message && 'invisible'
+            )}
+          >
+            <Check className={checkClassName} />
+            <span>{message ?? copiedLabel}</span>
+          </span>
+        </span>
       </Button>
       {statusRegion}
     </>

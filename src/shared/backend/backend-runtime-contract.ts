@@ -39,6 +39,7 @@ import {
   BACKEND_TERMINAL_SERVICE_HOST_SEND_CHANNELS,
   BACKEND_TERMINAL_SERVICE_IPC_INVOKE_CHANNELS
 } from './backend-terminal-ipc-channels'
+import { BACKEND_WINDOW_RELAY_HOST_SEND_CHANNELS } from './backend-window-relay-channels'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BackendWindowHostActionSchema
@@ -161,7 +162,8 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   ...BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS,
-  ...BACKEND_TERMINAL_SERVICE_HOST_SEND_CHANNELS
+  ...BACKEND_TERMINAL_SERVICE_HOST_SEND_CHANNELS,
+  ...BACKEND_WINDOW_RELAY_HOST_SEND_CHANNELS
 ] as const
 
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]
@@ -313,6 +315,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('window'),
       action: BackendWindowHostActionSchema
     }),
+    z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
     z.object({ op: z.literal('shownVisibleWindow') })
   ])
 )

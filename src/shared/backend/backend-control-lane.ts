@@ -5,6 +5,7 @@ import { BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS } from './backend-native-chat-i
 import { BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL } from './backend-telemetry-ipc-channels'
 import { BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS } from './backend-window-graph-ipc-channels'
 import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from './backend-window-host-contract'
+import { BACKEND_WINDOW_RELAY_NOTIFY_CHANNELS } from './backend-window-relay-channels'
 import { BACKEND_CATALOG_EDIT_IPC_INVOKE_CHANNELS } from './backend-worktree-ipc-channels'
 
 export const BACKEND_RUNTIME_CONTROL_INVOKE_METHOD = 'runtime-control.invoke'
@@ -35,7 +36,8 @@ export const BACKEND_RENDERER_NOTIFY_CHANNELS = [
   'agentStatus:restorePaneAuthority',
   'agentStatus:transferPaneAuthority',
   'agentStatus:listVerdicts',
-  ...BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS
+  ...BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS,
+  ...BACKEND_WINDOW_RELAY_NOTIFY_CHANNELS
 ] as const
 
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [

@@ -31,7 +31,7 @@ import {
   trackedDashboardActiveDays
 } from './agent-dashboard-active-days'
 import { commonPropsSchema, validate } from './validator'
-import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
+import { createAppOpenedTracker, mergeAppOpenedProps } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
 import { createListenerSet } from '../../shared/collections/listener-set'
 
@@ -67,6 +67,7 @@ let stopObservingTeamCapabilities: (() => void) | null = null
 let stopObservingAppOpenedFlush: (() => void) | null = null
 let activeLaunchId: string | null = null
 let appOpenedUuid: string | null = null
+let appOpenedSkippedForLaunch = false
 
 export type InitTelemetryOptions = {
   sessionId?: string
@@ -85,7 +86,18 @@ export function appOpenedEventIdForLaunch(launchId: string): string {
 const telemetryAdmissionListeners = createListenerSet()
 
 // Banner resolution gates first app_opened; mark and emit atomically.
-let appOpenedTrackedThisSession = false
+const appOpened = createAppOpenedTracker(
+  (platformProps) => {
+    // Repo count zero identifies the pre-repo cohort.
+    const tracked = track('app_opened', { ...getCohortAtEmit(), ...platformProps })
+    if (tracked) {
+      flushPickerAccepts(Date.now(), storeRef, track)
+      remote.flushRemoteOutcomes()
+    }
+    return tracked
+  },
+  () => shuttingDown
+)
 
 export function initTelemetry(
   store: Store,
@@ -104,7 +116,8 @@ export function initTelemetry(
   openPerformanceSummary.resetOpenPerformanceSummary()
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
-  appOpenedTrackedThisSession = false
+  appOpened.reset()
+  appOpenedSkippedForLaunch = false
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
@@ -403,29 +416,24 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
 }
 
 export function trackAppOpenedOnce(): void {
-  if (appOpenedTrackedThisSession) {
+  if (appOpenedSkippedForLaunch) {
     return
   }
   if (
     activeLaunchId &&
     storeRef?.getSettings().telemetry?.appOpenedLastLaunchId === activeLaunchId
   ) {
-    appOpenedTrackedThisSession = true
+    appOpenedSkippedForLaunch = true
     flushPickerAccepts(Date.now(), storeRef, track)
     remote.flushRemoteOutcomes()
     return
   }
-  withAppOpenedSigningProvider((signingProps) => {
-    if (!appOpenedTrackedThisSession) {
-      // Repo count zero identifies the pre-repo cohort.
-      appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit(), ...signingProps })
-      flushPickerAccepts(Date.now(), storeRef, track)
-      remote.flushRemoteOutcomes()
-    }
-  })
+  appOpened.trackOnce()
 }
 
 export async function shutdownTelemetry(): Promise<void> {
+  // Flush an in-flight app_opened before the shutdown fence so quit does not drop it or unsent picker counts.
+  appOpened.flushPending()
   // Send any pending summaries before closing the door; cleared first so a second quit sends nothing.
   openPerformanceSummary.flushOpenPerformanceSummary()
   remote.flushRemoteOutcomes(true)
@@ -439,6 +447,7 @@ export async function shutdownTelemetry(): Promise<void> {
   stopObservingAppOpenedFlush = null
   activeLaunchId = null
   appOpenedUuid = null
+  appOpenedSkippedForLaunch = false
   const instance = postHogStart.hasSendableHeldCaptures() ? await startPostHogClient() : posthog
   postHogStart.resetStart()
   try {
@@ -452,4 +461,6 @@ export async function shutdownTelemetry(): Promise<void> {
 
 export function _setStoreForTests(store: Store | null): void {
   storeRef = store
+  appOpened.reset()
+  appOpenedSkippedForLaunch = false
 }

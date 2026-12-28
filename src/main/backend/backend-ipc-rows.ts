@@ -17,10 +17,12 @@ import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { installBackendPowerSignals } from './backend-power-signals'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
+import type { BackendDesktopWindowSurface } from './backend-terminal-ipc-host'
 import { registerBackendTerminalServiceIpcHandlers } from './backend-terminal-service-ipc-registration'
 import { installBackendWindowBroadcast } from './backend-window-broadcast'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
+import { installBackendWindowRelays } from './backend-window-relays'
 import { installBackendWslReask } from './backend-wsl-reask'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { BackendExposedCoreServices } from './core-runtime'
@@ -39,6 +41,7 @@ export type RegisterBackendIpcRowsOptions = {
   ) => Promise<void>
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
+  setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   registerTelemetryIpc?: (registrar: AgentHookIpcRegistrar) => (() => void) | undefined
   awaitAfterProfileSave?: (pending: Promise<void>) => void
@@ -57,6 +60,7 @@ export async function registerBackendIpcRows(
     hostSend,
     callHost,
     notifyHost,
+    setWindowSurface,
     registerCleanup,
     registerTelemetryIpc,
     awaitAfterProfileSave
@@ -113,9 +117,29 @@ export async function registerBackendIpcRows(
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
   registerCleanup(registerBackendTerminalServiceIpcHandlers(ipcOptions))
-  registerCleanup(registerBackendWindowGraphIpcHandlers(ipcOptions))
+  const relays = installBackendWindowRelays({
+    runtime,
+    coreIpcHost,
+    callHost,
+    notifyHost,
+    setWindowSurface
+  })
+  senderCleanups.push(relays.onSenderCleanup)
+  registerCleanup(relays.dispose)
+  registerCleanup(
+    registerBackendWindowGraphIpcHandlers({
+      ...ipcOptions,
+      onWindowLifecycle: relays.onWindowLifecycle
+    })
+  )
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
-  registerCleanup(installBackendWindowHost(ipcOptions).dispose)
+  registerCleanup(
+    installBackendWindowHost({
+      ...ipcOptions,
+      onWindowRowOpened: relays.ensureRow,
+      onRestoreFinished: relays.onRestoreFinished
+    }).dispose
+  )
   registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
   const disposeTelemetryIpc = registerTelemetryIpc?.(coreIpcHost.registrar)
   if (disposeTelemetryIpc) {

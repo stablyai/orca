@@ -188,6 +188,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     hostSend,
     callHost,
     notifyHost,
+    setWindowSurface: (surface) => terminalIpcHost.setWindowSurface(surface),
     registerCleanup,
     registerTelemetryIpc: (registrar) => backendTelemetry?.registerIpcHandlers(registrar),
     awaitAfterProfileSave: (pending) => {
