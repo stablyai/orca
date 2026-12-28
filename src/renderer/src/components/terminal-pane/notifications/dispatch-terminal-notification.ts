@@ -85,12 +85,9 @@ function hasFreshActiveHookStatus(
 
 export function dispatchSwitchFailure(failure: Parameters<typeof failedTerminalTurn>[0]) {
   const agentStatusSnapshot = failedTerminalTurn(failure)
-  dispatchTerminalNotification(failure.worktreeId, {
-    source: 'agent-task-complete',
-    paneKey: failure.paneKey,
-    ownerWindowClosed: failure.ownerWindowClosed,
-    agentStatusSnapshot
-  })
+  const { worktreeId: id, paneKey, ownerWindowClosed } = failure
+  const source = 'agent-task-complete'
+  dispatchTerminalNotification(id, { source, paneKey, ownerWindowClosed, agentStatusSnapshot })
   return agentStatusSnapshot
 }
 

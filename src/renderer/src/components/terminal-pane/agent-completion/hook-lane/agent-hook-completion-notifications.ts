@@ -206,6 +206,7 @@ export function observeAgentHookCompletionForNotification({
   paneKey,
   worktreeId,
   payload,
+  ptyId: matchedPtyId,
   seedOnly,
   observeOnly,
   ownerWindowClosed,
@@ -214,6 +215,7 @@ export function observeAgentHookCompletionForNotification({
   paneKey: string
   worktreeId: string
   payload: AgentCompletionStatusSnapshot
+  ptyId?: string
   seedOnly?: boolean
   observeOnly?: boolean
   ownerWindowClosed?: boolean
@@ -243,13 +245,14 @@ export function observeAgentHookCompletionForNotification({
     syncAgentHookCompletionNotificationSettings()
   }
 
+  const ptyId = matchedPtyId ?? getPtyIdForPaneKey(paneKey)
   let entry = coordinatorsByPaneKey.get(paneKey)
   if (!entry || entry.worktreeId !== worktreeId) {
     entry?.coordinator.dispose()
     discardHookLaneCompletionRequests(paneKey)
     entry = {
       worktreeId,
-      ptyId: getPtyIdForPaneKey(paneKey),
+      ptyId,
       ownerWindowClosed: ownerWindowClosed === true,
       coordinator: createCoordinator(paneKey, worktreeId)
     }
@@ -259,7 +262,7 @@ export function observeAgentHookCompletionForNotification({
     }
   }
   entry.ownerWindowClosed = ownerWindowClosed === true
-  entry.ptyId = getPtyIdForPaneKey(paneKey) ?? entry.ptyId
+  entry.ptyId = ptyId ?? entry.ptyId
   // Suppressed alerts still require accepted hooks to release pane-owned cursor/cache effects after quiet time.
   // Why: the fresh-working gate keeps turns that ended before tracking began from announcing. A
   // wake edge the host attests ended (or asked) after this window last saw the pane, which a window
@@ -278,8 +281,7 @@ export function observeAgentHookCompletionForNotification({
   }
   // Why: on a legacy pane the host's end facts must not change main's done identity or replay guard.
   const { turnEndedAt: _turnEndedAt, turnEndDisposition: _disposition, ...legacyPayload } = payload
-  const observed =
-    hookTurnEndEvidence(completionPtyId(paneKey), payload) === 'legacy' ? legacyPayload : payload
+  const observed = hookTurnEndEvidence(entry.ptyId, payload) === 'legacy' ? legacyPayload : payload
   if (seedOnly === true) {
     entry.coordinator.seedHookStatus(observed)
   } else {
