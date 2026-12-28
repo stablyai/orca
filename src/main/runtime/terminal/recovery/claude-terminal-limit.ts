@@ -1,3 +1,5 @@
+import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
+import type { AgentTurnFailure } from '#shared/agent-status/lifecycle/main-agent-status'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AutomaticSwitchTerminalLimit } from '../../../providers/accounts/automatic-switch-adapter'
@@ -11,10 +13,17 @@ export function detectClaudeTerminalUsageLimit(
   if (/session or weekly (?:usage )?limit/i.test(f?.message ?? '')) {
     return null
   }
-  const at = claudeLimitTurnEnd(row) ?? row.mainAgent?.stateStartedAt ?? now
-  const fact = claudeStopFailureFact(f, at)
-  const lim = fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
+  const lim = claudeTurnUsageLimit(row, f, row.mainAgent?.stateStartedAt ?? now)
   return lim && row.model ? { ...lim, group: row.model } : lim
+}
+
+export function claudeTurnUsageLimit(
+  turn: Turn,
+  failure: AgentTurnFailure | undefined,
+  stateStartedAt: number
+): AgentSessionUsageLimit | null {
+  const fact = claudeStopFailureFact(failure, claudeLimitTurnEnd(turn) ?? stateStartedAt)
+  return fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
 }
 
 // When StopFailure opens the turn, the pane and lead can both retain an older idle timestamp.

@@ -1,4 +1,8 @@
 import type { AgentMainAgentStatus } from '#shared/agent-status/lifecycle/main-agent-status'
+import {
+  claudeTurnUsageLimit,
+  type Turn
+} from '../../../runtime/terminal/recovery/claude-terminal-limit'
 import type { z } from 'zod'
 import {
   shortPluginBranchName,
@@ -55,13 +59,12 @@ export function pluginWorkspaceTerminal(terminal: PluginListedTerminal): PluginW
 }
 
 /** One agent row from the hook server's status store (the fields plugins may see). */
-export type PluginAgentStatusRow = {
+export type PluginAgentStatusRow = Turn & {
   paneKey: string
   worktreeId?: string
   terminalHandle?: string
   state: AgentStatusState
   mainAgent?: AgentMainAgentStatus
-  agentType?: string
   stateStartedAt: number
   providerSessionOnly?: boolean
   /** The SSH connection the pane runs on; null or absent on this machine. */
@@ -172,10 +175,14 @@ function soleRecordedClaimant(
 
 // Both plugin surfaces see the same main turn, even while a child keeps the pane working.
 // Never forward the provider's error code, message or individual account limits.
-export function projectPluginMainAgent(main: AgentMainAgentStatus) {
+export function projectPluginMainAgent(main: AgentMainAgentStatus, turn: Turn) {
   const failure = main.state === 'done' && main.outcome === 'failure' ? main.failure : undefined
-  const limit = failure?.usageLimit
-  const limited = limit !== undefined || failure?.error === 'usage_limit_exceeded'
+  const limit =
+    failure?.usageLimit ??
+    (turn.agentType === 'claude' && failure?.error === 'rate_limit'
+      ? claudeTurnUsageLimit(turn, failure, main.stateStartedAt)
+      : null)
+  const limited = limit !== null || failure?.error === 'usage_limit_exceeded'
   // A partial reset is misleading if even one of several blockers has no reset time.
   const reset = limit?.blockers ? limit.resetsAt : (limit?.resetsAt ?? failure?.resetsAt)
   const resetsAt = reset !== undefined && Number.isFinite(reset) && reset > 0 ? reset : undefined
@@ -208,7 +215,7 @@ export function projectPluginWorkspaceAgents(
       agent: row.agentType?.slice(0, 128) ?? null,
       state: row.state,
       stateStartedAt: row.stateStartedAt,
-      ...(row.mainAgent ? { mainAgent: projectPluginMainAgent(row.mainAgent) } : {}),
+      ...(row.mainAgent ? { mainAgent: projectPluginMainAgent(row.mainAgent, row) } : {}),
       sessionId: pluginAgentSessionId(row.providerSession) ?? null,
       // Only that it is a dispatched task, and its title: never the dispatch's own records.
       task:

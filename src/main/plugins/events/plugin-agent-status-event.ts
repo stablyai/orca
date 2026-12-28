@@ -17,6 +17,8 @@ export function projectPluginAgentStatusChangedPayload(
     | 'connectionId'
     | 'paneKey'
     | 'receivedAt'
+    | 'turnStartedAt'
+    | 'turnEndedAt'
     | 'restoredUnconfirmed'
     | 'payload'
     | 'providerSession'
@@ -39,7 +41,15 @@ export function projectPluginAgentStatusChangedPayload(
     paneKey: enriched.paneKey,
     state: enriched.payload.state,
     receivedAt: enriched.receivedAt,
-    ...(mainAgent ? { mainAgent: projectPluginMainAgent(mainAgent) } : {}),
+    ...(mainAgent
+      ? {
+          mainAgent: projectPluginMainAgent(mainAgent, {
+            agentType: enriched.payload.agentType,
+            turnStartedAt: enriched.turnStartedAt,
+            turnEndedAt: enriched.turnEndedAt
+          })
+        }
+      : {}),
     ...(sessionId ? { sessionId } : {})
   }
 }
