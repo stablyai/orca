@@ -1,4 +1,3 @@
-import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   isNotificationCooldownActive,
   notificationSlotKey,
@@ -11,7 +10,11 @@ import {
   type PushCoverageRequest,
   type PushCoverageResult
 } from '../../../shared/rpc-contract/notifications/notifications-params'
-import { MAX_PUSH_DELIVERIES } from './mobile-push-delivery-policy'
+import {
+  MAX_PUSH_DELIVERIES,
+  phoneQuestion,
+  type PhoneQuestion
+} from './mobile-push-delivery-policy'
 import { livePushTargets, type PushDispatcherRegistry } from './push-target-registry'
 import { allowsMobilePushDelivery } from '../../../shared/notifications/mobile-push-alert'
 import type { MobileNotificationDispatchEvent } from './notifications/runtime-mobile-notification-controller'
@@ -117,13 +120,11 @@ export function mirrorCoverage(
 const displacedSlot = (workspace: string, alertId: string) =>
   JSON.stringify([workspace, 'alert', alertId])
 
-type LocalAlert = { id: string; question: boolean }
+type LocalAlert = { id: string; question?: string; slots: number; producer?: PhoneQuestion }
 type QueuedPush = { digest: string; registrationId: string; receiptId?: string }
 
 export class PushBurstSlots {
-  private readonly questions = new BoundedMap<string, LocalAlert>({
-    maxEntries: MAX_PUSH_DELIVERIES
-  })
+  private readonly questions = new Map<string, LocalAlert>()
   private readonly reservedAt = new Map<string, number>()
   private readonly deliveries = new Map<
     string,
@@ -137,17 +138,36 @@ export class PushBurstSlots {
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  beginAlert(event: MobileNotificationDispatchEvent): LocalAlert | undefined {
+  beginAlert(
+    event: MobileNotificationDispatchEvent & { [phoneQuestion]?: PhoneQuestion }
+  ): LocalAlert | undefined {
     const id = pushAlertId(event)
     if (!id) {
       return
     }
-    const alert = { id, question: phoneAlertPane(event)?.needsInput === true }
-    if (alert.question) {
-      // Even a filtered or throttled repeat supersedes the previous question's receipt.
-      this.questions.set(notificationSlotKey(pushBurstSubject(event), id), alert)
+    const question = phoneAlertPane(event)?.needsInput
+      ? notificationSlotKey(pushBurstSubject(event), id)
+      : undefined
+    // Even a filtered or throttled repeat supersedes the previous question's receipt.
+    if (question) {
+      this.retire(question)
     }
-    return alert
+    return { id, question, slots: 0, producer: event[phoneQuestion] }
+  }
+
+  private retire(question: string): void {
+    const producer = this.questions.get(question)?.producer
+    producer?.live.delete(producer.key)
+    this.questions.delete(question)
+  }
+
+  // A question remains identifiable exactly as long as a phone can present its receipt.
+  private drop(slot: string): void {
+    const alert = this.deliveries.get(slot)?.alert
+    this.deliveries.delete(slot)
+    if (alert?.question && --alert.slots === 0 && this.questions.get(alert.question) === alert) {
+      this.retire(alert.question)
+    }
   }
 
   reserve(holder: string, event: MobileNotificationDispatchEvent, at: number): string[] | null {
@@ -161,11 +181,13 @@ export class PushBurstSlots {
     )
     for (const slot of slots ?? []) {
       const previous = this.deliveries.get(slot)
-      this.deliveries.delete(slot)
       if (slot !== workspace && previous?.alert?.question) {
         const key = displacedSlot(workspace, previous.alert.id)
-        this.deliveries.delete(key)
+        this.drop(key)
+        this.deliveries.delete(slot)
         this.deliveries.set(key, previous)
+      } else {
+        this.drop(slot)
       }
     }
     return slots
@@ -179,11 +201,18 @@ export class PushBurstSlots {
   ): void {
     const delivery = { registrationId, queued, alert, recordedAt: this.now() }
     for (const slot of slots) {
+      if (alert?.question) {
+        alert.slots++
+        this.questions.set(alert.question, alert)
+        if (alert.slots === 1) {
+          alert.producer?.live.add(alert.producer.key)
+        }
+      }
       this.deliveries.set(slot, delivery)
       if (this.deliveries.size > 3 * MAX_PUSH_DELIVERIES) {
         const oldest = this.deliveries.keys().next()
         if (!oldest.done) {
-          this.deliveries.delete(oldest.value)
+          this.drop(oldest.value)
         }
       }
     }
@@ -218,7 +247,7 @@ export class PushBurstSlots {
     const pane = coveragePane(request)
     const question =
       pane?.needsInput && request.alertId
-        ? this.questions.peek(notificationSlotKey(request.subject, request.alertId))
+        ? this.questions.get(notificationSlotKey(request.subject, request.alertId))
         : undefined
     // A stalled retry must not cost the other phones their coverage.
     let answerNow = (): void => {}

@@ -70,11 +70,17 @@ export function agentPushTurnId(request: NotificationDispatchRequest): string | 
 
 export const MAX_PUSH_DELIVERIES = 256
 
+// Local dispatch copies the symbol, while outbound messages only carry the turn ID.
+export const phoneQuestion = Symbol('phoneQuestion')
+export type PhoneQuestion = { live: Set<string>; key: string }
+
 export class PhoneAlertFanout {
   private readonly byKind = new Map<string, number>()
   private readonly all = new Map<string, number>()
   private readonly inputOnly = new Map<string, number>()
   private readonly announced = new BoundedMap<string, true>({ maxEntries: MAX_PUSH_DELIVERIES })
+  // A delivered question can outlive the recent attempts when other phones are filtered.
+  private readonly live = new Set<string>()
   private latestQuestionAt = -Infinity
 
   prepare(
@@ -100,18 +106,26 @@ export class PhoneAlertFanout {
     // Only the execution host has a receipt to retire on a suppressed repeat.
     const at =
       !request.executionHost && phoneAlertPane(request)?.needsInput && request.agentAttentionAt
-    if (!admitted && (!at || !this.announced.size || at > this.latestQuestionAt)) {
+    if (
+      !admitted &&
+      (!at || (!this.announced.size && !this.live.size) || at > this.latestQuestionAt)
+    ) {
       return
     }
     const agentTurnId = agentPushTurnId(request)
     if (at && agentTurnId) {
       const key = JSON.stringify([scope, request.paneKey, agentState, agentTurnId])
       // A throttled repeat must retire the earlier receipt once, even if its own send is refused.
-      if (!admitted) {
-        return this.announced.delete(key) ? { agentTurnId } : undefined
+      if (admitted) {
+        this.announced.set(key, true)
+        this.latestQuestionAt = Math.max(at, this.latestQuestionAt)
+      } else {
+        const active = this.live.delete(key)
+        if (!this.announced.delete(key) && !active) {
+          return
+        }
       }
-      this.announced.set(key, true)
-      this.latestQuestionAt = Math.max(at, this.latestQuestionAt)
+      return { agentTurnId, [phoneQuestion]: { live: this.live, key } }
     }
     return admitted ? { agentTurnId } : undefined
   }
