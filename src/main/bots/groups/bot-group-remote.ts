@@ -10,6 +10,7 @@ import {
   type BotGroupRemoteMember
 } from '../../../shared/bots/groups/bot-group'
 import type { Bot } from '../../../shared/bot-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import {
   deliverPeerMail,
@@ -104,15 +105,13 @@ export function resolveRemoteMembers(
     })
   ]
   for (const [index, member] of named.entries()) {
-    const folded = member.name.toLocaleLowerCase()
+    const folded = foldSearchText(member.name)
     if (
       member.joining &&
       named.some(
         // The later of two joining namesakes is the one refused.
         (other, at) =>
-          at !== index &&
-          (at < index || !other.joining) &&
-          other.name.toLocaleLowerCase() === folded
+          at !== index && (at < index || !other.joining) && foldSearchText(other.name) === folded
       )
     ) {
       throw new BotFailureError('groupNameTaken', { name: member.name })

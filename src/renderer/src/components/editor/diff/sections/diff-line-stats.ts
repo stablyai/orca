@@ -1,6 +1,9 @@
 import { forEachLine } from '../../model-lifetime/buffer-text/text-line-offsets'
 import type { DiffSection } from './diff-section-types'
 
+// Past this many equal-line pairs, counts ignore line order so that typing in a diff cannot stall.
+const MAX_ORDERED_LINE_PAIRS = 50_000
+
 type DiffSectionLineStatsInput = Pick<
   DiffSection,
   | 'added'
@@ -39,7 +42,7 @@ export function getDiffSectionLineStats(
     : { added: added ?? 0, removed: removed ?? 0 }
 }
 
-/** Approximate added/removed counts by matching line multiplicities, without computing an ordered diff. */
+/** Counts added/removed lines like Git, except that CRLF and LF line endings are equal. */
 export function computeLineStats(
   original: string,
   modified: string,
@@ -56,35 +59,73 @@ export function computeLineStats(
     }
   }
 
-  const origMap = new Map<string, number>()
-  const originalLineCount = countDiffLinesIntoMultiset(original, origMap)
-  let modifiedLineCount = 0
-  let matched = 0
-
-  forEachLine(modified, (lineStart, lineEnd) => {
-    modifiedLineCount += 1
-    const line = modified.slice(lineStart, lineEnd)
-    const count = origMap.get(line) ?? 0
-    if (count > 0) {
-      origMap.set(line, count - 1)
-      matched += 1
-    }
-  })
-
+  const originalLines = splitDiffLines(original)
+  const modifiedLines = splitDiffLines(modified)
+  const unchanged = countUnchangedLines(originalLines, modifiedLines)
   return {
-    added: modifiedLineCount - matched,
-    removed: originalLineCount - matched
+    added: modifiedLines.length - unchanged,
+    removed: originalLines.length - unchanged
   }
 }
 
-function countDiffLinesIntoMultiset(content: string, lineCounts: Map<string, number>): number {
-  let lineCount = 0
+function splitDiffLines(content: string): string[] {
+  const lines: string[] = []
   forEachLine(content, (lineStart, lineEnd) => {
-    lineCount += 1
-    const line = content.slice(lineStart, lineEnd)
-    lineCounts.set(line, (lineCounts.get(line) ?? 0) + 1)
+    lines.push(content.slice(lineStart, lineEnd))
   })
-  return lineCount
+  lines.pop()
+  if (!content.endsWith('\n')) {
+    // Git sees a last line without a newline as different; no other line can contain this mark.
+    lines.push(`${content.slice(content.lastIndexOf('\n') + 1)}\n`)
+  }
+  return lines
+}
+
+/** Length of the longest common subsequence: the lines a minimal diff keeps. */
+function countUnchangedLines(original: string[], modified: string[]): number {
+  const shorter = Math.min(original.length, modified.length)
+  let start = 0
+  while (start < shorter && original[start] === modified[start]) {
+    start += 1
+  }
+  let end = 0
+  while (end < shorter - start && original.at(-1 - end) === modified.at(-1 - end)) {
+    end += 1
+  }
+
+  const positions = new Map<string, number[]>()
+  for (let index = original.length - end - 1; index >= start; index -= 1) {
+    const found = positions.get(original[index])
+    if (found) {
+      found.push(index)
+    } else {
+      positions.set(original[index], [index])
+    }
+  }
+  const middle = modified.slice(start, modified.length - end)
+  const pairs = middle.reduce((sum, line) => sum + (positions.get(line)?.length ?? 0), 0)
+  if (pairs > MAX_ORDERED_LINE_PAIRS) {
+    return start + end + middle.filter((line) => positions.get(line)?.pop() !== undefined).length
+  }
+
+  // tails[n] is the earliest original line that can end a common run of n + 1 lines.
+  const tails: number[] = []
+  for (const line of middle) {
+    for (const position of positions.get(line) ?? []) {
+      let low = 0
+      let high = tails.length
+      while (low < high) {
+        const mid = (low + high) >>> 1
+        if (tails[mid] < position) {
+          low = mid + 1
+        } else {
+          high = mid
+        }
+      }
+      tails[low] = position
+    }
+  }
+  return start + end + tails.length
 }
 
 export function countLinesWithoutAllocation(content: string): number {

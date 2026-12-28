@@ -47,8 +47,8 @@ export function SidebarWorktreeListEmptyState({
     [projectScope, repos]
   )
   const everyProjectHidden = useMemo(
-    () => !projectScope && everyUserProjectHidden(repos),
-    [projectScope, repos]
+    () => !projectWindowScope && everyUserProjectHidden(repos),
+    [projectWindowScope, repos]
   )
   if (projectWindowScope?.kind === 'pending' || projectWindowScope?.kind === 'tab') {
     return (
