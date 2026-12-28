@@ -1,4 +1,4 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import {
   isMintedPtyIncarnation,
   type WorkerTerminalHostInventory
@@ -15,8 +15,9 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 // Rows handled between yields, so a long backlog never holds main for long.
 const ROWS_PER_SLICE = 500
 
-type StoppedWorkerSweepRuntime = Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'> & {
+type StoppedWorkerSweepRuntime = {
   parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
     ptyHost: Pick<PtyHostPart, 'inspectTerminalProcessIncarnationLiveness'>
     workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>
   }
@@ -59,7 +60,7 @@ async function releaseExitedWorkerTerminals(
   runtime: StoppedWorkerSweepRuntime,
   stopped: () => boolean
 ): Promise<number> {
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   if (!db) {
     return 0
   }
