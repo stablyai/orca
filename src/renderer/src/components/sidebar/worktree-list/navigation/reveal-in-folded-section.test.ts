@@ -13,6 +13,7 @@ import { usePendingSidebarReveal } from './use-pending-reveal'
 const initial = useAppStore.getState()
 const worktree = makeWorktree({ id: 'recipes::/recipes/soups', repoId: 'recipes' })
 
+let toggles = 0
 const scroller = document.createElement('div')
 const row: WorktreeItemRow = {
   type: 'item',
@@ -49,7 +50,13 @@ function useFoldedProjectsList(): void {
     worktreeMap: new Map([[worktree.id, worktree]]),
     worktreeLineageById: {},
     collapsedGroups: useAppStoreKey('collapsedGroups'),
-    toggleGroup: toggleCollapsedGroup,
+    toggleGroup: (key) => {
+      toggles += 1
+      if (toggles > 5) {
+        throw new Error('The fold is written in a loop')
+      }
+      toggleCollapsedGroup(key)
+    },
     groupBy: 'repo',
     pinnedDisplayPolicy: 'single-location',
     defaultHostId: 'local',
@@ -66,6 +73,7 @@ function useFoldedProjectsList(): void {
 }
 
 afterEach(() => {
+  toggles = 0
   useAppStore.setState(initial, true)
   vi.unstubAllGlobals()
 })
@@ -98,10 +106,22 @@ it.each([
     bots: false,
     folded: ['projects-section'],
     moves: true
+  },
+  {
+    how: 'asking to see it with Projects switched off',
+    options: { unfoldSection: true },
+    bots: true,
+    projects: false,
+    folded: ['projects-section'],
+    moves: false
   }
-])('leaves folded $folded after $how', ({ options, bots, folded, moves }) => {
+])('leaves folded $folded after $how', ({ options, bots, projects = true, folded, moves }) => {
   vi.stubGlobal('api', { ui: { set: async () => {} } })
-  const settings = { ...getDefaultSettings('/home/maya'), showBotsSection: bots }
+  const settings = {
+    ...getDefaultSettings('/home/maya'),
+    showBotsSection: bots,
+    showProjectsSection: projects
+  }
   useAppStore.setState({ settings, collapsedGroups: new Set(['projects-section']) })
   const dropped = vi.fn()
   scroller.addEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, dropped, { once: true })

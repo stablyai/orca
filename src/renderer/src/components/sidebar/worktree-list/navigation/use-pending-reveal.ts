@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { areSelectionsEqual } from '@/lib/list-interaction/list-multi-selection'
 import { useAppStore } from '@/store'
 import { watchPendingSidebarRename } from './watch-pending-sidebar-rename'
+import { selectProjectsListed } from '../../sidebar-section-visibility'
 import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
 import { toastSidebarRowRevealMissing } from './sidebar-row-reveal-missing'
 import {
@@ -103,14 +104,18 @@ export function usePendingSidebarReveal(
     const current = argsRef.current
     if ('worktreeId' in request) {
       const plan = planWorktreeReveal(current, request)
-      if (!plan) {
+      if (plan === 'leave-to-bots') {
+        return
+      }
+      if (plan === 'drop') {
         clearPendingRevealWorktreeId(request)
         return
       }
-      if (plan.drawnHere) {
-        supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
-      }
+      supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
       plan.unfold.forEach(current.toggleGroup)
+    } else if (!selectProjectsListed(useAppStore.getState())) {
+      clearPendingRevealSidebarRow(request)
+      return
     } else if (!preparePendingSidebarRowReveal(current, request)) {
       return
     }

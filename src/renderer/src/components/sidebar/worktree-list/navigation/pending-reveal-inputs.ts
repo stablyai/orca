@@ -38,6 +38,8 @@ import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { readSidebarWorkspaceOwner } from '../../sidebar-reveal-target-state'
+import { selectProjectsListed } from '../../sidebar-section-visibility'
+import { isPendingBotsReveal } from './bots-pending-reveal'
 export {
   cancelBotsReveal,
   handPendingRevealToBots,
@@ -113,30 +115,32 @@ function getCollapsedRevealGroupKeys(
     : []
 }
 
-/** The one decision for a workspace reveal: null drops it because its section stays folded;
- *  otherwise which groups open, and whether this list draws the row at all. */
+/** The one decision for a workspace reveal: drop it, leave it to the Bots section, or open these groups. */
 export function planWorktreeReveal(
   args: PendingSidebarRevealArgs,
   request: PendingSidebarWorktreeReveal
-): { drawnHere: boolean; unfold: string[] } | null {
+): 'drop' | 'leave-to-bots' | { unfold: string[] } {
   const forSendTarget = args.agentSendTargetWorktreeId === request.worktreeId
   if (!forSendTarget && isPendingRevealOwnedOutsideProjects(request)) {
-    return { drawnHere: false, unfold: [] }
+    return isPendingBotsReveal(request) ? 'leave-to-bots' : 'drop'
   }
-  const projectsFolded = !selectSidebarProjectsShown(useAppStore.getState())
+  const state = useAppStore.getState()
+  if (!selectProjectsListed(state)) {
+    return 'drop'
+  }
+  const projectsFolded = !selectSidebarProjectsShown(state)
   // A named row and a send target are drawn whatever groups are folded.
   const groupKeys =
     forSendTarget || request.rowKey ? [] : getCollapsedRevealGroupKeys(args, request)
   if (staysInFoldedSection(request, projectsFolded || groupKeys.some(isPinnedSectionGroupKey))) {
-    return null
+    return 'drop'
   }
-  return {
-    drawnHere: true,
-    unfold: [
-      ...(projectsFolded ? [PROJECTS_SECTION_GROUP_KEY] : []),
-      ...(request.keepFolds ? [] : groupKeys)
-    ]
-  }
+  const unfold = [
+    ...(projectsFolded ? [PROJECTS_SECTION_GROUP_KEY] : []),
+    ...(request.keepFolds ? [] : groupKeys)
+  ]
+  // The render's folds can be older than the store's, and toggling an open group would fold it.
+  return { unfold: unfold.filter((key) => state.collapsedGroups.has(key)) }
 }
 
 /** A bot's home or worker line is the Bots section's row, never this list's: a reveal of it here

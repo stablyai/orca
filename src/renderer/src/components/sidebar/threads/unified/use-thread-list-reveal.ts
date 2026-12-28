@@ -26,6 +26,7 @@ import {
   staysInFoldedSection,
   unfoldProjectsSectionForReveal
 } from '../../worktree-list/navigation/reveal-ancestors'
+import { selectProjectsListed } from '../../sidebar-section-visibility'
 import { selectSidebarProjectsShown } from '../../worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { useSidebarRevealHighlight } from '../../worktree-list/navigation/use-reveal-highlight'
 import { useSidebarRevealRequests } from '../../worktree-list/navigation/use-reveal-requests'
@@ -190,9 +191,10 @@ export function useThreadListReveal({
       }
       return
     }
+    const state = useAppStore.getState()
     if (
-      worktreeRequest &&
-      staysInFoldedSection(worktreeRequest, !selectSidebarProjectsShown(useAppStore.getState()))
+      !selectProjectsListed(state) ||
+      (worktreeRequest && staysInFoldedSection(worktreeRequest, !selectSidebarProjectsShown(state)))
     ) {
       finish()
       return
