@@ -182,6 +182,7 @@ export function policy(helpers, revision = 9000) {
     }
   }
 }
+export const SWITCH = `${process.arch === 'arm64' ? 'linux-server-arm64' : 'linux-server'}${process.env.V2 === '1' ? '-v2' : ''}`
 export const downloads = []
 export async function serveRelease() {
   const s = http.createServer((q, r) => {

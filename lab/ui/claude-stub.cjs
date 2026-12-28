@@ -243,6 +243,10 @@ function startTurn(frame) {
   write({ ...frame, isReplay: true })
   runPromptCommands(promptText(frame.message))
   const prompt = JSON.stringify(frame.message ?? '')
+  if (prompt.includes('count-long')) {
+    startStreamLoadTurn(540_000)
+    return
+  }
   if (prompt.includes('count-up')) {
     startStreamLoadTurn(60_000)
     return

@@ -5,7 +5,7 @@ on:
     branches: [nwparker/scratch-adhoc-release]
     paths: [lab/rel325/run.json]
 permissions: { contents: read, actions: read }
-env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', OLD: 1.4.324, ADHOC: 1.4.325-adhoc.20261228004214, ADHOC_SERVERS: '52197932752', GH_TOKEN: '${{ github.token }}' }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', V2: '1', GH_TOKEN: '${{ github.token }}' }
 jobs:
   plan:
     runs-on: ubuntu-slim
@@ -21,7 +21,7 @@ jobs:
     name: ${{ matrix.job.arch }} ${{ matrix.job.part }} ${{ matrix.job.what }} ${{ matrix.job.n }}
     runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 120
-    env: { ARCH: '${{ matrix.job.arch }}', PART: '${{ matrix.job.part }}', WHAT: '${{ matrix.job.what }}', N: '${{ matrix.job.n }}', SOURCE: '${{ fromJSON(needs.plan.outputs.j).source }}' }
+    env: { ARCH: '${{ matrix.job.arch }}', PART: '${{ matrix.job.part }}', WHAT: '${{ matrix.job.what }}', N: '${{ matrix.job.n }}', SOURCE: '${{ fromJSON(needs.plan.outputs.j).source }}', NEW: '${{ fromJSON(needs.plan.outputs.j).version }}', ADHOC_SERVERS: '${{ fromJSON(needs.plan.outputs.j).servers }}', OLD: "${{ matrix.job.part == 'shared' && matrix.job.what || matrix.job.old || '1.4.325' }}" }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
@@ -31,14 +31,14 @@ jobs:
           D=$([ $ARCH = arm64 ] && echo arm64 || echo amd64); S=orca-server-bun-linux-$ARCH.tar.zst; mkdir -p ~/out ~/rel ~/other
           gh release download v$OLD -R stablyai/orca -p "orca-ide_${OLD}_$D.deb" -D ~/pkg
           if [ $SOURCE = release ]; then
-            VERSION=1.4.325; gh release download v$VERSION -R stablyai/orca -p "orca-ide_${VERSION}_$D.deb" -D ~/pkg; gh release download v$VERSION -R stablyai/orca -p "$S*" -D ~/rel; case $WHAT in damaged|wrong) ;; *) echo RELEASE=1 >> "$GITHUB_ENV";; esac
+            VERSION=$NEW; gh release download v$VERSION -R stablyai/orca -p "orca-ide_${VERSION}_$D.deb" -D ~/pkg; gh release download v$VERSION -R stablyai/orca -p "$S*" -D ~/rel; case $WHAT in damaged|wrong) ;; *) echo RELEASE=1 >> "$GITHUB_ENV";; esac
             gh run download $ADHOC_SERVERS -R "$GITHUB_REPOSITORY" -n server-$ARCH -D ~/other
           else
-            VERSION=$ADHOC; gh release download v$VERSION -R stablyai/orca-adhoc -p "orca-ide_${VERSION}_$D.deb" -D ~/pkg; gh run download $ADHOC_SERVERS -R "$GITHUB_REPOSITORY" -n server-$ARCH -D ~/rel
-            [ $ARCH = arm64 ] || gh release download v$OLD -R stablyai/orca -p "$S*" -D ~/other
+            VERSION=$NEW; gh release download v$VERSION -R stablyai/orca-adhoc -p "orca-ide_${VERSION}_$D.deb" -D ~/pkg; gh run download $ADHOC_SERVERS -R "$GITHUB_REPOSITORY" -n server-$ARCH -D ~/rel
+            gh release download v$OLD -R stablyai/orca -p "$S*" -D ~/other
           fi
           echo VERSION=$VERSION >> "$GITHUB_ENV"
-          (cd ~/rel; head -n 1 $S.sha256 | sha256sum --check --strict; mkdir x; tar --zstd -xf $S -C x; f=$(find x -type f -name orcad); test -n "$f"; echo "SERVER_SHA=$(sha256sum "$f" | cut -d' ' -f1)" >> "$GITHUB_ENV"; cat x/*/VERSION | tee ~/out/VERSION.txt; echo; [ $SOURCE = adhoc ] || { grep -q '1\.4\.325' x/*/VERSION && grep -q "linux-$ARCH-glibc" x/*/VERSION; }; rm -rf x)
+          (cd ~/rel; head -n 1 $S.sha256 | sha256sum --check --strict; mkdir x; tar --zstd -xf $S -C x; f=$(find x -type f -name orcad); test -n "$f"; echo "SERVER_SHA=$(sha256sum "$f" | cut -d' ' -f1)" >> "$GITHUB_ENV"; cat x/*/VERSION | tee ~/out/VERSION.txt; echo; [ $SOURCE = adhoc ] || { grep -qF "$NEW" x/*/VERSION && grep -q "linux-$ARCH-glibc" x/*/VERSION; }; rm -rf x)
           if [ $WHAT = damaged ]; then python3 -I -c "import sys,os; p=sys.argv[1]; f=open(p,'r+b'); f.seek(os.path.getsize(p)//2); b=f.read(1); f.seek(-1,1); f.write(bytes([b[0]^255])); f.close()" ~/rel/$S; ! (cd ~/rel; head -n 1 $S.sha256 | sha256sum --check --strict); fi
           if [ $WHAT = wrong ]; then rm -rf ~/rel; mv ~/other ~/rel; (cd ~/rel; head -n 1 $S.sha256 | sha256sum --check --strict); fi
           sha256sum ~/pkg/* ~/rel/*.zst | tee ~/out/sums.txt
@@ -56,6 +56,7 @@ jobs:
           lab() { export LABHOME=$HOME/lab-$1 OUT=$HOME/out/$1; mkdir -p $LABHOME/run $LABHOME/.config/orca $OUT; chmod 700 $LABHOME/run; ssh-keygen -q -t ed25519 -N '' -f $LABHOME/key; }
           if [ $PART = drive ]; then lab $WHAT; MODE=$WHAT OLDAPP=/pkg/$OLD/orca-ide node drive.mjs; jq -e '.results | length >= 41 and all(.ok)' $OUT/results.json
           elif [ $PART = fall ]; then lab $WHAT; MODE=bun timeout 3600 node fall.mjs
+          elif [ $PART = shared ]; then lab shared; OTHER=$WHAT MODE=bun timeout 6600 node shared.mjs
           else
             red=0; all=(node-324 node bun); NEWV=$VERSION
             for i in 0 1 2; do m=${all[$(( (i + N) % 3 ))]}; lab $m; v=new; VERSION=$NEWV; [ $m = node-324 ] && v=$OLD && VERSION=$OLD; sudo rsync -a --delete /pkg/$v/ /opt/Orca/; sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null

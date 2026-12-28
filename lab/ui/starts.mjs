@@ -2,7 +2,7 @@
 /* METHOD.md of lab/mem, STARTS: one setup (MODE) on one new host, first start of a fresh copy and a later start. */
 import fs from 'node:fs'
 import { spawnSync, execFileSync } from 'node:child_process'
-import { bunMode, daemonMode, OUT, UD, HOME, log, step, start, quit, api, rpc, until, must, sleep, hx, hostUp, sshWorks, drop, hostState, slots, policy, serveRelease, results } from './lib.mjs'
+import { bunMode, daemonMode, OUT, UD, HOME, log, step, start, quit, api, rpc, until, must, sleep, hx, hostUp, sshWorks, drop, hostState, slots, policy, serveRelease, SWITCH, results } from './lib.mjs'
 import * as ui from './ui.mjs'
 const quiet = (ms) => sleep(process.env.TRIAL ? ms / 10 : ms)
 const ON = { killSwitch: false, rolloutPercent: 0 }
@@ -22,7 +22,7 @@ hx('h1', "sed -i '/ORCA_BROWSER/d' /etc/environment; rm -rf /usr/bin/chromium /u
 // A value the user set wins, so Orca then leaves its own memory setting (#85833) out.
 if (process.env.MODE === 'node-plain') hx('h1', 'echo GLIBC_TUNABLES=glibc.malloc.perturb=0 >> /etc/environment', { user: 'root' })
 execFileSync('docker', ['cp', '../mem/smaps.py', 'h1:/tmp/smaps.py'])
-policy({ ...(bunMode ? { [process.arch === 'arm64' ? 'linux-server-arm64' : 'linux-server']: ON } : {}), ...(daemonMode ? { 'linux-server-daemon': ON } : {}) })
+policy({ ...(bunMode ? { [SWITCH]: ON } : {}), ...(daemonMode ? { 'linux-server-daemon': ON } : {}) })
 const off = { contextualToursAutoEligible: false, contextualToursSeenIds: ['workspace-board', 'browser', 'browser-extensions', 'tasks', 'automations', 'workspace-creation'], browserImportHintHidden: true, worktreeCardsIntroNoticeSeen: true }
 fs.writeFileSync(`${UD}/orca-data.json`, JSON.stringify({ settings: { uiLanguage: 'en', defaultTuiAgent: 'blank', terminalGpuAcceleration: 'off', sidebarSectionsIntro: 'dismissed', experimentalBunAotRuntime: true, telemetry: { optedIn: false, installId: '00000000-0000-4000-8000-000000000000', existedBeforeTelemetryRelease: false } }, onboarding: { flowVersion: 4, closedAt: 1, outcome: 'completed', lastCompletedStep: 5 }, ui: off, repos: [] }))
 const want = bunMode ? 'bun' : 'node', wantD = daemonMode ? 'bun' : 'node'

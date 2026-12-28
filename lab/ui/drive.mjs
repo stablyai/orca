@@ -31,6 +31,7 @@ import {
   RELEASE,
   downloads,
   serveRelease,
+  SWITCH,
   sudo,
   shot,
   results
@@ -39,7 +40,7 @@ import * as ui from './ui.mjs'
 import { spawnSync } from 'node:child_process'
 const ON = { killSwitch: false, rolloutPercent: 0 }
 const policies = {
-  ...(bunMode ? { [process.arch === 'arm64' ? 'linux-server-arm64' : 'linux-server']: ON } : {}),
+  ...(bunMode ? { [SWITCH]: ON } : {}),
   ...(daemonMode ? { 'linux-server-daemon': ON } : {})
 }
 const want = bunMode ? 'bun' : 'node',

@@ -17,3 +17,18 @@ G WRONG  A whole, valid server file of another version with its own right .sha25
 H MEMORY starts.mjs short form, fresh copies, 2 runners per chip, v1.4.324 Node, v1.4.325 Node and v1.4.325 Bun on each. Bun server's own memory 6.5 min after start and after work is at least 100 MB below both Node servers in every runner.
 TIMES    First connect and the switching connect are shown for Bun beside Node; no rule on them.
 REHEARSAL on the adhoc build of df685fdae38 and its own server files checks the scripts only (served locally, because the app downloads only for full releases).
+
+# NEXT RELEASE. Added after #89469 and before any run of these parts. v1.4.325 can't switch the Bun server on (it only knows the retired names), so parts A to H move to the first release with linux-server-v2 / linux-server-arm64-v2.
+CORRECTED after the first rehearsal (old adhoc build, no verdict taken from it), because the rule described the product wrongly, not to let a result pass:
+         C: a crash is counted when the next server reports it, so crash 1 and 2 give Bun again and crash 3 within 10 minutes gives Node (code: orcad-managed-bun-wake.ts). The rule said crash 2.
+         D: moving to Node also replaces the terminal service's front process, as every version switch does. What counts is the 4 shells; the driver's extra check on that process is gone.
+         E: the arm64 refusal is the text on the host's card, with "No Orca runtime supports" in the app's log.
+CHANGED  Switch names end in -v2. The app is updated from 1.4.325. Alpine, old distro, damaged, wrong version, crash, opt-out: unchanged rules. D (hang after the port is published) is unchanged by #89469 and stays.
+U1 HANG BEFORE THE PORT  A real Bun server that is started again (after kill -9, by the app itself) is frozen before it publishes its port. Within 15 minutes, without a click, the host serves on Node; the 4 shells are the same.
+U2 SLOW START  The same start, held to 0.2 % of one core until its port is published, so that it takes over 5 minutes: it is never stopped or replaced, it ends up serving on Bun, the 4 shells are the same.
+U3 THE 1 SECOND  CPU time of the server and its children over 2 minutes: frozen (U1), slow start (U2), and a healthy idle server (stands for a server that hangs with its event loop alive). The estimate is GOOD if the frozen one uses under
+         0.5 s and U2 passes. If the idle one uses 1 s or more, a server hanging with a live event loop would not be replaced: reported as a limit with its number, no fail.
+S SHARED HOST  An older app (1.4.324, 1.4.325) that used the host before, and stays open, while a newer app moves the host to Bun with 4 shells and an agent chat. 3 runs per old version on x64, 1 on arm64.
+         NATURAL: both open 5 min; 10 reconnects of the old app; two 60 s network drops; 3 restarts of the old app; host held to 15 % of one core for 4 min while the old app reconnects; an agent turn running during reconnects.
+         FORCED: the server had to take another port than the one the old app remembers, and both places that name the port are unreadable while the old app connects, then come back (the case named in #89309), with an agent turn running, watched for 8 minutes.
+         After each: same server process? which runtime? shells alive of 4? agent turn finished? Bun marked as failed on the host? SAFE for an old version = the healthy server is never stopped in NATURAL in any run. FORCED only sizes the harm.
