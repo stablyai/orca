@@ -14,15 +14,13 @@ export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnection
 /** Loads the keeper only once an account is saved or being connected, as Telegram and Lark do. */
 export function installChatAppHost(options: {
   userDataPath: string
-  /** Desktop only: a server without a window has nobody to sign in. */
-  isDesktop: boolean
   deps: Pick<ChatAppConnectionKeeperDeps, 'botExists' | 'received' | 'onStateChanged'>
 }): InstalledChatAppHost {
   const { userDataPath, deps } = options
   const credentialFilePath = () => chatAppAccountsPath(userDataPath)
   return installLocalConnectorHost<ChatAppConnectionKeeper>({
     tag: 'chat-apps',
-    isEnabled: () => PLUGIN_CHAT_APPS_ENABLED && options.isDesktop,
+    isEnabled: () => PLUGIN_CHAT_APPS_ENABLED,
     hasConfiguredRecords: () => false,
     credentialFilePath,
     createService: async () => {

@@ -4,8 +4,6 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../../bots/core/profile-state-root'
 import { CredentialRecordFile } from '../../credentials/credential-record-file'
 
-const personSchema = z.object({ id: z.string().min(1), name: z.string().optional() })
-
 const chatAppAccountSchema = lazyZodSchema(() =>
   z.object({
     /** Random, and the same until the owner disconnects: the plugin keeps its data under it. */
@@ -17,7 +15,7 @@ const chatAppAccountSchema = lazyZodSchema(() =>
     botId: z.string().min(1),
     login: z.record(z.string(), z.string()),
     /** Who the account is in the chat app, from its first connection on. */
-    me: personSchema.optional(),
+    me: z.object({ id: z.string().min(1), name: z.string().optional() }).optional(),
     server: z.string().optional(),
     /** Orca stays out until the owner acts, also after a restart. */
     halted: z

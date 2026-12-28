@@ -29,7 +29,6 @@ import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
-import { installChatAppHost } from '../plugins/chat-apps/chat-app-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/sharing/bot-older-build-support'
 import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
@@ -302,23 +301,6 @@ export function installConnectorHost({
   stops.push(() => {
     runtime.larkHostLifecycle = null
     larkInstall.stop()
-  })
-  const chatAppInstall = installChatAppHost({
-    userDataPath,
-    isDesktop: kind === 'desktop',
-    deps: {
-      botExists: (botId) => store.getBots().some((bot) => bot.id === botId),
-      // Refused, not dropped: the chat app keeps a message that nobody confirmed.
-      received: async () => {
-        throw new Error('this Orca cannot answer in chat app plugins yet')
-      },
-      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
-    }
-  })
-  runtime.chatAppHostLifecycle = chatAppInstall
-  stops.push(() => {
-    runtime.chatAppHostLifecycle = null
-    chatAppInstall.stop()
   })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.

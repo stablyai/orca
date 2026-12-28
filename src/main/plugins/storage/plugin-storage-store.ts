@@ -99,22 +99,23 @@ export class PluginKvStore {
   }
 
   delete(key: string): void {
+    this.deleteWhere((stored) => stored === key)
+  }
+
+  deleteWithPrefix(prefix: string): void {
+    this.deleteWhere((stored) => stored.startsWith(prefix))
+  }
+
+  private deleteWhere(matches: (key: string) => boolean): void {
     const settings = this.read()
     if (!settings) {
       // Rewriting what we could not read would drop every other key in the store.
       return
     }
-    if (Object.hasOwn(settings, key)) {
-      delete settings[key]
+    const deleted = Object.keys(settings).filter(matches)
+    if (deleted.length > 0) {
+      deleted.forEach((key) => delete settings[key])
       writeSecureFile(this.filePath, JSON.stringify(settings, null, 2))
-    }
-  }
-
-  deleteWithPrefix(prefix: string): void {
-    const settings = this.read()
-    const kept = Object.entries(settings ?? {}).filter(([key]) => !key.startsWith(prefix))
-    if (settings && kept.length < Object.keys(settings).length) {
-      writeSecureFile(this.filePath, JSON.stringify(Object.fromEntries(kept), null, 2))
     }
   }
 }

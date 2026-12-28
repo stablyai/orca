@@ -24,6 +24,7 @@ class FakePlugin {
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()
 
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot calls only these four members.
   service = {
     onChanged: (listener: (event: { contentPacksChanged: boolean }) => void) => {
       this.listeners.add(listener)
@@ -320,17 +321,13 @@ describe('ChatAppConnectionKeeper', () => {
     expect(existsSync(join(folder, 'accounts.enc'))).toBe(true)
   })
 
-  it.each([
-    ['the switch is off', '', true],
-    ['there is no window', '1', false]
-  ])('does nothing while %s', async (_when, on, isDesktop) => {
+  it('does nothing while the switch is off', async () => {
     await connected()
     vi.resetModules()
-    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', on)
+    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
     const { installChatAppHost } = await import('./chat-app-host-install')
     const host = installChatAppHost({
       userDataPath: folder,
-      isDesktop,
       deps: { botExists: () => true, received: async () => undefined }
     })
     expect(await host.ensureStarted()).toEqual({ status: 'off' })

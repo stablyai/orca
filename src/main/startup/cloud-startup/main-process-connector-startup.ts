@@ -14,6 +14,7 @@ import { onSystemResume } from '../../power/system-power-lifecycle'
 import { whenBotSubsystemsLoaded } from '../../runtime/construction/bot-subsystems-slot'
 import { remoteCliBrowserScopeWorkspaceId } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { mainProcessState as state } from '../main-process-state'
+import { installChatAppAccounts } from '../plugin-startup/install-chat-app-accounts'
 import {
   isMainProcessCloudFenced,
   mainProcessConnectorCloud,
@@ -44,6 +45,9 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
       kind: serve ? 'serve' : 'desktop',
       isFenced: isMainProcessCloudFenced
     })
+    if (!serve) {
+      installChatAppAccounts(runtime, state.store, userDataPath)
+    }
     if (deferred) {
       connectWhenProxyReady()
       // Shares read while no connector ran found none.
