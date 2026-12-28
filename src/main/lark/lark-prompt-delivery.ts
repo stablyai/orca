@@ -26,7 +26,7 @@ import {
   mapLarkCardText,
   type LarkCardText
 } from './lark-card-words'
-import { isLarkAuthError, isLarkTransientError } from './lark-http-transport'
+import { LarkApiError } from './lark-http-transport'
 import { larkMentionText } from './lark-mentions'
 import { escapeCardMarkdown, truncateUtf8 } from './lark-progress-cards'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
@@ -142,6 +142,9 @@ export async function postLarkPromptCard(
     : null
 }
 
+// 230031 older than 14 days; 230011 recalled; 230110 deleted: https://open.larksuite.com/document/server-docs/im-v1/message-card/patch
+const UNEDITABLE_CODES = new Set([230031, 230011, 230110])
+
 /** Posts an item's question card, or rewrites the one at `ref`; its message id. */
 export async function putLarkItemCard(
   client: LarkRestClient,
@@ -182,10 +185,10 @@ export async function putLarkItemCard(
       await client.patchCardMessage(ref, card)
       return ref
     } catch (error) {
-      if (isLarkTransientError(error) || isLarkAuthError(error)) {
+      if (!(error instanceof LarkApiError && UNEDITABLE_CODES.has(error.code ?? 0))) {
         throw error
       }
-      // Refused for good, as for a message older than 14 days: an open question is posted anew.
+      // An open question is posted anew.
       if (closed) {
         return ref
       }

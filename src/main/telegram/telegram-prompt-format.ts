@@ -163,11 +163,15 @@ export async function putTelegramItemCard(
       await client.editMessageText({ ...message, messageId: Number(ref) })
       return ref
     } catch (error) {
-      if (!(error instanceof TelegramApiError) || error.httpStatus !== 400) {
+      const why = error instanceof TelegramApiError ? error.description : ''
+      if (/not modified/i.test(why)) {
+        return ref
+      }
+      if (!/message to edit not found|message can't be edited/i.test(why)) {
         throw error
       }
-      // Refused for good. Unless the message already reads so, an open question is posted anew.
-      if (closed || /not modified/i.test(error.description)) {
+      // Refused for good: an open question is posted anew.
+      if (closed) {
         return ref
       }
     }

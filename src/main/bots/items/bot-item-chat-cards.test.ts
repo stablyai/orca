@@ -370,8 +370,11 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     expect(await put(lark(230031, 400), card)).toBe('new')
     expect(await put(lark(230031, 400), closed)).toBe('old')
     await expect(put(lark(1, 503), card)).rejects.toThrow('refused')
+    await expect(put(lark(230027, 400), closed)).rejects.toThrow('refused')
+    await expect(put(lark(99991663, 400), closed)).rejects.toThrow('refused')
     expect(await put(telegram('Bad Request: message to edit not found'), card)).toBe('9')
     expect(await put(telegram('Bad Request: message is not modified'), card)).toBe('5')
+    await expect(put(telegram('Bad Request: chat not found'), closed)).rejects.toThrow('chat not')
     await expect(put(new Error('offline'), card)).rejects.toThrow('offline')
   })
 
