@@ -902,6 +902,12 @@
       "xhighShort": "Sehr hoch"
     },
     "sessionOptionPickers": {
+      "notDetected": "Auf diesem Host nicht erkannt",
+      "signInScope": "Anmeldung für alle Antigravity-Chats auf diesem Host",
+      "retrySignInMethod": "Anmeldemethode konnte nicht bestätigt werden. Zum Wiederholen tippen.",
+      "gateway": "Konfiguriertes Gateway",
+      "googleAccount": "Google-Konto",
+      "geminiApiKey": "Gemini-API-Schlüssel",
       "dispatchUnconfirmed": "An den Agenten gesendet — nicht bestätigt",
       "modelFullAccessLabel": "Modell, {{value}}, Vollzugriff",
       "modelLabel": "Modell, {{value}}",

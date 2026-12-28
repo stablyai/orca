@@ -828,6 +828,12 @@
       "signInForModels": "Войдите, чтобы увидеть доступные вам модели."
     },
     "sessionOptionPickers": {
+      "notDetected": "Не обнаружено на этом хосте",
+      "signInScope": "Вход для всех чатов Antigravity на этом хосте",
+      "retrySignInMethod": "Не удалось подтвердить способ входа. Нажмите, чтобы повторить.",
+      "gateway": "Настроенный шлюз",
+      "googleAccount": "Аккаунт Google",
+      "geminiApiKey": "Ключ API Gemini",
       "dispatchUnconfirmed": "Отправлено агенту — получение не подтверждено",
       "modelFullAccessLabel": "Модель: {{value}}, полный доступ",
       "modelLabel": "Модель: {{value}}",

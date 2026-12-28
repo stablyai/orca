@@ -913,6 +913,12 @@
       "xhighShort": "Extra"
     },
     "sessionOptionPickers": {
+      "notDetected": "Non détecté sur cet hôte",
+      "signInScope": "Connexion à tous les chats Antigravity de cet hôte",
+      "retrySignInMethod": "Impossible de confirmer le mode de connexion. Appuyez pour réessayer.",
+      "gateway": "Passerelle configurée",
+      "googleAccount": "Compte Google",
+      "geminiApiKey": "Clé API Gemini",
       "dispatchUnconfirmed": "Envoyé à l'agent — non confirmé",
       "modelFullAccessLabel": "Modèle, {{value}}, accès complet",
       "modelLabel": "Modèle, {{value}}",

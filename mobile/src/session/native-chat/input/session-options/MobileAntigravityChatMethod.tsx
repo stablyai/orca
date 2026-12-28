@@ -7,46 +7,84 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 
 export type AntigravityChatHost = { client: RpcClient; hostId: string }
 
+type Method = NonNullable<AntigravityChatMethodState>['method']
+
+// A picker can unmount while the host is still committing a switch.
+type Request = Promise<AntigravityChatMethodState>
+const switches = new Map<string, { client: RpcClient; task: Request }>()
+
+async function requestMethod(host: AntigravityChatHost, method?: Method): Request {
+  const { client, hostId } = host
+  const pending = switches.get(hostId)
+  if (pending) {
+    if (pending.client === client) {
+      return pending.task
+    }
+    // A replacement client needs its own read, even if the previous connection failed.
+    await pending.task.catch(() => null)
+    return requestMethod(host, method)
+  }
+  const task = antigravityChatMethod
+    .request(client, method ? { method } : {}, {
+      timeoutMs: 20_000
+    })
+    .then(antigravityChatMethod.interpret)
+  if (!method) {
+    return task
+  }
+  switches.set(hostId, { client, task })
+  try {
+    return await task
+  } finally {
+    switches.delete(hostId)
+  }
+}
+
 export function MobileAntigravityChatMethod({
-  host: { client },
+  host: { client, hostId },
   disabled
 }: {
   host: AntigravityChatHost
   disabled: boolean
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
-  const [state, setState] = useState<AntigravityChatMethodState>(null)
+  const [result, setResult] = useState<{
+    client: RpcClient
+    state: AntigravityChatMethodState
+    failed: boolean
+  } | null>(null)
   const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const inFlight = useRef(false)
+  const active = useRef<Request | null>(null)
   const request = useCallback(
-    async (method?: NonNullable<AntigravityChatMethodState>['method']) => {
-      if (inFlight.current) {
+    async (method?: Method) => {
+      if (active.current) {
         return
       }
-      inFlight.current = true
+      const task = requestMethod({ client, hostId }, method)
+      active.current = task
       setPending(true)
-      setFailed(false)
-      try {
-        const reply = await antigravityChatMethod.request(client, method ? { method } : {}, {
-          timeoutMs: 20_000
-        })
-        setState(antigravityChatMethod.interpret(reply))
-      } catch {
-        setState(null)
-        setFailed(true)
-      } finally {
-        inFlight.current = false
+      const next = await task.then(
+        (state) => ({ client, state, failed: false }),
+        () => ({ client, state: null, failed: true })
+      )
+      if (active.current === task) {
+        active.current = null
+        setResult(next)
         setPending(false)
       }
     },
-    [client]
+    [client, hostId]
   )
 
   useEffect(() => {
     void request()
+    return () => {
+      active.current = null
+    }
   }, [request])
 
+  const state = result?.client === client ? result.state : null
+  const failed = result?.client === client && result.failed
   if (!state && !failed) {
     return null
   }
@@ -55,6 +93,7 @@ export function MobileAntigravityChatMethod({
   return (
     <>
       <SectionHeader
+        wrapTitle
         title={
           pending
             ? t('chat.sessionOptionPickers.applying', 'Applying…')
@@ -72,6 +111,7 @@ export function MobileAntigravityChatMethod({
               'Couldn’t confirm sign-in method. Tap to retry.'
             )}
             wrapTitle
+            disabled={pending}
             onPress={() => void request()}
           />
         ) : null}

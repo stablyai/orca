@@ -831,6 +831,12 @@
       "xhighShort": "XHigh"
     },
     "sessionOptionPickers": {
+      "notDetected": "此主机上未检测到",
+      "signInScope": "此主机上所有 Antigravity 聊天的登录方式",
+      "retrySignInMethod": "无法确认登录方式。点按以重试。",
+      "gateway": "已配置的网关",
+      "googleAccount": "Google 账号",
+      "geminiApiKey": "Gemini API 密钥",
       "dispatchUnconfirmed": "已发送给智能体 — 尚未确认",
       "modelFullAccessLabel": "模型，{{value}}，完全访问权限",
       "modelLabel": "模型，{{value}}",

@@ -36,14 +36,14 @@ const chatLaunchEnv = (runtime: OrcaRuntimeService) => () =>
 const apiKeyStatus = (runtime: OrcaRuntimeService) =>
   chatApiKey.readAntigravityChatApiKeyStatus(chatLaunchEnv(runtime))
 
-function detectChatAuth(runtime: OrcaRuntimeService) {
+function detectChatAuth(runtime: OrcaRuntimeService, verifySavedKey = false) {
   // One environment read serves the key check and the ADC lookup.
   const env = chatLaunchEnv(runtime)()
   const launchEnv = () => env
   return detectAntigravityChatAuth({
     config: () => chatAuth.readAntigravityChatAuthConfig(runtime.requireStore()),
     launchEnv,
-    apiKeyStatus: () => chatApiKey.readAntigravityChatApiKeyStatus(launchEnv),
+    apiKeyStatus: () => chatApiKey.readAntigravityChatApiKeyStatus(launchEnv, verifySavedKey),
     agyVersion: readyAntigravityHostAcpVersion,
     agySignedOut: chatRoute.lastAntigravityAgySignedOut
   })
@@ -269,7 +269,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: paramsSchema.AntigravityChatMethodParams,
     handler: async ({ method }, { runtime }): Promise<paramsSchema.AntigravityChatMethodState> => {
-      const detected = await detectChatAuth(runtime)
+      const detected = await detectChatAuth(runtime, method === 'gemini-api-key')
       const store = runtime.requireStore()
       const current = chatAuth.readAntigravityChatAuthConfig(store)
       // Leave Enterprise and Agent Platform configurations under desktop control.
@@ -279,10 +279,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       const gateway = detected.gateway?.available === true
       const google = gateway || detected.googleSignIn.personal
       const apiKey = detected.apiKey.available
+      if (method && !(method === 'oauth-personal' ? google : apiKey)) {
+        throw new Error('This sign-in method is unavailable on the host.')
+      }
       if (method && method !== current.method) {
-        if (!(method === 'oauth-personal' ? google : apiKey)) {
-          throw new Error('This sign-in method is unavailable on the host.')
-        }
         await chatAuth.applyAntigravityChatAuthConfig(
           store,
           { ...current, method },

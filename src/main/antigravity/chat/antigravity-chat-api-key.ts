@@ -6,6 +6,7 @@ import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import {
   clearAntigravityChatApiKey,
   hasAntigravityChatApiKey,
+  readAntigravityChatApiKey,
   saveAntigravityChatApiKey
 } from './antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from './antigravity-chat-credential'
@@ -31,9 +32,14 @@ async function assertGoogleAcceptsKey(apiKey: string): Promise<void> {
 }
 
 export async function readAntigravityChatApiKeyStatus(
-  launchEnv: () => Promise<Readonly<Record<string, string>>>
+  launchEnv: () => Promise<Readonly<Record<string, string>>>,
+  verifySavedKey = false
 ): Promise<AntigravityChatApiKeyStatus> {
-  const [saved, env] = await Promise.all([hasAntigravityChatApiKey(), launchEnv()])
+  // Only an explicit switch may prompt the host keychain. Passive detection checks file presence.
+  const [saved, env] = await Promise.all([
+    verifySavedKey ? readAntigravityChatApiKey().then(Boolean) : hasAntigravityChatApiKey(),
+    launchEnv()
+  ])
   return { saved, inEnvironment: envHasGeminiApiKey(env) }
 }
 

@@ -831,6 +831,12 @@
       "xhighShort": "XHigh"
     },
     "sessionOptionPickers": {
+      "notDetected": "在此主機上未偵測到",
+      "signInScope": "此主機上所有 Antigravity 聊天的登入方式",
+      "retrySignInMethod": "無法確認登入方式。點一下即可重試。",
+      "gateway": "已設定的閘道",
+      "googleAccount": "Google 帳戶",
+      "geminiApiKey": "Gemini API 金鑰",
       "dispatchUnconfirmed": "已傳送給代理程式 — 尚未確認",
       "modelFullAccessLabel": "模型，{{value}}，完整存取權",
       "modelLabel": "模型，{{value}}",

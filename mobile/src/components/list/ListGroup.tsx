@@ -74,6 +74,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
 // Kept beside ListGroup: as its own module it costs the page bundle a shared chunk under the asset ceiling.
 type SectionHeaderProps = {
   title: string
+  wrapTitle?: boolean
   /** How many rows the section holds, drawn right after the title: "acme-web 4". */
   count?: number
   /** Inline after the title and optional count. */
@@ -102,6 +103,7 @@ type SectionHeaderProps = {
 /** A section's label above a ListGroup: 13 pt by default, or 16 pt Semibold with variant="prominent". */
 export function SectionHeader({
   title,
+  wrapTitle,
   count,
   titleAccessory,
   disclosureBand,
@@ -126,7 +128,7 @@ export function SectionHeader({
         {clipMiddle ? (
           <MiddleClippedText style={titleStyle}>{title}</MiddleClippedText>
         ) : (
-          <Text style={titleStyle} numberOfLines={1}>
+          <Text style={titleStyle} numberOfLines={wrapTitle ? undefined : 1}>
             {title}
           </Text>
         )}

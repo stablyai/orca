@@ -901,6 +901,12 @@
       "xhighShort": "超高"
     },
     "sessionOptionPickers": {
+      "notDetected": "このホストでは未検出",
+      "signInScope": "このホストの全 Antigravity チャットのログイン方法",
+      "retrySignInMethod": "ログイン方法を確認できませんでした。タップして再試行してください。",
+      "gateway": "設定済みのゲートウェイ",
+      "googleAccount": "Google アカウント",
+      "geminiApiKey": "Gemini API キー",
       "dispatchUnconfirmed": "Agent に送信済み — 未確認",
       "modelFullAccessLabel": "モデル、{{value}}、フルアクセス",
       "modelLabel": "モデル、{{value}}",

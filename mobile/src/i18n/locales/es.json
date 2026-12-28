@@ -896,6 +896,12 @@
       "signInForModels": "Inicia sesión para ver los modelos que puedes usar."
     },
     "sessionOptionPickers": {
+      "notDetected": "No se detectó en este equipo",
+      "signInScope": "Acceso a todos los chats de Antigravity en este equipo",
+      "retrySignInMethod": "No se pudo confirmar el método de inicio de sesión. Toca para reintentar.",
+      "gateway": "Puerta de enlace configurada",
+      "googleAccount": "Cuenta de Google",
+      "geminiApiKey": "Clave de API de Gemini",
       "dispatchUnconfirmed": "Enviado al agente — sin confirmar",
       "modelFullAccessLabel": "Modelo, {{value}}, acceso total",
       "modelLabel": "Modelo, {{value}}",
