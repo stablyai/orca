@@ -1,6 +1,7 @@
 import { StructuredAgentSessionAcceptedSends } from './structured-agent-session-accepted-sends'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
@@ -9,7 +10,7 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/j
 import { createStructuredAgentSessionStatusReader } from './structured-agent-session-status-reader'
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
-  structuredAgentSessionNamingSnapshot,
+  structuredAgentSessionNamingPart,
   notifyStructuredStatusObservers,
   notifyStructuredStatusPublication,
   type StatusFeedSession,
@@ -41,9 +42,6 @@ import {
   type StatusProjectionObserver
 } from './structured-agent-session-status-publish-queue'
 
-/** About 0.5 MB of usual names and 2 MB of the longest; a paired connection refuses a 4 MiB message. */
-const NAMES_PER_PART = 3_000
-
 export class StructuredAgentSessionStatusFeed {
   private readonly ownership = new StructuredAgentSessionStatusOwnership(() => this.deps)
   private readonly subscriptions = new StructuredAgentSessionStatusSubscriptions()
@@ -70,11 +68,14 @@ export class StructuredAgentSessionStatusFeed {
     this.deps.logger.warn(message, { scope, sessionId, error })
 
   subscribe(subscriber: StructuredAgentSessionStatusSubscriber): () => void {
-    let laterNames: string[] = []
+    let chats: AgentSessionConversationView[] = []
+    let named = 0
     // Naming completion must be observable even if a held journal cannot be read.
     if (!subscriber.rowsOnly && (this.deps.namingActiveSessionIds || this.deps.listConversations)) {
-      laterNames = this.deps.listConversations?.().map(({ sessionId }) => sessionId) ?? []
-      this.emitNames(subscriber, laterNames.splice(0, NAMES_PER_PART))
+      chats = this.deps.listConversations?.() ?? []
+      const first = structuredAgentSessionNamingPart(this.deps, chats.length, (i) => chats[i]!)
+      this.subscriptions.emit(subscriber, first.event)
+      named = first.next
     }
     // Reproject before registering: existing readers get changes; the new reader gets one snapshot.
     for (const [sessionId] of this.deps.sessions) {
@@ -85,36 +86,34 @@ export class StructuredAgentSessionStatusFeed {
       type: 'snapshot',
       sessions: retainedStructuredStatusSummaries(this.published.values(), this.deps)
     })
-    if (laterNames.length > 0) {
-      void this.emitLaterNames(subscriber, laterNames)
+    if (named < chats.length) {
+      void this.emitLaterNames(subscriber, chats, named)
     }
     return unsubscribe
-  }
-
-  private emitNames(
-    subscriber: StructuredAgentSessionStatusSubscriber,
-    sessionIds: readonly string[]
-  ): void {
-    this.subscriptions.emit(subscriber, structuredAgentSessionNamingSnapshot(this.deps, sessionIds))
   }
 
   /** Each chat is read as its part goes, so a rename or delete sent meanwhile is never undone. */
   private async emitLaterNames(
     subscriber: StructuredAgentSessionStatusSubscriber,
-    sessionIds: readonly string[]
+    chats: readonly AgentSessionConversationView[],
+    named: number
   ): Promise<void> {
+    const wanted = (): boolean => this.subscriptions.has(subscriber)
+    const read = (index: number) => this.deps.getConversation(chats[index]!.sessionId)
     try {
-      for (let from = 0; from < sessionIds.length; from += NAMES_PER_PART) {
-        await (subscriber.waitForRoom ?? yieldToEventLoop)()
-        if (!this.subscriptions.has(subscriber)) {
+      while (named < chats.length) {
+        await (subscriber.waitForRoom?.(wanted) ?? yieldToEventLoop())
+        if (!wanted()) {
           return
         }
-        this.emitNames(subscriber, sessionIds.slice(from, from + NAMES_PER_PART))
+        const part = structuredAgentSessionNamingPart(this.deps, chats.length, read, named)
+        this.subscriptions.emit(subscriber, part.event)
+        named = part.next
       }
     } catch (error) {
       this.deps.logger.warn('sending chat names failed', { scope: 'status-names', error })
       // Ended, the reader asks again instead of keeping part of the names.
-      if (this.subscriptions.has(subscriber)) {
+      if (wanted()) {
         this.subscriptions.unsubscribe(subscriber.id)
       }
     }
@@ -181,7 +180,8 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Naming activity is published even when the chat has no retained status row. */
   publishConversationName(sessionId: string): void {
-    this.broadcast(structuredAgentSessionNamingSnapshot(this.deps, [sessionId]))
+    const read = () => this.deps.getConversation(sessionId)
+    this.broadcast(structuredAgentSessionNamingPart(this.deps, 1, read).event)
     this.publishRecordNotes(sessionId)
   }
 

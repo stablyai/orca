@@ -311,6 +311,7 @@ describe('the first list of chat names', () => {
   // One message over 4 MiB is refused whole, which left a paired reader with no names and no status.
   it('fits a paired connection at any size, and no part undoes a rename or delete sent before it', async () => {
     const longName = '名'.repeat(200)
+    const longError = '名'.repeat(1_024)
     const chats = new Map(
       Array.from({ length: 8_000 }, (_, index) => [
         `chat-${index}`,
@@ -326,6 +327,7 @@ describe('the first list of chat names', () => {
       sessions: new Map(),
       getConversation: (sessionId) => chats.get(sessionId) ?? null,
       listConversations: () => [...chats.values()],
+      namingFailure: () => ({ message: longError, failedAt: 1, forName: longName }),
       now: () => 10_000,
       logger: { warn: vi.fn(), error: vi.fn() }
     })

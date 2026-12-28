@@ -166,7 +166,7 @@ export class DeviceRequests {
         pairing: socketPairingRpcContext(this.host.relayPairing.provider, authenticatedSocket),
         ...paired,
         signal,
-        ...(ws ? { waitForOutboundRoom: () => waitForOutboundRoom(ws) } : {}),
+        ...(ws ? { waitForOutboundRoom: (wanted) => waitForOutboundRoom(ws, wanted) } : {}),
         sendBinary: channel?.sendBinary ?? sendBinary,
         registerBinaryStreamHandler: (streamId, handler) =>
           this.host.binaryStreams.onTerminalFrame(connectionId, streamId, handler),

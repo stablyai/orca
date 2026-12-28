@@ -131,14 +131,13 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
               ...event,
               ...(event.conversationNames
                 ? {
-                    conversationNames: event.conversationNames.filter((note) => {
-                      const record = host.deps.store.getConversation(note.sessionId)
-                      return (
-                        record &&
-                        clientReadsStructuredSessionAgent(ctx, record.provider) &&
-                        listed(note.sessionId)
-                      )
-                    })
+                    // A note's agent is its record's, read in this same turn.
+                    conversationNames: event.conversationNames.filter(
+                      ({ sessionId, agent }) =>
+                        agent !== undefined &&
+                        clientReadsStructuredSessionAgent(ctx, agent) &&
+                        listed(sessionId)
+                    )
                   }
                 : {}),
               ...(event.namingActiveSessionIds
