@@ -19,6 +19,7 @@ const REFRESH_EARLY_MS = 5 * 60_000
 // A caller that keeps being refused must not spend a refresh each time.
 const REFUSED_TOKEN_MIN_AGE_MS = 60_000
 const LATE_LINK_MS = 500
+const KEYCHAIN_RETRY_MS = 500
 
 const RETURNED_ERRORS: Record<string, SignInResult | undefined> = {
   access_denied: 'cancelled',
@@ -69,7 +70,10 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
 
   /** At start and on each return to the app: whatever an earlier try could not finish. */
   async function catchUp(): Promise<void> {
-    if (!(await store.load())) {
+    if (!(await load())) {
+      await new Promise((resolve) => setTimeout(resolve, KEYCHAIN_RETRY_MS))
+    }
+    if (!(await load())) {
       // Not signed out, only unreadable: the app is as it was before sign-in until a later try.
       open = null
       return show()
@@ -191,8 +195,17 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     }
   }
 
+  async function load(): Promise<boolean> {
+    const loaded = await store.load()
+    if (state === 'off' && store.current.session) {
+      // The keychain could not be read at start.
+      show()
+    }
+    return loaded
+  }
+
   async function freshToken(refusedToken?: string): Promise<PhoneToken> {
-    if (!(await store.load())) {
+    if (!(await load())) {
       return { status: 'unavailable' }
     }
     const usable = (session: PhoneSession, earlyMs: number): boolean => {
@@ -211,10 +224,6 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     const { session } = store.current
     if (!session) {
       return { status: 'signed-out' }
-    }
-    if (state === 'off') {
-      // The keychain could not be read at start.
-      show()
     }
     if (!usable(session, 0)) {
       return { status: 'unavailable' }
@@ -301,7 +310,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       }
     },
     signInKey: () => store.signInKey(),
-    load: () => store.load(),
+    load,
     ...phoneAccountDeletion(service, store, freshToken, signOut)
   }
 }

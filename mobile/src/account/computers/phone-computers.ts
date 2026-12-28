@@ -8,7 +8,7 @@ import { loadHostCatalog } from '../../host-catalog/host-store'
 import { startPreProfilePairing } from '../../pairing/pre-profile-pairing-coordinator'
 import { isScanRunning, subscribeRunningScans } from '../../pairing/running-scans'
 import { phoneAccount, type PhoneAccount } from '../phone-account'
-import { hasLeft, isReadable, readAccountList, type AccountList } from './account-computers'
+import { isReadable, readAccountList, type AccountList } from './account-computers'
 import { computersServiceUrl } from '../sign-in-service-url'
 import { askForCode, listComputers, type OpenRefusal } from './computers-service'
 
@@ -19,7 +19,6 @@ export type PhoneComputersState = {
   list: AccountList | null
   /** `off`: this build lists none. `unreachable`: the newest try got no readable answer. */
   problem: 'off' | 'unreachable' | null
-  signedIn: boolean
 }
 
 export type OpenResult = { status: 'opened'; hostId: string } | { status: OpenRefusal }
@@ -40,8 +39,8 @@ export type PhoneComputers = {
   start: (removeHost: RemoveHost) => () => void
 }
 
-const UNKNOWN: PhoneComputersState = { list: null, problem: null, signedIn: false }
-const SWITCHED_OFF: PhoneComputersState = { ...UNKNOWN, problem: 'off' }
+const UNKNOWN: PhoneComputersState = { list: null, problem: null }
+const SWITCHED_OFF: PhoneComputersState = { list: null, problem: 'off' }
 
 const OFF: PhoneComputers = {
   getState: () => SWITCHED_OFF,
@@ -72,12 +71,7 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     if (current !== undefined) {
       // Together, so one that is slow keeps no other's connection open.
       await Promise.allSettled(
-        hosts
-          .filter(
-            (host) =>
-              isLeftover(host, hosts, current) || (host.openedBy && hasLeft(host, state.list))
-          )
-          .map(({ id }) => removeHost(id))
+        hosts.filter((host) => isLeftover(host, hosts, current)).map(({ id }) => removeHost(id))
       )
     }
   }
@@ -93,7 +87,7 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     // One still running answers for the sign-in before.
     refreshing = null
     dropSharedHostListLoad()
-    show({ ...UNKNOWN, signedIn: !!current })
+    show(UNKNOWN)
     void removeLeftovers().catch(() => {})
   }
 
@@ -120,12 +114,7 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
         refreshing = null
         const list = answer ? readAccountList(answer, state.list) : state.list
         const problem = answer && isReadable(answer) ? null : 'unreachable'
-        const before = state.list
-        show(replaceEqualDeep<PhoneComputersState>(state, { list, problem, signedIn: true }))
-        if (list?.complete && state.list !== before) {
-          // Or one that left would be back after a restart, until the next list.
-          void removeLeftovers().catch(() => {})
-        }
+        show(replaceEqualDeep<PhoneComputersState>(state, { list, problem }))
       })
     refreshing = asked
     return asked

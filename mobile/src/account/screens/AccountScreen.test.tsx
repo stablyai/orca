@@ -72,9 +72,10 @@ vi.mock('../computers/use-account-computers', () => ({ useSignInKey: () => accou
 
 const sheet = () => shown.sheet.step
 
-async function openAccount(): Promise<void> {
+async function openAccount(): Promise<() => Promise<void>> {
   const { AccountScreen } = await import('./AccountScreen')
-  await act(async () => void create(<AccountScreen />))
+  const drawn = await act(async () => create(<AccountScreen />))
+  return () => act(async () => drawn.update(<AccountScreen />))
 }
 
 beforeEach(() => {
@@ -134,9 +135,9 @@ it('never says nothing was changed when it could not check, as an earlier try ma
 
 it('closes at once for a person who is signed out while the deletion is out', async () => {
   account.start = () => new Promise(() => {})
-  await openAccount()
+  const redraw = await openAccount()
   await act(async () => shown.sheet.onDelete('alex@example.com'))
   Object.assign(account, { email: null, signIn: null })
-  await act(async () => shown.sheet.onClose())
+  await redraw()
   expect(account.left).toBe(true)
 })

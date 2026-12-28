@@ -7,6 +7,7 @@ const device = vi.hoisted(() => ({
   keychain: new Map<string, string>(),
   storage: new Map<string, string>(),
   locked: false,
+  failsOnce: false,
   sheet: async (_pageUrl: string): Promise<{ type: string; url?: string }> => ({ type: 'cancel' })
 }))
 
@@ -20,7 +21,8 @@ vi.mock('expo-web-browser', () => ({
 }))
 vi.mock('expo-secure-store', () => {
   const unlocked = () => {
-    if (device.locked) {
+    if (device.locked || device.failsOnce) {
+      device.failsOnce = false
       throw new Error('keychain is locked')
     }
   }
@@ -339,6 +341,13 @@ it('does not take an unreadable keychain for signed out', async () => {
   expect(await account.freshToken()).toEqual({ status: 'unavailable' })
   device.locked = false
   expect(await account.freshToken()).toMatchObject({ status: 'ok', accessToken: 'access-1' })
+  expect(await settled(account)).toBe('alex@example.com')
+})
+
+it('tries once more by itself when the keychain can’t be read for a moment', async () => {
+  await signedInApp()
+  device.failsOnce = true
+  const account = await startApp()
   expect(await settled(account)).toBe('alex@example.com')
 })
 

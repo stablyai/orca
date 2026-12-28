@@ -15,8 +15,6 @@ type App = {
   computers: PhoneComputersState
   path: 'lan' | 'relay'
   rejected: boolean
-  asked: number
-  focused: boolean
   opened: string[]
   redialed: string[]
   pushed: unknown[]
@@ -26,11 +24,9 @@ type App = {
 const fresh = vi.hoisted(() => (): App => ({
   signInKey: 'me',
   account: { account: { email: 'alex@example.com' } },
-  computers: { list: null, problem: null, signedIn: true },
+  computers: { list: null, problem: null },
   path: 'lan',
   rejected: false,
-  asked: 0,
-  focused: true,
   opened: [],
   redialed: [],
   pushed: [],
@@ -51,7 +47,7 @@ vi.mock('lucide-react-native', () =>
 )
 vi.mock('expo-router', () => {
   const router = { push: (to: unknown) => void app.now.pushed.push(to) }
-  return { useRouter: () => router, useIsFocused: () => app.now.focused }
+  return { useRouter: () => router, useIsFocused: () => true }
 })
 vi.mock('../../components/nav-bar/NavBar', () => ({
   NavBar: ({ title }: { title?: string }) => ((app.now.title = title), null)
@@ -95,7 +91,7 @@ vi.mock('./phone-computers', () => ({
   phoneComputers: {
     subscribe: () => () => {},
     getState: () => app.now.computers,
-    refresh: async () => void (app.now.asked += 1),
+    refresh: async () => {},
     open: ({ name }: { name: string }) => (app.now.opened.push(name), new Promise(() => {}))
   }
 }))
@@ -115,8 +111,7 @@ const list = (...computers: ReturnType<typeof listed>[]): PhoneComputersState =>
     complete: true,
     settled: true
   },
-  problem: null,
-  signedIn: true
+  problem: null
 })
 const scanned: HomeComputer = {
   id: 'host-1',
@@ -187,6 +182,12 @@ it('leaves once another person signed in, and opens nothing for them', async () 
   expect(app.now).toMatchObject({ left: true, opened: ['Studio Mac'], title: undefined })
 })
 
+it('stays when the keychain could be read after all', async () => {
+  app.now.account = 'off'
+  await openPage('studio')
+  expect(app.now.left).toBe(false)
+})
+
 it.each([
   ['the phone lost its stored sign-in', { account: null }],
   // What that gives without a connection, and what a keychain gives that can't be read.
@@ -199,26 +200,6 @@ it.each([
   app.now.account = account
   await openPage('studio')
   expect(app.now.left).toBe(true)
-})
-
-it('asks for the list on a computer’s own page, and offers Remove only once it is read', async () => {
-  const { useCanRemove } = await import('./use-account-computers')
-  let removable: boolean | undefined
-  const Page = ({ host }: { host: HomeComputer }) => ((removable = useCanRemove(host)), null)
-  const shown = async (host: HomeComputer) => {
-    await draw(Page, { host: { ...host } })
-    return { removable, asked: app.now.asked }
-  }
-  app.now.focused = false
-  expect(await shown(scanned)).toEqual({ removable: false, asked: 0 })
-  app.now.focused = true
-  // One from the sign-in is known to be on the account.
-  expect(await shown({ ...scanned, openedBy: 'me' })).toEqual({ removable: false, asked: 0 })
-  expect(await shown(scanned)).toEqual({ removable: false, asked: 1 })
-  app.now.computers = list(listed('studio', 'Studio Mac'))
-  expect((await shown(scanned)).removable).toBe(false)
-  app.now.computers = list(listed('office', 'Office Mac mini'))
-  expect((await shown(scanned)).removable).toBe(true)
 })
 
 it('pairs anew on Reconnect only a computer from the sign-in that refuses the phone', async () => {

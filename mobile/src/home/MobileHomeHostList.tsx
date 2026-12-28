@@ -184,7 +184,7 @@ type MobileHomeHostRowProps = Pick<
   item: HomeComputer
   needsYou: number
   seenAgo: string | undefined
-  /** None for one that is, or may be, on the account. */
+  /** None for one that is on the account. */
   onRemove: MobileHomeHostListProps['onRemove'] | undefined
 }
 
