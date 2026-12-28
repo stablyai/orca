@@ -26,7 +26,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
     handler: async (params, { runtime }) => {
       const store = runtime.requireStore()
       // Read only: a refused run must not prepare a push target; createTerminal below does that for an accepted one.
-      const workspace = await runtime.resolveTerminalWorkspaceLaunchScope(
+      const workspace = await runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope(
         params.worktree,
         undefined,
         {
