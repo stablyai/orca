@@ -251,6 +251,7 @@ it('names on the post what a button may cut, and leaves it to Orca without room 
 })
 
 it.each([
+  ['is not all of what runs', { isPartial: true }],
   ['is too long for one post', { summary: `echo ${'x'.repeat(200)}; rm -rf .` }],
   ['was cut before', { summary: `rm -rf .${PROMPT_CUT_LINE}` }],
   [

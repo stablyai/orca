@@ -5,7 +5,7 @@ import { CONNECTOR_PROMPT_LIMITS } from '#shared/connectors/connector-cloud-cont
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 import { closeBlock, fitPromptWords, PROMPT_CUT_LINE } from './cut-prompt-text'
 
-type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
+export type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
 
 const BEFORE_CMD_BOUNDARY = /[\s`'"([:]/
 const AFTER_CMD_BOUNDARY = /[\s`'")\],.;!?]/

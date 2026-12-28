@@ -343,10 +343,9 @@ export class ChatAppQuestions {
     const limits = outbox.connectionOf(account)?.limits
     const isApproval = prompt.kind === 'approval'
     // An approval, or something that Orca itself asks.
-    const decides =
-      !masked && prompt.kind !== 'unsupported' && !choices ? prompt.options : undefined
-    const whole = decides && limits ? await approvalInOnePost(text, decides, limits.text) : null
-    const options = choices ?? (whole ? decides : undefined) ?? []
+    const decides = !masked && prompt.kind !== 'unsupported' && !choices ? prompt : undefined
+    const whole = decides && limits ? await approvalInOnePost(decides, text, limits.text) : null
+    const options = choices ?? (whole ? decides?.options : undefined) ?? []
     const buttons = buttonsOf(options, limits?.buttons?.max, token, isApproval)
     const list = fitOptionMeanings((room) => optionMeanings(choices ?? [], room, true).join('\n'))
     const how = takesWords
