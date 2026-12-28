@@ -24,7 +24,6 @@ export function useNativeChatCliUpdate(
   const {
     update,
     channelLag,
-    installedVersion,
     run,
     updated,
     start: startUpdate,
@@ -43,9 +42,8 @@ export function useNativeChatCliUpdate(
   const openFailure = useCallback(() => openUpdateFailure(start), [openUpdateFailure, start])
   const supported = agent !== undefined && isAgentCliUpdateAgent(agent)
   return useMemo(
-    () =>
-      supported ? { update, channelLag, installedVersion, run, updated, start, openFailure } : null,
-    [supported, update, channelLag, installedVersion, run, updated, start, openFailure]
+    () => (supported ? { update, channelLag, run, updated, start, openFailure } : null),
+    [supported, update, channelLag, run, updated, start, openFailure]
   )
 }
 
