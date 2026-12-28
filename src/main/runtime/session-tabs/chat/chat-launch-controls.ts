@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { ConversationInOtherTerminal } from '../../terminal/launch/conversation-in-other-terminal'
 import { MobileChatForkCreation } from '../../terminal/launch/mobile-terminal-chat-fork-create'
 import type { ChatTabsDeps } from './chat-tabs-contract'
@@ -33,6 +34,7 @@ function createModelCatalogFolder({
       folderConnectionId: (folder) => workspaceSelection.folderConnectionId(folder),
       explicitWorktreeId: (selector) => catalog.getValidatedExplicitWorktreeIdSelector(selector),
       selectRepos: (selector) => catalog.workspaceSelectors.selectRepos(selector),
+      resolveScopedId: (id) => catalog.worktreeCatalog.resolveScopedId(id, LOCAL_EXECUTION_HOST_ID),
       buildWorktree: (worktreeId) => catalog.worktreeCatalog.fromId(worktreeId)
     },
     chatHost.structuredSessionLocations

@@ -1,3 +1,4 @@
+import type { ClientReadableSettingKey } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
@@ -62,19 +63,24 @@ const CLIENT_READABLE_SETTINGS = {
   // Paired clients render the same + menu customization they can edit.
   newTabMenuLayout: { read: normalizeNewTabMenuLayout },
   floatingTerminalNewTabMenuLayout: { read: normalizeNewTabMenuLayout },
+  nativeChatTurnDiffSummary: {
+    ...ON_UNLESS_OFF,
+    leftOutOfUpdateReply: true,
+    windowMustSendBoolean: true
+  },
   nativeChatLinkBareGitHubReferences: {
     ...ON_UNLESS_OFF,
     leftOutOfUpdateReply: true,
     windowMustSendBoolean: true
   }
-} as const satisfies { readonly [K in keyof GlobalSettings]?: ClientReadableSetting<K> }
+} as const satisfies { readonly [K in ClientReadableSettingKey]: ClientReadableSetting<K> }
 
 type Declared = typeof CLIENT_READABLE_SETTINGS
 type KeyFlagged<Flag extends string> = {
   [K in keyof Declared]: Declared[K] extends Readonly<Record<Flag, true>> ? K : never
 }[keyof Declared]
 
-export type ClientReadableSettings = Pick<GlobalSettings, keyof Declared>
+export type ClientReadableSettings = Pick<GlobalSettings, ClientReadableSettingKey>
 export type SettingLeftOutOfUpdateReply = KeyFlagged<'leftOutOfUpdateReply'>
 
 const DECLARATIONS: { readonly [K in keyof Declared]: ClientReadableSetting<K> } =

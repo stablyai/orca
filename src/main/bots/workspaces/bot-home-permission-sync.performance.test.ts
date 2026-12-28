@@ -1,4 +1,4 @@
-import { countIo, expectIoAtScale } from '../../../shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { expect, it } from 'vitest'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { makeTestBot } from '../core/bot.test-fixture'
@@ -15,10 +15,16 @@ it('skips storage for pinned bots and reads group records once for Default bots'
     let opens = 0
     const runtime = {
       bots: { list: () => bots, setHomePermissionFollowed: async () => {} },
-      requireStore: () => ({ getSettings: () => ({}) }),
-      getExistingOrchestrationDbForReceipts: () => {
-        opens++
-        return db
+      parts: {
+        host: {
+          requireStore: () => ({ getSettings: () => ({}) })
+        },
+        orchestration: {
+          getExistingOrchestrationDbForReceipts: () => {
+            opens++
+            return db
+          }
+        }
       }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the permission sweep uses this runtime.

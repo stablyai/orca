@@ -1,7 +1,7 @@
 import { realpath as localRealpath } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
-import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookTarget } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { dirnamePosix, realpath } from '../../agent-hooks/installation/remote/hook-sftp-operations'
 
 // Drive and UNC paths, foreign mounts, and any one-letter folder: WSL can mount drives at any root.

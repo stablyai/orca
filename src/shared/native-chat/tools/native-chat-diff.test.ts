@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diffFromText, diffFromToolCall } from './native-chat-diff'
+import { diffForToolCallRow, diffFromText, diffFromToolCall } from './native-chat-diff'
 
 const NO_NEWLINE = '\\ No newline at end of file'
 
@@ -27,6 +27,31 @@ describe('diffFromToolCall', () => {
       { kind: 'del', text: 'old' },
       { kind: 'add', text: 'new' }
     ])
+  })
+
+  it('shows a lowercase edit once: from its input, or from its own Diff row when done', () => {
+    const call = (
+      name: string,
+      state: 'running' | 'completed' | 'failed',
+      input: Record<string, unknown>
+    ) => ({ type: 'tool-call' as const, name, state, input })
+    const edit = { filePath: '/repo/a.txt', oldString: 'before', newString: 'after' }
+    const lines = [
+      { kind: 'meta', text: '/repo/a.txt' },
+      { kind: 'del', text: 'before' },
+      { kind: 'add', text: 'after' }
+    ]
+    expect(diffForToolCallRow(call('edit', 'running', edit), true)).toEqual(lines)
+    expect(diffForToolCallRow(call('edit', 'failed', edit), true)).toEqual(lines)
+    expect(diffForToolCallRow(call('edit', 'completed', edit), true)).toBeNull()
+    // OpenCode 1.x sends no diff of its own for a write.
+    const write = { filePath: '/repo/b.txt', content: 'new' }
+    expect(diffForToolCallRow(call('write', 'completed', write), false)).toEqual([
+      { kind: 'meta', text: '/repo/b.txt' },
+      { kind: 'add', text: 'new' }
+    ])
+    const databaseWrite = { path: 'x.sqlite:table', content: '{"id":1}' }
+    expect(diffForToolCallRow(call('write', 'failed', databaseWrite), false)).toBeNull()
   })
 })
 

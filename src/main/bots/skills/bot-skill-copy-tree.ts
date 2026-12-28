@@ -3,8 +3,8 @@ import { createHash, type Hash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { join, sep } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { openDirectory } from '../../../shared/open-directory'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '#shared/open-directory'
 import { SKILL_PACKAGE_OBSERVATION_LIMITS } from '../../skills/package-archive/skill-package-identity'
 
 export type SkillCopyLimits = {

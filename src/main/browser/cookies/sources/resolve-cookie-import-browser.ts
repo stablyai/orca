@@ -1,9 +1,10 @@
 import {
   browserCookieImportFailure,
   type BrowserCookieImportFailure
-} from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { detectInstalledBrowserByFamily, selectBrowserProfile } from './browser-cookie-detection'
+} from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import { selectBrowserProfile } from './browser-cookie-detection'
 import type { DetectedBrowser } from './browser-cookie-source-profiles'
+import { detectInstalledBrowserByFamily } from './installed-browser-detection'
 
 // Electron-free, so the site-list worker resolves profiles exactly as the import does.
 /** The detected browser profile an import or listing reads, or why it can't be read. */

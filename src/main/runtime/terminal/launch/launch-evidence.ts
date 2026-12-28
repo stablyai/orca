@@ -1,5 +1,10 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig,
+  SleepingAgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
@@ -67,6 +72,30 @@ export function launchStatement(
   // An update may have replaced a handed-over agent, so its launch counts as none until proven.
   const unsure = !evidence || (evidence.kind === 'unknown' && !evidence.handedOver)
   return unsure ? undefined : (heldLaunchConfig(pty, agent) ?? null)
+}
+
+export type ReportedLaunch = {
+  agentType?: string
+  launchToken?: string
+  providerSession?: AgentProviderSessionMetadata
+}
+
+/** Main's word on the launch behind a report. One naming another launch than the held one keeps its
+ *  conversation's own saved settings. So does a row `atRest` that names none: a held launch saves its
+ *  settings with its first report, so other settings on that record are another launch's. */
+export function reportedLaunchStatement(
+  pty: PtyLaunchFacts | null | undefined,
+  report: ReportedLaunch,
+  saved: SleepingAgentSessionRecord | undefined,
+  atRest = false
+): SleepingAgentLaunchConfig | null | undefined {
+  const statement = launchStatement(pty, report.agentType)
+  const evidence = pty?.launchEvidence
+  const { launchToken } = report
+  if (evidence?.kind !== 'held' || launchToken === evidence.token || !(launchToken || atRest)) {
+    return statement
+  }
+  return recordLaunchConfigForStatus(saved, report) ?? (launchToken ? null : statement)
 }
 
 export function holdLaunch(

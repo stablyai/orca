@@ -14,7 +14,7 @@ import type {
   WslMoveTypingLockReason,
   WslMoveUnsavedFile,
   WslMoveWindowSave
-} from '../../../../shared/wsl-move/wsl-move-typing-lock'
+} from '#shared/wsl-move/wsl-move-typing-lock'
 import { unsavedFilesReloadLoses } from '../terminal-state/wsl-move-unsaved-text'
 
 export const WSL_MOVE_WINDOW_LOCK_LIMIT_MS = 20_000

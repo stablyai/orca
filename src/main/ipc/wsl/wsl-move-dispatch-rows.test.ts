@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_LOCATION,

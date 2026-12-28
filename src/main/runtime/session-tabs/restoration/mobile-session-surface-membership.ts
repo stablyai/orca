@@ -1,10 +1,10 @@
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncedLeaf
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { hasHostAuthoritativeTerminalMembership } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
 import type { PtyPane } from '../../terminal/surface/pty-pane-query'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'

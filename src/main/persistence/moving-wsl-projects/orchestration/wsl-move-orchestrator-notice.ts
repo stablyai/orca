@@ -8,12 +8,12 @@ import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger,
   WslMoveOrchestratorUserAction
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveVisibleNotice } from '#shared/wsl-move/wsl-move-orchestrator-notice'
 import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import { parkedNeedsAttention } from './wsl-move-orchestrator-park'
-import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 import {
   WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
   wslMoveBackoffOverADay

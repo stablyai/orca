@@ -5,7 +5,7 @@ import {
   readOrcaRootTrace,
   savedOrcaProfileMarkers,
   type OrcaRootTrace
-} from '../../../shared/agent-hook-listener/configuration/orca-root-trace-read'
+} from '#shared/agent-hook-listener/configuration/orca-root-trace-read'
 
 let traceAtEntry: OrcaRootTrace = 'unknown'
 

@@ -83,6 +83,7 @@ const GitDiffEncoding = lazyZodSchema(() =>
 export const GitDiff = lazyZodSchema(() =>
   GitFilePath.extend({
     staged: z.boolean(),
+    stagedInSubmodule: z.boolean().optional(),
     compareAgainstHead: z.boolean().optional(),
     encoding: GitDiffEncoding.optional(),
     oldPath: z.string().optional(),

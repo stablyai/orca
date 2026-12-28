@@ -11,6 +11,7 @@ import {
 import { WindowDestinationLabel } from '@/components/window-ownership/WindowDestinationLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  canMoveBetweenWindows,
   claimWindowItems,
   focusWindowByKey,
   isMainWindow,
@@ -49,12 +50,8 @@ export function BotBatchWindowMenuItems({
   onClearSelection?: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const supportsWindows =
-    typeof window !== 'undefined' &&
-    Boolean(window.api?.ownership) &&
-    typeof window.api?.runtime?.call === 'function'
   const showWindowSection =
-    supportsWindows &&
+    canMoveBetweenWindows() &&
     (isMainWindow() || poppedDirectClaims.length > 0 || moveDestinations.length > 0)
   if (!showWindowSection) {
     return null

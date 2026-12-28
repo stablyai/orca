@@ -1,12 +1,9 @@
 import { createHash } from 'node:crypto'
 import { basename, dirname, isAbsolute, resolve } from 'node:path'
-import {
-  isValidAppVersion,
-  parseCliVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { isCodexAppFallback } from '../../../../shared/shell/command-resolution/codex-app-launcher'
+import { isValidAppVersion, parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { isCodexAppFallback } from '#shared/shell/command-resolution/codex-app-launcher'
 import { installedManagedAgentCommand } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { agentExecutableStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { readCodexCliVersion } from './codex-cli-installation-error'

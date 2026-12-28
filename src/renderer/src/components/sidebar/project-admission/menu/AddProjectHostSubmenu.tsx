@@ -17,19 +17,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AddRemoteHostMode } from '../../host-admission/ssh/AddRemoteHostDialog'
-import {
-  openWslHostsSetting,
-  useWslHostsAcceptNewWork,
-  useWslHostsPaused
-} from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { openWslHostsSetting } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { sidebarHostDisplayLabel } from '../../worktree-list/controls/sidebar-host-options'
-import { getWslHostsPausedShortLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import {
   canConnectAddRepoHost,
   canSelectAddRepoHost
 } from '../host-selection/add-repo-host-availability'
 import { getAddRepoHostStatusDetail } from '../host-selection/add-repo-host-status-detail'
 import type { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
+import { AddRemoteHostItems } from './AddRemoteHostItems'
 
 type AddProjectHostSubmenuProps = {
   hostSelection: ReturnType<typeof useAddRepoHostSelection>
@@ -51,9 +47,6 @@ export function AddProjectHostSubmenu({
   const t = useTranslate()
   const closeParentMenu = useDropdownMenuClose()
   const [addRemoteSubOpen, setAddRemoteSubOpen] = useState(false)
-  const wslHostsAcceptNewWork = useWslHostsAcceptNewWork()
-  const wslHostsPaused = useWslHostsPaused()
-  const wslHostsPausedNote = wslHostsPaused ? getWslHostsPausedShortLabel(t) : undefined
 
   const searchableItems = useMemo(
     () =>
@@ -227,58 +220,7 @@ export function AddProjectHostSubmenu({
                 data-add-project-menu=""
                 data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
               >
-                <DropdownMenuItem onSelect={() => handleOpenAddHost('ssh')}>
-                  <span className="flex flex-col items-start gap-0.5 py-0.5">
-                    <span className="text-xs font-medium text-foreground">
-                      {t('auto.components.sidebar.AddRepoHostSelector.addSshHost', 'Add SSH host')}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {t(
-                        'auto.components.sidebar.AddRepoHostSelector.addSshHostDetail',
-                        'Connect to a machine over SSH.'
-                      )}
-                    </span>
-                  </span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => handleOpenAddHost('server')}>
-                  <span className="flex flex-col items-start gap-0.5 py-0.5">
-                    <span className="text-xs font-medium text-foreground">
-                      {t(
-                        'auto.components.sidebar.AddRepoHostSelector.addRemoteServer',
-                        'Add remote server'
-                      )}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {t(
-                        'auto.components.sidebar.AddRepoHostSelector.addRemoteServerDetail',
-                        'Orca on another computer, no SSH needed.'
-                      )}
-                    </span>
-                  </span>
-                </DropdownMenuItem>
-                {!wslHostsAcceptNewWork && wslHostsPausedNote ? (
-                  <p className="px-2.5 py-1.5 text-2xs text-muted-foreground">
-                    {wslHostsPausedNote}
-                  </p>
-                ) : null}
-                {wslHostsAcceptNewWork ? (
-                  <DropdownMenuItem onSelect={() => handleOpenAddHost('wsl')}>
-                    <span className="flex flex-col items-start gap-0.5 py-0.5">
-                      <span className="text-xs font-medium text-foreground">
-                        {t(
-                          'auto.components.sidebar.AddRepoHostSelector.addWslHost',
-                          'Add WSL distro'
-                        )}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {t(
-                          'auto.components.sidebar.AddRepoHostSelector.addWslHostDetailNative',
-                          'Run an Orca server inside a WSL 2 distro.'
-                        )}
-                      </span>
-                    </span>
-                  </DropdownMenuItem>
-                ) : null}
+                <AddRemoteHostItems onSelect={handleOpenAddHost} />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           </>

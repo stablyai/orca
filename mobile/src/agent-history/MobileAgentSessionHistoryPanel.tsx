@@ -172,7 +172,7 @@ function MobileAgentSessionHistoryPanelContent({
                 void onRefresh()
               }}
               disabled={refreshing || connState !== 'connected'}
-              accessibilityLabel={t('agentHistory.panel.refreshSessions', 'Refresh agent sessions')}
+              accessibilityLabel={t('agentHistory.panel.refreshSessions', 'Refresh agent threads')}
             />
           }
         />
@@ -181,7 +181,7 @@ function MobileAgentSessionHistoryPanelContent({
       {screenState.kind === 'loading' ? (
         <MobileStateView
           loading
-          title={t('agentHistory.panel.loading', 'Loading agent sessions…')}
+          title={t('agentHistory.panel.loading', 'Loading agent threads…')}
           bottomInset={searchBarHeight}
         />
       ) : screenState.kind === 'unsupported' ? (
@@ -221,14 +221,14 @@ function MobileAgentSessionHistoryPanelContent({
           {sections.length === 0 ? (
             query ? (
               <MobileNoMatchState
-                message={t('agentHistory.panel.noSearchResults', 'No sessions match your search.')}
+                message={t('agentHistory.panel.noSearchResults', 'No threads match your search.')}
                 onClear={() => setQuery('')}
                 bottomInset={searchBarHeight}
               />
             ) : sessionKind !== 'all' ? (
               <MobileNoMatchState
                 onClear={() => setSessionKind('all')}
-                clearLabel={t('agentHistory.panel.showAllSessions', 'Show all session types')}
+                clearLabel={t('agentHistory.panel.showAllSessions', 'Show all thread types')}
                 bottomInset={searchBarHeight}
               />
             ) : !agentHistoryShowsEveryAgent(agents) ? (
@@ -240,7 +240,7 @@ function MobileAgentSessionHistoryPanelContent({
             ) : (
               <MobileStateView
                 icon={History}
-                title={t('agentHistory.panel.noSessions', 'No agent sessions')}
+                title={t('agentHistory.panel.noSessions', 'No agent threads')}
                 bottomInset={searchBarHeight}
               />
             )

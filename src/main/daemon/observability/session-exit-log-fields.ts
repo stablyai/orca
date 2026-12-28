@@ -1,4 +1,4 @@
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 /** node-pty reports code 0 for signal deaths, so `session-exited` needs the cause to tell them from clean exits. */
 export function sessionExitCauseLogFields(

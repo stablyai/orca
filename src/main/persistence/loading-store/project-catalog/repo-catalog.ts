@@ -1,8 +1,5 @@
-import type {
-  ProjectHostSetup,
-  ProjectHostSetupUpdateArgs
-} from '../../../../shared/project/project-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { ProjectHostSetup, ProjectHostSetupUpdateArgs } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { REPO_CATALOG_DOMAINS } from '../../profile-save-domains'
 import { applyProjectHostSetupCompatibilityState } from '../../tracking-repos/project-host-compatibility'
 import { ProjectHostSetupPersistenceOperations } from '../../tracking-repos/project-host-setup-update'

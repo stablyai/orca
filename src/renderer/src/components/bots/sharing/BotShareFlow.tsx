@@ -1,6 +1,7 @@
 // The one Share dialog every Share opens: the bot as the link shows it, then by the bot's state either
 // its contents and Publish link, or its live link, what Update link would send, and Stop sharing.
 import { useMemo, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -142,7 +143,8 @@ function ShareBody({
     if (!shown) {
       return
     }
-    setPhase({ kind: 'busy' })
+    // At once, so a second click finds the button off.
+    flushSync(() => setPhase({ kind: 'busy' }))
     setError(null)
     const result = await settleBotShare(
       link
@@ -240,7 +242,7 @@ function ShareBody({
   if (page && ctx) {
     return (
       <>
-        <div className={BODY}>
+        <div className={BODY} inert={phase.kind === 'busy'}>
           <BotShareDrillIn
             // Each page mounts fresh, so it takes focus as it opens.
             key={`${nav.length} ${pageTitle(page, t)}`}
@@ -268,7 +270,7 @@ function ShareBody({
   const done = phase.kind === 'done'
   return (
     <>
-      <div className={BODY}>
+      <div className={BODY} inert={phase.kind === 'busy'}>
         <BotShareHero
           bot={bot}
           purpose={candidate ? candidate.bot.purpose : state.error ? null : undefined}

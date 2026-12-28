@@ -1,10 +1,7 @@
 // `bots.chats.close`: `orca bot chats close`, for one or many of a bot's chats.
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import {
-  BOT_CHAT_ID_PREFIX,
-  type BotChatCloseOutcome
-} from '../../../../../../shared/bots/chats/bot-chat-row'
-import { BotChatsClose } from '../../../../../../shared/rpc-contract/bots-params'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { BOT_CHAT_ID_PREFIX, type BotChatCloseOutcome } from '#shared/bots/chats/bot-chat-row'
+import { BotChatsClose } from '#shared/rpc-contract/bots-params'
 import { closeBotChatOnRequest } from '../../../../../bots/chats/bot-chat-close-request'
 import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
 import { chatPersonOf } from '../../../../../bots/team-share/chat-tab-person'
@@ -45,7 +42,7 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
     }
     // The asking chat's bot and person are read from the chat host's records.
     await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-      runtime.ensureStructuredAgentSessionHost()
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     )
     if (!callsForOwner(context, asking)) {
       throw new InvalidArgumentError("Only the owner's own bots and terminals close chats.")

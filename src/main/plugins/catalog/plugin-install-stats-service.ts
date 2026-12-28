@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import {
   parsePluginInstallStats,
   type PluginInstallStats
-} from '../../../shared/plugins/catalog/plugin-install-stats'
+} from '#shared/plugins/catalog/plugin-install-stats'
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'

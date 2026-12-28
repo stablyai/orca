@@ -30,15 +30,15 @@ async function splitTab(exited: number) {
     throw new Error('no terminal started')
   }
   const { tabId } = first
-  await runtime.splitTerminal(first.handle, { direction: 'horizontal' })
+  await runtime.parts.launches.splitTerminal(first.handle, { direction: 'horizontal' })
   await showInWindow(tabId)
   const panes = async () =>
-    (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals.map(
+    (await runtime.parts.queries.listTerminals(`id:${WORKTREE_ID}`)).terminals.map(
       ({ handle, leafId, ptyId }) => ({ handle, paneKey: `${tabId}:${leafId}`, ptyId })
     )
   const started = await panes()
   for (const { ptyId } of started.slice(0, exited)) {
-    await runtime.onPtyExit(ptyId!, -1, undefined, { hostExitConfirmed: true })
+    await runtime.parts.exits.onPtyExit(ptyId!, -1, undefined, { hostExitConfirmed: true })
   }
   const [dead, sibling] = await panes()
   if (!dead || !sibling || dead.ptyId !== null) {
@@ -61,11 +61,13 @@ async function splitTab(exited: number) {
 async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
   const earlier = await setupTerminals(1, undefined, [worktreeId])
   if (count === 2) {
-    await earlier.runtime.splitTerminal(earlier.terminals[0]!.handle, { direction: 'horizontal' })
+    await earlier.runtime.parts.launches.splitTerminal(earlier.terminals[0]!.handle, {
+      direction: 'horizontal'
+    })
   }
   const { runtime, store } = await setupTerminals(0, undefined, [worktreeId])
   const listProcesses = vi.fn(async (): Promise<PtyProcessInfo[]> => [])
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -81,7 +83,8 @@ async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
   store.parts.sessionSnapshots.setWorkspaceSession(saved)
   runtime.parts.graph.attachWindow(1)
   await runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
-  const panes = async () => (await runtime.listTerminals(`id:${worktreeId}`)).terminals
+  const panes = async () =>
+    (await runtime.parts.queries.listTerminals(`id:${worktreeId}`)).terminals
   const listed = await panes()
   if (listed.length !== count || listed.some(({ ptyId }) => ptyId !== null)) {
     throw new Error('the saved panes are not listed as ended')
@@ -102,13 +105,13 @@ describe('closing an exited pane by handle', () => {
 
     await runtime.parts.tabClose.closeTerminal(dead.handle)
     expect(await panes()).toEqual([sibling])
-    expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
+    expect(runtime.parts.ptyHost.isPtyStopRequested(siblingPtyId)).toBe(false)
   })
 
   it('refuses the tab when a pane starts in it before main writes the close', async () => {
     const { runtime, dead, panes, beforeCommit } = await splitTab(2)
     beforeCommit(() =>
-      runtime.applyLayoutCommand({
+      runtime.parts.layout.applyLayoutCommand({
         type: 'splitPane',
         workspace: WORKTREE_ID,
         tabId: dead.paneKey.split(':')[0]!,
@@ -134,7 +137,7 @@ describe('closing an exited pane by handle', () => {
         tabId,
         paneKey: dead.paneKey
       }
-      beforeCommit(() => runtime.applyLayoutCommand(restart))
+      beforeCommit(() => runtime.parts.layout.applyLayoutCommand(restart))
       await expect(runtime.parts.tabClose[close](dead.handle)).rejects.toThrow(
         'terminal_handle_stale'
       )
@@ -159,6 +162,6 @@ describe('closing an exited pane by handle', () => {
       'terminal_tab_live'
     )
     expect(await panes()).toHaveLength(2)
-    expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
+    expect(runtime.parts.ptyHost.isPtyStopRequested(siblingPtyId)).toBe(false)
   })
 })

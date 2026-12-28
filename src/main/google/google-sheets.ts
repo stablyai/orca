@@ -16,7 +16,8 @@ import {
   createUpsertRowIndex,
   keyColumn,
   newKeyNeedsText,
-  normalizeUpsertInputKey
+  normalizeUpsertInputKey,
+  SHEETS_NUMBER
 } from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
@@ -173,10 +174,7 @@ export async function readAllTabs(
 export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
   return values.map((row) =>
     row.map((cell) =>
-      !formulas &&
-      typeof cell === 'string' &&
-      /^[=+\-@]/.test(cell) &&
-      !/^[+-]?\d+(\.\d+)?$/.test(cell)
+      !formulas && typeof cell === 'string' && /^[=+\-@]/.test(cell) && !SHEETS_NUMBER.test(cell)
         ? `'${cell}`
         : cell
     )

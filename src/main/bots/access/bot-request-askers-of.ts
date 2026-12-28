@@ -1,12 +1,12 @@
 // Whom a request a bot's turn sends acts for, and who asked a turn a bot request opened, as Orca
 // records them on the request for the bot it asks.
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   actsForOwner,
   distinctAskers,
   OWNER_ACTS_FOR,
   type BotRequestAsker
-} from '../../../shared/bots/access/bot-acts-for'
+} from '#shared/bots/access/bot-acts-for'
 import type { BotActingTurn, BotRequestActsFor } from './bot-request-asker'
 import {
   typedInOrcaByPerson,

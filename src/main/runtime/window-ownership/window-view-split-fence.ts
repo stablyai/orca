@@ -5,29 +5,26 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
+} from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { leafIdsOf } from '#shared/workspace-layout/commands/workspace-layout-command-steps'
 import {
   editorFileKey,
   editorTabFile
-} from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { recordLayoutFallback } from '../../../shared/workspace-layout/layout-fallback-counters'
+} from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
 import {
   loadTiedSlice,
   tieWorkspaces
-} from '../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import type { LoadedWorkspaceLayout } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { nameBasedLoadContext } from '../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
+import type { LoadedWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   fenceWindowViewRecordByWorkspace,
   type WorkspaceOwnerLookup

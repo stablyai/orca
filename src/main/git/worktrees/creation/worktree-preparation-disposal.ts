@@ -1,4 +1,4 @@
-import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import {
   preparedCheckoutDiscardWaitMs,
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS

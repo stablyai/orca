@@ -5,7 +5,7 @@ import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import { PROTOCOL_VERSION } from '../daemon/protocol/daemon-protocol-version'
 import type { ProviderRelayListResult } from '../daemon/protocol/daemon-provider-relay-protocol'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
 const AGENT = 'codex-liveness-test'

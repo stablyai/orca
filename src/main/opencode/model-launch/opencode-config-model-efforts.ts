@@ -4,12 +4,12 @@ import {
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { MAX_HASHED_CONFIG_BYTES } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
-import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream/json-text-structure-limit'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { assertJsonTextStructureWithinLimits } from '#shared/json-stream/json-text-structure-limit'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { OPENCODE_DEFAULT_VARIANT, openCodeVariantLabel } from './opencode-model-catalog-listing'
 import { openCodeModelConfigFiles } from './opencode-model-config-files'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const CONFIG_JSON_LIMITS = { structuralTokens: 64 * 1024, nestingDepth: 32 } as const
 const MAX_EFFORTS_PER_MODEL = 32

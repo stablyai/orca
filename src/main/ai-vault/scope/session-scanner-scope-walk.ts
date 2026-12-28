@@ -142,7 +142,19 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
           onSessionFound: args.onSessionFound
         })
   const walked = await walkInScopeSessions(
-    { ...args, alreadyParsedFilePaths },
+    {
+      prepared: args.prepared,
+      discoveries: args.discoveries,
+      options: args.options,
+      limit: args.limit,
+      alreadyParsedFilePaths,
+      platform: args.platform,
+      executionHostId: args.executionHostId,
+      issues: args.issues,
+      parseStats: args.parseStats,
+      antigravityWorkspaceResolver: args.antigravityWorkspaceResolver,
+      onSessionFound: args.onSessionFound
+    },
     scopePaths,
     inScope,
     placement

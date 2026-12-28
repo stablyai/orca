@@ -1,5 +1,5 @@
 // One exec asks both "is the pinned runtime cached?" and "is this slot complete?".
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import {
   REMOTE_NODE_RUNTIME_MISSING,

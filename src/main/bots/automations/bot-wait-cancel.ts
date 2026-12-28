@@ -1,15 +1,15 @@
 // A bot's wait deleted while it still waits was cancelled; the bot keeps that so the wait's chat card says so.
-import { onceClaimed } from '../../../shared/automation-once'
+import { onceClaimed } from '#shared/automation-once'
 import {
   itemWaitEndedByRun,
   itemWaitFacts,
   type ItemWaitEnded,
   type ItemWaitFacts
-} from '../../../shared/automations/item-wait-events'
-import type { AutomationOwnerPrecondition } from '../../../shared/automations/ownership/automation-owner-precondition'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { BotCancelledWait } from '../../../shared/bots/automations/bot-cancelled-waits'
+} from '#shared/automations/item-wait-events'
+import type { AutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { BotCancelledWait } from '#shared/bots/automations/bot-cancelled-waits'
 import { deleteWithdrawsRunPrompt } from '../../runtime/integrations/automations/runtime-automation-delete'
 
 /** The runtime calls a cancel makes. */
@@ -40,7 +40,9 @@ export type WaitCancelRuntime = {
     update: (botId: string, updates: { cancelledWait: BotCancelledWait }) => Promise<unknown>
   }
   botItems: { waitEnded: (ended: ItemWaitEnded) => Promise<void> }
-  openAgentSessionRecordStore: Parameters<typeof deleteWithdrawsRunPrompt>[0]
+  parts: {
+    host: { openAgentSessionRecordStore: Parameters<typeof deleteWithdrawsRunPrompt>[0] }
+  }
   /** Serializes removals and identifies a run still waiting on its precheck. */
   inAutomationLane: <T>(
     automationId: string,
@@ -60,7 +62,7 @@ async function withdrawsClaimedPrompt(
 ): Promise<boolean> {
   try {
     return await deleteWithdrawsRunPrompt(
-      () => runtime.openAgentSessionRecordStore(),
+      () => runtime.parts.host.openAgentSessionRecordStore(),
       automation,
       runs.filter((run) => run.trigger !== 'manual')
     )

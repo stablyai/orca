@@ -52,7 +52,7 @@ async function streamUntilClosed(
     return
   }
   try {
-    await runtime.openAgentSessionRecordStore()
+    await runtime.parts.host.openAgentSessionRecordStore()
   } catch (error) {
     if (released) {
       return
@@ -94,7 +94,7 @@ export const ORCHESTRATION_CREW_METHODS = [
         'worker-approvals',
         context,
         () => emit({ type: 'end' }),
-        () => subscribeOrchestrationWorkerApprovals(context.runtime, party, emit)
+        () => subscribeOrchestrationWorkerApprovals(context.runtime.parts.crew, party, emit)
       )
   }),
   defineOrchestrationMethod({

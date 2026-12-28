@@ -1,11 +1,7 @@
 import { join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import {
-  parseWslUncPath,
-  toLinuxPath,
-  toWindowsWslUncPath
-} from '../../../../shared/file-access/wsl-paths'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { parseWslUncPath, toLinuxPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { getDefaultWslDistro, getWslHome } from '../../../wsl/discovery/distro-catalog'
 import { getCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
 import { getWslManagedHomeIdentity } from './wsl-managed-accounts'

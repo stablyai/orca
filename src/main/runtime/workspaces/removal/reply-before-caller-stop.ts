@@ -1,4 +1,4 @@
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 
 /** Long enough for the reply to land and the CLI to print it and exit before its terminal stops. */
 export const CALLER_STOP_GRACE_MS = 1_500

@@ -49,6 +49,17 @@ export type SmartWorkspaceNameFieldProps = {
   onPlainEnter?: () => void
   disabled?: boolean
   disabledPlaceholder?: string
+  /** The start page's one-line field: short hints and no source tabs. */
+  startPage?: {
+    /** The row the field is in; results open under all of it. */
+    row: React.RefObject<HTMLElement | null>
+    /** The picked source was cleared. */
+    onCleared: () => void
+  }
+  /** A menu that only finds sources: it lists branches at once and never offers the typed text. */
+  findsSources?: boolean
+  /** Hides the other type, also while results of a broader search are still held. */
+  githubItemType?: 'issue' | 'pr'
   textOnly?: boolean
   branchesEnabled?: boolean
   repoBackedSourcesDisabled?: boolean
@@ -104,8 +115,11 @@ export type WorkItemSourceSearchProps = Pick<
   | 'gitlabSourceContext'
   | 'linearSourceContext'
   | 'jiraSourceContext'
+  | 'githubItemType'
 > & {
   sourceSelected?: boolean
+  /** Smart mode lists branches before anything is typed. */
+  listsBranches?: boolean
   gitlabEnabled?: boolean
   typedTextEnabled?: boolean
   defaultLinearWorkspaceId?: string

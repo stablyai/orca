@@ -92,8 +92,14 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         {
           getOrchestrationDb: getOrchestrationDbSpy,
           botHoldsRuntime: {
-            botItems,
-            readStoreInstallationId: async () => 'install-1'
+            parts: {
+              host: {
+                readStoreInstallationId: async () => 'install-1'
+              },
+              orchestration: { getExistingOrchestrationDb: () => null },
+              commands: { hostPRCache: null }
+            },
+            botItems
           }
         }
       )
@@ -119,9 +125,14 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         { includeAllWorkspaces: true, scanId: 'sta-25077-absent' },
         {
           botHoldsRuntime: {
-            botItems,
-            getExistingOrchestrationDb: runtimeGetDbSpy,
-            readStoreInstallationId: async () => 'install-1'
+            parts: {
+              host: {
+                readStoreInstallationId: async () => 'install-1'
+              },
+              orchestration: { getExistingOrchestrationDb: runtimeGetDbSpy },
+              commands: { hostPRCache: null }
+            },
+            botItems
           }
         }
       )
@@ -151,7 +162,16 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
           { includeAllWorkspaces: true, scanId: 'sta-25077-corrupt-db' },
           {
             getOrchestrationDb: getOrchestrationDbSpy,
-            botHoldsRuntime: { botItems, readStoreInstallationId: async () => 'install-1' }
+            botHoldsRuntime: {
+              parts: {
+                host: {
+                  readStoreInstallationId: async () => 'install-1'
+                },
+                orchestration: { getExistingOrchestrationDb: () => null },
+                commands: { hostPRCache: null }
+              },
+              botItems
+            }
           }
         )
 
@@ -186,7 +206,16 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
           { includeAllWorkspaces: true, scanId: 'sta-25077-corrupt-items' },
           {
             getOrchestrationDb: getOrchestrationDbSpy,
-            botHoldsRuntime: { botItems, readStoreInstallationId: async () => 'install-1' }
+            botHoldsRuntime: {
+              parts: {
+                host: {
+                  readStoreInstallationId: async () => 'install-1'
+                },
+                orchestration: { getExistingOrchestrationDb: () => null },
+                commands: { hostPRCache: null }
+              },
+              botItems
+            }
           }
         )
 
@@ -244,7 +273,16 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
         { includeAllWorkspaces: true, scanId: 'sta-25077-active-hold' },
         {
           getOrchestrationDb: getOrchestrationDbSpy,
-          botHoldsRuntime: { botItems, readStoreInstallationId: async () => 'install-1' }
+          botHoldsRuntime: {
+            parts: {
+              host: {
+                readStoreInstallationId: async () => 'install-1'
+              },
+              orchestration: { getExistingOrchestrationDb: () => null },
+              commands: { hostPRCache: null }
+            },
+            botItems
+          }
         }
       )
 

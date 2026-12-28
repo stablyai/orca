@@ -1,6 +1,5 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WindowsTerminalCapabilities } from './windows-terminal-capabilities'
 
 const READ_OPTIONS = { timeoutMs: 15_000 }
@@ -10,7 +9,7 @@ async function readHostPlatform(target: RuntimeClientTarget): Promise<NodeJS.Pla
   const status =
     target.kind === 'local'
       ? await window.api.runtime.getStatus()
-      : await callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, READ_OPTIONS)
+      : await callRuntimeRpc(target, 'status.get', undefined, READ_OPTIONS)
   return status.hostPlatform ?? null
 }
 
@@ -18,7 +17,7 @@ async function readSshHostCapabilities(
   target: RuntimeClientTarget,
   connectionId: string
 ): Promise<WindowsTerminalCapabilities> {
-  const capabilities = await callRuntimeRpc<Omit<WindowsTerminalCapabilities, 'isLoading'>>(
+  const capabilities = await callRuntimeRpc(
     target,
     'preflight.detectRemoteWindowsTerminalCapabilities',
     { connectionId },
@@ -51,9 +50,7 @@ export async function readWindowsTerminalCapabilities(
   const [wslAvailable, wslDistros, pwshAvailable, gitBashAvailable, hostPlatform] =
     await Promise.all([
       isAvailable('host.wsl.isAvailable'),
-      callRuntimeRpc<string[]>(target, 'host.wsl.listDistros', undefined, READ_OPTIONS).catch(
-        () => []
-      ),
+      callRuntimeRpc(target, 'host.wsl.listDistros', undefined, READ_OPTIONS).catch(() => []),
       isAvailable('host.pwsh.isAvailable'),
       isAvailable('host.gitBash.isAvailable'),
       readHostPlatform(target).catch(() => null)

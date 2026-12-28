@@ -5,7 +5,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Zap } from 'lucide-react-native'
 import type { AutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
-import type { AutomationEventSource } from '../../../src/shared/automation-event-triggers'
+import {
+  hostAnswersThreads,
+  type AutomationEventSource
+} from '../../../src/shared/automation-event-triggers'
 import {
   botEventsHaveThreads,
   missingBotResultsPlace
@@ -392,7 +395,7 @@ export function BotAutomationEditor(props: {
             bot={bot}
             botRow={botRow}
             agents={agents}
-            threadReplies={props.threadReplies}
+            threadReplies={props.threadReplies || hostAnswersThreads(events)}
             hasEventThread={botEventsHaveThreads(draft.eventsOnly, events)}
             present={props.present}
             disabled={disabled}

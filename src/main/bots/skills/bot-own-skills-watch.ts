@@ -2,9 +2,9 @@
 import { watch } from 'node:fs'
 import { lstat, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BOT_OWN_SKILLS_FOLDER } from '../../../shared/bots/sharing/bot-package'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { watchedDirectoryDeletionCheck } from '../../../shared/file-watch/windows-deleted-directory-watch'
+import { BOT_OWN_SKILLS_FOLDER } from '#shared/bots/sharing/bot-package'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
 import { isBotOwnSkillsSyncSuspended } from './bot-own-skills-suspend'
 import {

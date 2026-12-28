@@ -1,3 +1,5 @@
+import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
 import {
@@ -120,8 +122,13 @@ export class BotController {
     assertHostBotsEnabled(this.deps.getStore()?.getSettings())
   }
 
+  /** How `bot` works now, the host's default included; without one, the default alone. */
+  workChoices(bot: Pick<Bot, 'codeWork' | 'questions'> | null): BotWorkChoices {
+    return botWorkChoices(bot, this.deps.getStore()?.getSettings())
+  }
+
   list(): Bot[] {
-    return this.deps.getStore()?.getBots?.() ?? []
+    return this.deps.getStore()?.getBots() ?? []
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -195,7 +202,7 @@ export class BotController {
     origin: BotOrigin = {},
     checkpoint?: BotAllocationCheckpoint
   ): Promise<Bot> {
-    const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
+    const name = freeBotName(store.getBotsIncludingPending(), input.name)
     const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
     const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
     const reply = input.importFrom?.reply?.trim()
@@ -240,9 +247,16 @@ export class BotController {
             ? await knownBotPicture(this.deps, home)
             : home.bot
       if (updates.name !== undefined) {
-        assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
+        assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      // A change and restore still supersede the previous Home choice if chat sync was offline.
+      if (
+        (updates.agent !== undefined || updates.launch !== undefined) &&
+        !sameBotAgentSetup(bot, updated)
+      ) {
+        updated.launchRevision = (bot.launchRevision ?? 0) + 1
+      }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
       if (pictureChoice) {
