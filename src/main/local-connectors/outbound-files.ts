@@ -17,7 +17,10 @@ import {
   wakeReplyDrainers,
   type ReplyDrainers
 } from '../external-conversations/connector-replies-filled'
-import { queueLocalReply } from '../external-conversations/local-connector-replies'
+import {
+  localReplyDeliveryId,
+  queueLocalReply
+} from '../external-conversations/local-connector-replies'
 import {
   ConnectorActError,
   localTextOnlyRefusal
@@ -38,6 +41,10 @@ export type OutboundFileRefusalReason =
   | 'unreadable'
   | 'unreachable'
   | 'unknown_outcome'
+  | 'too_slow'
+  | WordsRefusal
+/** The words before the files did not arrive, or nobody knows, so no file went after them. */
+type WordsRefusal = 'words_refused' | 'words_unknown'
 export type OutboundFileSendResult = {
   readonly sent: number
   readonly failed?: OutboundFileRefusalReason
@@ -67,7 +74,11 @@ const LOCAL_FILE_OUT_LIMITS: Record<FileSource, { maxBytes: number; maxImageByte
 export type LocalFileWay = {
   name: string
   maxBytes: number | null
-  send(files: readonly OutboundFileItem[]): Promise<OutboundFileSendResult>
+  /** `words`: the answer that has to be there first. */
+  send(
+    files: readonly OutboundFileItem[],
+    reply: { id: string; words?: string }
+  ): Promise<OutboundFileSendResult>
 }
 const isLocal = (s: ConnectorSource): s is FileSource =>
   s === 'lark' || s === 'telegram' || s === 'imessage'
@@ -98,8 +109,10 @@ function refusalFor(
   reason: OutboundFileRefusalReason,
   textState: 'none' | 'queued' | 'posted',
   postedFiles: readonly string[],
-  detail?: string
+  detail?: string,
+  rest: readonly string[] = []
 ): ConnectorActError {
+  const named = rest.length > 0 ? `: ${rest.join(', ')}` : ''
   const posted = [
     ...(textState === 'posted' ? ['the text'] : []),
     ...(postedFiles.length > 0 ? [postedFiles.join(', ')] : [])
@@ -107,9 +120,9 @@ function refusalFor(
   const none = posted.length === 0 && textState === 'none'
   const tail =
     posted.length > 0
-      ? ` Already posted: ${posted.join(' and ')}${reason === 'unknown_outcome' ? '.' : '; send only the rest.'}`
+      ? ` Already posted: ${posted.join(' and ')}${reason === 'unknown_outcome' ? '.' : `; send only the rest${named}.`}`
       : textState === 'queued'
-        ? ' Queued: the text; send only the rest.'
+        ? ` Queued: the text; send only the rest${named}.`
         : reason === 'unreachable' || reason === 'unknown_outcome'
           ? ''
           : ' Nothing was posted.'
@@ -129,12 +142,32 @@ function refusalFor(
               'connector_post_unknown',
               `${s} didn't finish answering while sending ${name}, so it may have been sent. Check the chat before trying again.`
             ]
-          : reason === 'chat_blocks_files'
-            ? ['connector_refused', `This ${s} chat doesn't allow sending files (${name}).`]
-            : reason === 'unreadable'
-              ? ['connector_invalid_request', `Can't send ${name}: the file couldn't be read.`]
-              : ['connector_refused', `${s} refused ${name}${refusalEnding(detail)}`]
+          : reason === 'too_slow'
+            ? ['connector_unavailable', `Sending to ${s} took too long, so ${name} was not sent.`]
+            : reason === 'chat_blocks_files'
+              ? ['connector_refused', `This ${s} chat doesn't allow sending files (${name}).`]
+              : reason === 'unreadable'
+                ? ['connector_invalid_request', `Can't send ${name}: the file couldn't be read.`]
+                : ['connector_refused', `${s} refused ${name}${refusalEnding(detail)}`]
   return new ConnectorActError(code, `${head}${tail}`)
+}
+
+function wordsRefusal(
+  app: string,
+  files: readonly string[],
+  reason: WordsRefusal,
+  detail?: string
+): ConnectorActError {
+  const unsent = `Not sent: ${files.join(', ')}.`
+  return reason === 'words_refused'
+    ? new ConnectorActError(
+        'connector_refused',
+        `${app} refused the text${refusalEnding(detail)} ${unsent}`
+      )
+    : new ConnectorActError(
+        'connector_post_unknown',
+        `${app} didn't finish answering, so the text may have been sent. ${unsent} Check the chat before trying again.`
+      )
 }
 
 /** Validates one local file against the connector's size limits and sniffs image headers. */
@@ -190,7 +223,7 @@ type SendInput = Parameters<typeof sendLocalFiles>[0]
 async function senderOf(
   source: ConnectorSource,
   { runtime, replyId, target }: SendInput
-): Promise<LocalFileWay['send'] | null> {
+): Promise<((files: readonly OutboundFileItem[]) => Promise<OutboundFileSendResult>) | null> {
   const [liveHost, lifecycle] =
     source === 'lark'
       ? [runtime.larkHost, runtime.larkHostLifecycle]
@@ -253,11 +286,14 @@ export async function sendLocalFiles(input: {
     }
     prepared.push(check.item)
   }
-  const send = plugin ? plugin.send : await senderOf(source, input)
+  const text = input.text?.trim()
+  const words = text ? localReplyDeliveryId({ paneKey, replyId, turnId }) : undefined
+  const send = plugin
+    ? (files: readonly OutboundFileItem[]) => plugin.send(files, { id: replyId, words })
+    : await senderOf(source, input)
   if (!send) {
     throw refusalFor(app, prepared[0]!.name, 'unreachable', 'none', [])
   }
-  const text = input.text?.trim()
   if (text) {
     await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
     wakeReplyDrainers(runtime)
@@ -268,9 +304,15 @@ export async function sendLocalFiles(input: {
   }
   await input.onSent?.(sent)
   if (failed) {
-    const postedFiles = prepared.slice(0, sent).map((f) => f.name)
-    const textState = !text ? 'none' : sent === 0 && failed === 'unreachable' ? 'queued' : 'posted'
-    throw refusalFor(app, prepared[sent]!.name, failed, textState, postedFiles, failedDetail)
+    const names = prepared.map((f) => f.name)
+    const rest = names.slice(sent)
+    if (failed === 'words_refused' || failed === 'words_unknown') {
+      throw wordsRefusal(app, rest, failed, failedDetail)
+    }
+    const isWaiting = failed === 'unreachable' || failed === 'too_slow'
+    const textState = !text ? 'none' : sent === 0 && isWaiting ? 'queued' : 'posted'
+    const posted = names.slice(0, sent)
+    throw refusalFor(app, rest[0]!, failed, textState, posted, failedDetail, plugin ? rest : [])
   }
   return {
     status: 'posted',

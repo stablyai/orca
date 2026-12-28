@@ -1,78 +1,102 @@
 import { shownConnectorName } from '#shared/connectors/connector-file-line'
-import { pluginTagId } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
+import { PLUGIN_TAG, pluginTagId } from '#shared/connectors/plugin-chat-tags'
+import type { ChatIncoming, ChatTag } from '#shared/plugins/workers/plugin-chat-protocol'
 
 type Person = ChatIncoming['sender']
 /** The name of somebody who was seen in the chat, maybe empty; undefined for anybody else. */
 export type NameOf = (person: string) => string | undefined
 
-/** How the agent writes a person: `<@person:id>` or `<@person:id|Name>`, as on Slack; `\|` in a table. */
-const AGENT_TAG = /<@person:([^<>|\\\s]+)(?:\\?\|([^<>\n]*))?>/
-/** Splitting a text by it puts the tags at the odd places. */
-export const TAG_IN_TEXT = /(\\?<@person:[^<>|\\\s]+(?:\\?\|[^<>\n]*)?>)/
-/** How the plugin writes them, both ways. */
-const PLUGIN_TAG = /\[@([^[\]\n]*)\]\(person:([^()\s]+)\)/g
-
+// While Orca works on an answer, a tag stands between signs that no text may have:
+// a sign, the id, NAME, the name, END. READ: as the agent wrote it. RINGS: checked, for the app.
+const [READ, RINGS, NAME, END] = ['\uFDD0', '\uFDD1', '\uFDD2', '\uFDD3']
+const SIGNS = /[\uFDD0-\uFDD3]/g
+const READ_TAG = /\uFDD0([^\uFDD2]*)\uFDD2([^\uFDD3]*)\uFDD3/g
+const RINGING_TAG = /\uFDD1([^\uFDD2]*)\uFDD2([^\uFDD3]*)\uFDD3/g
 const MOST_IN_NOTE = 20
 
 const agentTag = (id: string, name: string): string => `<@person:${pluginTagId(id)}|${name}>`
 
-function readTagId(written: string): string | null {
+function decoded(text: string): string {
   try {
-    return decodeURIComponent(written)
+    return decodeURIComponent(text)
   } catch {
-    return null
+    return ''
   }
 }
 
-export const withoutTagLabels = (markdown: string, nameOf: NameOf): string =>
-  markdown.replace(new RegExp(AGENT_TAG, 'g'), (tag, written: string) =>
-    nameOf(readTagId(written) ?? '') === undefined ? tag : `<@person:${written}>`
+/** Before Markdown is read: a tag has nothing in it then that Markdown knows. */
+export const markTags = (markdown: string): string =>
+  markdown
+    .replace(SIGNS, '')
+    .replace(
+      PLUGIN_TAG,
+      (_tag, _body, id: string, name = '') => `${READ}${id}${NAME}${pluginTagId(name)}${END}`
+    )
+
+/** Code and addresses have it as the agent wrote it. */
+export const unmarkTags = (text: string): string =>
+  text.replace(READ_TAG, (_tag, id: string, name: string) =>
+    name ? `<@person:${id}|${decoded(name)}>` : `<@person:${id}>`
   )
 
-/** A tag that rings somebody of this chat, else only the name. */
-export function writeTag(
-  tag: string,
-  { mentions, nameOf, quiet }: { mentions?: boolean; nameOf: NameOf; quiet?: true }
-): { text: string; rings: boolean } {
-  const [, written = '', label] = AGENT_TAG.exec(tag) ?? []
-  const id = readTagId(written)
-  const known = id === null ? undefined : nameOf(id)
-  const name = shownConnectorName(known) ?? shownConnectorName(label) ?? 'someone'
-  return id !== null && known !== undefined && mentions && !quiet && !tag.startsWith('\\')
-    ? // A long answer is never cut inside a name.
-      { text: `[@${name.replaceAll(' ', '\u00a0')}](person:${pluginTagId(id)})`, rings: true }
-    : { text: `@${name}`, rings: false }
+/** In plain words: those that ring somebody of the chat, and of the others the name. */
+export const checkTags = (text: string, nameOf: NameOf | undefined): string =>
+  text.replace(READ_TAG, (_tag, written: string, label: string) => {
+    const id = decoded(written)
+    const known = id ? nameOf?.(id) : undefined
+    const name = shownConnectorName(known) ?? shownConnectorName(decoded(label)) ?? 'someone'
+    return known === undefined
+      ? `@\u200b${name}`
+      : // A long answer is never cut inside a name.
+        `${RINGS}${pluginTagId(id)}${NAME}@${name.replaceAll(' ', '\u00a0')}${END}`
+  })
+
+export const quietTags = (text: string): string =>
+  text.replace(RINGING_TAG, (_tag, _id, name: string) => name.replace('@', '@\u200b'))
+
+/** Where a cut at `at` goes without parting a tag. */
+export function besideTag(text: string, at: number): number {
+  const start = text.lastIndexOf(RINGS, at - 1)
+  return start !== -1 && text.indexOf(END, start) >= at ? start : at
 }
 
-/** A message with its tags as the agent writes them. `met`: hears of those not seen there before.
- *  Whoever is known keeps that name, whatever a tag calls them. */
+/** A post for the app: the text, and beside it where its tags are. */
+export function takeTags(marked: string): { text: string; tags?: ChatTag[] } {
+  const tags: ChatTag[] = []
+  let text = ''
+  let end = 0
+  for (const { 0: tag, 1: id = '', 2: name = '', index } of marked.matchAll(RINGING_TAG)) {
+    text += marked.slice(end, index)
+    const shown = name.replaceAll('\u00a0', ' ')
+    tags.push({ offset: text.length, length: shown.length, person: decoded(id) })
+    text += shown
+    end = index + tag.length
+  }
+  text += marked.slice(end)
+  return { text: text.replace(SIGNS, ''), ...(tags.length > 0 ? { tags } : {}) }
+}
+
+/** What people wrote, with nothing in it that looks like a tag of the agent. */
+export const withoutAgentTags = (text: string): string => text.replace(/<@(?=person:)/g, '<@\u200b')
+
+/** The words of a message with its tags as the agent writes them. `met`: hears of everybody in one. */
 export function readTags(
-  message: ChatIncoming,
-  me: string,
+  { text, tags = [] }: Pick<ChatIncoming, 'text' | 'tags'>,
   nameOf: NameOf,
   met: (person: Person) => void
-): ChatIncoming {
-  const read = (text: string): string =>
-    text.replace(PLUGIN_TAG, (tag, label: string, written: string) => {
-      const id = readTagId(written)
-      const known = id ? nameOf(id) : undefined
-      const name = shownConnectorName(known) ?? shownConnectorName(label)
-      if (!id || !name || id === me) {
-        return name ? `@${name}` : tag
-      }
-      if (!known) {
-        met({ id, name })
-      }
-      return agentTag(id, name)
-    })
-  const { replyTo, threadStart } = message
-  return {
-    ...message,
-    text: read(message.text),
-    ...(replyTo?.text ? { replyTo: { ...replyTo, text: read(replyTo.text) } } : {}),
-    ...(threadStart?.text ? { threadStart: { ...threadStart, text: read(threadStart.text) } } : {})
+): string {
+  let read = ''
+  let end = 0
+  for (const { offset, length, person } of tags.toSorted((a, b) => a.offset - b.offset)) {
+    const written = text.slice(offset, offset + length)
+    const name = shownConnectorName(nameOf(person)) ?? shownConnectorName(written)
+    if (offset >= end && written.length === length && name) {
+      met({ id: person, name })
+      read += withoutAgentTags(text.slice(end, offset)) + agentTag(person, name)
+      end = offset + length
+    }
   }
+  return read + withoutAgentTags(text.slice(end))
 }
 
 /** Orca's line on how to tag those who wrote what the agent reads. */
