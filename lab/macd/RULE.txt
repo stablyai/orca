@@ -73,3 +73,10 @@ M4 AIR    Added before the run. The release that is published when it runs, in i
           only. Pass: opted in through the setting, the app fetches policy and helper itself, "Restart terminals" gives a Bun daemon under
           launchd with Orca's identity, terminals keep their shells over two reopens, no failure marker, and the installed Orca, its daemon,
           ~/.orca settings, link handler and launch agents are the same before and after.
+V1.4.326  Added before any run on it. PUBLISHED above again, on v1.4.326 (commit 27524a42ce8; daemon code identical to v1.4.325): identity proof,
+          privacy, fresh, switchoff, update, updater on macOS 15, 26, 27 Apple silicon and 15 Intel. Same bars. `updater` now ends at v1.4.326.
+          privacy compares EVERY permission decision between Node and Bun; the full lists are printed.
+HOSTCRASH Added before any run. v1.4.326, macOS 15 Apple silicon and Intel. The daemon is killed with -9 under an idle shell, a running program
+          and one that ignores HUP and TERM. Three rounds per runtime with the app left closed, opened 5 s later, and open all along; then 10
+          crashes in a row. Reported: when host, shells and programs end, whether the next daemon uses the old host, what is left.
+          Bun is worse if anything of its lasts over 10 s longer than Node's longest in that situation, or if more is left after 10 crashes.

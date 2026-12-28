@@ -658,10 +658,146 @@ async function updater() {
   await ticks('back on the new version')
   await lines('after Bun to Node, read by the new version', true)
 }
+/** The daemon dies at once (kill -9). What happens to its terminal host, shells and programs, on Node and on Bun? */
+async function hostcrash() {
+  m.install(NEW)
+  const ROUNDS = 3
+  const script = join(LAB, 'program.sh')
+  writeFileSync(
+    script,
+    'if [ "$2" = stubborn ]; then trap "" HUP TERM; fi\necho $$ > "$1"\nwhile :; do sleep 1; done\n'
+  )
+  const hosts = () =>
+    sh('/bin/ps axww -o pid=,etime=,args= | grep "[o]rca-terminal-host --listen"')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => Number(l.trim().split(/\s+/)[0]))
+  const load = async (tag) => {
+    m.forget()
+    const pids = {}
+    for (const kind of ['idle', 'program', 'stubborn']) {
+      const name = `${tag}-${kind}`
+      await m.term(name)
+      pids[`${kind} shell`] = terms[name].pid
+      if (kind !== 'idle') {
+        rmSync(file(`${name}-p`), { force: true })
+        await m.type(name, `/bin/sh ${script} ${file(`${name}-p`)} ${kind}`)
+        pids[kind] = Number(await until(() => got(`${name}-p`), 20_000)) || 0
+      }
+    }
+    return pids
+  }
+  /** Seconds after the crash at which each process was gone; null = still there at the end. */
+  const watch = async (pids, from, ms) => {
+    const gone = Object.fromEntries(Object.keys(pids).map((k) => [k, null]))
+    await until(
+      () => {
+        for (const [k, p] of Object.entries(pids)) {
+          if (gone[k] === null && !alive(p)) {
+            gone[k] = Math.round((Date.now() - from) / 1000)
+          }
+        }
+        return Object.values(gone).every((v) => v !== null)
+      },
+      ms,
+      500
+    )
+    return gone
+  }
+  // One crash sends the next daemon to Node; without its records the next round starts on Bun again.
+  const forgive = () =>
+    sh(
+      `find "${UD}" -name 'bun-daemon-run-*.json' -delete; rm -rf "${UD}/runtime/bun-aot-failures"`
+    )
+  const rows = []
+  const note = (row) => (rows.push(row), say(`HOST ${JSON.stringify(row)}`))
+  for (const runtime of ['node', 'bun']) {
+    await serveOn(runtime, ['start'])
+    await m.quit()
+    for (let i = 0; i < ROUNDS * 3; i++) {
+      const how = ['app stays closed', 'app opened 5 s later', 'app open'][i % 3]
+      forgive()
+      await m.open()
+      const d = await m.only()
+      if (d.runtime !== runtime) {
+        await m.restart()
+      }
+      const pids = await load(`${runtime}${i}`)
+      const daemon = await on(runtime, `${how}, before the crash`)
+      const before = hosts()
+      verdict(before.length === 1 && Object.values(pids).every(alive), `${how}: one host, all running`)
+      if (how !== 'app open') {
+        await m.quit()
+      }
+      const from = Date.now()
+      process.kill(exact(daemon.pid), 'SIGKILL')
+      const all = { host: before[0], ...pids }
+      const row = { runtime, how }
+      if (how === 'app stays closed') {
+        row.gone = await watch(all, from, 240_000)
+      } else {
+        const watching = watch(all, from, 240_000)
+        if (how === 'app opened 5 s later') {
+          await delay(5000)
+          await m.open()
+        }
+        m.forget()
+        await m.term(`${runtime}${i}-next`)
+        row.usableAfterS = Math.round((Date.now() - from) / 1000)
+        const next = await m.only()
+        row.next = next.runtime
+        row.sameHost = hosts().includes(before[0])
+        row.gone = await watching
+        row.hostsAtEnd = hosts().length
+        row.marker = markers() !== ''
+      }
+      note(row)
+      await m.quit()
+      await m.stopEverything()
+    }
+    // Crash after crash: does anything pile up?
+    const seen = []
+    const counts = []
+    for (let i = 0; i < 10; i++) {
+      forgive()
+      await m.open()
+      if ((await m.only()).runtime !== runtime) {
+        await m.restart()
+      }
+      const pids = await load(`${runtime}-pile${i}`)
+      const daemon = await on(runtime, `crash ${i + 1} of 10`)
+      seen.push(...Object.values(pids), ...hosts())
+      await m.quit()
+      process.kill(exact(daemon.pid), 'SIGKILL')
+      counts.push([hosts().length, [...new Set(seen)].filter(alive).length])
+    }
+    await delay(120_000)
+    note({
+      runtime,
+      how: '10 crashes in a row',
+      hostsAndAllAfterEach: counts,
+      hosts2MinLater: hosts().length,
+      all2MinLater: [...new Set(seen)].filter(alive).length
+    })
+    await m.stopEverything()
+  }
+  const of = (runtime, how) => rows.filter((r) => r.runtime === runtime && r.how === how)
+  const latest = (list) => Math.max(...list.flatMap((r) => Object.values(r.gone).map((v) => v ?? 999)))
+  for (const how of ['app stays closed', 'app opened 5 s later', 'app open']) {
+    const [n, b] = [latest(of('node', how)), latest(of('bun', how))]
+    verdict(b <= n + 10, `${how}: Bun leaves nothing longer than Node does`, `last gone: Node ${n} s, Bun ${b} s`)
+  }
+  const [n, b] = ['node', 'bun'].map((r) => of(r, '10 crashes in a row')[0])
+  verdict(
+    b.hosts2MinLater <= n.hosts2MinLater && b.all2MinLater <= n.all2MinLater,
+    'after 10 crashes Bun leaves no more than Node',
+    `Node ${n.hosts2MinLater}/${n.all2MinLater}, Bun ${b.hosts2MinLater}/${b.all2MinLater}`
+  )
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff }[part]()
+  await { fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }
