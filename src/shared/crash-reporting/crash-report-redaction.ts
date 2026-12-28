@@ -44,6 +44,8 @@ const SECRET_ASSIGNMENT_PATTERN = new RegExp(
   'gi'
 )
 
+const PATH_CHAR = String.raw`[^\s"'\x60<>)]`
+
 // Quoted paths retain spaces; unquoted paths stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
   // Redact file:// URLs before generic path rules; quoted first so spaces stay intact.
@@ -54,9 +56,17 @@ const PATH_PATTERNS = [
   /(["'`])(?:\/[A-Za-z0-9._-]+\/|~[\\/])(?:(?!\1)[^<>\n\r])+\1/gi,
   /(["'`])[A-Za-z]:[\\/](?:(?!\1)[^<>\n\r])+\1/gi,
   /(["'`])\\\\[^\\\s"'`<>\n\r)]+\\(?:(?!\1)[^<>\n\r])+\1/gi,
-  /(?<![A-Za-z0-9._/-])~[\\/](?:\\ |[^\s"'`<>)])+/g,
-  /(?<![A-Za-z0-9])[A-Za-z]:[\\/](?:\\ |[^\s"'`<>\n\r)])*/gi,
+  // These stop before a `password:` key: a path that took the key would leave its value in plain text.
+  new RegExp(
+    String.raw`(?<![A-Za-z0-9._/-])~(?:\/(?:${BEFORE_NEXT_SECRET}(?:\\ |${PATH_CHAR}))+|\\(?:${BEFORE_NEXT_SECRET}${PATH_CHAR})+)`,
+    'gi'
+  ),
+  new RegExp(
+    String.raw`(?<![A-Za-z0-9])[A-Z]:\/(?:${BEFORE_NEXT_SECRET}(?:\\ |${PATH_CHAR}))*`,
+    'gi'
+  ),
   /(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/(?:\\ |[^\s"'`<>)]*)/g,
+  /(?<![A-Za-z0-9])[A-Za-z]:\\(?:\\ |[^\s"'`<>\n\r)]*)/gi,
   /\\\\[^\\\s"'`<>\n\r)]+\\(?:\\ |[^\s"'`<>\n\r)]*)/gi,
   /%(?:USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH)%[^\s"'`<>)]*/gi
 ]

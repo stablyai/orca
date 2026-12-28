@@ -221,3 +221,15 @@ it('redacts forward-slash Windows drive and home paths without touching tilde pr
   const prose = 'bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
   expect(sanitizeCrashReportString(prose, 4_000)).toBe(prose)
 })
+
+it('stops a path before the next word or secret', () => {
+  expect(sanitizeCrashReportString('cwd C:\\Users\\alice\\ failed to open')).toBe(
+    'cwd [redacted-path] failed to open'
+  )
+  for (const path of ['C:\\Users\\alice\\', 'C:/Users/alice\\', '~/a\\', '~\\a\\']) {
+    expect(sanitizeCrashReportString(`cwd ${path} password: hunter2 x`)).not.toContain('hunter2')
+  }
+  expect(sanitizeCrashReportString('C:/app,password: hunter2 x')).toBe(
+    '[redacted-path],password=[redacted] x'
+  )
+})
