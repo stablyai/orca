@@ -227,6 +227,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       show()
       await written
     } else if (told) {
+      open = true
       show()
     }
   }
