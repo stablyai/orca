@@ -1,8 +1,9 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PluginInstallSource } from '#shared/plugins/installation/plugin-install-lockfile'
+import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import {
   installBundledPlugin,
   installPluginFromLocalPath,
@@ -94,19 +95,51 @@ describe('plugin install trust', () => {
     await expect(readPluginLockfile(pluginsDir)).resolves.toEqual({ version: 1, plugins: {} })
   })
 
-  it('allows the app-bundled path only for the complete official identity', async () => {
+  it('installs the complete indexed bundle even when the source manifest selects fewer files', async () => {
     const sourcePath = await tempRoot('orca-bundled-plugin-')
     const pluginsDir = await tempRoot('orca-plugin-installs-')
-    await writePlugin(sourcePath, 'stablyai', 'orca-skills')
+    await writeFile(
+      join(sourcePath, 'orca-plugin.json'),
+      JSON.stringify({
+        manifestVersion: 2,
+        execution: 'sandboxed-ui',
+        id: 'orca-skills',
+        publisher: 'stablyai',
+        name: 'Plugin',
+        version: '1.0.0',
+        engines: { orca: '>=1.4.325' },
+        files: ['panel.html'],
+        contributes: { panels: [{ id: 'panel', title: 'Panel', entry: 'panel.html' }] }
+      })
+    )
+    await writeFile(join(sourcePath, 'panel.html'), '<h1>Panel</h1>')
+    const shipped = join(sourcePath, 'shipped.txt')
+    await writeFile(shipped, 'release asset')
+    const bundle = await hashPluginTree(sourcePath)
+    if (!bundle.ok) {
+      throw new Error(bundle.error)
+    }
 
-    const result = await installBundledPlugin({
-      pluginsDir,
-      sourcePath,
-      hostVersion: '1.4.0',
-      expectedPluginKey: 'stablyai.orca-skills'
+    const install = () =>
+      installBundledPlugin({
+        pluginsDir,
+        sourcePath,
+        hostVersion: '1.4.325',
+        expectedPluginKey: 'stablyai.orca-skills',
+        expectedContentHash: bundle.hash
+      })
+
+    await writeFile(shipped, 'tampered')
+    expect(await install()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('release index')
     })
-
+    await writeFile(shipped, 'release asset')
+    const result = await install()
     expect(result).toMatchObject({ ok: true, pluginKey: 'stablyai.orca-skills' })
+    expect(
+      await readFile(join(pluginsDir, 'stablyai.orca-skills', bundle.hash, 'shipped.txt'), 'utf8')
+    ).toBe('release asset')
     const lock = await readPluginLockfile(pluginsDir)
     expect(lock.plugins['stablyai.orca-skills']?.source).toEqual({
       kind: 'bundled',

@@ -21,7 +21,10 @@ import type {
   PluginInstallSource,
   PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
+import {
+  validatePluginInstallTree,
+  type PluginInstallTreeKind
+} from '../artifacts/plugin-artifact-validation'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { pluginInstallFiles } from '#shared/plugins/installation/plugin-install-files'
@@ -95,8 +98,7 @@ function identityPublisher(identity: PluginInstallIdentity): string {
 /** Preview and install share tree verification so reviewed bytes obey install policy. */
 export async function inspectPluginInstallTree(input: {
   rootDir: string
-  /** Only source trees can omit files. A retained version must match every installed byte. */
-  tree: 'source' | 'installed'
+  tree: PluginInstallTreeKind
   hostVersion: string
   identity: PluginInstallIdentity
   /** Catalog-pinned release these bytes must match exactly. */
@@ -161,9 +163,11 @@ export async function installStagedPluginTree(input: {
   /** Runs inside the install lock only after all validation succeeds, right before publication. */
   beforePublish?: () => Promise<void>
 }): Promise<PluginInstallResult> {
+  // The desktop release index pins the whole packaged tree, including files outside a source selection.
+  const tree = input.source.kind === 'bundled' ? 'bundled' : 'source'
   const sourceInspection = await inspectPluginInstallTree({
     rootDir: input.stagingDir,
-    tree: 'source',
+    tree,
     hostVersion: input.hostVersion,
     identity: input.identity,
     ...(input.release
@@ -177,7 +181,13 @@ export async function installStagedPluginTree(input: {
     input.expectedContentHash !== undefined &&
     sourceInspection.contentHash !== input.expectedContentHash
   ) {
-    return { ok: false, error: 'the plugin folder changed while it was being installed; run again' }
+    return {
+      ok: false,
+      error:
+        tree === 'bundled'
+          ? 'bundled plugin content does not match its release index'
+          : 'the plugin folder changed while it was being installed; run again'
+    }
   }
   const trustError = pluginInstallTrustError(sourceInspection.pluginKey, input.source)
   if (trustError) {
@@ -223,7 +233,7 @@ export async function installStagedPluginTree(input: {
       // Rehash the copy before publication because the source may change during copying.
       // Why: verbatimSymlinks copies a linked root as a link (EPERM on Windows, symlinked install on POSIX).
       const stagingRoot = await realpath(input.stagingDir).catch(() => resolve(input.stagingDir))
-      const files = pluginInstallFiles(manifest)
+      const files = tree === 'source' ? pluginInstallFiles(manifest) : undefined
       await copyPath(stagingRoot, stagedVersionDir, {
         recursive: true,
         verbatimSymlinks: true,

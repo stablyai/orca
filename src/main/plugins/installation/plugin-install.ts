@@ -77,6 +77,7 @@ export async function installBundledPlugin(input: {
   sourcePath: string
   hostVersion: string
   expectedPluginKey: string
+  expectedContentHash: string
   blockedPluginReason?: (pluginKey: string) => string | null
 }): Promise<PluginInstallResult> {
   return serializePluginMutation(input.pluginsDir, async () => {
@@ -92,6 +93,7 @@ export async function installBundledPlugin(input: {
       source: { kind: 'bundled', bundleId: input.expectedPluginKey },
       resolvedCommit: null,
       identity: { pluginKey: input.expectedPluginKey },
+      expectedContentHash: input.expectedContentHash,
       blockedPluginReason: input.blockedPluginReason
     })
   })

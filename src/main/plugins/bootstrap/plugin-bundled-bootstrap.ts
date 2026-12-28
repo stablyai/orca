@@ -8,7 +8,6 @@ import { getPluginsDataDir, getUserPluginsDir } from '../discovery/plugin-discov
 import { installBundledPlugin } from '../installation/plugin-install'
 import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
 import { retireBundledPlugin } from '../installation/plugin-removal'
-import { inspectPluginInstallTree } from '../installation/plugin-install-staging'
 import { readPluginCurrentPointer } from '../installation/plugin-current-pointer'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -166,23 +165,12 @@ export async function bootstrapBundledPlugins(options: {
     }
     try {
       const sourcePath = await resolveBundlePath(options.root, entry.path)
-      const inspection = await inspectPluginInstallTree({
-        rootDir: sourcePath,
-        tree: 'source',
-        hostVersion: options.hostVersion,
-        identity: { pluginKey: entry.pluginKey }
-      })
-      if (!inspection.ok) {
-        throw new Error(inspection.error)
-      }
-      if (inspection.contentHash !== entry.contentHash) {
-        throw new Error('bundled plugin content does not match its release index')
-      }
       const installed = await installBundledPlugin({
         pluginsDir,
         sourcePath,
         hostVersion: options.hostVersion,
         expectedPluginKey: entry.pluginKey,
+        expectedContentHash: entry.contentHash,
         blockedPluginReason: options.blockedPluginReason
       })
       if (!installed.ok) {

@@ -282,11 +282,14 @@ export async function validatePluginInstallContent(
   return { ok: true }
 }
 
+/** Bundles and installed versions are already packaged. Their complete contents are pinned. */
+export type PluginInstallTreeKind = 'source' | 'bundled' | 'installed'
+
 /** Every check install runs on a plugin's files, in install's order. */
 export async function validatePluginInstallTree(
   rootDir: string,
   manifest: PluginManifest,
-  tree: 'source' | 'installed' = 'source'
+  tree: PluginInstallTreeKind = 'source'
 ): Promise<PluginArtifactValidationResult> {
   // Empty selection roots contribute no bytes to the installed hash. Only the source needs them.
   const declared = await validateDeclaredPluginArtifacts(rootDir, manifest, {
