@@ -84,7 +84,9 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           ])
         return {
           runningWork: hasAutomaticInstallBlockingWork(),
-          workingAgents: hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? []),
+          workingAgents: hasWorkingUpdateAgents(
+            runtime.parts.host.getAgentStatusSnapshotFn?.() ?? []
+          ),
           wslMove: moves.isAnyWslMoveRunning()
             ? 'move'
             : moves.isWslMoveUndoRunning()
