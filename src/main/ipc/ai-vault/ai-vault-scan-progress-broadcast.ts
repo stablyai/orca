@@ -8,6 +8,10 @@ import {
   onLocalAiVaultScanPartialSessions,
   onLocalAiVaultScanProgress
 } from '../../ai-vault/scan-lifecycle/ai-vault-local-scan-progress'
+import {
+  OPENS_EVERY_STRUCTURED_CHAT,
+  projectStructuredAiVaultSessions
+} from '../../ai-vault/structured-sessions/structured-session-ownership'
 
 let unsubscribeProgress: (() => void) | null = null
 let unsubscribePartialSessions: (() => void) | null = null
@@ -25,6 +29,16 @@ export function registerAiVaultScanProgressBroadcast(
   unsubscribeProgress = onLocalAiVaultScanProgress(broadcast)
   unsubscribePartialSessions?.()
   unsubscribePartialSessions = broadcastPartialSessions
-    ? onLocalAiVaultScanPartialSessions(broadcastPartialSessions)
+    ? onLocalAiVaultScanPartialSessions((update) => {
+        // Bind transcript rows to their chats before sending. Only the final list can deduplicate across batches.
+        const { sessions } = projectStructuredAiVaultSessions(
+          { sessions: update.sessions, issues: [], scannedAt: '' },
+          OPENS_EVERY_STRUCTURED_CHAT,
+          false
+        )
+        if (sessions.length) {
+          broadcastPartialSessions({ ...update, sessions })
+        }
+      })
     : null
 }

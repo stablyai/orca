@@ -10,6 +10,10 @@ import type {
 import type { AiVaultAppliedScan } from './ai-vault-applied-scan'
 import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 
+export type InFlightScan = {
+  deleted: ((session: AiVaultSession) => boolean)[]
+}
+
 export type PartialSessionsState = {
   scanKey: string
   scanId: string
@@ -20,7 +24,7 @@ export type PartialSessionsState = {
 export function useAiVaultPartialSessions(args: {
   executionHostScope: ExecutionHostScope
   mountedRef: RefObject<boolean>
-  refreshInFlightRef: RefObject<boolean>
+  refreshInFlightRef: RefObject<InFlightScan | null>
   executionHostScopeRef: RefObject<ExecutionHostScope>
   sessionLimitRef: RefObject<AiVaultSessionLimit>
   scopeOnlyRef: RefObject<boolean>
@@ -53,9 +57,10 @@ export function useAiVaultPartialSessions(args: {
       return
     }
     return subscribe((update) => {
+      const inFlight = refreshInFlightRef.current
       if (
         !mountedRef.current ||
-        !refreshInFlightRef.current ||
+        !inFlight ||
         executionHostScopeRef.current !== LOCAL_EXECUTION_HOST_ID ||
         update.sessions.length === 0 ||
         update.scanKey !== currentLocalScanKey()
@@ -86,6 +91,9 @@ export function useAiVaultPartialSessions(args: {
       }
       let changed = false
       for (const session of update.sessions) {
+        if (inFlight.deleted.some((matches) => matches(session))) {
+          continue
+        }
         if (state.byId.get(session.id) !== session) {
           state.byId.set(session.id, session)
           state.sortMsById.set(session.id, partialSessionSortMs(session))
@@ -102,7 +110,7 @@ export function useAiVaultPartialSessions(args: {
       startTransition(() => {
         if (
           mountedRef.current &&
-          refreshInFlightRef.current &&
+          refreshInFlightRef.current === inFlight &&
           currentScanScopeKey() === activeScopeKey
         ) {
           applyScan({

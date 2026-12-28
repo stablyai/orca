@@ -5,6 +5,7 @@ import type { ExecutionHostScope } from '../../../../../../shared/execution-host
 import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
 import {
   useAiVaultPartialSessions,
+  type InFlightScan,
   type PartialSessionsState
 } from './use-ai-vault-partial-sessions'
 import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
@@ -18,6 +19,7 @@ import {
   aiVaultSessionResultCacheKey,
   subscribeAiVaultSessionDeletions
 } from '@/lib/agent-session/history/ai-vault-session-result-cache'
+import { recentTitleDeletions } from '@/lib/agent-session/history/ai-vault-session-title-replay'
 import {
   refreshAiVaultSessionList,
   type AiVaultConditionalSnapshot,
@@ -73,7 +75,7 @@ export function useAiVaultSessionRefresh(
   const requestTokenRef = useRef<string>(undefined!)
   requestTokenRef.current ??= createBrowserUuid()
   const refreshIdRef = useRef(0)
-  const refreshInFlightRef = useRef(false)
+  const refreshInFlightRef = useRef<InFlightScan | null>(null)
   // One queue per mount; created once, never replaced.
   const [pending] = useState(() => new AiVaultPendingRefresh())
   const conditionalSnapshotRef = useRef<(AiVaultConditionalSnapshot & { scopeKey: string }) | null>(
@@ -183,7 +185,10 @@ export function useAiVaultSessionRefresh(
         return
       }
 
-      refreshInFlightRef.current = true
+      // A panel that reopens can join a scan whose first batches are already in transit.
+      refreshInFlightRef.current = {
+        deleted: hostScope === 'local' ? recentTitleDeletions().map((item) => item.matches) : []
+      }
       const refreshId = refreshIdRef.current + 1
       refreshIdRef.current = refreshId
       // Count manual refresh against the throttle to prevent an immediate automatic full scan.
@@ -235,13 +240,15 @@ export function useAiVaultSessionRefresh(
           }
         }
       } finally {
-        refreshInFlightRef.current = false
+        if (refreshIdRef.current === refreshId) {
+          refreshInFlightRef.current = null
+        }
         if (mountedRef.current && refreshIdRef.current === refreshId) {
           setLoading(false)
-        }
-        const queued = mountedRef.current ? pending.take() : null
-        if (queued) {
-          void refresh(queued)
+          const queued = pending.take()
+          if (queued) {
+            void refresh(queued)
+          }
         }
       }
       // Read changing scope through refs; recursion requires a stable refresh identity.
@@ -254,7 +261,9 @@ export function useAiVaultSessionRefresh(
     const publicationGate = publicationGateRef.current
     const unsubscribe = subscribeAiVaultSessionDeletions((matches) => {
       publicationGate.removeDeletedSessions(matches)
-      removeDeletedSessions(currentScanScopeKey(), matches)
+      removeDeletedSessions(matches)
+      // A buffered batch may arrive even before this scan's first partial result.
+      refreshInFlightRef.current?.deleted.push(matches)
       const partial = partialStateRef.current
       if (partial) {
         for (const [id, row] of partial.byId) {
@@ -275,10 +284,10 @@ export function useAiVaultSessionRefresh(
       publicationGate.cancel()
       pending.clear()
       refreshIdRef.current += 1
-      refreshInFlightRef.current = false
+      refreshInFlightRef.current = null
       // The scan keeps running so the host caches it; the next visit joins it rather than restarting.
     }
-  }, [currentScanScopeKey, pending, removeDeletedSessions])
+  }, [pending, removeDeletedSessions])
 
   // Panel entry reuses the renderer result, else paints the last list while the host answers.
   useEffect(() => {

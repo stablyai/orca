@@ -47,7 +47,7 @@ export function createAiVaultAppliedScanBuilder(
 export function useAppliedAiVaultScan(initialScan?: () => AiVaultAppliedScan | null): {
   scan: AiVaultAppliedScan | null
   applyScan: (applied: AiVaultAppliedScan, onApplied?: (result: AiVaultListResult) => void) => void
-  removeDeletedSessions: (scopeKey: string, matches: (session: AiVaultSession) => boolean) => void
+  removeDeletedSessions: (matches: (session: AiVaultSession) => boolean) => void
 } {
   const [scan, setScan] = useState<AiVaultAppliedScan | null>(initialScan ?? null)
   const acceptedScanRef = useRef(scan)
@@ -72,10 +72,10 @@ export function useAppliedAiVaultScan(initialScan?: () => AiVaultAppliedScan | n
     []
   )
   const removeDeletedSessions = useCallback(
-    (scopeKey: string, matches: (session: AiVaultSession) => boolean) => {
-      // A newer list or another deletion may already be accepted but not yet rendered.
+    (matches: (session: AiVaultSession) => boolean) => {
+      // The previous scope can still be visible while its replacement loads.
       const current = acceptedScanRef.current
-      if (current?.scopeKey !== scopeKey || !current.result.sessions.some(matches)) {
+      if (!current || !current.result.sessions.some(matches)) {
         return
       }
       const sessions = current.result.sessions.filter((session) => !matches(session))
