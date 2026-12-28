@@ -21,7 +21,7 @@ export type BackendDesktopCoreCallsDeps = {
   readonly registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
   readonly store: Store
   readonly runtime: OrcaRuntimeService
-  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
+  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome' | 'plugins'>
 }
 
 type BackendDesktopCoreResult =
@@ -47,6 +47,17 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         throw new Error('Backend desktop core calls are disposed.')
       }
       const req = BackendDesktopCoreCallSchema.parse(raw)
+      if (req.call === 'setPluginShortcuts') {
+        const plugins = services?.plugins
+        if (plugins) {
+          plugins.keybindings = {
+            getOverrides: () => req.args.overrides,
+            committedFloatingWorkspaceShortcutsActive: () => req.args.floating
+          }
+          await plugins.pluginService?.reconcileActivationState()
+        }
+        return true
+      }
       if (req.call === 'authorizeLocalPath') {
         const { resolveDesktopAuthorizedPath } =
           await import('../filesystem/access/local-file-access-resolution')

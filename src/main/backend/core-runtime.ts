@@ -1,3 +1,4 @@
+import type { PluginStartupState } from '../startup/plugin-startup/plugin-startup-state'
 import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mobile-relay-status'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import type { RelayNetwork } from '../orcad/orcad-relay'
@@ -22,6 +23,7 @@ import { activateBackendServices, type BackendServiceCleanup } from './service-c
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
 export type BackendExposedCoreServices = {
+  plugins?: PluginStartupState
   rpc: OrcaRuntimeRpcServer
   orcaAccount: OrcaAccountService
   fenceCloudForRelaunch: () => void

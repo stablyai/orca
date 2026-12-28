@@ -9,6 +9,7 @@ import type {
 } from '#shared/backend/backend-runtime-contract'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { registerBackendPluginHandlers } from './backend-plugins-ipc-registration'
 import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-registration'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
@@ -99,6 +100,9 @@ export async function registerBackendIpcRows(
 
   registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
+  if (services.plugins) {
+    registerBackendPluginHandlers(services.plugins, store, coreIpcHost.registrar)
+  }
   registerCleanup(installBackendPowerSignals(ipcOptions))
   registerCleanup(installBackendWslReask(ipcOptions))
   registerCleanup(registerBackendAccountsIpcHandlers({ ...ipcOptions, notifyHost }))

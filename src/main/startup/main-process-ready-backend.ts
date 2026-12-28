@@ -282,6 +282,7 @@ export async function initializeBackendOwnedMainProcessReady(
   const disposeNativeSettingsEffects = installBackendNativeSettingsEffects(nativeSettings)
   registerBackendRepoPickers(mainWindow, coreIpcForwarder)
   const disposeBackendNativeIpc = registerBackendNativeIpc({
+    backend,
     nativeSettings,
     canonicalUserDataPath,
     onQuit: () => app.quit(),

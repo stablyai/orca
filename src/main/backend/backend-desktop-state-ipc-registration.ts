@@ -148,6 +148,9 @@ export async function registerBackendDesktopStateIpcHandlers(
     const edit = await handleSettingsSet(store, undefined, event, args, pendingRailSaves, {
       applySideEffects: applyBackendSettingsSideEffects
     })
+    if (args && Object.hasOwn(args, 'pluginSystemEnabled')) {
+      await store.flushPendingAsync()
+    }
     await deliverAgentHookSettingsEditNotice(store, event.sender, edit)
     return readSettledSettings()
   })

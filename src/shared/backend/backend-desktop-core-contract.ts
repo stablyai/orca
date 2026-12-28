@@ -71,6 +71,13 @@ export type TerminalRestoreStep = (typeof terminalRestoreSteps)[number]
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
     z.object({
+      call: z.literal('setPluginShortcuts'),
+      args: z.object({
+        overrides: z.record(z.string(), z.array(z.string()).optional()),
+        floating: z.boolean()
+      })
+    }),
+    z.object({
       call: z.literal('authorizeLocalPath'),
       args: z.object({ path: z.string() })
     }),
