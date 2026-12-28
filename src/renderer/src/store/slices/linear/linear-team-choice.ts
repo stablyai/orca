@@ -1,5 +1,6 @@
 import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '#shared/linear/issue-attribute-filter'
-import type { LinearTeam } from '#shared/linear/workspace-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearCollectionResult, LinearTeam } from '#shared/linear/workspace-types'
 
 // Treat malformed persisted selections as sticky-all; unvalidated strings previously crashed array filtering.
 export function storedLinearTeamSelection(value: unknown): string[] | null {
@@ -20,4 +21,14 @@ export function linearTeamIdsForHost(
     teamIds.length > LINEAR_ISSUE_LIST_MAX_TEAM_IDS
     ? undefined
     : teamIds.sort()
+}
+
+/** Whether a cached list holds every issue; null when it cannot tell (never read, or a workspace failed). */
+export function linearListCompleteness(
+  list: LinearCollectionResult<LinearIssue> | null | undefined
+): boolean | null {
+  if (list?.hasMore) {
+    return false
+  }
+  return list?.hasMore === false && !list.errors?.length ? true : null
 }
