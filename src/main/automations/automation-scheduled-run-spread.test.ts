@@ -50,6 +50,7 @@ function stubTriggerContext({
   return {
     wakeGateDelayMs: 0,
     inLane: (_id, operation) => operation(),
+    ownedByWslHost: () => false,
     describeRefusal: async () => null,
     dispatch: async () => {
       throw new Error('unexpected inline dispatch')
@@ -133,6 +134,7 @@ describe('runOnceDue expiry without a deadline', () => {
           ? { ok: false, error: refusal.error }
           : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runOnceDue passes target straight to describeRefusal/dispatch
             ({ ok: true, cwd: '/bot' } as ReturnType<AutomationTriggerRunContext['resolveTarget']>),
+      ownedByWslHost: () => false,
       describeRefusal: async () => refusal,
       launch: (_automation, run) => {
         if (refusal) {

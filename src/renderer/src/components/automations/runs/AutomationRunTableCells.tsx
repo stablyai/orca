@@ -75,6 +75,7 @@ export const AutomationRunTableCells = React.memo(function AutomationRunTableCel
         scheduledFor={run.scheduledFor}
         occurrenceCount={run.occurrenceCount}
         lastOccurrenceAt={run.lastOccurrenceAt}
+        errorCode={run.errorCode}
       />
       {automationName !== undefined ? (
         <div className="min-w-0 truncate" title={automationName}>
@@ -118,7 +119,10 @@ export const AutomationRunTableCells = React.memo(function AutomationRunTableCel
 })
 
 function AutomationRunIdentityCell(
-  run: Pick<AutomationRun, 'runNumber' | 'scheduledFor' | 'occurrenceCount' | 'lastOccurrenceAt'>
+  run: Pick<
+    AutomationRun,
+    'runNumber' | 'scheduledFor' | 'occurrenceCount' | 'lastOccurrenceAt' | 'errorCode'
+  >
 ): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()

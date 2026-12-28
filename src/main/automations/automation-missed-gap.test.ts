@@ -98,13 +98,19 @@ it('stops counting a long gap at the limit and still shows when it ended', async
   const [gap] = await historyAfterClosing(
     '* * * * *',
     '2026-11-01T00:00:00Z',
-    '2026-11-21T23:59:00Z'
+    '2026-11-21T23:59:00Z',
+    (store, automation) => {
+      const { automations } = store.parts
+      const error = 'Host unavailable'
+      const run = automations.createAutomationRun(automation, Date.parse('2026-11-21T23:59:00Z'))
+      automations.updateAutomationRun({ runId: run.id, status: 'skipped_unavailable', error })
+    }
   )
   expect(gap).toEqual({
     missed: true,
     first: '2026-11-01T00:01:00.000Z',
     count: 1_000,
-    last: '2026-11-21T23:59:00.000Z'
+    last: '2026-11-21T23:58:00.000Z'
   })
 })
 

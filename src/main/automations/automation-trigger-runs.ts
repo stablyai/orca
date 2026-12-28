@@ -34,6 +34,8 @@ export type AutomationTriggerRunContext = {
   /** The automation's dispatch lane; the operation must not dispatch itself. */
   inLane<T>(automationId: string, operation: () => Promise<T>): Promise<T>
   describeRefusal(target: AutomationRunTargetResult): Promise<AutomationRunFailure | null>
+  /** Synchronous, so nothing can take the schedule between the answer and a write. */
+  ownedByWslHost(target: AutomationRunTargetResult): boolean
   resolveTarget(automation: Automation): AutomationRunTargetResult
   dispatch(
     automation: Automation,
@@ -69,15 +71,20 @@ export async function runScheduledOccurrence(
     return
   }
   const target = ctx.resolveTarget(automation)
-  const refusal = await ctx.describeRefusal(target)
   // Once WSL owns the schedule, avoid churning skips on the retained local copy.
-  if (refusal?.errorCode === 'wslMoveOwnedByHost') {
+  if (ctx.ownedByWslHost(target)) {
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
+  // No wait since the target was captured: a WSL or SSH move could take the schedule during one.
   await ctx.runs.recordMissedGap(automation, scheduledFor)
   // Removed during that save: a row now would outlive its automation.
   if (!ctx.store.listAutomations().some((entry) => entry.id === automation.id)) {
+    return
+  }
+  const refusal = await ctx.describeRefusal(target)
+  if (ctx.ownedByWslHost(target)) {
+    await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
   if (

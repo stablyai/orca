@@ -56,7 +56,11 @@ export function recordMissedAutomationGap(
     return null
   }
   if (slot < before) {
-    last = getLatestAutomationOccurrence(automation, authority, before - 1) ?? last
+    let end = getLatestAutomationOccurrence(automation, authority, before - 1)
+    while (end !== null && recorded.has(end)) {
+      end = getLatestAutomationOccurrence(automation, authority, end - 1)
+    }
+    last = end ?? last
   }
   const created = createAutomationRun({ ...operations, flush: () => {} }, automation, first)
   const missed: AutomationRun = {
