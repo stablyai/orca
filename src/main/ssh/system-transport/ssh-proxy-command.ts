@@ -104,8 +104,8 @@ export function spawnProxyCommand(
           const values: Record<string, string> = { h: host, p: String(port), r: user }
           // One pass, escaping only tokens present: an unused unsafe user must not refuse the
           // command, and a function keeps `$&`/`$'` in values from acting as replacement patterns.
-          const expanded = proxy.command.replace(/%([hpr])/g, (_token, key: string) =>
-            escape(values[key])
+          const expanded = proxy.command.replace(/%([%hpr])/g, (_token, key: string) =>
+            key === '%' ? '%' : escape(values[key])
           )
           const shell = getShellSpawnConfig(expanded)
           // User-authored ProxyCommand needs verbatim shell semantics; hide its Windows console to avoid focus theft (#10488).

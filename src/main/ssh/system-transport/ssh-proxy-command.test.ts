@@ -25,4 +25,12 @@ describe('spawnProxyCommand', () => {
     expect(output).toContain('a$$b$`c')
     expect(output).not.toContain('echo user=')
   })
+
+  it('unescapes %% to a literal percent instead of expanding %%h, %%p, or %%r', async () => {
+    expect((await proxyOutput('echo host=%%h', 'alice')).trim()).toBe('host=%h')
+    expect((await proxyOutput('echo port=%%p', 'alice')).trim()).toBe('port=%p')
+    expect((await proxyOutput('echo user=%%r', 'alice')).trim()).toBe('user=%r')
+    expect((await proxyOutput('echo pct=100%%', 'alice')).trim()).toBe('pct=100%')
+    expect(await proxyOutput('echo triple=%%%h', 'alice')).toMatch(/triple=%.?example\.test/)
+  })
 })
