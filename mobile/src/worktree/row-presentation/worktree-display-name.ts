@@ -5,6 +5,11 @@ export type WorktreeDisplayNameSource = {
   repo?: string | null
 }
 
+/** The host sends Git's full ref; rows and searches use the name the desktop shows. */
+export function shortBranchName(branch: string): string {
+  return branch.replace(/^refs\/heads\//, '')
+}
+
 export function getLiveWorktreeDisplayName(
   worktrees: readonly WorktreeDisplayNameSource[],
   worktreeId: string
