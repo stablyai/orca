@@ -25705,7 +25705,8 @@
       },
       "needsYou": {
         "tag": "Braucht dich",
-        "answered": "Beantwortet"
+        "answered": "Beantwortet",
+        "count": "Braucht dich · {{count}}"
       },
       "botFold": {
         "count": "{{count}} Updates",

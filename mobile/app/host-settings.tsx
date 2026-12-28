@@ -9,7 +9,12 @@ import {
 import { Activity, Edit3, Plus, PowerOff, RefreshCw, Trash2 } from 'lucide-react-native'
 import { useCallback, useRef, useState } from 'react'
 import { ActivityIndicator, Alert } from 'react-native'
-import { useCanRemove, useRemoveQuestion } from '../src/account/computers/use-account-computers'
+import {
+  useCanRemove,
+  useReadOnFocus,
+  useRemoveQuestion,
+  useShown
+} from '../src/account/computers/use-account-computers'
 import { StatusDot } from '../src/components/feedback/StatusDot'
 import { LIST_LEADING_INSET, ListRow } from '../src/components/list/ListGroup'
 import { ConfirmModal } from '../src/components/sheets/ConfirmModal'
@@ -256,7 +261,8 @@ export default function HostSettingsScreen() {
   const colors = useMobileColors()
   const router = useRouter()
   const { id } = useLocalSearchParams<{ id?: string }>()
-  const [catalog, setCatalog] = useState(() => peekSettledHostList()?.catalog ?? null)
+  const [stored, setCatalog] = useState(() => peekSettledHostList()?.catalog ?? null)
+  const catalog = useShown(stored)
   const [failed, setFailed] = useState(false)
   const revision = useRef(0)
   const refresh = useCallback(async () => {
@@ -274,7 +280,7 @@ export default function HostSettingsScreen() {
       }
     }
   }, [])
-  useFocusEffect(
+  useReadOnFocus(
     useCallback(() => {
       void refresh()
       return () => {
