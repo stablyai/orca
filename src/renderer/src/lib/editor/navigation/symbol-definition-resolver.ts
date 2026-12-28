@@ -360,14 +360,18 @@ export async function resolveSymbolDefinitions(
     grammar.family === 'java'
       ? await findImportedJavaTypes(request, host, textSearch, findInFiles)
       : []
-  readCandidates.clear()
-
-  const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
   if (request.signal?.aborted) {
     return []
   }
-  if (!mentions || mentions.files.length === 0) {
+  if (importedTypes.length > 0) {
+    resolutionCache.set(cacheKey, importedTypes)
     return importedTypes
+  }
+  readCandidates.clear()
+
+  const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
+  if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
+    return []
   }
   let results = await findInFiles(mentions.files)
   const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
@@ -382,11 +386,10 @@ export async function resolveSymbolDefinitions(
     }
     const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
     if (!declarations) {
-      return request.signal?.aborted ? [] : importedTypes
+      return []
     }
     results = await findInFiles(declarations.files)
   }
-  results = [...importedTypes, ...results.filter((site) => !includesSite(importedTypes, site))]
 
   if (request.signal?.aborted) {
     return []
@@ -397,7 +400,7 @@ export async function resolveSymbolDefinitions(
   return results
 }
 
-/** Listed first, not alone: an inherited type or a qualified name can still mean another `B` than `import b.B;`. */
+/** `import b.B;` names one type, so a same-named type of another package is not a match. */
 async function findImportedJavaTypes(
   request: ResolveDefinitionRequest,
   host: DefinitionSearchHost,
@@ -407,22 +410,14 @@ async function findImportedJavaTypes(
     canDeclare: (fileText: string) => boolean
   ) => Promise<SymbolDefinitionTarget[]>
 ): Promise<SymbolDefinitionTarget[]> {
-  const { sourceText, lineText, column, symbolName, signal } = request
-  const javaImport = findJavaTypeImport(sourceText, lineText, column, symbolName)
+  const javaImport = findJavaTypeImport(request)
   if (!javaImport) {
     return []
   }
   const imported = await host
-    .searchFiles({ ...textSearch, includePattern: javaImport.includePattern }, signal)
+    .searchFiles({ ...textSearch, includePattern: javaImport.includePattern }, request.signal)
     .catch(() => null)
   return findInFiles(imported?.files ?? [], javaImport.isDeclaredIn)
-}
-
-function includesSite(sites: SymbolDefinitionTarget[], site: SymbolDefinitionTarget): boolean {
-  return sites.some(
-    ({ filePath, line, column }) =>
-      filePath === site.filePath && line === site.line && column === site.column
-  )
 }
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */

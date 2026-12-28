@@ -108,20 +108,31 @@ export function findPythonAbsoluteSymbolImport(
 }
 
 /** Where a type named by `import b.B;` can be declared in any module, or null when the cursor is on another type's member, as in `Other.B`. */
-export function findJavaTypeImport(
-  sourceText: string,
-  lineText: string,
-  column: number,
+export function findJavaTypeImport({
+  sourceText,
+  lineText,
+  lineNumber,
+  column,
+  symbolName
+}: {
+  sourceText: string
+  lineText: string
+  lineNumber: number
+  column: number
   symbolName: string
-): { includePattern: string; isDeclaredIn: (fileText: string) => boolean } | null {
-  const cleanText = sourceText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+}): { includePattern: string; isDeclaredIn: (fileText: string) => boolean } | null {
+  const cleanText = sourceText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (comment) =>
+    comment.replace(/[^\n]/g, ' ')
+  )
   const imported = [...cleanText.matchAll(JAVA_IMPORT)].find(
     (match) => !match[1] && match[2].endsWith(`.${symbolName}`)
   )?.[2]
   if (!imported) {
     return null
   }
-  const isQualified = /\.\s*[\w$]*$/.test(lineText.slice(0, column - 1))
+  const linesAbove = cleanText.split('\n').slice(0, lineNumber - 1)
+  const textBeforeCursor = [...linesAbove, lineText.slice(0, column - 1)].join('\n')
+  const isQualified = /\.\s*[\w$]*$/.test(textBeforeCursor)
   if (isQualified && [...lineText.matchAll(JAVA_IMPORT)][0]?.[2] !== imported) {
     return null
   }
