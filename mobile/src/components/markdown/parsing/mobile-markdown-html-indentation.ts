@@ -104,12 +104,13 @@ function markLinkLines(html: string, env: MathEnv): string {
 const TABLE = /<(?:table|t(?:head|body|foot|r|d|h))\b[\s\S]*?(?:<\/table\s*>|(?![\s\S]))/gi
 /** Fences and literal elements: a table next to one, or in it, may be an example. */
 const LITERAL_PIECE = /`{3}|~{3}|<(?:pre|script|style|textarea|xmp|samp)\b/i
-/** Inline code, and escaped tags, which show only in code: a table that holds one is left as it is. */
-const LITERAL_TABLE = /`|&lt;[a-z/!?]/i
+/** Inline code, and text that shows only in code (an escaped tag, `C:\_x`, `__init__.py`, `[1]: note`):
+ *  a table that holds one is left as it is. */
+const LITERAL_TABLE = /[`\\]|&lt;[a-z/!?]|\]:|[\s>("'/]__/i
 /** In a table, in this order: a list, a link, inline code, a tag or indentation before text that
  *  Markdown would take for a mark (`-`, `# 5`, `> 9`), and a line's indentation. */
 const TABLE_LAYOUT =
-  /^([ \t]*)(?:[-+*]|\d{1,9}[.)])[ \t].*(?:\n[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t].*|\n[ \t]+[^\s<].*)*|(<a\s(?:(?!<\/?a\b)[\s\S])*)(?=<\/a\s*>)|<(code|kbd|tt)\b(?:(?!<\/?\3\b)[\s\S])*<\/\3\s*>|(<(?!code\b|kbd\b|tt\b)[^<>]*>(?:\s|&nbsp;)*(?=[-=*_+#~]+(?:\s|&nbsp;)*<|[-+*]+[ \t][^\n<]*<|#{1,6}\s|&gt;|>)|^[ \t]+(?=#{1,6}\s|[-=*_]+[ \t]*$|&gt;))|^[ \t]+/gim
+  /^([ \t]*)(?:[-+*]|\d{1,9}[.)])[ \t].*(?:\n[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t].*|\n[ \t]+[^\s<].*)*|(<a\s(?:(?!<\/?a\b)[\s\S])*)(?=<\/a\s*>)|<(code|kbd|tt)\b(?:(?!<\/?\3\b)[\s\S])*<\/\3\s*>|(<(?!code\b|kbd\b|tt\b)[^<>]*>(?:\s|&nbsp;)*(?=[-=*_+#~]+(?:\s|&nbsp;)*<|[-+*]+[ \t][^\n<]*<|#{1,6}\s|&gt;|>)|^[ \t]+(?=#{1,6}\s|[-=*_]+[ \t]*(?:$|<)|&gt;))|^[ \t]+/gim
 
 function withoutTableLayout(table: string): string {
   return table.replace(
