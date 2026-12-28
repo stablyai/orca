@@ -2,6 +2,7 @@ import { receiptFeed } from './receipt-feed'
 import { isRuntimeRelayEndpoint } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { isHostKeyMismatchError } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
 import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import {
@@ -139,6 +140,7 @@ export function createRuntimeEnvironmentStatusOwner(
     }
     evidence = captureRuntimeEnvironmentCapabilityEvidence(environment.id, connection)
     let response: RuntimeHostStatusResponse
+    let wrongServer = false
     try {
       response = await (statusProbeRidesControl(
         connection,
@@ -161,14 +163,17 @@ export function createRuntimeEnvironmentStatusOwner(
           ))
     } catch (error) {
       response = runtimeHostStatusError(error)
-      if (response.ok || response.error.code !== 'unauthorized') {
+      // The tunnel led to another Orca; rebuilding it tells that from a replaced server.
+      wrongServer =
+        environment.connectionDependency === 'ssh-tunnel' && isHostKeyMismatchError(error)
+      if (!wrongServer && (response.ok || response.error.code !== 'unauthorized')) {
         throw error
       }
     }
     if (!isCurrent()) {
       return runtimeEnvironmentChangedFailure(environment, 'status.get')
     }
-    return !response.ok && response.error.code === 'unauthorized'
+    return !response.ok && (wrongServer || response.error.code === 'unauthorized')
       ? answerRefusedPairing(environment, response)
       : response
   }
