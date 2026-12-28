@@ -194,9 +194,18 @@ async function readNumberPreview(
       page && !page.pageInfo.hasNextPage && nodes.length === page.totalCount
         ? withoutSupersededCheckRuns(nodes, []).contexts
         : undefined
-    // GitHub's own state still counts replaced runs, so without them the summary decides.
-    const checksStatus =
-      checks && checks.length < nodes.length ? undefined : mapRollupState(statusCheckRollup?.state)
+    // GitHub's own state still counts replaced runs, so without them the summary decides,
+    // except that GitHub reports only neutral checks as SUCCESS.
+    const onlyNeutral = checks?.every(
+      (check) => check.__typename === 'CheckRun' && check.conclusion === 'NEUTRAL'
+    )
+    const rollupState =
+      checks && checks.length < nodes.length
+        ? onlyNeutral
+          ? 'SUCCESS'
+          : undefined
+        : statusCheckRollup?.state
+    const checksStatus = mapRollupState(rollupState)
     return {
       ...mapPullRequestWorkItem(
         {
