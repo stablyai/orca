@@ -9,7 +9,7 @@ export type TerminalCommandRun = {
   durationMs: number
   /** The command took the alternate screen (vim, less, htop): the person was driving it. */
   alternateScreen?: true
-  /** Main saw an agent in the pane when the command finished. */
+  /** Main saw an agent in the pane when the command finished, or one reported or set its title while it ran. */
   agent?: true
 }
 
@@ -23,6 +23,7 @@ const UNFINISHED_PRIVATE_MODES = /\x1b(?:\[(?:\?[\d;]{0,29})?)?$/
 export class RunningTerminalCommand {
   private readonly startedAt = Date.now()
   private alternateScreen = false
+  private agent = false
   /** An escape the last chunk left unfinished, so an enable split across chunks still counts. */
   private carry = ''
 
@@ -41,6 +42,10 @@ export class RunningTerminalCommand {
     this.carry = UNFINISHED_PRIVATE_MODES.exec(text)?.[0] ?? ''
   }
 
+  noteAgent(): void {
+    this.agent = true
+  }
+
   /** Bytes are missing: a half-written enable must not join what comes after them. */
   noteGap(): void {
     this.carry = ''
@@ -50,7 +55,8 @@ export class RunningTerminalCommand {
     return {
       startedAt: this.startedAt,
       durationMs: Math.max(0, Date.now() - this.startedAt),
-      ...(this.alternateScreen ? { alternateScreen: true } : {})
+      ...(this.alternateScreen ? { alternateScreen: true } : {}),
+      ...(this.agent ? { agent: true } : {})
     }
   }
 }

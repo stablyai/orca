@@ -1,5 +1,6 @@
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { resolveTerminalTitlePolicyAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
+import { isProgramStatusRow } from '#shared/program-status/program-status-row'
 import { isUserQuitExitStatus } from '#shared/terminal/shell/user-quit-exit-status'
 import type { TerminalCommandRun } from '#shared/notifications/long-running-command'
 import { titleAfterConfirmedShell } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
@@ -63,8 +64,18 @@ export class ShellCommandFinishes {
     run: TerminalCommandRun | undefined
   ): void {
     const { orchestration, records, output, agents, input, workers } = this.deps
+    const paneKeys = [...records.collectAgentStatusPaneKeysForPty(ptyId)]
+    // An agent that reported during the command ran inside it, even one the foreground read cannot name.
+    if (
+      run &&
+      paneKeys
+        .flatMap((paneKey) => agents.getAgentStatusRowsForPane(paneKey))
+        .some((row) => row.receivedAt >= run.startedAt && !isProgramStatusRow(row))
+    ) {
+      run.agent = true
+    }
     if (isUserQuitExitStatus(exitCode)) {
-      for (const paneKey of records.collectAgentStatusPaneKeysForPty(ptyId)) {
+      for (const paneKey of paneKeys) {
         orchestration.retireHookAuthority(paneKey, { userEnded: run?.startedAt ?? 0 })
       }
     }

@@ -6,6 +6,7 @@ import {
 } from '#shared/terminal/output/terminal-output-side-effects'
 import type { TerminalSideEffectFact } from '#shared/terminal/output/terminal-side-effect-facts'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
+import { classifyAgentTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { shouldEmitTitleFactForFrame } from './decorative-title-fact-emission'
 import type { ObservedTerminalTitles } from './observed-terminal-titles'
 import type { PtyOutputIngestionDeps } from './pty-output-ingestion-contract'
@@ -126,6 +127,10 @@ export class TerminalTitleTrackers {
       if (!meta?.staleWorkingTitleClear) {
         live.lastTitle = { raw: rawTitle, normalized: normalizedTitle }
       }
+    }
+    // Noted now: by the command's end, the shell's prompt title can have replaced the agent's.
+    if (!meta?.staleWorkingTitleClear && classifyAgentTitle(rawTitle) === 'agent') {
+      this.shellCommandMarks.noteAgentTitle(ptyId)
     }
     this.emitTitleFact(ptyId, live, normalizedTitle, rawTitle, meta, decorativeOnly)
     const changed = this.titles.apply(ptyId, rawTitle, normalizedTitle, meta)

@@ -8,7 +8,7 @@ import { dispatchTerminalNotification } from './dispatch-terminal-notification'
 /** Shell status for a Ctrl+C: the person stopped it themselves. */
 const SIGINT_EXIT_CODE = 130
 
-/** Call before command-finished policy runs: it retires the agent evidence this reads. */
+/** Where the same event also runs command-finished policy, call this first: that policy retires the agent evidence read here. */
 export function notifyLongRunningCommandFinished(
   worktreeId: string,
   binding: TerminalNotificationBinding & { paneKey: string },
@@ -23,16 +23,17 @@ export function notifyLongRunningCommandFinished(
     return
   }
   const hookRow = state.agentStatusByPaneKey.get(binding.paneKey)
-  // A row mirrored from a paired host carries that host's clock, like the run's start; any other row carries ours.
-  const startedAt =
-    hookRow?.mirroredEvidenceReceivedAt === undefined ? Date.now() - run.durationMs : run.startedAt
   if (
     run.alternateScreen ||
     run.agent ||
     typedAgent ||
     state.paneForegroundAgentByPaneKey[binding.paneKey]?.agent ||
     // An agent row (not an OSC 7501 program's) touched since the command started: an agent ran inside it.
-    (hookRow && !isProgramStatusRow(hookRow) && hookRow.updatedAt >= startedAt) ||
+    // Not a paired host's copy: every title redates it, and the host already judged its own row (`run.agent`).
+    (hookRow &&
+      hookRow.mirroredEvidenceReceivedAt === undefined &&
+      !isProgramStatusRow(hookRow) &&
+      hookRow.updatedAt >= Date.now() - run.durationMs) ||
     exitCode === SIGINT_EXIT_CODE ||
     run.durationMs < settings.longRunningCommandSeconds * 1000
   ) {

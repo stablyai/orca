@@ -68,6 +68,10 @@ export class ShellCommandMarks {
     this.running.get(ptyId)?.noteOutput(data)
   }
 
+  noteAgentTitle(ptyId: string): void {
+    this.running.get(ptyId)?.noteAgent()
+  }
+
   noteGap(ptyId: string): void {
     this.running.get(ptyId)?.noteGap()
   }
