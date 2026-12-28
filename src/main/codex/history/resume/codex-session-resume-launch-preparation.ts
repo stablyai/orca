@@ -1,4 +1,5 @@
 import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { lstatIfPresent } from '../bridges/codex-legacy-session-copy-name-ops'
 import { codexRolloutLocation } from './codex-rollout-path-in-home'
 import { trustedCodexResumeHomes } from './codex-session-resume-home'
 import { prepareCodexPinnedLaunchHome as prepareCodexPinnedLaunchHomeWithDeps } from './codex-pinned-launch-home-preparation'
@@ -145,7 +146,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         observations: observations(),
         now: (deps.now ?? Date.now)()
       })
-    const preparation = await prepareCodexSessionResume({
+    const resume: Parameters<typeof prepareCodexSessionResume>[0] = {
       sessionId: args.providerSession.id,
       transcriptPath,
       trustedCodexHomes: trustedHomes,
@@ -297,7 +298,24 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         }
         return resumeHome
       }
-    })
+    }
+    let preparation = await prepareCodexSessionResume(resume)
+    // Codex can still require the original account path after sharing stops.
+    const restore = preparation.outcome === 'fresh' && !sharingEnabled && !untrusted
+    if (restore && saved && systemPath && transcriptPath) {
+      const account = await lstatIfPresent(transcriptPath).catch(() => undefined)
+      const restored =
+        account === null &&
+        (await prepareCodexAccountRestartResume({
+          sourceHome: systemHomePath,
+          transcriptPath: systemPath,
+          targetHome: saved.home,
+          systemCodexHomePath: systemHomePath
+        }).catch(() => null))
+      if (restored) {
+        preparation = await prepareCodexSessionResume(resume)
+      }
+    }
     if (preparation.outcome === 'fresh') {
       if (untrusted && !automaticSwitching && !args.useSelectedAccount) {
         throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)

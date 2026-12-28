@@ -297,6 +297,7 @@ export function reconcileCodexSubagentTranscript(
   if (!begun) {
     return false
   }
+  state.parent.filePath = begun.path
   let changed = begun.changed
   if (rolloutCursorReadDeferred(state.parent)) {
     markParentReadDeferred()
@@ -307,8 +308,6 @@ export function reconcileCodexSubagentTranscript(
     )
     changed = applyCodexParentTranscript(state, roster, parentRecords) || changed
   }
-  // Consume the prefetch keyed by the previous spelling before following the reported path.
-  state.parent.filePath = begun.path
   const entriesByDirectory = new Map<string, string[]>()
   const entriesFor = (directory: string): string[] => {
     let entries = entriesByDirectory.get(directory)
