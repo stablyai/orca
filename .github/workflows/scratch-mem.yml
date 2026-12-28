@@ -66,7 +66,7 @@ jobs:
           (cd lab/rel324; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1)
           (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
           export XDG_RUNTIME_DIR=/run/user/$(id -u) LAB_XDG=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus APPBIN=/opt/Orca/orca-ide DISPLAY=:99 PW_TEST_SCREENSHOT_NO_FONTS_READY=1
-          red=0; i=0; for a in node bun bun node; do i=$((i+1)); export ARM=$a LABHOME=$HOME/p$i OUT=$HOME/out/$i-$a; mkdir -p $LABHOME $OUT; echo "=== $a"; timeout 1200 node lab/rel324/deskmem.mjs < /dev/null || red=1
+          red=0; i=0; for a in node bun bun node; do i=$((i+1)); export ARM=$a LABHOME=$HOME/p$i OUT=$HOME/out/$i-$a; mkdir -p $LABHOME $OUT; echo "=== $a"; sync; echo 3 | sudo tee /proc/sys/vm/drop_caches; timeout 1200 node lab/rel324/deskmem.mjs < /dev/null || red=1
             pkill -9 -f daemon-entry || true; pkill -9 -f orca-terminal-host || true; pkill -9 -x orca-ide || true; sleep 2; done; exit $red
       - if: always()
         uses: actions/upload-artifact@v7

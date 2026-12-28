@@ -30,10 +30,12 @@ await step('setup', async (n) => {
   await sleep(3000); let s = hostState('h1')
   if (s.daemon !== 'none' && s.daemon !== wantD) { hx('h1', 'pkill -HUP -f "[s]hell-ready/bash/rcfile"', { ok: false }); await sleep(3000) }
   // A restart of the host gives every setup the same fresh server and daemon.
-  spawnSync('docker', ['restart', '-t', '5', 'h1']); await until('ssh', () => sshWorks('h1'), 60000); execFileSync('docker', ['cp', '../mem/smaps.py', 'h1:/tmp/smaps.py'])
+  if (daemonMode) { await until('the daemon switch on the host', () => /true|"on"|1/.test(hx('h1', 'cat ~/.orca-remote/orcad-bun-daemon.json', { ok: false })), 60000, 1000); await sleep(3000) }
+  // Empty page cache, or program pages read before the restart are charged to nobody and look free.
+  spawnSync('docker', ['stop', '-t', '5', 'h1']); spawnSync('bash', ['-c', 'sync; echo 3 | sudo tee /proc/sys/vm/drop_caches']); spawnSync('docker', ['start', 'h1']); await until('ssh', () => sshWorks('h1'), 60000); execFileSync('docker', ['cp', '../mem/smaps.py', 'h1:/tmp/smaps.py'])
   await answers(); await ui.openWorkspace('main'); if (!(await ui.term().isVisible().catch(() => false))) await ui.newTerminal()
   while ((await ui.tabs().count()) < 3) await ui.newTerminal()
-  await sleep(2000); n.shell = await ui.run('h1', 'true'); s = right(); n.now = [s.server, s.daemon]
+  await sleep(2000); n.shell = await ui.run('h1', 'true'); n.daemonFiles = hx('h1', 'cd ~/.orca-remote; tail -n 3 orcad-bun-daemon* | cut -c1-300', { ok: false }); s = right(); n.now = [s.server, s.daemon]
 }, F)
 await step('idle', async (n) => { await sleep(120000); read('idle', n) }, F)
 await step('work', async (n) => {

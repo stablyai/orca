@@ -41,8 +41,9 @@ async function reopen(v) {
     const at = d.app.at
     // The app's main process answers this at once unless it is busy.
     await d.app.page.evaluate(() => { const w = (window.__lat = []); const go = async () => { const t = performance.now(); await window.api.settings.get(); w.push(performance.now() - t); if (w.length < 400) setTimeout(go, 50) }; void go() })
+    await d.app.page.evaluate(() => { const w = () => { if ([...document.querySelectorAll('.terminal-pane-root .xterm-rows')].some((e) => e.checkVisibility() && /T\d+.row.8000;/.test(e.textContent))) window.__shownAt = Date.now(); else setTimeout(w, 10) }; w() })
     await d.openProject(); await d.term().waitFor({ timeout: 30000 })
-    await d.see(/T\d+ row 8000;/, 30000); n.firstShownMs = Date.now() - at
+    await d.see(/T\d+ row 8000;/, 30000); n.firstShownMs = (await d.app.page.evaluate(() => window.__shownAt)) - at
     let q = 0, last = cpu(); n.peakMb = 0
     while (q < 4 && Date.now() - at < 90000) { await sleep(500); const c = cpu(); q = c - last < 40 ? q + 1 : 0; last = c; n.peakMb = Math.max(n.peakMb, mb()) }
     n.quietMs = Date.now() - at - 2000; n.mainCpuMs = cpu()

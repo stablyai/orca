@@ -15,3 +15,7 @@ SHARE    To explain a daemon's size: the same daemon process is read beside its 
 DESKTOP  4 jobs, order node bun bun node. 5 terminals, app open: idle 60 s, 60 s after work, and 30 s after the app is closed. Daemon and the whole app are read.
          Need: MemoryMax of the daemon's own scope 128 112 96 80 72 64 56 48 40 32 MB, same failure rule with the terminal output only.
 WORTH IT linux-server alone is worth it for memory only if its need is at least 32 MB lower than Node's on both chips. The same for both switches together.
+
+CHANGED after trial round 9 (script checks only, its numbers are not used), before any counted round: the page cache is emptied before each host and each desktop session
+starts, because program pages cached earlier were charged to no limit and looked free; the daemon switch file must be on the host before the restart; the desktop
+limits go on to 24 16 12 8 MB, because Bun passed the lowest one. A limit that the kernel refuses to set counts as not enough.

@@ -17,7 +17,7 @@ await step('limits', async (n) => {
   must(/orca-daemon/.test(n.scope), 'the daemon has no scope of its own'); n.current = Math.round(fs.readFileSync(`${dir}/memory.current`) / 1048576)
   const three = async () => med([await output(), await output(), await output()]); n.free = await three(); n.limits = []
   const oom = () => +/oom_kill (\d+)/.exec(fs.readFileSync(`${dir}/memory.events`, 'utf8'))[1]
-  for (const mb of [128, 112, 96, 80, 72, 64, 56, 48, 40, 32]) {
+  for (const mb of [128, 112, 96, 80, 72, 64, 56, 48, 40, 32, 24, 16, 12, 8]) {
     const r = { mb }; n.limits.push(r)
     try { const a = oom(); d.sh(`echo ${mb * 1048576} | sudo tee ${dir}/memory.max; echo 0 | sudo tee ${dir}/memory.swap.max`); await sleep(3000); r.out = await three(); r.oom = oom() - a; if (d.daemon().list[0]?.pid !== pid) r.bad = 'daemon gone'; else if (r.oom) r.bad = 'killed'; else if (r.out > n.free * 1.5 && r.out > n.free + 300) r.bad = 'output slow' } catch (e) { r.bad = String(e.message).slice(0, 160) }
     d.log('limit', r); if (r.bad) break
