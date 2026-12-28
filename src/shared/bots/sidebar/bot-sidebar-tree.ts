@@ -203,7 +203,13 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   // A chat's own cards fold with its workers, so they cover even while folded.
   const covered = (worker: BotChatTreeWorker, own: ReadonlySet<string>): boolean => {
     const key = lineKey(worker)
-    return key !== undefined && lineStartedAt.has(key) && (own.has(key) || onScreen.has(key))
+    // A card can't say "asking", so it never replaces that row.
+    return (
+      worker.state !== 'asking-bot' &&
+      key !== undefined &&
+      lineStartedAt.has(key) &&
+      (own.has(key) || onScreen.has(key))
+    )
   }
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const page = pageOf(chat.chatId, workspaces)
