@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare production bundle bytes, diagnostics, writes and wall time
+run-name: Measure xterm builds with and without per-bundle Webpack workers
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare complete server builds and production validation on two CPUs
+    name: Compare all package outputs at two successive xterm revisions
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,28 +25,315 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 4eeb690436b086489679283bb011d43399d3d849
+          ref: e77f136b1620c857e33b94aebe059a0859363038
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: node
+          native-runtime: none
           node-version: '24'
-
-      - name: Check all bytes, deliberate errors, diagnostic order and speed
+      - name: Check a complete terminal edit in reversed order and verify every output
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 4eeb690436b086489679283bb011d43399d3d849
-          test "$(git rev-parse HEAD^)" = 7cc7ffb8d2a7654533c0173964b8c70a425c8689
-          export PYTHONUTF8=1
-          export RUNDIR="$RUNNER_TEMP/bundles"
+          test "$(git rev-parse HEAD)" = e77f136b1620c857e33b94aebe059a0859363038
+          export RUNDIR="$RUNNER_TEMP/xterm"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/file" <<'PROBE'
-          config/scripts/desktop-build/output-contracts/verify-production-test-seams.mjs
+          cat > "$RUNDIR/build-bundles.mjs" <<'PROBE'
+          import {
+            cpSync,
+            existsSync,
+            mkdirSync,
+            readdirSync,
+            readFileSync,
+            realpathSync,
+            renameSync,
+            rmSync,
+            writeFileSync
+          } from 'node:fs'
+          import { createRequire } from 'node:module'
+          import { dirname, join, relative, sep } from 'node:path'
+          import { bundleCommonJs } from './bundle-common-js.mjs'
+          import { runProcess } from '@orca/process-host'
+          import { build as esbuild } from 'esbuild'
+          import { VARIANTS } from './xterm-bundles.mjs'
+
+          const PACKAGE_DIR = dirname(import.meta.dirname)
+          const PROCESS_TIMEOUT_MS = 120_000
+
+          const LICENSE_BANNER = `/**
+           * Copyright (c) 2014-2024 The xterm.js authors. All rights reserved.
+           * @license MIT
+           *
+           * Copyright (c) 2012-2013, Christopher Jeffrey (MIT License)
+           * @license MIT
+           *
+           * Originally forked from (with the author's permission):
+           *   Fabrice Bellard's javascript vt100 for jslinux:
+           *   http://bellard.org/jslinux/
+           *   Copyright (c) 2011 Fabrice Bellard
+           */
+          /*---------------------------------------------------------------------------------------------
+           *  Copyright (c) Microsoft Corporation. All rights reserved.
+           *  Licensed under the MIT License. See License.txt in the project root for license information.
+           *--------------------------------------------------------------------------------------------*/`
+
+          async function run(program, args, options) {
+            const result = await runProcess({ program, args, timeoutMs: PROCESS_TIMEOUT_MS, ...options })
+            if (result.code !== 0) {
+              const reason = result.timedOut ? 'timed out' : (result.signal ?? result.code)
+              throw new Error(`xterm build step failed (${reason}):\n${result.stdout}${result.stderr}`)
+            }
+          }
+
+          /** Copies the source without tests, so they are neither compiled nor type-checked. */
+          function copySource(sourceRoot, target) {
+            for (const directory of ['src', 'typings', 'addons']) {
+              cpSync(join(sourceRoot, directory), join(target, directory), {
+                recursive: true,
+                filter: (path) =>
+                  !path.endsWith('.test.ts') &&
+                  !relative(sourceRoot, path)
+                    .split(sep)
+                    .some((part) => ['node_modules', 'lib', 'out', 'test'].includes(part))
+              })
+            }
+          }
+
+          function packageDirectory(name, from = PACKAGE_DIR) {
+            // Not `resolve()`: some of these packages do not export their package.json.
+            const directory = createRequire(join(realpathSync(from), 'package.json'))
+              .resolve.paths(name)
+              .map((modules) => join(modules, name))
+              .find((candidate) => existsSync(candidate))
+            if (!directory) {
+              throw new Error(`${name} is not installed. Run pnpm install.`)
+            }
+            return realpathSync(directory)
+          }
+
+          /** Real copies: bundle bytes include these paths, and pnpm's real paths differ per machine. */
+          function installBundledDependencies(stage, fastPath) {
+            const wasmParts = packageDirectory('xterm-wasm-parts')
+            const directories = {
+              sixel: packageDirectory('sixel'),
+              'xterm-wasm-parts': wasmParts,
+              'inwasm-runtime': packageDirectory('inwasm-runtime', wasmParts),
+              'lru-cache': packageDirectory('lru-cache'),
+              'opentype.js': packageDirectory('opentype.js'),
+              '@types/opentype.js': packageDirectory('@types/opentype.js')
+            }
+            for (const [name, directory] of Object.entries(directories)) {
+              cpSync(directory, join(stage, 'node_modules', name), {
+                recursive: true,
+                dereference: true,
+                filter: (path) => path === directory || !path.slice(directory.length).includes('node_modules')
+              })
+            }
+            const loader = join(stage, 'node_modules/source-map-loader')
+            mkdirSync(join(loader, 'dist'), { recursive: true })
+            writeFileSync(join(loader, 'package.json'), '{"main":"dist/cjs.js"}\n')
+            // Webpack keeps a CommonJS `require` even when every use of it was compiled out.
+            const dropFastPath =
+              'source.replace(/^const \\w+ = require\\("[./]+\\/fast\\/\\w+"\\);$/gm, \'\')'
+            writeFileSync(
+              join(loader, 'dist/cjs.js'),
+              `module.exports = (source) => ${fastPath ? 'source' : dropFastPath}\n`
+            )
+          }
+
+          function stampVersion(stage, version) {
+            const path = join(stage, 'src/common/Version.ts')
+            const source = readFileSync(path, 'utf8')
+            const stamped = source.replace(
+              /export const XTERM_VERSION = '[^']+';/,
+              `export const XTERM_VERSION = '${version}';`
+            )
+            if (!stamped.includes(`'${version}'`)) {
+              throw new Error('src/common/Version.ts no longer declares XTERM_VERSION')
+            }
+            writeFileSync(path, stamped)
+          }
+
+          async function compile(stage, { target, emit, keepComments = false }, index) {
+            const project = join(stage, `tsconfig.build-${index}.json`)
+            const outDir = `.emit-${index}`
+            writeFileSync(
+              project,
+              JSON.stringify({
+                compilerOptions: {
+                  target,
+                  module: 'commonjs',
+                  moduleResolution: 'bundler',
+                  lib: ['dom', 'es2021'],
+                  types: [],
+                  rootDir: '.',
+                  outDir,
+                  paths: {
+                    'common/*': ['./src/common/*'],
+                    'browser/*': ['./src/browser/*'],
+                    ...Object.fromEntries(
+                      readdirSync(join(stage, 'addons')).map((addon) => [
+                        `@xterm/${addon}`,
+                        [`./addons/${addon}/typings/${addon}.d.ts`]
+                      ])
+                    )
+                  },
+                  strict: true,
+                  skipLibCheck: true,
+                  removeComments: !keepComments,
+                  experimentalDecorators: true,
+                  noEmitOnError: true
+                },
+                include: [...emit.map((directory) => `${directory}/**/*`), 'typings/*.d.ts']
+              })
+            )
+            const compiler = join(packageDirectory('typescript'), 'bin/tsc')
+            await run(process.execPath, [compiler, '-p', project], { cwd: stage })
+            for (const directory of emit) {
+              // Upstream compiles `src/x` to `out/x`, and an addon's `src` to its own `out`.
+              const compiled = directory.startsWith('src/')
+                ? join('out', directory.slice('src/'.length))
+                : join(dirname(directory), 'out')
+              mkdirSync(dirname(join(stage, compiled)), { recursive: true })
+              renameSync(join(stage, outDir, directory), join(stage, compiled))
+            }
+          }
+
+          /** Even unused code changes the names esbuild picks, so desktop and the addons see only what `fast/` exports. */
+          const hideFastPath = {
+            name: 'xterm-hide-fast-path',
+            setup(build) {
+              build.onLoad({ filter: /[\\/]src[\\/]common[\\/]fast[\\/]/ }, ({ path }) => ({
+                contents: readFileSync(path, 'utf8')
+                  .match(/^export (?:function|let|class) \w+/gm)
+                  .map((declaration) => `export let ${declaration.split(' ')[2]};`)
+                  .join('\n')
+              }))
+            }
+          }
+
+          async function bundleModule(stage, { source, output, platform }, define) {
+            const { metafile } = await esbuild({
+              absWorkingDir: stage,
+              metafile: true,
+              entryPoints: [source],
+              outfile: `${output}.mjs`,
+              ...(platform ? { platform } : {}),
+              bundle: true,
+              format: 'esm',
+              target: 'es2021',
+              treeShaking: true,
+              minify: true,
+              legalComments: 'none',
+              logLevel: 'warning',
+              define,
+              plugins: define.__HEADLESS_FAST_PATH__ === 'true' ? [] : [hideFastPath],
+              banner: { js: LICENSE_BANNER }
+            })
+            const [{ inputs }] = Object.values(metafile.outputs)
+            return Object.keys(inputs).filter((path) => inputs[path].bytesInOutput > 0)
+          }
+
+          async function buildVariant(variant, { sourceRoot, stage, version }) {
+            rmSync(stage, { recursive: true, force: true })
+            copySource(sourceRoot, stage)
+            if (variant.stampVersion) {
+              stampVersion(stage, version)
+            }
+            installBundledDependencies(stage, variant.fastPath)
+            const define = { __HEADLESS_FAST_PATH__: String(variant.fastPath === true) }
+            const [moduleInputs] = await Promise.all([
+              Promise.all(variant.bundles.map((bundle) => bundleModule(stage, bundle, define))),
+              Promise.all(variant.compile.map((unit, index) => compile(stage, unit, index))).then(() =>
+                Promise.all(variant.bundles.map((bundle) => bundleCommonJs(stage, bundle, define)))
+              )
+            ])
+            if (!variant.fastPath) {
+              variant.bundles.forEach(({ output }, index) =>
+                checkNoFastPath(stage, output, moduleInputs[index])
+              )
+            }
+          }
+
+          /** A fast-path use outside a `__HEADLESS_FAST_PATH__` branch would crash in the browser. */
+          function checkNoFastPath(stage, output, moduleInputs) {
+            const commonJs = readFileSync(join(stage, `${output}.js`), 'utf8')
+            if (
+              moduleInputs.some((file) => file.startsWith('src/common/fast/')) ||
+              /\b(FastPath|LineCells|GroundRun)_1\b/.test(commonJs)
+            ) {
+              throw new Error(`${output} uses src/common/fast outside a __HEADLESS_FAST_PATH__ branch`)
+            }
+          }
+
+          /** Builds every bundle; returns the directory each variant was staged in. */
+          export async function buildBundles({ sourceRoot, stagingRoot, version }) {
+            const stages = {}
+            await Promise.all(
+              VARIANTS.map((variant) => {
+                stages[variant.name] = join(stagingRoot, variant.name)
+                return buildVariant(variant, {
+                  sourceRoot,
+                  stage: stages[variant.name],
+                  version
+                })
+              })
+            )
+            return stages
+          }
           PROBE
-          cat > "$RUNDIR/entry" <<'PROBE'
-          config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs
+          cat > "$RUNDIR/bundle-common-js.mjs" <<'PROBE'
+          import { join, resolve } from 'node:path'
+
+          export async function bundleCommonJs(stage, bundle, define) {
+            const { default: webpack } = await import('webpack')
+            const context = resolve(stage, bundle.context)
+
+            // Mirrors upstream's webpack configs. Module numbers in the bundle hash the loader's path, so a
+            // pass-through loader sits where upstream has source-map-loader.
+            const config = {
+              context,
+              mode: 'production',
+              devtool: false,
+              entry: `./out/${bundle.entry}.js`,
+              module: {
+                rules: [
+                  { test: /\.js$/, use: ['source-map-loader'], enforce: 'pre', exclude: /node_modules/ }
+                ]
+              },
+              resolveLoader: { modules: [join(stage, 'node_modules')] },
+              externals: bundle.webpack?.externals,
+              resolve: {
+                fallback: bundle.webpack?.fallback,
+                modules: ['./node_modules'],
+                extensions: ['.js'],
+                alias: Object.fromEntries(
+                  (bundle.aliases ?? []).map((name) => [name, join(stage, 'out', name)])
+                )
+              },
+              plugins: [new webpack.DefinePlugin(define)],
+              output: {
+                path: resolve(stage, bundle.output, '..'),
+                filename: `${bundle.output.split('/').at(-1)}.js`,
+                globalObject: 'globalThis',
+                ...bundle.library
+              }
+            }
+
+            return new Promise((resolveBundle, reject) => {
+              webpack(config, (error, stats) => {
+                if (error || stats.hasErrors()) {
+                  const reason = error
+                    ? (error.stack ?? error.message)
+                    : stats.toString({ all: false, errors: true })
+                  reject(new Error(`xterm ${bundle.output}.js:\n${reason}`))
+                } else {
+                  resolveBundle()
+                }
+              })
+            })
+          }
           PROBE
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -104,417 +391,88 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/entry.mjs" <<'PROBE'
-          import { registerHooks, createRequire } from 'node:module'
-          import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs'
-          import { resolve, join } from 'node:path'
-          import { pathToFileURL } from 'node:url'
-          import assert from 'node:assert/strict'
-          import { createHash } from 'node:crypto'
-          const root=process.cwd(), d=process.env.RUNDIR
-          const [mode, action]=process.argv.slice(2)
-          const guardUrl=pathToFileURL(resolve(readFileSync(join(d,'file'),'utf8').trim())).href
-          const url=pathToFileURL(resolve(readFileSync(join(d,'entry'),'utf8').trim())).href
-          const require=createRequire(url)
-          const unmodified=readFileSync(join(d,mode+'-entry.mjs'),'utf8')
-          const hooks=registerHooks({load(spec,ctx,next){
-           if(spec===guardUrl)return {shortCircuit:true,format:'module',source:readFileSync(join(d,mode+'.mjs'),'utf8')}
-           if(spec!==url)return next(spec,ctx)
-           const old=unmodified.slice(unmodified.indexOf("  const source = escapeLegalCommentTail(readFileSync(outfile"),unmodified.indexOf("  if (nonAscii) {\n    const module"))
-           const expose=mode==='base'?'export async function prepareAsciiBundle(outfile){\n'+old+'  return nonAscii\n}':'export {prepareAsciiBundle}'
-           return {shortCircuit:true,format:'module',source:unmodified+'\nexport {buildOrcadEntryBundle}\n'+expose}
-          }})
-          const {buildOrcadEntryBundle,buildOrcadEntry,prepareAsciiBundle,findNonAsciiSource,escapeLegalCommentTail}=await import(url)
-          hooks.deregister()
-          const out=join(d,'output','orcad-server.js')
-          const raw=join(d,'raw.js')
-          mkdirSync(join(d,'output'),{recursive:true})
-          function digest(bytes){return createHash('sha256').update(bytes).digest('hex')}
-          try{
-           if(action==='raw'){
-            await buildOrcadEntryBundle(raw,true)
-            const buf=readFileSync(raw)
-            console.log('Raw bundle',buf.length,'bytes tail',buf.length-buf.lastIndexOf('\n/*! Bundled license information:'),'bytes')
-           }else if(action==='finalize'){
-            const result=await prepareAsciiBundle(out)
-            assert.equal(result,null)
-           }else if(action==='build'){
-            const result=await buildOrcadEntry(out)
-            console.log('Full build inputs',Object.keys(result.metafile.inputs).length)
-           }else if(action==='compare'){
-            const expected=escapeLegalCommentTail(readFileSync(raw,'utf8'))
-            assert(!findNonAsciiSource(expected))
-            const actual=readFileSync(out)
-            assert(Buffer.from(expected).equals(actual))
-            console.log('Identical bundle',actual.length,digest(actual))
-           }else if(action==='guard'){
-            const m=await import(guardUrl)
-            const found=m.scanFilesForTestSeams([out])
-            assert.deepEqual(found,[])
-            console.log('Production seam scan clean')
-           }else if(action==='edge'){
-            const mark='\n/*! Bundled license information:'
-            const tail=mark+'\n * © 许可 – 水 🎵 𝄞\r\n*/\n'
-            const cases=['','const a = 1;\n','const a = "ß"','a\n'+tail,'x'+mark+' ascii */','x\r\n'+tail,'a'+tail+'b'+tail,mark+' 💡'.repeat(132001),'x\nconst é="🌍";'+tail,'a\n'.repeat(65000)+'\u200b'+mark+' */']
-            for(const text of cases){
-             writeFileSync(out,text)
-             const expected=escapeLegalCommentTail(text)
-             const actual=await prepareAsciiBundle(out)
-             assert.deepEqual(actual,findNonAsciiSource(expected))
-             assert.equal(readFileSync(out,'utf8'),expected)
-            }
-            console.log('PASS',cases.length,'ASCII, Unicode, multiline, repeated delimiters, large tail and diagnostics')
-           }else throw Error(action)
-          }finally{require('esbuild').stop()}
-          PROBE
-          cat > "$RUNDIR/compare.mjs" <<'PROBE'
-          import {readFileSync, writeFileSync, readdirSync,statSync,mkdtempSync,rmSync} from 'node:fs'
-          import {registerHooks} from 'node:module'
-          import {join,resolve,dirname} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import assert from 'node:assert/strict'
-          import {createHash} from 'node:crypto'
-          const d=process.env.RUNDIR
-          const file=resolve(readFileSync(join(d,'file'),'utf8').trim()), target=pathToFileURL(file).href
-          const {PRODUCTION_TEST_SEAM_SYMBOLS:symbols}=await import(pathToFileURL(join(dirname(file),'production-test-seam-symbols.mjs')))
-          const hooks=registerHooks({load(url,ctx,next){if(url.startsWith(target+'?'))return {format:'module',shortCircuit:true,source:readFileSync(join(d,url.slice(target.length+1)+'.mjs'),'utf8')};return next(url,ctx)}})
-          const [base,candidate]=await Promise.all(['base','candidate'].map(x=>import(target+'?'+x)))
-          hooks.deregister()
-          const hash=(x)=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
-          const roots=process.argv.slice(2)
-          for(const dir of roots){
-           const files=readdirSync(dir,{recursive:true}).filter(f=>/\.(?:c?js|mjs)$/.test(f)).sort().map(f=>join(dir,f))
-           const bytes=files.reduce((s,f)=>s+statSync(f).size,0)
-           console.log(dir.split('/').at(-1),files.length,Math.floor(bytes/1048576),'MiB')
-           let reference
-           for(const n of ['base','candidate','candidate','base']){
-            const mod=n==='base'?base:candidate
-            const before=process.cpuUsage(),t=performance.now()
-            const result=mod.scanFilesForTestSeams(files)
-            const ms=performance.now()-t,used=process.cpuUsage(before)
-            if(reference===undefined)reference=result
-            assert.deepEqual(result,reference)
-            console.log(n,'matches',result.length,'wall',ms.toFixed(1),'cpu',((used.user+used.system)/1000).toFixed(1),hash(result).slice(0,12))
-           }
-          }
-          const tmp=mkdtempSync(join(d,'samples-'))
-          try{
-           let n=0
-           for(const group of [symbols,['é','a.','0','x',']','|','(?<a>x)','\0','\r\n','😊','.*',']','\uD801','\\','^','$','[abc]','foo.bar','abc','abcdef',''],[]]){
-            const files=[...group,'clean-orca',group.join(' ')].map((item,i)=>{
-             const f=join(tmp,'case'+i+'.js')
-             writeFileSync(f,'x'.repeat(i)+'\r\n'+item+'\ny');return f
-            })
-            const before=base.scanFilesForTestSeams(files,group)
-            assert.deepEqual(candidate.scanFilesForTestSeams(files,group),before)
-            n+=before.length
-           }
-           assert(n>=symbols.length*2)
-           console.log('PASS',n,'matching diagnostic records including overlaps, characters, line endings, Unicode and duplicates')
-          }finally{rmSync(tmp,{force:true,recursive:true})}
-          PROBE
-          cat > "$RUNDIR/paired.py" <<'PROBE'
+          cat > "$RUNDIR/report.py" <<'PROBE'
+          import json,os,statistics
           from pathlib import Path
-          import json,os,shutil,subprocess as sp,sys,statistics,time
-          d=Path(__file__).parent
-          out=d/'output/orcad-server.js'
-          linux=sys.platform=='linux'
-          metrics=[]
-          def run(kind,action,timed=False,env=None):
-           args=['node',str(d/'entry.mjs'),kind,action]
-           if timed and linux:args=[sys.executable,str(d/'meter.py'),kind,action,*args]
-           t=time.monotonic()
-           sp.run(args,timeout=205,env=env,check=True)
-           if timed:
-            elapsed=time.monotonic()-t
-            metrics.append((kind,action,elapsed))
-            print('PASS',kind,action,round(elapsed,3),flush=True)
-          run('candidate','edge')
-          run('base','raw')
-          for k in (['base','candidate','candidate','base']if linux else ['base','candidate']):
-           shutil.copyfile(d/'raw.js',out)
-           run(k,'finalize',True)
-           run('base','compare')
-           run(k,'guard',True)
-          sp.run(['node',d/'compare.mjs',str(d/'output')],check=True,timeout=90)
-          for k in (['candidate','base','base','candidate']if linux else ['candidate','base']):
-           run(k,'build',True)
-           run('base','compare')
-          if linux:
-           rows=[json.loads(line)for line in (d/'metrics').read_text().splitlines()]
-           print('| Workload | Version | n | Wall s | CPU s | Peak MiB | MiB·s | Written MiB |')
-           for label in ['finalize','guard','build']:
-            for k in ['base','candidate']:
-             r=[v for v in rows if v['kind']==k and v['label']==label]
-             assert len(r) in (1,2)
-             print('|',label,'|',k,'|',len(r),'|',' | '.join(str(round(statistics.mean(i[f]for i in r),3))for f in ('wall','cpu','pss','memorySeconds','writes')),'|')
+          d=Path(os.environ['RUNDIR'])
+          rows=[json.loads(x)for x in (d/'metrics').read_text().splitlines()]
+          assert len(rows)==4
+          print('| Workload | Version | Wall s | CPU s | Peak MiB | MiB·s | Written MiB |')
+          for label in ('prior','edited','average'):
+           for k in ('original','shared'):
+            a=[r for r in rows if r['kind']==k and (label=='average'or r['label']==label)]
+            print('|',label,'|',k,'|',' | '.join(str(round(statistics.mean(r[f] for r in a),3))for f in ('wall','cpu','pss','memorySeconds','writes')),'|')
           PROBE
-
-          for pair in file: entry:-entry; do
-            file=$(cat "$RUNDIR/${pair%:*}")
-            suffix=${pair#*:}
-            git show "HEAD^:$file" >"$RUNDIR/base$suffix.mjs"
-            git show "HEAD:$file" >"$RUNDIR/candidate$suffix.mjs"
-          done
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
-
-          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          timeout 960s taskset -c "$cpus" python3 -u "$RUNDIR/paired.py"
-
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify identical output and diagnostic records on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 16
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      GOMAXPROCS: '2'
-      RAYON_NUM_THREADS: '2'
-      ROLLDOWN_WORKER_THREADS: '2'
-      UV_THREADPOOL_SIZE: '2'
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: 4eeb690436b086489679283bb011d43399d3d849
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: node
-          node-version: '24'
-
-      - name: Check all bytes, deliberate errors, diagnostic order and speed
-        shell: bash
-        run: |
+          cat > "$RUNDIR/probe.sh" <<'PROBE'
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 4eeb690436b086489679283bb011d43399d3d849
-          test "$(git rev-parse HEAD^)" = 7cc7ffb8d2a7654533c0173964b8c70a425c8689
-          export PYTHONUTF8=1
-          export RUNDIR="$RUNNER_TEMP/bundles"
-          mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/file" <<'PROBE'
-          config/scripts/desktop-build/output-contracts/verify-production-test-seams.mjs
-          PROBE
-          cat > "$RUNDIR/entry" <<'PROBE'
-          config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs
-          PROBE
-          cat > "$RUNDIR/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              part={}
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      role=(p/'comm').read_text().strip()[:19]
-                      part[role]=part.get(role,0)+round(value/1024)
-                      result+=value
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024,part
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample,by_role=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              if by_role.get('esbuild'):
-                  esbuildSeconds+=stamp-lastTime
-                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
-              lastTime=stamp; lastPss=sample
-              if sample>peak:peak=sample;roles=by_role
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.012)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > "$RUNDIR/entry.mjs" <<'PROBE'
-          import { registerHooks, createRequire } from 'node:module'
-          import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs'
-          import { resolve, join } from 'node:path'
-          import { pathToFileURL } from 'node:url'
-          import assert from 'node:assert/strict'
-          import { createHash } from 'node:crypto'
-          const root=process.cwd(), d=process.env.RUNDIR
-          const [mode, action]=process.argv.slice(2)
-          const guardUrl=pathToFileURL(resolve(readFileSync(join(d,'file'),'utf8').trim())).href
-          const url=pathToFileURL(resolve(readFileSync(join(d,'entry'),'utf8').trim())).href
-          const require=createRequire(url)
-          const unmodified=readFileSync(join(d,mode+'-entry.mjs'),'utf8')
-          const hooks=registerHooks({load(spec,ctx,next){
-           if(spec===guardUrl)return {shortCircuit:true,format:'module',source:readFileSync(join(d,mode+'.mjs'),'utf8')}
-           if(spec!==url)return next(spec,ctx)
-           const old=unmodified.slice(unmodified.indexOf("  const source = escapeLegalCommentTail(readFileSync(outfile"),unmodified.indexOf("  if (nonAscii) {\n    const module"))
-           const expose=mode==='base'?'export async function prepareAsciiBundle(outfile){\n'+old+'  return nonAscii\n}':'export {prepareAsciiBundle}'
-           return {shortCircuit:true,format:'module',source:unmodified+'\nexport {buildOrcadEntryBundle}\n'+expose}
-          }})
-          const {buildOrcadEntryBundle,buildOrcadEntry,prepareAsciiBundle,findNonAsciiSource,escapeLegalCommentTail}=await import(url)
-          hooks.deregister()
-          const out=join(d,'output','orcad-server.js')
-          const raw=join(d,'raw.js')
-          mkdirSync(join(d,'output'),{recursive:true})
-          function digest(bytes){return createHash('sha256').update(bytes).digest('hex')}
-          try{
-           if(action==='raw'){
-            await buildOrcadEntryBundle(raw,true)
-            const buf=readFileSync(raw)
-            console.log('Raw bundle',buf.length,'bytes tail',buf.length-buf.lastIndexOf('\n/*! Bundled license information:'),'bytes')
-           }else if(action==='finalize'){
-            const result=await prepareAsciiBundle(out)
-            assert.equal(result,null)
-           }else if(action==='build'){
-            const result=await buildOrcadEntry(out)
-            console.log('Full build inputs',Object.keys(result.metafile.inputs).length)
-           }else if(action==='compare'){
-            const expected=escapeLegalCommentTail(readFileSync(raw,'utf8'))
-            assert(!findNonAsciiSource(expected))
-            const actual=readFileSync(out)
-            assert(Buffer.from(expected).equals(actual))
-            console.log('Identical bundle',actual.length,digest(actual))
-           }else if(action==='guard'){
-            const m=await import(guardUrl)
-            const found=m.scanFilesForTestSeams([out])
-            assert.deepEqual(found,[])
-            console.log('Production seam scan clean')
-           }else if(action==='edge'){
-            const mark='\n/*! Bundled license information:'
-            const tail=mark+'\n * © 许可 – 水 🎵 𝄞\r\n*/\n'
-            const cases=['','const a = 1;\n','const a = "ß"','a\n'+tail,'x'+mark+' ascii */','x\r\n'+tail,'a'+tail+'b'+tail,mark+' 💡'.repeat(132001),'x\nconst é="🌍";'+tail,'a\n'.repeat(65000)+'\u200b'+mark+' */']
-            for(const text of cases){
-             writeFileSync(out,text)
-             const expected=escapeLegalCommentTail(text)
-             const actual=await prepareAsciiBundle(out)
-             assert.deepEqual(actual,findNonAsciiSource(expected))
-             assert.equal(readFileSync(out,'utf8'),expected)
-            }
-            console.log('PASS',cases.length,'ASCII, Unicode, multiline, repeated delimiters, large tail and diagnostics')
-           }else throw Error(action)
-          }finally{require('esbuild').stop()}
-          PROBE
-          cat > "$RUNDIR/compare.mjs" <<'PROBE'
-          import {readFileSync, writeFileSync, readdirSync,statSync,mkdtempSync,rmSync} from 'node:fs'
-          import {registerHooks} from 'node:module'
-          import {join,resolve,dirname} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import assert from 'node:assert/strict'
-          import {createHash} from 'node:crypto'
-          const d=process.env.RUNDIR
-          const file=resolve(readFileSync(join(d,'file'),'utf8').trim()), target=pathToFileURL(file).href
-          const {PRODUCTION_TEST_SEAM_SYMBOLS:symbols}=await import(pathToFileURL(join(dirname(file),'production-test-seam-symbols.mjs')))
-          const hooks=registerHooks({load(url,ctx,next){if(url.startsWith(target+'?'))return {format:'module',shortCircuit:true,source:readFileSync(join(d,url.slice(target.length+1)+'.mjs'),'utf8')};return next(url,ctx)}})
-          const [base,candidate]=await Promise.all(['base','candidate'].map(x=>import(target+'?'+x)))
-          hooks.deregister()
-          const hash=(x)=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
-          const roots=process.argv.slice(2)
-          for(const dir of roots){
-           const files=readdirSync(dir,{recursive:true}).filter(f=>/\.(?:c?js|mjs)$/.test(f)).sort().map(f=>join(dir,f))
-           const bytes=files.reduce((s,f)=>s+statSync(f).size,0)
-           console.log(dir.split('/').at(-1),files.length,Math.floor(bytes/1048576),'MiB')
-           let reference
-           for(const n of ['base','candidate','candidate','base']){
-            const mod=n==='base'?base:candidate
-            const before=process.cpuUsage(),t=performance.now()
-            const result=mod.scanFilesForTestSeams(files)
-            const ms=performance.now()-t,used=process.cpuUsage(before)
-            if(reference===undefined)reference=result
-            assert.deepEqual(result,reference)
-            console.log(n,'matches',result.length,'wall',ms.toFixed(1),'cpu',((used.user+used.system)/1000).toFixed(1),hash(result).slice(0,12))
-           }
+          d=$RUNDIR
+          x=src/packages/xterm
+          edit=("$x/src/common/buffer/BufferLine.ts" "$x/src/common/fast/LineCells.ts")
+          config=("$x/scripts/build-bundles.mjs" "$x/scripts/bundle-worker.mjs")
+          test ! -e "$x/scripts/bundle-common-js.mjs"
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' "${edit[@]}")"
+          function configure_tooling() {
+           if [[ $1 = original ]];then
+            git restore --source=HEAD --worktree -- "${config[@]}"
+            if [[ -f "$x/scripts/bundle-common-js.mjs" ]];then mv "$x/scripts/bundle-common-js.mjs" "$d/moved-new.mjs";fi
+           else
+            cp "$d/build-bundles.mjs" "$d/bundle-common-js.mjs" "$x/scripts/"
+            if [[ -f "$x/scripts/bundle-worker.mjs" ]];then mv "$x/scripts/bundle-worker.mjs" "$d/moved-old.mjs";fi
+           fi
           }
-          const tmp=mkdtempSync(join(d,'samples-'))
-          try{
-           let n=0
-           for(const group of [symbols,['é','a.','0','x',']','|','(?<a>x)','\0','\r\n','😊','.*',']','\uD801','\\','^','$','[abc]','foo.bar','abc','abcdef',''],[]]){
-            const files=[...group,'clean-orca',group.join(' ')].map((item,i)=>{
-             const f=join(tmp,'case'+i+'.js')
-             writeFileSync(f,'x'.repeat(i)+'\r\n'+item+'\ny');return f
-            })
-            const before=base.scanFilesForTestSeams(files,group)
-            assert.deepEqual(candidate.scanFilesForTestSeams(files,group),before)
-            n+=before.length
-           }
-           assert(n>=symbols.length*2)
-           console.log('PASS',n,'matching diagnostic records including overlaps, characters, line endings, Unicode and duplicates')
-          }finally{rmSync(tmp,{force:true,recursive:true})}
+          function measure_checkout() {
+           local mode=$1 revision=$2 ref=$3
+           configure_tooling "$mode"
+           git restore --source="$ref" --worktree -- "${edit[@]}"
+           export XDG_CACHE_HOME="$d/cache-$mode-$revision"
+           local label="$mode-$revision"
+           echo "Measure $mode on $revision"
+           mkdir -p "$XDG_CACHE_HOME"
+           timeout 188s python3 "$d/meter.py" "$mode" "$revision" pnpm run build:packages >"$d/$label.log" 2>&1 || { tail -22 "$d/$label.log";return 1; }
+           tail -4 "$d/$label.log"
+           node "$d/outputs.mjs" "$d/$label"
+           test -n "$(find "$XDG_CACHE_HOME/orca-xterm-build" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          }
+          measure_checkout original prior HEAD^
+          measure_checkout shared prior HEAD^
+          cmp "$d/original-prior.tree" "$d/shared-prior.tree"
+          measure_checkout shared edited HEAD
+          measure_checkout original edited HEAD
+          cmp "$d/original-edited.tree" "$d/shared-edited.tree"
+          if cmp -s "$d/original-prior.tree" "$d/original-edited.tree";then echo 'production edit did not change output';exit 1;fi
+          git diff --exit-code HEAD -- "${config[@]}" "${edit[@]}"
+          echo 'PASS all package bytes on both source revisions, including changed terminal outputs'
+          python3 "$d/report.py"
           PROBE
-          cat > "$RUNDIR/paired.py" <<'PROBE'
-          from pathlib import Path
-          import json,os,shutil,subprocess as sp,sys,statistics,time
-          d=Path(__file__).parent
-          out=d/'output/orcad-server.js'
-          linux=sys.platform=='linux'
-          metrics=[]
-          def run(kind,action,timed=False,env=None):
-           args=['node',str(d/'entry.mjs'),kind,action]
-           if timed and linux:args=[sys.executable,str(d/'meter.py'),kind,action,*args]
-           t=time.monotonic()
-           sp.run(args,timeout=205,env=env,check=True)
-           if timed:
-            elapsed=time.monotonic()-t
-            metrics.append((kind,action,elapsed))
-            print('PASS',kind,action,round(elapsed,3),flush=True)
-          run('candidate','edge')
-          run('base','raw')
-          for k in (['base','candidate','candidate','base']if linux else ['base','candidate']):
-           shutil.copyfile(d/'raw.js',out)
-           run(k,'finalize',True)
-           run('base','compare')
-           run(k,'guard',True)
-          sp.run(['node',d/'compare.mjs',str(d/'output')],check=True,timeout=90)
-          for k in (['candidate','base','base','candidate']if linux else ['candidate','base']):
-           run(k,'build',True)
-           run('base','compare')
-          if linux:
-           rows=[json.loads(line)for line in (d/'metrics').read_text().splitlines()]
-           print('| Workload | Version | n | Wall s | CPU s | Peak MiB | MiB·s | Written MiB |')
-           for label in ['finalize','guard','build']:
-            for k in ['base','candidate']:
-             r=[v for v in rows if v['kind']==k and v['label']==label]
-             assert len(r) in (1,2)
-             print('|',label,'|',k,'|',len(r),'|',' | '.join(str(round(statistics.mean(i[f]for i in r),3))for f in ('wall','cpu','pss','memorySeconds','writes')),'|')
+          cat > "$RUNDIR/outputs.mjs" <<'PROBE'
+          import {hash} from 'node:crypto'
+          import {join,resolve} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const {PACKAGES,hashPackageInputs,isPackageBuildCurrent}=await import(pathToFileURL(resolve('config/scripts/workspace-package-build/build-workspace-packages.mjs')))
+          const manifest=[]
+          const stamps=[]
+          for(const entry of PACKAGES) {
+            const stamp=hashPackageInputs(resolve(entry.dir),entry)
+            assert(isPackageBuildCurrent(resolve(entry.dir),stamp,entry))
+            const name=join(entry.dir,'node_modules/.cache/orca-dist-stamp.json')
+            stamps.push([entry.name,stamp,fs.statSync(name).mtimeMs,hash('sha256',fs.readFileSync(name))])
+            for(const dir of entry.outputs){
+              const base=join(entry.dir,dir)
+              const entries=fs.readdirSync(base,{recursive:true,withFileTypes:true}).filter(e=>e.isFile())
+              assert(entries.length>0)
+              for(const e of entries){
+                const filename=join(e.parentPath,e.name)
+                manifest.push([filename,hash('sha256',fs.readFileSync(filename))])
+              }
+            }
+          }
+          manifest.sort(([a],[b])=>a.localeCompare(b))
+          fs.writeFileSync(process.argv[2]+'.tree',JSON.stringify(manifest))
+          fs.writeFileSync(process.argv[2]+'.stamps',JSON.stringify(stamps))
+          console.log('PASS verified outputs',manifest.length,hash('sha256',JSON.stringify(manifest)))
           PROBE
 
-          for pair in file: entry:-entry; do
-            file=$(cat "$RUNDIR/${pair%:*}")
-            suffix=${pair#*:}
-            git show "HEAD^:$file" >"$RUNDIR/base$suffix.mjs"
-            git show "HEAD:$file" >"$RUNDIR/candidate$suffix.mjs"
-          done
-          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 2
-
-          runner=python3
-          if [[ "$RUNNER_OS" = Windows ]];then runner=python;fi
-          "$runner" -u "$RUNDIR/paired.py"
+          cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          timeout 895s taskset -c "$cpus" bash "$RUNDIR/probe.sh"
