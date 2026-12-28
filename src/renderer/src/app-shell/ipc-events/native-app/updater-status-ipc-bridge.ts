@@ -20,7 +20,7 @@ function applyUpdaterStatus(status: UpdateStatus): void {
         }
       )
     }
-  } else if (previous.automaticDownload) {
+  } else if (previous.automaticDownload && previous.state === 'downloaded' && previous.installing) {
     toast.dismiss(AUTOMATIC_UPDATE_TOAST_ID)
   }
 }
