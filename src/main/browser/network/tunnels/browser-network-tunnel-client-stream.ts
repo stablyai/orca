@@ -31,8 +31,7 @@ type BrowserNetworkTunnelClientStreamCallbacks = {
 export function createBrowserNetworkTunnelClientStream(
   id: number,
   windowBytes: number,
-  callbacks: BrowserNetworkTunnelClientStreamCallbacks,
-  connectTimeoutMs = BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS
+  callbacks: BrowserNetworkTunnelClientStreamCallbacks
 ): { stream: BrowserNetworkTunnelClientStream; opening: Promise<BrowserNetworkTunnelDuplex> } {
   let resolveOpen = (_socket: BrowserNetworkTunnelDuplex): void => {}
   let rejectOpen = (_error: Error): void => {}
@@ -61,7 +60,10 @@ export function createBrowserNetworkTunnelClientStream(
     readableDemand: false,
     pendingWrites: [],
     pendingWriteBytes: 0,
-    connectTimeout: setTimeout(() => callbacks.onConnectTimeout(stream), connectTimeoutMs),
+    connectTimeout: setTimeout(
+      () => callbacks.onConnectTimeout(stream),
+      BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS
+    ),
     resolveOpen,
     rejectOpen
   }

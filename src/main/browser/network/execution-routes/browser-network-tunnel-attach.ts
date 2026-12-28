@@ -3,7 +3,6 @@ import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_TUNNEL_SSH_PROMPT_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY
 } from '#shared/browser/runtime/browser-runtime-capabilities'
 import type { PairedRuntimeTunnelAttach } from './paired-runtime-browser-network-transport'
@@ -27,8 +26,7 @@ export function browserNetworkTunnelAttach(
       BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
       ...(executionHost.kind === 'native'
         ? []
-        : [BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY]),
-      ...(executionHost.kind === 'ssh' ? [BROWSER_NETWORK_TUNNEL_SSH_PROMPT_CAPABILITY] : [])
+        : [BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY])
     ],
     expectedRuntimeId: lease.authorityRuntimeId
   }

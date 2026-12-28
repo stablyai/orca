@@ -128,6 +128,7 @@ export class LocalSshBrowserRoute {
       },
       // SSH uses executionHost authority; runtimeId and runtimeRevision apply only to native/WSL.
       runtimeId: 'local-ssh-browser-route',
+      allowSshCredentialPrompts: true,
       runtimeRevision: 0,
       signal: this.closing.signal
     })

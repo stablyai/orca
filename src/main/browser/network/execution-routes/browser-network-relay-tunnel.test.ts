@@ -94,6 +94,10 @@ it.skipIf(process.platform === 'win32')(
 echo "$*" >> "$0.log"
 case " $* " in
   *" -W 0.0.0.0:9 "*)
+    case " $* " in
+      *" -S none "*)
+        if test -f "$0.policy"; then cat "$0.policy" >&2; exit 255; fi ;;
+    esac
     if test -f "$0.refused"; then
       cat "$0.refused" >&2
     else
@@ -137,11 +141,13 @@ esac
       throw new Error('unexpected dynamic listener')
     })
     const launchHostRelay = vi.fn(async () => relayOverPausablePipe().child)
-    const resolveRoute = () =>
+    const readHostProxyEnvironment = vi.fn(async () => ({}))
+    const resolveRoute = (allowSshCredentialPrompts = true) =>
       resolveSshBrowserNetworkExecutionRoute(
         {
           runtimeId: 'runtime',
           runtimeRevision: 1,
+          allowSshCredentialPrompts,
           executionHost: {
             kind: 'ssh',
             targetId: 'target',
@@ -153,7 +159,7 @@ esac
           connectionManager: { getConnection: () => connection },
           isCurrentAuthority: () => true,
           registerAuthorityAbort: () => () => {},
-          readHostProxyEnvironment: async () => ({}),
+          readHostProxyEnvironment,
           startDynamicForward: dynamic,
           launchHostRelay
         }
@@ -259,8 +265,30 @@ esac
       },
       env: { SSH_ASKPASS: join(dir, 'fixture-askpass') }
     })
+    const paired = await resolveRoute(false)
+    try {
+      expect(readHostProxyEnvironment).toHaveBeenLastCalledWith(
+        connection,
+        expect.any(AbortSignal),
+        true
+      )
+      expect(await receive(paired, address.port)).toBe('private channel')
+      expect(readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n').at(-1)).toContain(
+        'BatchMode=yes'
+      )
+      expect(waits).toHaveLength(0)
+    } finally {
+      await paired.close()
+    }
+    writeFileSync(`${sshPath}.refused`, 'Permission denied (publickey).')
+    await expect(resolveRoute(false)).rejects.toThrow('browser_tunnel_execution_host_unavailable')
     const asking = await resolveRoute()
     try {
+      expect(readHostProxyEnvironment).toHaveBeenLastCalledWith(
+        connection,
+        expect.any(AbortSignal),
+        false
+      )
       expect(await receive(asking, address.port)).toBe('private channel')
       const args = readFileSync(`${sshPath}.log`, 'utf8').trim().split('\n')
       expect(args.at(-2)).toContain('BatchMode=yes')
@@ -280,8 +308,32 @@ esac
     } finally {
       vi.useRealTimers()
       await asking.close()
-      await connection.disconnect()
     }
+    // The mux message alone cannot identify a forwarding policy. An independent
+    // non-interactive channel can supply the same verdict as ssh2.
+    vi.spyOn(connection, 'getSystemSshBuildArgsOptions').mockReturnValue({
+      ...login,
+      loginSocket: join(dir, 'fixture-master')
+    })
+    writeFileSync(
+      `${sshPath}.refused`,
+      'Stdio forwarding request failed: Session open refused by peer'
+    )
+    for (const [policy, expected] of [
+      ['channel 0: open failed: connect failed: refused', 'private channel'],
+      ['Permission denied (publickey).', 'private channel'],
+      ['channel 0: open failed: administratively prohibited: refused', 'through relay']
+    ] as const) {
+      writeFileSync(`${sshPath}.policy`, policy)
+      const route = await resolveRoute(false)
+      try {
+        expect(await receive(route, address.port)).toBe(expected)
+      } finally {
+        await route.close()
+      }
+    }
+    expect(launchHostRelay).toHaveBeenLastCalledWith(connection, expect.any(AbortSignal), true)
+    await connection.disconnect()
   }
 )
 

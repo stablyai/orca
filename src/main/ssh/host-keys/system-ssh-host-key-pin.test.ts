@@ -45,7 +45,7 @@ async function connectPinnedTo(
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   vi.stubEnv('HOME', dir)
   vi.stubEnv('SSH_AUTH_SOCK', '')
-  vi.stubEnv('ORCA_SSH_FORCE_SYSTEM_TRANSPORT', undefined)
+  vi.stubEnv('ORCA_SSH_FORCE_SYSTEM_TRANSPORT', options.configuredSystem ? '1' : undefined)
   const server = await startPinTestServer(dir, options, cleanups)
   const { port, publicKey, postQuantumKey, observed, rotate } = server
   if (options.sessionWriteFailure) {
@@ -142,6 +142,11 @@ async function connectPinnedTo(
   )
   if (options.userMaster) {
     execFileSync(realSsh!, ['-F', config, '-O', 'check', 'pinned'], { stdio: 'ignore' })
+  }
+  if (options.configuredSystem && result === 'system ssh connected') {
+    const login = connection.getSystemSshBuildArgsOptions()
+    expect(login.hostKeyPolicy).toBeUndefined()
+    expect(login.resolvedConfig).toMatchObject({ hostname: '127.0.0.1', port })
   }
   if (
     result === 'system ssh connected' &&
@@ -334,17 +339,14 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       }
     )
 
-    it('binds an automatic private enrollment to the first server even under no', async () => {
-      expect(
-        await connectPinnedTo(null, { initial: 'bare-other', strict: 'no', updateTrust: 'rotate' })
-      ).toBe('system ssh connected')
-    })
-
-    it('retains the authenticated socket after private enrollment', async () => {
-      expect(
-        await connectPinnedTo(null, { initial: 'bare-other', strict: 'no', updateTrust: 'master' })
-      ).toBe('system ssh connected')
-    })
+    it.each(['rotate', 'master'] as const)(
+      'retains the first server and its verified socket after private enrollment (%s)',
+      async (updateTrust) => {
+        expect(
+          await connectPinnedTo(null, { initial: 'bare-other', strict: 'no', updateTrust })
+        ).toBe('system ssh connected')
+      }
+    )
 
     it('does not reopen private accept-new enrollment on the next connection', async () => {
       const confirm = vi.fn(() => 'yes')
@@ -715,6 +717,17 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       expect(await connectPinnedTo('other-key', { initial: 'different-port' })).toContain(
         'Host key verification failed'
       )
+    })
+
+    it('keys configured-system logins by the selected executable’s endpoint', async () => {
+      expect(
+        await connectPinnedTo(null, {
+          configuredSystem: true,
+          initial: 'different-port',
+          known: 'server-key',
+          strict: 'yes'
+        })
+      ).toBe('system ssh connected')
     })
 
     it('never drops the original trust identity or revocations when changing clients', async () => {

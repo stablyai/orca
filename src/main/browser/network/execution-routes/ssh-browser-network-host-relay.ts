@@ -17,7 +17,8 @@ import {
 
 export type LaunchHostRelay = (
   connection: SshConnection,
-  signal: AbortSignal
+  signal: AbortSignal,
+  nonInteractive?: boolean
 ) => Promise<BrowserNetworkRelayChild>
 
 const SSH_BROWSER_NETWORK_RELAY_DIR = `${RELAY_REMOTE_DIR}/browser-network`
@@ -29,12 +30,16 @@ const SSH_BROWSER_NETWORK_RELAY_DIR = `${RELAY_REMOTE_DIR}/browser-network`
  */
 export function launchSshBrowserNetworkHostRelay(
   connection: Pick<SshConnection, 'exec'>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  nonInteractive = false
 ): Promise<BrowserNetworkRelayChild> {
   return launchBrowserNetworkRelay(
     {
       homeDir: SSH_BROWSER_NETWORK_RELAY_DIR,
-      run: async (command) => sshExecRelayChild(await connection.exec(command, { signal }))
+      run: async (command) =>
+        sshExecRelayChild(
+          await connection.exec(command, { signal, ...(nonInteractive && { nonInteractive }) })
+        )
     },
     signal
   )

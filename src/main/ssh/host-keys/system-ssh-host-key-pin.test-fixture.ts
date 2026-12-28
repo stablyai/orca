@@ -105,6 +105,7 @@ export type PinTestOptions = {
   unsupportedCapture?: boolean
   bare?: boolean
   configuredForward?: boolean
+  configuredSystem?: boolean
   userMaster?: 'configured' | 'unresolved'
   revoked?: 'configured' | 'default'
   confirm?: (prompt: string) => string | null

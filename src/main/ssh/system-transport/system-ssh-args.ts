@@ -44,6 +44,26 @@ export type SystemSshLoopbackRouteArgs = {
   hostKeyAlias: string
 }
 
+/** BatchMode alone does not suppress security key prompts or a jump host's askpass. */
+export function silentSystemSshLoginOptions(
+  options: SystemSshBuildArgsOptions
+): SystemSshBuildArgsOptions {
+  return {
+    ...options,
+    nonInteractive: true,
+    createCredentialWait: undefined,
+    // Explicitly selected key-capable clients understand SecurityKeyProvider.
+    skipSecurityKeys: options.sshPath !== undefined,
+    env: {
+      ...(options.env?.ELECTRON_RUN_AS_NODE && {
+        ELECTRON_RUN_AS_NODE: options.env.ELECTRON_RUN_AS_NODE
+      }),
+      SSH_ASKPASS: '',
+      SSH_ASKPASS_REQUIRE: 'force'
+    }
+  }
+}
+
 /** Only check actual logins. Config lookups and control socket queries do not authenticate. */
 export async function refreshSystemSshTrust(
   options?: SystemSshBuildArgsOptions,

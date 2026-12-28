@@ -99,12 +99,13 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     ? await findSystemSshForKeyType(postQuantumKeyType, signal, securityKeyHost)
     : null
   attempts.assertCurrent(connectGeneration)
-  if (postQuantumSshPath && !usesConfiguredSystemTransport) {
-    // PATH ssh may have different system trust files than the client that can load the key.
+  if (postQuantumSshPath) {
+    // Resolve the executable that will actually log in. Its site config can
+    // change the socket's endpoint as well as the trust files. Only the
+    // ssh2 handoff supplies a picker config override to the login.
     const aliasClaimedByConfig = systemSsh.aliasClaimedByConfig
-    const args = configFile ? ['-F', configFile, '-G'] : ['-G']
+    const args = configFile && !usesConfiguredSystemTransport ? ['-F', configFile, '-G'] : ['-G']
     appendSshTargetDestinationArgs(args, target, { aliasClaimedByConfig })
-    const ephemeral = hostKeyPolicyForOwner(target.owner).kind === 'ephemeral'
     const selected = await resolveSelectedSshConfig(args, signal, postQuantumSshPath)
     attempts.assertCurrent(connectGeneration)
     // Strict checking alone cannot constrain an undiscovered KnownHostsCommand.
@@ -114,6 +115,11 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
         'Host key verification failed: could not resolve the selected SSH client configuration.'
       )
     }
+    if (usesConfiguredSystemTransport) {
+      await systemSsh.connect(connectGeneration, selected, false, postQuantumSshPath)
+      return
+    }
+    const ephemeral = hostKeyPolicyForOwner(target.owner).kind === 'ephemeral'
     // ssh2 forwards only the configured login agent under an explicit boolean grant.
     // A ForwardAgent socket path is a separate native OpenSSH grant.
     const agent =
@@ -140,11 +146,9 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     return
   }
   if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {
-    const identitySshPath =
-      postQuantumSshPath ??
-      (requiresSecurityKeyTransport
-        ? await findSystemSshForSecurityKey({ host: securityKeyHost, signal })
-        : null)
+    const identitySshPath = requiresSecurityKeyTransport
+      ? await findSystemSshForSecurityKey({ host: securityKeyHost, signal })
+      : null
     attempts.assertCurrent(connectGeneration)
     await systemSsh.connect(connectGeneration, resolved, false, identitySshPath)
     return

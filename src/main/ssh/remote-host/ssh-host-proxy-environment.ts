@@ -30,9 +30,14 @@ const POWERSHELL_PROBE = [
 /** Reads the proxy variables an SSH exec session gets, the environment processes launched over SSH (such as orcad) run with. */
 export async function readSshHostProxyEnvironment(
   conn: ProxyEnvironmentTransport,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  nonInteractive = false
 ): Promise<Record<string, string>> {
-  const options = { timeoutMs: PROBE_TIMEOUT_MS, ...(signal ? { signal } : {}) }
+  const options = {
+    timeoutMs: PROBE_TIMEOUT_MS,
+    ...(signal ? { signal } : {}),
+    ...(nonInteractive && { nonInteractive })
+  }
   try {
     return parseProxyEnvironment(await execCommand(conn, POSIX_PROBE, options))
   } catch (posixError) {

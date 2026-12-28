@@ -59,7 +59,8 @@ export type SshBrowserNetworkExecutionRouteDependencies = {
   ) => Promise<SystemSshDynamicForwardProcess>
   readHostProxyEnvironment?: (
     connection: SshConnection,
-    signal: AbortSignal
+    signal: AbortSignal,
+    nonInteractive?: boolean
   ) => Promise<Record<string, string>>
   launchHostRelay?: LaunchHostRelay
 }
@@ -100,9 +101,21 @@ export async function resolveSshBrowserNetworkExecutionRoute(
     releaseInvalidation()
     throw new Error('browser_tunnel_execution_host_stale')
   }
+  // A paired lease grants a tunnel, not permission to request credentials
+  // from the runtime owner. Include the proxy read and any relay commands.
+  const allowPrompts = context.allowSshCredentialPrompts === true
+  const silent =
+    !allowPrompts &&
+    !connection.getClient() &&
+    connection.usesSystemSshTransport() &&
+    !!connection.getSystemSshBuildArgsOptions().hostKeyPolicy
   const hostProxyEnvironment = await loadHostProxyEnvironment(
     (signal) =>
-      (dependencies.readHostProxyEnvironment ?? readSshHostProxyEnvironment)(connection, signal),
+      (dependencies.readHostProxyEnvironment ?? readSshHostProxyEnvironment)(
+        connection,
+        signal,
+        silent
+      ),
     invalidation.signal
   )
   if (invalidation.signal.aborted) {
@@ -125,7 +138,8 @@ export async function resolveSshBrowserNetworkExecutionRoute(
     selectProxy: (target: BrowserNetworkTunnelOpen) =>
       selectBrowserNetworkTunnelProxy(target, null, hostProxyEnvironment())
   }
-  const launchHostRelay = dependencies.launchHostRelay ?? launchSshBrowserNetworkHostRelay
+  const launchHostRelay: LaunchHostRelay = (conn, signal) =>
+    (dependencies.launchHostRelay ?? launchSshBrowserNetworkHostRelay)(conn, signal, silent)
   const client = connection.getClient()
   if (client) {
     // Once per route, never per connection: hosts that forward normally keep forwarding directly.
@@ -142,7 +156,7 @@ export async function resolveSshBrowserNetworkExecutionRoute(
     throw new Error('browser_tunnel_execution_host_unavailable')
   }
   if (connection.getSystemSshBuildArgsOptions().hostKeyPolicy) {
-    return createPrivateSshExecutionRoute(base, launchHostRelay)
+    return createPrivateSshExecutionRoute(base, launchHostRelay, allowPrompts)
   }
   return createSystemSshExecutionRoute(
     base,
@@ -182,7 +196,8 @@ function createSsh2ExecutionRoute(
  * boundary: no loopback SOCKS listener and no unauthenticated second login. */
 async function createPrivateSshExecutionRoute(
   base: SshBrowserNetworkRouteBase,
-  launchHostRelay: LaunchHostRelay
+  launchHostRelay: LaunchHostRelay,
+  allowPrompts: boolean
 ): Promise<BrowserNetworkExecutionRoute> {
   let login = silentSystemSshForwardBuildArgsOptions(base.connection)
   const target = base.connection.getTarget()
@@ -190,6 +205,7 @@ async function createPrivateSshExecutionRoute(
     isSshBrowserNetworkRouteBaseCurrent(base) &&
     base.connection.getSystemSshBuildArgsOptions().hostKeyPolicy === login.hostKeyPolicy
   const open = async (
+    options: typeof login,
     destination: BrowserNetworkTunnelOpen,
     signal: AbortSignal,
     timeoutMs?: number,
@@ -201,7 +217,7 @@ async function createPrivateSshExecutionRoute(
     const channel = await openSystemSshForwardChannel(
       target,
       destination,
-      wait ? { ...login, env: { ...login.env, ...wait.env } } : login,
+      wait ? { ...options, env: { ...options.env, ...wait.env } } : options,
       signal,
       timeoutMs
     )
@@ -212,13 +228,25 @@ async function createPrivateSshExecutionRoute(
     return channel
   }
   const signal = base.invalidation.signal
-  const verdict = await probeStdioBrowserEgress((destination) => open(destination, signal)).catch(
-    (error: unknown) => {
-      base.releaseInvalidation()
-      base.invalidation.abort()
-      throw error
+  const probe = async () => {
+    const verdict = await probeStdioBrowserEgress((destination) => open(login, destination, signal))
+    if (verdict !== 'mux-refusal' || !login.loginSocket || login.disableControlMaster) {
+      return verdict
     }
-  )
+    // A mux client cannot distinguish a closed port from a policy refusal.
+    // Ask once without the socket or prompts. Only a definite policy answer
+    // can move traffic off the original, authenticated SSH forwarding path.
+    const independent = { ...login, loginSocket: undefined, disableControlMaster: true }
+    const direct = await probeStdioBrowserEgress((destination) =>
+      open(independent, destination, signal)
+    )
+    return direct === 'refused' ? direct : verdict
+  }
+  const verdict = await probe().catch((error: unknown) => {
+    base.releaseInvalidation()
+    base.invalidation.abort()
+    throw error
+  })
   if (!isCurrent()) {
     base.releaseInvalidation()
     throw new Error('browser_tunnel_execution_host_stale')
@@ -230,10 +258,11 @@ async function createPrivateSshExecutionRoute(
     if (relay) {
       return relay
     }
-  } else if (verdict === 'login-required' || verdict === 'unverifiable') {
+  } else if (verdict === 'login-required' || (allowPrompts && verdict === 'unverifiable')) {
     // The connection's credential UI can still authorize a private SSH channel.
-    const interactive = systemSshForwardBuildArgsOptions(base.connection)
+    const interactive = allowPrompts ? systemSshForwardBuildArgsOptions(base.connection) : undefined
     if (
+      !interactive ||
       interactive.hostKeyPolicy !== login.hostKeyPolicy ||
       (!interactive.env?.SSH_ASKPASS && verdict === 'login-required')
     ) {
@@ -250,6 +279,7 @@ async function createPrivateSshExecutionRoute(
     base,
     (destination, operation, wait) =>
       open(
+        login,
         destination,
         AbortSignal.any([signal, operation]),
         wait ? interactiveTimeout : BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS,
@@ -300,7 +330,7 @@ function createChannelRoute(
   forwardingBlocked: boolean,
   createWait?: () => SystemSshCredentialWait
 ): BrowserNetworkExecutionRoute {
-  const route = finishSshBrowserNetworkRoute(base, {
+  return finishSshBrowserNetworkRoute(base, {
     isValid,
     forwardingBlocked,
     dialer: () => {
@@ -327,7 +357,6 @@ function createChannelRoute(
       }
     }
   })
-  return createWait ? { ...route, interactiveLogin: true } : route
 }
 
 async function createSystemSshExecutionRoute(

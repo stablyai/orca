@@ -1,4 +1,6 @@
 export type SshExecOptions = {
+  /** Keep secondary system SSH commands from opening credential prompts. */
+  nonInteractive?: boolean
   wrapCommand?: boolean
   /** Compression is execCommand-only: it can retry plain when hosts lack base64/gzip; direct exec cannot. */
   compressCommand?: boolean

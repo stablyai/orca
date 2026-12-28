@@ -7,16 +7,11 @@ import type {
   RemoteRuntimeSubscriptionOptions
 } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
-import {
-  BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY,
-  BROWSER_NETWORK_TUNNEL_SSH_PROMPT_CAPABILITY
-} from '#shared/browser/runtime/browser-runtime-capabilities'
-import { SSH_CREDENTIAL_TIMEOUT_MS } from '../../../ssh/connection/ssh-connection-timing'
+import { BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { BrowserNetworkTunnelClient } from '../tunnels/browser-network-tunnel-client'
 import { browserHostIdleStopRefusal } from '../../client-hosts/leases/browser-host-lease-idle-stop'
 import type { BrowserNetworkTunnelOutboundMemoryLease } from '../tunnels/browser-network-tunnel-outbound-memory-budget'
 import {
-  BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS,
   BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
   BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL,
   BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
@@ -163,7 +158,7 @@ export class PairedRuntimeBrowserNetworkTransport {
             if (result.type === 'ready') {
               this.acceptReady(
                 result.tunnelGeneration,
-                result.capabilities ?? [],
+                result.capabilities?.includes(BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY) === true,
                 resolveReady,
                 rejectReady
               )
@@ -245,7 +240,7 @@ export class PairedRuntimeBrowserNetworkTransport {
 
   private acceptReady(
     tunnelGeneration: number,
-    capabilities: readonly string[],
+    windowV2: boolean,
     resolveReady: () => void,
     rejectReady: (error: Error) => void
   ): void {
@@ -256,11 +251,6 @@ export class PairedRuntimeBrowserNetworkTransport {
       return
     }
     const { connectionWindowRefusal } = this.options
-    const windowV2 = capabilities.includes(BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY)
-    const interactive =
-      this.options.attach.clientCapabilities.includes(
-        BROWSER_NETWORK_TUNNEL_SSH_PROMPT_CAPABILITY
-      ) && capabilities.includes(BROWSER_NETWORK_TUNNEL_SSH_PROMPT_CAPABILITY)
     if (!windowV2 && connectionWindowRefusal) {
       this.fail(new Error(connectionWindowRefusal), rejectReady)
       return
@@ -272,9 +262,6 @@ export class PairedRuntimeBrowserNetworkTransport {
     try {
       this.tunnelValue = new BrowserNetworkTunnelClient({
         tunnelGeneration,
-        connectTimeoutMs: interactive
-          ? BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS + SSH_CREDENTIAL_TIMEOUT_MS
-          : undefined,
         sendBinary: (bytes) => this.subscription?.sendBinary(bytes) ?? false,
         outboundMemory: this.options.outboundMemory,
         maxStreamIds: this.options.maxStreamIds,

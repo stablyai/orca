@@ -56,7 +56,7 @@ export class PairedRuntimeBrowserNetworkRoute {
     this.recoveryGraceMs = resolveBrowserHostReconnectDelay(options.recoveryGraceMs, 15_000)
     this.recoveryRetryDelayMs = resolveBrowserHostReconnectDelay(options.recoveryRetryDelayMs)
     this.socks = new RemoteBrowserSocksServer({
-      open: (target, allowLogin) => this.openTarget(target, allowLogin)
+      open: (target) => this.openTarget(target)
     })
   }
 
@@ -213,16 +213,12 @@ export class PairedRuntimeBrowserNetworkRoute {
     return this.beginReconnect()
   }
 
-  private async openTarget(
-    target: BrowserNetworkTunnelOpen,
-    allowLogin: (timeoutMs?: number) => void
-  ) {
+  private async openTarget(target: BrowserNetworkTunnelOpen) {
     let tunnel = this.requireTunnel()
     if (tunnel.streamIdsExhausted) {
       await this.replaceExhaustedTransport()
       tunnel = this.requireTunnel()
     }
-    allowLogin(tunnel.connectTimeoutMs)
     return tunnel.open(target)
   }
 

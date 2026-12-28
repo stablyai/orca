@@ -8,6 +8,7 @@ import {
   buildSshArgs,
   buildSshArgsForSocket,
   refreshSystemSshTrust,
+  silentSystemSshLoginOptions,
   type SystemSshBuildArgsOptions
 } from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
@@ -39,12 +40,15 @@ export async function spawnSystemSshCommand(
   }
 
   const prepared = prepareRemoteCommandForPosixShell(command, options)
-  const login = await refreshSystemSshTrust(options, options?.signal)
+  const login = await refreshSystemSshTrust(
+    options?.nonInteractive ? silentSystemSshLoginOptions(options) : options,
+    options?.signal
+  )
   options?.signal?.throwIfAborted()
   const proc = spawn(sshPath, [...buildSshArgs(target, login), prepared.remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-    env: createSystemSshEnv(options?.env)
+    env: createSystemSshEnv(login?.env)
   })
   const channel = wrapCommandProcess(proc, prepared.stdinPayload !== undefined)
   if (options?.closeStdin) {

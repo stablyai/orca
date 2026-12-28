@@ -5,6 +5,7 @@ import type { SshConnection } from '../connection/ssh-connection'
 import { controlSocketExists } from '../system-transport/ssh-control-socket'
 import {
   refreshSystemSshTrust,
+  silentSystemSshLoginOptions,
   type SystemSshBuildArgsOptions
 } from '../system-transport/system-ssh-args'
 import { openSystemSshForwardChannel } from '../system-transport/system-ssh-command'
@@ -37,21 +38,7 @@ export function systemSshForwardBuildArgsOptions(conn: SshConnection): SystemSsh
 export function silentSystemSshForwardBuildArgsOptions(
   conn: SshConnection
 ): SystemSshBuildArgsOptions {
-  const options = systemSshForwardBuildArgsOptions(conn)
-  return {
-    ...options,
-    nonInteractive: true,
-    // `sshPath` marks a host with an `-sk` identity; any other host's ssh may predate the option.
-    skipSecurityKeys: options.sshPath !== undefined,
-    // A jump host's ssh inherits this but not BatchMode. An empty askpass asks nowhere; `never` would ask on a terminal.
-    env: {
-      ...(options.env?.ELECTRON_RUN_AS_NODE && {
-        ELECTRON_RUN_AS_NODE: options.env.ELECTRON_RUN_AS_NODE
-      }),
-      SSH_ASKPASS: '',
-      SSH_ASKPASS_REQUIRE: 'force'
-    }
-  }
+  return silentSystemSshLoginOptions(systemSshForwardBuildArgsOptions(conn))
 }
 
 class RefusedSystemSshLoginError extends Error {}

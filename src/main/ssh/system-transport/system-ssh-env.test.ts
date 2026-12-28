@@ -114,6 +114,24 @@ it('merges persisted Windows user and machine PATH into system SSH child environ
   expect(process.env.Path).toBe('C:\\Windows\\System32;C:\\Inherited\\bin')
 })
 
+it('keeps non-interactive SSH commands silent even when the session has askpass', async () => {
+  spawnMock.mockReturnValue(createFakeChildProcess())
+  await spawnSystemSshCommand(target, 'echo ok', {
+    sshPath,
+    disableControlMaster: true,
+    nonInteractive: true,
+    env: { SSH_ASKPASS: 'fixture', ELECTRON_RUN_AS_NODE: '1' }
+  })
+  const [, args, options] = spawnMock.mock.calls[0]!
+  expect(args).toContain('BatchMode=yes')
+  expect(args).toContain('SecurityKeyProvider=none')
+  expect(options.env).toMatchObject({
+    SSH_ASKPASS: '',
+    SSH_ASKPASS_REQUIRE: 'force',
+    ELECTRON_RUN_AS_NODE: '1'
+  })
+})
+
 it('supplies the persisted PATH through reg.exe when the native registry reader is missing', async () => {
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
   clearProcessPath()
