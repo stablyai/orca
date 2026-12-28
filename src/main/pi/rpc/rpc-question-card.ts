@@ -33,7 +33,7 @@ const questionCardSchema = lazyZodSchema(() =>
 
 /** Null for an ordinary placeholder, which stays a plain text dialog. */
 export function piRpcQuestionCard(placeholder: string | undefined): AgentJournalQuestion[] | null {
-  if (!placeholder?.startsWith('{')) {
+  if (!placeholder?.trimStart().startsWith('{')) {
     return null
   }
   let value: unknown
