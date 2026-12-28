@@ -11,7 +11,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   heldPressStyle,
   keepHeldPressThroughLongPress,
-  useHeldPressMenuKey
+  useHeldPressMenu
 } from '../../../../platform/held-press-long-press'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
 import {
@@ -64,9 +64,12 @@ export function MobileNativeChatComposerMic({
   // Focus taken from the field closes the keyboard, and the mic's blur ends a held press.
   const keepsField = useKeyboardPersistingTaps('always')
   const unavailable = disabled && !micActive
-  // Safari tabs to a button only with an explicit tabindex, which React Native's types leave out.
-  const tabStop = { tabIndex: unavailable ? -1 : 0 }
-  const menuKey = useHeldPressMenuKey(dictationMode === 'hold')
+  const { menuKey, capture, ref, releaseEvent } = useHeldPressMenu(
+    dictationMode === 'hold' && !unavailable,
+    keepsField
+  )
+  // RN Web forwards both props to the view. Safari needs an explicit tab stop.
+  const webProps = { tabIndex: unavailable ? -1 : 0, onStartShouldSetResponderCapture: capture }
   const start = (run: (() => void) | undefined) =>
     run &&
     (() => {
@@ -81,7 +84,7 @@ export function MobileNativeChatComposerMic({
   return (
     <TouchableOpacity
       key={menuKey}
-      ref={keepsField}
+      ref={ref}
       accessibilityRole="button"
       aria-busy={micStarting || micProcessing}
       accessibilityLabel={dictationControlsCopy.mic(
@@ -100,12 +103,12 @@ export function MobileNativeChatComposerMic({
       // Hold mode is walkie-talkie (press-in/out); toggle mode taps.
       onPress={dictationMode === 'hold' ? undefined : start(onMicPress)}
       onPressIn={dictationMode === 'hold' ? start(onMicPressIn) : undefined}
-      onPressOut={dictationMode === 'hold' ? release : undefined}
+      onPressOut={dictationMode === 'hold' ? (event) => release(releaseEvent(event)) : undefined}
       onLongPress={dictationMode === 'hold' ? keepHeldPressThroughLongPress : undefined}
       // An answer card scrolls its recording controls into view under the finger.
       rejectResponderTermination={dictationMode === 'hold'}
       disabled={unavailable}
-      {...tabStop}
+      {...webProps}
       hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     >
       {/* The icon swaps on press; as the page's touch target, its removal would send
