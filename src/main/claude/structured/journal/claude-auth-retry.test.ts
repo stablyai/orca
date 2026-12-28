@@ -8,10 +8,7 @@ import { createClaudeJournalTranslator } from './claude-structured-journal-trans
 const SESSION = 'claude-session-1'
 
 function claudeChat(
-  options?: Pick<
-    Parameters<typeof createClaudeJournalTranslator>[0],
-    'externalAuth' | 'launchedCli'
-  >
+  options?: Pick<Parameters<typeof createClaudeJournalTranslator>[0], 'externalAuth' | 'cliOwner'>
 ) {
   const items: AgentJournalRenderItem[] = []
   const journal = createClaudeJournalTranslator({
@@ -162,8 +159,8 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
     error: 'model_not_found',
     text: "There's an issue with the selected model (claude-opus-5-5). It may not exist or you may not have access to it."
   }
-  const refusal = (managed: boolean, { error, text }: typeof tooOld) => {
-    const { items, send } = claudeChat({ launchedCli: () => ({ command: '/claude', managed }) })
+  const refusal = (owner: 'own' | 'orca' | 'unknown', { error, text }: typeof tooOld) => {
+    const { items, send } = claudeChat({ cliOwner: () => owner })
     send({
       type: 'system',
       subtype: 'init',
@@ -178,7 +175,7 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
     })
     return items.map((item) => item.body).filter((body) => body.kind === 'status')
   }
-  expect(refusal(false, tooOld)).toEqual([
+  expect(refusal('own', tooOld)).toEqual([
     {
       kind: 'status',
       tone: 'error',
@@ -189,13 +186,17 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
       }
     }
   ])
-  expect(refusal(true, tooOld)).toEqual([
-    {
-      kind: 'status',
-      tone: 'error',
-      text: "Claude couldn't use Opus 5.5. Pick another model and send again.",
-      failure: { kind: 'modelUnavailable', cliTooOld: { model: 'Opus 5.5' } }
-    }
-  ])
-  expect(JSON.stringify(refusal(false, denied))).not.toContain('cliTooOld')
+  for (const owner of ['orca', 'unknown'] as const) {
+    expect(refusal(owner, tooOld)).toEqual([
+      {
+        kind: 'status',
+        tone: 'error',
+        text: "Claude couldn't use Opus 5.5. Pick another model and send again.",
+        failure: { kind: 'modelUnavailable', cliTooOld: { model: 'Opus 5.5' } }
+      }
+    ])
+  }
+  expect(JSON.stringify(refusal('own', denied))).not.toContain('cliTooOld')
+  const quoted = { error: 'invalid_request', text: `Earlier answer: ${tooOld.text}` }
+  expect(JSON.stringify(refusal('own', quoted))).not.toContain('cliTooOld')
 })

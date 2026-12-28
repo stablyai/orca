@@ -5,6 +5,7 @@ import {
   type AgentCliChannelLag,
   type AgentCliUpdate,
   type AgentCliUpdateAgent,
+  type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
 } from './agent-cli-update'
 import { errorMessage } from '../../errors/error-message'
@@ -40,6 +41,23 @@ export type AgentCliUpdateHost = {
   runs: Partial<Record<AgentCliUpdateAgent, AgentCliUpdateRun>>
   /** Agents updated during this app session; cleared if a later check sees them behind again. */
   updated?: Partial<Record<AgentCliUpdateAgent, true>>
+  /** Versions last read of agents with no update on offer. */
+  installed?: AgentCliUpdateCheckResult['installed']
+}
+
+/** `installed` after an answer about the `asked` agents; the same object when nothing changed. */
+export function agentCliInstalledAfter(
+  installed: AgentCliUpdateHost['installed'],
+  answer: AgentCliUpdateHost['installed'],
+  asked: Iterable<AgentCliUpdateAgent>
+): AgentCliUpdateHost['installed'] {
+  const next = { ...installed }
+  let changed = false
+  for (const agent of asked) {
+    changed ||= next[agent] !== answer?.[agent]
+    next[agent] = answer?.[agent]
+  }
+  return changed ? next : installed
 }
 
 export type AgentCliUpdateHostRow = {

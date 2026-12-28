@@ -208,7 +208,6 @@ export function MobileNativeChatOverlayContent({
   const host = { hostId, client: imageSource?.client ?? null, connState }
   const accounts = useMobileChatAccountSheets(agent, host, usageLimit, onOpenAccounts, onToast)
   const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
-  const backgroundWork = controller.nativeChatBackgroundTasks?.view.show === true
   const noticeView = useMemo(
     () => ({
       hostName,
@@ -220,7 +219,6 @@ export function MobileNativeChatOverlayContent({
       ...(onToast ? { toast: onToast } : {}),
       ...(accountSignIn ? { accountSignIn } : {}),
       ...(cliUpdate ? { cliUpdate } : {}),
-      backgroundWork,
       ...(continuation
         ? {
             continuation: {
@@ -245,8 +243,7 @@ export function MobileNativeChatOverlayContent({
       accounts.links,
       onToast,
       accountSignIn,
-      cliUpdate,
-      backgroundWork
+      cliUpdate
     ]
   )
   const continueFailed = sendErrorMessage === null && continuation?.failed === true

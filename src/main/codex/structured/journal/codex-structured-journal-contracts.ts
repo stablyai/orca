@@ -45,8 +45,8 @@ export type CodexJournalTranslatorDeps = {
   account?: () => AgentSessionAccountKind | undefined
   /** The primary thread's model, for a rejection that names none. */
   model?: () => string | undefined
-  /** The chat runs the person's own Codex, not Orca's copy. */
-  ownCli?: () => boolean
+  /** The version of the person's own Codex this chat runs; undefined for any other or unproven copy. */
+  ownCliVersion?: () => string | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
   localClock?: boolean
   sink: StructuredAgentSessionEventSink

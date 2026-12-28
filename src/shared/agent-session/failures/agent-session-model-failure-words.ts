@@ -7,7 +7,11 @@ import type {
 } from './agent-session-failure-words'
 import { agent } from './agent-session-attachment-failure-words'
 import { compareAppVersions } from '../../app-lifecycle/identity/app-version'
-import type { AgentCliUpdateHost } from '../../agent-launch/installation/agent-cli-update-runs'
+import type { AgentCliUpdate } from '../../agent-launch/installation/agent-cli-update'
+import {
+  agentCliUpdateOfferedRow,
+  type AgentCliUpdateRun
+} from '../../agent-launch/installation/agent-cli-update-runs'
 
 export type OwnCliTooOld = AgentSessionCliTooOld & {
   agent: NonNullable<AgentSessionCliTooOld['agent']>
@@ -21,10 +25,14 @@ export function ownCliTooOld(fact: AgentSessionFailureFact | undefined): OwnCliT
 /** Which sentence the card says, and what fills it. */
 export function modelCliTooOldWords(
   { model, agent, minVersion }: OwnCliTooOld,
-  settled?: 'updated' | 'updatedNewChat'
+  { updated = false, backgroundWork = false } = {}
 ) {
+  const needs = minVersion ? ('requiresVersion' as const) : ('requiresNewer' as const)
+  // Only an idle Codex is replaced by the updated one before the next message.
+  const settled =
+    agent === 'codex' && !backgroundWork ? ('updated' as const) : ('updatedNewChat' as const)
   return {
-    copy: settled ?? (minVersion ? ('requiresVersion' as const) : ('requiresNewer' as const)),
+    copy: updated ? settled : needs,
     values: {
       model,
       cli: agent === 'claude' ? 'Claude Code' : 'Codex CLI',
@@ -33,24 +41,26 @@ export function modelCliTooOldWords(
   }
 }
 
-/** Whether the installed CLI can run the model now, and whether Orca can update it until it can. */
+/** What the refused program's own versions say: an update that runs the model landed, or is on offer. */
 export function modelCliUpdateState(
-  { agent, minVersion }: OwnCliTooOld,
-  host: Pick<AgentCliUpdateHost, 'updates' | 'channelLags' | 'runs' | 'updated'> | undefined
-): { updated: boolean; offered: boolean; blocked?: string } {
-  const update = host?.updates.find((entry) => entry.agent === agent)
-  const installed = (update ?? host?.channelLags?.find((entry) => entry.agent === agent))
-    ?.installedVersion
-  const reaches = (version: string) => !minVersion || compareAppVersions(version, minVersion) >= 0
-  const updated = installed && minVersion ? reaches(installed) : host?.updated?.[agent] === true
-  return {
-    updated,
-    offered:
-      !updated &&
-      (host?.runs[agent] !== undefined ||
-        (update?.runnable === true && reaches(update.latestVersion))),
-    ...(!updated && update && !update.runnable && update.message ? { blocked: update.message } : {})
+  { agent, minVersion, cliVersion }: OwnCliTooOld,
+  host: {
+    update: AgentCliUpdate | null
+    installedVersion?: string | null
+    run: AgentCliUpdateRun | null
   }
+): { updated: boolean; update: AgentCliUpdate | null; run: AgentCliUpdateRun | null } {
+  const runsModel = (version: string): boolean =>
+    minVersion
+      ? compareAppVersions(version, minVersion) >= 0
+      : cliVersion !== undefined && compareAppVersions(version, cliVersion) > 0
+  const { installedVersion } = host
+  const updated = !!installedVersion && runsModel(installedVersion)
+  const update =
+    !updated && host.update && runsModel(host.update.latestVersion) ? host.update : null
+  // An earlier failure to reach an older release is not about this offer.
+  const { run } = agentCliUpdateOfferedRow({ agent, update, run: update && host.run })
+  return { updated, update, run }
 }
 
 export function modelUnavailableSentence(

@@ -149,23 +149,14 @@ export function NativeChatModelCliTooOldCard({
       void appStoreActions.checkAgentCliUpdatesOnOpen(target, { agents: [agent] })
     }
   }, [target, agent])
-  const { updated, offered, blocked } = modelCliUpdateState(tooOld, {
-    updates: view.update ? [view.update] : [],
-    channelLags: view.channelLag ? [view.channelLag] : [],
-    runs: view.run ? { [agent]: view.run } : {},
-    updated: view.updated ? { [agent]: true } : {}
-  })
-  const words = modelCliTooOldWords(
-    tooOld,
-    // Orca keeps the old agent while it has background work.
-    updated ? (setup?.backgroundWork ? 'updatedNewChat' : 'updated') : undefined
-  )
+  const { updated, update, run } = modelCliUpdateState(tooOld, view)
+  const words = modelCliTooOldWords(tooOld, { updated, backgroundWork: setup?.backgroundWork })
   return (
     <CliUpdateCard
       text={modelCliTooOldText(words, t)}
       updated={updated}
-      update={offered ? view : null}
-      explained={blocked}
+      update={update?.runnable ? { ...view, update, run } : null}
+      explained={update?.message}
     />
   )
 }

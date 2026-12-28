@@ -7,10 +7,12 @@ import type {
   StructuredAgentSessionSinkAdmission
 } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
-import type { ClaudeJournalTranslator } from './claude-journal-translator-contract'
+import type {
+  ClaudeJournalTranslator,
+  ClaudeJournalTranslatorDeps
+} from './claude-journal-translator-contract'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 import { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
-import { claudeLaunchedCli } from '../launch/claude-launched-cli'
 import type { ClaudeInitProof } from '../startup/claude-structured-init-proof'
 import { claimClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
@@ -25,7 +27,8 @@ export function createClaudeSessionJournalTranslator(
   fallbackIdPrefix: string,
   failure: Parameters<typeof createClaudeJournalFailureHandler>[0],
   currentSession: () => ClaudeSession | null,
-  acceptStartupFailure: (message: Record<string, unknown>) => boolean
+  acceptStartupFailure: (message: Record<string, unknown>) => boolean,
+  cliOwner?: ClaudeJournalTranslatorDeps['cliOwner']
 ): ClaudeJournalTranslator | null {
   const { attempt } = failure
   attempt.delivery.onFailure = createClaudeJournalFailureHandler(failure)
@@ -35,7 +38,7 @@ export function createClaudeSessionJournalTranslator(
         sink,
         delivery: attempt.delivery,
         account: () => attempt.launch?.account,
-        launchedCli: () => attempt.launch && claudeLaunchedCli(attempt.launch),
+        ...(cliOwner ? { cliOwner } : {}),
         externalAuth: () => currentSession()?.usesExternalAuth === true,
         model: () => {
           const session = currentSession()

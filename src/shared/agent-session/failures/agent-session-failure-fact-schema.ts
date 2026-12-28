@@ -21,7 +21,8 @@ export const AgentSessionFailureFactSchema = lazyZodSchema(() =>
       .object({
         model: z.string(),
         agent: z.string().optional(),
-        minVersion: z.string().max(64).optional()
+        minVersion: z.string().max(64).optional(),
+        cliVersion: z.string().max(64).optional()
       })
       .optional(),
     agentSwitch: z.object({ toAgent: z.string(), cause: z.string() }).optional(),

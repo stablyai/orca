@@ -143,7 +143,7 @@ export function createClaudeJournalTranslator(
       deps.account,
       deps.model,
       deps.externalAuth,
-      deps.launchedCli
+      () => ({ owner: deps.cliOwner?.() ?? 'unknown', version: context.cliVersion })
     ),
     usageLimits,
     threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal),
@@ -292,10 +292,6 @@ export function createClaudeJournalTranslator(
     get cliVersion() {
       return context.cliVersion
     },
-    get refusedForVersion() {
-      return messageContext.assistantFailures.refusedForVersion
-    },
-    launchedCli: deps.launchedCli,
     usesExternalAuth: () => messageContext.assistantFailures.usesExternalAuth,
     promptCache,
     get finalOutputAdmitted() {

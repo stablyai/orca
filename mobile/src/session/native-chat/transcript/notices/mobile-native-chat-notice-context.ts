@@ -26,8 +26,6 @@ export type MobileNativeChatNoticeView = {
   toast?: (message: string) => void
   /** Rows whose failure no later successful turn resolved; absent when the transcript is unknown. */
   unresolvedFailureRows?: ReadonlySet<string>
-  /** The chat's agent has background work, so Orca keeps it instead of starting an updated one. */
-  backgroundWork?: boolean
   /** Runs an agent CLI update on this chat's host, or gates the terminal fallback on connectivity. */
   cliUpdate?:
     | {
@@ -36,8 +34,6 @@ export type MobileNativeChatNoticeView = {
         online: boolean
         ready: boolean
         run: (agent: AgentCliUpdateAgent) => Promise<void>
-        /** Asks the computer which CLIs are behind; asks close together share one answer. */
-        check: () => void
       }
     | {
         kind: 'terminal'

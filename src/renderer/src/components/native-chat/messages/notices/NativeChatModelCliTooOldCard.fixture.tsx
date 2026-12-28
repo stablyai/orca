@@ -45,7 +45,7 @@ function CliTooOldNotice({
 }
 
 const CLAUDE_TOO_OLD = { model: 'Opus 5.5', agent: 'claude', minVersion: '2.1.280' } as const
-const CODEX_TOO_OLD = { model: 'GPT-6.3 Astra', agent: 'codex' } as const
+const CODEX_TOO_OLD = { model: 'GPT-6.3 Astra', agent: 'codex', cliVersion: '0.170.0' } as const
 const CODEX_UPDATE = {
   agent: 'codex',
   installedVersion: '0.170.0',
@@ -53,11 +53,6 @@ const CODEX_UPDATE = {
   command: 'npm install -g @openai/codex',
   runnable: true
 } as const
-
-export const managed = defineFixture({
-  width: 600,
-  render: () => <CliTooOldNotice tooOld={{ model: 'Opus 5.5' }} />
-})
 
 export const claude = defineFixture({
   width: 600,
@@ -79,11 +74,6 @@ export const claude = defineFixture({
   )
 })
 
-export const codex = defineFixture({
-  width: 600,
-  render: () => <CliTooOldNotice tooOld={CODEX_TOO_OLD} host={{ updates: [CODEX_UPDATE] }} />
-})
-
 export const codexFailed = defineFixture({
   width: 600,
   render: () => (
@@ -97,19 +87,42 @@ export const codexFailed = defineFixture({
   )
 })
 
-export const noUpdate = defineFixture({
-  width: 600,
-  render: () => <CliTooOldNotice tooOld={CODEX_TOO_OLD} />
-})
-
 export const updated = defineFixture({
   width: 600,
-  render: () => <CliTooOldNotice tooOld={CLAUDE_TOO_OLD} host={{ updated: { claude: true } }} />
+  render: () => (
+    <CliTooOldNotice tooOld={CLAUDE_TOO_OLD} host={{ installed: { claude: '2.1.354' } }} />
+  )
 })
 
-export const updatedBusy = defineFixture({
+export const codexUpdated = defineFixture({
   width: 600,
   render: () => (
-    <CliTooOldNotice tooOld={CLAUDE_TOO_OLD} host={{ updated: { claude: true } }} backgroundWork />
+    <CliTooOldNotice tooOld={CODEX_TOO_OLD} host={{ installed: { codex: '0.177.0' } }} />
+  )
+})
+
+export const codexUpdatedBusy = defineFixture({
+  width: 600,
+  render: () => (
+    <CliTooOldNotice
+      tooOld={CODEX_TOO_OLD}
+      host={{ installed: { codex: '0.177.0' } }}
+      backgroundWork
+    />
+  )
+})
+
+/** Another release landed and an older run failed: neither is about this refusal. */
+export const unrelated = defineFixture({
+  width: 600,
+  render: () => (
+    <CliTooOldNotice
+      tooOld={CLAUDE_TOO_OLD}
+      host={{
+        installed: { claude: '2.1.279' },
+        updated: { claude: true },
+        runs: { claude: { phase: 'failed', output: 'network error', finishedAt: 0 } }
+      }}
+    />
   )
 })

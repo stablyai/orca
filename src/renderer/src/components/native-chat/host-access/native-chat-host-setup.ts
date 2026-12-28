@@ -93,7 +93,7 @@ export type NativeChatHostSetup = {
   install: NativeChatInstall | null
   /** The user's own CLI update on the chat's host; null for agents Orca can't update. */
   update?: AgentCliUpdateView | null
-  /** The chat's agent has background work, so Orca keeps it instead of starting an updated one. */
+  /** The chat's agent has background work, so Orca keeps it even after its CLI is updated. */
   backgroundWork?: boolean
   /** The chat's host, so setup links open Settings on it. */
   host?: RuntimeClientTarget

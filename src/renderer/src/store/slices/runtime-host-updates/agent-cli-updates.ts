@@ -125,7 +125,14 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     const failed = result && agentCliUpdateRunAfter(result, Date.now())
     writeHost(
       key,
-      (host) => applyAgentCliRunAnswer(host, agent, failed, result?.ok === true),
+      (host) =>
+        applyAgentCliRunAnswer(
+          host,
+          agent,
+          failed,
+          result?.ok === true,
+          result?.ok ? result.version : undefined
+        ),
       agent
     )
     return failed
@@ -213,7 +220,8 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
         { agents: requestedAgents, ...(refreshModelList ? { refreshModelList: true } : {}) },
         { timeoutMs: AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS }
       )
-        .then(({ updates, current: atLatest, channelLags }) => {
+        .then((answer) => {
+          const { updates, channelLags } = answer
           if (!current()) {
             return
           }
@@ -230,9 +238,9 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
           eligible.forEach((agent) => setScopedEntry(appliedSeq, key, agent, seq))
           const lags = channelLags ?? []
           const host = get().agentCliUpdates.get(key) ?? EMPTY_HOST
-          if (applyAgentCliCheckAnswer(host, updates, lags, atLatest, eligible, sentAt) !== host) {
+          if (applyAgentCliCheckAnswer(host, updates, lags, answer, eligible, sentAt) !== host) {
             writeHost(key, (fresh) =>
-              applyAgentCliCheckAnswer(fresh, updates, lags, atLatest, eligible, sentAt)
+              applyAgentCliCheckAnswer(fresh, updates, lags, answer, eligible, sentAt)
             )
           }
           onFresh?.()

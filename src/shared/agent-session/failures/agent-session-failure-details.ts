@@ -66,21 +66,24 @@ export function readAgentSwitchFailure(value: unknown): AgentSessionAgentSwitchF
 export type AgentSessionCliTooOld = {
   /** The model's display name. */
   model: string
-  /** Whose CLI to update; absent for Orca's own copy, which the person never has to know about. */
+  /** Whose CLI to update; absent for Orca's own copy, or when whose it is isn't proven. */
   agent?: 'claude' | 'codex'
   /** The first release that runs the model, when the agent named one. */
   minVersion?: string
+  /** The release that refused, when the agent named no minimum: a later one is an update. */
+  cliVersion?: string
 }
 
 function readCliTooOld(value: unknown): AgentSessionCliTooOld | undefined {
   if (!isPlainRecord(value) || typeof value.model !== 'string' || !value.model.trim()) {
     return undefined
   }
-  const { agent, minVersion } = value
+  const { agent, minVersion, cliVersion } = value
   return {
     model: value.model,
     ...(agent === 'claude' || agent === 'codex' ? { agent } : {}),
-    ...(readAgentUpdate(minVersion) ? { minVersion } : {})
+    ...(readAgentUpdate(minVersion) ? { minVersion } : {}),
+    ...(readAgentUpdate(cliVersion) ? { cliVersion } : {})
   }
 }
 

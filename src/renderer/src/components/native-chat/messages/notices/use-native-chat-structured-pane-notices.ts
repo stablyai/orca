@@ -37,6 +37,7 @@ import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import { structuredSessionViewHoldsWork } from '#shared/agent-session/view/structured-session-background-tasks-view'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
@@ -214,7 +215,7 @@ export function useNativeChatStructuredPaneNotices({
     install.signIn !== null || notices.some((notice) => notice.signIn !== undefined)
   // A new bot's setup card offers the kickoff's sign-in, so the composer doesn't repeat it.
   const shown = kickoffOwed ? notices.filter((notice) => notice.signIn === undefined) : notices
-  const backgroundWork = controller.backgroundTasks.show
+  const backgroundWork = structuredSessionViewHoldsWork(controller.backgroundTasks)
   const rowSetup = useMemo(
     () => ({ ...setup, signInInComposer, backgroundWork }),
     [setup, signInInComposer, backgroundWork]

@@ -43,7 +43,10 @@ export function createCodexSessionJournalTranslator(input: {
             ? (session.appliedTurnOptions?.model ?? session.options.get('model'))
             : undefined
         },
-        ownCli: () => input.session()?.launchedCli?.managed === false,
+        ownCliVersion: () => {
+          const cli = input.session()?.launchedCli
+          return cli?.owner === 'own' ? (cli.runningVersion ?? undefined) : undefined
+        },
         localClock: input.localClock,
         sessionId,
         acquisitionId,

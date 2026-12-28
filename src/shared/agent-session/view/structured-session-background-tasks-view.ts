@@ -137,8 +137,15 @@ export function structuredSessionBackgroundTasksView(
 export function structuredSessionBackgroundTasksHoldWork(
   backgroundTasks: AgentSessionBackgroundTaskState | null | undefined
 ): boolean {
-  const view = structuredSessionBackgroundTasksView(backgroundTasks, null)
-  return view.isMonitoring || view.incomplete
+  return structuredSessionViewHoldsWork(structuredSessionBackgroundTasksView(backgroundTasks, null))
+}
+
+export function structuredSessionViewHoldsWork(
+  view: Pick<StructuredSessionBackgroundTasksView, 'show' | 'children' | 'incomplete'>
+): boolean {
+  return (
+    view.incomplete || (view.children ? agentChildWorkLiveness(view.children) !== null : view.show)
+  )
 }
 
 /** Identify listed runs by invocation because providers reuse IDs across child runs; old hosts fall back to provider ID. */
