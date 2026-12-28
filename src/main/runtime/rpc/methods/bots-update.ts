@@ -41,13 +41,6 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       throw new InvalidArgumentError(refusal)
     }
   }
-  if (u.setLarkGroupRegexTrigger !== undefined) {
-    const refusal = 'Only the owner can change Feishu / Lark group regex triggers.'
-    ownerOnly(context, refusal)
-    if (isTeammate) {
-      throw new InvalidArgumentError(refusal)
-    }
-  }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
@@ -81,6 +74,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     throw new InvalidArgumentError(
       'Only the owner can change connector bindings through bots.update.'
     )
+  }
+  if (u.setLarkGroupRegexTrigger !== undefined) {
+    const refusal = 'Only the owner can change Feishu / Lark group regex triggers.'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
   }
   const hasSetupMutation =
     u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined

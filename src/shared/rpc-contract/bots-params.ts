@@ -251,6 +251,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     permissionMode,
     launch,
     projectId,
+    setLarkGroupRegexTrigger,
     removeMember,
     removeMembers,
     addMembers,
@@ -260,7 +261,6 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
-    setLarkGroupRegexTrigger,
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }

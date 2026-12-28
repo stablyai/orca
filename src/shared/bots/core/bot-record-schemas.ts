@@ -1,7 +1,3 @@
-import {
-  LARK_GROUP_REGEX_MAX_RULES,
-  LarkGroupRegexTriggerRuleSchema
-} from '#shared/lark/lark-group-regex-rules'
 import * as z from 'zod'
 import { BotImportedFromSchema } from '../create/bot-import'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
@@ -15,6 +11,10 @@ import { BotOfferAnswerSchema } from '../requests/bot-offer-answers'
 import { BotCancelledWaitSchema } from '../automations/bot-cancelled-waits'
 import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
+import {
+  LARK_GROUP_REGEX_MAX_RULES,
+  LarkGroupRegexTriggerRuleSchema
+} from '#shared/lark/lark-group-regex-rules'
 import {
   BotSharePeopleFields,
   BotSharesSchema,
