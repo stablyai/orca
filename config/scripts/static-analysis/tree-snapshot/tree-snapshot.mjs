@@ -85,6 +85,7 @@ export function openTreeSnapshot(root) {
   }
   const locations = new Map(index.entries.map(([file, start, size]) => [file, { start, size }]))
   const snapshot = {
+    has: (file) => locations.has(file),
     read(files, needles) {
       return new Map(snapshot.entries(files, needles))
     },

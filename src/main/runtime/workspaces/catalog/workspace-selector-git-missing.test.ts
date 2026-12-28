@@ -161,20 +161,22 @@ describe('missing Git selector classification', () => {
     ]
     let caught: unknown
     for (const selector of selectors) {
-      await expect(runtime.showManagedWorktree(selector)).rejects.toSatisfy((error: unknown) => {
-        caught = error
-        return (
-          error instanceof WorkspaceGitNotFoundError &&
-          error.code === WORKSPACE_GIT_NOT_FOUND_CODE &&
-          error.message.includes(
-            "Install Git or add the existing Git executable's directory to PATH, then restart Orca."
-          ) &&
-          error.data.repoId === repo.id &&
-          error.data.repoPath === repo.path &&
-          error.data.nextSteps[0] ===
-            "Install Git or add the existing Git executable's directory to PATH, then restart Orca."
-        )
-      })
+      await expect(runtime.parts.catalog.showManagedWorktree(selector)).rejects.toSatisfy(
+        (error: unknown) => {
+          caught = error
+          return (
+            error instanceof WorkspaceGitNotFoundError &&
+            error.code === WORKSPACE_GIT_NOT_FOUND_CODE &&
+            error.message.includes(
+              "Install Git or add the existing Git executable's directory to PATH, then restart Orca."
+            ) &&
+            error.data.repoId === repo.id &&
+            error.data.repoPath === repo.path &&
+            error.data.nextSteps[0] ===
+              "Install Git or add the existing Git executable's directory to PATH, then restart Orca."
+          )
+        }
+      )
     }
 
     // Stored metadata without a live row (e.g. archived checkout) still attributes identity: misses to missing Git.
@@ -187,7 +189,7 @@ describe('missing Git selector classification', () => {
       }
     })
     await expect(
-      archivedRuntime.showManagedWorktree('identity:wt2:local:inst-1')
+      archivedRuntime.parts.catalog.showManagedWorktree('identity:wt2:local:inst-1')
     ).rejects.toBeInstanceOf(WorkspaceGitNotFoundError)
 
     const rpcFailure = mapRuntimeError('req-1', { runtimeId: 'rt-1' }, caught)
@@ -250,9 +252,9 @@ describe('missing Git selector classification', () => {
     )
     readTranslatedWorktreeGraph.mockRejectedValueOnce(missingFolderError)
     const missingFolderRuntime = makeRuntime([repo])
-    await expect(missingFolderRuntime.showManagedWorktree(`path:${repo.path}`)).rejects.toThrow(
-      'selector_not_found'
-    )
+    await expect(
+      missingFolderRuntime.parts.catalog.showManagedWorktree(`path:${repo.path}`)
+    ).rejects.toThrow('selector_not_found')
 
     forgetWorktreeCatalogForRepo(repo.id)
     readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent())
@@ -267,7 +269,7 @@ describe('missing Git selector classification', () => {
       'active',
       'folder:missing'
     ]) {
-      await expect(missingGitRuntime.showManagedWorktree(unrelated)).rejects.toThrow(
+      await expect(missingGitRuntime.parts.catalog.showManagedWorktree(unrelated)).rejects.toThrow(
         'selector_not_found'
       )
     }
@@ -276,16 +278,16 @@ describe('missing Git selector classification', () => {
     const notGitRepo = makeRepo()
     readTranslatedWorktreeGraph.mockRejectedValue(new Error('fatal: not a git repository'))
     const notGitRuntime = makeRuntime([notGitRepo])
-    await expect(notGitRuntime.showManagedWorktree(`path:${notGitRepo.path}`)).rejects.toThrow(
-      'selector_not_found'
-    )
+    await expect(
+      notGitRuntime.parts.catalog.showManagedWorktree(`path:${notGitRepo.path}`)
+    ).rejects.toThrow('selector_not_found')
 
     // A later successful scan clears the previous missing-Git failure.
     const recoveredRepo = makeRepo()
     readTranslatedWorktreeGraph.mockRejectedValueOnce(spawnGitEnoent())
     const recoveredRuntime = makeRuntime([recoveredRepo])
     await expect(
-      recoveredRuntime.showManagedWorktree(`path:${recoveredRepo.path}`)
+      recoveredRuntime.parts.catalog.showManagedWorktree(`path:${recoveredRepo.path}`)
     ).rejects.toBeInstanceOf(WorkspaceGitNotFoundError)
     readTranslatedWorktreeGraph.mockResolvedValue([
       {
@@ -297,9 +299,9 @@ describe('missing Git selector classification', () => {
       }
     ])
     invalidateWorktreeCatalogForRepo(recoveredRepo.id)
-    recoveredRuntime.invalidateResolvedWorktreeCache()
+    recoveredRuntime.parts.catalog.invalidateResolvedWorktreeCache()
     await expect(
-      recoveredRuntime.showManagedWorktree(`path:${recoveredRepo.path}`)
+      recoveredRuntime.parts.catalog.showManagedWorktree(`path:${recoveredRepo.path}`)
     ).rejects.toThrow('selector_not_found')
   })
 
@@ -311,9 +313,9 @@ describe('missing Git selector classification', () => {
       const wslRepo = makeRepo({ path: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo' })
       readTranslatedWorktreeGraph.mockRejectedValue(spawnGitEnoent())
       const wslRuntime = makeRuntime([wslRepo])
-      await expect(wslRuntime.showManagedWorktree(`path:${wslRepo.path}`)).rejects.toThrow(
-        'selector_not_found'
-      )
+      await expect(
+        wslRuntime.parts.catalog.showManagedWorktree(`path:${wslRepo.path}`)
+      ).rejects.toThrow('selector_not_found')
       expect(readTranslatedWorktreeGraph).toHaveBeenCalledTimes(1)
     }
   )

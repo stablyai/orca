@@ -6,11 +6,18 @@ import {
 } from '@/lib/workspace/creation/project-window-create-target'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
+import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
+import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
 import type { AppState } from '@/store/types'
 
 type NewWorkspaceShortcutModalData = {
   telemetrySource: 'shortcut'
+  startsWorkspace?: boolean
+  reopenAnyDraft?: boolean
   initialRepoId?: string
   initialProjectGroupId?: string
   initialWorkspaceTarget?: WorkspaceCreationTargetHint
@@ -30,6 +37,7 @@ export function buildNewWorkspaceShortcutModalData(
         | 'activeWorkspaceKey'
         | 'activeWorktreeId'
         | 'activeWorkspaceExecutionHostId'
+        | 'settings'
       >
     >
 ): NewWorkspaceShortcutModalData {
@@ -52,12 +60,16 @@ export function buildNewWorkspaceShortcutModalData(
       },
       'shortcut'
     )
+  const startsWorkspace = !scopedWindowSeed && startsNewWorkspaceByDefault(state.settings ?? null)
   const linearIssue =
     state.activeView === 'tasks' ? (state.taskPageData.openLinearIssue ?? null) : null
   if (!linearIssue) {
     return scopedWindowSeed
       ? { ...scopedWindowSeed, telemetrySource: 'shortcut' }
-      : { telemetrySource: 'shortcut' }
+      : {
+          telemetrySource: 'shortcut',
+          ...(startsWorkspace ? { startsWorkspace: true, reopenAnyDraft: true } : {})
+        }
   }
 
   return {
@@ -70,7 +82,16 @@ export function buildNewWorkspaceShortcutModalData(
 }
 
 export function openNewWorkspaceFromShortcut(
-  state: Pick<AppState, 'activeModal' | 'activeView' | 'taskPageData' | 'openModal'> &
+  state: Pick<
+    AppState,
+    | 'activeModal'
+    | 'activeView'
+    | 'taskPageData'
+    | 'openModal'
+    | 'closeModal'
+    | 'startPages'
+    | 'showStartPage'
+  > &
     Partial<
       Pick<
         AppState,
@@ -80,11 +101,34 @@ export function openNewWorkspaceFromShortcut(
         | 'activeWorkspaceKey'
         | 'activeWorktreeId'
         | 'activeWorkspaceExecutionHostId'
+        | 'settings'
       >
     >
 ): void {
   if (state.activeModal === 'new-workspace-composer') {
     return
   }
-  state.openModal('new-workspace-composer', buildNewWorkspaceShortcutModalData(state))
+  const page = selectStartPageShown(state) ? shownStartPage(state.startPages) : undefined
+  if (page && !page.handingOver) {
+    if (state.activeModal !== 'none') {
+      state.closeModal()
+    }
+    state.showStartPage(page.id)
+    return
+  }
+  if (state.settings?.experimentalUnifiedSidebar !== true) {
+    state.openModal('new-workspace-composer', buildNewWorkspaceShortcutModalData(state))
+    return
+  }
+  // The start page replaces the view, which would drop what a view's own dialog holds unsaved.
+  if (state.activeView !== 'terminal' && state.activeModal === 'none' && isModalBackdropShown()) {
+    return
+  }
+  void leaveSettingsThen(
+    () => useAppStore.getState().activeView === 'settings',
+    () => {
+      const current = useAppStore.getState()
+      current.openModal('new-workspace-composer', buildNewWorkspaceShortcutModalData(current))
+    }
+  )
 }

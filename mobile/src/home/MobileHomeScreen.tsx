@@ -25,15 +25,17 @@ import { hostEndpointLabel } from '../transport/hosts/host-endpoint-label'
 import { resolveHomeHostConnectionState } from '../transport/hosts/home-host-auto-connect'
 import { removeHostAndCloseClient } from '../host-catalog/host-removal-lifecycle'
 import { loadHostCatalog } from '../host-catalog/host-store'
-import { isAccountComputer, type HomeComputer } from '../account/computers/account-computers'
-import { usePhoneComputersState } from '../account/computers/use-account-computers'
-import type { HostProfile } from '../host-catalog/host-profile'
+import { canRemove, type HomeComputer } from '../account/computers/account-computers'
 import { useOpenMobileHostEdit } from '../host-screen/identity/use-open-mobile-host-edit'
 import { mobileConnectionPathLabel } from '../transport/connection/mobile-connection-path-label'
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
 import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
-import { useHomeReconnect, useRemoveQuestion } from './use-home-computer-actions'
+import {
+  usePhoneComputersState,
+  useRemoveQuestion
+} from '../account/computers/use-account-computers'
+import { useHomeReconnect, useSheetHost } from './use-home-computer-actions'
 import { useHomeSparePage } from './use-home-spare-page'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
@@ -75,9 +77,9 @@ export function MobileHomeScreen() {
   const forgetHostClient = useForgetHostClient()
   const queryClient = useQueryClient()
   const reconnectHost = useHomeReconnect(sortedHosts)
-  const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
+  const [actionTarget, setActionTarget] = useSheetHost(sortedHosts)
   const account = usePhoneComputersState()
-  const [confirmRemove, setConfirmRemove] = useRemoveQuestion(account)
+  const [confirmRemove, setConfirmRemove] = useRemoveQuestion()
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const openBotHome = useOpenBotHome({ standalone: true })
@@ -162,7 +164,7 @@ export function MobileHomeScreen() {
         setConfirmRemove(host)
       }
     },
-    [setConfirmRemove]
+    [setActionTarget, setConfirmRemove]
   )
 
   const openAutomations = useCallback(
@@ -423,9 +425,9 @@ export function MobileHomeScreen() {
               data.router.push({ pathname: '/connection-log', params: { hostId } }),
             onEdit: openMobileHostEdit,
             onRemove:
-              actionTarget && isAccountComputer(actionTarget, account)
-                ? undefined
-                : (host) => setConfirmRemove(host),
+              actionTarget && canRemove(actionTarget, account)
+                ? (host) => setConfirmRemove(host)
+                : undefined,
             t
           })}
           onClose={() => setActionTarget(null)}
