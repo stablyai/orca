@@ -166,10 +166,7 @@ describe('loadPullRequestEditorDiffContent', () => {
       loadPullRequestEditorDiffContent(file, { loadContents: cache.load })
     ).rejects.toThrow('GitHub rate limit exceeded')
     expect(
-      await loadPullRequestEditorDiffContent(file, {
-        wakeWslDistro: true,
-        loadContents: cache.load
-      })
+      await loadPullRequestEditorDiffContent(file, { loadContents: cache.load })
     ).toMatchObject({ kind: 'text', originalContent: 'a\n', modifiedContent: 'b\n' })
     expect(prFileContents).toHaveBeenCalledTimes(2)
     await loadPullRequestEditorDiffContent(file, { loadContents: cache.load })
