@@ -1536,6 +1536,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.access.decide': BotAccessDecide,
   'bots.access.list': null,
   'bots.access.redeem': BotAccessRedeem,
+  'bots.accounts.list': null,
   'bots.activity': BotActivityRead,
   'bots.agentChoices': BotAgentChoices,
   'bots.asks': BotAsks,

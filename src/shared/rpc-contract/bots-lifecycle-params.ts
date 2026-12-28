@@ -1,3 +1,4 @@
+import { BotAccountEditSchema } from '../bots/settings/bot-accounts'
 import { BotWorkChoicesEditSchema } from '../bots/settings/bot-work-choices'
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
@@ -241,6 +242,8 @@ export const BotUpdate = lazyZodSchema(() =>
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
         ...BotWorkChoicesEditSchema.shape,
+        /** One provider's account, resolved to a saved id on the host; never persisted as sent. */
+        account: BotAccountEditSchema.optional(),
         slackMirror: z.boolean().optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.

@@ -11,6 +11,7 @@ import {
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
+import { withBotAccount } from '#shared/bots/settings/bot-accounts'
 import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
@@ -317,9 +318,14 @@ export async function createBot(
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
+  const { account, ...fields } = updates
+  const shown = ({ accounts }: Bot) =>
+    account
+      ? { ...fields, accounts: withBotAccount(accounts, account.provider, account.account) }
+      : fields
   publish(
     readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
+      entry.id === target.id ? applyBotUpdates(entry, shown(entry)) : entry
     ),
     undefined,
     hostId
@@ -335,7 +341,8 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
-      ...(updates.questions !== undefined && { questions: before?.questions })
+      ...(updates.questions !== undefined && { questions: before?.questions }),
+      ...(account && { accounts: before?.accounts })
     }
     publish(
       readHostBots(hostId).map((entry) =>

@@ -4,6 +4,7 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { ChosenSessionAccounts } from '../acquisition/structured-agent-session-chosen-account'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
 import type { StructuredAgentSessionEvictedBy } from '../termination/structured-agent-session-stop-cause'
 import type { StructuredAgentSessionDeliveryOrder } from './structured-agent-session-delivery-order'
@@ -58,6 +59,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   /** Clears pending provider handoff after the new harness accepts a turn. */
   clearProviderHandoff?: (sessionId: string) => Promise<void>
   onMessageAdmitted?: (message: AdmittedMessage) => void
+  chosenAccounts?: ChosenSessionAccounts | undefined
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
   stopPermissionTransitionChild?: (
     sessionId: string,

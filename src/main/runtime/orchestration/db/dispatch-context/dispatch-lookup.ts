@@ -123,12 +123,20 @@ function findDispatchForAssignee(
 
 export class DispatchLookupStore extends OrchestrationStore {
   hasRecordedStructuredWorkerSession(session: string, process: string): boolean {
-    return Boolean(
-      this.db
-        .prepare(`SELECT 1 FROM dispatch_contexts
-    WHERE assignee_orca_session_id = ? AND process_incarnation = ? LIMIT 1`)
-        .get(session, process)
-    )
+    return this.creatingDispatchOfWorkerSession(session, process) !== undefined
+  }
+
+  /** The Dispatch a worker chat was created for; none for a chat only handed one later. */
+  creatingDispatchOfWorkerSession(
+    session: string,
+    process: string
+  ): DispatchContextRow | undefined {
+    const row = this.db
+      .prepare(`SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
+    WHERE assignee_orca_session_id = ? AND process_incarnation = ? ORDER BY rowid LIMIT 1`)
+      .get(session, process)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects the schema-pinned Dispatch projection.
+    return row as DispatchContextRow | undefined
   }
 
   /** Each session's latest Dispatch, unless it is still active; one index seek per session. */

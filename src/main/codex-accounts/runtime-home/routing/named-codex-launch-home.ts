@@ -57,7 +57,20 @@ function requireLaunch(condition: unknown): asserts condition {
   }
 }
 
-function namedAccount(settings: GlobalSettings, id: string | null): CodexManagedAccount | null {
+/** The folder a session named to this saved account launches in; throws when it can't start there. */
+export function codexSavedAccountHome(
+  codexManagedAccounts: GlobalSettings['codexManagedAccounts'],
+  id: string
+): string {
+  const account = namedAccount({ codexManagedAccounts }, id)
+  requireLaunch(account)
+  return account.managedHomePath
+}
+
+function namedAccount(
+  settings: Pick<GlobalSettings, 'codexManagedAccounts'>,
+  id: string | null
+): CodexManagedAccount | null {
   const roster = settings.codexManagedAccounts
   const system = getSystemCodexHomePath()
   if (id === null) {

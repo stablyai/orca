@@ -11,7 +11,7 @@ import type { StructuredChatHost, StructuredChatHostDeps } from './structured-ch
 /** What the host asks of the part that starts it. */
 type ChatHostOwner = Pick<
   StructuredChatHost,
-  'cliWriterGuard' | 'structuredAccountHomes' | 'structuredAgentLaunchEnv'
+  'botSessionAccounts' | 'cliWriterGuard' | 'structuredAccountHomes' | 'structuredAgentLaunchEnv'
 > & {
   readonly chatWorkerEvents: ChatWorkerRuntimeEvents
   readonly selectedCodexHomeForChat: SelectedCodexHomeForChat
@@ -61,6 +61,7 @@ function storageDeps({ host, orchestration, chats, commands, agents }: Structure
 }
 
 function accountDeps({
+  botSessionAccounts,
   cliWriterGuard,
   structuredAccountHomes,
   selectedCodexHomeForChat
@@ -69,13 +70,15 @@ function accountDeps({
     resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
       structuredAccountHomes.resolveForRecord(record, purpose),
     // Codex's launch prepares its selected account again, so here it's only read: prepared once.
-    resolveStructuredAgentSwitchAccountHome: (agent, record, permissionMode) =>
+    resolveStructuredAgentSwitchAccountHome: async (agent, record, permissionMode) =>
+      (await botSessionAccounts.resolve({ ...record, provider: agent }))?.home ??
       structuredAccountHomes.resolve(agent, agent === 'codex' ? 'read' : 'launch', {
         worktree: `id:${record.location.workspaceId}`,
         location: record.location,
         launchDirectory: record.launchDirectory,
         ...(permissionMode ? { permissionMode } : {})
       }),
+    chosenAccounts: botSessionAccounts,
     prepareLaunchAccountHome: (...args) => structuredAccountHomes.prepareForRecord(...args),
     prepareSelectedCodexHomeForChat: () => selectedCodexHomeForChat.prepare(),
     codexSystemDefaultHomeSelected: () => structuredAccountHomes.codexSystemDefaultSelected(),

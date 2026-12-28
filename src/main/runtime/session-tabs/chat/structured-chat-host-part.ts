@@ -1,3 +1,5 @@
+import type { BotSessionAccounts } from '../../../bots/accounts/bot-session-accounts'
+import type { SavedAccountHost } from '../../../saved-accounts/saved-account-providers'
 import type { AccountMove } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -16,6 +18,7 @@ import { agentModelCatalogDeps } from './agent-model-catalog-deps'
 import { SelectedCodexHomeForChat } from './selected-codex-home-for-chat'
 import { startStructuredChatHost } from './start-structured-chat-host'
 import type { StructuredChatHost, StructuredChatHostDeps } from './structured-chat-host-contract'
+import { structuredBotSessionAccounts } from './structured-bot-session-accounts'
 import { StructuredAgentAccountHomes } from './structured-session-account-home'
 import { StructuredSessionCliWriterGuard } from './structured-session-cli-writer-guard'
 import { StructuredSessionCreates } from './structured-session-creates'
@@ -29,13 +32,20 @@ export class StructuredChatHostPart implements StructuredChatHost {
     resolveFileTarget: (selector) => this.deps.commands().resolveRuntimeFileTarget(selector)
   })
 
+  readonly savedAccountHost: SavedAccountHost = {
+    settings: () => this.deps.host.requireStore().getSettings(),
+    launchEnv: (agent) =>
+      this.structuredAgentLaunchEnv(agent, this.deps.host.requireStore().getSettings())
+  }
+
   readonly structuredAccountHomes = new StructuredAgentAccountHomes({
     getAccounts: () => this.deps.host.accounts,
     getCodexLaunchPreparer: () => this.deps.host.inputs.prepareCodexStructuredLaunch,
     getCodexLaunchHomeReader: () => this.deps.host.inputs.resolveCodexStructuredLaunchHome,
     requireStore: () => this.deps.host.requireStore(),
     launchEnv: (agent, settings) => this.structuredAgentLaunchEnv(agent, settings),
-    resolveWorktreePath: (selector) => this.worktreePathOf(selector)
+    resolveWorktreePath: (selector) => this.worktreePathOf(selector),
+    chosenAccounts: () => this.botSessionAccounts
   })
 
   readonly cliWriterGuard = new StructuredSessionCliWriterGuard({
@@ -70,7 +80,8 @@ export class StructuredChatHostPart implements StructuredChatHost {
     accounts: {
       homes: this.structuredAccountHomes,
       prepareLaunch: (agent) => this.deps.host.accounts.prepareHostAgentLaunch(agent),
-      launchEnv: (...args) => this.structuredAgentLaunchEnv(...args)
+      launchEnv: (...args) => this.structuredAgentLaunchEnv(...args),
+      chosen: (session) => this.botSessionAccounts.resolve(session)
     },
     cliWriterGuard: this.cliWriterGuard,
     cliSources: {
@@ -98,7 +109,11 @@ export class StructuredChatHostPart implements StructuredChatHost {
     return this.chatWorkerEvents.beginChatWorkerMove(input)
   }
 
-  constructor(private readonly deps: StructuredChatHostDeps) {}
+  readonly botSessionAccounts: BotSessionAccounts
+
+  constructor(private readonly deps: StructuredChatHostDeps) {
+    this.botSessionAccounts = structuredBotSessionAccounts(deps, this.savedAccountHost)
+  }
 
   ensureStructuredAgentSessionHost(request?: StructuredAgentSessionHostRequest): Promise<void> {
     return startStructuredChatHost(this.deps, this.hostOwner(), request)
@@ -188,6 +203,7 @@ export class StructuredChatHostPart implements StructuredChatHost {
   private hostOwner(): Parameters<typeof startStructuredChatHost>[1] {
     return {
       cliWriterGuard: this.cliWriterGuard,
+      botSessionAccounts: this.botSessionAccounts,
       structuredAccountHomes: this.structuredAccountHomes,
       selectedCodexHomeForChat: this.selectedCodexHomeForChat,
       chatWorkerEvents: this.chatWorkerEvents,

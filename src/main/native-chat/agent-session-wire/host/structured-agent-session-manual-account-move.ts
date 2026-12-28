@@ -41,6 +41,9 @@ export async function moveAccount(
   const { sessionId: id } = record
   const { sessions, runtimeState: runtime, clientDelivery: client, deps, lifetime } = h
   const { store } = deps
+  if (deps.chosenAccounts?.pins(record)) {
+    return { outcome: 'refused', reason: 'bot-account' }
+  }
   const read = () => store.getRecord(id)
   const fence = () => store.getConversation(id)?.currentFence ?? null
   const session = sessions.get(id)

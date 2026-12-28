@@ -1,3 +1,4 @@
+import type { ChosenSessionAccounts } from '../acquisition/structured-agent-session-chosen-account'
 import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
@@ -286,6 +287,8 @@ export type StructuredAgentSessionHostDeps = {
   onPermissionPicked?: (sessionId: string, callerKey: string) => void
   /** Throws while a terminal may still write the record's head conversation; run before a spawn. */
   assertNoTerminalWriter?: (record: AgentSessionRecord) => Promise<void>
+  /** The account a bot's owner chose for a session; it overrides the computer's selection. */
+  chosenAccounts?: ChosenSessionAccounts
   /** Where every failure the host carries on past is reported. Required: a host without one would
    *  drop exactly the failures nobody sees in the UI. */
   logger: StructuredAgentSessionLogger

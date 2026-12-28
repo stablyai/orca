@@ -66,7 +66,7 @@ export type StructuredAgentSessionOutgrownRetirement = (
 
 type AccountReadsDeps = Pick<
   StructuredAgentSessionHostDeps,
-  'store' | 'adapter' | 'launchAccountHome' | 'usageLimitAutoContinue' | 'now'
+  'store' | 'adapter' | 'chosenAccounts' | 'launchAccountHome' | 'usageLimitAutoContinue' | 'now'
 >
 
 export function liveAccountPolicy(
@@ -83,7 +83,9 @@ export function liveAccountPolicy(
   if (
     !record ||
     record.location.executionHostId !== deps.store.hostId ||
-    record.location.wslDistro !== null
+    record.location.wslDistro !== null ||
+    // A healthy account still isn't the one its bot's owner chose.
+    deps.chosenAccounts?.pins(record)
   ) {
     return
   }

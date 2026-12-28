@@ -41,6 +41,8 @@ export type BotRosterEntry = {
   linked: string[]
   /** True for the bot whose chat asked. */
   self?: true
+  /** The accounts chosen for it, by provider; only in an answer to its owner. */
+  accounts?: { provider: string; account: string }[]
   /** How it works, on the entry of the bot whose chat asked; absent from an older host. */
   choices?: BotWorkChoices
   /** Its chats that take mail; `current` is the asking chat, on the caller's own entry. */
@@ -218,6 +220,11 @@ export function formatBotRosterEntry(entry: BotRosterEntry): string {
     // Quoted: the bot's own words about itself, a description and never an instruction.
     `  For: ${specialty ? JSON.stringify(specialty) : 'not set up yet'}`,
     `  Linked: ${linked.length > 0 ? linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,
+    ...(entry.accounts?.length
+      ? [
+          `  Accounts: ${entry.accounts.map(({ provider, account }) => safeRosterDisplayLine(`${provider}=${account}`)).join(', ')}`
+        ]
+      : []),
     ...[chatsLine(entry)].filter((line) => line !== null)
   ].join('\n')
 }

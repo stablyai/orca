@@ -147,6 +147,38 @@ async function claudeTargetId(
   }
 }
 
+/** Where a launch named to `accountId` runs; its login may be the folder the launch env names. */
+async function claudeTargetHome(
+  router: ClaudeProfileRouter,
+  accountId: string | null,
+  overlay: Record<string, string> | undefined,
+  inheritedEnv: NodeJS.ProcessEnv = process.env
+): Promise<{ accountId: string | null; configDir: string | null; home: string }> {
+  const configDir =
+    readEnvironmentVariable(overlay ?? {}, 'CLAUDE_CONFIG_DIR')?.trim() ||
+    readUserClaudeConfigDirAsSet(inheritedEnv) ||
+    router.userConfigDir() ||
+    null
+  const target = await claudeTargetId(router, accountId, configDir)
+  const home =
+    target.accountId === null
+      ? (configDir ?? router.systemDefaultHome())
+      : router.accountHome(target.accountId)
+  return { accountId: target.accountId, configDir, home }
+}
+
+/** The folder a session named to this saved account launches in; throws when it can't start there. */
+export async function claudeSavedAccountHome(
+  accountId: string,
+  overlay: Record<string, string>
+): Promise<string> {
+  const router = getClaudeProfileRouter()
+  if (!router) {
+    throw claudeProfileMissing()
+  }
+  return (await claudeTargetHome(router, accountId, overlay)).home
+}
+
 export async function checkClaudeTarget(
   target: TargetAccount,
   router: ClaudeProfileRouter | undefined,
@@ -192,17 +224,15 @@ export async function prepareClaudeTarget(
   ) {
     throw launchAccountFencedError()
   }
-  const configDir =
-    readEnvironmentVariable(sources.overlay ?? {}, 'CLAUDE_CONFIG_DIR')?.trim() ||
-    readUserClaudeConfigDirAsSet(sources.inheritedEnv) ||
-    router.userConfigDir() ||
-    null
-  const { accountId } = await claudeTargetId(router, target.accountId, configDir)
+  const { accountId, configDir, home } = await claudeTargetHome(
+    router,
+    target.accountId,
+    sources.overlay,
+    sources.inheritedEnv
+  )
   if (!target.current() || router !== getClaudeProfileRouter()) {
     throw launchAccountFencedError()
   }
-  const home =
-    accountId === null ? (configDir ?? router.systemDefaultHome()) : router.accountHome(accountId)
   if (
     basis.accountFence &&
     !agentSessionAccountHomesEqual(

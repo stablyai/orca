@@ -4,6 +4,7 @@ import {
   BotWorkChoicesSchema
 } from '../settings/bot-work-choices'
 import * as z from 'zod'
+import { BotAccountsSchema } from '../settings/bot-accounts'
 import { BotImportedFromSchema } from '../create/bot-import'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
@@ -284,6 +285,8 @@ export const BotSchema = lazyZodSchema(() =>
      *  Older hosts drop them. */
     codeWork: BotCodeWorkSchema.optional().catch(undefined),
     questions: BotQuestionsSchema.optional().catch(undefined),
+    /** The saved account it runs on, by provider; absent follows its computer. Older hosts drop it. */
+    accounts: BotAccountsSchema,
     /** Only in a host's answers, never saved: its default for both. An older host sends none. */
     workChoiceDefaults: BotWorkChoicesSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */

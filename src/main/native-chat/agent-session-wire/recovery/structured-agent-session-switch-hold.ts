@@ -96,7 +96,8 @@ export function undecidedSwitchHold(
   id: string,
   entry?: { switched?: boolean }
 ): 'pending' | 'quiet' {
-  const provider = deps.store.getRecord(id)?.provider
+  const record = deps.store.getRecord(id)
+  const provider = record && !deps.chosenAccounts?.pins(record) ? record.provider : undefined
   const adapter = provider
     ? deps.usageLimitAutoContinue?.automaticSwitchAdapters?.get(provider)
     : undefined

@@ -2578,7 +2578,14 @@
       "defaultSaveFailed": "Couldn’t save this setting for your bots.",
       "trackTasksDescription": "Bots list them under Needs you and In progress. When off, they are only in the chat.",
       "onlyForBot": "Only for {{name}}",
-      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
+      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}.",
+      "account": "{{provider}} account",
+      "accountDefaultDetail": "Uses the account selected on its computer.",
+      "accountOwnDetail": "This bot and its workers always use this account.",
+      "accountUnavailableDetail": "This account can’t be used, so the bot won’t start. Choose another one.",
+      "accountDefault": "Default",
+      "accountUnavailableOption": "{{account}} (unavailable)",
+      "accountMissing": "Account not found"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",

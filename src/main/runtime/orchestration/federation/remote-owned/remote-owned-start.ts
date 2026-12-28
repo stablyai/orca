@@ -12,6 +12,7 @@ import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/s
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { prepareCodeWorkTip } from '../../../rpc/methods/orchestration/worker/start/worker-code-work-tip'
+import { assertWorkerKeepsBotAccount } from '../../../rpc/methods/orchestration/worker/start/worker-bot-account'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
 import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import {
@@ -127,6 +128,12 @@ export async function startRemoteOwnedWorker(
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
+  assertWorkerKeepsBotAccount(runtime, {
+    agent: launch.params.agent ?? null,
+    from: params.from,
+    callerSession: ctx.orchestrationCaller,
+    place: 'server'
+  })
   // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
   const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
     runtime,

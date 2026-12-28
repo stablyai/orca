@@ -1,5 +1,6 @@
 import { retitleOpenTab, type RetitleOpenTab } from './conversation-tab-title-batch'
 import type { Bot } from '../../../../shared/bot-types'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   BOT_HOME_NAME,
   botHomeOfSession,
@@ -29,6 +30,7 @@ import {
   usesChatAgentForNaming
 } from '../../../native-chat/conversation-naming/structured-chat-automatic-generation'
 import type { StructuredChatNamingDeps } from '../../../native-chat/conversation-naming/structured-chat-naming-types'
+import type { ChosenSessionAccounts } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-chosen-account'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
@@ -44,6 +46,7 @@ type StructuredChatNamingRuntime = {
   workerTaskTitle: StructuredChatNamingDeps['workerTaskTitle']
   isWorkerChat?: StructuredChatNamingDeps['isWorkerChat']
   retitleOpenTab: RetitleOpenTab
+  chosenAccounts?: ChosenSessionAccounts
 }
 
 export function structuredChatNamingDeps(
@@ -123,6 +126,15 @@ export function structuredChatNamingDeps(
       if (useChatAgent && !canChatAgentGenerateName(record.provider, current)) {
         return null
       }
+      let chosenHome: AgentSessionAccountHome | undefined
+      try {
+        chosenHome = useChatAgent
+          ? (await runtime.chosenAccounts?.resolve(record))?.home
+          : undefined
+      } catch {
+        // Its bot's account can't be used, and the prompt must not go to another one.
+        return null
+      }
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
       const agyNamingAllowed = (): boolean =>
         getStore().getSettings().antigravityChatNaming === true
@@ -137,7 +149,7 @@ export function structuredChatNamingDeps(
           }
           const output = await generateText({
             agent: record.provider,
-            accountHome: record.accountHome,
+            accountHome: chosenHome ?? record.accountHome,
             prompt: renderConversationNamePrompt({ firstPrompt }, recipe),
             // Turning it off stops a run that hasn't sent its prompt yet.
             shouldExecute:
@@ -197,7 +209,8 @@ export function structuredChatNamingDeps(
             record,
             workspace.path,
             runtime.resolveNamingEnvironment,
-            current
+            current,
+            chosenHome
           )
         : await resolveGenerationTarget(
             { worktreeId: record.location.workspaceId, cwd: workspace.path },

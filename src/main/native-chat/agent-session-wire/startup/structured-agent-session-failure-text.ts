@@ -28,6 +28,7 @@ import {
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
 import { providerFailedMcpServerOf } from '../../../provider-process/provider-failed-mcp-server'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
+import { botAccountErrorOf } from '../../../bots/accounts/bot-account-error'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 import {
   readAgentSessionWslOffline,
@@ -111,7 +112,7 @@ export function launchPreparationDiagnosticOf(error: unknown): ProviderDiagnosti
   for (let depth = 0; depth < 6 && root.cause instanceof Error; depth += 1) {
     root = root.cause
   }
-  return providerDiagnostic(root.message, 'log')
+  return providerDiagnostic(root.message, botAccountErrorOf(error) ? 'person' : 'log')
 }
 
 /** The words Details shows for a failed start: the provider's, else the host error behind it. */

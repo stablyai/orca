@@ -169,6 +169,7 @@ export async function installOnJournal(
     isReadOnlySession: isReadOnly,
     ephemeralSession: isReadOnly,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
+    ...(deps.chosenAccounts ? { chosenAccounts: deps.chosenAccounts } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
   })
   // Relayed output is acked once the writes covering it landed; streamed text is flushed only on

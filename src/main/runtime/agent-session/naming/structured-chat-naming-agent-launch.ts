@@ -1,5 +1,8 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  requireLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { acpLaunchSpecFor } from '../../../agent-acp/acp-launch-registry'
@@ -16,12 +19,15 @@ export async function chatNamingAgentTarget(
   record: AgentSessionRecord,
   cwd: string,
   resolveEnvironment: (agent: string) => Promise<Record<string, string>>,
-  settings: Parameters<typeof resolveTuiAgentLaunchEnv>[1]
+  settings: Parameters<typeof resolveTuiAgentLaunchEnv>[1],
+  /** The home of the account chosen for the chat's bot. */
+  chosenHome?: AgentSessionAccountHome
 ): Promise<LocalGenerationTarget> {
+  const accountHome = chosenHome ?? record.accountHome
   let env = await resolveEnvironment(record.provider)
   const spec = acpLaunchSpecFor(record.provider)
   if (spec) {
-    env = spec.account.environment(record.accountHome, env)
+    env = spec.account.environment(accountHome, env)
     const launchEnv = resolveTuiAgentLaunchEnv(record.provider, settings)
     const deleted = spec.scrubEnvironment?.(env, process.env, undefined, launchEnv) ?? []
     const targetEnv: NodeJS.ProcessEnv = { ...env }
@@ -30,14 +36,16 @@ export async function chatNamingAgentTarget(
     }
     return { kind: 'local', cwd, env: targetEnv }
   }
-  const home = requireLegacyAgentSessionAccountHome(record.accountHome)
+  const home = requireLegacyAgentSessionAccountHome(accountHome)
   if (record.provider === 'claude') {
     env = overlayEnvironmentVariables(
       withoutInheritedClaudeConfigDir(env),
       resolveTuiAgentLaunchEnv('claude', settings),
       process.platform
     )
-    const path = await resolveClaudeStructuredLaunchHome(getClaudeProfileRouter(), env, home.path)
+    const path = chosenHome
+      ? home.path
+      : await resolveClaudeStructuredLaunchHome(getClaudeProfileRouter(), env, home.path)
     const patch = claudeConfigDirEnvPatch(path, { env })
     return { kind: 'local', cwd, env: { CLAUDE_CONFIG_DIR: undefined, ...env, ...patch } }
   }

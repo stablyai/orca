@@ -84,7 +84,8 @@ export function eligibleAccountSwitchCut(
     !record ||
     (record.provider === 'antigravity' && cut.chain !== 0) ||
     record.location.executionHostId !== store.hostId ||
-    record.location.wslDistro !== null
+    record.location.wslDistro !== null ||
+    deps.chosenAccounts?.pins(record)
   ) {
     return null
   }

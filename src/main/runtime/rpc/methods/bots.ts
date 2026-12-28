@@ -35,6 +35,7 @@ import { BOT_CREATE_METHOD } from './bots/roster/bots-create'
 import { updateBot } from './bots-update'
 import { BOT_CONNECTION_SET } from './bots/connectors/bots-connection'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots/roster/agent-choices'
+import { BOT_ACCOUNTS_LIST_METHOD, botAccountsForOwner } from './bots/roster/bot-accounts'
 import { botChatsSummary, readBotChatsNow } from './bots/chats/chat-list'
 import { BOT_CHATS_METHODS } from './bots-chats'
 import { BOT_ASKS_METHOD } from './bots/chats/bots-asks'
@@ -113,6 +114,7 @@ export const BOT_METHODS = [
       if (records && roster.some((entry) => records.has(entry.id))) {
         await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       }
+      const accountsOf = await botAccountsForOwner(context)
       const own: BotRosterEntry[] = []
       for (const rosterEntry of roster) {
         const bot = records?.get(rosterEntry.id)
@@ -126,7 +128,12 @@ export const BOT_METHODS = [
             chats = null
           }
         }
-        const entry = chats ? { ...rosterEntry, chats } : rosterEntry
+        const accounts = accountsOf?.(rosterEntry.id)
+        const entry = {
+          ...rosterEntry,
+          ...(chats ? { chats } : {}),
+          ...(accounts?.length ? { accounts } : {})
+        }
         own.push(
           entry.id === caller?.id ? { ...entry, self: true as const, ...callerChoices } : entry
         )
@@ -141,6 +148,7 @@ export const BOT_METHODS = [
   }),
   BOT_CREATE_METHOD,
   BOT_AGENT_CHOICES_METHOD,
+  BOT_ACCOUNTS_LIST_METHOD,
   ...BOT_CHATS_METHODS,
   BOT_ASKS_METHOD,
   ...BOT_CHAT_TREE_METHODS,

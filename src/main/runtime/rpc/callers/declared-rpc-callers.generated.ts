@@ -425,6 +425,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.access.decide': { phone: 'execution-host', teammate: 'refused' },
   'bots.access.list': { phone: 'execution-host', teammate: 'refused' },
   'bots.access.redeem': { phone: 'execution-host', teammate: 'refused' },
+  'bots.accounts.list': { phone: 'execution-host', teammate: 'refused' },
   'bots.activity': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.agentChoices': {
     phone: 'execution-host',

@@ -1,8 +1,11 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
+import { BOT_ACCOUNT_REFUSAL, type BotAccountEdit } from '#shared/bots/settings/bot-accounts'
 import { BOT_WORK_CHOICES_REFUSAL } from '#shared/bots/settings/bot-work-choices'
 import { ownersRequestOnly } from './bots/access/owner-turn'
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots/access/caller-gates'
+import { changedBotAccounts } from '../../../bots/accounts/bot-account-choices'
+import { BotAccountError } from '../../../bots/accounts/bot-account-error'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
@@ -29,6 +32,18 @@ import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
+function chosenBotAccounts(
+  accounts: Bot['accounts'],
+  edit: BotAccountEdit,
+  { runtime }: RpcContext
+): Bot['accounts'] {
+  try {
+    return changedBotAccounts(accounts, edit, runtime.parts.chatHost.savedAccountHost)
+  } catch (error) {
+    throw error instanceof BotAccountError ? new InvalidArgumentError(error.message) : error
+  }
+}
+
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
@@ -44,6 +59,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       botToken: params.botToken,
       shared: context.runtime.bots.list().find(({ id }) => id === params.botId) ?? null
     })
+  }
+  if (u.account !== undefined) {
+    if (isTeammate) {
+      throw new InvalidArgumentError(BOT_ACCOUNT_REFUSAL)
+    }
+    await ownersRequestOnly(context, BOT_ACCOUNT_REFUSAL, { botToken: params.botToken })
   }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
@@ -96,13 +117,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         sw.onStage
       ).catch(sw.onFail)
     : null
-  const { setupEdit: _setupEdit, ...rawPersistedUpdates } = params.updates
+  const { setupEdit: _setupEdit, account: accountEdit, ...rawPersistedUpdates } = params.updates
   const { sidebarOrder: _ignoredSidebarOrder, ...teammateSafeUpdates } = rawPersistedUpdates
   // Mixed versions: older teammate clients send sidebarOrder on drag; ignore it without failing the update.
   const persistedUpdates = isTeammate ? teammateSafeUpdates : rawPersistedUpdates
-  const hasNonSetupFields = Object.keys(persistedUpdates).some(
-    (key) => key !== 'agent' && key !== 'launch'
-  )
+  const hasNonSetupFields =
+    accountEdit !== undefined ||
+    Object.keys(persistedUpdates).some((key) => key !== 'agent' && key !== 'launch')
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const updatePromise = context.runtime.bots.update(params.botId, (current) => {
@@ -110,13 +131,16 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (
       (preparedSetup && setupFields === null && !hasNonSetupFields) ||
-      (!preparedSetup && Object.keys(persistedUpdates).length === 0)
+      (!preparedSetup && !hasNonSetupFields)
     ) {
       return null
     }
     const nextUpdates: BotHostUpdates = {
       ...persistedUpdates,
-      ...setupFields
+      ...setupFields,
+      ...(accountEdit
+        ? { accounts: chosenBotAccounts(current.accounts, accountEdit, context) }
+        : {})
     }
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
     projectChanged =

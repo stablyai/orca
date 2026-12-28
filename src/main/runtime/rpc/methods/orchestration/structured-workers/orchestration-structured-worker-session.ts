@@ -153,6 +153,7 @@ export async function createStructuredWorkerSession(args: {
     paneKey: mintStructuredWorkerPaneKey(sessionId),
     processIncarnation: structuredWorkerProcessIncarnation(sessionId),
     worktreeId: args.worktreeId,
+    dispatchId: args.dispatchId,
     hostScope: { kind: 'local', hostId: 'local' }
   })
   let created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined

@@ -103,6 +103,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   onStructuredSessionTabHidden: NonNullable<StructuredHostDeps['onSessionTabHidden']>
   structuredChatMessageOwed: NonNullable<StructuredHostDeps['queuedAgentMessageOwed']>
   assertStructuredChatAcquireAdmissible: NonNullable<StructuredHostDeps['assertNoTerminalWriter']>
+  chosenAccounts: NonNullable<StructuredHostDeps['chosenAccounts']>
   botAttentionDeliveryDeps: () => ReturnType<RuntimeBots['botAttentionDeliveryDeps']>
   readOrchestrationForPaneKey: NonNullable<StructuredAttentionDeps['readOrchestration']>
   dispatchMobileNotification: StructuredAttentionDeps['dispatch']
@@ -148,7 +149,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           workerTaskTitle: (record) => structuredWorkerOpenTaskTitle(context.openedDb(), record),
           isWorkerChat: (record) => isStructuredWorkerChat(context.openedDb(), record),
           retitleOpenTab: (workspaceId, sessionId) =>
-            context.refreshStructuredConversationTabTitle(workspaceId, sessionId)
+            context.refreshStructuredConversationTabTitle(workspaceId, sessionId),
+          chosenAccounts: context.chosenAccounts
         },
         logger
       )
@@ -246,6 +248,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       queuedAgentMessageOwed: (sessionId, from) =>
         context.structuredChatMessageOwed(sessionId, from),
       assertNoTerminalWriter: (record) => context.assertStructuredChatAcquireAdmissible(record),
+      chosenAccounts: context.chosenAccounts,
       attentionDelivery: createStructuredAttentionMobileDelivery({
         readNotificationSettings: () => context.requireStore().getSettings().notifications,
         readWorkspaceLabels: (scope) =>

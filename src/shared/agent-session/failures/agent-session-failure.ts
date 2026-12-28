@@ -183,7 +183,7 @@ export const ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND =
 export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   kind: AgentSessionFailureKind
   account?: AgentSessionAccountKind
-  /** Provider diagnostic, rejected model/plugin identity, or the host error on `launchPreparationFailed`; never Orca's sentence. */
+  /** Provider diagnostic, rejected model/plugin identity, or the host error on `launchPreparationFailed`; Orca's sentence only there, for `person`. */
   detail?: ProviderDiagnostic
   /** On `restartFailed` and `startFailed`: the refusal that kept the agent from starting. On
    *  `commandRefused`: the refusal that kept the command from running. */

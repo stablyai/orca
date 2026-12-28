@@ -5,6 +5,7 @@ import {
   type BotWorkChoicesEdit,
   BotWorkChoicesEditSchema
 } from '#shared/bots/settings/bot-work-choices'
+import { BotAccountEditSchema, type BotAccountEdit } from '#shared/bots/settings/bot-accounts'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -12,6 +13,15 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots, findBot } from './bot'
 import { readCallerBot } from './caller-bot'
+
+const SETTINGS_APART_FROM_ACCOUNT = [
+  'agent',
+  'model',
+  'effort',
+  'code-work',
+  'questions',
+  'all-bots'
+]
 
 const defaultToNull = (value: string) => (value.toLowerCase() === 'default' ? null : value)
 function invalid(message: string): never {
@@ -23,7 +33,9 @@ function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdi
   const rawModel = getPresentNonBlankStringFlag(flags, 'model')
   const rawEffort = getPresentNonBlankStringFlag(flags, 'effort')
   if (rawAgent === undefined && rawModel === undefined && rawEffort === undefined) {
-    invalid('Pass --agent, --model, --effort, or a combination; or --code-work, --questions.')
+    invalid(
+      'Pass --agent, --model, --effort, or a combination; or --code-work, --questions, --account.'
+    )
   }
   if (rawAgent === 'bot') {
     invalid(`--agent bot is only for bot automations; pass one of: ${BOT_AGENTS.join(', ')}.`)
@@ -62,6 +74,48 @@ function parseWorkChoices(flags: HandlerContext['flags']): BotWorkChoicesEdit | 
   return parsed.data
 }
 
+/** `--account <provider>=<account>`, `default` as null; null when it wasn't passed. */
+function parseAccount(flags: HandlerContext['flags']): BotAccountEdit | null {
+  const raw = getPresentNonBlankStringFlag(flags, 'account')
+  if (raw === undefined) {
+    return null
+  }
+  if ([...flags.keys()].some((flag) => SETTINGS_APART_FROM_ACCOUNT.includes(flag))) {
+    invalid('Set --account apart from the other settings.')
+  }
+  const [, provider = '', account = ''] = /^([^=]*)=(.*)$/s.exec(raw) ?? []
+  const parsed = BotAccountEditSchema.safeParse({
+    provider: provider.trim().toLowerCase(),
+    account: defaultToNull(account.trim())
+  })
+  if (!parsed.success) {
+    invalid('Pass --account <provider>=<id, email, name or default>, such as codex=default.')
+  }
+  return parsed.data
+}
+
+async function setAccount(
+  { flags, client, json }: HandlerContext,
+  account: BotAccountEdit
+): Promise<void> {
+  const name = getPresentNonBlankStringFlag(flags, 'bot')
+  const bot = name ? await findBot(client, name) : await readCallerBot(client)
+  if (!bot) {
+    invalid('Pass --bot <name>.')
+  }
+  const botToken = !client.isRemote ? readInjectedBotToken() : undefined
+  const result = await callBots(client, 'bots.update', {
+    botId: bot.id,
+    ...(botToken ? { botToken } : {}),
+    updates: { account }
+  })
+  printResult(result, json, ({ bot: updated }) =>
+    account.account === null
+      ? `${updated.name} follows its computer's selected ${account.provider} account again.`
+      : `${updated.name} and the workers it starts now run on their own ${account.provider} account. Claude and Codex chats move on their next message; other agents' open chats keep their account and need a new chat. orca bot list shows it.`
+  )
+}
+
 /** An older host refuses a key it does not know; the rest of the command never reached it. */
 async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
   try {
@@ -70,7 +124,7 @@ async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
     if (
       error instanceof RuntimeClientError &&
       error.code === 'invalid_argument' &&
-      /unrecognized key.*(setupEdit|codeWork|questions)/i.test(error.message)
+      /unrecognized key.*(setupEdit|codeWork|questions|account)/i.test(error.message)
     ) {
       throw new RuntimeClientError(
         'incompatible_runtime',
@@ -129,9 +183,14 @@ async function setWorkChoices(
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async (ctx) => {
     const { flags, client, json } = ctx
-    const choices = parseWorkChoices(flags)
+    const choices = flags.has('account') ? null : parseWorkChoices(flags)
     if (choices) {
       await onNewEnoughHost(setWorkChoices(ctx, choices))
+      return
+    }
+    const account = parseAccount(flags)
+    if (account) {
+      await onNewEnoughHost(setAccount(ctx, account))
       return
     }
     const setupEdit = parseBotSetSetupEdit(flags)

@@ -7,6 +7,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import { isFloatingWorkspaceSelector } from '#shared/workspace/identity/floating-workspace-worktree'
 import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import type { AgentSessionAttachParams } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
+import type { ChosenSessionAccounts } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-chosen-account'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -48,6 +49,7 @@ export type StructuredSessionCreatesHost = {
     readonly homes: StructuredAgentAccountHomes
     prepareLaunch(agent: StructuredAgentId): Promise<unknown>
     launchEnv: StructuredChatHost['structuredAgentLaunchEnv']
+    chosen: ChosenSessionAccounts['resolve']
   }
   readonly cliWriterGuard: StructuredSessionCliWriterGuard
   readonly cliSources: {
@@ -178,7 +180,15 @@ export class StructuredSessionCreates {
         ...(support.installation ? { agentInstallation: support.installation } : {})
       })
     }
-    await this.host.accounts.prepareLaunch(input.agent)
+    const location = await this.host.workspaces.locations.resolve(input.worktree)
+    const chosen = await this.host.accounts.chosen({
+      sessionId: input.envelope.sessionId,
+      provider: input.agent,
+      location
+    })
+    if (!chosen) {
+      await this.host.accounts.prepareLaunch(input.agent)
+    }
     const settings = this.host.workspaces.requireStore().getSettings()
     const launchEnv = this.host.accounts.launchEnv(input.agent, settings)
     const options = structuredLaunchSeedOptions(
@@ -186,7 +196,6 @@ export class StructuredSessionCreates {
       input.agent,
       input.seedSource ?? 'configured'
     )
-    const location = await this.host.workspaces.locations.resolve(input.worktree)
     const definition = requireRegisteredStructuredAgent(input.agent)
     const host = getStructuredAgentSessionHost()
     const committedReplay = resolveCommittedStructuredAgentSessionAdoptionIntent({
@@ -206,7 +215,8 @@ export class StructuredSessionCreates {
       ? (await this.host.workspaces.resolveFileTarget(input.worktree)).worktree.path
       : ''
     const permissionMode = options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
-    const selectedAccountHome = await resolveAccountHome({ launchEnv, location }, permissionMode)
+    const selectedAccountHome =
+      chosen?.home ?? (await resolveAccountHome({ launchEnv, location }, permissionMode))
     // Adoption pins the transcript's actual account home; fresh-create defaults may open a blank conversation under the old name.
     const adoption =
       resumeFrom && transcriptImport

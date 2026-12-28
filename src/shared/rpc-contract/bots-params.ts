@@ -180,11 +180,12 @@ export type BotCreateParams = z.infer<typeof BotCreate>
 export type BotUpdateParams = z.infer<typeof BotUpdate>
 /** What the host itself may change: an update, the Google toggle, which only google.bot.set sets,
  *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
-export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
+export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit' | 'account'> &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
   Pick<
     Bot,
     | 'acceptedOffers'
+    | 'accounts'
     | 'handedPairedWorkspaces'
     | 'itemsSeen'
     | 'itemsCleared'

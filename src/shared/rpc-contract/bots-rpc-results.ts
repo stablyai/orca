@@ -1,6 +1,7 @@
 import type { BotRosterClient, BotRosterEntry } from '../bot-roster'
 import type { BotToolSignInAttemptView } from '../bot-tool-sign-in'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../bot-tools'
+import type { BotAccountProviderChoice } from '../bots/settings/bot-accounts'
 import type { BotChatCloseOutcome, BotChatRow } from '../bots/chats/bot-chat-row'
 import type { BotConnectorsView } from '../bots/connectors/bot-connectors-view'
 import type { BotItemShown } from '../bots/items/bot-item-question-view'
@@ -83,6 +84,7 @@ export type BotRpcResults = {
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
   'bots.access.redeem': BotAccessRedeemOutcome
+  'bots.accounts.list': { providers: BotAccountProviderChoice[] }
   'bots.agentChoices': BotAgentChoicesAnswer
   'bots.asks': { bot: string; asks: BotAskRow[] }
   'bots.chat.open': { sessionId: string }

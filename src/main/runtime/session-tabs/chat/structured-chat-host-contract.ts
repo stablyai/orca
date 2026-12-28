@@ -1,3 +1,5 @@
+import type { BotSessionAccounts } from '../../../bots/accounts/bot-session-accounts'
+import type { SavedAccountHost } from '../../../saved-accounts/saved-account-providers'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentModelCatalogService } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import type { AgentUsageLimits } from '../../agent-session/agent-usage-limits-contract'
@@ -27,6 +29,9 @@ export type StructuredChatHost = {
   readonly structuredSessionLocations: StructuredSessionLocations
   readonly structuredAccountHomes: StructuredAgentAccountHomes
   readonly cliWriterGuard: StructuredSessionCliWriterGuard
+  /** The accounts this host saves, and the one a bot's owner chose for each session. */
+  readonly savedAccountHost: SavedAccountHost
+  readonly botSessionAccounts: BotSessionAccounts
 
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
   structuredAgentLaunchEnv(

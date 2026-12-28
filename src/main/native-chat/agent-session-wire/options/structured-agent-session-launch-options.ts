@@ -285,6 +285,9 @@ export async function applyStructuredAgentSessionLaunchOptionsBatch(
   const lookup = { timedOut: false }
   const batch = { ...context, deps: { ...context.deps } }
   batch.deps.launchAccountHome = (r) => {
+    if (context.deps.chosenAccounts?.pins(r)) {
+      return context.deps.launchAccountHome?.(r) ?? Promise.resolve(null)
+    }
     const { executionHostId, wslDistro } = r.location
     const first = r.providerHandleChain.length === 0
     const key = JSON.stringify([r.provider, r.accountHome, executionHostId, wslDistro, first])
