@@ -34,7 +34,8 @@ export function homeWslHosts(
 
 /** A relayed host whose rows its desktop can't send in one reply: Home shows it unavailable. */
 export const HOME_ROWS_TOO_LARGE = 'too-large'
-export type HomeWslHostRows = WorktreeCatalogRows | typeof HOME_ROWS_TOO_LARGE
+type SeenRows = WorktreeCatalogRows & { deletesSeen: number }
+export type HomeWslHostRows = SeenRows | typeof HOME_ROWS_TOO_LARGE
 
 export type HomeWslHostList = {
   hasRoster: boolean
@@ -122,6 +123,7 @@ function wslHostAgentEntries(
 type Added = {
   wslWorkspaces?: {
     hostId: MobileRelayHost['hostId']
+    deletesSeen?: number
     rows: readonly Worktree[]
   }[]
   agents: HomeAgentEntry[]
@@ -266,7 +268,8 @@ export function withWslHostAgents(
     const listed = hostRows.filter((row) => row.isArchived !== true && row.botHome !== true)
     if (info.rows && listed.length) {
       sum.wslWorkspaces ??= []
-      sum.wslWorkspaces.push({ hostId: host.hostId, rows: listed })
+      const deletesSeen = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.deletesSeen
+      sum.wslWorkspaces.push({ hostId: host.hostId, deletesSeen, rows: listed })
     }
     sum.totalWorktrees += listed.length
     sum.activeCount += listed.filter(isWorktreeActive).length
