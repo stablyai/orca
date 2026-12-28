@@ -19,6 +19,10 @@ export const NATIVE_CHAT_TOOL_OUTPUT_COPY = {
 // oxlint-disable-next-line no-control-regex -- ESC is the sequence being matched.
 const CURSOR_TO_LINE_START = /\u001b\[(?:[01]?G|\d{3,}D)/g
 
+// Frames of different rows can look like redraws of one row.
+// oxlint-disable-next-line no-control-regex -- ESC and C1 CSI are the sequences being matched.
+const MOVES_TO_OTHER_ROW = /(?:\u001b\[|\u009b)[\d;]*[ABEFHSTdfsu]|\u001b[78DEM]/
+
 // Comparing frames in a larger text could hold up the window for longer than a frame.
 const MAX_REDRAWN_OUTPUT = 256 * 1024
 const MAX_PROGRESS_LINE = 300
@@ -67,7 +71,7 @@ function withoutEscapes(output: string): string {
 }
 
 export function nativeChatToolOutputText(output: string): string {
-  return output.length > MAX_REDRAWN_OUTPUT
+  return output.length > MAX_REDRAWN_OUTPUT || MOVES_TO_OTHER_ROW.test(output)
     ? withoutEscapes(output)
     : withoutRedrawnFrames(withoutEscapes(output.replace(CURSOR_TO_LINE_START, '\r')))
 }
