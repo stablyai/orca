@@ -39,6 +39,8 @@ for (const open of [true, false]) {
     }
     say('status', j(await o.page.evaluate(() => window.api.app.bunAotRuntime.getStatus())))
     say('signature of the runtime', j(L.signature(RUNTIME)))
+    // Windows starts its Bun helper for the session scan only, so ask for one.
+    say('scan', j(await o.rpc('aiVault.listSessions', { force: true, limit: 5 }, 60000).catch((e) => String(e)), 300))
     const bun = await until(
       'a Bun helper',
       () => {
@@ -46,8 +48,10 @@ for (const open of [true, false]) {
         return l.length > 0 && l
       },
       60000,
-      1000
-    )
+      500
+    ).catch((e) => {
+      throw new Error(`${e.message}: ${j([...new Set(procs().filter((p) => /orca/i.test(p.exe ?? '')).map((p) => `${p.exe} ${(p.cmd ?? '').slice(0, 160)}`))], 3000)}`)
+    })
     const paths = [...new Set(bun.map((p) => p.exe))]
     need(
       paths.every((p) => p.toLowerCase() === RUNTIME.toLowerCase()),

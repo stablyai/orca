@@ -132,7 +132,9 @@ jobs:
     if: fromJSON(needs.plan.outputs.j).win
     runs-on: windows-2025
     timeout-minutes: 45
-    env: { NEW: '${{ fromJSON(needs.plan.outputs.j).version }}', SETUP: 'C:\wd3\new\orca-windows-setup.exe' }
+    strategy: { fail-fast: false, matrix: { from: [adhoc, published] } }
+    name: win ${{ matrix.from }}
+    env: { NEW: "${{ matrix.from == 'adhoc' && fromJSON(needs.plan.outputs.j).version || '1.4.324' }}", FROM_REPO: "${{ matrix.from == 'adhoc' && 'stablyai/orca-adhoc' || 'stablyai/orca' }}", SETUP: 'C:\wd3\new\orca-windows-setup.exe' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
@@ -142,7 +144,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /c/wd3/new /c/wd3/tool
-          gh release download v$NEW -R stablyai/orca-adhoc -p orca-windows-setup.exe -D /c/wd3/new
+          gh release download v$NEW -R $FROM_REPO -p orca-windows-setup.exe -D /c/wd3/new
           cp lab/win/* /c/wd3/tool/; cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
           echo '127.0.0.1 raw.githubusercontent.com' >> /c/Windows/System32/drivers/etc/hosts
       - shell: bash

@@ -250,6 +250,44 @@ if (OLD) {
     { fatal: true }
   )
 }
+if (OLD) {
+  // The host keeps its 1.4.324 server while any terminal lives (today's rule), and Bun goes only beside this build's Node server.
+  await step(
+    'all terminals ended, reconnect: the host moves to this build on Node, new terminals',
+    async (n) => {
+      const shells = 'pgrep -f "[s]hell-ready/bash/rcfile" | wc -l'
+      hx('h1', 'pkill -HUP -f "[s]hell-ready/bash/rcfile"', { ok: false })
+      await sleep(3000)
+      hx('h1', 'pkill -KILL -f "[s]hell-ready/bash/rcfile"', { ok: false })
+      await until('no terminal on the host', () => +hx('h1', shells) === 0, 20000)
+      await ui.disconnect('h1')
+      n.connectMs = await ui.connect('h1')
+      await until(
+        'this build active',
+        () => hx('h1', 'cat ~/.orca-remote/orcad-active.json').includes(`"activeAppVersion": "${VERSION}"`),
+        120000,
+        1000
+      )
+      await sleep(5000)
+      Object.assign(n, brief(hostState('h1')), { slots: slots('h1') })
+      must(n.server === 'node', `server is ${n.server}`)
+      await row(G)
+      if (!(await ui.term().waitFor({ timeout: 8000 }).then(() => true, () => false))) {
+        await ui.newTerminal()
+      }
+      await sleep(2000)
+      await ui.type('export KEEP=kept1')
+      term.a = await ui.run('h1', 'uname -s')
+      n.shell = term.a
+      must(/^\d+:kept1:\/dev\/pts/.test(term.a), term.a)
+      await ui.newTerminal()
+      await ui.type('for i in $(seq 1 100000); do echo tick-$i; echo $i > /tmp/tick; sleep 1; done')
+      await ui.see(/tick-3/)
+      n.tabs = await ui.tabs().count()
+    },
+    { fatal: true }
+  )
+}
 await step('open a file and leave an unsaved edit', async () => {
   await openFile('rows.txt')
   await p().locator('.monaco-editor:visible .view-lines').first().click()

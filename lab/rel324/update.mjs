@@ -54,6 +54,9 @@ if (process.env.LIVE) {
     n.daemon = d.brief()
     await d.pick(T.fixture)
     n.shell = await run('true')
+    // This step's own command is on the screen now, so the picture to compare with is taken after it.
+    await sleep(700)
+    before.fixture = await cells()
   })
 }
 await step('update and reopen: terminals survive', async (n) => {
