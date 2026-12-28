@@ -7,7 +7,7 @@ import {
 import {
   DESKTOP_TELEMETRY_BATCH_URL,
   DESKTOP_TELEMETRY_HTTP_FETCH_METHOD,
-  type DesktopHttpFetchParams
+  DesktopTelemetryHttpFetchParamsSchema
 } from '#shared/backend/desktop-http-contract'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../persistence/loading-store/store'
@@ -79,7 +79,38 @@ function makeStore(
   return { store: stub as unknown as Store, readSettings: () => settings }
 }
 
-function makeRelayCollector(options?: { hasExtensions?: boolean }) {
+function parseBatchEvents(rawBody: string | null): SentEvent[] {
+  const parsed: unknown = JSON.parse(rawBody ?? '')
+  if (
+    typeof parsed !== 'object' ||
+    parsed === null ||
+    !('batch' in parsed) ||
+    !Array.isArray(parsed.batch)
+  ) {
+    throw new Error('Expected PostHog batch payload')
+  }
+  const events: SentEvent[] = []
+  for (const item of parsed.batch) {
+    if (
+      typeof item === 'object' &&
+      item !== null &&
+      'event' in item &&
+      typeof item.event === 'string'
+    ) {
+      events.push({
+        event: item.event,
+        uuid: 'uuid' in item && typeof item.uuid === 'string' ? item.uuid : undefined,
+        properties:
+          'properties' in item && typeof item.properties === 'object' && item.properties !== null
+            ? Object.fromEntries(Object.entries(item.properties))
+            : {}
+      })
+    }
+  }
+  return events
+}
+
+function makeRelayCollector(options?: { hasExtensions?: boolean | (() => Promise<boolean>) }) {
   const sent: SentEvent[] = []
   let extensionReads = 0
   let resolveFirstAppOpened: (() => void) | null = null
@@ -90,18 +121,19 @@ function makeRelayCollector(options?: { hasExtensions?: boolean }) {
     call: vi.fn(async (method: string, params: unknown) => {
       if (method === DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD) {
         extensionReads += 1
-        return options?.hasExtensions ?? false
+        return typeof options?.hasExtensions === 'function'
+          ? await options.hasExtensions()
+          : (options?.hasExtensions ?? false)
       }
       expect(method).toBe(DESKTOP_TELEMETRY_HTTP_FETCH_METHOD)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test verifies params sent by createDesktopHttpRelayFetch.
-      const req = params as DesktopHttpFetchParams
+      const req = DesktopTelemetryHttpFetchParamsSchema.parse(params)
       expect(req.url).toBe(DESKTOP_TELEMETRY_BATCH_URL)
       expect(req.method).toBe('POST')
       expect(req.redirect).toBe('error')
       expect(typeof req.body).toBe('string')
-      const payload = JSON.parse(req.body!) as { batch: SentEvent[] }
-      sent.push(...payload.batch)
-      if (payload.batch.some((e) => e.event === 'app_opened')) {
+      const batch = parseBatchEvents(req.body)
+      sent.push(...batch)
+      if (batch.some((e) => e.event === 'app_opened')) {
         resolveFirstAppOpened?.()
         resolveFirstAppOpened = null
       }
@@ -342,11 +374,41 @@ describe('backend telemetry host lifecycle and banner admission', () => {
     }
     disposeEligible()
     ipcEligible.dispose()
+
+    // 3. Sharing turned off while main's lookup is in flight: re-checks before saving and writes nothing.
+    const lookupGate = Promise.withResolvers<boolean>()
+    const revoked = makeStore({ optedIn: true }, { browserExtensionsEnabled: true })
+    const revokedRelay = makeRelayCollector({ hasExtensions: () => lookupGate.promise })
+    const cleanupsRevoked: BackendServiceCleanup[] = []
+    const hostRevoked = installBackendTelemetry({
+      config: { desktopLaunchId: LAUNCH_ID, backendRestarted: false },
+      store: revoked.store,
+      control: revokedRelay.control,
+      registerCleanup: (fn) => cleanupsRevoked.push(fn)
+    })
+    const ipcRevoked = createBackendCoreIpcHost()
+    const disposeRevoked = hostRevoked.registerIpcHandlers(ipcRevoked.registrar)
+    const pendingAssign = ipcRevoked.invoke(
+      { channel: 'telemetry:assignBrowserExtensionsBanner', senderId: 1, args: [] },
+      new AbortController().signal
+    )
+    await vi.waitFor(() => expect(revokedRelay.getExtensionReads()).toBe(1))
+    revoked.store.updateSettings({
+      telemetry: { ...revoked.readSettings().telemetry!, optedIn: false }
+    })
+    lookupGate.resolve(true)
+    await expect(pendingAssign).resolves.toEqual({ status: 'not_enrolled' })
+    expect(revoked.readSettings().telemetry?.browserExtensionsBanner).toBeUndefined()
+    for (const cleanup of cleanupsRevoked.toReversed()) {
+      await cleanup({ failed: false })
+    }
+    disposeRevoked()
+    ipcRevoked.dispose()
   })
 
   it('keeps normal-mode banner extension sampling and assignment save synchronous with no intervening microtask', async () => {
     const { initTelemetry } = await import('../telemetry/client')
-    const { registerTelemetryHandlers } = await import('../ipc/telemetry')
+    const { registerTelemetryHandlers } = await import('../telemetry/telemetry-ipc-handlers')
     const events: string[] = []
     const { store } = makeStore(
       { optedIn: true },
@@ -363,20 +425,20 @@ describe('backend telemetry host lifecycle and banner admission', () => {
       }
     )
     initTelemetry(store, () => {})
-    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    const ipc = createBackendCoreIpcHost()
     registerTelemetryHandlers(store, {
-      registrar: {
-        handle: (channel, handler) => {
-          handlers.set(channel, handler as (event: unknown, ...args: unknown[]) => unknown)
-        }
-      },
+      registrar: ipc.registrar,
       loadHasInstalledBrowserExtensions: async () => () => {
         events.push('read')
         queueMicrotask(() => events.push('microtask_after_read'))
         return true
       }
     })
-    const reply = await handlers.get('telemetry:assignBrowserExtensionsBanner')!({ sender: {} })
+    const reply = await ipc.invoke(
+      { channel: 'telemetry:assignBrowserExtensionsBanner', senderId: 1, args: [] },
+      new AbortController().signal
+    )
+    ipc.dispose()
     expect(reply).toMatchObject({ status: 'active' })
     expect(events.slice(0, 3)).toEqual(['read', 'save', 'microtask_after_read'])
   })
