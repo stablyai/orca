@@ -12,7 +12,13 @@ import {
   hydrateNativeChatComposerDrafts,
   resetNativeChatComposerDraftLoadForTests
 } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import type * as BotHostsModule from '@/lib/bot-hosts'
 import { resetNativeChatComposerDraftPersistenceForTests } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import {
+  addNativeChatPendingAttachment,
+  clearNativeChatPendingAttachments
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 
 const host = vi.hoisted(() => {
   /** Answers each pick still being saved, in the order they were made. */
@@ -27,16 +33,22 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
     new Promise((resolve) => host.answers.push((ok) => resolve({ ok })))
 }))
 
-vi.mock('@/lib/bot-hosts', () => ({
-  botTarget: () => ({ kind: 'local' }),
-  callBotRpc: async (_group: unknown, _method: string, params: { text: string }) => {
-    host.posts.push(params.text)
-    return { message: { id: params.text } }
+vi.mock('@/lib/bot-hosts', async (importOriginal) => {
+  const actual = await importOriginal<typeof BotHostsModule>()
+  return {
+    ...actual,
+    botTarget: () => ({ kind: 'local' }),
+    callBotRpc: async (_group: unknown, _method: string, params: { text: string }) => {
+      host.posts.push(params.text)
+      return { message: { id: params.text } }
+    }
   }
-}))
+})
 
 import { useNativeChatHarnessSwitch } from '../../native-chat/session/options/structured/use-native-chat-harness-switch'
 import type { BotGroupSession } from './BotGroupSessionReader'
+import { useBotGroupAgentPick } from './use-bot-group-agent-pick'
+import { useBotGroupComposerRoom } from './use-bot-group-composer-room'
 import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
 
 const LOCAL = { kind: 'local' } as const
@@ -141,6 +153,7 @@ describe('useBotGroupAgentPick', () => {
   afterEach(async () => {
     await act(async () => host.answers.forEach((settle) => settle(true)))
     cleanup()
+    clearNativeChatPendingAttachments('bot-group:room')
     clearDraftMemoryForTests()
     resetNativeChatComposerDraftPersistenceForTests()
     setNativeChatComposerDraftStorageForTests(null)
@@ -232,6 +245,93 @@ describe('useBotGroupAgentPick', () => {
     await answer(2, false)
     expect(post.sent).toBe(false)
     expect(host.errors).toEqual([expect.stringContaining('Codex')])
+  })
+
+  it('resolves a watching pick check promptly on abort without waiting for a later pick', async () => {
+    const { result } = renderHook(() =>
+      useBotGroupAgentPick(ROOM.hostId, ROOM.folderWorkspaceId, undefined)
+    )
+    const picksSaved = result.current.watchPicks('@Scout look', 1, ROOM, BOTS)
+    const stop = new AbortController()
+    const watching = picksSaved(stop.signal)
+    expect(watching).not.toBeNull()
+    let settled = false
+    void watching?.then(() => {
+      settled = true
+    })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    stop.abort()
+    await expect(watching).resolves.toBeUndefined()
+    expect(picksSaved(stop.signal)).toBeNull()
+  })
+
+  it('hands a pending pick to the post once upload finishes without reporting it twice', async () => {
+    const room = openRoom()
+    await room.pick('codex')
+    let uploaded!: (value: { text: string; attachments: [] }) => void
+    const post = await room.post('@Scout look', new Promise((resolve) => (uploaded = resolve)))
+    await act(async () => uploaded({ text: '@Scout look', attachments: [] }))
+    expect(host.posts).toEqual([])
+    expect(room.result.current.pendingPost?.savingPick).toBe(true)
+
+    await answer(0, false)
+    expect(post.sent).toBe(false)
+    expect(host.posts).toEqual([])
+    expect(host.errors).toHaveLength(1)
+  })
+
+  it('stops watching an upload after it is discarded or the room closes', async () => {
+    const discarded = openRoom()
+    await discarded.post('@Scout look', new Promise(() => {}))
+    await act(async () => discarded.result.current.discardPendingPost())
+    await discarded.pick('codex')
+    await answer(0, false)
+    expect(host.errors).toEqual([])
+    discarded.close()
+
+    const closed = openRoom()
+    await closed.post('@Scout look', new Promise(() => {}))
+    closed.close()
+    const reopened = openRoom()
+    await reopened.pick('codex')
+    await answer(1, false)
+    expect(host.errors).toEqual([])
+  })
+
+  it('hides the single-bot picker and updates the audience label when a command-like draft has images', () => {
+    const scope = 'bot-group:room'
+    const draft = '@Sage /compact @Scout look'
+    updateNativeChatComposerDraft(scope, { text: draft }, 'immediate')
+    const { result } = renderHook(() => useBotGroupComposerRoom(scope, ROOM, BOTS, () => {}))
+    expect(result.current.recipientId).toBe('sage')
+    expect(result.current.room?.replies?.label(draft)).toBe('Sage')
+
+    act(() => {
+      updateNativeChatComposerDraft(
+        scope,
+        { images: [{ id: 'img-1', path: 'shot.png' }] },
+        'immediate'
+      )
+    })
+    expect(result.current.recipientId).toBeNull()
+    expect(result.current.room?.replies?.label(draft)).toBe('All bots · 2')
+
+    act(() => {
+      updateNativeChatComposerDraft(scope, { images: [] }, 'immediate')
+    })
+    expect(result.current.recipientId).toBe('sage')
+
+    act(() => {
+      addNativeChatPendingAttachment(scope, { id: 'img-2', path: '', pending: true })
+    })
+    expect(result.current.recipientId).toBeNull()
+
+    act(() => {
+      clearNativeChatPendingAttachments(scope)
+    })
+    expect(result.current.recipientId).toBe('sage')
   })
 
   it('holds a command-like post with images for every bot it names', async () => {

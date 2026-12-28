@@ -14,18 +14,11 @@ export type PickSave = {
 }
 
 /** Every pick links to the one made after it, so a post sees later picks and settled ones are freed. */
-type PickLink = { save?: PickSave; next?: PickLink; followed: Promise<void>; follow: () => void }
-
-function pickLink(save?: PickSave): PickLink {
-  let follow = (): void => {}
-  const followed = new Promise<void>((resolve) => {
-    follow = resolve
-  })
-  return { save, followed, follow }
-}
+type PickLink = { save?: PickSave; next?: PickLink }
 
 const saving = new Map<string, PickSave>()
-let newest = pickLink()
+const pickListeners = new Set<() => void>()
+let newest: PickLink = {}
 
 const chatKey = ({ hostId, sessionId }: BotGroupMemberChat): string =>
   JSON.stringify([hostId, sessionId])
@@ -53,14 +46,21 @@ export function trackPickSave(
   })
   earlier?.replace()
   saving.set(chat, save)
-  const link = pickLink(save)
+  const link: PickLink = { save }
   newest.next = link
-  newest.follow()
   newest = link
+  for (const listener of pickListeners) {
+    listener()
+  }
 }
 
-/** Resolves when any chat's agent is next picked. */
-export const nextPickMade = (): Promise<void> => newest.followed
+/** Calls `listener` whenever any chat's agent is picked; returns an unsubscribe function. */
+export function subscribePickMade(listener: () => void): () => void {
+  pickListeners.add(listener)
+  return () => {
+    pickListeners.delete(listener)
+  }
+}
 
 /** Reads each chat's latest pick: one unsaved when this is called, or any made after it. */
 export function watchPickSaves(members: readonly BotGroupMemberChat[]): () => PickSave[] {

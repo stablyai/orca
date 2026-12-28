@@ -7,12 +7,45 @@ import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botGroupDraftAudience } from '#shared/bots/groups/bot-group-mentions'
 import type { NativeChatHarnessSwitchControl } from '../../native-chat/session/options/structured/use-native-chat-harness-switch'
-import { nextPickMade, type PickSave, trackPickSave, watchPickSaves } from './bot-group-pick-saves'
+import {
+  type PickSave,
+  subscribePickMade,
+  trackPickSave,
+  watchPickSaves
+} from './bot-group-pick-saves'
 import type { BotGroupSession } from './BotGroupSessionReader'
 
 /** The picks still being saved, or null when there are none; rejects with the words to show when
- *  one fails. With `watching`, picks made later count too, for as long as it holds. */
-export type BotGroupPicksSaved = (watching?: () => boolean) => Promise<void> | null
+ *  one fails. With `signal`, picks made later count too, until `signal` aborts. */
+export type BotGroupPicksSaved = (signal?: AbortSignal) => Promise<void> | null
+
+function nextPickOrSave(
+  saves: readonly PickSave[],
+  signal?: AbortSignal
+): Promise<{ save: PickSave; saved: boolean } | undefined> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve(undefined)
+      return
+    }
+    let done = false
+    const finish = (value?: { save: PickSave; saved: boolean }): void => {
+      if (done) {
+        return
+      }
+      done = true
+      unsubscribePick()
+      signal?.removeEventListener('abort', onAbort)
+      resolve(value)
+    }
+    const onAbort = (): void => finish()
+    const unsubscribePick = subscribePickMade(() => finish())
+    signal?.addEventListener('abort', onAbort, { once: true })
+    for (const save of saves) {
+      void save.done.then((saved) => finish({ save, saved }))
+    }
+  })
+}
 
 export function useBotGroupAgentPick(
   hostId: string | undefined,
@@ -59,13 +92,17 @@ export function useBotGroupAgentPick(
       )
       const passed = new Set<PickSave>()
       const pending = (): PickSave[] => latest().filter((save) => !passed.has(save))
-      const settle = async (watching = () => false): Promise<void> => {
-        for (let saves = pending(); saves.length > 0 || watching(); saves = pending()) {
+      const settle = async (signal?: AbortSignal): Promise<void> => {
+        for (
+          let saves = pending();
+          !signal?.aborted && (saves.length > 0 || Boolean(signal));
+          saves = pending()
+        ) {
           // Whichever settles first, so one bot's slow save never hides another's failure.
-          const settled = await Promise.race([
-            ...saves.map(async (save) => ({ save, saved: await save.done })),
-            nextPickMade()
-          ])
+          const settled = await nextPickOrSave(saves, signal)
+          if (signal?.aborted) {
+            return
+          }
           if (!settled) {
             continue
           }
@@ -82,7 +119,12 @@ export function useBotGroupAgentPick(
           passed.add(save)
         }
       }
-      return (watching) => (watching || pending().length > 0 ? settle(watching) : null)
+      return (signal) => {
+        if (signal?.aborted) {
+          return null
+        }
+        return signal || pending().length > 0 ? settle(signal) : null
+      }
     },
     [t]
   )

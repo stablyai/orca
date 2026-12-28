@@ -3,7 +3,8 @@ import { blankMarkdown } from '../../markdown/blank-markdown'
 import {
   botGroupAudience,
   botGroupDraftAudience,
-  botGroupReplyMentions
+  botGroupReplyMentions,
+  botGroupSingleRecipient
 } from './bot-group-mentions'
 import { botGroupPostReach } from './bot-group-post-reach'
 import { BotFailureError } from '../core/bot-failure-copy'
@@ -87,6 +88,17 @@ it('leaves indented code out of a draft and of its trimmed send', () => {
   expect(botGroupReplyMentions('Done.\n\n     @Alice check', group, bots, 'bot-bob')).toEqual([
     { id: 'bot-alice', start: 12 }
   ])
+})
+
+it('treats a command-like draft with images as reaching every mentioned bot', () => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  const draft = '@Alice /compact @Bob'
+  expect(botGroupSingleRecipient(draft, room, bots)).toBe('bot-alice')
+  expect(botGroupSingleRecipient(draft, room, bots, true)).toBeNull()
+  expect(botGroupDraftAudience(draft, room, bots, true)).toEqual({
+    ids: ['bot-alice', 'bot-bob'],
+    addressed: true
+  })
 })
 
 it('reads a double-backtick span as code and names beside it as mentions', async () => {

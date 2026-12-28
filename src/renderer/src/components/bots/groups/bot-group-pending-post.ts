@@ -26,6 +26,7 @@ export const botGroupPendingPostMessage = (post: BotGroupPendingPost): NativeCha
 export type PendingUploadControl = {
   id: string
   decide: ((choice: 'retry' | 'discard') => void) | null
+  stopWatch?: () => void
 }
 
 export function settlePendingDecision(

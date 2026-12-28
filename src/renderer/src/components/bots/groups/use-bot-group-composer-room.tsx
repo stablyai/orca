@@ -19,8 +19,14 @@ import type { NativeChatComposerRoom } from '../../native-chat/composer/native-c
 import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
 import { useNativeChatHostOutage } from '../../native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '../../native-chat/host-access/use-native-chat-host-outage-notice'
-import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
+import {
+  nativeChatPendingAttachmentSnapshot,
+  subscribeToNativeChatPendingAttachments
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import {
+  readNativeChatComposerDraft,
+  subscribeToNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotGroupReplyPicker } from './BotGroupReplyPicker'
 
@@ -38,7 +44,14 @@ export function useBotGroupComposerRoom(
 } {
   const t = useTranslate()
   const subscribeDraft = useCallback(
-    (listener: () => void) => subscribeToNativeChatComposerDraft(draftScope, listener),
+    (listener: () => void) => {
+      const unsubscribeDraft = subscribeToNativeChatComposerDraft(draftScope, listener)
+      const unsubscribePending = subscribeToNativeChatPendingAttachments(draftScope, listener)
+      return () => {
+        unsubscribeDraft()
+        unsubscribePending()
+      }
+    },
     [draftScope]
   )
   const replyBotId = useNativeChatReplyTarget(draftScope)?.groupBotId
@@ -56,10 +69,21 @@ export function useBotGroupComposerRoom(
       group && replyBotId ? botGroupQuotedReplyDraft(replyBotId, draft, group, localBots) : draft,
     [group, localBots, replyBotId]
   )
+  const hasImages = useSyncExternalStore(
+    subscribeDraft,
+    () =>
+      readNativeChatComposerDraft(draftScope).images.length > 0 ||
+      nativeChatPendingAttachmentSnapshot(draftScope).length > 0
+  )
   // Model and permission controls belong to one bot, so they show only while exactly one would answer.
   const recipientId = useSyncExternalStore(subscribeDraft, () => {
-    const draft = sentDraft(readNativeChatDraftCache(draftScope))
-    return group && draft !== null ? botGroupSingleRecipient(draft, group, localBots) : null
+    const { text, images } = readNativeChatComposerDraft(draftScope)
+    const draft = sentDraft(text)
+    const noCommand =
+      images.length > 0 || nativeChatPendingAttachmentSnapshot(draftScope).length > 0
+    return group && draft !== null
+      ? botGroupSingleRecipient(draft, group, localBots, noCommand)
+      : null
   })
   // This computer's members, then bots on paired computers as the room saved them.
   const memberBots = useMemo(
@@ -87,7 +111,7 @@ export function useBotGroupComposerRoom(
           label: (draft) => {
             const text = sentDraft(draft)
             const audience =
-              text === null ? 'invalid' : botGroupDraftAudience(text, group, localBots)
+              text === null ? 'invalid' : botGroupDraftAudience(text, group, localBots, hasImages)
             return formatBotGroupAudience(audience, group, localBots, t)
           },
           render: (label) => (
@@ -113,7 +137,7 @@ export function useBotGroupComposerRoom(
         placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot'),
         holdsContextUsage: true
       },
-    [changeGroup, group, localBots, memberBots, sentDraft, t]
+    [changeGroup, group, hasImages, localBots, memberBots, sentDraft, t]
   )
   return { room, mentionNames, recipientId, localBots }
 }

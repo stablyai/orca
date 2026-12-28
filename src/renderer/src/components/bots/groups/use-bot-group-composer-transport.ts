@@ -41,6 +41,14 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
   invokeAction: async () => ({ snapshot: [] })
 }
 
+async function withUploadWatch<T>(stopWatch: () => void, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } finally {
+    stopWatch()
+  }
+}
+
 export function useBotGroupComposerTransport(props: {
   roomId: string
   threadId: string | undefined
@@ -67,6 +75,7 @@ export function useBotGroupComposerTransport(props: {
       activeRef.current = null
       setPendingPost(null)
       if (active) {
+        active.stopWatch?.()
         discardBotItemPendingUpload(active.id)
         settlePendingDecision(active, 'discard')
       }
@@ -79,7 +88,11 @@ export function useBotGroupComposerTransport(props: {
 
   const discardPendingPost = useCallback(() => {
     const active = activeRef.current
-    if (active && !settlePendingDecision(active, 'discard')) {
+    if (!active) {
+      return
+    }
+    active.stopWatch?.()
+    if (!settlePendingDecision(active, 'discard')) {
       discardBotItemPendingUpload(active.id)
     }
   }, [])
@@ -92,6 +105,7 @@ export function useBotGroupComposerTransport(props: {
 
   const clearPending = (messageId: string): void => {
     if (activeRef.current?.id === messageId) {
+      activeRef.current.stopWatch?.()
       activeRef.current = null
       setPendingPost(null)
     }
@@ -248,56 +262,60 @@ export function useBotGroupComposerTransport(props: {
         },
         release: () => {}
       })
-      activeRef.current = { id: messageId, decide: null }
+      const watch = new AbortController()
+      const stopWatch = (): void => {
+        watch.abort()
+      }
+      activeRef.current = { id: messageId, decide: null, stopWatch }
       setPendingPost({ id: messageId, text, images, upload: 'uploading' })
       onSubmitted?.()
-      let uploading = true
       // A pick that fails mid-upload stops the post now, not after files it will never carry.
-      const watching = (): boolean => uploading && activeRef.current?.id === messageId
-      void picksSaved(watching)?.catch((error: unknown) => {
-        if (watching()) {
+      void picksSaved(watch.signal)?.catch((error: unknown) => {
+        if (!watch.signal.aborted && activeRef.current?.id === messageId) {
           onError(botErrorText(error))
           discardPendingPost()
         }
       })
 
-      while (true) {
-        const outcome = await prepareBotItemPendingUpload(messageId)
-        if (!outcome || outcome.status === 'discarded' || activeRef.current?.id !== messageId) {
-          return abortPending(messageId)
-        }
-        if (outcome.status === 'prepared') {
-          uploading = false
-          const prepared = { id: messageId, text: outcome.text, images: [...outcome.paths] }
-          setPendingIfActive(messageId, prepared)
-          const message = await postToGroup(sendGroup, sendThreadId, prepared, picksSaved)
-          if (!message) {
+      return withUploadWatch(stopWatch, async () => {
+        while (true) {
+          const outcome = await prepareBotItemPendingUpload(messageId)
+          if (!outcome || outcome.status === 'discarded' || activeRef.current?.id !== messageId) {
             return abortPending(messageId)
           }
-          request.onSettled?.('recorded')
-          releaseBotItemPendingUpload(messageId)
-          clearPending(messageId)
-          return true
-        }
-        setPendingIfActive(messageId, {
-          id: messageId,
-          text,
-          images,
-          upload: 'failed',
-          ...(outcome.status === 'stalled' ? { stalled: true as const } : {})
-        })
-        const choice = await new Promise<'retry' | 'discard'>((resolve) => {
-          if (activeRef.current?.id !== messageId) {
-            resolve('discard')
-            return
+          if (outcome.status === 'prepared') {
+            stopWatch()
+            const prepared = { id: messageId, text: outcome.text, images: [...outcome.paths] }
+            setPendingIfActive(messageId, prepared)
+            const message = await postToGroup(sendGroup, sendThreadId, prepared, picksSaved)
+            if (!message) {
+              return abortPending(messageId)
+            }
+            request.onSettled?.('recorded')
+            releaseBotItemPendingUpload(messageId)
+            clearPending(messageId)
+            return true
           }
-          activeRef.current.decide = resolve
-        })
-        if (choice === 'discard' || activeRef.current?.id !== messageId) {
-          return abortPending(messageId)
+          setPendingIfActive(messageId, {
+            id: messageId,
+            text,
+            images,
+            upload: 'failed',
+            ...(outcome.status === 'stalled' ? { stalled: true as const } : {})
+          })
+          const choice = await new Promise<'retry' | 'discard'>((resolve) => {
+            if (activeRef.current?.id !== messageId) {
+              resolve('discard')
+              return
+            }
+            activeRef.current.decide = resolve
+          })
+          if (choice === 'discard' || activeRef.current?.id !== messageId) {
+            return abortPending(messageId)
+          }
+          setPendingIfActive(messageId, { id: messageId, text, images, upload: 'uploading' })
         }
-        setPendingIfActive(messageId, { id: messageId, text, images, upload: 'uploading' })
-      }
+      })
     },
     onError: (error) => {
       if (error !== null && suppressNextSyntheticErrorRef.current) {
