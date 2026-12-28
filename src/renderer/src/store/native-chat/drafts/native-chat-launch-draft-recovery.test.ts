@@ -8,6 +8,10 @@ import {
   setNativeChatComposerDraftOwnerResolver
 } from './native-chat-composer-draft-memory'
 import { moveNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
+import {
+  journalNativeChatComposerDraftAddition as journalReturn,
+  MAX_JOURNAL_ADDITIONS_CHARS
+} from './native-chat-composer-draft-journal'
 import * as persistence from './native-chat-composer-draft-persistence'
 import {
   createMemoryNativeChatComposerDraftStorage as memory,
@@ -100,6 +104,20 @@ it.each([true, false])(
     }
   }
 )
+
+it('keeps a returned message that fits only without the copy count of an earlier return', async () => {
+  journalReturn('earlier', { text: 'Try again' }, 1, 'Try again')
+  const earlier = localStorage.getItem(journal)!
+  journalReturn(to, { text: '' }, 2)
+  const used = localStorage.getItem(journal)!.replace(',"priorCopies":1', '').length
+  localStorage.setItem(journal, earlier)
+  const text = 'x'.repeat(MAX_JOURNAL_ADDITIONS_CHARS - used)
+  expect(journalReturn(to, { text: `${text}x` }, 2)).toBe(false)
+  expect(journalReturn(to, { text }, 2)).toBe(true)
+  localStorage.setItem(journal, priorRun())
+  await start(memory())
+  expect(read(to).text).toBe(text)
+})
 
 it('recovers a source checkpoint only when its exact host and chat return', async () => {
   const disk = memory()

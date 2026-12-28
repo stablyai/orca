@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@orca/process-host'
 import type * as DistroCatalog from '../../wsl/discovery/distro-catalog'
+import { noteWslDistrosRunning } from '../../wsl/discovery/wsl-background-distro-gate'
 import { resolveRunningWslDistros } from '../../wsl/discovery/wsl-running-distro-cache'
 import {
   flushPendingWorktreeHistoryDeletions,
@@ -12,6 +13,8 @@ import {
   schedulePendingHistoryTreeRemovals,
   scheduleWorktreeHistoryTreeDeletion
 } from './terminal-history-deletion'
+import { injectWslFishHistoryEnv } from './terminal-history'
+import { hashWorktreeId } from './terminal-history-id'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 
 const wsl = vi.hoisted(() => {
@@ -159,3 +162,27 @@ it('cleans up another distro while a full set of fish deletions keeps failing', 
   await pass(0)
   expect(left()).toEqual([])
 })
+
+it.each(['retry', 'distro start'])(
+  'keeps the history of a workspace recreated at the same path before the %s',
+  async (wait) => {
+    installFakeAppEnvironment({ getPath: () => userData })
+    const distro = `Recreated ${wait}`
+    wsl.listed = wait === 'retry' ? [distro] : []
+    wsl.probe = () => 0
+    wsl.fish = () => 1
+    const { root, left } = deleteHistory(distro, hashWorktreeId('r::/w'))
+    await pass(0)
+    expect(left()).toContain('meta.json')
+
+    expect(injectWslFishHistoryEnv({}, 'r::/w', distro)).toBe(`orca_${hashWorktreeId('r::/w')}`)
+    wsl.listed = [distro]
+    wsl.fish = () => 0
+    wsl.fishRuns = 0
+    noteWslDistrosRunning([distro])
+    await pass(600_000)
+    expect(wsl.fishRuns).toBe(0)
+    expect(left()).toEqual([])
+    expect(readdirSync(join(root, hashWorktreeId('r::/w')))).toEqual(['meta.json'])
+  }
+)
