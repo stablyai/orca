@@ -36723,6 +36723,7 @@
     }
   },
   "languages": {
+    "orcaOfficial": "Oficial de Orca",
     "search": "Buscar idiomas",
     "searchPlaceholder": "Buscar idiomas",
     "pluginsDisabled": "Las traducciones de la comunidad necesitan que los plugins estén activados.",

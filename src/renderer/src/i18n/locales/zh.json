@@ -36090,6 +36090,7 @@
     }
   },
   "languages": {
+    "orcaOfficial": "Orca 官方",
     "search": "搜索语言",
     "searchPlaceholder": "搜索语言",
     "pluginsDisabled": "社区翻译需要开启插件",
