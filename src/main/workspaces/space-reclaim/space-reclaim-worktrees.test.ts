@@ -43,7 +43,7 @@ describe('space reclaim known paths', () => {
       getWorktreeMeta: () => undefined,
       getWorktreeMetaForHost: () => undefined
     }
-    const scan = await scanSpaceReclaimWorktrees(store, 7, Date.now())
+    const scan = await scanSpaceReclaimWorktrees(store, 7, 1_000_000)
     expect(await findStrayWorkspaceFolders([root], scan.knownPaths)).toEqual([])
   })
 })
