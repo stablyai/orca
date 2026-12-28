@@ -42,6 +42,7 @@ const SOURCE_ROOTS = ['src/', 'mobile/', 'tests/', 'config/']
 const TEST_FILE = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 const LOCALES = 'src/renderer/src/i18n/'
 const CLONE_RESULT_CACHE = 'config/scripts/static-analysis/clone-result-cache/'
+const PREFER_PINNED_BUN = { runtime: 'bun', fallback: 'node' }
 
 const MAIN_BLOCKING_GRAPH_INPUTS = [
   'src/main/',
@@ -289,6 +290,7 @@ export const VERIFY_CHECKS = [
   {
     // CI's predicate, narrowed locally to sources with translation evidence.
     name: 'localization extraction',
+    ...PREFER_PINNED_BUN,
     args: [
       'config/scripts/localization/source-extraction/verify-localization-extraction.mjs',
       '--changed-only'
@@ -350,8 +352,7 @@ export const VERIFY_CHECKS = [
   {
     // Compiles Tailwind (~1.5s), so it runs only for inputs that can change the emitted CSS.
     name: 'compiled :has() restyle scope',
-    runtime: 'bun',
-    fallback: 'node',
+    ...PREFER_PINNED_BUN,
     args: ['config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs'],
     inputs: ['electron.vite.config.ts'],
     matches: (files) =>

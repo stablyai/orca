@@ -35,7 +35,7 @@ vi.mock('../../../bots/chats/bot-chat-session', async (importOriginal) => ({
   startBotSession: vi.fn(
     async (runtime: OrcaRuntimeService, _bot: Bot, input: { actsFor: { actsFor: [] } }) => {
       const id = chatId(++started.count)
-      runtime
+      runtime.parts.orchestration
         .getOrchestrationDb()
         .botConversationActsFor.recordBotConversationActsFor(id, input.actsFor)
       return id

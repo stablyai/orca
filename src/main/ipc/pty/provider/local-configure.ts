@@ -165,7 +165,7 @@ export function configureLocalPtyProvider(args: {
     }
     stampWslOrchestrationCompatibilityHost(
       env,
-      runtime?.getOrchestrationCompatibilityHostId?.(),
+      runtime?.parts.orchestration.getOrchestrationCompatibilityHostId(),
       ctx?.isWsl === true ? ctx.wslDistro : null
     )
     stampRuntimeSourceEnv(
@@ -197,7 +197,7 @@ export function configureLocalPtyProvider(args: {
     onSpawned: (id, incarnationId) => {
       const worktreeId = ptyWorktreeId.get(id)
       if (worktreeId) {
-        runtime?.windowOwnership?.bindPty(
+        runtime?.parts.window.windowOwnership?.bindPty(
           id,
           workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
         )

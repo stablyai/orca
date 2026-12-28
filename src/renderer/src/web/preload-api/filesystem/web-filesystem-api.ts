@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abortable-runtime-environment-call'
 import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { PreloadApi } from '../../../../../preload/api-types'
@@ -5,7 +6,6 @@ import type { SearchResult } from '../../../../../shared/file-search/code-search
 import { assertFileMutationOwnershipCapability } from '../../../../../shared/file-write/file-mutation-ownership'
 import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebFileMutationMethods } from './web-file-mutation-methods'
@@ -263,7 +263,11 @@ export function captureWebFileMutationSession(): {
       ),
     assertMutationSupported: async ({ pinConnection }) => {
       const epochBeforeProbe = client.connectionEpoch
-      const status = await callBoundRuntimeResult<RuntimeStatus>('status.get', undefined, 15_000)
+      const status = await callBoundRuntimeResult<RpcResultByMethod['status.get']>(
+        'status.get',
+        undefined,
+        15_000
+      )
       assertFileMutationOwnershipCapability(status)
       if (!pinConnection) {
         return status.capabilities ?? []
