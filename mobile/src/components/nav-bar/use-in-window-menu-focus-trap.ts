@@ -50,7 +50,7 @@ export function useInWindowMenuFocusTrap(
         }
         movedFocus = true
         event.preventDefault()
-        ;(event.shiftKey ? items[items.length - 1] : items[0])?.focus({ preventScroll: true })
+        ;(event.shiftKey ? items.at(-1) : items[0])?.focus({ preventScroll: true })
         return
       }
       const index = items.indexOf(focused)
@@ -59,7 +59,7 @@ export function useInWindowMenuFocusTrap(
         items[0]?.focus({ preventScroll: true })
       } else if (event.shiftKey && index <= 0) {
         event.preventDefault()
-        items[items.length - 1]?.focus({ preventScroll: true })
+        items.at(-1)?.focus({ preventScroll: true })
       }
     }
     document.addEventListener('keydown', onKeyDown, true)
