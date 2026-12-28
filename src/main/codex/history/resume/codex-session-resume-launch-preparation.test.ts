@@ -13,10 +13,28 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildAiVaultLocalResumeStartup } from '#shared/ai-vault/resume/ai-vault-resume-startup'
-import { beginPtySpawn } from '../../../ipc/pty/spawn/spawn-begin'
-import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state'
-import { resetTerminalPaneAccountRegistryForTests } from '../../../pty/pane/terminal-pane-account-registry'
-import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
+import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
+import { disposePtyIpc, installPtyIpc } from '../../../ipc/pty/register-handlers'
+import {
+  closeTestStores,
+  createStore,
+  testState
+} from '../../../persistence/persistence-test-harness'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import {
+  getPtyHostBindings,
+  noopPtyIpcSurface,
+  setPtyHostBindings
+} from '../../../runtime/terminal/pty/pty-host-bindings'
+import {
+  flushTerminalPaneAccounts,
+  peekTerminalPaneAccount,
+  resetTerminalPaneAccountRegistryForTests
+} from '../../../pty/pane/terminal-pane-account-registry'
+import { getDefaultSettings, getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
 import * as writerLocks from '../shared-store/codex-thread-writer-locks'
@@ -124,113 +142,251 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
 }
 
 describe('R1490 real-start Codex resume routing', () => {
-  it('restores a shared system rollout only for its recorded Codex terminal', async () => {
-    const env = await setupSeededHomes({ automaticAccountSwitching: false })
-    const system = join(env.systemHome, 'sessions')
-    await rename(join(env.homeA, 'sessions'), system)
-    await symlink(system, join(env.homeB, 'sessions'), 'junction')
-    await symlink(system, join(env.homeC, 'sessions'), 'junction')
-    const { prepareCodexSessionResumeForLaunch: prepare } =
-      createCodexSessionResumeLaunchPreparation({
-        getRuntimeHome: () => env.runtimeHome,
-        getSettings: env.getSettings
+  describe('restore after the terminal host lost the old process', () => {
+    const bindings = getPtyHostBindings()
+    const provider = getLocalPtyProvider()
+    afterEach(async () => {
+      disposePtyIpc()
+      setPtyHostBindings({
+        ...bindings,
+        windowKeyOfSender: bindings.windowKeyOfSender ?? undefined
       })
-    const systemPath = join(system, DAY_REL)
-    const leafId = '11111111-1111-4111-8111-111111111111'
-    const paneKey = `t1:${leafId}`
-    const history = buildAiVaultLocalResumeStartup({
-      session: { agent: 'codex', sessionId: THREAD_ID, codexHome: env.homeB, cwd: env.root },
-      host: { platform: process.platform, codexHome: env.homeB, liveShell: undefined },
-      settings: env.getSettings(),
-      embedCwd: false
+      setLocalPtyProvider(provider)
+      await flushTerminalPaneAccounts()
+      resetTerminalPaneAccountRegistryForTests()
+      await closeTestStores()
     })
-    const target = { runtime: 'host' } as const
-    const prepared = prepareCodexResumeHome(prepare, {
-      launchAgent: 'codex',
-      providerSession: history.providerSession,
-      target
-    })!
-    const launched = await resolveCodexResumeLaunch(history.command, prepared)
-    expect(launched.codexResumeHome?.codexHomePath).toBe(env.homeB)
-    const route = resolveCodexPaneLaunchAccount({
-      pinnedByResume: true,
-      launchCodexHomePath: launched.codexResumeHome!.codexHomePath,
-      systemCodexHomePath: env.systemHome,
-      settings: env.getSettings(),
-      target
-    })
-    const row = {
-      provider: 'codex',
-      paneKey,
-      incarnationId: 'old',
-      sessionId: launched.providerSession!.id,
-      accountId: route!.accountId
-    }
-    env.setSettings({ activeCodexManagedAccountIdsByRuntime: { host: 'acc-c', wsl: {} } })
-    const panes = {
-      history: row,
-      system: { ...row, accountId: null },
-      reused: { ...row, incarnationId: 'other' },
-      changed: { ...row, sessionId: 'other' },
-      private: { ...row, accountId: 'acc-a' }
-    }
-    const registry = join(env.root, 'terminal-pane-accounts.json')
-    resetTerminalPaneAccountRegistryForTests()
-    const resume = async (ptyId: string, transcriptPath = systemPath) => {
-      const deps = {
-        getLocalPtyStartupPromise: () => undefined,
-        resolvePtySpawnStartupCwd: () => env.root,
-        store: {
-          getWorkspaceSession: () => ({
-            tabsByWorktree: { w: [{ id: 't1', worktreeId: 'w' }] },
-            terminalLayoutsByTabId: { t1: { ptyIdsByLeafId: { [leafId]: ptyId } } },
-            terminalPtyIncarnationsByPaneKey: { [paneKey]: 'old' }
-          })
-        }
+
+    async function setup(
+      record: 'history' | 'system' | 'reused' | 'changed' | 'private' | 'missing' = 'history'
+    ) {
+      const env = await setupSeededHomes({ automaticAccountSwitching: false })
+      const system = join(env.systemHome, 'sessions')
+      await rename(join(env.homeA, 'sessions'), system)
+      await symlink(system, join(env.homeB, 'sessions'), 'junction')
+      await symlink(system, join(env.homeC, 'sessions'), 'junction')
+      const { prepareCodexSessionResumeForLaunch: prepare } =
+        createCodexSessionResumeLaunchPreparation({
+          getRuntimeHome: () => env.runtimeHome,
+          getSettings: env.getSettings
+        })
+      const systemPath = join(system, DAY_REL)
+      const leafId = '11111111-1111-4111-8111-111111111111'
+      const paneKey = `t1:${leafId}`
+      const history = buildAiVaultLocalResumeStartup({
+        session: { agent: 'codex', sessionId: THREAD_ID, codexHome: env.homeB, cwd: env.root },
+        host: { platform: process.platform, codexHome: env.homeB, liveShell: undefined },
+        settings: env.getSettings(),
+        embedCwd: false
+      })
+      const target = { runtime: 'host' } as const
+      const prepared = prepareCodexResumeHome(prepare, {
+        launchAgent: 'codex',
+        providerSession: history.providerSession,
+        target
+      })!
+      const launched = await resolveCodexResumeLaunch(history.command, prepared)
+      expect(launched.codexResumeHome?.codexHomePath).toBe(env.homeB)
+      const route = resolveCodexPaneLaunchAccount({
+        pinnedByResume: true,
+        launchCodexHomePath: launched.codexResumeHome!.codexHomePath,
+        systemCodexHomePath: env.systemHome,
+        settings: env.getSettings(),
+        target
+      })
+      const row = {
+        provider: 'codex',
+        paneKey,
+        incarnationId: 'old',
+        sessionId: launched.providerSession!.id,
+        accountId: route!.accountId
       }
-      const ctx = createRuntimePtySpawnState(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only beginPtySpawn runs against this saved workspace.
-        deps as unknown as Parameters<typeof createRuntimePtySpawnState>[0],
-        {
+      env.setSettings({ activeCodexManagedAccountIdsByRuntime: { host: 'acc-c', wsl: {} } })
+      const cwd = join(env.root, 'workspace')
+      await mkdir(cwd)
+      const worktreeId = `r1::${cwd}`
+      const ptyId = `${worktreeId}@@aaaaaa1`
+      const pane = { worktreeId, tabId: 't1', leafId }
+      const providerSession = {
+        key: 'session_id',
+        id: THREAD_ID,
+        transcriptPath: systemPath
+      } as const
+      const rows = {
+        history: row,
+        system: { ...row, accountId: null },
+        reused: { ...row, incarnationId: 'other' },
+        changed: { ...row, sessionId: 'other' },
+        private: { ...row, accountId: 'acc-a' },
+        missing: undefined
+      }
+      const registry = join(env.root, 'terminal-pane-accounts.json')
+      await writeFile(registry, JSON.stringify({ version: 1, panes: { [ptyId]: rows[record] } }))
+      resetTerminalPaneAccountRegistryForTests()
+      testState.dir = env.root
+      const store = createStore()
+      store.addRepo({ id: 'r1', path: cwd, displayName: 'w', badgeColor: '#000000', addedAt: 1 })
+      store.parts.sessionSnapshots.setWorkspaceSession({
+        ...getDefaultWorkspaceSession(),
+        activeWorktreeId: worktreeId,
+        tabsByWorktree: {
+          [worktreeId]: [
+            {
+              id: 't1',
+              ptyId,
+              worktreeId,
+              title: 'Terminal',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1
+            }
+          ]
+        },
+        terminalLayoutsByTabId: {
+          t1: {
+            root: { type: 'leaf', leafId },
+            activeLeafId: leafId,
+            expandedLeafId: null,
+            ptyIdsByLeafId: { [leafId]: ptyId }
+          }
+        },
+        terminalPtyIncarnationsByPaneKey: { [paneKey]: 'old' },
+        sleepingAgentSessionsByPaneKey: {
+          [paneKey]: {
+            paneKey,
+            tabId: 't1',
+            worktreeId,
+            agent: 'codex',
+            providerSession,
+            prompt: 'x',
+            state: 'done',
+            capturedAt: 1,
+            updatedAt: 1,
+            origin: 'live'
+          }
+        }
+      })
+      const handlers = new Map<string, (event: unknown, args: unknown) => Promise<unknown>>()
+      setPtyHostBindings({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the window invokes only the registered spawn handler.
+        ipc: {
+          ...noopPtyIpcSurface,
+          handle: (key: string, handler: (event: unknown, args: unknown) => Promise<unknown>) =>
+            handlers.set(key, handler)
+        } as typeof noopPtyIpcSurface
+      })
+      const starts: (string | undefined)[] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host only probes the old terminal and starts a replacement.
+      setLocalPtyProvider({
+        spawn: async (options: PtySpawnOptions) => {
+          if (options.attachOnly) {
+            throw new SessionNotFoundError(options.sessionId ?? '')
+          }
+          starts.push(options.env?.CODEX_HOME)
+          return { id: `${worktreeId}@@new${starts.length}`, incarnationId: 'new' }
+        },
+        listProcesses: async () => [],
+        hasPty: () => false,
+        onData: () => () => {},
+        onExit: () => () => {},
+        onReplay: () => () => {}
+      } as unknown as IPtyProvider)
+      const runtime = new OrcaRuntimeService(store, undefined, {
+        getAgentProviderSessionRowsForPane: () => [],
+        getPaneAgentIdentity: (key, saved) =>
+          paneAgentIdentity({ paneKey: key, worktreeId, savedRecord: saved ?? undefined })
+      })
+      Object.assign(runtime, {
+        openAgentSessionRecordStore: async () => ({
+          listConversations: () => [],
+          getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] })
+        })
+      })
+      vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+        id: worktreeId,
+        path: cwd,
+        connectionId: null,
+        repo: store.getRepo('r1') ?? null,
+        folderWorkspace: null
+      })
+      installPtyIpc({
+        runtime,
+        store,
+        getSettings: env.getSettings,
+        getSelectedCodexHomePath: () => env.homeC,
+        options: { prepareCodexSessionResume: prepare }
+      })
+      const main = () => runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane)
+      const window = (transcriptPath = systemPath) =>
+        handlers.get('pty:spawn')!(undefined, {
+          ...pane,
           cols: 80,
           rows: 24,
-          tabId: 't1',
-          leafId,
-          worktreeId: 'w',
+          cwd,
+          sessionId: ptyId,
           launchAgent: 'codex',
+          command: `codex resume ${THREAD_ID}`,
           resumeOrigin: 'saved',
-          resumeProviderSession: { key: 'session_id', id: THREAD_ID, transcriptPath }
+          resumeProviderSession: { ...providerSession, transcriptPath },
+          env: { ORCA_PANE_KEY: paneKey, ORCA_TAB_ID: 't1', ORCA_WORKTREE_ID: worktreeId }
+        })
+      return { env, starts, main, window, ptyId }
+    }
+
+    it.each(['main', 'window'] as const)(
+      'keeps the History account through %s restore and retires the old record',
+      async (lane) => {
+        const test = await setup()
+        await test[lane]()
+        expect(test.starts).toEqual([test.env.homeB])
+        expect(peekTerminalPaneAccount(test.ptyId)).toBeNull()
+      }
+    )
+
+    it.each(['main', 'window'] as const)(
+      'refuses twice on %s and uses B once available again',
+      async (lane) => {
+        const test = await setup()
+        const { env, starts } = test
+        const accounts = env.getSettings().codexManagedAccounts
+        env.setSettings({ codexManagedAccounts: accounts.filter((a) => a.id !== 'acc-b') })
+        await expect(test[lane]()).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+        await expect(test[lane]()).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+        env.setSettings({ codexManagedAccounts: accounts })
+        const trusted = vi
+          .spyOn(env.runtimeHome, 'getHostCodexHomePathsForSessionDiscovery')
+          .mockReturnValue([env.homeC])
+        await expect(test[lane]()).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+        trusted.mockRestore()
+        await test[lane]()
+        expect(starts).toEqual([env.homeB])
+      }
+    )
+
+    it.each(['system', 'missing', 'changed', 'reused', 'private'] as const)(
+      'uses System for a %s record',
+      async (record) => {
+        const { window, starts, env } = await setup(record)
+        if (record === 'private') {
+          await mkdir(join(env.homeA, 'sessions', '2026', '12', '14'), { recursive: true })
+          await writeFile(env.rolloutA, ROLLOUT_BYTES)
         }
-      )
-      await beginPtySpawn(ctx)
-      const launch = prepareCodexResumeHome(prepare, {
-        launchAgent: 'codex',
-        providerSession: ctx.args.resumeProviderSession,
-        target: { runtime: 'host' },
-        savedCodexAccountId: ctx.savedCodexAccountId
-      })!
-      return (await resolveCodexResumeLaunch(`codex resume ${THREAD_ID}`, launch)).codexResumeHome
-    }
-    await mkdir(registry)
-    expect(await resume('history')).toMatchObject({ codexHomePath: env.systemHome })
-    await rename(registry, join(env.root, 'unreadable-registry'))
-    await writeFile(registry, JSON.stringify({ panes }))
-    expect(await resume('history')).toMatchObject({
-      codexHomePath: env.homeB,
-      transcriptPath: join(env.homeB, 'sessions', DAY_REL)
+        await window()
+        expect(starts).toEqual([env.systemHome])
+      }
+    )
+    it('preserves a custom home', async () => {
+      const { window, starts, env } = await setup()
+      await window(join(env.homeC, 'sessions', DAY_REL))
+      expect(starts).toEqual([env.homeC])
     })
-    for (const id of ['system', 'reused', 'changed', 'missing']) {
-      expect(await resume(id)).toMatchObject({ codexHomePath: env.systemHome })
-    }
-    expect(await resume('history', join(env.homeC, 'sessions', DAY_REL))).toMatchObject({
-      codexHomePath: env.homeC
+    it('follows automatic selection', async () => {
+      const { main, starts, env } = await setup()
+      env.setSettings({ automaticAccountSwitching: true })
+      await main()
+      expect(starts).toEqual([env.homeC])
     })
-    await mkdir(join(env.homeA, 'sessions', '2026', '12', '14'), { recursive: true })
-    await writeFile(env.rolloutA, ROLLOUT_BYTES)
-    expect(await resume('private')).toMatchObject({ codexHomePath: env.systemHome })
-    env.setSettings({ automaticAccountSwitching: true })
-    expect(await resume('history')).toMatchObject({ codexHomePath: env.homeC })
-    resetTerminalPaneAccountRegistryForTests()
   })
 
   it('refuses a removed account on wake but moves shared history on explicit Restart', async () => {
