@@ -19,6 +19,7 @@ describe('assertValidGitPushTarget remote URL', () => {
   it.each([
     'ext::sh -c touch% /tmp/pwned',
     'file:///tmp/repo.git',
+    'ssh+git://git@github.com/fork/app.git',
     'http://ghe.example.com/fork/app.git',
     'https://user:token@ghe.example.com/fork/app.git',
     'https://-oProxyCommand=evil/fork/app.git',

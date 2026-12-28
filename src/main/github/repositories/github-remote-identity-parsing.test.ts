@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { parseHostedRemote } from '../../git/remotes/hosted-remote-url'
+import { sshUrlPort } from '../../git/remotes/ssh-alias-remote'
 import {
   gitHubSshConfigHostAlias,
   parseGitHubOwnerRepo,
@@ -9,6 +11,28 @@ import {
 } from './github-remote-identity-parsing'
 
 describe('parseGitHubOwnerRepo', () => {
+  it('recognizes ssh+git URLs as GitHub SSH remotes', () => {
+    const remote = 'ssh+git://git@github.com/acme/widget.git'
+    expect(parseGitHubOwnerRepo(remote)).toEqual({ owner: 'acme', repo: 'widget' })
+    expect(remoteUrlUsesSshTransport(remote)).toBe(true)
+    expect(rawSshTransportHost(remote)).toBe('github.com')
+    expect(parseHostedRemote(remote)).toEqual({
+      provider: 'github',
+      host: 'github.com',
+      path: 'acme/widget'
+    })
+  })
+
+  it('preserves the SSH host alias for ssh+git URLs with a port', () => {
+    const remote = 'ssh+git://git@GitHub-Work:2222/acme/widget.git'
+    expect(gitHubSshConfigHostAlias(remote)).toBe('GitHub-Work')
+    expect(sshUrlPort(remote)).toBe(2222)
+    expect(parseGitHubOwnerRepoWithResolvedSshHostname(remote, 'github.com')).toEqual({
+      owner: 'acme',
+      repo: 'widget'
+    })
+  })
+
   it('parses SCP-style GitHub SSH remotes with leading or trailing slashes', () => {
     expect(parseGitHubOwnerRepo('git@github.com:/stablyai/orca.git')).toEqual({
       owner: 'stablyai',

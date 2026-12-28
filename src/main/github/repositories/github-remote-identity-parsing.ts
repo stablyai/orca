@@ -6,6 +6,9 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github
 
 export type GitHubRemoteIdentity = GitHubOwnerRepo & { host: string }
 
+const SSH_PROTOCOLS = ['ssh:', 'git+ssh:', 'ssh+git:']
+const REMOTE_PROTOCOLS = ['git:', 'http:', 'https:', 'teleport:', ...SSH_PROTOCOLS]
+
 /** GitHub SSH certificate users can be org-<id>, not just git. */
 const SCP_REMOTE_PATTERN = /^[^@\s/:]+@([^:\s/]+):(\S+)$/
 
@@ -28,11 +31,12 @@ function parseGitHubRemotePath(path: string): Pick<GitHubRemoteIdentity, 'owner'
   return { owner, repo }
 }
 
-/** SCP-style / ssh:// / git+ssh:// remotes may use an OpenSSH Host alias. */
+/** SCP-style remotes and SSH URLs may use an OpenSSH Host alias. */
 export function remoteUrlUsesSshTransport(remoteUrl: string): boolean {
   const trimmed = remoteUrl.trim().toLowerCase()
   return (
-    isScpStyleRemote(trimmed) || trimmed.startsWith('ssh://') || trimmed.startsWith('git+ssh://')
+    isScpStyleRemote(trimmed) ||
+    SSH_PROTOCOLS.some((protocol) => trimmed.startsWith(`${protocol}//`))
   )
 }
 
@@ -64,7 +68,7 @@ export function rawSshTransportHost(remoteUrl: string): string | null {
   }
   try {
     const url = new URL(trimmed)
-    if (!['ssh:', 'git+ssh:'].includes(url.protocol.toLowerCase())) {
+    if (!SSH_PROTOCOLS.includes(url.protocol.toLowerCase())) {
       return null
     }
     return url.hostname || null
@@ -100,11 +104,7 @@ export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdenti
 
   try {
     const url = new URL(trimmed)
-    if (
-      !['git:', 'git+ssh:', 'http:', 'https:', 'ssh:', 'teleport:'].includes(
-        url.protocol.toLowerCase()
-      )
-    ) {
+    if (!REMOTE_PROTOCOLS.includes(url.protocol.toLowerCase())) {
       return null
     }
     const path = parseGitHubRemotePath(url.pathname)

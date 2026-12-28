@@ -55,7 +55,10 @@ function cleanRemotePath(path: string): string | null {
 
 /** `sshHostname` is the real host when the URL names it by an alias from `~/.ssh/config`. */
 export function parseHostedRemote(remoteUrl: string, sshHostname?: string): HostedRemote | null {
-  const trimmed = remoteUrl.trim().replace(/^git\+/, '')
+  const trimmed = remoteUrl
+    .trim()
+    .replace(/^ssh\+git:\/\//i, 'ssh://')
+    .replace(/^git\+/, '')
   const shorthand = trimmed.match(/^([a-z]+):([^/].+)$/i)
   if (shorthand && !sshHostname) {
     const host = shorthandHosts[shorthand[1].toLowerCase()]
