@@ -94,6 +94,12 @@ function publishHostChanges({ host, catalog, events, commands, bots }: RuntimePa
   withBotHosts((hosts) => hosts.publishBotViewChanges(store, service))
   publishNativeChatPreferenceChanges(store, emit)
   publishSettingsChanges(store, emit)
+  // Every listed bot carries these, and a computer without bots still tells its other windows.
+  onSettingsChanged?.((updates) => {
+    if (updates.botCodeWork !== undefined || updates.botQuestions !== undefined) {
+      service.notifyConnectorStatusChanged()
+    }
+  })
   watchManualAccountSwitches(service, store)
   events.wireActivityMarkChanges()
   announceAgentCliUpdatesFinished(emit)

@@ -5,6 +5,7 @@ import { BotCreate, type BotCreateParams } from '../../../../../../shared/rpc-co
 import { botFirstKickoff } from '../../../../../../shared/bots/create/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../../../shared/bots/workspaces/bot-made-for-workspaces'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
+import { changedBotAnswer } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { ownerOnly } from '../access/caller-gates'
 import { createBotFromShare } from '../../../../../bots/sharing/bot-share-create'
 import {
@@ -67,7 +68,7 @@ async function createOwnerBot(
       if (!made.bot) {
         throw new InvalidArgumentError('A bot was already created from that card, then deleted.')
       }
-      return { bot: made.bot }
+      return changedBotAnswer(context, made.bot)
     }
     bot = made.bot!
   } else if (fromTemplate) {
@@ -80,7 +81,7 @@ async function createOwnerBot(
   }
   // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
   if (takingOver) {
-    return { bot }
+    return changedBotAnswer(context, bot)
   }
   // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then
   // offers to take them over; made from another app's bot, its first turn brings that bot over; made
@@ -92,5 +93,5 @@ async function createOwnerBot(
     'bot-created'
   )
   first.catch((error: unknown) => console.warn('[bots] first-run kickoff failed:', error))
-  return { bot }
+  return changedBotAnswer(context, bot)
 }

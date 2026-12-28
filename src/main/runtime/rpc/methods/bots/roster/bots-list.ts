@@ -31,10 +31,11 @@ export const BOT_LIST_METHOD = defineMethod({
     const share = botShareScopedView(context)
     const scope = botShareScopeOf(context)
     const legacy = needsLegacyBotCounts(context)
+    const workChoiceDefaults = runtime.bots.workChoices(null)
     if (share && scope) {
       // None of this host's own state; the teammate's own Needs you count.
       return {
-        bots: share['bots.list'](listing.bots),
+        bots: share['bots.list'](listing.bots).map((bot) => ({ ...bot, workChoiceDefaults })),
         botsEnabled: listing.botsEnabled,
         ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
       }
@@ -48,6 +49,7 @@ export const BOT_LIST_METHOD = defineMethod({
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
       bots: listing.bots.map((bot) => ({
         ...bot,
+        workChoiceDefaults,
         itemsSeen: itemsSeenForViewer(viewer, bot),
         itemActivityMarks: bot.itemActivityMarks ?? {}
       })),
