@@ -54,6 +54,20 @@
       "placeholder": "E-mail",
       "title": "Saisissez votre e-mail professionnel",
       "unknownCompany": "Cet e-mail n’est pas configuré pour la connexion d’entreprise."
+    },
+    "signedOut": {
+      "title": "Vous êtes déconnecté",
+      "message": "Reconnectez-vous pour voir vos ordinateurs.",
+      "line": "Vous avez été déconnecté d’Orca.",
+      "signIn": "Se connecter"
+    },
+    "computers": {
+      "unreachable": "Impossible de joindre Orca",
+      "unreachableDetail": "Vérifiez votre connexion internet.",
+      "tryAgain": "Réessayer",
+      "companyRule": "Impossible d’ouvrir {{name}}",
+      "companyRuleDetail": "Votre entreprise n’autorise pas son ouverture depuis un téléphone.",
+      "online": "En ligne"
     }
   },
   "accounts": {
@@ -134,6 +148,7 @@
       "showDetails": "Afficher les détails",
       "loading": "Chargement des sessions d'agent…",
       "showAllAgents": "Afficher tous les agents",
+      "showAllSessions": "Afficher tous les types de session",
       "needsNewerOrca": "L’historique des sessions d’agent nécessite une version plus récente.",
       "missingResumeId": "Cette session n'a pas d'identifiant de reprise.",
       "noSearchResults": "Aucune session ne correspond à votre recherche.",
@@ -161,6 +176,8 @@
     },
     "sessionHistoryList": {
       "messages_many": "{{count}} messages",
+      "orcaWorker": "Worker Orca",
+      "subagent": "Sous-agent",
       "messages_one": "{{count}} message",
       "messages_other": "{{count}} messages",
       "resumeSession": "Reprendre la session d'agent",
@@ -197,6 +214,10 @@
       "agents": "Agents"
     },
     "filterSheet": {
+      "sessionType": "Type de session",
+      "allSessions": "Toutes les sessions",
+      "mainSessions": "Sessions principales uniquement",
+      "subagents": "Sous-agents uniquement",
       "title": "Filtrer et trier",
       "activeLabel": "Filtrer et trier, filtres actifs : {{count}}",
       "reset": "Réinitialiser",
@@ -719,7 +740,9 @@
       "harnessSwitched": "Passé de {{from}} à {{to}}",
       "changedFromCli": "Modifié depuis la ligne de commande · {{when}}",
       "changedInChat": "Modifié dans ce chat · {{when}}",
-      "changedAt": "Modifié · {{when}}"
+      "changedAt": "Modifié · {{when}}",
+      "botOfflineSkillsInWsl": "Skills non chargées depuis des projets WSL hors ligne : {{projects}}. Pour les utiliser, copiez leurs dossiers de skills dans les skills propres à {{bot}} dans ses paramètres sur l’ordinateur.",
+      "botOfflineSkillsOnDrive": "Skills non chargées depuis des projets hors ligne sur un lecteur Windows : {{projects}}. Consultez chaque projet dans la barre latérale sur l’ordinateur pour savoir comment l’ouvrir, puis démarrez un nouveau chat."
     },
     "ciResultLine": {
       "failingLead": "CI en échec sur",
@@ -808,7 +831,11 @@
       "couldNotSend": "Échec de l’envoi",
       "couldNotSendRetryAfterTurn": "Échec de l’envoi · Réessayez après ce tour",
       "sendFailedWaitForAgent": "Envoi impossible — appuyez sur Envoyer pour réessayer une fois que l'agent aura terminé",
-      "stoppedBeforeSent": "Arrêté avant l'envoi"
+      "stoppedBeforeSent": "Arrêté avant l'envoi",
+      "stopCommands": "Arrêter toutes les commandes pour passer à {{agent}}",
+      "stopCommandsTitle": "Arrêter toutes les commandes en arrière-plan de {{from}} pour que ce chat passe à {{agent}} ?",
+      "stopCommandsWarning": "Cela inclut toutes les commandes en cours d’exécution lorsque Codex traite la demande, y compris celles qui démarrent après votre confirmation. Les serveurs de développement peuvent s’arrêter et ne redémarrent pas tout seuls. Votre message reste en file d’attente.",
+      "stopCommandsConfirm": "Arrêter toutes les commandes"
     },
     "offlineQueue": {
       "failed": "Échec de l'envoi — touchez Envoyer pour réessayer",
@@ -3700,7 +3727,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "Activité des agents",
-      "agentActivityLayout": "Disposition de l'activité des agents",
       "agentActivitySort": "Activité des agents",
       "agentActivitySortDescription": "Agents nécessitant une attention, puis activité la plus récente.",
       "agentStatuses": "Statuts des agents",
@@ -3711,11 +3737,9 @@
       "branchName": "Nom de branche",
       "compact": "Compact",
       "detailed": "Détaillé",
-      "fullList": "Liste complète",
       "githubIssues": "Issues GitHub",
       "githubTicket": "Ticket GitHub",
       "host": "Hôte",
-      "hover": "Survol",
       "jiraIssue": "Ticket Jira",
       "jiraIssues": "Tickets Jira",
       "linearIssue": "Ticket Linear",
@@ -4891,6 +4915,7 @@
     "useCloseActions": {
       "closeFailed": "Impossible de fermer l’onglet. Réessayez.",
       "closeFailedDesktopNotReady": "Impossible de fermer l’onglet. Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant.",
+      "closeFailedPinned": "Détachez cet onglet sur votre ordinateur avant de le fermer ici.",
       "chatNameEmpty": "Le nom du chat ne peut pas être vide",
       "chatRenameChangedElsewhere": "La discussion a été renommée ailleurs.",
       "chatRenameNotConfirmed": "Réessayez."
@@ -7054,7 +7079,8 @@
       "noFilterMatches": "Aucun espace de travail ne correspond aux filtres",
       "reopen": "Rouvrir pour mettre à jour",
       "reopenDetail": "Cet hôte fournit une liste d'espaces de travail dans un format que cette page ne reconnaît pas encore.",
-      "loading": "Chargement des espaces de travail…"
+      "loading": "Chargement des espaces de travail…",
+      "computerOffline": "Cet ordinateur est hors ligne"
     },
     "workspaceListSections": {
       "all": "Tous",
@@ -7374,7 +7400,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Planification invalide",
-              "ba20c92073": "Planification personnalisée",
               "a95afb7483": "Toutes les heures à :{{minute}}",
               "280ccd2701": "Chaque jour à {{time}}",
               "3f1422adc1": "En semaine à {{time}}",
@@ -8809,6 +8834,7 @@
       "sent": "« {{answer}} » envoyé",
       "answer": "Répondre…",
       "changed": "Cela a changé avant l’envoi de votre réponse. Vérifiez à nouveau.",
+      "outsideSandbox": "S’exécute en dehors de la sandbox",
       "alreadySent": "Elle a déjà été envoyée.",
       "questionWithCount": "{{question}} · {{count}} questions"
     },
@@ -9258,6 +9284,11 @@
         "namesRepeat": "Chaque nom d’en-tête ou d’environnement doit être unique.",
         "rowInvalid": "Saisissez un nom et une valeur valides pour chaque ligne, ou supprimez la ligne."
       },
+      "paste": {
+        "notConfig": "Collez une URL de serveur ou une commande de démarrage, ou saisissez la configuration dans Modifier les détails.",
+        "badUrl": "Utilisez une URL HTTP ou HTTPS sans identifiants intégrés.",
+        "badCommand": "Utilisez une seule commande de démarrage aux guillemets équilibrés, ou saisissez les détails manuellement. Les expressions shell ne sont pas prises en charge."
+      },
       "signInFailure": {
         "unsupported": "Cette app n’est pas encore prise en charge.",
         "unavailable": "Impossible de joindre cette app. Vérifiez l’adresse, puis réessayez.",
@@ -9267,7 +9298,8 @@
         "noKeyring": "Cet ordinateur n’a pas de trousseau système, donc Orca ne peut pas enregistrer de connexion ici.",
         "denied": "L’accès n’a pas été autorisé.",
         "expired": "La connexion a expiré. Réessayez.",
-        "couldNotSignIn": "Connexion impossible. Réessayez."
+        "couldNotSignIn": "Connexion impossible. Réessayez.",
+        "forServer": "{{server}} : {{message}}"
       },
       "trust": "N’ajoutez que des logiciels de confiance.",
       "argument": "Argument",
@@ -9517,6 +9549,10 @@
       "toolCodexNoSignInPage": "Codex n’a fourni aucune page de connexion pour {{name}}.",
       "toolClaudeSignInFailed": "Claude n’a pas pu commencer la connexion à {{name}}.",
       "toolClaudeNoSignInPage": "Claude n’a ouvert aucune page de connexion pour {{name}}.",
+      "toolsChanged": "Les outils ont changé depuis l’ouverture de l’éditeur. Fermez-le et rouvrez-le avant d’enregistrer.",
+      "mcpServerGone": "Ce serveur ne se trouve plus sur cet hôte.",
+      "mcpServerNameTaken": "Cet hôte possède déjà un serveur nommé {{name}}.",
+      "mcpServerStale": "Ce serveur a changé depuis l’ouverture de l’éditeur. Rouvrez-le avant d’enregistrer.",
       "groupMessageIdReused": "L’identité du message a déjà été utilisée.",
       "groupChangedBeforeSend": "Le groupe a changé. Vérifiez les membres actuels avant d’envoyer.",
       "groupEmptyBeforeSend": "Tous les bots ont quitté ce groupe. Ajoutez un bot avant d’envoyer.",
@@ -9854,6 +9890,7 @@
     "whoCanAsk": {
       "cap": "{{count}} personnes au maximum ici.",
       "addPeople": "Ajouter des personnes",
+      "ownerOnly": "Seul le propriétaire peut demander",
       "addFailed": "Impossible d’ajouter {{names}}.",
       "fullBot": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes par bot serait dépassée.",
       "fullWorkspace": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes de cet espace de travail serait dépassée.",
@@ -10274,7 +10311,9 @@
         "pushesOnHost": "{{name}} pousse du code depuis {{host}} avec son identifiant git."
       },
       "connection": {
+        "removeLastNote": "Plus personne ne pourra solliciter le bot sur GitHub et ses accès GitHub seront retirés. Seul le propriétaire peut rétablir GitHub.",
         "removeNote": "Les personnes ne peuvent plus lui demander sur GitHub, et sa liste de personnes GitHub est vidée. L’app Orca reste installée.",
+        "removeOrgNote": "Les personnes de {{org}} ne pourront plus solliciter le bot sur GitHub et ses accès GitHub y seront retirés. L’app Orca y reste installée.",
         "removeConfirm": "Retirer",
         "finishSetup": "Terminer la configuration",
         "refresh": "Actualiser",
@@ -10583,6 +10622,13 @@
     "inYourAgents": "Dans vos agents",
     "needsSignIn": "Connexion requise",
     "unreadableHttp": "Impossible de lire les identifiants enregistrés ou la clé enregistrée. Reconnectez-vous ou ressaisissez les en-têtes ci-dessous.",
+    "paste": {
+      "badCommand": "Mettez les valeurs elles-mêmes dans la commande mcp add : Orca ne peut pas remplir les $VARIABLES ni d'autres expressions du shell.",
+      "unsupported": "Orca ne peut pas ajouter ce serveur tel quel : il utilise SSE, son propre client OAuth ou une valeur lue dans l'environnement.",
+      "badAddCommand": "Vérifiez la commande mcp add : un nom et une URL ou une commande.",
+      "badJson": "Vérifiez le JSON collé : il n'est pas analysable.",
+      "none": "Orca n'a trouvé aucun serveur qu'il puisse ajouter. Les serveurs SSE, les serveurs avec leur propre client OAuth ou des filtres d'outils, et les valeurs lues dans l'environnement (${VAR}) ne sont pas pris en charge."
+    },
     "signIn": "Se connecter",
     "projectsOnly": "{{projects}} uniquement",
     "moreFor": "Plus d'actions pour {{name}}",
@@ -10746,6 +10792,25 @@
     "antigravityMultipleSignInRequests": "Antigravity a lancé plus d’une demande de connexion Google.",
     "orcaAccountOrgPolicyInvalid": "Cet appareil dispose d’une stratégie d’organisation non valide ({{error}}). Contactez votre administrateur informatique.",
     "orcaAccountOrgNotApproved": "Cet appareil est géré par votre organisation. Connectez-vous avec un compte appartenant à une organisation approuvée.",
+    "claudeLoginAlreadyUsed": "Vous vous êtes connecté en tant que {{login}}, déjà utilisé par un autre compte Claude. Reconnectez-vous en tant que {{account}}.",
+    "claudeLoginMismatch": "Vous vous êtes connecté en tant que {{login}}, et non {{account}}. Reconnectez-vous en tant que {{account}}, ou ajoutez-le comme nouveau compte.",
+    "claudeAccountAlreadyAdded": "Ce compte Claude est déjà ajouté.",
+    "codexCliNotFound": "Codex CLI introuvable.",
+    "codexCliCannotRun": "Codex CLI a été trouvé, mais n’a pas pu s’exécuter — Node.js n’est peut-être pas dans votre PATH.",
+    "codexLoginExited": "La connexion à Codex s’est terminée avec le code {{code}}.",
+    "codexLoginExitedWithoutCode": "La connexion à Codex s’est terminée avec un code inconnu.",
+    "codexLoginWithoutEmail": "La connexion à Codex s’est terminée, mais Orca n’a pas pu déterminer l’adresse e-mail du compte.",
+    "codexCustomProviderPinned": "Orca ne peut pas ajouter de compte Codex OAuth tant que ~/.codex/config.toml impose le fournisseur personnalisé {{provider}}. Continuez d’utiliser le compte par défaut du système pour ce fournisseur, ou supprimez model_provider (ou définissez-le sur « openai ») avant d’ajouter un compte OAuth. Orca n’a pas modifié votre configuration.",
+    "codexSignInTimedOut": "La connexion Codex a pris trop de temps. Réessayez.",
+    "codexSignInClosedEarly": "La connexion Codex ne s'est pas terminée",
+    "claudeCliNotFound": "CLI Claude Code introuvable. Installez Claude Code et assurez-vous que `claude` est dans votre PATH (redémarrez Orca si vous venez de l’installer), puis réessayez.",
+    "claudeCommandExited": "La commande Claude s’est terminée avec le code {{code}}.",
+    "claudeCommandExitedWithoutCode": "La commande Claude s’est terminée avec un code inconnu.",
+    "claudeSignInDenied": "La connexion à Claude a été refusée. Veuillez réessayer.",
+    "claudeSignInTimedOut": "La connexion à Claude a mis trop de temps à se terminer.",
+    "claudePastedCodeRejected": "Claude n’a pas accepté ce code. Relancez la connexion.",
+    "claudeLoginWithoutEmail": "La connexion à Claude s’est terminée, mais Orca n’a pas pu déterminer l’adresse e-mail du compte.",
+    "claudeSignInFailed": "Échec de la connexion Claude. Réessayez.",
     "gitAmInProgress": "Terminez ou abandonnez le git am en cours avant de commiter.",
     "noMergeInProgress": "Aucune fusion n’est en cours.",
     "googleSignInNetwork": "Orca n’a pas pu joindre Google depuis cet ordinateur. Vérifiez votre VPN, votre proxy ou l’inspection HTTPS, puis réessayez.",

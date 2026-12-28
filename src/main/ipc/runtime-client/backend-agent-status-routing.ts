@@ -2,8 +2,8 @@ import type { WebContents } from 'electron'
 import type {
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload
-} from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+} from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type {
   AgentAwakeLeaseHostMessage,
   AgentStatusWindowPush

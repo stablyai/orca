@@ -1,4 +1,4 @@
-import type { TeamUpdateRestart } from '../../../shared/updater/update-status-types'
+import type { TeamUpdateRestart } from '#shared/updater/update-status-types'
 import {
   sameTeamUpdateRestartScope,
   TeamUpdateRestartRecordStore,

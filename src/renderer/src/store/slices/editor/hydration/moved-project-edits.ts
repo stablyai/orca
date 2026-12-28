@@ -30,14 +30,12 @@ export function unseenMovedText(file: OpenFile, drafts: Drafts): string | undefi
     : undefined
 }
 
-/** What a server's file loses when another client closes its tab; an emptied file is not worth a copy. */
+/** What a file loses when another client closes its tab; an emptied file is not worth a copy. */
 export function textOfClosedTab(
   { editorDrafts }: { editorDrafts?: AppState['editorDrafts'] },
   file: OpenFile
 ): string | undefined {
-  return file.runtimeEnvironmentId && editorDrafts
-    ? unsavedTextOfTab({ editorDrafts }, file) || undefined
-    : undefined
+  return editorDrafts ? unsavedTextOfTab({ editorDrafts }, file) || undefined : undefined
 }
 
 export function movedDraft(file: OpenFile, content: string): PersistedOpenFile {

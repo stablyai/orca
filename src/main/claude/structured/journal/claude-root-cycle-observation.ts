@@ -1,4 +1,4 @@
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import { journalClaudeFullAccessRefusal } from '../permissions/claude-full-access-refusal-notice'

@@ -6,7 +6,9 @@ import {
 } from '../local-connectors/message-triggers'
 import type { LocalTriggerRef, LocalTriggerRole } from '../local-connectors/message-trigger-refs'
 import type { LocalChatActionRuntime } from '../local-connectors/chat-actions'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { resolveLarkHost } from './lark-action-context'
+import { formatLarkAttachmentLines } from './lark-attachments'
 import {
   formatLarkChatRef,
   formatLarkMessageRef,
@@ -52,6 +54,16 @@ export async function startLarkMessageRuns(
   // Its topic, or the thread a run's answer to it starts.
   const threadId = event.threadId ?? messageId
   const externalId = larkConversationExternalId(appId, threadId)
+  const messageRef = formatLarkMessageRef(appId, chatId, messageId, event.threadId)
+  const mayAsk = canIncludeLocalGroupAttachments(
+    bot,
+    'lark',
+    appId,
+    ownerOpenId,
+    chatId,
+    senderOpenId
+  )
+  const files = formatLarkAttachmentLines(event.msgType, event.content, mayAsk ? messageRef : null)
   await startHeardMessageRuns(
     deps.triggers,
     bot,
@@ -62,10 +74,11 @@ export async function startLarkMessageRuns(
       authorRef: formatLarkUserRef(appId, senderOpenId),
       key: `${chatId}:${messageId}`,
       threadRef: formatLarkThreadRef(appId, chatId, threadId),
-      messageRef: formatLarkMessageRef(appId, chatId, messageId, event.threadId),
+      messageRef,
       externalId,
       occurredAt: Number(event.createTime) || deps.now(),
-      text
+      text,
+      ...(files ? { files } : {})
     },
     {
       ownerIsInGroup: async () =>

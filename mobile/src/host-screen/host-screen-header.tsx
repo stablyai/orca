@@ -26,6 +26,7 @@ import { useCalmConnectionState } from '../transport/connection/calm-connection-
 import {
   isConnectionOutage,
   verdictDisplayLabel,
+  verdictLabelBesideName,
   type ConnectionVerdict
 } from '../transport/connection/connection-health'
 import { useHostOfflineBanner } from '../components/host-connection/HostOfflineBanner'
@@ -84,7 +85,7 @@ export function HostConnectionStatus({
       : connectionVerdict.kind === 'auth-failed'
         ? t('hostScreen.hostScreenHeader.notConnected', 'Not connected')
         : isErrorVerdict(connectionVerdict)
-          ? verdictDisplayLabel(connectionVerdict, t)
+          ? verdictLabelBesideName(connectionVerdict, t)
           : presentedConnState === 'connected'
             ? (hostDisplay.machineLine ??
               hostDisplay.descriptorLine ??

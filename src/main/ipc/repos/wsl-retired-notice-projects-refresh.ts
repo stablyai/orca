@@ -1,6 +1,6 @@
 // A new project on a drive other than C: is pinned to Windows after its drive lookup settles, which is
 // after `addRepo` returned and clients re-read the catalog; the queued notice is the sign to re-read it.
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 type NoticeStore = {
   getSettings: () => Pick<GlobalSettings, 'wslRuntimeRetiredNoticeRepoIds'>

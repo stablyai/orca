@@ -7,6 +7,7 @@ const ASCII_ALNUM = /[A-Za-z0-9]/
 const WORD_CHAR = /\w/
 
 export type DelimToken = {
+  start: number
   char: '*' | '_' | '~'
   count: number
   origCount: number
@@ -151,11 +152,12 @@ export function classifyDelimiter(text: string, start: number, end: number, char
       return null
     }
   }
-  return canOpen || canClose ? { char, count, origCount: count, canOpen, canClose } : null
+  return canOpen || canClose ? { start, char, count, origCount: count, canOpen, canClose } : null
 }
 
 /** O(n) CommonMark delimiter stack with monotonic token-index watermarks (`openersBottom`). */
-export function resolveDelimiters(tokens: InlineToken[]): string {
+export function matchDelimiters(tokens: InlineToken[], boundary?: number): number {
+  let spanEnd = 0
   const openers: OpenerEntry[] = []
   const openersBottom = new Map<string, number>()
   for (let closerIdx = 0; closerIdx < tokens.length; closerIdx += 1) {
@@ -174,6 +176,9 @@ export function resolveDelimiters(tokens: InlineToken[]): string {
         break
       }
       const opener = openers[slot].token
+      if (boundary !== undefined && opener.start < boundary && closer.start >= boundary) {
+        spanEnd = closer.start + closer.origCount
+      }
       const used = opener.count >= 2 && closer.count >= 2 ? 2 : 1
       opener.count -= used
       closer.count -= used
@@ -184,6 +189,11 @@ export function resolveDelimiters(tokens: InlineToken[]): string {
       openers.push({ tokenIndex: closerIdx, token: closer })
     }
   }
+  return spanEnd
+}
+
+export function resolveDelimiters(tokens: InlineToken[]): string {
+  matchDelimiters(tokens)
   return tokens
     .map((t) => (typeof t === 'string' ? t : t.count > 0 ? t.char.repeat(t.count) : ''))
     .join('')

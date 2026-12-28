@@ -1,6 +1,6 @@
 // Mail item events still owe their chats: what to send, what was sent, and the uploads it needs meanwhile.
 import type SyncDatabase from '../../sqlite/sync-database'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
 import { askingSiblingChat } from './bot-item-chat-questions'
 import { commentUploads, type CommentUpload } from './bot-item-comment-attachment-body'
 import { eventRecordOf } from './bot-items-rows'

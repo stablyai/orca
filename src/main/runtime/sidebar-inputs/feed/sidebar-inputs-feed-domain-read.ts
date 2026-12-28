@@ -3,7 +3,7 @@ import {
   SIDEBAR_INPUTS_SCHEMA_VERSION,
   SIDEBAR_INPUTS_SEMANTICS_VERSION,
   type SidebarInputsReadResult
-} from '../../../../shared/sidebar-list/feed/sidebar-inputs-feed-contract'
+} from '#shared/sidebar-list/feed/sidebar-inputs-feed-contract'
 
 export function feedReply(
   generation: string,

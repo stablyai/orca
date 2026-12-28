@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, open, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { BotToolServer } from '../../../shared/bot-tools'
+import type { BotToolServer } from '#shared/bot-tools'
 import type { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import { headersBesideRelayKey } from '../tool-relay/bot-tool-relay-grants'
 

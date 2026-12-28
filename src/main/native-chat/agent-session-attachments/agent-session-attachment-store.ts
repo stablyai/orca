@@ -287,6 +287,7 @@ export class AgentSessionAttachmentStore {
     return (await this.options.claimingSessions?.(uploadId)) ?? []
   }
 
+  /** The uploads the chat's messages claim, newest first. */
   async claimedUploads(sessionId: string): Promise<readonly string[]> {
     const uploadIds = (await this.options.claimedUploads?.(sessionId)) ?? []
     return uploadIds.filter(isAgentSessionAttachmentUploadId)

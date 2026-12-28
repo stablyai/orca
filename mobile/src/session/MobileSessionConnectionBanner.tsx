@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native'
 import { StatusDot } from '../components/feedback/StatusDot'
 import { HostRouteNoticeBanner } from '../components/host-connection/HostRouteNoticeBanner'
 import { Presence } from '../components/motion/AutoHeight'
+import { isComputerOff } from '../transport/connection/connection-health'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 const styles = StyleSheet.create({
@@ -58,7 +59,13 @@ export const MobileSessionConnectionBanner = memo(function MobileSessionConnecti
                 ? t('common.waitingForHost', 'Waiting for host…')
                 : (c.presentation.connectionStatusLabel ?? c.presentation.terminalSummary)
             }
-            tone={escalatedOutage && c.presentation.connectionEscalated ? 'failure' : 'notice'}
+            tone={
+              escalatedOutage &&
+              c.presentation.connectionEscalated &&
+              !isComputerOff(c.presentation.statusDot.verdict)
+                ? 'failure'
+                : 'notice'
+            }
             action={action}
           />
         )}

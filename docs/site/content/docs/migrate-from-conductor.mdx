@@ -78,7 +78,7 @@ To do it by hand, pick one of the two options below for setup and archive script
 
 ### Option A: save the detected command (just you)
 
-When a project has a `conductor.json` and no Orca setup yet, the sidebar shows an **Add a setup script** card: _Found a setup command in conductor.json_. Click **Save local setup**. Orca saves the `setup` and `archive` scripts as local commands in **Settings → Repository**, then runs `setup` in every new worktree in that project and `archive` before deleting one. The run script is skipped — save it as a [Quick Command](#run-button-and-actions-quick-commands) — and `.conductor/settings.toml` isn't read, so copy its commands by hand.
+When a project has a `conductor.json` and no Orca setup yet, the sidebar shows an **Add a setup script** card: _Found a setup command in conductor.json_. Click **Save local setup**. Orca saves the `setup` and `archive` scripts as local commands in **Project Settings → Hooks & cleanup**, then runs `setup` in every new worktree in that project and `archive` before deleting one. The run script is skipped — save it as a [Quick Command](#run-button-and-actions-quick-commands) — and `.conductor/settings.toml` isn't read, so copy its commands by hand.
 
 ### Option B: commit `orca.yaml` (your whole team)
 
@@ -100,9 +100,9 @@ Merge `orca.yaml` to your default branch and pull it into the checkout from step
 
 <Callout title="Did both?">
   If you saved the card before adding `orca.yaml`, the project's **Command source & orca.yaml**
-  setting (**Settings → Repository**) is **Local only**, which ignores `orca.yaml` scripts. Set it
-  to **orca.yaml only**. Avoid **Run both** here — it runs the local commands and the `orca.yaml`
-  scripts back to back, so the same migrated commands would run twice.
+  setting (**Project Settings → Hooks & cleanup**) is **Local only**, which ignores `orca.yaml`
+  scripts. Set it to **orca.yaml only**. Avoid **Run both** here — it runs the local commands and
+  the `orca.yaml` scripts back to back, so the same migrated commands would run twice.
 </Callout>
 
 ### Run button and actions: Quick Commands

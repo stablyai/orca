@@ -42,6 +42,17 @@ export const activityBarPositionChangedSchema = lazyZodSchema(() =>
   z.object({ position: activityBarPositionSchema }).strict()
 )
 
+export const USAGE_MACHINE_SWITCH_OUTCOMES = [
+  'retained',
+  'detached',
+  'closed',
+  'collapsed'
+] as const
+
+export const usageMachineSwitchOutcomeSchema = lazyZodSchema(() =>
+  z.object({ outcome: z.enum(USAGE_MACHINE_SWITCH_OUTCOMES) }).strict()
+)
+
 export const appOpenedSchema = lazyZodSchema(() =>
   z
     .object({

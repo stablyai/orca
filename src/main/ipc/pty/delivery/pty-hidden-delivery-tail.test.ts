@@ -51,7 +51,15 @@ function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean
         removeListener: () => {}
       }
     }),
-    runtime: testDouble<OrcaRuntimeService>({ getPtyOutputSequence: () => seq }),
+    runtime: testDouble<OrcaRuntimeService>({
+      parts: {
+        output: {
+          getPtyOutputSequence: () => seq,
+          consumeLastPtyEscapeBoundary: () => undefined
+        },
+        views: {}
+      }
+    }),
     getSettings: () =>
       testDouble<GlobalSettings>({
         terminalMainSideEffectAuthority: true,

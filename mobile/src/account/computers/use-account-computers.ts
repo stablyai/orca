@@ -1,0 +1,51 @@
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
+import type { HostCatalogEntry } from '../../host-catalog/host-profile'
+import { phoneAccount } from '../phone-account'
+import { isAccountComputer, withAccountComputers, type HomeComputer } from './account-computers'
+import { phoneComputers, type PhoneComputersState } from './phone-computers'
+
+// While there is none, the screen says it waits for one.
+const REFRESH_NONE_MS = 10_000
+const REFRESH_MS = 60_000
+
+export function usePhoneComputersState(): PhoneComputersState {
+  return useSyncExternalStore(phoneComputers.subscribe, phoneComputers.getState)
+}
+
+export function useSignInKey(): string | null | undefined {
+  return useSyncExternalStore(phoneAccount.subscribe, phoneAccount.signInKey)
+}
+
+export function useIsAccountComputer(
+  host: Pick<HostCatalogEntry, 'openedBy' | 'publicKeyB64'> | null
+): boolean {
+  const state = usePhoneComputersState()
+  return host !== null && isAccountComputer(host, state)
+}
+
+/** `stored` with the account's computers; `stored` itself while sign-in is off. */
+export function useHomeComputers(stored: HostCatalogEntry[]): HomeComputer[] {
+  const state = usePhoneComputersState()
+  const signInKey = useSignInKey()
+  return useMemo(() => withAccountComputers(stored, state, signInKey), [stored, state, signInKey])
+}
+
+/** Keeps the account's list fresh while `shown`; asks nothing while signed out. */
+export function useAccountComputersRefresh(shown: boolean, none: boolean): void {
+  const signInKey = useSignInKey()
+  useEffect(() => {
+    if (!shown || !signInKey || phoneComputers.getState().problem === 'off') {
+      return undefined
+    }
+    const refresh = () => void phoneComputers.refresh()
+    refresh()
+    const timer = setInterval(refresh, none ? REFRESH_NONE_MS : REFRESH_MS)
+    // Timers stand still while the app is in the background.
+    const stopRevival = subscribeConnectionRevival(refresh)
+    return () => {
+      clearInterval(timer)
+      stopRevival()
+    }
+  }, [shown, signInKey, none])
+}
