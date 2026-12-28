@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { ConnectorPromptCards, type PromptCardOps } from './connector-prompt-cards'
+import { typedChoice } from './connector-typed-answer'
 import type { ConversationEvent } from './external-conversation-events'
 
 type TestCard = { id: string }
@@ -40,4 +41,18 @@ it('settles a card answered while its post is in flight before closing it', asyn
   await showing
 
   expect(settledWhenClosing).toEqual([true])
+})
+
+// A slow one stops everything for half a minute.
+it('reads a choice from signs and from a long message at once, and takes neither for one', () => {
+  const options = [
+    { id: 'a', label: 'Tea' },
+    { id: 'b', label: '...' }
+  ]
+  const started = Date.now()
+  for (const text of ['!', `${'!'.repeat(200_000)}a`, `${'!'.repeat(200_000)}`]) {
+    expect(typedChoice(options, text)).toBeNull()
+  }
+  expect(Date.now() - started).toBeLessThan(2_000)
+  expect(typedChoice(options, '“Tea”!')).toBe('a')
 })

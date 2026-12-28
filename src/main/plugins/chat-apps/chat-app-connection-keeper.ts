@@ -266,12 +266,24 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   }
 
   /** By the id that the bot's record has for it. */
-  disconnectListed(botId: string, id: string): Promise<void> {
-    return this.remove((row) => row.botId === botId && listedId(row) === id)
+  async disconnectListed(botId: string, id: string): Promise<void> {
+    await this.remove((row) => row.botId === botId && listedId(row) === id)
+    await this.forgetLost(id)
   }
 
-  forgetBot(botId: string): Promise<void> {
-    return this.remove((row) => row.botId === botId)
+  async forgetBot(botId: string): Promise<void> {
+    const bot = this.deps.bot(botId)
+    await this.remove((row) => row.botId === botId)
+    for (const { id } of bot ? botPluginAccounts(bot) : []) {
+      await this.forgetLost(id)
+    }
+  }
+
+  /** What is kept of an account goes with its login; without one nothing else would delete it. */
+  private async forgetLost(id: string): Promise<void> {
+    if (!Object.values(this.deps.store.rows).some((row) => listedId(row) === id)) {
+      await this.deps.inbox.forget(id)
+    }
   }
 
   forgetPlugin(pluginKey: string): Promise<void> {
@@ -369,7 +381,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         const account = talker(record)
         if (account && connection) {
           this.deps.outbox.connected(account, connection)
-          this.deps.inbox.connected(account.id)
+          this.deps.inbox.connected()
         } else if (account) {
           this.deps.outbox.disconnected(account.id)
         }
