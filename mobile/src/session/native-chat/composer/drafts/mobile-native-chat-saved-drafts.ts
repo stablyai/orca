@@ -287,22 +287,58 @@ export function savedDraftsValue(drafts: ReadonlyMap<string, MobileNativeChatSav
   return drafts.size === 0 ? null : { chatDrafts: Object.fromEntries(drafts) }
 }
 
+const draftContentKey = ({ sessionId: _sessionId, ...rest }: MobileNativeChatSavedDraft): string =>
+  JSON.stringify(rest)
+
+// Fit untouched saved drafts first, then modified (smallest first), then added, so an expanded edit does not evict other saved drafts.
+function orderDraftsForFit(
+  drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>,
+  persisted?: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): [string, MobileNativeChatSavedDraft][] {
+  const untouched: [string, MobileNativeChatSavedDraft][] = []
+  const modified: { tabId: string; draft: MobileNativeChatSavedDraft; size: number }[] = []
+  const added: { tabId: string; draft: MobileNativeChatSavedDraft; size: number }[] = []
+  for (const [tabId, draft] of drafts) {
+    const serialized = draftContentKey(draft)
+    const previous = persisted?.get(tabId)
+    if (
+      previous !== undefined &&
+      previous.text === draft.text &&
+      draftContentKey(previous) === serialized
+    ) {
+      untouched.push([tabId, draft])
+    } else if (previous !== undefined) {
+      modified.push({ tabId, draft, size: serialized.length })
+    } else {
+      added.push({ tabId, draft, size: serialized.length })
+    }
+  }
+  modified.sort((a, b) => a.size - b.size)
+  added.sort((a, b) => a.size - b.size)
+  return [
+    ...untouched,
+    ...modified.map(({ tabId, draft }): [string, MobileNativeChatSavedDraft] => [tabId, draft]),
+    ...added.map(({ tabId, draft }): [string, MobileNativeChatSavedDraft] => [tabId, draft])
+  ]
+}
+
 // Drafts that would push the value past its cap stay in memory, so a refused write never leaves sent text stored.
 export function fitSavedDrafts<Encoded>(
   value: unknown,
   encode: (value: unknown) => Encoded,
   fits: (encoded: Encoded) => boolean,
-  omittedText: Set<string>
-): Encoded {
+  omittedText: Set<string>,
+  persisted?: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): { encoded: Encoded; kept: Map<string, MobileNativeChatSavedDraft> } {
   omittedText.clear()
   const drafts = parseSavedDrafts(value)
   const whole = encode(savedDraftsValue(drafts))
   if (drafts.size === 0 || fits(whole)) {
-    return whole
+    return { encoded: whole, kept: drafts }
   }
   const kept = new Map<string, MobileNativeChatSavedDraft>()
   let fitted = encode(null)
-  for (const [tabId, draft] of drafts) {
+  for (const [tabId, draft] of orderDraftsForFit(drafts, persisted)) {
     kept.set(tabId, draft)
     const candidate = encode(savedDraftsValue(kept))
     if (fits(candidate)) {
@@ -314,5 +350,5 @@ export function fitSavedDrafts<Encoded>(
       }
     }
   }
-  return fitted
+  return { encoded: fitted, kept }
 }

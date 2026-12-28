@@ -70,6 +70,9 @@ type Workspace = {
   // Only unsaved composer text changes hold a staged page update.
   editedTabs: Set<string>
   omittedText: Set<string>
+  persisted: ReadonlyMap<string, MobileNativeChatSavedDraft>
+  writeSeq: number
+  persistedWriteSeq: number
 }
 
 const workspaces = new Map<string, Workspace>()
@@ -167,24 +170,43 @@ async function readLegacySlot(key: string): Promise<Map<string, MobileNativeChat
   }
 }
 
-function legacyBackend(key: string, omittedText: Set<string>): DurableDraftRowBackend {
+function commitPersisted(
+  workspace: Workspace,
+  seq: number,
+  kept: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): void {
+  if (seq >= workspace.persistedWriteSeq) {
+    workspace.persistedWriteSeq = seq
+    workspace.persisted = kept
+  }
+}
+
+function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBackend {
   return {
     read: async () => {
       try {
-        return { ok: true, value: savedDraftsValue(await readLegacySlot(key)) }
+        const drafts = await readLegacySlot(key)
+        workspace.persisted = drafts
+        return { ok: true, value: savedDraftsValue(drafts) }
       } catch {
         return { ok: false }
       }
     },
     write: async (value) => {
-      const fitted = fitSavedDrafts(
+      const seq = ++workspace.writeSeq
+      const { encoded, kept } = fitSavedDrafts(
         value,
         encodeLegacySlot,
-        (encoded) => (encoded?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS,
-        omittedText
+        (candidate) => (candidate?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS,
+        workspace.omittedText,
+        workspace.persisted
       )
       // Page stores can resolve a dropped write; reading back what stuck makes the next save retry it.
-      return (await persistMirroredReadBack(key, fitted)) === fitted
+      const ok = (await persistMirroredReadBack(key, encoded)) === encoded
+      if (ok) {
+        commitPersisted(workspace, seq, kept)
+      }
+      return ok
     }
   }
 }
@@ -193,7 +215,7 @@ function legacyBackend(key: string, omittedText: Set<string>): DurableDraftRowBa
 function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDraftRowBackend {
   const store = readPageDeviceStore()
   if (!store?.available()) {
-    return legacyBackend(legacyKey, workspace.omittedText)
+    return legacyBackend(legacyKey, workspace)
   }
   const row = deviceStoreDraftBackend(store, workspace.row.key)
   return {
@@ -203,21 +225,38 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
         row.read(),
         readLegacySlot(legacyKey).catch(() => new Map<string, MobileNativeChatSavedDraft>())
       ])
-      if (!stored.ok || legacy.size === 0) {
+      if (!stored.ok) {
         return stored
       }
-      const merged = new Map([...legacy, ...parseSavedDrafts(stored.value)])
+      const storedDrafts = parseSavedDrafts(stored.value)
+      if (legacy.size === 0) {
+        workspace.persisted = storedDrafts
+        return stored
+      }
+      const merged = new Map([...legacy, ...storedDrafts])
       const value = savedDraftsValue(merged)
-      if (await row.write(value)) {
+      const migrated = await row.write(value)
+      if (migrated) {
         await persistMirroredReadBack(legacyKey, null)
       }
+      workspace.persisted = migrated ? merged : storedDrafts
       return { ok: true, value }
     },
-    write: (value, signal) =>
-      row.write(
-        fitSavedDrafts(value, (fitted) => fitted, fitsDeviceStore, workspace.omittedText),
-        signal
+    write: async (value, signal) => {
+      const seq = ++workspace.writeSeq
+      const { encoded, kept } = fitSavedDrafts(
+        value,
+        (fitted) => fitted,
+        fitsDeviceStore,
+        workspace.omittedText,
+        workspace.persisted
       )
+      const ok = await row.write(encoded, signal)
+      if (ok) {
+        commitPersisted(workspace, seq, kept)
+      }
+      return ok
+    }
   }
 }
 
@@ -234,6 +273,9 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       sessions: new Map(),
       editedTabs: new Set(),
       omittedText: new Set(),
+      persisted: new Map(),
+      writeSeq: 0,
+      persistedWriteSeq: 0,
       row: durableDraftRow(durableDraftRowKey('chat', worktreeId, ''), {
         backend: () => deviceStoreBackend(created, legacyKey),
         snapshot: () => snapshot(created),
