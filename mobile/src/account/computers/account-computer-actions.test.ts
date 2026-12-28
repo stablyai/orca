@@ -19,7 +19,7 @@ type App = {
   left: boolean
   title: string | undefined
 }
-const fresh = (): App => ({
+const fresh = vi.hoisted(() => (): App => ({
   signInKey: 'me',
   account: { account: { email: 'alex@example.com' } },
   computers: { list: null, problem: null },
@@ -31,8 +31,8 @@ const fresh = (): App => ({
   pushed: [],
   left: false,
   title: undefined
-})
-const app = vi.hoisted((): { now: App } => ({ now: {} as never }))
+}))
+const app = vi.hoisted((): { now: App } => ({ now: fresh() }))
 
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: unknown }) => children
