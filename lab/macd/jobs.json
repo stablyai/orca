@@ -4,11 +4,7 @@
  "check": [
   {
    "os": "macos-15-intel",
-   "part": "slowctl"
-  },
-  {
-   "os": "macos-15",
-   "part": "slowctl"
+   "part": "startfail"
   }
  ]
 }

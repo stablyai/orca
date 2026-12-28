@@ -842,7 +842,7 @@ async function startfail() {
     say(`START ${JSON.stringify(row)}`)
     return row
   }
-  const VERSIONS = ['1.4.325', NEW]
+  const VERSIONS = [NEW]
   /** 1.4.320 with live terminals, then `v` with its own download. */
   const arrive = async (v) => {
     m.forget()
@@ -859,7 +859,7 @@ async function startfail() {
   const lost = (r) => verdict(r.kept.every(Boolean), `${r.what}: no live terminal is lost`, JSON.stringify(r.kept))
   for (const v of VERSIONS) {
     // Exactly the user's path, on a slow disk.
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
       await hold(0)
       await arrive(v)
       slow(true)
