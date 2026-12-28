@@ -12,13 +12,13 @@ import {
   type AutomationRunTerminalHost
 } from '../observation/runtime-terminal-run-observer'
 
-type HookReviewTerminalHost = Pick<AutomationRunTerminalHost, 'parts'> &
-  RunOwnHandleRuntime & {
-    parts: {
-      tabClose: Pick<SessionTabClosingPart, 'closeTerminal'>
-      views: Pick<TerminalViewsPart, 'readTerminalClientUse'>
-    }
+type HookReviewTerminalHost = RunOwnHandleRuntime & {
+  parts: {
+    input: AutomationRunTerminalHost['parts']['input']
+    tabClose: Pick<SessionTabClosingPart, 'closeTerminal'>
+    views: Pick<TerminalViewsPart, 'readTerminalClientUse'>
   }
+}
 
 async function isStillOnHookReview(
   runtime: HookReviewTerminalHost,

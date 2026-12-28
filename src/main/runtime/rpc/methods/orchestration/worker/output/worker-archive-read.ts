@@ -50,7 +50,7 @@ export async function readReleasingOrReleasedWorkerOutput(
   }
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     // A released chat's history is read from its closed session, which needs the host after a restart.
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   }
   return readArchivedWorkerOutput({ ...request, liveness })
 }

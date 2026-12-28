@@ -11,8 +11,6 @@ import {
   getInitialAutoManagedWorkspaceName,
   getInitialGitHubPrStartPointSelection
 } from './composer-decisions'
-import { keptSetupChoiceFor, type KeptSetupChoice } from './workspace-setup/kept-setup-choice'
-import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 
 export function useComposerAsyncState(
   groups: Pick<
@@ -20,44 +18,10 @@ export function useComposerAsyncState(
     'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const {
-    initialChoices,
-    initialGitHubWorkItem,
-    initialName,
-    initialNote,
-    initialProjectGroupId,
-    initialRepoId,
-    initialWorkspaceTarget,
-    keepsSetupChoice,
-    repos
-  } = groups.composerTargetStore
-  const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
+  const { initialChoices, initialGitHubWorkItem, initialName, initialNote, initialRepoId } =
+    groups.composerTargetStore
+  const { selectedRepo } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
-
-  const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
-  const { repoId } = groups.runtimeTargetSelection
-  const [lastKeptSetupChoice, setKeptSetupChoice] = useState<KeptSetupChoice | null>(
-    // A project group keeps its own answer.
-    initialRepoId && !initialProjectGroupId && initialChoices?.setupDecision
-      ? {
-          repoId: initialRepoId,
-          decision: initialChoices.setupDecision,
-          rowKey: initialChoices.setupDecisionRow,
-          hostId: initialWorkspaceTarget?.hostId
-        }
-      : null
-  )
-  const keptSetupChoice = keptSetupChoiceFor(lastKeptSetupChoice, repoId, selectedRepo, repos)
-  const selectedRowKey = selectedRepo && getRepoRowIdentity(selectedRepo)
-  const chooseSetupDecision = useCallback(
-    (decision: 'run' | 'skip'): void => {
-      setSetupDecision(decision)
-      if (keepsSetupChoice) {
-        setKeptSetupChoice({ repoId, decision, rowKey: selectedRowKey })
-      }
-    },
-    [keepsSetupChoice, repoId, selectedRowKey]
-  )
 
   const [creating, setCreating] = useState(false)
 
@@ -139,17 +103,7 @@ export function useComposerAsyncState(
 
   const nameInputRef = useRef<HTMLInputElement | null>(null)
 
-  const selectedRepoConnectionIdRef = useRef(selectedRepoConnectionId)
-
-  useEffect(() => {
-    selectedRepoConnectionIdRef.current = selectedRepoConnectionId
-  }, [selectedRepoConnectionId])
-
   return {
-    setupDecision,
-    setSetupDecision,
-    keptSetupChoice,
-    chooseSetupDecision,
     creating,
     setCreating,
     createError,
@@ -167,7 +121,6 @@ export function useComposerAsyncState(
     noteRef,
     smartSourceSelectionRef,
     composerRef,
-    nameInputRef,
-    selectedRepoConnectionIdRef
+    nameInputRef
   }
 }

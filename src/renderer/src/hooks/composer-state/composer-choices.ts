@@ -65,8 +65,8 @@ export function composerSnapshotSource(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'sparseCheckout'
-    | 'asyncComposerState'
-    | 'derivedComposerState'
+    | 'groupSetup'
+    | 'setupScript'
   >
 ): ComposerSnapshotSource {
   const {
@@ -76,17 +76,15 @@ export function composerSnapshotSource(
     selectedEphemeralVmRecipeId
   } = groups.runtimeTargetSelection
   const { note, taskSourceContext } = groups.sourceContextState
-  const { keptSetupChoice } = groups.asyncComposerState
+  const { keptChoice } = groups.setupScript
   const { selectedPresetId, request } = groups.sparseCheckout
   const identity = groups.workspaceIdentityState
-  const decision = isProjectGroupTarget
-    ? groups.derivedComposerState.groupSetup.decision
-    : keptSetupChoice?.decision
+  const decision = isProjectGroupTarget ? groups.groupSetup.decision : keptChoice?.decision
   return {
     choices: {
       note: note || undefined,
       setupDecision: decision ?? undefined,
-      setupDecisionRow: isProjectGroupTarget ? undefined : keptSetupChoice?.rowKey,
+      setupDecisionRow: isProjectGroupTarget ? undefined : keptChoice?.rowKey,
       sparse:
         selectedPresetId && request
           ? { presetId: selectedPresetId, directories: request.directories.join('\n') }

@@ -102,7 +102,6 @@ describe('closeFinishedBotChat', () => {
       folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
     }
     const runtime = asRuntime({
-      ensureStructuredAgentSessionHost: async () => {},
       bots: {
         list: () => bg.bots,
         assertEnabled: () => {},
@@ -115,6 +114,7 @@ describe('closeFinishedBotChat', () => {
           getBotsIncludingPending: () => bg.bots
         }),
       parts: {
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         chats: {
           chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
           chatTabPersonOf: () => 'owner' as const,

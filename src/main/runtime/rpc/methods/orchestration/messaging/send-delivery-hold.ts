@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { RuntimeKey } from '../../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
@@ -126,7 +128,10 @@ export async function withDeliveryHoldWarning<T>(
     armStrandedDispatchMailCheck(runtime, db, recipient, id)
   }
   const prior = 'warnings' in sent && Array.isArray(sent.warnings) ? sent.warnings : []
-  return { ...sent, warnings: [...prior, result.warning] }
+  return { ...sent, warnings: [...prior, result.warning] } satisfies AddedReplyField<
+    OrchestrationSendResult,
+    'warnings'
+  >
 }
 
 // A refused lifecycle message is stored as a status rejection the receipt already reports; it is not
