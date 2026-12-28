@@ -6,6 +6,19 @@ import type { BrowserLinkPlacement } from '../navigation/visible-browser-link-ta
 import { queueBrowserPageInitialReferrer } from '../navigation/browser-page-initial-referrer'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 
+// Match urlTabTitle: omit queries and hashes so persisted tab labels cannot retain credentials/tokens.
+function initialTabTitle(url: string): string {
+  try {
+    const parsed = new URL(url)
+    if (parsed.host || parsed.protocol === 'file:') {
+      return `${parsed.host}${parsed.pathname === '/' ? '' : parsed.pathname}`
+    }
+  } catch {
+    return redactKagiSessionToken(url)
+  }
+  return redactKagiSessionToken(url)
+}
+
 export function openUrlInTabBesideBrowserPage(args: {
   sourcePageId: string
   worktreeId: string
@@ -24,7 +37,7 @@ export function openUrlInTabBesideBrowserPage(args: {
   const sourceUnifiedTab = resolveBrowserSourceUnifiedTab(store, sourcePageId, worktreeId)
   const created = store.createBrowserTab(worktreeId, url, {
     // Why: a Kagi private-session search URL carries a token; only the stored URL is redacted.
-    title: redactKagiSessionToken(url),
+    title: initialTabTitle(url),
     activate,
     ...placement,
     ...(sourceUnifiedTab ? { afterTabId: sourceUnifiedTab.id } : {}),
