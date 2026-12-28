@@ -18,6 +18,7 @@ import { sourceImportPath } from '../../workspace/source-imports/source-import-p
 
 // The catalog includes every method, even those behind a dark switch.
 const SIDEBAR_INPUTS = 'main'
+const BUN_FLAGS = ['--no-env-file', '--no-install']
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..', '..')
 const SHARED_DIR = path.join(REPO_ROOT, 'src', 'shared')
 const CONTRACT_DIR = path.join(SHARED_DIR, 'rpc-contract')
@@ -282,7 +283,8 @@ function formatted(source) {
     const file = path.join(buildDir, 'generated.ts')
     writeFileSync(file, source)
     const { command, prefixArgs } = resolveOxcCliInvocation('oxfmt', 'oxfmt', REPO_ROOT)
-    execFileSync(command, [...prefixArgs, '--write', file], {
+    const flags = typeof Bun === 'undefined' ? [] : BUN_FLAGS
+    execFileSync(command, [...flags, ...prefixArgs, '--write', file], {
       stdio: 'ignore',
       windowsHide: true
     })
@@ -323,7 +325,7 @@ const bun = typeof Bun === 'undefined' && resolvePinnedBunExecutable(REPO_ROOT)
 if (bun) {
   const result = spawnSync(
     bun,
-    ['--no-env-file', '--no-install', '--conditions=orca-source', ...process.argv.slice(1)],
+    [...BUN_FLAGS, '--conditions=orca-source', ...process.argv.slice(1)],
     {
       stdio: 'inherit',
       windowsHide: true
