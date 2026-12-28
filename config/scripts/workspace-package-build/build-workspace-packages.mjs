@@ -10,7 +10,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import {
   isXtermBuildInput,
   OUTPUT_DIRECTORIES as XTERM_OUTPUT_DIRECTORIES
@@ -50,7 +50,7 @@ function listFiles(directory, skipped = new Set(), include, base = directory) {
       return []
     }
     const path = join(directory, entry.name)
-    const file = relative(base, path).replaceAll('\\', '/')
+    const file = relative(base, path).split(sep).join('/')
     if (skipped.has(file) || (include && !include(file))) {
       return []
     }
