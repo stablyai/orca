@@ -117,8 +117,12 @@ function context(callerSessionId?: string) {
           turnId: 2
         })
       }),
-      getOrchestrationDb: () => actsForDb,
-      getExistingOrchestrationDb: () => actsForDb,
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => actsForDb,
+          getExistingOrchestrationDb: () => actsForDb
+        }
+      },
       listAutomationRuns: () => []
     },
     ...(callerSessionId

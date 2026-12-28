@@ -1,7 +1,19 @@
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '@/store/types'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { agentPaneConversationForEntry } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
 import { resolveRuntimePaneTitleLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
+  UNRESOLVED_OWNER_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import {
+  getManagedOrcadSshTargetId,
+  type ManagedOrcadEnvironmentSummary
+} from '#shared/execution-host/managed-orcad-execution-host'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   parseLegacyNumericPaneKey,
@@ -27,7 +39,9 @@ export type OriginalPaneState = Pick<
   | 'tabsByWorktree'
   | 'terminalLayoutsByTabId'
 > &
-  WorktreeRuntimeOwnerState
+  Omit<WorktreeRuntimeOwnerState, 'runtimeEnvironments'> & {
+    runtimeEnvironments?: readonly ManagedOrcadEnvironmentSummary[]
+  }
 
 function agentMatches(session: AiVaultSession, agent: string | undefined): boolean {
   return agent === session.agent
@@ -181,6 +195,52 @@ export function resolveOriginalPaneTarget(args: {
   return { paneKey, worktreeId, tabId: legacy.tabId, leafId }
 }
 
+/** This computer lists its WSL distros' transcripts, and an SSH host's managed server lists that host's. */
+function hostsShareTranscripts(
+  state: OriginalPaneState,
+  paneHostId: ExecutionHostId,
+  sessionHostId: ExecutionHostId
+): boolean {
+  return (state.runtimeEnvironments ?? []).some((environment) => {
+    const serverHostId = toRuntimeExecutionHostId(environment.id)
+    if (serverHostId !== paneHostId && serverHostId !== sessionHostId) {
+      return false
+    }
+    const otherHostId = serverHostId === paneHostId ? sessionHostId : paneHostId
+    if (environment.orcadDeployment?.kind === 'wsl') {
+      return otherHostId === LOCAL_EXECUTION_HOST_ID
+    }
+    const sshTargetId = getManagedOrcadSshTargetId(environment)
+    return sshTargetId !== null && otherHostId === toSshExecutionHostId(sshTargetId)
+  })
+}
+
+/** False only when the pane's workspace is known to be on a host that can't hold the row's transcript. */
+export function isSessionHostWorkspace(
+  state: OriginalPaneState,
+  worktreeId: string,
+  session: Pick<AiVaultSession, 'executionHostId'>
+): boolean {
+  // Two hosts can publish one workspace id; the selected copy doesn't say where the pane runs.
+  const unselected = { ...state, activeWorkspaceExecutionHostId: null }
+  const paneHostId = getKnownExecutionHostIdForWorktree(unselected, worktreeId)
+  return (
+    paneHostId === null ||
+    paneHostId === UNRESOLVED_OWNER_HOST_ID ||
+    paneHostId === session.executionHostId ||
+    hostsShareTranscripts(state, paneHostId, session.executionHostId)
+  )
+}
+
+/** The pane a hint names, unless it is on another host: two hosts can hold one session id. */
+export function resolveSessionPaneTarget(
+  session: Pick<AiVaultSession, 'executionHostId'>,
+  args: Parameters<typeof resolveOriginalPaneTarget>[0]
+): AiVaultOriginalPaneTarget | null {
+  const target = resolveOriginalPaneTarget(args)
+  return target && isSessionHostWorkspace(args.state, target.worktreeId, session) ? target : null
+}
+
 export function findOriginalAiVaultSessionPane(
   state: OriginalPaneState,
   session: AiVaultSession
@@ -192,7 +252,7 @@ export function findOriginalAiVaultSessionPane(
       agentMatches(session, entry.agentType) &&
       providerSessionMatches(session, entry.providerSession?.id)
     ) {
-      const target = resolveOriginalPaneTarget({
+      const target = resolveSessionPaneTarget(session, {
         state,
         paneKey: entry.paneKey,
         worktreeIdHint: entry.worktreeId,
@@ -207,7 +267,7 @@ export function findOriginalAiVaultSessionPane(
       entry.providerSession === undefined &&
       promptsMatchSession(session, entry)
     ) {
-      const target = resolveOriginalPaneTarget({
+      const target = resolveSessionPaneTarget(session, {
         state,
         paneKey: entry.paneKey,
         worktreeIdHint: entry.worktreeId,
@@ -227,7 +287,7 @@ export function findOriginalAiVaultSessionPane(
     ) {
       continue
     }
-    const target = resolveOriginalPaneTarget({
+    const target = resolveSessionPaneTarget(session, {
       state,
       paneKey: conversation.paneKey,
       worktreeIdHint: conversation.worktreeId
@@ -248,7 +308,7 @@ export function findOriginalAiVaultSessionPane(
       agentMatches(session, record.agent) &&
       providerSessionMatches(session, record.providerSession?.id)
     ) {
-      const target = resolveOriginalPaneTarget({
+      const target = resolveSessionPaneTarget(session, {
         state,
         paneKey: record.paneKey,
         worktreeIdHint: record.worktreeId,

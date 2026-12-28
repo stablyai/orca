@@ -201,6 +201,10 @@ export class AcpStructuredOptions {
     this.picked.add(key)
   }
 
+  get settledSelection() {
+    return this.writing || this.unsettled.size ? null : (this.selectorProof ?? this.currentValues())
+  }
+
   adoptConfigOptions(configOptions: SessionConfigOption[] | null | undefined): void {
     if (!configOptions) {
       return

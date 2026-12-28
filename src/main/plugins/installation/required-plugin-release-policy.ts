@@ -1,4 +1,4 @@
-import { satisfies } from 'semver'
+import satisfies from 'semver/functions/satisfies'
 import type { PluginMarketplaceGitSource } from '#shared/plugins/catalog/plugin-marketplace'
 import {
   isCommunityPluginChannel,

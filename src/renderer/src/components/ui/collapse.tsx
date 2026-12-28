@@ -236,4 +236,39 @@ function HorizontalCollapse({
   )
 }
 
-export { Collapse, HorizontalCollapse }
+type ExitContentProps = { active: boolean; content: React.ReactNode }
+
+// Holds the last active content while Radix plays the exit. Schedules no updates, so fresh values cannot loop.
+class ExitContent extends React.Component<ExitContentProps, { content: React.ReactNode }> {
+  state = { content: this.props.content }
+
+  static getDerivedStateFromProps({
+    active,
+    content
+  }: ExitContentProps): { content: React.ReactNode } | null {
+    return active ? { content } : null
+  }
+
+  render(): React.ReactNode {
+    return this.state.content
+  }
+}
+
+/** `Collapse` for a nullable value: null closes it while the last content stays inert until the exit ends. */
+function CollapsePresence<T>({
+  value,
+  children,
+  ...props
+}: Pick<CollapseProps, 'id' | 'role' | 'className'> & {
+  value: T | null
+  children: (value: T) => React.ReactNode
+}): React.JSX.Element {
+  const active = value !== null
+  return (
+    <Collapse {...props} open={active}>
+      <ExitContent active={active} content={active ? children(value) : null} />
+    </Collapse>
+  )
+}
+
+export { Collapse, CollapsePresence, HorizontalCollapse }

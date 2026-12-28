@@ -28,7 +28,7 @@ describe('placement during a main-owned terminal close', () => {
       })
       const stopStarted = Promise.withResolvers<void>()
       const stopResult = Promise.withResolvers<boolean>()
-      runtime.setPtyController({
+      runtime.parts.ptyHost.setPtyController({
         write: () => true,
         kill: () => false,
         getForegroundProcess: async () => null,

@@ -38,7 +38,7 @@ function isEditorTabView(value: unknown): value is EditorTabView {
   return (
     isPlainRecord(value) &&
     EDITOR_VIEW_MODES.has(value.mode) &&
-    (value.mode !== 'edit' || isPlainRecord(value.conflict))
+    (value.mode !== 'edit' || value.conflict === undefined || isPlainRecord(value.conflict))
   )
 }
 

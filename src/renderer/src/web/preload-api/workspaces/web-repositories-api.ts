@@ -1,7 +1,6 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { legacyBaseRefSearchResult } from '../../../../../shared/worktree/base-refs/base-ref-search-result'
-import type { CloneTargetCheck } from '../../../../../shared/git/clone/clone-target-check'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { ProjectOrderFileState } from '#shared/project-order-file/canonical-project-order'
 import { getRuntimeDefaultCreateProjectParent } from '@/components/sidebar/project-admission/create/runtime-create-project-parent'
 import {
@@ -22,11 +21,10 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
 
   return {
     list: async () => {
-      const owned = await callRuntimeResultWithOwner<{
-        repos: Repo[]
-        canonicalProjectOrder?: string[]
-        canonicalProjectOrderActive?: boolean
-      }>('repo.list')
+      const owned =
+        await callRuntimeResultWithOwner<
+          Extract<RpcResultByMethod['repo.list'], { repos: unknown }>
+        >('repo.list')
       if (Array.isArray(owned.result.canonicalProjectOrder)) {
         projectOrderRevision += 1
         const projects = owned.result.canonicalProjectOrder
@@ -49,10 +47,7 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
     listHostCatalogSnapshots: async () => ({}),
     add: async ({ path, kind, displayName }) => {
       invalidateRuntimeWorktreeCaches()
-      const owned = await callRuntimeResultWithOwner<{ repo: Repo } | { error: string }>(
-        'repo.add',
-        { path, kind, displayName }
-      )
+      const owned = await callRuntimeResultWithOwner('repo.add', { path, kind, displayName })
       return withRuntimeRepoMutationOwner(owned.result, owned.hostId)
     },
     // Why: host-scoped forget targets a desktop-owned SSH host; a paired web client has one runtime and no ghost-host state.
@@ -65,7 +60,7 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
       throw new Error('Host-scoped project reordering is unavailable in paired web clients.')
     },
     update: async ({ repoId, updates }) => {
-      const owned = await callRuntimeResultWithOwner<{ repo: Repo }>('repo.update', {
+      const owned = await callRuntimeResultWithOwner('repo.update', {
         repo: repoId,
         updates
       })
@@ -76,7 +71,7 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
     pickDirectory: () => Promise.resolve(null),
     clone: async ({ url, destination, folderName, displayName }) => {
       invalidateRuntimeWorktreeCaches()
-      const owned = await callRuntimeResultWithOwner<{ repo: Repo }>(
+      const owned = await callRuntimeResultWithOwner(
         'repo.clone',
         { url, destination, folderName, displayName },
         10 * 60_000
@@ -84,18 +79,14 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
       return withRuntimeRepoOwner(owned.result.repo, owned.hostId)
     },
     checkCloneTarget: async (args) =>
-      (await callRuntimeResult<{ target: CloneTargetCheck }>('repo.checkCloneTarget', args)).target,
+      (await callRuntimeResult('repo.checkCloneTarget', args)).target,
     cloneAbort: () => Promise.resolve(),
     create: async ({ parentPath, name, kind }) => {
       invalidateRuntimeWorktreeCaches()
-      const owned = await callRuntimeResultWithOwner<{ repo: Repo } | { error: string }>(
-        'repo.create',
-        { parentPath, name, kind }
-      )
+      const owned = await callRuntimeResultWithOwner('repo.create', { parentPath, name, kind })
       return withRuntimeRepoMutationOwner(owned.result, owned.hostId)
     },
-    isGitAvailable: async () =>
-      (await callRuntimeResult<{ available: boolean }>('repo.gitAvailable')).available,
+    isGitAvailable: async () => (await callRuntimeResult('repo.gitAvailable')).available,
     getDefaultCreateProjectParent: async () =>
       getRuntimeDefaultCreateProjectParent(requireActiveEnvironment().id, 15_000),
     onCloneProgress: () => noopUnsubscribe,
@@ -106,17 +97,14 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
       }),
     searchBaseRefs: async ({ repoId, query, limit }) =>
       (
-        await callRuntimeResult<{ refs: string[] }>('repo.searchRefs', {
+        await callRuntimeResult('repo.searchRefs', {
           repo: repoId,
           query,
           limit
         })
       ).refs,
     searchBaseRefDetails: async ({ repoId, query, limit }) => {
-      const result = await callRuntimeResult<{
-        refs: string[]
-        refDetails?: { refName: string; localBranchName: string }[]
-      }>('repo.searchRefs', {
+      const result = await callRuntimeResult('repo.searchRefs', {
         repo: repoId,
         query,
         limit

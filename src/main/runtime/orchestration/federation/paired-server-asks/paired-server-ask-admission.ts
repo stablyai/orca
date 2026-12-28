@@ -23,7 +23,7 @@ const admitting = new Set<string>()
 class AskNoLongerAdmitted extends Error {}
 
 async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const parsed = ClientAskPayload.safeParse(safeJson(row.payload))
   // The pairing the ask came under, kept here: admitting needs no connection, and the answer goes
   // back when the server is reached again.
@@ -40,7 +40,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
     return
   }
   // Named as this computer's own catalog names it, never as the server says.
-  const server = await runtime
+  const server = await runtime.parts.orchestration
     .resolveOrchestrationWorkerServer(row.environment_id)
     .catch(() => null)
   const serverName = server ? toSafeDisplayLine(pairedServerLabel(server).name) : ''
@@ -54,8 +54,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
   }
   let dropped = false
   try {
-    const runtimeId =
-      typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+    const runtimeId = runtime.parts.host.getRuntimeId()
     const routed = await deliverPeerMailToBot(
       runtime,
       // By the bot id its card showed, so a rename while it waited never sends it to another bot.
@@ -67,9 +66,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       },
       pairing,
       peerMailSenderSnapshot(ask.senderLabel, ask.sender, {
-        ownInstallationId: runtimeId
-          ? getPublishedHostDescriptor(runtimeId)?.installationId
-          : undefined,
+        ownInstallationId: getPublishedHostDescriptor(runtimeId)?.installationId,
         verifiedHostId,
         teammate: stripBotIdentity
       }),
@@ -119,7 +116,7 @@ export async function admitPairedServerAsks(
   runtime: OrcaRuntimeService,
   environmentId?: string
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   for (const row of listPairedServerAsks(db, { state: 'admit', environmentId })) {
     if (admitting.has(row.message_id)) {
       continue

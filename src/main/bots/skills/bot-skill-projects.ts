@@ -252,7 +252,7 @@ export async function linkedSkillProjects(
   folder: string,
   disabledSkills?: ReadonlySet<string>
 ): Promise<{
-  linked: LinkedSkills
+  linked: Omit<LinkedSkills, 'codeWork'>
   unread: readonly string[]
   offline: readonly OfflineSkillProject[]
 }> {
@@ -269,7 +269,7 @@ export async function linkedSkillProjects(
     }
     return read
   })
-  const linked: LinkedSkills = {
+  const linked: Omit<LinkedSkills, 'codeWork'> = {
     root: { skillsRoot: join(folder, 'skills'), pluginDir: folder, linksOut: true },
     projects: scanned.projects.map(({ repo, skills }) => ({
       name: repo.displayName,
