@@ -69,6 +69,17 @@ Do not add tests by default, including for bug fixes: add one only for logic whe
 
 ### Targeting Local Tests
 
+`pnpm test:targets` previews the direct unit test files that `pnpm check:changed` would select for the current diff. It includes committed changes since the merge base, staged and unstaged edits, and untracked files. It starts no test workers and leaves the preflight cache alone.
+
+Pass repository-relative files to preview specific edits, even before changing them. Use `--base=HEAD` for just the working tree and index, or `--json` for a path array.
+
+The list follows preflight’s direct import and colocated test rules. It can include mobile tests for shared code. Mobile-only changes can return an empty list because they use separate CI jobs. Dynamic dependencies and transitive imports can also need additional tests.
+
+```bash
+pnpm test:targets src/shared/automations/scheduling/automation-schedule-parsing.ts
+pnpm test:targets --base=HEAD --json
+```
+
 Use `pnpm test`, not raw `vitest`: only it keeps the transform cache that makes repeat runs fast.
 
 ```bash
