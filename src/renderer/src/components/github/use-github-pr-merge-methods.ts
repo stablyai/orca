@@ -1,15 +1,25 @@
 import { useMemo } from 'react'
 import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
-import type { GitHubPRMergeMethodSettings } from '#shared/github/pull-requests/pull-request-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
-export function useGitHubPRMergeMethods(settings?: GitHubPRMergeMethodSettings | null) {
+export function useGitHubPRMergeMethods(
+  pr: Pick<PRInfo, 'mergeMethodSettings' | 'baseRefName' | 'stack'> | null | undefined
+) {
+  const settings = pr?.mergeMethodSettings
+  const target = pr?.stack?.baseRefName ?? pr?.baseRefName
   const preferred = useAppStoreKey('settings', (s) => s?.githubMergeMethod)
   return useMemo(() => {
-    // Only override a known choice: the resolver also handles missing repository metadata.
-    if (preferred && preferred !== 'github' && settings?.allowedMethods[preferred] === true) {
+    // Tasks rows can have repository defaults without any rules for the target branch.
+    if (
+      target &&
+      settings?.checkedBaseRef === target &&
+      preferred &&
+      preferred !== 'github' &&
+      settings.allowedMethods[preferred] === true
+    ) {
       return resolveGitHubPRMergeMethods({ ...settings, defaultMethod: preferred })
     }
     return resolveGitHubPRMergeMethods(settings)
-  }, [settings, preferred])
+  }, [settings, target, preferred])
 }

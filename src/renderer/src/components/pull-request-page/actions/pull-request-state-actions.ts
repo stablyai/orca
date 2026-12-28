@@ -70,7 +70,7 @@ export function usePullRequestStateActions({
   const patchWorkItem = appStoreActions.patchWorkItem
   const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const confirm = useConfirmationDialog()
-  const mergeMethods = useGitHubPRMergeMethods(item.mergeMethodSettings)
+  const mergeMethods = useGitHubPRMergeMethods(item)
   const mergeTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? repoId ?? null, sourceContext))
   )

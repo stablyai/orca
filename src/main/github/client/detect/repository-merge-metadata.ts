@@ -130,7 +130,7 @@ async function readRepositoryMergeMetadata(
       autoMergeAllowed
       mergeQueue(branch: $branch) { id }
       ref(qualifiedName: $qualified) {
-        rules(first: 50) { nodes { type${withRuleMergeMethods ? ' parameters { ... on PullRequestParameters { allowedMergeMethods } }' : ''} } }
+        rules(first: 50) { pageInfo { hasNextPage } nodes { type${withRuleMergeMethods ? ' parameters { ... on PullRequestParameters { allowedMergeMethods } }' : ''} } }
       }
     }
   }`
@@ -184,6 +184,7 @@ async function readRepositoryMergeMetadata(
           mergeQueue?: { id?: unknown } | null
           ref?: {
             rules?: {
+              pageInfo?: { hasNextPage?: boolean }
               nodes?:
                 | ({
                     type?: unknown
@@ -196,8 +197,20 @@ async function readRepositoryMergeMetadata(
       }
     } = JSON.parse(stdout)
     const repository = parsed.data?.repository
+    const rules = repository?.ref?.rules
+    // Repo-only reads, truncated pages and older GHES replies cannot authorize an override.
+    const checkedBaseRef =
+      branchName &&
+      rules?.pageInfo?.hasNextPage === false &&
+      rules.nodes?.every(
+        (rule) =>
+          typeof rule?.type === 'string' &&
+          (rule.type !== 'PULL_REQUEST' || Array.isArray(rule.parameters?.allowedMergeMethods))
+      )
+        ? branchName
+        : undefined
     // GitHub enforces every PULL_REQUEST rule on the branch, so a method must pass all of them.
-    const ruleMergeMethods = (repository?.ref?.rules?.nodes ?? []).flatMap((rule) =>
+    const ruleMergeMethods = (rules?.nodes ?? []).flatMap((rule) =>
       rule?.type === 'PULL_REQUEST' && Array.isArray(rule.parameters?.allowedMergeMethods)
         ? [rule.parameters.allowedMergeMethods]
         : []
@@ -220,7 +233,9 @@ async function readRepositoryMergeMetadata(
       autoMergeAllowed:
         typeof repository?.autoMergeAllowed === 'boolean' ? repository.autoMergeAllowed : null,
       viewerCanMerge: viewerPermissionAllowsMerge(repository?.viewerPermission),
-      ...(mergeMethodSettings ? { mergeMethodSettings } : {})
+      ...(mergeMethodSettings
+        ? { mergeMethodSettings: { ...mergeMethodSettings, checkedBaseRef } }
+        : {})
     }
     // Missing repository data remains unknown and retries on the short TTL.
     publish(

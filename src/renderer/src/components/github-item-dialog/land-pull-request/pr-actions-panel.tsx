@@ -47,7 +47,7 @@ export function PRActionsPanel({
   const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const actionItem = { ...item, state: localState }
   const mergePresentation = presentGitHubPRMergeState(actionItem, t)
-  const mergeMethods = useGitHubPRMergeMethods(actionItem.mergeMethodSettings)
+  const mergeMethods = useGitHubPRMergeMethods(actionItem)
   const mergeTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? repoId ?? null, sourceContext))
   )

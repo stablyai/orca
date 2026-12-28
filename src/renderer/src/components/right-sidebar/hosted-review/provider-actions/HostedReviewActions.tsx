@@ -151,7 +151,7 @@ export default function HostedReviewActions({
     languageRevision,
     t
   ])
-  const mergeMethods = useGitHubPRMergeMethods(isGitLab ? null : githubPR?.mergeMethodSettings)
+  const mergeMethods = useGitHubPRMergeMethods(isGitLab ? null : githubPR)
   const { merging, readying, stateUpdating, actionError } = actionState
   const {
     handleMerge,

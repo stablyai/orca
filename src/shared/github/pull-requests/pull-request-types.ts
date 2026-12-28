@@ -24,6 +24,8 @@ export type GitHubPRMergeMethod = 'merge' | 'squash' | 'rebase'
 
 export type GitHubPRMergeMethodSettings = {
   defaultMethod: GitHubPRMergeMethod
+  /** Present only when allowedMethods includes the complete rules for this target branch. */
+  checkedBaseRef?: string
   allowedMethods: Record<GitHubPRMergeMethod, boolean>
 }
 

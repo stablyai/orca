@@ -45,7 +45,7 @@ export function PRMergeCell({
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, repo?.id ?? null, sourceContext))
   )
-  const mergeMethods = useGitHubPRMergeMethods(item.mergeMethodSettings)
+  const mergeMethods = useGitHubPRMergeMethods(item)
   if (item.type !== 'pr') {
     return (
       <span className="text-[11px] text-muted-foreground">
