@@ -18329,9 +18329,9 @@
             "incompatible": "Atualizar servidor",
             "incompatibleDescription": "Este servidor é muito antigo para delimitar automações por host. Atualize-o para gerenciar automações aqui.",
             "viewOnly": "Somente visualização",
-            "targetRemovedDescription": "Este host foi removido, então as automações dele não podem mais ser editadas ou executadas a partir daqui.",
-            "targetUnverifiedDescription": "Este host não foi verificado desde que a conexão caiu, então as automações dele não podem ser editadas ou executadas a partir daqui.",
-            "targetUnregisteredDescription": "Este host não tem registro, então as automações dele não podem ser editadas ou executadas a partir daqui."
+            "targetRemovedDescription": "Este host foi removido, então suas automações não podem mais ser editadas ou executadas a partir daqui.",
+            "targetUnverifiedDescription": "Este host não foi verificado desde que sua conexão caiu, então suas automações não podem ser editadas ou executadas a partir daqui.",
+            "targetUnregisteredDescription": "Este host não tem registro, então suas automações não podem ser editadas ou executadas a partir daqui."
           },
           "action": {
             "retry": "Tentar novamente",
@@ -18507,7 +18507,7 @@
         "emptyState": {
           "unknownHost": "este host",
           "hostLoading": "Carregando host…",
-          "hostLoadingDetail": "Aguardando {{hostLabel}} relatar as automações dele.",
+          "hostLoadingDetail": "Aguardando {{hostLabel}} relatar suas automações.",
           "hostError": "As automações não puderam ser carregadas de {{hostLabel}}",
           "hostUnavailableDetail": "Não foi possível alcançar o host, então suas automações são desconhecidas.",
           "hostIncompatibleDetail": "Este servidor é muito antigo para delimitar automações por host.",
