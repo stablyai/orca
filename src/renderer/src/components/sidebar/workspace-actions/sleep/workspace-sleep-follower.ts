@@ -33,8 +33,8 @@ type FollowedSleep = {
   selectionBeforeSleep: WorkspaceSelection | null
   /** By tab, the panes this sleep put to sleep in a tab window, which keeps showing them. */
   paneKeysInView: Map<string, string[]>
-  /** The tabs with a live terminal when the sleep began, as they were then. */
-  runningTabs: Map<string, RunningTab>
+  /** The tabs with a live terminal when the sleep began, and their generation then. */
+  runningTabs: Map<string, number>
 }
 
 const followed = new Map<string, FollowedSleep>()
@@ -95,44 +95,34 @@ function forgetSleepOfLeavingTabs(
   })
 }
 
-type RunningTab = { generation: number; ptyIds: readonly string[] }
-
-function runningTabsOf(worktreeId: string): Map<string, RunningTab> {
+function runningTabGenerations(worktreeId: string): Map<string, number> {
   const { tabsByWorktree, ptyIdsByTabId } = useAppStore.getState()
   return new Map(
     (tabsByWorktree[worktreeId] ?? [])
       .filter((tab) => tabHasLivePty(ptyIdsByTabId, tab.id))
-      .map((tab) => [tab.id, { generation: tab.generation ?? 0, ptyIds: ptyIdsByTabId[tab.id] }])
+      .map((tab) => [tab.id, tab.generation ?? 0])
   )
 }
 
 /**
- * A shown workspace starts its stopped terminals again, however the sleep ended: activating it while
- * they were still listed as running did not, nor does it when others still run. A split tab remounts
- * whole, and its panes that still run attach again.
- * Only what this sleep stopped, since a tab that had ended before must stay ended; `allDead` lifts that.
+ * A shown workspace starts its stopped tabs again, however the sleep ended: activating it while they
+ * were still listed as running did not, nor does it when others still run. Not a split tab with a pane
+ * that still runs: a remount restarts all panes, and a host does not reattach one it tried to stop.
+ * Only tabs this sleep stopped, since one that had ended before must stay ended; `allDead` lifts that.
  */
 function remountStoppedTabs(
   worktreeId: string,
-  running: ReadonlyMap<string, RunningTab> | undefined,
+  running: ReadonlyMap<string, number> | undefined,
   allDead: boolean
 ): void {
   if (!isTabWindow() && useAppStore.getState().activeWorktreeId !== worktreeId) {
     return
   }
   useAppStore.setState((current) => {
-    const isWakeable = (tab: { id: string; generation?: number }): boolean => {
-      if (allDead) {
-        return !tabHasLivePty(current.ptyIdsByTabId, tab.id)
-      }
-      const before = running?.get(tab.id)
-      const live = current.ptyIdsByTabId[tab.id] ?? []
-      return (
-        // A newer generation was remounted already.
-        before?.generation === (tab.generation ?? 0) &&
-        before.ptyIds.some((ptyId) => !live.includes(ptyId))
-      )
-    }
+    const isWakeable = (tab: { id: string; generation?: number }): boolean =>
+      !tabHasLivePty(current.ptyIdsByTabId, tab.id) &&
+      // A newer generation was remounted already.
+      (allDead || running?.get(tab.id) === (tab.generation ?? 0))
     if (!(current.tabsByWorktree[worktreeId] ?? []).some(isWakeable)) {
       return current
     }
@@ -162,7 +152,7 @@ export function followWorkspaceSleep(
     previous?.settle({ failed: true, stoppedPtyIds: [] })
     const state = useAppStore.getState()
     const wasActive = !staysShown && state.activeWorktreeId === worktreeId
-    const runningTabs = runningTabsOf(worktreeId)
+    const runningTabs = runningTabGenerations(worktreeId)
     const selectionBeforeSleep = wasActive ? captureWorkspaceSelection(state) : null
     // Why first: clearing the active workspace unmounts its panes, whose exits must not stamp activity.
     markWorktreeSleepIntent(worktreeId)

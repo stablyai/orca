@@ -137,7 +137,7 @@ it('restarts the stopped terminals of a workspace reopened before another copy f
   })
 
   const generations = useAppStore.getState().tabsByWorktree[WT]?.map((tab) => tab.generation)
-  expect(generations).toEqual([1, 0, 0, 1])
+  expect(generations).toEqual([1, 0, 0, 0])
   expect(useAppStore.getState().ptyIdsByTabId[splitTab.id]).toEqual(['pty-kept-pane'])
 })
 
