@@ -25,6 +25,15 @@ export type JournalForkPreparationResult =
 
 const MAX_ROWS = 64
 const MAX_BYTES = 1024 * 1024
+// By message, not by acceptance: a failed send was never accepted.
+const VISIBLE_SUBMISSIONS_AFTER_CLEAR = `SELECT item.ordinal,submission.payload_json
+  FROM journal_items item INDEXED BY journal_items_user_message
+  CROSS JOIN journal_submission_attempts submission INDEXED BY journal_submission_item
+    ON submission.session_id=item.session_id AND submission.epoch=item.epoch
+      AND submission.item_id=item.item_id AND submission.current=1
+  WHERE item.session_id=? AND item.epoch=? AND item.hidden=0 AND item.kind='message'
+    AND item.message_role='user' AND item.ordinal>? AND item.sequence>?
+  ORDER BY item.ordinal LIMIT ?`
 
 /** One reserved connection, with disk-backed preparation surviving only this finite copy. */
 export class JournalForkPreparation {
@@ -108,9 +117,18 @@ export class JournalForkPreparation {
         case 'submissions': {
           let exhausted = true
           for (const row of this.db
-            .prepare(`SELECT ordinal,payload_json FROM journal_submission_attempts
-            WHERE session_id=? AND epoch=? AND current=1 AND ordinal>? AND (?=0 OR accepted_sequence IS NULL OR accepted_sequence>?) ORDER BY ordinal LIMIT ?`)
-            .iterate(...prefix, this.after, this.floor, this.floor, MAX_ROWS - units)) {
+            .prepare(
+              this.floor
+                ? VISIBLE_SUBMISSIONS_AFTER_CLEAR
+                : `SELECT ordinal,payload_json FROM journal_submission_attempts
+            WHERE session_id=? AND epoch=? AND current=1 AND ordinal>? ORDER BY ordinal LIMIT ?`
+            )
+            .iterate(
+              ...prefix,
+              this.after,
+              ...(this.floor ? [this.floor] : []),
+              MAX_ROWS - units
+            )) {
             const submission: AgentJournalSubmission = JSON.parse(String(row.payload_json))
             const keys = savedRewindKeys([submission])
             const itemId = agentJournalItemKey({

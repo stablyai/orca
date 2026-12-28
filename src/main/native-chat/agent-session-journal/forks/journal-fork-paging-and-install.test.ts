@@ -195,16 +195,25 @@ it('paginates fork headers past page 1 with clear floor, a failed send and equal
       )
     }
     const failedId = 'orca:msg-5'
-    db.prepare(
+    const insertFailed = db.prepare(
       `INSERT INTO journal_submission_attempts(session_id,epoch,message_id,attempt_sequence,attempt_index,current,item_id,ordinal,submitted_at,fingerprint,dispatch_state,payload_json)
-       VALUES(?,?,'msg-5',1,0,1,?,1,?,'fp-5','rejected',?)`
-    ).run(
-      sessionId,
-      epoch,
-      failedId,
-      BASE_TIME,
-      JSON.stringify({ clientMessageId: 'msg-5', dispatchState: 'rejected' })
+       VALUES(?,?,?,1,0,1,?,?,?,?,'rejected',?)`
     )
+    for (const [ordinal, [messageId, itemId]] of [
+      ['old', 'before-clear'],
+      ['msg-5', failedId]
+    ].entries()) {
+      insertFailed.run(
+        sessionId,
+        epoch,
+        messageId,
+        itemId,
+        ordinal,
+        BASE_TIME,
+        messageId,
+        JSON.stringify({ clientMessageId: messageId, dispatchState: 'rejected' })
+      )
+    }
     const lastId = expectedIds.at(-1)!
     const read = readJournalDomainForkBoundary(
       new JournalSqlScope(db, sessionId, epoch),
