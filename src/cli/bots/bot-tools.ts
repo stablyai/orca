@@ -25,6 +25,9 @@ import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-in
 import { callBots, findBot } from './bot'
 import { assertHostCapability, driveHostSignInAs } from '../accounts/host-sign-in-driver'
 
+/** Without `authorizationUrl` when the host opened the browser itself. */
+type ConnectOutput = { authorizationUrl?: string | null; attemptId?: string }
+
 const INHERITED_CONFIG_AGENTS: ReadonlySet<string> = new Set([
   'claude',
   'codex',
@@ -302,7 +305,7 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
       ...(await target({ flags, client })),
       name
     })
-    printResult(result, json, ({ authorizationUrl }) =>
+    printResult(result, json, ({ authorizationUrl }: ConnectOutput) =>
       authorizationUrl
         ? `Ask your owner to open this page and sign in to ${name}:\n${authorizationUrl}\nIf their browser then shows a page that can't load, finish with \`orca bot tools connect ${name} --finish <that address>\`.`
         : `The sign-in page for ${name} opened in the browser.`
