@@ -57,6 +57,7 @@ function cachedDefinitionPreview(
 function openCrossFileDefinition(
   source: Monaco.editor.ICodeEditor,
   target: PendingCrossFileTarget,
+  diskModel: Monaco.editor.ITextModel | null,
   selectionOrPosition?: Monaco.IRange | Monaco.IPosition
 ): boolean {
   const state = useAppStore.getState()
@@ -73,6 +74,7 @@ function openCrossFileDefinition(
     mode: 'edit'
   })
 
+  const lineContent = diskModel?.getLinesContent()[line - 1]
   const language = detectLanguage(target.relativePath)
   const opened = state.openFile(
     {
@@ -103,7 +105,11 @@ function openCrossFileDefinition(
       line,
       column,
       matchLength,
-      lfPosition: true
+      lfPosition: true,
+      diskMatch:
+        lineContent === undefined
+          ? undefined
+          : { match: { line, column, matchLength, lineContent } }
     })
   }
   if (typeof opened === 'string') {
@@ -120,7 +126,12 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
       const resourceKey = resource.toString()
       const target = getPendingCrossFileTarget(resourceKey)
       if (target) {
-        return openCrossFileDefinition(source, target, selectionOrPosition)
+        return openCrossFileDefinition(
+          source,
+          target,
+          monaco.editor.getModel(resource),
+          selectionOrPosition
+        )
       }
       if (source.getModel()?.uri.toString() === resourceKey) {
         return openSameFileNavigationJump(source, selectionOrPosition)
