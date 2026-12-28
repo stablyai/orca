@@ -311,7 +311,11 @@ function readLiveWorkerCompletionFlags(
   let hasCompletedWorker = false
   let hasUnsettledWorker = false
   let hasFailedWorker = false
-  for (const { entry } of agents) {
+  for (const { entry, rowSource } of agents) {
+    // Synthetic subagent rows carry orchestration metadata without dispatchStatus; skip so idle subagents never suppress parent completion.
+    if (rowSource === 'subagent') {
+      continue
+    }
     if (hasUnsettledOrchestrationDispatch(entry.orchestration)) {
       hasUnsettledWorker = true
     } else if (

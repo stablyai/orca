@@ -339,6 +339,30 @@ describe('sidebar completed-worktree projection', () => {
     expect(
       selectWorktreeCompletedState(failClosedOversizedState, worktreeId, { hostId: 'local' })
     ).toBe(false)
+
+    // Synthetic idle subagent rows carry orchestration metadata without dispatchStatus and must not suppress parent completion.
+    const completedWithIdleSubagentState = makeAppState([
+      makeEntry({
+        state: 'done',
+        orchestration: { taskId: 'task_1', dispatchId: 'ctx_1', dispatchStatus: 'completed' },
+        children: [
+          {
+            id: 'child:sub-1',
+            kind: 'agent',
+            name: 'Explore',
+            state: 'idle',
+            membership: 'live',
+            firstObservedAt: FIXED_NOW - 3_000,
+            observedAt: FIXED_NOW - 1_000,
+            stoppable: false,
+            invocation: { invocationId: 'inv-1', generation: 1 }
+          }
+        ]
+      })
+    ])
+    expect(
+      selectWorktreeCompletedState(completedWithIdleSubagentState, worktreeId, { hostId: 'local' })
+    ).toBe(true)
   })
 
   it('fences late success and late method_not_found responses across paired-server replacement under the same environmentId', async () => {
@@ -431,6 +455,20 @@ describe('sidebar completed-worktree projection', () => {
       await Promise.resolve()
       await Promise.resolve()
       expect(snapshots.get(hostId)).toEqual({ entries: {}, unavailable: true })
+
+      // 4. Caching method_not_found clears a prior transient unavailable snapshot instead of leaving it stuck.
+      refreshWorktreeLifecycle(hostId)
+      expect(pending).toHaveLength(6)
+      pending[5]!.reject(
+        new RuntimeRpcCallError({
+          id: 'rpc-6',
+          ok: false,
+          error: { code: 'method_not_found', message: 'Not found' }
+        })
+      )
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(snapshots.get(hostId)).toBeNull()
     } finally {
       uninstall()
       rpcSpy.mockRestore()

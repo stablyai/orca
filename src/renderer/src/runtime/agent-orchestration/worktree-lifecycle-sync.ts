@@ -200,6 +200,8 @@ async function readHostLifecycle(hostId: ExecutionHostId, state: HostSyncState):
         error instanceof RuntimeRpcCallError &&
         error.code === 'method_not_found'
       ) {
+        // Clear any earlier transient `unavailable` snapshot so older hosts fall back cleanly to live panes.
+        requestStore.getState().setDurableWorktreeLifecycle(hostId, null)
         state.unsupportedAt = requestGen
         state.unsupportedRevision = requestRevision
       } else {

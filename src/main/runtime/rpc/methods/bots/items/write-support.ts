@@ -172,16 +172,20 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   if (!value) {
     throw new BotItemError('invalid_argument', 'An empty link.')
   }
-  if (/^file:\/\//i.test(value)) {
-    const decoded = canonicalizeBotItemFileUrl(value)
-    const legacyFileRef = value.slice('file:'.length)
+  const startTrimmed = ref.trimStart()
+  if (/^file:\/\//i.test(startTrimmed)) {
+    const decoded = canonicalizeBotItemFileUrl(startTrimmed)
+    const legacyFileRef = startTrimmed.slice('file:'.length)
     return {
       kind: 'file',
-      ref: decoded ?? value,
+      ref: decoded ?? startTrimmed,
       ...(decoded && legacyFileRef && legacyFileRef !== decoded ? { legacyFileRef } : {})
     }
   }
-  return { kind: 'file', ref: scheme === 'file' && body ? body : value }
+  if (scheme === 'file' && body) {
+    return { kind: 'file', ref: startTrimmed.slice('file:'.length) }
+  }
+  return { kind: 'file', ref: startTrimmed }
 }
 
 /** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs

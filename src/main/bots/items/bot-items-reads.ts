@@ -37,7 +37,8 @@ import {
 import { legacyFileLinkQueryRefs } from '#shared/bots/items/bot-item-open-worktrees'
 import {
   readWorktreeBotItemStates,
-  type WorktreeBotItemQueryEntry
+  type WorktreeBotItemQueryEntry,
+  type WorktreeBotItemRegisteredCheckout
 } from './bot-items-worktree-states-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
@@ -82,8 +83,10 @@ export class BotItemsReads {
     readActiveBotItemCleanupHolds(this.db, query)
 
   /** Open/done bot item presence per queried worktree for `worktree.ps` completion projection. */
-  worktreeItemStates = (worktrees: readonly WorktreeBotItemQueryEntry[]) =>
-    readWorktreeBotItemStates(this.db, worktrees)
+  worktreeItemStates = (
+    worktrees: readonly WorktreeBotItemQueryEntry[],
+    allRegisteredWorktrees?: readonly WorktreeBotItemRegisteredCheckout[]
+  ) => readWorktreeBotItemStates(this.db, worktrees, allRegisteredWorktrees)
 
   /** Earliest timestamp when any eligible unchecked Waiting item will be due, or null. */
   nextWaitingCheckBackAt = (activeBotIds: readonly string[], skipUids: readonly string[] = []) =>

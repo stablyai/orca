@@ -76,6 +76,8 @@ type NormalizedDispatchRow = {
   dispatchCreatedAtRaw: string | null
   dispatchCreatedEpoch: number
   sortEpoch: number
+  /** True for settled rows missing an immutable `settled_at` (e.g. upgraded remote attachments). */
+  hasUnknownSettlementTime: boolean
 }
 
 function parseDispatchStatus(value: unknown): DispatchStatus | null {
@@ -193,7 +195,8 @@ function normalizeRawDispatchRow(raw: unknown): NormalizedDispatchRow | null {
     effectCreatedAt: createdEffect?.createdAt ?? null,
     dispatchCreatedAtRaw: normalized.created_at,
     dispatchCreatedEpoch: dispatchCompletionEpoch(normalized.created_at) ?? 0,
-    sortEpoch: pickImmutableSortEpoch(normalized)
+    sortEpoch: pickImmutableSortEpoch(normalized),
+    hasUnknownSettlementTime: !unsettled && dispatchCompletionEpoch(normalized.settled_at) === null
   }
 }
 
@@ -291,9 +294,13 @@ export function readWorktreeDispatchStates(
     if (matching.length === 0) {
       continue
     }
+    // Upgraded rows with NULL settled_at have unknown settlement ordering; fail closed when competing outcomes exist.
+    const ambiguousSettlement =
+      matching.some((row) => row.hasUnknownSettlementTime) &&
+      matching.some((row) => row.status !== 'completed')
     statesByKey.set(target.key, {
       hasUnsettledDispatch: matching.some((row) => row.unsettled),
-      latestDispatchStatus: matching[0]!.status,
+      latestDispatchStatus: ambiguousSettlement ? 'failed' : matching[0]!.status,
       dispatchIds: matching.map((row) => row.dispatchId)
     })
   }

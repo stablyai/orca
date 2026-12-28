@@ -253,12 +253,73 @@ describe('worktree dispatch work-state reads', () => {
     expect(result.statesByKey.get('genuine-creator')?.latestDispatchStatus).toBe('completed')
   })
 
-  it('distinguishes ENOENT from stat errors in OrchestrationDatabase.openExistingAsync', async () => {
+  it('preserves NULL settled_at on stage-only release updates and fails closed when unknown-settlement remote failures compete with local completions', () => {
+    const wtRelease = 'repo-1::/ws/wt-stage-release'
+    const wtTransition = 'repo-1::/ws/wt-stage-transition'
+    const wtAmbiguous = 'repo-1::/ws/wt-ambiguous-null'
+    const wtLoneUpgraded = 'repo-1::/ws/wt-lone-upgraded'
+
+    // Upgraded terminal attachment with NULL settled_at: stage-only `released` must not stamp settled_at.
+    seedRemoteAttachment('ctx_rel_null', wtRelease, 'failed')
+    db.db
+      .prepare('UPDATE remote_dispatch_attachments SET settled_at = NULL WHERE dispatch_id = ?')
+      .run('ctx_rel_null')
+    db.remoteAttachments.recordRemoteAttachmentStage({
+      dispatchId: 'ctx_rel_null',
+      stage: 'released',
+      state: 'failed'
+    })
+    expect(
+      db.db
+        .prepare('SELECT settled_at FROM remote_dispatch_attachments WHERE dispatch_id = ?')
+        .get('ctx_rel_null')
+    ).toEqual({ settled_at: null })
+
+    // Live attachment entering terminal state via stage update stamps settled_at.
+    seedRemoteAttachment('ctx_stage_fail', wtTransition, 'ready')
+    db.remoteAttachments.recordRemoteAttachmentStage({
+      dispatchId: 'ctx_stage_fail',
+      stage: 'released',
+      state: 'failed'
+    })
+    expect(
+      db.db
+        .prepare('SELECT settled_at FROM remote_dispatch_attachments WHERE dispatch_id = ?')
+        .get('ctx_stage_fail')
+    ).toMatchObject({ settled_at: expect.any(String) })
+
+    // Older NULL-settled remote failure vs newer local completion must fail closed (not outranked via created_at).
+    seedRemoteAttachment('ctx_ambig_fail', wtAmbiguous, 'failed', {
+      createdIso: '2026-01-01T00:01:00.000Z'
+    })
+    db.db
+      .prepare('UPDATE remote_dispatch_attachments SET settled_at = NULL WHERE dispatch_id = ?')
+      .run('ctx_ambig_fail')
+    seedLocalDispatch(wtAmbiguous, 'completed', { timestampIso: '2026-01-01T00:05:00.000Z' })
+
+    // Lone upgraded succeeded attachment with NULL settled_at still completes when uncontested.
+    seedRemoteAttachment('ctx_lone_ok', wtLoneUpgraded, 'succeeded', {
+      createdIso: '2026-01-01T00:01:00.000Z'
+    })
+    db.db
+      .prepare('UPDATE remote_dispatch_attachments SET settled_at = NULL WHERE dispatch_id = ?')
+      .run('ctx_lone_ok')
+
+    const result = readWorktreeDispatchStates(db, [
+      { key: 'ambig', worktreeId: wtAmbiguous, hostId: 'local' },
+      { key: 'lone', worktreeId: wtLoneUpgraded, hostId: 'local' }
+    ])
+    expect(result.unavailable).toBe(false)
+    expect(result.statesByKey.get('ambig')?.latestDispatchStatus).toBe('failed')
+    expect(result.statesByKey.get('lone')?.latestDispatchStatus).toBe('completed')
+  })
+
+  it('distinguishes ENOENT from stat errors and promotes receipt-opened DBs in OrchestrationDatabase.openExistingAsync', async () => {
     const tempDir = mkdtempSync(join(tmpdir(), 'orca-orch-probe-'))
     try {
       const blockingFile = join(tempDir, 'not-a-dir')
       writeFileSync(blockingFile, 'x')
-      const noopHost = (path: string) => ({
+      const makeHost = (path: string, onStartServices = () => {}) => ({
         path: () => path,
         liveness: {
           isLiveHandle: () => false,
@@ -269,18 +330,37 @@ describe('worktree dispatch work-state reads', () => {
           writeRevision: () => 0,
           readHeldDispatches: async () => new Set<string>()
         }),
-        startServices: () => {},
+        startServices: onStartServices,
         stopDelivery: () => {},
         releaseForConversion: () => {}
       })
       expect(
-        await new OrchestrationDatabase(noopHost(join(tempDir, 'absent.db'))).openExistingAsync()
+        await new OrchestrationDatabase(makeHost(join(tempDir, 'absent.db'))).openExistingAsync()
       ).toBeNull()
       await expect(
         new OrchestrationDatabase(
-          noopHost(join(blockingFile, 'orchestration.db'))
+          makeHost(join(blockingFile, 'orchestration.db'))
         ).openExistingAsync()
-      ).rejects.toThrow()
+      ).rejects.toThrow(/ENOTDIR|EACCES|ENOENT|not a directory/i)
+
+      // Receipt-opened DB with orchestration state must promote services when probed via openExistingAsync().
+      const existingPath = join(tempDir, 'receipt-opened.db')
+      let servicesStarted = false
+      const managed = new OrchestrationDatabase(
+        makeHost(existingPath, () => {
+          servicesStarted = true
+        })
+      )
+      const receiptDb = managed.openForReceipts()
+      try {
+        receiptDb.tasks.createTask({ runId: 'run_legacy_local', spec: 'Promote me' })
+        expect(servicesStarted).toBe(false)
+        expect(await managed.openExistingAsync()).toBe(receiptDb)
+        expect(servicesStarted).toBe(true)
+      } finally {
+        await managed.maintainForQuit(false)
+        receiptDb.close()
+      }
     } finally {
       rmSync(tempDir, { recursive: true, force: true })
     }

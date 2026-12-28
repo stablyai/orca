@@ -142,7 +142,8 @@ export async function inspectBotItemCloseGuard(
   refreshPr: LivePrRefresher,
   now: () => number = Date.now,
   signal?: AbortSignal,
-  listRegisteredWorktrees?: RegisteredWorktreeReader
+  listRegisteredWorktrees?: RegisteredWorktreeReader,
+  botBaseDir?: string
 ): Promise<{ freshLinks: BotItemLinkView[]; openWork: BotItemOpenWork }> {
   if (signal?.aborted) {
     return { freshLinks: [...viewLinks], openWork: botItemOpenWork(viewLinks) }
@@ -197,7 +198,7 @@ export async function inspectBotItemCloseGuard(
         }
     return { ...link, pr }
   })
-  return { freshLinks, openWork: botItemOpenWork(freshLinks, registeredWorktrees) }
+  return { freshLinks, openWork: botItemOpenWork(freshLinks, registeredWorktrees, botBaseDir) }
 }
 
 export function assertBotItemCloseAllowed(

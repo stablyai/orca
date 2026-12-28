@@ -376,5 +376,32 @@ describe('runtime worktree workState projection and CLI formatting', () => {
       existingBotItemsStore: async () => itemsStore
     })
     expect(failedDispatch.unavailable).toBe(true)
+
+    // Single-row queries see all registered host checkouts so a literal `%20` twin still blocks legacy fallback onto `My Tree`.
+    const wslSpace = wt('\\\\wsl.localhost\\Ubuntu\\home\\dev\\My Tree')
+    const wslLiteralPct = wt('\\\\wsl.localhost\\Ubuntu\\home\\dev\\My%20Tree')
+    const legacyDoneUid = addFileItem(
+      'Legacy WSL %20',
+      '//wsl.localhost/Ubuntu/home/dev/My%20Tree',
+      false
+    )
+    itemsStore.close(legacyDoneUid, 'done', 'Done', BOT)
+    const singleRowEvidence = await readWorktreeLifecycleEvidence({
+      candidates: [
+        {
+          key: `local::${wslSpace.worktreeId}`,
+          worktreeId: wslSpace.worktreeId,
+          hostId: 'local',
+          path: wslSpace.path
+        }
+      ],
+      allRegisteredWorktrees: [
+        { hostId: 'local', path: wslSpace.path },
+        { hostId: 'local', path: wslLiteralPct.path }
+      ],
+      readDispatchStates: (targets) => readWorktreeDispatchStates(db, targets),
+      existingBotItemsStore: async () => itemsStore
+    })
+    expect(singleRowEvidence.itemStatesByKey[`local::${wslSpace.worktreeId}`]).toBeUndefined()
   })
 })

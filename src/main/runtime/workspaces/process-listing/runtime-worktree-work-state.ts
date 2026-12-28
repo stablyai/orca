@@ -12,6 +12,7 @@ import {
 } from '#shared/worktree/row-display/worktree-work-state'
 import type {
   WorktreeBotItemQueryEntry,
+  WorktreeBotItemRegisteredCheckout,
   WorktreeBotItemState
 } from '../../../bots/items/bot-items-worktree-states-read'
 import type {
@@ -39,6 +40,8 @@ export type WorktreeLifecycleEvidence = {
 /** Reads durable dispatch and linked bot-item evidence for candidate child worktrees, failing closed on DB errors. */
 export async function readWorktreeLifecycleEvidence(args: {
   candidates: readonly WorktreeLifecycleCandidate[]
+  /** All registered checkouts across the host catalog so single-row queries agree with full listings on literal-% twins. */
+  allRegisteredWorktrees?: readonly WorktreeBotItemRegisteredCheckout[]
   readDispatchStates?:
     | ((
         targets: readonly WorktreeDispatchQueryTarget[]
@@ -47,7 +50,8 @@ export async function readWorktreeLifecycleEvidence(args: {
   existingBotItemsStore?:
     | (() => Promise<{
         worktreeItemStates: (
-          worktrees: readonly WorktreeBotItemQueryEntry[]
+          worktrees: readonly WorktreeBotItemQueryEntry[],
+          allRegisteredWorktrees?: readonly WorktreeBotItemRegisteredCheckout[]
         ) => Promise<Record<string, WorktreeBotItemState>> | Record<string, WorktreeBotItemState>
       } | null>)
     | null
@@ -85,7 +89,8 @@ export async function readWorktreeLifecycleEvidence(args: {
             path: candidate.path,
             createdAt: candidate.createdAt,
             dispatchIds: dispatchRead.statesByKey.get(candidate.key)?.dispatchIds
-          }))
+          })),
+          args.allRegisteredWorktrees
         )
       }
     } catch {

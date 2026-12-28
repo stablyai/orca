@@ -32,7 +32,8 @@ export type BotItemOpenWork = {
 /** Derives open/draft PRs, live workers, active waits, and open child worktrees from joined item links. */
 export function botItemOpenWork(
   links: readonly BotItemLinkView[],
-  registeredWorktrees: readonly BotItemRegisteredWorktree[] = []
+  registeredWorktrees: readonly BotItemRegisteredWorktree[] = [],
+  baseDir?: string
 ): BotItemOpenWork {
   const pullRequests: BotItemOpenPullRequest[] = []
   const workers: BotItemOpenWorker[] = []
@@ -69,7 +70,7 @@ export function botItemOpenWork(
       automations.push({ ref: link.ref, name: link.name })
     }
   }
-  const worktrees = matchOpenLinkedWorktrees(links, registeredWorktrees)
+  const worktrees = matchOpenLinkedWorktrees(links, registeredWorktrees, undefined, baseDir)
   return { pullRequests, workers, automations, worktrees }
 }
 

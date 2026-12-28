@@ -133,7 +133,15 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
         createdAt: row.createdAt,
         instanceId: row.worktreeInstanceId
       }))
-    const lifecycleEvidence = await this.readHostWorktreeLifecycleEvidence(ps, candidateWorktrees)
+    const allRegisteredWorktrees = resolvedWorktrees.map((wt) => ({
+      hostId: wt.identity?.executionHostId ?? wt.hostId,
+      path: wt.path
+    }))
+    const lifecycleEvidence = await this.readHostWorktreeLifecycleEvidence(
+      ps,
+      candidateWorktrees,
+      allRegisteredWorktrees
+    )
     ps.applyRuntimeWorktreeWorkStates({
       summaries: summaries.values(),
       dispatchStatesByKey: lifecycleEvidence.dispatchStatesByKey,
@@ -174,17 +182,29 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
           instanceId: wt.instanceId
         }
       })
-    const evidence = await this.readHostWorktreeLifecycleEvidence(ps, candidates)
+    const allRegisteredWorktrees = resolvedWorktrees.map((wt) => ({
+      hostId: wt.identity?.executionHostId ?? wt.hostId,
+      path: wt.path
+    }))
+    const evidence = await this.readHostWorktreeLifecycleEvidence(
+      ps,
+      candidates,
+      allRegisteredWorktrees
+    )
     return ps.buildWorktreeDurableLifecycleSnapshot(candidates, evidence)
   }
 
   private readHostWorktreeLifecycleEvidence(
     ps: PsHelpers,
-    candidates: Parameters<PsHelpers['readWorktreeLifecycleEvidence']>[0]['candidates']
+    candidates: Parameters<PsHelpers['readWorktreeLifecycleEvidence']>[0]['candidates'],
+    allRegisteredWorktrees: Parameters<
+      PsHelpers['readWorktreeLifecycleEvidence']
+    >[0]['allRegisteredWorktrees']
   ): ReturnType<PsHelpers['readWorktreeLifecycleEvidence']> {
     const { bots, orchestration } = this.deps
     return ps.readWorktreeLifecycleEvidence({
       candidates,
+      allRegisteredWorktrees,
       readDispatchStates: orchestration
         ? async (targets) => {
             const db = orchestration.getExistingOrchestrationDbAsync

@@ -78,20 +78,23 @@ function encodeUriPathSegments(pathValue: string): string {
  * so URI percent-encoding is resolved at ingestion without ever rewriting literal `%` in plain paths.
  */
 export function canonicalizeBotItemFileUrl(rawUrl: string): string | null {
-  const trimmed = rawUrl.trim()
-  if (!/^file:\/\//i.test(trimmed)) {
+  const startTrimmed = rawUrl.trimStart()
+  if (!/^file:\/\//i.test(startTrimmed)) {
     return null
   }
-  const rest = trimmed.slice('file://'.length)
+  const rest = startTrimmed.slice('file://'.length)
   if (!rest) {
     return null
   }
   if (rest.startsWith('/')) {
-    return stripLeadingWindowsDriveSlash(safeDecodeUriPath(rest))
+    // Collapse redundant leading slashes so `file://///tmp/...` never stays `///...` and gets double-decoded as legacy.
+    const collapsed = `/${rest.replace(/^\/+/, '')}`
+    return stripLeadingWindowsDriveSlash(safeDecodeUriPath(collapsed))
   }
   if (/^localhost(?:\/|$)/i.test(rest)) {
-    const pathPart = rest.slice('localhost'.length) || '/'
-    return stripLeadingWindowsDriveSlash(safeDecodeUriPath(pathPart))
+    const rawPathPart = rest.slice('localhost'.length) || '/'
+    const collapsed = `/${rawPathPart.replace(/^\/+/, '')}`
+    return stripLeadingWindowsDriveSlash(safeDecodeUriPath(collapsed))
   }
   const slashIndex = rest.indexOf('/')
   if (slashIndex <= 0) {
@@ -109,42 +112,40 @@ export function canonicalizeBotItemFileUrl(rawUrl: string): string | null {
  * so `item list --link` still finds old rows.
  */
 export function legacyFileLinkQueryRefs(canonicalRef: string, rawLegacyRef?: string): string[] {
-  const trimmed = canonicalRef.trim()
-  if (!trimmed) {
+  if (!canonicalRef || !canonicalRef.trim()) {
     return []
   }
   const refs = new Set<string>()
   const add = (candidate: string | undefined): void => {
-    const value = candidate?.trim()
-    if (value && value !== trimmed) {
-      refs.add(value)
+    if (candidate && candidate.trim() && candidate !== canonicalRef) {
+      refs.add(candidate)
     }
   }
   add(rawLegacyRef)
-  if (trimmed.startsWith('\\\\')) {
-    const slash = trimmed.indexOf('\\', 2)
+  if (canonicalRef.startsWith('\\\\')) {
+    const slash = canonicalRef.indexOf('\\', 2)
     if (slash > 2) {
-      const authority = trimmed.slice(2, slash)
-      const forwardTail = trimmed.slice(slash).replaceAll('\\', '/')
+      const authority = canonicalRef.slice(2, slash)
+      const forwardTail = canonicalRef.slice(slash).replaceAll('\\', '/')
       add(`//${authority}${forwardTail}`)
       add(`//${authority}${encodeUriPathSegments(forwardTail)}`)
     }
-  } else if (trimmed.startsWith('//') && !trimmed.startsWith('///')) {
-    const slash = trimmed.indexOf('/', 2)
+  } else if (canonicalRef.startsWith('//') && !canonicalRef.startsWith('///')) {
+    const slash = canonicalRef.indexOf('/', 2)
     if (slash > 2) {
-      const authority = trimmed.slice(2, slash)
-      const tail = trimmed.slice(slash)
+      const authority = canonicalRef.slice(2, slash)
+      const tail = canonicalRef.slice(slash)
       add(`\\\\${authority}${tail.replaceAll('/', '\\')}`)
       add(`//${authority}${encodeUriPathSegments(tail)}`)
     }
-  } else if (trimmed.startsWith('/')) {
-    const encoded = encodeUriPathSegments(trimmed)
-    add(`//${trimmed}`)
+  } else if (canonicalRef.startsWith('/')) {
+    const encoded = encodeUriPathSegments(canonicalRef)
+    add(`//${canonicalRef}`)
     add(`//${encoded}`)
-    add(`//localhost${trimmed}`)
+    add(`//localhost${canonicalRef}`)
     add(`//localhost${encoded}`)
-  } else if (/^[A-Za-z]:[\\/]/.test(trimmed)) {
-    const forward = trimmed.replaceAll('\\', '/')
+  } else if (/^[A-Za-z]:[\\/]/.test(canonicalRef)) {
+    const forward = canonicalRef.replaceAll('\\', '/')
     const encoded = `${forward.slice(0, 2)}${encodeUriPathSegments(forward.slice(2))}`
     add(`///${forward}`)
     add(`///${encoded}`)
@@ -154,28 +155,27 @@ export function legacyFileLinkQueryRefs(canonicalRef: string, rawLegacyRef?: str
   return [...refs]
 }
 
-/** Normalizes a plain registered worktree path without URI percent-decoding (preserves literal `%` and POSIX backslashes). */
+/** Normalizes a plain registered worktree path without URI percent-decoding (preserves literal `%`, POSIX backslashes, and trailing spaces). */
 export function normalizeRegisteredWorktreePath(
   rawPath: string,
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
   localPlatform: NodeJS.Platform = defaultLocalPlatform()
 ): string | null {
-  const trimmed = rawPath.trim()
-  if (!trimmed) {
+  if (!rawPath || !rawPath.trim()) {
     return null
   }
-  const isPosix = isPosixAbsolutePath(trimmed)
+  const isPosix = isPosixAbsolutePath(rawPath)
   const isWindowsRoot =
     !isPosix &&
-    (/^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.startsWith('\\\\') || trimmed.startsWith('//'))
+    (/^[A-Za-z]:[\\/]/.test(rawPath) || rawPath.startsWith('\\\\') || rawPath.startsWith('//'))
   if (!isPosix && !isWindowsRoot) {
     return null
   }
   const pathFlavor = isPosix ? 'posix' : 'windows'
-  if (!isRuntimePathAbsolute(trimmed, pathFlavor)) {
+  if (!isRuntimePathAbsolute(rawPath, pathFlavor)) {
     return null
   }
-  const resolved = resolveRuntimePath(trimmed, trimmed, pathFlavor)
+  const resolved = resolveRuntimePath(rawPath, rawPath, pathFlavor)
   if (pathFlavor === 'windows') {
     return normalizeRuntimePathForLocalPlatform(resolved, 'win32')
   }
@@ -231,24 +231,33 @@ function extractFileLinkCandidate(
  * Parses a bot-item `file:` ref into its execution host scope and cross-platform path key.
  * Plain paths and `file://localhost/...` / `file:///...` / WSL URIs bind to `'local'`, never SSH twins;
  * explicit `ssh:<target>:/path` or `runtime:<env>:/path` refs bind to that execution host.
+ * Relative local refs resolve against `baseDir` (the owning bot's folder) when provided.
  */
 export function parseBotItemFileLinkRef(
   rawRef: string,
-  localPlatform: NodeJS.Platform = defaultLocalPlatform()
+  localPlatform: NodeJS.Platform = defaultLocalPlatform(),
+  baseDir?: string
 ): ParsedBotItemFileLinkRef | null {
-  const trimmed = rawRef.trim()
-  if (!trimmed) {
+  if (!rawRef || !rawRef.trim()) {
     return null
   }
-  const extracted = extractFileLinkCandidate(trimmed)
+  // Preserve trailing spaces in valid Linux/macOS path names; only trim leading whitespace before scheme checks.
+  const extracted = extractFileLinkCandidate(rawRef.trimStart())
   if (!extracted) {
     return null
   }
-  const pathKey = normalizeRegisteredWorktreePath(
-    extracted.candidate,
-    extracted.hostId,
-    localPlatform
-  )
+  let candidate = extracted.candidate
+  if (
+    extracted.hostId === LOCAL_EXECUTION_HOST_ID &&
+    baseDir &&
+    !/^(?:[A-Za-z]:[\\/]|[/\\]|~(?:[\\/]|$))/.test(candidate)
+  ) {
+    const baseFlavor = isPosixAbsolutePath(baseDir) ? 'posix' : 'windows'
+    if (isRuntimePathAbsolute(baseDir, baseFlavor)) {
+      candidate = resolveRuntimePath(baseDir, candidate, baseFlavor)
+    }
+  }
+  const pathKey = normalizeRegisteredWorktreePath(candidate, extracted.hostId, localPlatform)
   if (!pathKey) {
     return null
   }
@@ -293,7 +302,8 @@ function isEligibleOpenChildWorktree(worktree: BotItemRegisteredWorktree): boole
 export function matchOpenLinkedWorktrees(
   links: readonly BotItemLinkView[],
   registeredWorktrees: readonly BotItemRegisteredWorktree[],
-  localPlatform: NodeJS.Platform = defaultLocalPlatform()
+  localPlatform: NodeJS.Platform = defaultLocalPlatform(),
+  baseDir?: string
 ): BotItemOpenWorktree[] {
   if (registeredWorktrees.length === 0) {
     return []
@@ -325,7 +335,7 @@ export function matchOpenLinkedWorktrees(
     if (link.kind !== 'file') {
       continue
     }
-    const parsed = parseBotItemFileLinkRef(link.ref, localPlatform)
+    const parsed = parseBotItemFileLinkRef(link.ref, localPlatform, baseDir)
     if (!parsed) {
       continue
     }

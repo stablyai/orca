@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
@@ -6,6 +7,7 @@ import { matchOpenLinkedWorktrees } from '#shared/bots/items/bot-item-open-workt
 import { BotItemsStore } from './bot-items-store'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
+import { botHomeFolder } from '../workspaces/bot-home'
 import type { LivePrCheckResult } from './bot-item-close-guard'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots/items/write-methods'
@@ -118,18 +120,6 @@ describe('bot item close guard', () => {
     const botItems = {
       store: () => remote,
       join,
-      views: (items: { uid: string }[]) =>
-        Promise.all(
-          items.map(async (item) => {
-            const rawLinks = store.links(item.uid)
-            const dispatchRefs = rawLinks.flatMap((l) => (l.kind === 'dispatch' ? [l.ref] : []))
-            const workers = await join.readLinkedWorkers(dispatchRefs)
-            return {
-              uid: item.uid,
-              links: rawLinks.map((l) => join.linkView(l, workers.get(l.ref)))
-            }
-          })
-        ),
       refreshPrState: (ref: string) => refreshPr(ref),
       listRegisteredWorktrees
     }
@@ -139,14 +129,7 @@ describe('bot item close guard', () => {
       runtime: {
         botItems,
         getOrchestrationDb: () => db,
-        bots: { list: () => [{ id: BOT.botId, name: 'Builder' }] },
-        showAutomation: (id: string) => {
-          const found = automations.find((a) => a.id === id)
-          if (!found) {
-            throw new Error('not found')
-          }
-          return found
-        }
+        bots: { list: () => [{ id: BOT.botId, name: 'Builder', folder: 'builder' }] }
       }
     } as unknown as Parameters<typeof doneMethod.handler>[1]
 
@@ -169,17 +152,7 @@ describe('bot item close guard', () => {
       return store.get(uid)!
     }
 
-    return {
-      context,
-      refreshPr,
-      listRegisteredWorktrees,
-      listAutomations,
-      addItem,
-      getCache: () => cache,
-      setCache: (next: PersistedState['githubCache']) => {
-        cache = next
-      }
-    }
+    return { context, refreshPr, addItem }
   }
 
   it('blocks done and cancel on open/draft PRs, live workers, and active waits with actionable guidance', async () => {
@@ -348,7 +321,7 @@ describe('bot item close guard', () => {
       registeredWorktrees: [
         { id: `repo-1::${mainPath}`, path: mainPath, branch: 'main', isMainWorktree: true },
         {
-          id: 'folder:folder-1',
+          id: 'folder:f1',
           path: folderPath,
           workspaceKind: 'folder-workspace',
           isMainWorktree: false
@@ -396,12 +369,17 @@ describe('bot item close guard', () => {
       isMainWorktree: false,
       ...extra
     })
+    const relChildPath = join(dirname(botHomeFolder({ folder: 'builder' })), 'wt-rel')
     const h = createHarness({
       registeredWorktrees: [
         wt('repo-win', 'C:\\Users\\Dev\\workspaces\\My Tree', 'fix/win'),
         wt('repo-wsl', '\\\\wsl.localhost\\Ubuntu\\home\\dev\\My Tree', 'fix/wsl'),
         wt('repo-pct', '/Users/dev/workspaces/100%25-ready', 'fix/pct'),
         wt('repo-tmp', '/tmp/wt-legacy', 'fix/tmp'),
+        wt('repo-space', '/tmp/wt-space ', 'fix/space'),
+        wt('repo-trim', '/tmp/wt-space', 'fix/nospace'),
+        wt('repo-tree', '/tmp/My Tree', 'fix/my-tree'),
+        wt('repo-rel', relChildPath, 'fix/rel'),
         wt('repo-ssh', '/srv/remote-only/wt-ssh', 'fix/ssh', {
           displayName: 'wt-ssh',
           hostId: 'ssh:box-1'
@@ -447,6 +425,10 @@ describe('bot item close guard', () => {
     const legacyWsl = h.addItem('Legacy //wsl.localhost', [
       { kind: 'file', ref: '//wsl.localhost/Ubuntu/home/dev/My%20Tree' }
     ])
+    expect(
+      store.link(legacyPosix.uid, [parseItemLink('file:///tmp/wt-legacy')], BOT).unchanged
+    ).toBe(true)
+    expect(store.links(legacyPosix.uid)).toHaveLength(1)
     await expectBlocked(legacyPosix.number)
     await expectBlocked(legacyWsl.number)
     const listByLink = (raw: string) =>
@@ -464,6 +446,18 @@ describe('bot item close guard', () => {
       h.addItem('Encoded URI %', [parseItemLink('file:///Users/dev/workspaces/100%2525-ready')])
         .number
     )
+    await expectBlocked(h.addItem('Relative child', [parseItemLink('file:../wt-rel')]).number, [
+      expect.objectContaining({ branch: 'fix/rel' })
+    ])
+    await expectBlocked(
+      h.addItem('Trailing space', [parseItemLink('file:/tmp/wt-space ')]).number,
+      [expect.objectContaining({ branch: 'fix/space' })]
+    )
+    const fiveSlashEncoded = h.addItem('Five-slash %2520 must not double-decode', [
+      parseItemLink('file://///tmp/My%2520Tree')
+    ])
+    await doneMethod.handler({ item: String(fiveSlashEncoded.number) }, h.context)
+    expect(store.getStatus(fiveSlashEncoded.uid)).toBe('done')
 
     const localhostToSsh = h.addItem('Localhost to SSH', [
       parseItemLink('file://localhost/srv/remote-only/wt-ssh/')

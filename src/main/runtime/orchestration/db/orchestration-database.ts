@@ -121,7 +121,7 @@ export class OrchestrationDatabase {
       return null
     }
     if (this.current) {
-      return this.current
+      return this.openLoadedExisting()
     }
     try {
       await stat(this.host.path())

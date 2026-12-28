@@ -17,6 +17,11 @@ export type WorktreeBotItemQueryEntry = {
   dispatchIds?: readonly string[]
 }
 
+export type WorktreeBotItemRegisteredCheckout = {
+  hostId?: string | null
+  path: string
+}
+
 export type WorktreeBotItemState = {
   hasOpenItem: boolean
   hasDoneItem: boolean
@@ -131,19 +136,22 @@ function recordStatus(
  */
 export function readWorktreeBotItemStates(
   db: SyncDatabase,
-  worktrees: readonly WorktreeBotItemQueryEntry[]
+  worktrees: readonly WorktreeBotItemQueryEntry[],
+  allRegisteredWorktrees?: readonly WorktreeBotItemRegisteredCheckout[]
 ): Record<string, WorktreeBotItemState> {
   if (worktrees.length === 0) {
     return {}
   }
   const byHostAndPath = new Map<string, IndexedTarget[]>()
   const byDispatchId = new Map<string, IndexedTarget[]>()
+  const registeredHostPathKeys = new Set<string>()
   for (const wt of worktrees) {
     const target: IndexedTarget = { key: wt.key ?? wt.id, createdAt: wt.createdAt }
     const wtHost = resolveWorktreeExecutionHost(wt.hostId)
     const pathKey = normalizeRegisteredWorktreePath(wt.path, wtHost)
     if (pathKey) {
       const hostKey = `${wtHost}\0${pathKey}`
+      registeredHostPathKeys.add(hostKey)
       const bucket = byHostAndPath.get(hostKey)
       if (bucket) {
         bucket.push(target)
@@ -160,6 +168,13 @@ export function readWorktreeBotItemStates(
       }
     }
   }
+  for (const wt of allRegisteredWorktrees ?? []) {
+    const wtHost = resolveWorktreeExecutionHost(wt.hostId)
+    const pathKey = normalizeRegisteredWorktreePath(wt.path, wtHost)
+    if (pathKey) {
+      registeredHostPathKeys.add(`${wtHost}\0${pathKey}`)
+    }
+  }
 
   const out: Record<string, WorktreeBotItemState> = {}
   if (byHostAndPath.size > 0) {
@@ -174,7 +189,7 @@ export function readWorktreeBotItemStates(
       const legacyItems = index.byLegacyDecodedHostAndPath.get(hostKey)
       if (legacyItems) {
         for (const item of legacyItems) {
-          if (byHostAndPath.has(item.rawKey)) {
+          if (registeredHostPathKeys.has(item.rawKey)) {
             continue
           }
           recordStatus(out, targets, item.status, item.linkedAt)
