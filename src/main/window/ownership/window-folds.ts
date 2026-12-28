@@ -21,6 +21,7 @@ export function readWindowFolds(
       ...(ui?.collapsedGroups ?? []),
       ...botFolderHandoffKeys(main?.botSidebarFolders)
     ],
+    ...(windowKey === MAIN_WINDOW_KEY && { botFolderHandoffId: crypto.randomUUID() }),
     ...(main && { pendingBotFolderFolds: pendingBotFolderFolds(main.botSidebarFolders) }),
     botChatFolds: ui?.botChatFolds ?? {}
   }

@@ -225,14 +225,18 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     },
     broadcastChanged: (snapshot) => {
       dropHighlight.claimsChanged()
-      const left = new Set(
-        movedWorkspaces(owners, snapshot.ownerByWorkspace).map(({ from }) => from)
+      const left = Map.groupBy(
+        movedWorkspaces(owners, snapshot.ownerByWorkspace),
+        ({ from }) => from
       )
       owners = snapshot.ownerByWorkspace
       const foldsByWindow = Object.fromEntries(
-        [...left].map((key) => [
+        [...left].map(([key, moves]) => [
           key,
-          closedWindowFolds.get(key) ?? readWindowFolds(key, nativeSettings)
+          {
+            ...(closedWindowFolds.get(key) ?? readWindowFolds(key, nativeSettings)),
+            departedWorkspaces: moves.map(({ workspace }) => workspace)
+          }
         ])
       )
       closedWindowFolds.clear()

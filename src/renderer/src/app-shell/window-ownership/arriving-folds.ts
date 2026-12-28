@@ -15,9 +15,18 @@ import {
   saveFolders
 } from '@/components/bots/folders/bot-folder-storage'
 import type { BotFolder } from '@/components/bots/folders/bot-sidebar-folders'
+import {
+  botFolderMembers,
+  followBotFolderHandoff,
+  readBotFolderHandoff,
+  snapshotBotFolderHandoff,
+  stopReceivingBotFolds,
+  unchangedBotBranch
+} from '@/components/bots/folders/bot-folder-handoff'
 import { botSidebarEntryKey } from '@/components/bots/hosts/bot-sidebar-entry-keys'
 import { computeUnmountedSidebarRows } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { BOT_FOLDER_FOLD_PREFIX, botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
 import { botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-tree'
 import {
@@ -79,6 +88,7 @@ function heldByBotFolder(folders: readonly BotFolder[]): Map<string, string[]> {
 
 type ArrivingBotFold = {
   foldedBefore: boolean
+  members: ReturnType<typeof botFolderMembers>
   folded?: boolean
   together?: ReadonlySet<string>
   revision: number
@@ -104,6 +114,7 @@ function rememberBotFoldArrivals(
       }
     ])
   )
+  const members = botFolderMembers(folders)
   for (const { id, folded: foldedBefore } of folders) {
     const key = botFolderFoldKey(id)
     const workspaces = held.get(key)
@@ -119,6 +130,7 @@ function rememberBotFoldArrivals(
       if (arrival) {
         arrival.folders.set(id, {
           foldedBefore,
+          members,
           folded: together ? arrival.collapsed.has(key) : undefined,
           together,
           revision
@@ -135,6 +147,7 @@ function rememberBotFoldArrivals(
 
 function inheritedBotFolds(folders: readonly BotFolder[]): Map<string, boolean> {
   const held = heldByBotFolder(folders)
+  const unchanged = unchangedBotBranch(folders)
   const inherited = new Map<string, boolean>()
   for (const { id, folded } of folders) {
     const workspaces = held.get(botFolderFoldKey(id))
@@ -150,6 +163,7 @@ function inheritedBotFolds(folders: readonly BotFolder[]): Map<string, boolean> 
       choices.every(
         (choice, i) =>
           choice?.foldedBefore === folded &&
+          unchanged(id, choice.members) &&
           choice.revision === revision &&
           (choice.together ? choice.together === together : !together.has(workspaces[i]!))
       )
@@ -167,7 +181,7 @@ function syncBotFoldMirror(): void {
   mirrorArrivingBotFolds(pendingBotFolds.size ? inheritedBotFolds : undefined)
 }
 
-function savePendingBotFolds(): void {
+function savePendingBotFolds(retryLock = true): void {
   if (!pendingBotFolds.size) {
     return
   }
@@ -192,7 +206,7 @@ function savePendingBotFolds(): void {
         waiting.add(folder.id)
         if (!waitingForReveal.has(reveal)) {
           waitingForReveal.add(reveal)
-          void reveal.then(savePendingBotFolds)
+          void reveal.then(() => savePendingBotFolds())
         }
         return folder
       }
@@ -218,6 +232,13 @@ function savePendingBotFolds(): void {
     if (botFoldSaveRequested) {
       botFoldSaveRequested = false
       savePendingBotFolds()
+    } else if (
+      !handled &&
+      retryLock &&
+      pendingBotFolds.size &&
+      inheritedBotFolds(readBotFolders()).size
+    ) {
+      savePendingBotFolds(false)
     }
   })
 }
@@ -267,7 +288,7 @@ function departureGroups(
     return folds.collapsedGroups
   }
   // Main's native mirror can lag a committed layout write. Only unsaved choices need to travel.
-  const pending = new Map(folds.pendingBotFolderFolds)
+  const pending = readBotFolderHandoff(folds.botFolderHandoffId, folders)
   return [
     ...folds.collapsedGroups.filter((key) => !key.startsWith(BOT_FOLDER_FOLD_PREFIX)),
     ...folders.flatMap(({ id, folded }) =>
@@ -276,21 +297,75 @@ function departureGroups(
   ]
 }
 
+function followMainDeparture(
+  transfer: string,
+  folders: readonly BotFolder[],
+  arrived: ReadonlyMap<string, readonly string[]>,
+  leftFrom: ReadonlyMap<string, string>
+): void {
+  const ids = new Set(
+    folders.flatMap(({ id }) =>
+      arrived.get(botFolderFoldKey(id))?.every((ws) => leftFrom.get(ws) === MAIN_WINDOW_KEY)
+        ? [id]
+        : []
+    )
+  )
+  followBotFolderHandoff(transfer, ids, (active) => {
+    const current = readBotFolders()
+    const pending = readBotFolderHandoff(transfer, current)
+    const groups = new Set(useAppStore.getState().collapsedGroups)
+    let changed = false
+    for (const { id, folded } of current) {
+      const key = botFolderFoldKey(id)
+      const target = pending.get(id) ?? folded
+      if (active.has(id) && groups.has(key) !== target) {
+        changed = true
+        if (target) {
+          groups.add(key)
+        } else {
+          groups.delete(key)
+        }
+      }
+    }
+    if (changed) {
+      appStoreActions.setCollapsedGroups(groups)
+    }
+  })
+}
+
 /** What moves here arrives folded as it was where it left; a heading this window already has keeps its state. */
 export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
   const previous = getWindowOwnershipSnapshot()
   const hydrated = hasWindowOwnershipSnapshotHydrated()
   const { foldsByWindow = {} } = next
-  const leftFrom = new Map(
+  const here = currentWindowKey()
+  const moves = movedWorkspaces(previous.ownerByWorkspace, next.ownerByWorkspace)
+  if (!hydrated || moves.some(({ from, to }) => from === here || to === here)) {
+    stopReceivingBotFolds()
+  }
+  const leftFrom = new Map<string, string>(
     hydrated
-      ? movedWorkspaces(previous.ownerByWorkspace, next.ownerByWorkspace)
-          .filter(({ from, to }) => to === currentWindowKey() && foldsByWindow[from])
+      ? moves
+          .filter(({ from, to }) => to === here && foldsByWindow[from])
           .map(({ workspace, from }) => [workspace, from])
-      : []
+      : Object.entries(foldsByWindow).flatMap(([from, folds]) =>
+          (folds.departedWorkspaces ?? []).flatMap((workspace) =>
+            next.ownerByWorkspace[workspace] === here ? [[workspace, from] as const] : []
+          )
+        )
   )
+  if (isMainWindow() && (!hydrated || foldsByWindow[MAIN_WINDOW_KEY]?.botFolderHandoffId)) {
+    snapshotBotFolderHandoff(
+      hydrated ? foldsByWindow[MAIN_WINDOW_KEY]?.botFolderHandoffId : undefined
+    )
+  }
   setWindowOwnershipSnapshot(next, { hydrated: true })
   const botFolders = leftFrom.size ? readBotFolders() : []
-  const held = leftFrom.size ? heldByHeading(botFolders) : new Map<string, string[]>()
+  const held = leftFrom.size
+    ? hydrated
+      ? heldByHeading(botFolders)
+      : heldByBotFolder(botFolders)
+    : new Map<string, string[]>()
   if (!hydrated || !isMainWindow()) {
     pendingBotFolds.clear()
   } else {
@@ -315,9 +390,11 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
         !isWholeListGroupKey(key) && workspaces.every((workspace) => leftFrom.has(workspace))
     )
   )
-  for (const workspace of leftFrom.keys()) {
-    arrived.set(getLineageGroupKey(workspace), [workspace])
-    arrived.set(getLineageGroupKey(getWorktreeIdFromHostIdentity(workspace)), [workspace])
+  if (hydrated) {
+    for (const workspace of leftFrom.keys()) {
+      arrived.set(getLineageGroupKey(workspace), [workspace])
+      arrived.set(getLineageGroupKey(getWorktreeIdFromHostIdentity(workspace)), [workspace])
+    }
   }
   const folded = new Set(
     Object.entries(foldsByWindow).flatMap(([window, folds]) =>
@@ -344,13 +421,19 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
     ...[...state.collapsedGroups].filter((key) => !arrived.has(key)),
     ...[...folded].filter((key) => !isMainWindow() || !key.startsWith(BOT_FOLDER_FOLD_PREFIX))
   ])
-  const botChatFolds = Object.assign(
-    Object.fromEntries(Object.entries(state.botChatFolds).filter(([key]) => !(key in stale))),
-    ...Object.entries(foldsByWindow).map(([window, folds]) =>
-      chatFoldsOf(folds.botChatFolds, (from) => from === window)
-    )
-  )
+  const botChatFolds = !hydrated
+    ? state.botChatFolds
+    : Object.assign(
+        Object.fromEntries(Object.entries(state.botChatFolds).filter(([key]) => !(key in stale))),
+        ...Object.entries(foldsByWindow).map(([window, folds]) =>
+          chatFoldsOf(folds.botChatFolds, (from) => from === window)
+        )
+      )
   useAppStore.setState({ collapsedGroups, botChatFolds })
+  const transfer = foldsByWindow[MAIN_WINDOW_KEY]?.botFolderHandoffId
+  if (transfer && !isMainWindow()) {
+    followMainDeparture(transfer, botFolders, arrived, leftFrom)
+  }
   void window.api.ui
     .set({ collapsedGroups: [...collapsedGroups], botChatFolds })
     .catch(console.error)

@@ -20,6 +20,11 @@ import {
   type FolderLayout
 } from './bot-sidebar-folders'
 import { unfoldBotFolders } from './bot-folder-ops'
+import {
+  shareBotFolderFolds,
+  stopReceivingBotFolds,
+  withdrawBotFolderHandoff
+} from './bot-folder-handoff'
 import { isBotPin, readBotPins, saveBotPins } from '../sidebar/ordering/bot-pins'
 import {
   BOT_FOLDER_KEY as key,
@@ -95,10 +100,14 @@ async function mirrorFolders(snapshot = read()): Promise<void> {
   }
   const { layout } = snapshot
   const botSidebarFolders = botFolderMirrorOf(layout)
-  const inherited = inheritedFolds?.(layout.folders)
+  const pending = shareBotFolderFolds(
+    layout.folders,
+    pendingToggles,
+    inheritedFolds?.(layout.folders)
+  )
   for (const folder of botSidebarFolders.folders) {
-    const target = pendingToggles.get(folder.id)?.folded ?? inherited?.get(folder.id)
-    if (target !== undefined && target !== folder.folded) {
+    const target = pending.get(folder.id)
+    if (target !== undefined) {
       folder.handoffFolded = target
     }
   }
@@ -243,11 +252,13 @@ export const readBotFolderFoldRevision = (id: string): number => foldRevisions.g
 
 function advanceBotFolderFoldRevision(id: string): void {
   foldRevisions.set(id, readBotFolderFoldRevision(id) + 1)
+  withdrawBotFolderHandoff(id)
 }
 
 /** Main's fold is part of the shared layout; every other window folds for itself. */
 export function toggleBotFolder({ id, folded }: BotFolder): void {
   if (isSecondaryAppWindow()) {
+    stopReceivingBotFolds(id)
     appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
     return
   }
@@ -342,9 +353,13 @@ export function unfoldBotFolder(entryId: string, current: () => boolean): boolea
   const original = displayedFolderPath(read().layout.folders, entryId)
   if (isSecondaryAppWindow()) {
     const { collapsedGroups } = useAppStore.getState()
+    if (!current()) {
+      return false
+    }
+    original.forEach(({ id }) => stopReceivingBotFolds(id))
     const path = new Set(original.map(({ id }) => botFolderFoldKey(id)))
     const open = new Set([...collapsedGroups].filter((key) => !path.has(key)))
-    if (open.size === collapsedGroups.size || !current()) {
+    if (open.size === collapsedGroups.size) {
       return false
     }
     appStoreActions.setCollapsedGroups(open)
