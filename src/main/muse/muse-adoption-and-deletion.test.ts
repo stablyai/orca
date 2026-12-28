@@ -1,13 +1,16 @@
 // Guards data-loss and identity invariants for Muse AI Vault adoption, deletion, and MSP handle fallback.
 
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { managedDataAccountResumeEnv } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { deleteAiVaultSessionFile } from '../ai-vault/deletion/session-delete'
 import { validateAiVaultSessionDeleteTarget } from '../ai-vault/deletion/session-delete-target'
+import { ManagedDataAccountService } from '../managed-data-accounts/service'
 import { adoptedTranscriptSourceObserver } from '../native-chat/agent-session-journal/history-import/adopted-transcript-source'
 import { buildMuseSessionOpenResult } from './msp/msp-session-lifecycle'
+import { museManagedAccountEnvForDataDir } from './muse-managed-account-env'
 import { MUSE_TRANSCRIPT_IMPORT } from './muse-transcript-import'
 
 const SESSION_ID = '019d8a10-0000-7000-8000-000000000001'
@@ -217,5 +220,106 @@ describe('Muse AI Vault adoption, deletion, and handle replacement', () => {
         transport: 'muse-msp'
       })
     ).toThrow(/different session id/i)
+  })
+
+  it('captures Muse auth.json, isolates XDG config/data without leaking META_API_KEY, and pins resume/deletion roots', async () => {
+    const accountsRoot = join(root, 'managed-data-accounts')
+    const stagedData = join(root, 'staged', 'data')
+    const stagedConfig = join(root, 'staged', 'config')
+    await mkdir(join(stagedConfig, 'muse'), { recursive: true })
+    await mkdir(stagedData, { recursive: true })
+    await writeFile(
+      join(stagedConfig, 'muse', 'auth.json'),
+      JSON.stringify({
+        schema_version: 1,
+        providers: { meta: { mechanism: 'oauth', access_token: 'tok-abc' } }
+      })
+    )
+
+    const service = new ManagedDataAccountService(accountsRoot)
+    const state = await service.add('muse', stagedData, 'Work Meta', stagedConfig)
+    expect(state.accounts).toHaveLength(1)
+    const account = state.accounts[0]!
+    expect(account.integrations).toEqual(['meta'])
+
+    const selectedEnv = service.environmentForAccount('muse', account.id)
+    expect(selectedEnv.TBH_CREDENTIAL_BACKEND).toBe('file')
+    expect(selectedEnv.META_API_KEY).toBe('')
+    const captured: unknown = JSON.parse(
+      await readFile(join(selectedEnv.XDG_CONFIG_HOME, 'muse', 'auth.json'), 'utf8')
+    )
+    expect(captured).toMatchObject({ providers: { meta: { access_token: 'tok-abc' } } })
+
+    // Ambient META_API_KEY must stay in memory and never serialize into ORCA_DATA_ACCOUNT_ORIGINAL_ENV.
+    const launchEnv: Record<string, string> = {
+      XDG_CONFIG_HOME: '/orig/config',
+      TBH_CREDENTIAL_BACKEND: 'keychain',
+      META_API_KEY: 'sk-ambient-secret'
+    }
+    service.captureOriginalEnvironment(launchEnv, selectedEnv)
+    expect(launchEnv.ORCA_DATA_ACCOUNT_ORIGINAL_ENV).not.toContain('sk-ambient-secret')
+    Object.assign(launchEnv, selectedEnv, {
+      ORCA_DATA_ACCOUNT_PROVIDER: 'muse',
+      ORCA_DATA_ACCOUNT_DATA_HOME: selectedEnv.XDG_DATA_HOME,
+      ORCA_DATA_ACCOUNT_STATE_HOME: selectedEnv.XDG_STATE_HOME,
+      ORCA_DATA_ACCOUNT_CONFIG_HOME: selectedEnv.XDG_CONFIG_HOME
+    })
+    service.restoreOriginalEnvironment(launchEnv)
+    expect(launchEnv.META_API_KEY).toBe('sk-ambient-secret')
+    expect(launchEnv.XDG_CONFIG_HOME).toBe('/orig/config')
+    expect(launchEnv.TBH_CREDENTIAL_BACKEND).toBe('keychain')
+    expect(launchEnv.ORCA_DATA_ACCOUNT_CONFIG_HOME).toBeUndefined()
+
+    // Resume pins to the owning managed Muse profile, and AI Vault deletion approves that profile's sessions dir.
+    const sessionsDir = join(selectedEnv.XDG_DATA_HOME, 'muse', 'sessions')
+    const transcript = join(sessionsDir, SHARD, SESSION_ID, 'session.jsonl')
+    expect(managedDataAccountResumeEnv({ agent: 'muse', filePath: transcript })).toEqual({
+      ORCA_DATA_ACCOUNT_ID: account.id
+    })
+    expect(
+      managedDataAccountResumeEnv({
+        agent: 'muse',
+        filePath: join(root, 'system', 'muse', 'sessions', SHARD, SESSION_ID, 'session.jsonl')
+      })
+    ).toEqual({ ORCA_DATA_ACCOUNT_ID: 'system' })
+
+    const del = validateAiVaultSessionDeleteTarget({
+      agent: 'muse',
+      filePath: transcript,
+      executionHostId: 'local',
+      rootOptions: { museAccountSessionsDirs: [sessionsDir] }
+    })
+    expect(del.allowed).toBe(true)
+
+    // Malformed Muse auth.json must be rejected without registering a profile.
+    await writeFile(
+      join(stagedConfig, 'muse', 'auth.json'),
+      JSON.stringify({ schema_version: 1, providers: {} })
+    )
+    await expect(service.add('muse', stagedData, 'Bad', stagedConfig)).rejects.toThrow(
+      /did not save supported credentials/i
+    )
+    expect(service.list('muse').accounts).toHaveLength(1)
+
+    // A missing directory on an unrelated profile must not degrade Profile A, and a missing Profile A must throw.
+    await writeFile(
+      join(stagedConfig, 'muse', 'auth.json'),
+      JSON.stringify({ schema_version: 1, providers: { meta: { api_key: 'sk-b' } } })
+    )
+    const withSecond = await service.add('muse', stagedData, 'Personal Meta', stagedConfig)
+    const second = withSecond.accounts.find((entry) => entry.id !== account.id)!
+    await rm(join(accountsRoot, 'muse', second.id), { recursive: true, force: true })
+    expect(
+      museManagedAccountEnvForDataDir(selectedEnv.XDG_DATA_HOME, { root: accountsRoot, service })
+    ).toEqual(selectedEnv)
+    expect(() =>
+      museManagedAccountEnvForDataDir(join(accountsRoot, 'muse', second.id, 'data'), {
+        root: accountsRoot,
+        service
+      })
+    ).toThrow()
+    expect(
+      museManagedAccountEnvForDataDir(join(root, 'system-home'), { root: accountsRoot, service })
+    ).toEqual({})
   })
 })
