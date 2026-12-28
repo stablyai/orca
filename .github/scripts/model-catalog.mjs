@@ -1,4 +1,4 @@
-// Finds new models in the makers' public lists and prepares updates of Orca's published model list.
+// Finds new models in the makers' public lists and prepares updates of Orca's model list.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
@@ -414,11 +414,8 @@ export async function run(
   const memory = await readMemory(state)
   const batch = memory.batches.find((entry) => entry.id === id)
   need(command === 'check' || batch, 'no such batch; run check again')
-  if (command === 'write') {
-    need(
-      sha(await readFile(file)) === batch.base,
-      'the list changed since this batch; run check again'
-    )
+  const stale = command === 'write' && sha(await readFile(file)) !== batch.base
+  if (command === 'write' && !stale) {
     await replaceFile(file, batch.next, 0o644)
     out(batch.text)
     return 0
@@ -427,11 +424,14 @@ export async function run(
   if (command === 'check') {
     report = await check(await readFile(file, 'utf8'), memory, fetchFn, readers)
   } else {
-    memory.keys = [...new Set([...memory.keys, ...batch.keys])]
+    // A batch that is out of date is forgotten, so that the next check reports it afresh.
+    const others = memory.keys.filter((key) => !batch.keys.includes(key))
+    memory.keys = stale ? others : [...others, ...batch.keys]
   }
   await mkdir(dirname(state), { recursive: true, mode: 0o700 })
   const text = JSON.stringify(memory)
   await replaceFile(state, `${sha(text)}\n${text}`, 0o600)
+  need(!stale, 'the list changed since this batch; run check again')
   if (report) {
     out(report)
   }
