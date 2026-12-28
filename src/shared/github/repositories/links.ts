@@ -3,7 +3,6 @@ import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-ho
 import { splitAtProseUrlTerminators } from '../../text/prose-url-boundary'
 
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
-
 // Stops at wrappers (`<url>`, quotes, `[text](url)`) and leaves trailing sentence punctuation out.
 const HTTP_URL_IN_TEXT_RE =
   /https?:\/\/(?:\[[\da-f:.]+\]|[^\s/<>()[\]"'`])+\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`,.;:!?}]/gi
