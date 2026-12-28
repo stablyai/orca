@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -63,6 +63,15 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   rmSync(home, { recursive: true, force: true })
+})
+
+it('keeps the live path empty and both staged credentials intact during passive detection', async () => {
+  interruptSwitch(LEGACY, legacyLogin)
+  expect(await agyCredentialPresence(home, { env: {}, recoverStrandedLogin: false })).toBe('locked')
+  expect(existsSync(join(root, LEGACY))).toBe(false)
+  const attempt = join(stageDir, `${LEGACY}.deadbeef00000001`)
+  expect(readFileSync(`${attempt}.held`, 'utf8')).toBe(legacyLogin)
+  expect(readFileSync(`${attempt}.tmp`, 'utf8')).toBe(credential('next'))
 })
 
 describe.skipIf(process.platform === 'win32')('Linux desktop token file fallback', () => {

@@ -5,10 +5,12 @@ import {
 } from './native-file-credential-switch-wait'
 import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
 
-/** Whether agy's token file holds a login, after restoring one an interrupted switch displaced. */
+export type TokenFilePresenceOptions = { signal?: AbortSignal; passive?: boolean }
+
+/** Only launch and account probes may restore a login an interrupted switch displaced. */
 export async function settledAntigravityTokenFilePresence(
   tokenPath: string,
-  signal?: AbortSignal
+  { signal, passive }: TokenFilePresenceOptions = {}
 ): Promise<'present' | 'absent' | 'locked'> {
   if (await credentialFileHasContent(tokenPath)) {
     return 'present'
@@ -17,7 +19,7 @@ export async function settledAntigravityTokenFilePresence(
     return 'absent'
   }
   const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenPath, signal)
-  if (settlement === 'pending') {
+  if (settlement === 'pending' && !passive) {
     const recovery = await reconcileAbandonedAntigravityCredentialSwitch(tokenPath)
     if (recovery.status !== 'reconciled' || signal?.aborted) {
       return 'locked'

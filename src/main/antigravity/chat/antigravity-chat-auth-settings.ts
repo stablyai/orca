@@ -7,6 +7,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { agentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { ANTIGRAVITY_LAUNCH_GATE, antigravityChatSignIn } from './antigravity-chat-account'
 import { notifyAntigravityChatAuthChanged } from './antigravity-chat-route'
+import { envHasGeminiApiKey } from './antigravity-chat-credential'
 import {
   assertAntigravityChatAuthPublished,
   publishAntigravityChatAuth
@@ -28,7 +29,7 @@ export function applyAntigravityChatAuthConfig(
   store: AuthStore,
   value: unknown,
   releaseIdleChats: () => Promise<void>,
-  validateMobileSwitch?: () => Promise<void>
+  mobileSwitch?: { validate: () => Promise<void>; usingEnvironmentKey: boolean }
 ): Promise<AntigravityChatAuthConfig> {
   const next = { ...resolveAntigravityChatAuthConfig(value) }
   const read = ANTIGRAVITY_LAUNCH_GATE.enter(undefined)
@@ -54,21 +55,40 @@ export function applyAntigravityChatAuthConfig(
   }
   const flush = store.updateSettingsAndFlush.bind(store)
   const restore = store.updateSettings.bind(store)
+  const needsConfiguredKey =
+    mobileSwitch?.usingEnvironmentKey &&
+    envHasGeminiApiKey(store.getSettings().agentDefaultEnv?.antigravity ?? {})
   return ANTIGRAVITY_LAUNCH_GATE.run(
-    validateMobileSwitch ?? releaseIdleChats,
+    mobileSwitch?.validate ?? releaseIdleChats,
     () => {
       const previous = store.getSettings().antigravityChatAuth
       return publishAntigravityChatAuth(next, async () => {
+        let keyRemoved = false
         try {
-          await flush({ antigravityChatAuth: next }, { notifyListeners: true })
+          await flush(
+            { antigravityChatAuth: next },
+            {
+              notifyListeners: true,
+              // Desktop settings can change while this write waits behind another profile save.
+              shouldUpdate: needsConfiguredKey
+                ? (current) => {
+                    keyRemoved = !envHasGeminiApiKey(current.agentDefaultEnv?.antigravity ?? {})
+                    return !keyRemoved
+                  }
+                : undefined
+            }
+          )
         } catch (error) {
           if (store.getSettings().antigravityChatAuth === next) {
             restore({ antigravityChatAuth: previous })
           }
           throw error
         }
+        if (keyRemoved) {
+          throw new Error('Antigravity sign-in changed. Try again.')
+        }
         // Only retire sessions after a successful phone switch. Cleanup cannot undo a saved choice.
-        if (validateMobileSwitch) {
+        if (mobileSwitch) {
           try {
             await releaseIdleChats()
           } catch (error) {
@@ -87,6 +107,6 @@ export function applyAntigravityChatAuthConfig(
         return next
       })
     },
-    { stopRetained: false, refuseIfStarting: Boolean(validateMobileSwitch) }
+    { stopRetained: false, refuseIfStarting: Boolean(mobileSwitch) }
   )
 }

@@ -39,7 +39,7 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 export type AgyCredentialPresence = 'present' | 'absent' | 'locked' | 'keyring-tool-missing'
 
 export type AgyCredentialPresenceOptions = {
-  /** Passive readers must neither publish a stranded login nor consume its recovery marker. */
+  /** False for passive reads that must leave stranded logins and interrupted switches untouched. */
   recoverStrandedLogin?: boolean
   env?: NodeJS.ProcessEnv
   /** True for chat readiness probes; false for background usage polling so a stale marker never spawns agy without a stored login. */
@@ -191,13 +191,15 @@ export async function agyCredentialPresence(
     }
   }
   const keyringFallback = keyringBypassed ? null : await readAntigravityKeyringFallback(homePath)
+  const passive = options.recoverStrandedLogin === false
+  const fileOptions = { signal, passive }
   // While the fallback window is active agy reads only its token file; after expiry check the keyring again.
-  if (trustKeyringFallbackMarker && keyringFallback === 'active') {
+  if (!passive && trustKeyringFallbackMarker && keyringFallback === 'active') {
     reportSlot(slot)
     return 'present'
   }
   const tokenPath = join(homePath, '.gemini', 'antigravity-cli', antigravityTokenFileForSlot(slot))
-  const tokenFile = () => settledAntigravityTokenFilePresence(tokenPath, signal)
+  const tokenFile = () => settledAntigravityTokenFilePresence(tokenPath, fileOptions)
   // The same store choice agy's credential backends make, including its hour after a keyring timeout.
   if (keyringBypassed) {
     reportSlot(slot)
@@ -205,7 +207,7 @@ export async function agyCredentialPresence(
   }
   if (keyringFallback === 'active') {
     if (process.platform === 'linux') {
-      const fallback = await settledLinuxFallbackPresence(homePath, slot, env, signal)
+      const fallback = await settledLinuxFallbackPresence(homePath, slot, env, fileOptions)
       reportSlot(fallback.slot)
       return fallback.status
     }
@@ -222,13 +224,13 @@ export async function agyCredentialPresence(
     if (macPresence !== 'absent') {
       // With the item there, a login agy left in a slot is not the only copy and mustn't come
       // back after a sign-out. Not waited for: it changes nothing about this answer.
-      if (macPresence === 'present' && options.recoverStrandedLogin !== false) {
+      if (macPresence === 'present' && !passive) {
         void strandedLoginPublished(homePath, 'present', env)
       }
       return macPresence === 'timeout' ? 'locked' : macPresence
     }
     const file = await tokenFile()
-    if (options.recoverStrandedLogin === false) {
+    if (passive) {
       return file
     }
     if (file !== 'absent') {
@@ -258,7 +260,7 @@ export async function agyCredentialPresence(
       () => 'unread' as const
     )
     const file = found === 'present' ? 'present' : await tokenFile()
-    return file === 'present' ? 'present' : found === 'unread' ? 'locked' : 'absent'
+    return file === 'absent' && found === 'unread' ? 'locked' : file
   }
   // The read refuses a locked collection rather than unlocking it. Without gdbus Orca can't tell
   // whether it is locked, so it stays `locked`; secret-tool is only needed after gdbus found the
@@ -268,13 +270,13 @@ export async function agyCredentialPresence(
     (credential): AgyCredentialPresence | 'tokenFile' => (credential ? 'present' : 'tokenFile'),
     (error: unknown): AgyCredentialPresence =>
       isLinuxSecretToolMissingError(error)
-        ? requireConfirmedCredentials
+        ? requireConfirmedCredentials || passive
           ? 'keyring-tool-missing'
           : 'present'
         : 'locked'
   )
   if (keyring === 'keyring-tool-missing' || keyring === 'tokenFile') {
-    const fallback = await settledLinuxFallbackPresence(homePath, slot, env, signal)
+    const fallback = await settledLinuxFallbackPresence(homePath, slot, env, fileOptions)
     reportSlot(fallback.slot)
     if (fallback.status === 'present' || fallback.status === 'locked') {
       return fallback.status

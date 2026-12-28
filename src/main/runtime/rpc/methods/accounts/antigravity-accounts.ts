@@ -52,6 +52,15 @@ function detectChatAuth(runtime: OrcaRuntimeService, mobile?: { verifySavedKey: 
   })
 }
 
+function mobileAvailability(detected: paramsSchema.AntigravityChatAuthDetection) {
+  const gateway = detected.gateway?.available === true
+  return {
+    google: gateway || detected.googleSignIn.personal,
+    apiKey: detected.apiKey.available,
+    gateway
+  }
+}
+
 async function mobileRouteStillAvailable(
   runtime: OrcaRuntimeService,
   detected: paramsSchema.AntigravityChatAuthDetection,
@@ -306,33 +315,34 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       const keyMode = method === 'gemini-api-key'
       const keyRevision = keyMode ? chatRoute.antigravityAgyOrcaHomeRevision() : null
       const detected = await detectChatAuth(runtime, { verifySavedKey: keyMode })
-      const gateway = detected.gateway?.available === true
-      const google = gateway || detected.googleSignIn.personal
-      const apiKey = detected.apiKey.available
-      const state = { method: current.method, google, apiKey, gateway }
+      const state = { method: current.method, ...mobileAvailability(detected) }
       const finish = async (): Promise<paramsSchema.AntigravityChatMethodState> => {
         const saved = chatAuth.readAntigravityChatAuthConfig(store)
         if (saved?.method !== current.method) {
           throw new Error('Antigravity sign-in changed. Try again.')
         }
-        if (!method || method === current.method || !(keyMode ? apiKey : google)) {
+        if (!method || method === current.method || !(keyMode ? state.apiKey : state.google)) {
           return state
         }
         await chatAuth.applyAntigravityChatAuthConfig(
           store,
           { ...saved, method },
           releaseIdleAuthChats,
-          async () => {
-            const available = await mobileRouteStillAvailable(runtime, detected, keyRevision)
-            if (
-              !available ||
-              chatAuth.readAntigravityChatAuthConfig(store)?.method !== current.method
-            ) {
-              throw new Error('Antigravity sign-in changed. Try again.')
+          {
+            usingEnvironmentKey: keyMode && detected.apiKey.source === 'environment',
+            validate: async () => {
+              const available = await mobileRouteStillAvailable(runtime, detected, keyRevision)
+              if (
+                !available ||
+                chatAuth.readAntigravityChatAuthConfig(store)?.method !== current.method
+              ) {
+                throw new Error('Antigravity sign-in changed. Try again.')
+              }
             }
           }
         )
-        return { ...state, method }
+        const fresh = await detectChatAuth(runtime, { verifySavedKey: false })
+        return { method, ...mobileAvailability(fresh) }
       }
       return keyMode ? withGeminiKey(finish) : finish()
     }

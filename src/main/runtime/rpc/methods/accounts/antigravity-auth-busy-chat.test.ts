@@ -40,8 +40,9 @@ import { agyHomeUsesGateway } from '../../../../antigravity/login/agy-non-google
 
 vi.mock('../../../../antigravity/login/agy-non-google-auth', { spy: true })
 
-const apiKeyStore = vi.hoisted((): { value: string | null } => ({
-  value: null
+const apiKeyStore = vi.hoisted((): { value: string | null; inEnvironment: boolean } => ({
+  value: null,
+  inEnvironment: false
 }))
 
 vi.mock('../../../../antigravity/chat/antigravity-chat-api-key', () => ({
@@ -53,7 +54,7 @@ vi.mock('../../../../antigravity/chat/antigravity-chat-api-key', () => ({
   }),
   readAntigravityChatApiKeyStatus: async () => ({
     saved: apiKeyStore.value !== null,
-    inEnvironment: false
+    inEnvironment: apiKeyStore.inEnvironment
   })
 }))
 
@@ -104,6 +105,7 @@ afterEach(async () => {
     }
   }
   apiKeyStore.value = null
+  apiKeyStore.inEnvironment = false
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   antigravityChatSignIn.set({ auth: 'unknown', flow: null })
   setStructuredAgentSessionHost(null)
@@ -295,9 +297,14 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
     updateSettings: (patch: Partial<typeof settings>) => {
       settings = { ...settings, ...patch }
     },
-    updateSettingsAndFlush: async (patch: Partial<typeof settings>) => {
+    updateSettingsAndFlush: async (
+      patch: Partial<typeof settings>,
+      flush?: { shouldUpdate?: (current: typeof settings) => boolean }
+    ) => {
       await options.beforeFlush?.()
-      settings = { ...settings, ...patch }
+      if (flush?.shouldUpdate?.(settings) !== false) {
+        settings = { ...settings, ...patch }
+      }
     }
   }
   const rpcContext: RpcContext = {
@@ -386,10 +393,53 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     ANTIGRAVITY_LAUNCH_GATE.enter(undefined).leave()
   })
 
+  it('refuses an environment-only key removed while the phone write waits to apply', async () => {
+    vi.spyOn(launchSupport, 'resolveHostStructuredAgentLaunchEnvironment').mockResolvedValue({
+      GEMINI_API_KEY: 'sample-env'
+    })
+    vi.spyOn(credentials, 'agyCredentialPresence').mockResolvedValue('absent')
+    vi.mocked(agyHomeUsesGateway).mockResolvedValueOnce(false)
+    const chat = await openAntigravityRpcHarness({
+      auth: { method: 'oauth-personal' },
+      beforeFlush: async () => {
+        apiKeyStore.inEnvironment = false
+        chat.rpcContext.runtime.requireStore().updateSettings?.({ agentDefaultEnv: {} })
+      }
+    })
+    const store = chat.rpcContext.runtime.requireStore()
+    store.updateSettings?.({ agentDefaultEnv: { antigravity: { GEMINI_API_KEY: 'sample-env' } } })
+    apiKeyStore.inEnvironment = true
+    await expect(
+      phoneMethod.handler({ method: 'gemini-api-key' }, chat.rpcContext)
+    ).rejects.toThrow('Antigravity sign-in changed')
+    expect(store.getSettings().antigravityChatAuth?.method).toBe('oauth-personal')
+  })
+
+  it('refreshes Google availability if the host signs out while switching to a key', async () => {
+    vi.spyOn(launchSupport, 'resolveHostStructuredAgentLaunchEnvironment').mockResolvedValue({})
+    const login = vi.spyOn(credentials, 'agyCredentialPresence').mockResolvedValue('present')
+    vi.mocked(agyHomeUsesGateway).mockResolvedValueOnce(false).mockResolvedValueOnce(false)
+    const chat = await openAntigravityRpcHarness({
+      auth: { method: 'oauth-personal' },
+      apiKey: 'sample-key',
+      beforeFlush: async () => {
+        login.mockResolvedValue('absent')
+      }
+    })
+    await expect(
+      phoneMethod.handler({ method: 'gemini-api-key' }, chat.rpcContext)
+    ).resolves.toEqual({
+      method: 'gemini-api-key',
+      google: false,
+      gateway: false,
+      apiKey: true
+    })
+  })
+
   it('orders a desktop clear after an in-flight phone preference write', async () => {
     vi.spyOn(launchSupport, 'resolveHostStructuredAgentLaunchEnvironment').mockResolvedValue({})
     vi.spyOn(credentials, 'agyCredentialPresence').mockResolvedValue('absent')
-    vi.mocked(agyHomeUsesGateway).mockResolvedValueOnce(false)
+    vi.mocked(agyHomeUsesGateway).mockResolvedValueOnce(false).mockResolvedValueOnce(false)
     let clearing: Promise<unknown> | undefined
     const chat = await openAntigravityRpcHarness({
       auth: { method: 'oauth-personal' },

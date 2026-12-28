@@ -21,7 +21,10 @@ import {
 } from './native-file-credentials'
 import { hasCrossProcessAntigravityCredentialSwitch } from './native-file-credential-switch-wait'
 import { AntigravityKeyringToolMissingError } from './native-linux-credentials'
-import { settledAntigravityTokenFilePresence } from './native-token-file-presence'
+import {
+  settledAntigravityTokenFilePresence,
+  type TokenFilePresenceOptions
+} from './native-token-file-presence'
 
 /** Distinguishes missing files (`ENOENT`/`ENOTDIR`) from unreadable I/O or permission failures. */
 export const probeFilePresence = (
@@ -157,11 +160,11 @@ export async function readHostCredentialWithFallback(input: {
 
 async function settledFallbackTokenFilePresence(
   path: string,
-  signal?: AbortSignal
+  options: TokenFilePresenceOptions
 ): Promise<'present' | 'absent' | 'locked'> {
   const observed = await probeFilePresence(path, true)
   return observed === 'absent'
-    ? settledAntigravityTokenFilePresence(path, signal)
+    ? settledAntigravityTokenFilePresence(path, options)
     : observed === 'present'
       ? 'present'
       : 'locked'
@@ -172,11 +175,11 @@ export async function settledLinuxFallbackPresence(
   homePath: string,
   authoritativeSlot: AntigravityCredentialSlot,
   env: NodeJS.ProcessEnv,
-  signal?: AbortSignal
+  options: TokenFilePresenceOptions = {}
 ): Promise<{ slot: AntigravityCredentialSlot; status: 'present' | 'absent' | 'locked' }> {
   const appDataDir = join(homePath, '.gemini', 'antigravity-cli')
   const presence = (slot: AntigravityCredentialSlot) =>
-    settledFallbackTokenFilePresence(join(appDataDir, antigravityTokenFileForSlot(slot)), signal)
+    settledFallbackTokenFilePresence(join(appDataDir, antigravityTokenFileForSlot(slot)), options)
   if (authoritativeSlot === 'legacy') {
     const appFlag = await probeLinuxAppDataUnifiedFlag({
       userHome: homePath,
