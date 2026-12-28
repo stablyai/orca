@@ -37,14 +37,19 @@ export function parseOpenCodePromptFailure(value: unknown): OpenCodePromptFailur
   }
   let parsedStatus: number | undefined
   if (status !== undefined) {
-    if (typeof status !== 'number' || !Number.isInteger(status) || status < 100 || status > 599) {
+    if (
+      typeof status !== 'number' ||
+      !Number.isSafeInteger(status) ||
+      status < 100 ||
+      status > 599
+    ) {
       return null
     }
     parsedStatus = status
   }
   let parsedResetsAt: number | undefined
   if (resetsAt !== undefined) {
-    if (typeof resetsAt !== 'number' || !Number.isInteger(resetsAt) || resetsAt <= 0) {
+    if (typeof resetsAt !== 'number' || !Number.isSafeInteger(resetsAt) || resetsAt <= 0) {
       return null
     }
     parsedResetsAt = resetsAt

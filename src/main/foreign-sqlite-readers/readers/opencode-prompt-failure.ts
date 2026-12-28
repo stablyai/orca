@@ -29,13 +29,13 @@ function parseFailureRow(raw: unknown): RawFailureRow | null {
     typeof message !== 'string' ||
     (status !== null && (typeof status !== 'number' || !Number.isFinite(status))) ||
     typeof createdAt !== 'number' ||
-    !Number.isInteger(createdAt) ||
+    !Number.isSafeInteger(createdAt) ||
     (response !== null && typeof response !== 'string')
   ) {
     return null
   }
   const safeRetryAfterMs =
-    typeof retryAfterMs === 'number' && Number.isInteger(retryAfterMs) && retryAfterMs >= 0
+    typeof retryAfterMs === 'number' && Number.isSafeInteger(retryAfterMs) && retryAfterMs >= 0
       ? retryAfterMs
       : null
   return { inputId, type, message, status, createdAt, retryAfterMs: safeRetryAfterMs, response }
