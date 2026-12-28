@@ -5,7 +5,8 @@ import { reserveLocalForwardPort } from './system-ssh-forward-port-reservation'
 import {
   askControlMaster,
   type ControlMasterSocket,
-  findControlMasterSocket
+  findControlMasterSocket,
+  formatOpenSshForwardHost
 } from './system-ssh-muxed-forward-cancel'
 
 export type LiveControlMaster = ControlMasterSocket & { pid: number }
@@ -40,7 +41,10 @@ export async function startMuxedLocalForward(
   remotePort: number
 ): Promise<MuxedLocalForward | null> {
   const boundPort = await reserveLocalForwardPort(localPort)
-  const forward = ['-L', `127.0.0.1:${boundPort}:${remoteHost}:${remotePort}`]
+  const forward = [
+    '-L',
+    `127.0.0.1:${boundPort}:${formatOpenSshForwardHost(remoteHost)}:${remotePort}`
+  ]
   const added = await askControlMaster(master, 'forward', forward)
   // A reconnect can put another master on this socket at any time; `pid` must be the one that added it.
   if (!added || (await readMasterPid(master)) !== master.pid) {

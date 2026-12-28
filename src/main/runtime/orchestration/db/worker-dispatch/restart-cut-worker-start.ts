@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type { WorkerDispatchRow } from '../orchestration-records'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 export const RETAINED_CHAT_BEFORE_BRIEF_STAGE = 'retained_chat_before_brief'
 
 export function chatStartBeforeBrief(worker: WorkerDispatchRow): boolean {

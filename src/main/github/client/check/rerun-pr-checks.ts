@@ -2,7 +2,7 @@ import {
   withGitHubRepoExecution,
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
-import type { GitHubRerunPRChecksResult } from '../../../../shared/github/checks/check-types'
+import type { GitHubRerunPRChecksResult } from '#shared/github/checks/check-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 
@@ -10,13 +10,11 @@ import { acquire, release } from '../../execution/github-operation-slots'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { classifyRerunChecksError } from '../../api/gh-error-classification'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { getPRChecks } from './get-pr-checks'
 import { parseActionsRunId } from './check-detail-field-mapping'
-import {
-  codeHostFailure,
-  classifiedFailure
-} from '../../../../shared/source-control/code-host-failure-copy'
+import type { ClassifiedError } from '#shared/errors/classified-error'
+import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
 export async function rerunPRChecks(
   repoPath: string,
   prNumber: number,
@@ -71,39 +69,38 @@ export async function rerunPRChecks(
       )
     }
 
+    const repoApi = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
+    const runAction = options.failedOnly ? 'rerun-failed-jobs' : 'rerun'
+    const endpoints = [
+      ...[...workflowRunIds].map((id) => `${repoApi}/actions/runs/${id}/${runAction}`),
+      ...[...checkRunIds].map((id) => `${repoApi}/check-runs/${id}/rerequest`)
+    ]
     let count = 0
+    let failure: ClassifiedError | undefined
     await acquire()
     try {
-      for (const runId of workflowRunIds) {
-        const endpoint = options.failedOnly
-          ? `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${runId}/rerun-failed-jobs`
-          : `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${runId}/rerun`
-        await ghExecFileAsync(['api', '-X', 'POST', endpoint], ghOptions)
-        count += 1
+      for (const endpoint of endpoints) {
+        try {
+          await ghExecFileAsync(['api', '-X', 'POST', endpoint], ghOptions)
+          count += 1
+        } catch (err) {
+          failure = classifyRerunChecksError(extractExecError(err).stderr)
+          // Only a refusal of this one run leaves the others worth asking for.
+          if (failure.type !== 'validation_error' && failure.type !== 'not_found') {
+            break
+          }
+        }
       }
-      for (const checkRunId of checkRunIds) {
-        await ghExecFileAsync(
-          [
-            'api',
-            '-X',
-            'POST',
-            `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${checkRunId}/rerequest`
-          ],
-          ghOptions
-        )
-        count += 1
+      if (!failure) {
+        return { ok: true, count }
       }
-      return { ok: true, count }
-    } catch (err) {
-      const { stderr } = extractExecError(err)
-      const classified = classifyRerunChecksError(stderr)
       // Rerun POSTs are not idempotent; report partial success before the user retries.
       return count > 0
         ? {
             ok: false,
-            error: `${classified.message} (${count} rerun${count === 1 ? '' : 's'} already started)`
+            error: `${failure.message} (${count} rerun${count === 1 ? '' : 's'} already started)`
           }
-        : classifiedFailure(classified)
+        : classifiedFailure(failure)
     } finally {
       release()
     }

@@ -4,6 +4,10 @@ import { webContents } from 'electron'
 import { parseChromeExtensionUrl } from '../../../../shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { observeBrowserExtensionCookieChanges } from '../api/cookies'
+import {
+  emitBrowserExtensionPrivacyTransition,
+  noteBrowserExtensionPrivacyLifecycle
+} from '../api/privacy'
 import { observeBrowserExtensionActionSession } from '../actions/browser-extension-action-registry'
 import { revokeBrowserExtensionActiveTabInSession } from '../permissions/browser-extension-active-tab'
 import { forgetBrowserExtensionInsertedCssInSession } from '../api/scripting-active-tab'
@@ -83,9 +87,10 @@ export function installBrowserExtensionSessionServices(): void {
       attachBrowserExtensionDnr(sess, profileId, enabledExtensionIds)
       if (!servedSessions.has(sess)) {
         servedSessions.add(sess)
-        sess.extensions.on('extension-loaded', (_event, extension) =>
+        sess.extensions.on('extension-loaded', (_event, extension) => {
           forgetBrowserExtensionCleanStartNeed(profileId, extension.id)
-        )
+          noteBrowserExtensionPrivacyLifecycle(sess, profileId, extension, true)
+        })
         sess.extensions.on('extension-unloaded', (_event, extension) => {
           // Why: a call main was still handling may have changed state the reattach can't see.
           if (hasBrowserExtensionWorkerCallsInFlight(sess, extension.id)) {
@@ -99,6 +104,7 @@ export function installBrowserExtensionSessionServices(): void {
           if (!isBrowserExtensionStateKeptWhileIdle(profileId, extension.id)) {
             forgetBrowserExtensionSessionState(profileId, extension.id)
           }
+          noteBrowserExtensionPrivacyLifecycle(sess, profileId, extension, false)
         })
       }
     },
@@ -124,6 +130,12 @@ export function installBrowserExtensionSessionServices(): void {
         }
       }
       return extensionIds
+    },
+    notLoaded: (sess, profileId, extensionId) => {
+      // Others saw its settings apply while it was starting.
+      if (!sess.extensions.getExtension(extensionId)) {
+        emitBrowserExtensionPrivacyTransition(sess, profileId, extensionId, false)
+      }
     },
     detached: stopObservingBrowserExtensionWebRequests,
     loaded: async (sess, profileId, extension) => {

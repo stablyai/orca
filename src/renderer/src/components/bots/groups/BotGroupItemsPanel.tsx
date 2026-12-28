@@ -24,7 +24,7 @@ import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
 import { shareGroupAvatarUploads } from '../avatars/bot-avatar-image'
-import { useBotGroupMembers } from './use-bot-group-members'
+import { useBotGroupMemberResolution } from './use-bot-group-members'
 import { BotItemsFilterButton } from '../items/list/BotItemsFilter'
 import { renderBotGroupItemsAllClear } from '../items/list/BotItemsAllClear'
 import { BotItemsList } from '../items/list/BotItemsList'
@@ -63,7 +63,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       heldByWalk.set(walkKey, heldKey)
     }
   }, [walkKey, heldKey])
-  const members = useBotGroupMembers(group, heldKey)
+  const { members, hasUnresolvedRemotes } = useBotGroupMemberResolution(group, heldKey)
   const [scope, setScopeState] = useBotGroupItemsScope(group)
   const [{ botIds, needsYou: needsYouOnly }, setPickedFilter] = useBotItemsFilter(walkKey)
   // Keyed on session IDs so new chat posts/previews do not recompute filters or lists.
@@ -266,6 +266,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     !shownFilter.needsYou &&
     !asking &&
     !offline &&
+    !hasUnresolvedRemotes &&
     merged.list.groups.needs_you.length + merged.list.groups.working.length === 0
   const note = (): React.ReactNode => {
     if (members.length === 0) {
@@ -384,6 +385,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
                 placed
               }}
               groups={merged.list.groups}
+              listKey={`${walkKey}:${shownScope}`}
               seenEventId=""
               closedTotal={merged.list.closedTotal}
               onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}

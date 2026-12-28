@@ -1,5 +1,6 @@
 import { once } from 'node:events'
 import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import { outageReasonScenario } from './mobile-web-session-outage-scenario.mjs'
 
 const DEFAULT_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/manta-1'
 const FORKED_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/forks'
@@ -14,7 +15,6 @@ export const MOBILE_WEB_SESSION_WAIVERS = new Map([
   ['/h/[hostId]/automations', 'No dev mock RPC handler for automations yet'],
   ['/h/[hostId]/mcp', 'No dev mock RPC handler for MCP servers yet'],
   ['/h/[hostId]/review/[worktreeId]', 'No dev mock RPC handler for PR/MR review yet'],
-  ['/h/[hostId]/items/[worktreeId]', 'No dev mock RPC handler for bot items yet'],
   ['/h/[hostId]/group/[groupId]', 'No dev mock RPC handler for bot group rooms yet'],
   ['/h/[hostId]/shared/[environmentId]', 'No dev mock RPC handler for shared agents yet'],
   [
@@ -22,6 +22,67 @@ export const MOBILE_WEB_SESSION_WAIVERS = new Map([
     'No dev mock RPC handler for shared agent chats yet'
   ]
 ])
+
+/** Quoting a reply, whole or in part, must never lose what is already typed. */
+async function quoteIntoDraft({ page, post, settle }, reply) {
+  const visible = (locator) => locator.locator('visible=true').first()
+  const button = (name) => visible(page.getByRole('button', { name, exact: true }))
+  const field = visible(page.locator('.ProseMirror'))
+  const draftHolds = async (text) => {
+    await settle()
+    // The field draws each line of the draft as one paragraph, blank lines included.
+    const held = (await field.locator(':scope > p').allTextContents()).join('\n')
+    if (held !== text) {
+      throw new Error(`Draft holds ${JSON.stringify(held)}, not ${JSON.stringify(text)}`)
+    }
+  }
+  const openSheet = async (text) => {
+    await visible(page.getByText(text)).click({ delay: 800 })
+    await button('Select text').waitFor()
+    await settle()
+  }
+  const selectWords = async (words) => {
+    await openSheet(reply)
+    await button('Select text').click()
+    await button('Close').waitFor()
+    await settle()
+    // The Select text screen is the last drawn copy of the reply.
+    await page
+      .getByText(reply)
+      .last()
+      .evaluate((node, wanted) => {
+        const text = node.firstChild
+        const start = text.data.indexOf(wanted)
+        getSelection().setBaseAndExtent(text, start, text, start + wanted.length)
+      }, words)
+    await button('Quote').waitFor()
+  }
+
+  const bothQuoted = `typed first\n\n> ${reply}\n\n> 请调高内存上限\n\n`
+  await field.click()
+  await field.pressSequentially('typed first')
+  await openSheet(reply)
+  await button('Quote').click()
+  await button('Select text').waitFor({ state: 'detached' })
+  await draftHolds(`typed first\n\n> ${reply}\n\n`)
+
+  await selectWords('请调高内存上限')
+  await button('Quote').click()
+  await button('Close').waitFor({ state: 'detached' })
+  await draftHolds(bothQuoted)
+
+  await selectWords('OOMKilled')
+  await post({ type: 'back' })
+  await button('Close').waitFor({ state: 'detached' })
+  await draftHolds(bothQuoted)
+
+  await openSheet('why is my deploy failing?')
+  if (await button('Quote').count()) {
+    throw new Error('Your own message offers Quote')
+  }
+  await post({ type: 'back' })
+  await button('Select text').waitFor({ state: 'detached' })
+}
 
 async function cycleReconnect(ctx, waitForAfterReconnect) {
   await ctx.post({
@@ -99,6 +160,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         .waitFor()
 
       const chat = subscriptions.get('nativeChat.subscribe')
+      const reply = 'Confirmed OOMKilled in pod describe output. 请调高内存上限。'
       if (!chat) {
         throw new Error('nativeChat.subscribe did not open')
       }
@@ -112,19 +174,21 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
             {
               id: 'omp-5',
               role: 'assistant',
-              blocks: [{ type: 'text', text: 'Confirmed OOMKilled in pod describe output.' }],
+              blocks: [{ type: 'text', text: reply }],
               timestamp: Date.now(),
               source: 'transcript'
             }
           ]
         }
       })
-      await page.getByText('Confirmed OOMKilled in pod describe output.').waitFor()
+      await page.getByText(reply).waitFor()
+      await quoteIntoDraft(ctx, reply)
 
       await cycleReconnect(ctx, () => once(calls, 'nativeChat.subscribe'))
       await page.getByText('why is my deploy failing?').waitFor()
     }
   },
+  outageReasonScenario(encodedDefaultWorktree),
   {
     // A document replacing a lost one rebuilds the stack its shell held.
     id: 'session-stack-restore',
@@ -243,6 +307,82 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       await post({ type: 'back' })
       await visible(page.getByText('forks', { exact: true })).waitFor()
       await chat('chat-fork').waitFor({ state: 'detached' })
+    }
+  },
+  {
+    // An item's chat replaces the bot's chat in place, so only a saved step leads Back to the item.
+    id: 'session-item-chat-back',
+    routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]', '/h/[hostId]/items/[worktreeId]'],
+    initialRoute: {
+      pathname: '/h/mock-host/session/folder%3Ascout',
+      params: { name: 'Scout' },
+      trail: ['/h/mock-host', '/h/mock-host/session/folder%3Ascout?name=Scout']
+    },
+    mockOptions: { forkedChats: true, botItems: true },
+    allowedUnknownMethods: [
+      'agentSession.commands',
+      'agentSession.modelCatalog',
+      'agentSession.options',
+      'bots.access.list',
+      'bots.activity',
+      'bots.chatTree',
+      'bots.composio.status',
+      'bots.tools.list',
+      'folderWorkspace.list',
+      'orchestration.workerDockRead',
+      'worktree.lineageList'
+    ],
+    async run(ctx) {
+      const { page, post } = ctx
+      const visible = (locator) => locator.locator('visible=true').first()
+      const button = (name) => visible(page.getByRole('button', { name }))
+      const botChat = visible(page.getByText('This is chat-fork', { exact: true }))
+      const itemChat = visible(page.getByText('This is chat-original', { exact: true }))
+      const row = button(/^#7 Fix the labels/)
+      const itemBack = button('Back to Items')
+      const comment = visible(page.getByText('Check the footer too', { exact: true }))
+      const shows = async (now, left) => {
+        await now.waitFor()
+        await left.waitFor({ state: 'detached' })
+        await ctx.settle()
+      }
+      const openItem = async () => {
+        await button(/^Items$/).click()
+        await shows(row, botChat)
+        await row.click()
+        await shows(itemBack, row)
+      }
+      const openItemChat = async () => {
+        await visible(page.getByText('Label review', { exact: true })).click()
+        await shows(itemChat, itemBack)
+      }
+      await botChat.waitFor()
+
+      await openItem()
+      await visible(page.getByRole('textbox', { name: 'Add a comment…' })).click()
+      await page.keyboard.type('Check the footer too')
+      await comment.waitFor()
+      await openItemChat()
+      // Either label: without the step the button still leaves, and the item never shows.
+      await button(/^Back( to worktrees)?$/).click()
+      await shows(itemBack, itemChat)
+      await comment.waitFor()
+      await itemBack.click()
+      await shows(row, itemBack)
+      await button(/^Back$/).click()
+      await shows(botChat, row)
+
+      // The app's edge swipe and Android Back both reach the page as this frame.
+      await openItem()
+      await openItemChat()
+      await post({ type: 'back' })
+      await shows(itemBack, itemChat)
+      await post({ type: 'back' })
+      await shows(row, itemBack)
+      await post({ type: 'back' })
+      await shows(botChat, row)
+      await post({ type: 'back' })
+      await shows(visible(page.getByText('forks', { exact: true })), botChat)
     }
   },
   {

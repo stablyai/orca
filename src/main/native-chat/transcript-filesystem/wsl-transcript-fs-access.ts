@@ -37,7 +37,7 @@ function isSshTranscriptHandle(handle: TranscriptFileHandle): handle is SshTrans
 
 // One request defines both route/dedup identity and child operation, preventing mismatches.
 function runReusableFsOperation<T>(
-  request: WslTranscriptFsReusableProcessCall,
+  request: Exclude<WslTranscriptFsReusableProcessCall, { operation: 'drive-root' }>,
   priority: WslTranscriptFsTaskPriority,
   signal: AbortSignal | undefined,
   localTask: () => Promise<T>

@@ -47,7 +47,7 @@ type JournalDomainQueueSelection = {
   /** False keeps mail out of a running turn, as for a person's card queued without steering. */
   mailJoinsTurn?: boolean | 'urgent'
   /** Model-step queue boundary while background work keeps the prompt open: `'drain'` drains
-   *  a person's queued non-command follow-ups and turn-sharing automation runs in order;
+   *  a person's queued non-command follow-ups, Tasks and turn-sharing automation runs in order;
    *  `'hold'` keeps later mail behind them. */
   queueBoundary?: 'drain' | 'hold'
   /** Whether the running turn takes this card on its settings; one it can't take holds no mail. */
@@ -235,11 +235,13 @@ export function nextJournalDomainQueueCard(
         pastQueueBarrier = true
         continue
       }
-      // Tasks, other unattended turns and runs whose result posts elsewhere wait for turn end.
+      // An owed Task is its assignee's only open Dispatch, so the turn it joins owes no other report.
+      const task = isOrchestrationMessage(card.body.from) && !mail
+      // Other unattended turns and runs whose result posts elsewhere wait for turn end.
       const boundaryEligible =
         (card.body.origin === 'automation-run'
           ? card.body.automationRun?.sharesTurn === true && card.body.from === undefined
-          : journalDomainAdmittedPersonal(card)) &&
+          : task || journalDomainAdmittedPersonal(card)) &&
         !selection.mailOnly &&
         !card.body.command &&
         !pastQueueBarrier &&
@@ -257,7 +259,8 @@ export function nextJournalDomainQueueCard(
         joinsByBoundary
       if (steer && (card.body.command || !joins)) {
         pastQueueBarrier = true
-        if (boundaryEligible && selection.queueBoundary !== undefined) {
+        // Mail may answer what the running turn waits for, so a Task holds none back.
+        if (boundaryEligible && !task && selection.queueBoundary !== undefined) {
           pastBoundaryQueuedCard = true
         }
         continue

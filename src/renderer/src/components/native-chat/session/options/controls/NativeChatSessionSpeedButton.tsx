@@ -56,7 +56,7 @@ export function NativeChatSessionSpeedButton(props: {
             </span>
           ))}
           <span className="col-start-1 row-start-1 inline-flex items-center gap-2">
-            <Zap className="size-3" />
+            <Zap className={cn('size-3', Boolean(picked) && 'fill-current')} />
             {nameOf(only)}
           </span>
         </span>
@@ -87,7 +87,9 @@ export function NativeChatSessionSpeedButton(props: {
                 <Zap
                   className={cn(
                     'size-3',
-                    !(picked && isFastServiceTier(picked) && name === nameOf(picked)) && 'invisible'
+                    !(picked && isFastServiceTier(picked) && name === nameOf(picked)) &&
+                      'invisible',
+                    picked && isFastServiceTier(picked) && name === nameOf(picked) && 'fill-current'
                   )}
                 />
                 {name}

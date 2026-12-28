@@ -34,6 +34,7 @@ import type { WslMoveRecordStoreRewrittenResult } from '../../../shared/wsl-move
 import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mounts'
 import { restartToFinishMove } from './restart-to-finish-move'
 import { parseWslDriveUncConversionRequest } from './wsl-drive-unc-conversion-request'
+import { noteDriveConversionResult } from './wsl-drive-conversion-refused-hold'
 
 export function registerWslDriveUncConversionHandlers(
   store: Store,
@@ -57,7 +58,7 @@ export function registerWslDriveUncConversionHandlers(
       const { activeProfileId } = getOrcaProfileListState()
       const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
       let restarting = false
-      return startWslDriveUncConversion(
+      const result = await startWslDriveUncConversion(
         {
           userDataPath,
           profileId: activeProfileId,
@@ -83,23 +84,18 @@ export function registerWslDriveUncConversionHandlers(
           pauseDeps.resumePausedWorkspaces(await wslMoveResumeWhen(request.distro))
         }
       })
+      noteDriveConversionResult(request, result, store)
+      return result
     }
   )
-  // The rest follow the journal, which only Windows writes, so they answer on any platform.
-  ipc.handle('wslDriveUnc:listPendingRendererRewrites', (): WslDriveUncPendingRendererRewrite[] =>
-    wslHostsGateOpen()
-      ? [
-          ...listPendingWslDriveUncRendererRewrites(app.getPath('userData')),
-          ...listPendingDistroWorktreeWindowStores(app.getPath('userData'))
-        ]
-      : []
-  )
+  // The rest follow the journal, whatever the gate or platform: those paths have already changed.
+  ipc.handle('wslDriveUnc:listPendingRendererRewrites', (): WslDriveUncPendingRendererRewrite[] => [
+    ...listPendingWslDriveUncRendererRewrites(app.getPath('userData')),
+    ...listPendingDistroWorktreeWindowStores(app.getPath('userData'))
+  ])
   ipc.handle(
     'wslDriveUnc:recordStoreRewritten',
     (event: IpcMainInvokeEvent, args: unknown): WslMoveRecordStoreRewrittenResult => {
-      if (!wslHostsGateOpen()) {
-        return { recorded: false, reason: 'gated-off' }
-      }
       // The stores live in the main window's storage; another window's copy is not them.
       if (mainWindowWebContents()?.id !== event.sender.id) {
         return { recorded: false, reason: 'not-main-window' }

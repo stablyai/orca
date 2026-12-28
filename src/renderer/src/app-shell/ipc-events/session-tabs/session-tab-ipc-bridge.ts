@@ -25,6 +25,7 @@ import {
   type TabDrop
 } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { resolveBrowserSessionTabTarget } from '@/app-shell/ipc-events/browser/browser-session-tab-target'
+import { closeBrowserTabInLayout } from '@/app-shell/ipc-events/browser/browser-tab-layout-replies'
 import { resolveWindowTabIdForHostTab } from './host-session-tab-target'
 import { moveTerminalPaneToNewTabForClient } from '@/components/terminal-pane/layout/detach/terminal-pane-move-request-routing'
 
@@ -91,8 +92,11 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
         }
         try {
           if (browserTarget) {
-            useAppStore.getState().closeBrowserTab(browserTarget.workspaceId)
-            respond()
+            // Once confirmed, main's reply deadline bounds the wait for the layout.
+            clearTimeout(timeout)
+            closeBrowserTabInLayout(useAppStore.getState(), browserTarget.workspaceId, (closed) =>
+              respond(closed ? undefined : SESSION_TAB_CLOSE_FAILED_ERROR)
+            )
             return
           }
           const closed = closeMobileSessionTabInStore(

@@ -6,7 +6,7 @@ import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import { buildPrintToPdfOptions, CdpPdfStreamStore } from './cdp-print-to-pdf'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export class CdpPageCaptureCommands {
   private readonly pdfStreams = new CdpPdfStreamStore()

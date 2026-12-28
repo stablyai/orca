@@ -3,6 +3,7 @@ import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/ag
 import { isAgentStatusHeldOpenByChildWork } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import { terminalStatusPayloadMatchesHook } from '#shared/agent-status/lifecycle/agent-terminal-status-equivalence'
 import { carryPassiveWaitReason } from '#shared/agent-status/lifecycle/passive-wait-carry'
+import { isClaudeApprovalHookRetired } from '../program-status/claude-approval-hook-state'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 
 export type TerminalStatusEvent = {
@@ -85,6 +86,29 @@ export function payloadForRow(
     return payload.state === 'waiting' || payload.sessionBoundary === true
       ? { ...payload, prompt }
       : { ...payload, prompt, toolName, toolInput }
+  }
+  // Claude's reports name no prompt, model or reply either; its hooks list its helpers in more detail.
+  if (
+    isClaudeApprovalHookRetired() &&
+    payload.agentType === 'claude' &&
+    previous?.payload.agentType === 'claude' &&
+    previous.payload.state !== 'done'
+  ) {
+    const { prompt, model, lastAssistantMessage, lastAssistantMessageIsToolOutput, subagents } =
+      previous.payload
+    return {
+      ...payload,
+      prompt,
+      ...(model ? { model } : {}),
+      ...(payload.state === 'waiting'
+        ? {
+            ...(lastAssistantMessage
+              ? { lastAssistantMessage, lastAssistantMessageIsToolOutput }
+              : {}),
+            ...(previous.observation?.origin === 'hook' && subagents ? { subagents } : {})
+          }
+        : {})
+    }
   }
   return payload
 }

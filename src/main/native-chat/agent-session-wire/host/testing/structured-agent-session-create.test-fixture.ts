@@ -1,10 +1,10 @@
-import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import {
   hostTestAttachParams,
   HOST_TEST_SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
 import type { AgentSessionAttachParams } from '../../acquisition/structured-agent-session-attach'
-import type { StructuredAgentSessionFirstMessage } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type { StructuredAgentSessionFirstMessage } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 
 export function createTestParams(
   firstMessage?: StructuredAgentSessionFirstMessage,

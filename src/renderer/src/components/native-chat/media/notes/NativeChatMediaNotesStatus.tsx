@@ -8,15 +8,40 @@ import type { NativeChatNotesEditor, NativeChatNotesStatus } from './use-native-
 /** The error line, focused when a hand-off fails. */
 export const NATIVE_CHAT_NOTES_ERROR_ID = 'native-chat-notes-error'
 
-/** Whether there is anything to say, so the toolbar makes room only then. */
-export function nativeChatNotesStatusShown(
-  editor: NativeChatNotesEditor,
-  keepRemovalNotice: boolean
-): boolean {
+/** The line by the toolbar, or null for none, so the toolbar makes room only when there is one. */
+export function nativeChatNotesStatusLine({
+  capturing,
+  hint,
+  ...line
+}: React.ComponentProps<typeof NativeChatMediaNotesStatus> & {
+  capturing: boolean
+  hint: boolean
+}): React.JSX.Element | null {
+  const { editor } = line
   const { status } = editor
-  return status && status.kind !== 'removed'
-    ? true
-    : editor.canApplyRemovalUndo && (keepRemovalNotice || status !== null)
+  // Never in a captured frame, nor over the line that says one is being captured.
+  if (capturing) {
+    return null
+  }
+  const removed = editor.canApplyRemovalUndo && (line.keepRemovalNotice || status !== null)
+  if ((status && status.kind !== 'removed') || removed) {
+    return <NativeChatMediaNotesStatus {...line} />
+  }
+  const started = editor.pending || editor.notes.length > 0
+  return hint && !started ? <NativeChatMediaNotesHint /> : null
+}
+
+/** How to start, until there is a note. */
+function NativeChatMediaNotesHint(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <p
+      role="status"
+      className="h-6 max-w-full shrink-0 truncate rounded-lg bg-media-surface px-2.5 py-1 text-xs text-media-paper-foreground/85 shadow-floating backdrop-blur-md"
+    >
+      {t('components.native-chat.notes.hint', 'Click to pin, drag to box')}
+    </p>
+  )
 }
 
 /** One line by the toolbar, whether or not the notes panel is open: a removed note with Undo, a
@@ -44,7 +69,7 @@ export function NativeChatMediaNotesStatus({
       id={error ? NATIVE_CHAT_NOTES_ERROR_ID : undefined}
       tabIndex={status?.kind === 'error' ? -1 : undefined}
       className={cn(
-        'pointer-events-auto flex min-h-6 max-w-[min(32rem,100%)] flex-wrap items-center justify-center gap-x-1 rounded-lg bg-media-surface pr-1 pl-2.5 text-xs text-media-paper-foreground shadow-floating backdrop-blur-md outline-none focus-visible:outline-2 focus-visible:outline-media-note',
+        'pointer-events-auto flex min-h-6 shrink-0 max-w-[min(32rem,100%)] flex-wrap items-center justify-center gap-x-1 rounded-lg bg-media-surface pr-1 pl-2.5 text-xs text-media-paper-foreground shadow-floating backdrop-blur-md outline-none focus-visible:outline-2 focus-visible:outline-media-note',
         (error || status?.kind === 'frame-limit') && 'text-destructive'
       )}
     >
