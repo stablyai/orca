@@ -27,7 +27,7 @@ export function useAllTeamsLinearList(
     scopedLinearCacheKey(scope, linearListCacheKey(workspaceId, 'all', limit, listFilter))
   const { contextKey } = scope
   const listKey = listKeyAt(LINEAR_ITEM_LIMIT)
-  // Edits evict entries and refreshes can partly fail; neither may swap the rows on screen.
+  // Full caches evict entries and refreshes can partly fail; neither may swap the rows on screen.
   const [known, setKnown] = useState<{
     contextKey: string
     listKey: string
@@ -39,13 +39,19 @@ export function useAllTeamsLinearList(
     linearListExtent(LINEAR_ITEM_LIMIT, (limit) => cache[listKeyAt(limit)]?.data, knownExtent)
   )
   const issues = useAppStoreKey('linearListCache', (cache) => {
-    for (let limit = LINEAR_ISSUE_LIST_MAX; limit > 0; limit -= LINEAR_ITEM_LIMIT) {
+    let fullest = NO_ISSUES
+    // A failed read is cached with fewer rows, or none, under its larger limit.
+    for (
+      let limit = LINEAR_ITEM_LIMIT;
+      limit <= LINEAR_ISSUE_LIST_MAX;
+      limit += LINEAR_ITEM_LIMIT
+    ) {
       const items = cache[listKeyAt(limit)]?.data?.items
-      if (items) {
-        return items
+      if (items && items.length > fullest.length) {
+        fullest = items
       }
     }
-    return NO_ISSUES
+    return fullest
   })
   if (!sameList || known.extent !== extent) {
     setKnown({ contextKey, listKey, extent })
