@@ -305,13 +305,12 @@ export class AntigravityAccountService {
       if (holder?.status === 'match' && holder.account.id === pending) {
         vault.selectedAccountId = pending
       }
-      delete vault.pendingManualSelection
     }
     await this.logins.syncReconciled(
       vault,
-      Boolean((current && this.updateSnapshot(vault, current)) || pending),
+      Boolean(current && this.updateSnapshot(vault, current)),
       verified,
-      selectedId === undefined,
+      selectedId === undefined || Boolean(pending),
       rewritesBefore
     )
     return { vault, current, fingerprint: verified ? native.fingerprint : null }

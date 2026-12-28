@@ -103,7 +103,7 @@ describe('protected Antigravity account snapshots', () => {
       const encrypt = getSecretStore().encryptString
       vi.spyOn(getSecretStore(), 'encryptString')
         .mockImplementationOnce(encrypt)
-        .mockImplementationOnce(() => {
+        .mockImplementation(() => {
           throw new Error('synthetic final publication failure')
         })
       await expect(service.selectAccount(typed)).rejects.toThrow('could not be saved')
@@ -114,6 +114,8 @@ describe('protected Antigravity account snapshots', () => {
         selectedAccountId: typed
       })
       expect(await service.prepareForLaunch()).toBe(typed)
+      expect((await store().read()).pendingManualSelection).toBe(typed)
+      vi.mocked(getSecretStore().encryptString).mockRestore()
       expect((await service.selectAccount(typed)).selectedAccountId).toBe(typed)
       const refreshed = authMethod
         ? '{"AUTH_METHOD":"consumer","TOKEN":{"ACCESS_TOKEN":"rotated","REFRESH_TOKEN":"typed-grant"}}'
