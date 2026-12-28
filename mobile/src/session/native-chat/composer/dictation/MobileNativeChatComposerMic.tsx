@@ -1,4 +1,4 @@
-import { Pressable, type HostInstance } from 'react-native'
+import { TouchableOpacity, type HostInstance } from 'react-native'
 import { useContext, type RefObject } from 'react'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import { dictationControlsCopy } from '../../../../dictation/mobile-dictation-controls-copy'
@@ -19,6 +19,7 @@ import {
 } from '../../../../components/composer-input/composer-input-styles'
 import { MobileNativeChatControlSwap } from '../../input/mobile-native-chat-control-swap'
 import { focusMobileNativeChatTextDestination } from '../drafts/mobile-native-chat-draft-inputs'
+import { feedback } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 export type MobileNativeChatMicProps = {
@@ -73,7 +74,7 @@ export function MobileNativeChatComposerMic({
     return <MobileDictationRetryButton onRetry={live.retry} labelled />
   }
   return (
-    <Pressable
+    <TouchableOpacity
       ref={keepsField}
       accessibilityRole="button"
       aria-busy={micStarting || micProcessing}
@@ -85,9 +86,9 @@ export function MobileNativeChatComposerMic({
         },
         t
       )}
-      style={({ pressed }) => [
+      activeOpacity={feedback.pressedOpacity}
+      style={[
         filled ? inputStyles.controlButton : inputStyles.ghostButton,
-        pressed && inputStyles.pressed,
         dictationMode === 'hold' && heldPressStyle
       ]}
       // Hold mode is walkie-talkie (press-in/out); toggle mode taps.
@@ -96,7 +97,7 @@ export function MobileNativeChatComposerMic({
       onPressOut={dictationMode === 'hold' ? release : undefined}
       onLongPress={dictationMode === 'hold' ? keepHeldPressThroughLongPress : undefined}
       // An answer card scrolls its recording controls into view under the finger.
-      cancelable={dictationMode !== 'hold'}
+      rejectResponderTermination={dictationMode === 'hold'}
       disabled={disabled && !micActive}
       hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     >
@@ -113,6 +114,6 @@ export function MobileNativeChatComposerMic({
           micStroke={2}
         />
       </MobileNativeChatControlSwap>
-    </Pressable>
+    </TouchableOpacity>
   )
 }
