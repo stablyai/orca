@@ -47,7 +47,7 @@ export function RemoteWorkspaceDirectorySetting({
 }: {
   hostScope: SettingsHostScope
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()

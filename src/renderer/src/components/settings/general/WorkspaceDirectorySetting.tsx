@@ -20,7 +20,7 @@ import { RemoteWorkspaceDirectorySetting } from './RemoteWorkspaceDirectorySetti
 
 type WorkspaceDirectorySettingProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   hostScope?: SettingsHostScope
 }
 
@@ -46,7 +46,7 @@ function LocalWorkspaceDirectorySetting({
   updateSettings
 }: {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
@@ -66,7 +66,7 @@ function LocalWorkspaceDirectorySetting({
     setDraftValue(next)
   }
 
-  const commitDraftValue = (): void => {
+  const commitDraftValue = async (): Promise<void> => {
     // Show the value main will save, so a padded re-save of the saved path writes nothing.
     const next = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsUserAgent())
     // Main saves blank as the default; when that is already the saved value, nothing else refills the field.
@@ -74,7 +74,7 @@ function LocalWorkspaceDirectorySetting({
     if (next === value) {
       return
     }
-    updateSettings({ workspaceDir: next })
+    await updateSettings({ workspaceDir: next })
   }
 
   const handleBlur = (): void => {
@@ -91,7 +91,7 @@ function LocalWorkspaceDirectorySetting({
 
   useSaveBeforeWindowClose(draftValue, async () => {
     if (draftValueRef.current !== value) {
-      commitDraftValue()
+      await commitDraftValue()
     }
   })
 
