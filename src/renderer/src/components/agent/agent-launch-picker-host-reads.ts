@@ -1,4 +1,5 @@
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import {
   agentPickerListsCliModels,
@@ -40,12 +41,14 @@ export function agentPickerModelCatalogReads(
   let nextRelistToken = 1
   return {
     catalog: async (
-      entry: AgentPickerEntry,
+      row: AgentPickerEntry,
       waitForListing: boolean,
       signal: AbortSignal,
       relist = false,
       selectedModel?: string
     ) => {
+      // Claude and Agent Teams share one request and one saved list, whichever row is read.
+      const entry = { agent: optionCatalogAgent(row.agent) }
       if (cliDiscoveryRuntime && agentPickerListsCliModels(entry)) {
         return readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
       }

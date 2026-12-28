@@ -57,6 +57,7 @@ export function BotGoogleCard({
   if (view.status !== 'ready' || bot.google !== true) {
     return null
   }
+  const isTeammate = Boolean(bot.shareViewer)
   // The accounts on this computer the bot may use; a signed-out one stays chosen.
   const state = botGoogleConnectState(bot, view.google)
   const { accounts } = state
@@ -128,7 +129,7 @@ export function BotGoogleCard({
         settingUp ? { label: t('bots.google.bot.settingUp', 'Setting up'), tone: 'neutral' } : null
       }
       fix={
-        settingUp
+        isTeammate || settingUp
           ? null
           : !connected
             ? { label: t('bots.google.connect', 'Connect Google'), onClick: setUp }
@@ -143,24 +144,28 @@ export function BotGoogleCard({
                 }
               : null
       }
-      actions={{
-        ...(connected
-          ? {
-              accounts: {
-                label: t('bots.google.bot.chooseAccounts', 'Choose accounts…'),
-                // After the menu has closed, so its focus return can't close the popover.
-                onClick: () => requestAnimationFrame(() => setChoosing(true))
+      actions={
+        isTeammate
+          ? {}
+          : {
+              ...(connected
+                ? {
+                    accounts: {
+                      label: t('bots.google.bot.chooseAccounts', 'Choose accounts…'),
+                      // After the menu has closed, so its focus return can't close the popover.
+                      onClick: () => requestAnimationFrame(() => setChoosing(true))
+                    }
+                  }
+                : {}),
+              ...(googleSetupRunActive(setupRun)
+                ? { stop: { label: t('bots.googleSetup.stop', 'Stop setup'), onClick: stop } }
+                : {}),
+              remove: {
+                label: t('bots.google.bot.remove', 'Remove Google…'),
+                onSelect: () => void remove()
               }
             }
-          : {}),
-        ...(googleSetupRunActive(setupRun)
-          ? { stop: { label: t('bots.googleSetup.stop', 'Stop setup'), onClick: stop } }
-          : {}),
-        remove: {
-          label: t('bots.google.bot.remove', 'Remove Google…'),
-          onSelect: () => void remove()
-        }
-      }}
+      }
       menuPopover={{
         open: choosing,
         onOpenChange: setChoosing,
@@ -196,14 +201,18 @@ export function BotGoogleCard({
                         <span className="flex items-center gap-1.5 text-muted-foreground">
                           <span className={STATUS_DOT_CLASSES.attention} aria-hidden />
                           {t('bots.google.row.signedOut', 'Signed out by Google')}
-                          {' · '}
-                          <Button
-                            variant="link"
-                            size="inlineText"
-                            onClick={() => reconnect(account)}
-                          >
-                            {t('bots.google.reconnect', 'Reconnect')}
-                          </Button>
+                          {!isTeammate ? (
+                            <>
+                              {' · '}
+                              <Button
+                                variant="link"
+                                size="inlineText"
+                                onClick={() => reconnect(account)}
+                              >
+                                {t('bots.google.reconnect', 'Reconnect')}
+                              </Button>
+                            </>
+                          ) : null}
                         </span>
                       ) : null}
                     </span>

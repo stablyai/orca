@@ -19,11 +19,11 @@ const withClosePermit = createWslReadLimit(2, 1)
 // A hung start keeps its permit until native I/O settles, leaving one slot for running distros.
 const startup = new PrioritySemaphore(1)
 const BOOT_WAIT_MS = 60_000
-type ReadMode = 'wake' | 'stream'
+type ReadMode = 'wake' | 'stream' | 'background' | 'lookup'
 const activeReads = new Map<string, { mode: ReadMode; started: number }>()
 const waitingStarts = new Map<string, () => void>()
 
-function hasWslReadProof(distro: string): boolean {
+export function hasWslReadProof(distro: string): boolean {
   return (
     wasWslDistroSeenRunningWithin(distro, WSL_UNC_RUNNING_LEASE_MS) ||
     hasWslRunningProofWithin(distro, WSL_UNC_RUNNING_LEASE_MS)
@@ -82,14 +82,16 @@ export function wslFileDistro(path: string) {
     : null
 }
 
-function wslReadAdmission(distro: string, signal?: AbortSignal) {
+export function wslReadAdmission(distro: string, signal?: AbortSignal) {
   const wait = new AbortController()
   const refuse = () => wait.abort(new WslDistroUnverifiableError(distro))
   const key = distro.toLowerCase()
   let advancedAt = performance.now()
   const check = () => {
     const local = activeReads.get(key)
-    const boot = local || [...activeReads.values()].some(({ mode }) => mode === 'wake')
+    const boot = local
+      ? local.mode === 'wake' || local.mode === 'stream'
+      : [...activeReads.values()].some(({ mode }) => mode === 'wake')
     // A permit advances only this request. Native work advances every waiter on its distro.
     const progress = Math.max(advancedAt, local?.started ?? 0)
     const remaining =
@@ -106,24 +108,29 @@ function wslReadAdmission(distro: string, signal?: AbortSignal) {
     advance: () => {
       advancedAt = performance.now()
     },
+    refresh: () => {
+      clearTimeout(timer)
+      timer = setTimeout(refuse, WSL_UNC_RUNNING_LEASE_MS).unref()
+    },
     clear: () => clearTimeout(timer)
   }
 }
 
-async function withWslReadPermit<T>(
+export async function withWslReadPermit<T>(
   distro: string | null,
   signal: AbortSignal,
   read: () => Promise<T>,
   mode: ReadMode,
-  onGrant: () => void
+  onGrant?: () => void
 ): Promise<T> {
   if (!distro) {
     return read()
   }
   const key = distro.toLowerCase()
   waitingStarts.get(key)?.()
+  let activeMode = mode
   const run = async () => {
-    activeReads.set(key, { mode, started: performance.now() })
+    activeReads.set(key, { mode: activeMode, started: performance.now() })
     try {
       return await read()
     } finally {
@@ -131,10 +138,22 @@ async function withWslReadPermit<T>(
     }
   }
   const reserve =
-    mode === 'wake'
-      ? (yieldDistro: () => void) => reserveStartup(key, signal, yieldDistro)
+    mode === 'wake' || mode === 'lookup'
+      ? async (yieldDistro: () => void) => {
+          const release = await reserveStartup(key, signal, yieldDistro)
+          // A remapped drive can hang outside WSL. Only a cold lookup gets the boot allowance.
+          activeMode = release ? 'wake' : mode
+          return release
+        }
       : undefined
-  return withReadPermit(key, () => withWslReadSlot(key, run, signal), signal, reserve, onGrant)
+  return withReadPermit(
+    key,
+    () => withWslReadSlot(key, run, signal),
+    signal,
+    reserve,
+    onGrant,
+    mode === 'background'
+  )
 }
 
 function closeWslFile<T>(distro: string, close: () => Promise<T>, signal?: AbortSignal) {

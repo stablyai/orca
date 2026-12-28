@@ -51,7 +51,7 @@ export type RecoveryReload = {
   /** Chromium aborted this load for a later navigation, which now owns the outcome. */
   superseded: boolean
   protectReplacementPtys?: boolean
-  macVetoUntil?: number
+  retryVetoUntil?: number
   exitRecovery?: 'retry' | 'replacement' | 'waiting' | 'followup'
 }
 

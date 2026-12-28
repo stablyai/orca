@@ -1,5 +1,6 @@
 import {
   RESET_GRAPHIC_RENDITION,
+  RESET_MOUSE_TRACKING,
   RELEASE_SYNCHRONIZED_OUTPUT
 } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { writeTerminalColorState } from '@/lib/pane-manager/terminal-rendering/terminal-color-state-apply'
@@ -53,7 +54,7 @@ export async function paintDaemonSnapshot(
   if (snapshotDimensions) {
     resizePaneForReplay(session, snapshotDimensions.cols, snapshotDimensions.rows)
   }
-  session.writeReplayData(CLEAR_SCREEN_AND_SCROLLBACK)
+  session.writeReplayData(`${CLEAR_SCREEN_AND_SCROLLBACK}${RESET_MOUSE_TRACKING}`)
   // Why: re-arm the kitty keyboard mirror from the snapshot preamble so Option chords keep their encoding after a window reload.
   session.applySnapshotKittyKeyboardModes(daemonSnapshotReplay, {
     kittyKeyboardFlags: result.snapshotKittyKeyboardFlags,

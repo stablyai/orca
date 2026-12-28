@@ -9,6 +9,8 @@ import type { TilePreview } from './native-chat-image-original'
 import { nativeChatImageLabel } from './native-chat-image-label'
 import {
   resolveNativeChatTileGeometry,
+  resolveThumbnailImageClassName,
+  useContainCoverImage,
   useNativeChatImageThumbnail
 } from './native-chat-image-thumbnail'
 import { useOtherImageVersion } from './transcript-image-saved-copy'
@@ -188,8 +190,7 @@ function NativeChatImageTileContent({
       : runtimeContext
   const read = useTranscriptImageSrc(block, effectiveContext, active)
   const { source, cacheKey } = read
-  const failed =
-    !useOtherImageVersion(block, effectiveContext, active, read.failed, swapVersion) && read.failed
+  const swapping = useOtherImageVersion(block, effectiveContext, active, read.failed, swapVersion)
   const thumbnailGeometry = resolveNativeChatTileGeometry(
     className,
     imageClassName,
@@ -203,6 +204,8 @@ function NativeChatImageTileContent({
   )
   // A retained thumbnail validates only its own original, never the replacement still being checked.
   const displaySrc = thumbnail.previousSrc ?? read.displaySrc
+  const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
+  const failed = rejected || (read.failed && !swapping)
   const originalSrc = thumbnail.previousSrc ? undefined : read.originalSrc
   const renderedSrc =
     thumbnail.src && fallbackToOriginalSrc === displaySrc ? displaySrc : thumbnail.src
@@ -221,6 +224,14 @@ function NativeChatImageTileContent({
         : label
 
   const isCoverTile = /\bobject-cover\b/.test(imageClassName)
+  const coverFit = useContainCoverImage(
+    renderedSrc,
+    thumbnail.contain,
+    isCoverTile,
+    thumbnailGeometry.targetWidth,
+    thumbnailGeometry.targetHeight
+  )
+  const resolvedImageClassName = resolveThumbnailImageClassName(imageClassName, coverFit.contain)
   useEffect(() => {
     const element = paneVisible ? ref.current : null
     if (!element) {
@@ -252,7 +263,6 @@ function NativeChatImageTileContent({
   const showPreview = source && active && renderedSrc && displaySrc !== thumbnailErrorSrc
   const { register, key } = preview ?? {}
   // A failed read may just be cache pressure. The viewer gets its own attempt when selected.
-  const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
   const verdict = rejected ? null : showPreview ? displaySrc : undefined
   const fallback = useUnavailableFallback(
     viewed ? (
@@ -274,7 +284,7 @@ function NativeChatImageTileContent({
     {
       hasSource: Boolean(source),
       hasPreview: Boolean(showPreview),
-      failed: failed || rejected
+      failed
     }
   )
   useLayoutEffect(() => {
@@ -347,6 +357,10 @@ function NativeChatImageTileContent({
           alt={label}
           decoding="async"
           {...imageExport.imageProps}
+          onLoad={(event) => {
+            imageExport.imageProps.onLoad(event)
+            coverFit.onLoad(event)
+          }}
           onError={() => {
             if (displaySrc && renderedSrc !== displaySrc) {
               setFallbackToOriginalSrc(displaySrc)
@@ -355,7 +369,7 @@ function NativeChatImageTileContent({
             }
           }}
           className={cn(
-            imageClassName,
+            resolvedImageClassName,
             'transition-opacity duration-200',
             (uploadProgress !== undefined || uploadFailed) && 'opacity-55'
           )}

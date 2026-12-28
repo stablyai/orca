@@ -81,6 +81,20 @@ describe('teammate offer answer', () => {
   it('records a teammate’s decline and refuses accept/create offer calls at the server', async () => {
     const r = await rig()
 
+    // Their switches show how the agent really works: its own answer, and the host's default for the rest.
+    await r.call('mate-desk', 'bots.update', {
+      botId: SCOPE.botId,
+      updates: { codeWork: 'self' }
+    })
+    expect(await r.call('mate-desk', 'bots.list', undefined)).toMatchObject({
+      bots: [
+        {
+          codeWork: 'self',
+          workChoiceDefaults: { codeWork: 'workers', questions: 'needs-you' }
+        }
+      ]
+    })
+
     // Recording a decline via bots.update succeeds and survives in the teammate's own bots.list view.
     const updated = z.object({ bot: ListedBot }).parse(
       await r.call('mate-desk', 'bots.update', {
@@ -243,7 +257,7 @@ describe('teammate share removal', () => {
     const leftOverSsh = toAppSshPtyId('ssh-host', mintServePtySessionId(K, randomUUID()))
     const controller = r.runtime.parts.ptyHost.ptyController!
     const killed: string[] = []
-    r.runtime.setPtyController({
+    r.runtime.parts.ptyHost.setPtyController({
       ...controller,
       listProcesses: async () => [
         { id: leftOver, cwd: '', title: '' },
@@ -257,7 +271,7 @@ describe('teammate share removal', () => {
       r.runtime.parts.host.store?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     expect(saved()?.unifiedTabs?.[K]).toHaveLength(1)
 
-    r.runtime.finishInterruptedWorktreeRemovals()
+    r.runtime.parts.workspaces.finishInterruptedWorktreeRemovals()
 
     await vi.waitFor(() =>
       expect(killed.sort()).toEqual([leftOver, leftOverSsh, terminal.ptyId].sort())
@@ -276,7 +290,7 @@ describe('teammate share removal', () => {
     await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
     const controller = r.runtime.parts.ptyHost.ptyController!
     const killed: string[] = []
-    r.runtime.setPtyController({
+    r.runtime.parts.ptyHost.setPtyController({
       ...controller,
       // The owner shares the agent with them again while the hosts' inventory is in flight.
       listProcesses: async () => {

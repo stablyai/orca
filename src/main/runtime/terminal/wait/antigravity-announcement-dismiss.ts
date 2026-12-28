@@ -1,11 +1,11 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { TerminalInputPart } from '../input/terminal-input-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { TerminalQueriesPart } from '../query/terminal-queries-part'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
-import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
 export const MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS = 5
 export const ANNOUNCEMENT_DISMISS_KEY = '\x1b'
@@ -16,14 +16,11 @@ export type LaunchTuiIdleRuntime = Partial<
   Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>
 > & {
   parts: {
+    agents: Pick<PaneAgentsPart, 'readLaunchedAgentForeground'>
     input: Pick<TerminalInputPart, 'waitForTerminal' | 'sendTerminal'>
     output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
     queries: Pick<TerminalQueriesPart, 'readTerminal'>
   }
-  readLaunchedAgentForeground?: (
-    ptyId: string,
-    agent: 'antigravity'
-  ) => Promise<LaunchedAgentForeground>
 }
 
 /** Wait for fresh worker TUI readiness; if Antigravity stops on a dismissible startup announcement card, dismiss it with Esc and re-verify readiness. */
@@ -85,9 +82,9 @@ export async function dismissAntigravityAnnouncementBanners(args: {
     }
     if (
       ptyId &&
-      runtime.readLaunchedAgentForeground &&
-      (await runtime.readLaunchedAgentForeground(ptyId, 'antigravity').catch(() => null)) ===
-        'shell'
+      (await runtime.parts.agents
+        .readLaunchedAgentForeground(ptyId, 'antigravity')
+        .catch(() => null)) === 'shell'
     ) {
       return result
     }

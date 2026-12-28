@@ -1,3 +1,4 @@
+import type { AgentSessionQueuedMessageEditHoldResult } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -20,6 +21,10 @@ export function startQueuedEditLease(input: {
     expectedBodyFingerprint: input.expectedBodyFingerprint,
     onLost: input.onLost,
     request: (params) =>
-      callStructuredAgentSession(input.target, 'agentSession.queuedMessageEditHold', params)
+      callStructuredAgentSession<AgentSessionQueuedMessageEditHoldResult>(
+        input.target,
+        'agentSession.queuedMessageEditHold',
+        params
+      )
   })
 }

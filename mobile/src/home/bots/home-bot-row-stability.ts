@@ -78,6 +78,7 @@ function sameBotRowLine(a: BotRowLine | null, b: BotRowLine | null): boolean {
       return (
         b.kind === 'activity' &&
         a.text === b.text &&
+        a.isMessage === b.isMessage &&
         a.at === b.at &&
         a.paneKey === b.paneKey &&
         a.place?.source === b.place?.source &&
