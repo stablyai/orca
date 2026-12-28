@@ -6,7 +6,7 @@ import {
 } from '../credentials/credential-file-io'
 import {
   isElectronSyncEncryptionAvailable,
-  sealElectronSyncSecret,
+  sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from '../credentials/electron-sync-secret-sealing'
 import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
@@ -139,10 +139,11 @@ export async function saveZcodePlanApiKey(key: string): Promise<void> {
     if (/[\r\n]/.test(trimmed)) {
       throw new Error('GLM Coding Plan API key must be a single line')
     }
-    if (isElectronSyncEncryptionAvailable()) {
+    const prepared = await sealElectronSyncSecretOrPlaintext(trimmed)
+    if (prepared.kind === 'encrypted') {
       await writeSecureFile(
         getZcodePlanApiKeyPath(),
-        encodeApiKeyEnvelope('encrypted', await sealElectronSyncSecret(trimmed))
+        encodeApiKeyEnvelope('encrypted', prepared.payload)
       )
       cachedZcodePlanApiKey = trimmed
       return
@@ -160,7 +161,7 @@ export async function saveZcodePlanApiKey(key: string): Promise<void> {
         previousEnvelope = null
       }
     }
-    const attemptedEnvelope = encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8'))
+    const attemptedEnvelope = encodeApiKeyEnvelope('plaintext', prepared.payload)
     const wroteRestricted = await writeSecureFile(keyPath, attemptedEnvelope)
     // Unrestricted plaintext must never be acknowledged as saved.
     if (!wroteRestricted) {

@@ -6,7 +6,7 @@ import {
 } from '../credentials/credential-file-io'
 import {
   isElectronSyncEncryptionAvailable,
-  sealElectronSyncSecret,
+  sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from '../credentials/electron-sync-secret-sealing'
 import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
@@ -148,20 +148,15 @@ export async function saveMiniMaxSessionCookie(cookie: string): Promise<void> {
     if (!trimmed) {
       throw new Error('MiniMax session cookie is required')
     }
-    if (isElectronSyncEncryptionAvailable()) {
-      await writeSecureFile(
-        getMiniMaxCookiePath(),
-        encodeCookieEnvelope('encrypted', await sealElectronSyncSecret(trimmed))
+    const prepared = await sealElectronSyncSecretOrPlaintext(trimmed)
+    if (prepared.kind === 'plaintext') {
+      console.warn(
+        '[minimax] safeStorage encryption unavailable — storing MiniMax cookie in plaintext'
       )
-      cachedMiniMaxCookie = trimmed
-      return
     }
-    console.warn(
-      '[minimax] safeStorage encryption unavailable — storing MiniMax cookie in plaintext'
-    )
     await writeSecureFile(
       getMiniMaxCookiePath(),
-      encodeCookieEnvelope('plaintext', Buffer.from(trimmed, 'utf8'))
+      encodeCookieEnvelope(prepared.kind, prepared.payload)
     )
     cachedMiniMaxCookie = trimmed
   })

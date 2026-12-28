@@ -33,9 +33,6 @@ export async function readAntigravityChatApiKey(): Promise<string | null> {
     if (!sealed) {
       return null
     }
-    if (!isElectronSyncEncryptionAvailable()) {
-      return null
-    }
     try {
       return (await unsealElectronSyncSecret(Buffer.from(sealed, 'base64'))).trim() || null
     } catch (error) {

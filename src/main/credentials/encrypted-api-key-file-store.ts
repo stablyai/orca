@@ -8,7 +8,7 @@ import {
 } from './credential-file-io'
 import {
   isElectronSyncEncryptionAvailable,
-  sealElectronSyncSecret,
+  sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from './electron-sync-secret-sealing'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
@@ -161,20 +161,15 @@ export function createEncryptedApiKeyFileStore({
     }
     // Leave cache empty after write so a concurrent writer in another process cannot be pinned to stale plaintext.
     cachedApiKey = null
-    if (isElectronSyncEncryptionAvailable()) {
-      await stageCredentialFile(
-        getApiKeyPath(),
-        encodeApiKeyEnvelope('encrypted', await sealElectronSyncSecret(trimmed)),
-        { durable: true, createDirectory: true }
+    const prepared = await sealElectronSyncSecretOrPlaintext(trimmed)
+    if (prepared.kind === 'plaintext') {
+      console.warn(
+        `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
       )
-      return
     }
-    console.warn(
-      `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
-    )
     await stageCredentialFile(
       getApiKeyPath(),
-      encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8')),
+      encodeApiKeyEnvelope(prepared.kind, prepared.payload),
       { durable: true, createDirectory: true }
     )
   }
