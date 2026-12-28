@@ -181,7 +181,7 @@ index 00000000000..ec178b75118
 @@ -0,0 +1,63 @@
 +import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 +
-+const KEEP_MS = 3_000
++const KEEP_MS = 10_000
 +const MAX_CHARS = 16 * 1024 * 1024
 +
 +type RecentRestore = {

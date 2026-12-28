@@ -18,3 +18,6 @@ PASS per system: 0 short in next; the 95 % t-interval of the 6 per-runner differ
 
 RESULT A `next` as of run 52227186281: at 30 terminals first text +237 ms [+147 +328], control -6 [-81 +69]. FAILS. Cause from the restore order: the visible pane attaches last, behind ~26 hidden ones that now each hand over 5,000 rows.
 VERSION B of `next`, same rules and samples, judged alone: hidden panes connect only after the visible one has painted its first text (at most 1 s), one per 16 ms. A hidden pane that the user opens connects at once.
+
+RESULT B: passes at 12, 30 and 60 (first text -119, -369, -752 ms; 0 short; echo and longest gap not worse). At 60 the background work ends 2.3 s later, because on slower runners 4 terminals ask after the 3 s for which a rebuilt history is kept.
+VERSION C: kept for 10 s instead. Only 60 terminals can tell (at 12 and 30 every pane already reused it), so 8 new runners at 60, same rule. Also reported: how much later the background work ends.
