@@ -261,7 +261,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
     orchestrationByPaneKey: () => runtime.agentOrchestrationByPaneKey(),
     pairedHandedAgents: (bot) => readPairedHandedAgents(runtime, bot),
     agentNamer: () => {
-      const name = runtime.orchestrationSenderNames.agentRowNamer()
+      const name = runtime.parts.mail.orchestrationSenderNames.agentRowNamer()
       return (row) =>
         name({
           paneKey: row.paneKey,
@@ -299,7 +299,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
     automationRuns: (automationIds) => runtime.listAutomationRunsByAutomation(automationIds),
     recordedWorkers: async (creators) => {
       const created = await orchestrationReader().read(
-        runtime.getOrchestrationDb(),
+        runtime.parts.orchestration.getOrchestrationDb(),
         'dispatchesCreatedByAny',
         { creators, recentLimit: BOT_ACTIVITY_COMPLETED_LIMIT }
       )

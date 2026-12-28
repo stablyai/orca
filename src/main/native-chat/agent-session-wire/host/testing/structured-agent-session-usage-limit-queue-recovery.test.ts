@@ -480,7 +480,7 @@ it('never hands over a held brief whose Dispatch was stopped or abandoned', asyn
   const runtime = new OrcaRuntimeService()
   runtime.parts.crew.setOrchestrationDb(db)
   current.host.deps.queuedAgentMessageOwed = (id, from) =>
-    runtime.structuredSessionMail.owed(id, from)
+    runtime.parts.mail.structuredSessionMail.owed(id, from)
   const run = db.runs.createRun({
     objective: 'x',
     coordinatorHandle: null,

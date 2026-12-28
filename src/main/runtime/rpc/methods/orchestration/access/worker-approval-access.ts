@@ -44,7 +44,7 @@ export function workerApprovalAccess({
   }
   const reason = params.reason?.trim() || null
   const coordinatorAllowed =
-    ctx.runtime.coordinatorApprovalsEnabled() ||
+    ctx.runtime.parts.orchestration.coordinatorApprovalsEnabled() ||
     (!isAgentRpcCaller(ctx.caller) &&
       ctx.orchestrationCaller?.kind === 'peer' &&
       ctx.orchestrationCaller.coordinatorApprovalsEnabled === true)
