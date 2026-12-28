@@ -31,17 +31,28 @@ async function tokenFileSettlesWithContent(path: string): Promise<boolean> {
  *  for a chat's login copy, matching `readLinuxFallbackCredential` on non-bypassed Linux hosts. */
 export async function resolveAgyCopySlot(input: {
   userHome: string
+  appDataDir?: string
   keyringBypassed: boolean
   env: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
+  signal?: AbortSignal
+  /** Answers `unreadable` rather than a token file agy may not be using: its keyring holds a login,
+   *  or can't be read without secret-tool. */
+  requireConfirmedFileLogin?: boolean
 }): Promise<{ slot: AntigravityActiveSlot; needsFlag: boolean }> {
   const { userHome, keyringBypassed, env } = input
   const platform = input.platform ?? process.platform
-  const base = await resolveActiveAntigravitySlot({ userHome, keyringBypassed, env, platform })
+  const appDataDir = input.appDataDir ?? join(userHome, '.gemini', 'antigravity-cli')
+  const base = await resolveActiveAntigravitySlot({
+    userHome,
+    appDataDir,
+    keyringBypassed,
+    env,
+    platform
+  })
   if (base !== 'legacy' || platform !== 'linux' || keyringBypassed) {
     return { slot: base, needsFlag: base === 'unified' && keyringBypassed }
   }
-  const appDataDir = join(userHome, '.gemini', 'antigravity-cli')
   const appFlag = await probeLinuxAppDataUnifiedFlag({ userHome, appDataDir, env, platform })
   if (appFlag === 'unreadable') {
     return { slot: 'unreadable', needsFlag: false }
@@ -58,17 +69,20 @@ export async function resolveAgyCopySlot(input: {
     return { slot: 'legacy', needsFlag: false }
   }
   const keyringState =
-    (await readAntigravityKeyringFallback(userHome)) === 'active'
+    (await readAntigravityKeyringFallback(userHome, appDataDir)) === 'active'
       ? 'unavailable'
-      : await readAntigravityLinuxCredential({ slot: 'legacy' }).then(
+      : await readAntigravityLinuxCredential({ slot: 'legacy', signal: input.signal }).then(
           (cred) => (cred === null ? 'unavailable' : 'present'),
-          (error: unknown) => (isLinuxSecretToolMissingError(error) ? 'unavailable' : 'unreadable')
+          (error: unknown) => (isLinuxSecretToolMissingError(error) ? 'unconfirmed' : 'unreadable')
         )
   if (keyringState === 'unreadable') {
     return { slot: 'unreadable', needsFlag: false }
   }
   if (keyringState === 'present') {
-    return { slot: 'legacy', needsFlag: false }
+    return { slot: input.requireConfirmedFileLogin ? 'unreadable' : 'legacy', needsFlag: false }
+  }
+  if (keyringState === 'unconfirmed' && input.requireConfirmedFileLogin) {
+    return { slot: 'unreadable', needsFlag: false }
   }
   if (unifiedPresence === 'unreadable') {
     return { slot: 'unreadable', needsFlag: false }
