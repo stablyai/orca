@@ -72,7 +72,8 @@ const rowZ = () =>
     rendererId: u(),
     windowId: u(),
     crashed: z.boolean(),
-    focused: z.boolean()
+    focused: z.boolean(),
+    loading: z.boolean()
   })
 const relRespZ = () =>
   z.object({
