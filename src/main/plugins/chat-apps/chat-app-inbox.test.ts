@@ -246,14 +246,17 @@ it('answers a message once, also when it comes again after a restart', async () 
   expect(taken).toHaveLength(2)
 })
 
-it.each(['before', 'after', 'after, and the answer went out'])(
-  'quits %s the chat has saved the message',
+it.each(['not saved', 'saved', 'saved as its first', 'saved and answered'])(
+  'takes a message once when Orca is killed and the chat has it %s',
   async (when) => {
     await startOrca()
-    await dm({ id: 'q1' })
+    if (when !== 'saved as its first') {
+      await dm({ id: 'q1' })
+    }
+    const others = taken.length
     const begun = Promise.withResolvers<void>()
     onSend = async (save) => {
-      if (when !== 'before') {
+      if (when !== 'not saved') {
         save()
       }
       begun.resolve()
@@ -262,14 +265,14 @@ it.each(['before', 'after', 'after, and the answer went out'])(
     void dm({ id: 'q2' })
     await begun.promise
     await world.killOrca()
-    if (when.includes('answer')) {
+    if (when === 'saved and answered') {
       answerAll()
     }
     onSend = (save) => save()
     await startOrca()
     await dm({ id: 'q2' })
     await dm({ id: 'q2' })
-    expect(taken).toHaveLength(2)
+    expect(taken).toHaveLength(others + 1)
   }
 )
 
