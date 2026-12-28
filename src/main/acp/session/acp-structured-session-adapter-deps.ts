@@ -12,6 +12,10 @@ import type { AcpDispatchSettlement } from '../turns/acp-turn-dispatch-contract'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { ConnectAcpAgent } from '../process/acp-structured-connection'
 import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
+import type {
+  AcpCliFreshnessTracker,
+  AcpCliUpdateSubscription
+} from '../launch/acp-launched-cli-freshness'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionUserNameExpectation } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
@@ -40,6 +44,10 @@ export type AcpStructuredSessionAdapterDeps = {
   connect: ConnectAcpAgent
   /** Optional shared server pool override (tests); production creates one when `spec.sharedServer`. */
   sharedServerPool?: AcpSharedServerPool
+  /** Optional CLI freshness tracker override (tests); production creates one when `spec.restartOnCliUpgrade`. */
+  cliFreshnessTracker?: AcpCliFreshnessTracker
+  /** Subscription to host CLI update completions for invalidating cached executable stamps. */
+  subscribeCliUpdates?: AcpCliUpdateSubscription
   /** The chat's running turn and its latest unanswered send, for a kept agent to carry on, and
    *  when the prompt it owes was sent. */
   keptWork?: (sessionId: string) => Promise<{

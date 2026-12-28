@@ -220,6 +220,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   // Each Antigravity chat runs its own `agy acp` process with an isolated `--app-data-dir` slot.
   ...ANTIGRAVITY_SESSION_STORE_HOOKS,
   privateTempDirectory: true,
+  restartOnCliUpgrade: true,
   // `session/load` replays the whole conversation, which the chat already holds.
   resumePreference: 'resume',
   conversationBackend: AGY_CONVERSATION_BACKEND,

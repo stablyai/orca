@@ -145,12 +145,17 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     serialize: input.serialize,
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
-    stopPermissionTransitionChild: (id, evictedBy, next) => {
+    stopPermissionTransitionChild: (id, evictedBy, next, onlyIf) => {
       const onEvicted =
         evictedBy === 'input-account' && !deps.adapter.launchAuthRetired?.(id)
           ? liveAccountPolicy(deps, id, sessions.get(id)?.child ?? null, next)?.accountReplaced
           : undefined
-      return input.stopAgent(id, { cause: 'evict', evictedBy, onEvicted })
+      return input.stopAgent(id, {
+        cause: 'evict',
+        evictedBy,
+        onEvicted,
+        ...(onlyIf && { resting: true, onlyIf })
+      })
     },
     retireOutgrownChild,
     childOnOtherAccount: (id, next) => otherAccount(deps, sessions, id, next),

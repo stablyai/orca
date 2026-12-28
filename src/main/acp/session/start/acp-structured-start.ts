@@ -58,6 +58,19 @@ export async function startAcpStructuredSession(
       deps,
       generation,
       ...(sharedServers ? { sharedServers } : {}),
+      ...(children.cliFreshness
+        ? {
+            captureCliFreshness: (launch, signal) =>
+              children
+                .cliFreshness!.tracker.captureLaunched(launch, signal)
+                .catch((error: unknown) => {
+                  if (signal?.aborted || attempt.signal.aborted) {
+                    throw error
+                  }
+                  return undefined
+                })
+          }
+        : {}),
       abandoned: () => attempt.signal.aborted,
       track: (connection, launch, releaseWindow, keptAccountKey) => {
         releaseSpawnWindow = releaseWindow
