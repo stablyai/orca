@@ -82,6 +82,7 @@ export type SessionTitlePublishersHost = {
   getWindowId(): number | null
   getRendererGeneration(): string | null
   hasAuthoritativeWindow(): boolean
+  readyWindowReports(worktreeId: string): boolean
   isCurrentPublisher(windowId: number, rendererGeneration: string): boolean
   getRows(): MobileSessionSnapshotsByWorktree
   getAcceptedWindowRows(): ReadonlyMap<string, { titlePublisher?: SessionTitlePublisher }>
@@ -138,6 +139,16 @@ export class SessionTitlePublishers {
       windowOwns(worktreeId) &&
       this.host.hasAuthoritativeWindow() &&
       this.currentPublisher(worktreeId, mainWrites)?.surfaceIds.has(surfaceId)
+    )
+  }
+
+  /** Unlike `resolvesTitleOf`, covers split tabs: the window's title sync names those too. */
+  windowNamesTabsOf(worktreeId: string): boolean {
+    return (
+      windowOwns(worktreeId) &&
+      this.host.getGraphStatus() === 'ready' &&
+      this.host.hasAuthoritativeWindow() &&
+      this.host.readyWindowReports(worktreeId)
     )
   }
 

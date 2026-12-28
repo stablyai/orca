@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { Pressable, Text } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { layout, pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -24,6 +24,19 @@ export function SignedOutLine() {
         <Text style={styles.link}>{t('account.signedOut.signIn', 'Sign in')}</Text>
       </Text>
     </Pressable>
+  )
+}
+
+/** Under the computers: why one that came with the sign-in can't be let in just now. */
+export function OrcaUnreachableLine() {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={styles.line}>
+      <Text style={styles.text} accessibilityLiveRegion="polite">
+        {t('account.signIn.unreachable', 'Can’t reach Orca. Check your internet connection.')}
+      </Text>
+    </View>
   )
 }
 
