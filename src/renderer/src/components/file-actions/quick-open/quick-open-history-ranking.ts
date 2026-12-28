@@ -2,6 +2,7 @@ import {
   getPreparedQuickOpenFiles,
   NON_ASCII,
   prepareQuickOpenFiles,
+  quickOpenInitialsMatcher,
   quickOpenTextMatcher,
   rankQuickOpenFiles,
   QUICK_OPEN_RESULT_LIMIT
@@ -85,8 +86,9 @@ export function rankQuickOpenFilesWithHistory(
   }
   // Scattered letters in a long recent path must not outrank a file that really has the typed name.
   const containsQuery = quickOpenTextMatcher(query)
+  const isInitials = quickOpenInitialsMatcher(query)
   const leading = containsQuery(ranked[0].path, true)
-    ? recent.filter((item) => containsQuery(item.path))
+    ? recent.filter((item) => containsQuery(item.path) || isInitials(item.path))
     : recent
   const recentPaths = new Set(leading.map((item) => item.path))
   return [...leading, ...ranked.filter((item) => !recentPaths.has(item.path))].slice(
