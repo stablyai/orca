@@ -4759,7 +4759,6 @@
       "draftNotAdded": "The new chat already has input, so the message wasn't added."
     },
     "hostOutage": {
-      "offlineAsOf": "{{host}} is offline · as of {{time}}",
       "reconnecting": "{{hostName}} is reconnecting…",
       "stopped": "{{hostName}} is stopped. Start it on your computer.",
       "server": "The server",
@@ -8624,7 +8623,8 @@
         "noKeyring": "This computer has no system keyring, so Orca can’t save a sign-in here.",
         "denied": "Access wasn’t allowed.",
         "expired": "The sign-in expired. Try again.",
-        "couldNotSignIn": "Couldn’t sign in. Try again."
+        "couldNotSignIn": "Couldn’t sign in. Try again.",
+        "forServer": "{{server}}: {{message}}"
       },
       "trust": "Only add software you trust.",
       "argument": "Argument",
@@ -9486,6 +9486,10 @@
       "toolCodexNoSignInPage": "Codex gave no sign-in page for {{name}}.",
       "toolClaudeSignInFailed": "Claude couldn't start signing in to {{name}}.",
       "toolClaudeNoSignInPage": "Claude didn't open a sign-in page for {{name}}.",
+      "toolsChanged": "Tools changed since this editor opened. Close and reopen it before saving.",
+      "mcpServerGone": "This server is no longer on this host.",
+      "mcpServerNameTaken": "This host already has a server named {{name}}.",
+      "mcpServerStale": "This server changed since the editor opened. Reopen it before saving.",
       "groupMessageIdReused": "Message identity was already used.",
       "groupChangedBeforeSend": "The group changed. Review the current members before sending.",
       "groupEmptyBeforeSend": "Every bot has left this group. Add a bot before sending.",
