@@ -15,8 +15,8 @@ export const BOT_OWNER_NOTICE_COPY = {
   answerRefused: '{{app}} refused it. The answer is in Orca.',
   answerLate: '{{app}} is not taking it yet. Orca keeps trying for a day.',
   answerTooOld: '{{app}} did not take it within a day. The answer is in Orca.',
-  answerUnsure:
-    'Nobody can say whether it arrived, so Orca does not send it again. Look in {{app}}.',
+  answerMayMiss: "Part of {{bot}}'s answer may be missing in {{app}}",
+  answerUnsure: '{{app}} did not confirm this part:',
   webhookNeedsLook: "{{bot}}'s webhook needs a look",
   webhookRefusals:
     '"{{automation}}" refused {{refused}} calls in the last 10 minutes. If you don\'t expect them, pause it.',

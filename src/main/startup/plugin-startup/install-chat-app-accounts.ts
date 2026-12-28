@@ -56,15 +56,18 @@ export function installChatAppAccounts(
 function tellOwner(
   runtime: OrcaRuntimeService,
   store: Store,
-  { botId, about, code, appName, reason, sessionId }: ChatAppOwnerNotice
+  { botId, about, code, appName, detail, sessionId }: ChatAppOwnerNotice
 ): void {
   const bot = store.getBots().find(({ id }) => id === botId)
   if (bot?.notifications.couldNotFinish) {
     const body = botOwnerNoticeText(code, { app: appName })
     runtimeBotOwnerNotice(runtime).notify({
       id: `chat-app-answer:${about}`,
-      title: botOwnerNoticeText('answerNotSent', { bot: bot.name, app: appName }),
-      body: reason ? `${body} (${reason})` : body,
+      title: botOwnerNoticeText(code === 'answerUnsure' ? 'answerMayMiss' : 'answerNotSent', {
+        bot: bot.name,
+        app: appName
+      }),
+      body: detail ? `${body} “${detail}”` : body,
       worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
       botId,
       paneKey: chatPaneKey(sessionId)

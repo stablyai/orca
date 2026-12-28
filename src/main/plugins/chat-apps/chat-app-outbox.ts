@@ -5,6 +5,7 @@ import type { Bot } from '#shared/bot-types'
 import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
 import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import { toSafeDisplayLine } from '#shared/text/display-text-safety'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotOwnerNoticeCode } from '../../bots/core/bot-owner-notice-copy'
 import {
   leaveLineOutdated,
@@ -30,6 +31,7 @@ const HOUR_MS = 60 * 60_000
 const DAY_MS = 24 * HOUR_MS
 /** When the app does not say how long to wait. */
 const LATER_MS = 15_000
+const DETAIL_MAX_CHARS = 120
 
 export type ChatAppOwnerNotice = {
   botId: string
@@ -37,8 +39,8 @@ export type ChatAppOwnerNotice = {
   about: string
   code: Extract<BotOwnerNoticeCode, `answer${string}`>
   appName: string
-  /** What the plugin said. */
-  reason?: string
+  /** What the plugin said, or the post that may be missing. */
+  detail?: string
   sessionId: string
 }
 
@@ -53,8 +55,8 @@ export type ChatAppOutboxDeps = {
 
 type Open = { account: ChatAppInboxAccount; connection: PluginChatConnection }
 type Row = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
-/** `held`: only this answer waits. `wait`: also what comes after it in the conversation. */
-type Outcome = 'over' | 'held' | 'wait'
+/** `wait`: also what comes after it in the conversation. */
+type Outcome = 'over' | 'wait'
 
 /** Sends the answers of the shared outbox to the chat apps of plugins: each one as saved posts, so
  *  that nothing is sent twice and nothing is lost without a word. */
@@ -95,23 +97,6 @@ export class ChatAppOutbox {
     this.open.clear()
     this.stopPauses('')
     this.bindings.clear()
-  }
-
-  /** The owner looked whether a post of the answer arrived that nobody could tell about. */
-  async decide(account: string, answer: string, arrived: boolean): Promise<void> {
-    const plan = this.deps.state.plan(account, answer)
-    const post = plan?.posts[0]
-    if (plan && post?.tried && !this.busy.has(answer.split('\0')[0]!)) {
-      if (arrived) {
-        plan.posts.shift()
-      } else {
-        post.tried = undefined
-      }
-      plan.unsureTold = undefined
-      this.deps.state.setPlan(account, answer, plan)
-      await this.deps.state.saved()
-      this.drain(account)
-    }
   }
 
   /** Something short beside the answers: a refusal or a question. Not repeated and not kept. */
@@ -255,13 +240,11 @@ export class ChatAppOutbox {
     }
     const age = now() - fill.filledAt
     if (age > DAY_MS) {
-      if (!plan.unsureTold) {
-        this.tell(open, row, plan.posts[0]!.tried ? 'answerUnsure' : 'answerTooOld')
-      }
+      this.tell(open, row, 'answerTooOld')
       return 'over'
     }
     if (plan.posts[0]!.tried) {
-      return this.unsure(open, row, plan)
+      await this.unsure(open, row, plan)
     }
     for (let post = plan.posts[0]; post; post = plan.posts[0]) {
       if (this.open.get(open.account.id) !== open) {
@@ -281,7 +264,8 @@ export class ChatAppOutbox {
         joins: true
       })
       if (result.kind === 'unknown') {
-        return this.unsure(open, row, plan)
+        await this.unsure(open, row, plan)
+        continue
       }
       if (result.kind === 'later') {
         post.tried = undefined
@@ -322,24 +306,20 @@ export class ChatAppOutbox {
     }
   }
 
-  private unsure(open: Open, row: Row, plan: ChatAppPlan): Outcome {
-    if (!plan.unsureTold) {
-      plan.unsureTold = true
-      this.deps.state.setPlan(
-        open.account.id,
-        answerKey(row.conversation.externalId, row.fill.answerDeliveryId),
-        plan
-      )
-      this.tell(open, row, 'answerUnsure')
-    }
-    return 'held'
+  /** Counts as sent: it could appear twice, and the rest must not wait for it. */
+  private async unsure(open: Open, row: Row, plan: ChatAppPlan): Promise<void> {
+    const [post] = plan.posts.splice(0, 1)
+    const key = answerKey(row.conversation.externalId, row.fill.answerDeliveryId)
+    this.deps.state.setPlan(open.account.id, key, plan)
+    await this.deps.state.saved()
+    this.tell(open, row, 'answerUnsure', post!.text)
   }
 
   private tell(
     { account }: Open,
     { conversation, sessionId }: Row,
     code: ChatAppOwnerNotice['code'],
-    reason?: string
+    detail?: string
   ): void {
     this.deps.tellOwner({
       botId: account.botId,
@@ -347,7 +327,9 @@ export class ChatAppOutbox {
       about: code === 'answerTooOld' ? account.id : conversation.externalId,
       code,
       appName: account.appName,
-      ...(reason ? { reason: toSafeDisplayLine(reason) } : {}),
+      ...(detail
+        ? { detail: sliceAtCodeUnitLimit(toSafeDisplayLine(detail), DETAIL_MAX_CHARS) }
+        : {}),
       sessionId
     })
   }

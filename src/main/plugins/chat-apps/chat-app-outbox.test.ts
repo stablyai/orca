@@ -92,39 +92,14 @@ const waiting = () => saved.rows.length
 const LONG = 'first part.\n\nsecond one.\n\nthird post.'
 const PARTS = ['first part.', 'second one.', 'third post.']
 
-it('does not repeat a post that nobody knows about, holds the rest, and goes on', async () => {
+it('does not repeat a post that nobody knows about, goes on, and names it to the owner', async () => {
   app = ({ text }) => ({ kind: text === PARTS[1] ? 'unknown' : 'done' })
   owe(LONG, { message: 'q1' })
   owe('later one', { message: 'q2' })
   startOrca(12)
-  await expect.poll(waiting).toBe(1)
-  expect(texts()).toEqual([...PARTS.slice(0, 2), 'later one'])
-  expect(codes()).toEqual(['answerUnsure'])
-  // A restart neither sends it nor tells the owner again.
-  const { outbox } = startOrca(12)
-  owe('even later', { message: 'q3' })
-  outbox.repliesFilled()
-  await expect.poll(() => texts().at(-1)).toBe('even later')
-  expect(asked).toHaveLength(4)
-  expect(told).toHaveLength(1)
-})
-
-it.each([
-  [true, PARTS.slice(2)],
-  [false, PARTS.slice(1)]
-])('goes on when the owner has looked and says %s', async (arrived, rest) => {
-  app = ({ text }) => ({ kind: text === PARTS[1] ? 'unknown' : 'done' })
-  owe(LONG, { message: 'q1' })
-  const { outbox } = startOrca(12)
-  await expect.poll(codes).toEqual(['answerUnsure'])
-  asked = []
-  app = () => ({ kind: 'done' })
-  await vi.waitFor(async () => {
-    await outbox.decide(ID, `${ID}:dm:direct\0dm/q1`, arrived)
-    expect(asked).not.toEqual([])
-  })
   await expect.poll(waiting).toBe(0)
-  expect(texts()).toEqual(rest)
+  expect(texts()).toEqual([...PARTS, 'later one'])
+  expect(told).toMatchObject([{ code: 'answerUnsure', detail: PARTS[1] }])
 })
 
 it('sends no part twice when Orca quits in the middle of a long answer', async () => {
@@ -136,9 +111,9 @@ it('sends no part twice when Orca quits in the middle of a long answer', async (
   quit()
   app = () => ({ kind: 'done' })
   startOrca(12)
-  await expect.poll(codes).toEqual(['answerUnsure'])
-  expect(texts()).toEqual(PARTS.slice(0, 2))
-  expect(waiting()).toBe(1)
+  await expect.poll(waiting).toBe(0)
+  expect(texts()).toEqual(PARTS)
+  expect(told).toMatchObject([{ code: 'answerUnsure', detail: PARTS[1] }])
   hangs.resolve({ kind: 'done' })
 })
 
@@ -166,7 +141,7 @@ it('gives up an answer that the app refuses, with its reason, and goes on', asyn
   startOrca(12)
   await expect.poll(waiting).toBe(0)
   expect(texts()).toEqual([PARTS[0], PARTS[1], 'next'])
-  expect(told).toMatchObject([{ code: 'answerRefused', reason: 'You may not post here.' }])
+  expect(told).toMatchObject([{ code: 'answerRefused', detail: 'You may not post here.' }])
 })
 
 it('waits as long as the app asks, tells the owner after an hour and stops after a day', async () => {

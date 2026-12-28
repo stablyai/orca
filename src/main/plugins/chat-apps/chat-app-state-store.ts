@@ -25,12 +25,11 @@ const planSchema = lazyZodSchema(() =>
     posts: z.array(
       z.object({ id: z.string(), text: z.string(), tried: z.literal(true).optional() })
     ),
-    lateTold: z.literal(true).optional(),
-    unsureTold: z.literal(true).optional()
+    lateTold: z.literal(true).optional()
   })
 )
 /** What is left to send of an answer, first post first. `tried`: it was on its way, and nobody knows
- *  whether it arrived; the owner decides, as it could appear twice. */
+ *  whether it arrived. */
 export type ChatAppPlan = z.infer<typeof planSchema>
 const accountSchema = lazyZodSchema(() =>
   z.object({
