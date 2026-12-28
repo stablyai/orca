@@ -4,6 +4,7 @@ import { webContents } from 'electron'
 import { parseChromeExtensionUrl } from '../../../../shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { observeBrowserExtensionCookieChanges } from '../api/cookies'
+import { observeBrowserExtensionPrivacySession } from '../api/privacy'
 import { observeBrowserExtensionActionSession } from '../actions/browser-extension-action-registry'
 import { revokeBrowserExtensionActiveTabInSession } from '../permissions/browser-extension-active-tab'
 import { forgetBrowserExtensionInsertedCssInSession } from '../api/scripting-active-tab'
@@ -20,7 +21,10 @@ import {
   attachBrowserExtensionDnr,
   whenBrowserExtensionDnrLoaded
 } from '../declarative-net-request/session/browser-extension-dnr-session'
-import { setBrowserExtensionSessionHooks } from './browser-extension-session-loader'
+import {
+  getBrowserExtensionSessionForProfile,
+  setBrowserExtensionSessionHooks
+} from './browser-extension-session-loader'
 import {
   forgetBrowserExtensionCleanStartNeed,
   noteBrowserExtensionNeedsCleanStart,
@@ -80,6 +84,10 @@ export function installBrowserExtensionSessionServices(): void {
       observeBrowserExtensionWebRequests(sess)
       // Why at attach: chrome.action calls create state before any toolbar asks for it.
       observeBrowserExtensionActionSession(sess)
+      observeBrowserExtensionPrivacySession(
+        sess,
+        (attachedProfileId) => getBrowserExtensionSessionForProfile(attachedProfileId) === sess
+      )
       attachBrowserExtensionDnr(sess, profileId, enabledExtensionIds)
       if (!servedSessions.has(sess)) {
         servedSessions.add(sess)
