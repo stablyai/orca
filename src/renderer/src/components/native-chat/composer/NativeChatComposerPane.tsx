@@ -251,6 +251,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     })
 
     const ptyCommandRouting = {
+      draftScopeKey,
       ...ptyCommandTarget,
       ...sessionOptions.ptyCommandRouting,
       answerCommandLocally,
@@ -260,7 +261,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     }
     const sendPty = useNativeChatPtyComposerSend({
-      draftScopeKey,
       ...ptyCommandRouting,
       draft,
       imageAttachments,
