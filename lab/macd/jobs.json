@@ -4,11 +4,11 @@
   "check": [
     {
       "os": "macos-15",
-      "part": "starts proof"
+      "part": "starts"
     },
     {
       "os": "macos-15-intel",
-      "part": "starts proof"
+      "part": "starts"
     }
   ]
 }

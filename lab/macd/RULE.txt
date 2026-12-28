@@ -64,3 +64,4 @@ STANDBY   Added 2026-12-28 before any run of these checks. Subject: the fix that
 STARTS    Added before any run. Subject: the `mac_daemon_start` event (branch nwparker/mac-daemon-start-telemetry). macOS 15 Apple silicon and
           Intel: every start sends exactly one event that says what happened, passes the real schema, and has the start's own duration.
           `proof` runs beside it, to show that starting is unchanged. A fault of the harness is fixed and rerun; both runs are reported.
+          Harness fault, run 52349870958: the workflow sent `starts` to the app tests, so it never ran. Routed; `proof` passed on both.
