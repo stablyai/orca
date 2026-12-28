@@ -2,7 +2,7 @@ import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult,
   AgentSessionOptionResult
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import {
   mutateStructuredAgentSession,
@@ -15,7 +15,7 @@ import { recordStructuredAgentSessionOptionIntent } from '../options/structured-
 import { confirmIdleStructuredAgentSessionOption } from '../options/structured-agent-session-idle-option'
 import { switchStructuredAgentSessionModelProvider } from '../options/structured-agent-session-model-provider'
 import { applyStructuredAgentSessionPermissionPick } from '../options/structured-agent-session-live-permission'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 
 export async function setStructuredAgentSessionOption(
   context: StructuredAgentSessionMutationContext,

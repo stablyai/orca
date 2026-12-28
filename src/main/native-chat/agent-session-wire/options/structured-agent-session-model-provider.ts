@@ -1,6 +1,6 @@
-import type { AgentSessionOptionResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionOptionResult } from '#shared/agent-session/agent-session-wire'
 import { queuedCardTurnOptions } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
@@ -8,7 +8,10 @@ import type {
   AgentSessionTurnContext,
   TurnOutcome
 } from '../operations/structured-agent-session-turns'
-import { isAgentSessionOptionRejectedError } from './structured-agent-session-option-error'
+import {
+  AgentSessionOptionRejectedError,
+  isAgentSessionOptionRejectedError
+} from './structured-agent-session-option-error'
 import { notePickedSessionLaunchOption } from './structured-agent-session-launch-reset'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 

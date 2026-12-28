@@ -1,4 +1,4 @@
-import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'

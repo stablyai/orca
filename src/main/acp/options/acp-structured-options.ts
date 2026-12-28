@@ -261,7 +261,8 @@ export class AcpStructuredOptions {
     const reselect =
       split &&
       ((proof.effort !== undefined && now.effort === undefined) ||
-        menu.acpChatModel(this.dialect, split, this.select('model')) === split)
+        menu.acpChatModel(this.dialect, split, acpSelectByCategory(this.configOptions, 'model')) ===
+          split)
     if (reselect || drifted('model') || drifted('effort')) {
       this.appliedInput.delete('effort')
       // The same base can restore effort independently until its menu or the selector changes.

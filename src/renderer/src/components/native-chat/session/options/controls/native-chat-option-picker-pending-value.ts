@@ -1,7 +1,7 @@
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 
 /** A descriptor write in flight; its value shows until it settles. */
 export type PendingPick = { id: string; value?: SessionOptionValue }
