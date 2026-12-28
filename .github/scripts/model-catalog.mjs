@@ -1,50 +1,56 @@
 // Finds new models in the makers' public lists and prepares updates of Orca's model list.
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { build } from 'esbuild'
+import { z } from 'zod'
 import { isModelListDate } from '../../config/scripts/preflight/changed-checks/check-changed-code-quality.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const LIST = 'src/main/agent-cli-update/agent-cli-model-requirements'
-const SHARED = `
+// The app's own list reader and name rules, bundled so that plain Node can run them.
+const appCode = `${await readFile(join(ROOT, `${LIST}.ts`), 'utf8')}
+export { fetchList }
 export { setMainHttpClient } from '../network/http-client'
 export * from '../../shared/agent-session/options/model-catalog/legacy-agent-models'
 export { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
 export { readFetchResponseBytesWithinLimit } from '../../shared/network/fetch-response-body'`
-
-/** The app's own list reader and name rules, from this checkout or as released under `tag`. */
-async function appCode(tag) {
-  const source = tag
-    ? execFileSync('git', ['show', `${tag}:${LIST}.ts`], { cwd: ROOT, encoding: 'utf8' })
-    : await readFile(join(ROOT, `${LIST}.ts`), 'utf8')
-  const contents = `${source}\nexport { fetchList }${SHARED}`
-  const { outputFiles } = await build({
-    stdin: { contents, loader: 'ts', resolveDir: dirname(join(ROOT, LIST)) },
-    absWorkingDir: ROOT,
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    logLevel: 'silent',
-    write: false,
-    banner: {
-      js: `import{createRequire}from'node:module';const require=createRequire(${JSON.stringify(join(ROOT, 'package.json'))});`
-    }
-  })
-  return import(
-    `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`
-  )
-}
+const { outputFiles } = await build({
+  stdin: { contents: appCode, loader: 'ts', resolveDir: dirname(join(ROOT, LIST)) },
+  absWorkingDir: ROOT,
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  logLevel: 'silent',
+  write: false,
+  banner: {
+    js: `import{createRequire}from'node:module';const require=createRequire(${JSON.stringify(join(ROOT, 'package.json'))});`
+  }
+})
 const {
   claudeModelVersion,
   classifyAgentModels,
   compareAppVersions,
+  fetchList,
   namesRelease,
-  readFetchResponseBytesWithinLimit
-} = await appCode()
+  readFetchResponseBytesWithinLimit,
+  setMainHttpClient
+} = await import(
+  `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`
+)
+// What apps released up to v1.4.324 accept: one row outside this and they refuse the whole list.
+const RELEASED_LIST = z.object({
+  models: z.array(
+    z.object({
+      agent: z.string(),
+      id: z.string().min(1),
+      name: z.string().min(1),
+      minVersion: z.string().regex(/^\d+\.\d+\.\d+$/)
+    })
+  )
+})
 
 const MIB = 1024 * 1024
 export const SOURCES = {
@@ -262,8 +268,8 @@ function changesFrom(maker, { releases, refused }, listed, alsoIn, seen = []) {
 const oneLine = (list) => list.replace(/\s+/g, ' ').replace('[ ', '[').replace(' ]', ']')
 const format = (doc) => `${JSON.stringify(doc, null, 2).replace(/\[\s+"[^\]]*\]/g, oneLine)}\n`
 
-/** The new list as text, once the readers of this checkout and of the released app accept it. */
-async function buildList(baseText, changes, readers, memory) {
+/** The new list as text, once this checkout's reader and the released apps' rule accept it. */
+async function buildList(baseText, changes, memory) {
   const doc = JSON.parse(baseText)
   const date = doc.updatedAt
   need(isModelListDate(date), 'it has no valid date')
@@ -288,15 +294,20 @@ async function buildList(baseText, changes, readers, memory) {
     need(isModelListDate(doc.updatedAt), 'its date is too far ahead')
   }
   const text = format(doc)
-  const ids = (list) =>
-    list?.models
-      .filter((row) => row.agent === 'claude' || row.agent === 'codex')
-      .map((row) => row.id)
-  for (const tag of text === baseText ? [] : readers) {
-    const reader = await appCode(tag)
-    reader.setMainHttpClient({ fetch: async () => new Response(text) })
-    const read = await reader.fetchList().catch(() => null)
-    need(same(ids(read), ids(JSON.parse(text))), 'our app cannot read the new list')
+  if (text !== baseText) {
+    setMainHttpClient({ fetch: async () => new Response(text) })
+    const read = await fetchList().catch(() => null)
+    const ours = JSON.parse(text).models.filter(
+      ({ agent }) => agent === 'claude' || agent === 'codex'
+    )
+    const all = same(
+      read?.models.map(({ id }) => id),
+      ours.map(({ id }) => id)
+    )
+    need(
+      all && RELEASED_LIST.safeParse(JSON.parse(text)).success,
+      'our app cannot read the new list'
+    )
   }
   return text
 }
@@ -314,11 +325,12 @@ async function readMemory(path) {
 }
 
 async function replaceFile(path, text, mode) {
-  await writeFile(`${path}.tmp`, text, { mode })
-  await rename(`${path}.tmp`, path)
+  const temporary = `${path}.${process.pid}.tmp`
+  await writeFile(temporary, text, { mode })
+  await rename(temporary, path)
 }
 
-async function check(baseText, memory, fetchFn, readers) {
+async function check(baseText, memory, fetchFn) {
   const failed = new Map()
   const attempt = (key, work) =>
     Promise.resolve()
@@ -359,11 +371,12 @@ async function check(baseText, memory, fetchFn, readers) {
     const compare = () => {
       const judged = judge(rules, rows(docs[source], memory), newestKnown)
       const found = changesFrom(maker, judged, listed, alsoIn, memory.seen[maker])
-      const added = found.filter(({ title, key }) => title === NEW && !reported.has(key))
-      need(added.length <= 20, 'too many new models at once')
-      changes.push(...found)
+      const unseen = found.filter(({ title, key }) => title === NEW && !reported.has(key))
       // The first good read only remembers what is there.
-      if (!reported.has(`read ${maker}`)) {
+      const first = !reported.has(`read ${maker}`)
+      need(first || unseen.length <= 20, 'too many new models at once')
+      changes.push(...found)
+      if (first) {
         ;[`read ${maker}`, ...found.map(({ key }) => key)].forEach((key) => reported.add(key))
       }
       memory.seen[maker] = [...judged.releases.keys()]
@@ -374,8 +387,7 @@ async function check(baseText, memory, fetchFn, readers) {
     }
     await (docs[source] && attempt(source, compare))
   }
-  const next =
-    (await attempt('list', () => buildList(baseText, changes, readers, memory))) ?? baseText
+  const next = (await attempt('list', () => buildList(baseText, changes, memory))) ?? baseText
   memory.failing = Object.fromEntries(
     [...failed].map(([key]) => [key, (memory.failing[key] ?? 0) + 1])
   )
@@ -412,7 +424,7 @@ async function check(baseText, memory, fetchFn, readers) {
       `The list file ${next === baseText ? 'stays as it is' : 'changes and gets a new date when this batch is written'}.`
     )
     .join('\n\n')
-  const keys = fresh.map(({ key }) => key)
+  const keys = [...fresh, ...before].map(({ key }) => key)
   const batch = { base: sha(baseText), next, text, keys }
   const id = sha(JSON.stringify(batch)).slice(0, 12)
   memory.batches = [...memory.batches.filter((old) => old.id !== id), { id, ...batch }].slice(-10)
@@ -423,10 +435,7 @@ async function check(baseText, memory, fetchFn, readers) {
  * check | ack <batch> | write <batch>, each with --state <memory file> and maybe --file <list>.
  * `check` remembers what it shows, `ack` marks it as reported, `write` puts exactly that in the file.
  */
-export async function run(
-  argv,
-  { fetch: fetchFn = fetch, readers = ['', 'v1.4.324'], out = console.log } = {}
-) {
+export async function run(argv, { fetch: fetchFn = fetch, out = console.log } = {}) {
   const options = { state: { type: 'string' }, file: { type: 'string' } }
   const { positionals, values } = parseArgs({ args: argv, options, allowPositionals: true })
   const [command, id] = positionals
@@ -443,7 +452,7 @@ export async function run(
   }
   let report = null
   if (command === 'check') {
-    report = await check(await readFile(file, 'utf8'), memory, fetchFn, readers)
+    report = await check(await readFile(file, 'utf8'), memory, fetchFn)
   } else {
     // A batch that is out of date is forgotten, so that the next check reports it afresh.
     const others = memory.keys.filter((key) => !batch.keys.includes(key))

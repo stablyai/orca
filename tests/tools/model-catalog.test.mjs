@@ -63,7 +63,7 @@ async function go(...command) {
   const fetch = async (url) => Response.json(docs[source(url)])
   const out = (text) => (printed += text)
   const args = [...command, '--state', join(dir, 'memory'), '--file', file]
-  return run(args, { fetch, out, readers: [''] })
+  return run(args, { fetch, out })
 }
 const listed = async () => JSON.parse(await readFile(file, 'utf8')).models.map((row) => row.id)
 const batch = () => /^Batch (\w+)/.exec(printed)[1]
