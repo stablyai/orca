@@ -70,7 +70,7 @@ export async function subscribeSessionTabsInventory(
       snapshot,
       context.clientKind,
       context.capabilitySource?.current ?? context.clientCapabilities,
-      context.runtime,
+      context.runtime.parts.browser,
       scope
     ) as SessionTabsChange
   const emitChange = (projected: SessionTabsChange): void => {
