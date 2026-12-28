@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import {
+  presenceReportId,
   sendWorkerReport,
   stopReportId,
   type WorkerTurnStop
@@ -10,11 +11,7 @@ import {
   workerAgentFallbackHandOff,
   WorkerAgentFallbackHandoffs
 } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
-import {
-  nextWorkerPresence,
-  readWorkerPresence,
-  writeWorkerPresence
-} from '../../../../../orchestration/db/worker-presence/worker-presence-store'
+import { observeWorker } from '../../../../../orchestration/workers/turn-stops/worker-presence-report'
 import { moveWorkerToFallbackAgent } from './worker-agent-fallback-move'
 import { stopWorkerAndHelpers } from '../worker-stop'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
@@ -342,22 +339,33 @@ describe('worker fallback agents', () => {
     db = fixture.db
     workerHandles(fixture)
     const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
-    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
-    const plan = planWorkerAgentFallback(fixture.db, dispatch, limitedStop())!
-    expect(plan).not.toBeNull()
-    const resumed = nextWorkerPresence(readWorkerPresence(fixture.db, first.dispatchId), {
-      presence: 'working',
-      fence: null,
-      report: null
-    })
-    writeWorkerPresence(fixture.db, first.dispatchId, resumed)
-    const report = vi.fn(() => true)
-    await moveWorkerToFallbackAgent(fixture.runtime, {
-      ...plan,
-      report,
-      deliver: (write) => write()
-    })
-    expect(report).toHaveBeenCalledTimes(1)
+    const target = {
+      kind: 'local' as const,
+      dispatch: fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    }
+    const deps = {
+      getDb: () => fixture.db,
+      isWaitingForMail: () => false,
+      notify: () => {},
+      agentFallback: workerAgentFallbackHandOff(fixture.runtime)
+    }
+    observeWorker(
+      fixture.db,
+      target,
+      {
+        presence: 'at-rest',
+        fence: 'turn:1',
+        rest: { from: 'term_worker_1', lastOutput: undefined, ...usageLimit, reason: 'errored' },
+        legacyStopKey: 'usage-limit'
+      },
+      deps
+    )
+    // The worker resumes before the move runs.
+    observeWorker(fixture.db, target, { presence: 'working', newTurn: true }, deps)
+    // The usual report of the rest goes out in place of the move.
+    await vi.waitFor(() =>
+      expect(fixture.db.inbox.getMessageById(presenceReportId(first.dispatchId, 1))).toBeDefined()
+    )
     expect(fixture.db.workerDispatches.getWorkerDispatch(first.dispatchId)?.state).not.toBe(
       'stopped'
     )
