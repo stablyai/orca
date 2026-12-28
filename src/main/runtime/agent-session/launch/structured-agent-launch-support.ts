@@ -31,6 +31,7 @@ import {
 } from '../environment/structured-agent-shell-environment'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { StructuredChatHost } from '../../session-tabs/chat/structured-chat-host-contract'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
@@ -201,7 +202,7 @@ export async function resolveHostStructuredAgentLaunchEnvironment(
 export async function structuredAgentHostLaunchSources(
   agent: StructuredAgentId,
   runtime: LaunchSettingsRuntime & {
-    resolveStructuredAgentAccountHome(agent: StructuredAgentId): Promise<AgentSessionAccountHome>
+    parts: { chatHost: Pick<StructuredChatHost, 'resolveStructuredAgentAccountHome'> }
   },
   signal: AbortSignal
 ): Promise<{
@@ -225,7 +226,7 @@ export async function structuredAgentHostLaunchSources(
     release()
   }
   return {
-    accountHome: await runtime.resolveStructuredAgentAccountHome(agent),
+    accountHome: await runtime.parts.chatHost.resolveStructuredAgentAccountHome(agent),
     env: await environment.resolveAgentEnvironment(agent),
     commandSettings: settings,
     // The chat host's own state root (ensureStructuredAgentSessionHost).

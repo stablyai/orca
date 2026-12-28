@@ -18,35 +18,10 @@ export function useComposerAsyncState(
     'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const {
-    initialChoices,
-    initialGitHubWorkItem,
-    initialName,
-    initialNote,
-    initialProjectGroupId,
-    initialRepoId,
-    keepsSetupChoice
-  } = groups.composerTargetStore
-  const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
+  const { initialChoices, initialGitHubWorkItem, initialName, initialNote, initialRepoId } =
+    groups.composerTargetStore
+  const { selectedRepo } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
-
-  const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
-  const { repoId } = groups.runtimeTargetSelection
-  const [keptSetupChoice, setKeptSetupChoice] = useState(
-    // A project group keeps its own answer.
-    initialRepoId && !initialProjectGroupId && initialChoices?.setupDecision
-      ? { repoId: initialRepoId, decision: initialChoices.setupDecision }
-      : null
-  )
-  const chooseSetupDecision = useCallback(
-    (decision: 'run' | 'skip'): void => {
-      setSetupDecision(decision)
-      if (keepsSetupChoice) {
-        setKeptSetupChoice({ repoId, decision })
-      }
-    },
-    [keepsSetupChoice, repoId]
-  )
 
   const [creating, setCreating] = useState(false)
 
@@ -128,17 +103,7 @@ export function useComposerAsyncState(
 
   const nameInputRef = useRef<HTMLInputElement | null>(null)
 
-  const selectedRepoConnectionIdRef = useRef(selectedRepoConnectionId)
-
-  useEffect(() => {
-    selectedRepoConnectionIdRef.current = selectedRepoConnectionId
-  }, [selectedRepoConnectionId])
-
   return {
-    setupDecision,
-    setSetupDecision,
-    keptSetupChoice,
-    chooseSetupDecision,
     creating,
     setCreating,
     createError,
@@ -156,7 +121,6 @@ export function useComposerAsyncState(
     noteRef,
     smartSourceSelectionRef,
     composerRef,
-    nameInputRef,
-    selectedRepoConnectionIdRef
+    nameInputRef
   }
 }

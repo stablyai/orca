@@ -52,7 +52,7 @@ export async function completePaneAdoption(
   const paneKey = makePaneKey(owner.tabId, owner.leafId)
   const adoptTarget = spawnWorktreeTarget(args.worktreeId, args.connectionId)
   if (adoptTarget) {
-    runtime?.windowOwnership?.bindPty(
+    runtime?.parts.window.windowOwnership?.bindPty(
       owner.ptyId,
       workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
       owner.tabId
@@ -222,7 +222,7 @@ export async function completePaneAdoption(
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
     rememberPaneKeyForPty(result.id, paneKey, true)
     if (adoptTarget) {
-      runtime?.windowOwnership?.bindPty(
+      runtime?.parts.window.windowOwnership?.bindPty(
         result.id,
         workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
         owner.tabId
