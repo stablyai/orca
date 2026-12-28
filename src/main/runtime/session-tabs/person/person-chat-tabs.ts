@@ -3,7 +3,10 @@
 // only; it never writes the owner's chat tabs or the chat's host tab row. Ordered as the
 // owner's are: each write changes the live row synchronously and issues its save through the one
 // ordered layout save, so call order is the order everywhere.
-import { closeUnheldSideChat } from '../../agent-session/lifecycle/structured-agent-session-tab-guard'
+import {
+  closeSideChatView,
+  sideChatRetiring
+} from '../../agent-session/lifecycle/structured-agent-session-tab-guard'
 import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { structuredAgentSessionTabCloseCause } from '../chat/structured-agent-session-tab-close-cause'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -112,6 +115,7 @@ export class PersonChatTabs {
   /** Opens the chat's row: live now, its save issued now. Resolves once the save lands. */
   open(list: PersonWorkspaceKey, chat: PersonChatOpen): Promise<void> {
     if (
+      sideChatRetiring(chat.sessionId) ||
       getStructuredAgentSessionHost()?.deps.store.getConversation(chat.sessionId)?.forkedFrom
         ?.sideChat === 'closed'
     ) {
@@ -145,10 +149,51 @@ export class PersonChatTabs {
     return saved
   }
 
-  /** Drops the chat's row, live now and its save issued now; the chat runs on, as a closed tab's
-   *  does. Resolves once the save lands. */
+  /** A last side tab stays retryable until retirement commits. Other rows drop immediately. */
   async close(list: string, sessionId: string, userClose = false): Promise<void> {
     this.hydrate(list)
+    const host = userClose ? getStructuredAgentSessionHost() : undefined
+    const chat = host?.deps.store.getConversation(sessionId)
+    if (!host || chat?.forkedFrom?.sideChat !== 'open') {
+      return this.removeTab(list, sessionId)
+    }
+    const tabId = personChatTabId(sessionId)
+    const tab = this.chatTab(list, tabId)
+    if (!tab) {
+      return
+    }
+    const current = () =>
+      getStructuredAgentSessionHost() === host && this.chatTab(list, tabId) === tab
+    const heldElsewhere = () =>
+      host.deps.store.isSessionTabVisible(sessionId) ||
+      this.listsHolding(chat.location.workspaceId, sessionId).some((other) => other !== list)
+    return closeSideChatView(host, sessionId, async (beginRetirement) => {
+      if (!current()) {
+        return
+      }
+      if (!heldElsewhere()) {
+        const changed = new Error('Side chat views changed')
+        try {
+          await host.deps.store.updateRecord(sessionId, { kind: 'close-side-chat' }, () => {
+            if (!current() || heldElsewhere()) {
+              throw changed
+            }
+            beginRetirement()
+          })
+        } catch (error) {
+          if (error !== changed) {
+            throw error
+          }
+          if (!current()) {
+            return
+          }
+        }
+      }
+      await this.removeTab(list, sessionId)
+    })
+  }
+
+  private async removeTab(list: string, sessionId: string): Promise<void> {
     if (!this.hydrated.has(list)) {
       this.closedBeforeHydration.set(
         list,
@@ -164,12 +209,6 @@ export class PersonChatTabs {
     this.index.untrackLive(list, sessionId)
     const tabId = this.savedChatTabId(list, sessionId) ?? structuredAgentSessionTabId(sessionId)
     await this.host.saveChanges(list, [{ close: sessionId, tabId }])
-    if (userClose) {
-      await closeUnheldSideChat(
-        sessionId,
-        (home) => this.listsHolding(home, sessionId).length !== 0
-      )
-    }
   }
 
   /** A person's own workspace in their agent's Home; null for the owner and everywhere else. */

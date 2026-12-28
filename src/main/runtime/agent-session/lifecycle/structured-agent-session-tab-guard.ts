@@ -1,4 +1,4 @@
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { ChatTabsPart } from '../../session-tabs/chat/chat-tabs-part'
 
@@ -17,22 +17,41 @@ export function isHeldInChatTab(
   )
 }
 
-/** The owner and teammate lists commit independently. Whichever finishes last retires the fork. */
-export async function closeUnheldSideChat(
+const closes = new Map<string, Promise<void>>()
+const retiring = new Set<string>()
+
+export function sideChatRetiring(sessionId: string): boolean {
+  return retiring.has(sessionId)
+}
+
+/** Close one view at a time. Synchronous teammate opens may join until the final write is admitted. */
+export function closeSideChatView(
+  host: StructuredAgentSessionHost,
   sessionId: string,
-  hasTeammate: (home: string) => boolean
+  close: (beginRetirement: () => true) => Promise<void>
 ): Promise<void> {
-  const store = getStructuredAgentSessionHost()?.deps.store
-  const chat = store?.getConversation(sessionId)
-  if (!store || chat?.forkedFrom?.sideChat !== 'open') {
-    return
-  }
-  const held = () => store.isSessionTabVisible(sessionId) || hasTeammate(chat.location.workspaceId)
-  if (!held()) {
-    await store.updateRecord(sessionId, { kind: 'close-side-chat' }, () => {
-      if (held() || getStructuredAgentSessionHost()?.deps.store !== store) {
-        throw new Error('Side chat view changed during close')
+  return runKeyedSerializedOperation(closes, sessionId, async () => {
+    try {
+      await close(() => {
+        retiring.add(sessionId)
+        return true
+      })
+    } finally {
+      if (
+        retiring.delete(sessionId) &&
+        host.deps.store.getConversation(sessionId)?.forkedFrom?.sideChat === 'closed'
+      ) {
+        // A teammate's last tab can close without a provider stop or a status removal.
+        try {
+          host.publishConversationName(sessionId)
+        } catch (error) {
+          host.deps.logger.warn('publishing side chat retirement failed', {
+            scope: 'tab-close',
+            sessionId,
+            error
+          })
+        }
       }
-    })
-  }
+    }
+  })
 }
