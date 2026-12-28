@@ -78,14 +78,16 @@ export function sendAgentStatusToFullWindows(
       }
     }
   }
-  const liveFullWindows = fullAppWindows()
-  if (appWindowByKey(MAIN_WINDOW_KEY)) {
+  const main = appWindowByKey(MAIN_WINDOW_KEY)
+  if (main) {
     clearClosedMainEffectDelegatePin()
   }
-  let effectTarget = appWindowByKey(ownerKey)
+  let effectTarget = ownerKey === MAIN_WINDOW_KEY ? main : appWindowByKey(ownerKey)
+  const needsDelegate = !effectTarget && ownerKey === MAIN_WINDOW_KEY
+  const liveFullWindows = statusEvent.switchFailure && !needsDelegate ? [] : fullAppWindows()
   let ownerWindowClosed = false
   // If main owns the workspace while main is closed, pin one pop-out so alerts still fire.
-  if (!effectTarget && ownerKey === MAIN_WINDOW_KEY) {
+  if (needsDelegate) {
     effectTarget = resolveClosedMainEffectDelegate(liveFullWindows, focusedFullWindow())
     ownerWindowClosed = effectTarget !== null
   }

@@ -1,4 +1,3 @@
-import { dispatchSwitchFailure } from '@/components/terminal-pane/notifications/dispatch-terminal-notification'
 import { CLOSE_TERMINAL_PANE_EVENT } from '@/constants/terminal'
 import {
   resolveLegacyWorkerTerminalRecoveryAction,
@@ -93,13 +92,6 @@ export function registerAgentStatusListeners(args: {
       }
     })
   )
-  const stopFailures = window.api.agentStatus.onSwitchFailure?.((failure) => {
-    drainQueuedLiveAgentStatusesForPane(failure.paneKey)
-    dispatchSwitchFailure(failure)
-  })
-  if (stopFailures) {
-    unsubs.push(stopFailures)
-  }
   const unsubscribeAgentStatusClear = window.api.agentStatus.onClear?.(
     (data: AgentStatusClearIpcPayload) => {
       if (typeof data !== 'object' || data === null) {
