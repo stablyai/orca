@@ -15,9 +15,12 @@ describe('RelayAuthCoordinator overlapping work', () => {
   it('renews through a reconcile that keeps the broker and refuses after a fence or account switch', async () => {
     let context = SIGNED_IN
     let finishRead = (): void => {}
-    let renew = (): Promise<RelayAccessTokenRefresh> => Promise.reject(new Error('not opened'))
+    let renew = (_rejected?: string): Promise<RelayAccessTokenRefresh> =>
+      Promise.reject(new Error('not opened'))
+    let rejectedToken: string | undefined
     const coordinator = new RelayAuthCoordinator({
-      readContext: async () => {
+      readContext: async (rejected) => {
+        rejectedToken = rejected
         const read = context
         await new Promise<void>((resolve) => (finishRead = resolve))
         return read
@@ -34,7 +37,9 @@ describe('RelayAuthCoordinator overlapping work', () => {
       expect(await coordinator.waitForReadiness(0)).toMatchObject({ ready: true })
     }
     const renewDuring = (overlap: () => void): Promise<RelayAccessTokenRefresh> => {
-      const renewal = renew()
+      const renewal = renew('refused')
+      // Dropped here, a slow clock keeps presenting an expired token.
+      expect(rejectedToken).toBe('refused')
       const finishRenewalRead = finishRead
       overlap()
       finishRenewalRead()

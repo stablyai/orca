@@ -27,6 +27,8 @@ describe('internal addresses with paths or query params', () => {
     ['10.5:3000', 'http://10.0.0.5:3000/'],
     ['1.2.3/x', 'https://1.2.0.3/x'],
     ['example.com', 'https://example.com/'],
+    ['report.pdf?token=x', 'https://report.pdf/?token=x'],
+    ['wiki.acme', 'https://wiki.acme/'],
     ['localhost', 'http://localhost/'],
     ['localhost:443/login', 'https://localhost/login'],
     ['192.168.1.20/Team Docs', 'http://192.168.1.20/Team%20Docs'],
@@ -50,8 +52,10 @@ describe('internal addresses with paths or query params', () => {
     ['related:foo.com', 'related%3Afoo.com'],
     ['from:alice@example.com', 'from%3Aalice%40example.com'],
     ['inurl:login', 'inurl%3Alogin'],
-    ['intitle:orca', 'intitle%3Aorca']
-  ])('searches the lone operator %s', (input, query) => {
+    ['intitle:orca', 'intitle%3Aorca'],
+    ['std::vector', 'std%3A%3Avector'],
+    ['File::open', 'File%3A%3Aopen']
+  ])('searches the lone operator or code name %s', (input, query) => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(
       `https://www.google.com/search?q=${query}`
     )
@@ -80,7 +84,12 @@ describe('internal addresses with paths or query params', () => {
     'site:example.com?token=abc',
     'site:example.com:8443',
     'from:bob:pw@10.0.0.1',
-    'cache:pw@10.0.0.1:6379/0'
+    'cache:pw@10.0.0.1:6379/0',
+    'fe80::1',
+    'fd12::a,fd12::b',
+    'user::pw@host.com',
+    'vault::open?token=abc',
+    'vault::open#token'
   ])('never sends the lone operator %s to a search engine', (input) => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBeNull()
   })

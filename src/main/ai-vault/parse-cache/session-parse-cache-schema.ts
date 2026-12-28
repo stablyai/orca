@@ -99,7 +99,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   // Handed-off sessions titled with the opening of Orca's hand-off prompt.
   [
     'handed_off_title_rows_version',
-    `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0 OR instr(rows.session, '"title":"The saved chat history below provides context') > 0`
+    `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0`
+  ],
+  [
+    'next_message_title_rows_version',
+    `instr(rows.session, '"title":"The saved chat history below provides context') > 0`
   ],
   // Claude editor context and Codex `!` commands cached as titles or previews.
   [
@@ -110,6 +114,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'orca_worker_origin_and_title_rows_version',
     `instr(rows.session, '"agent":"opencode"') > 0 OR instr(rows.session, '"agent":"opencode2"') > 0 OR instr(rows.session, '"agent":"zcode"') > 0 OR instr(rows.session, '"agent":"hermes"') > 0 OR instr(rows.session, '"title":"You are working inside Orca,') > 0 OR instr(rows.session, '"title":"You are a worker started by Orca,') > 0 OR instr(rows.session, '"title":"Please carry out this task from my Orca coordinator') > 0`
+  ],
+  // Bot chats titled with the recent-chats list or worker warning Orca puts before the request.
+  [
+    'recent_chats_title_rows_version',
+    `instr(rows.session, '"title":"[Orca: your other chats active') > 0 OR instr(rows.session, '"title":"[Orca: Worker status') > 0`
   ]
 ]
 

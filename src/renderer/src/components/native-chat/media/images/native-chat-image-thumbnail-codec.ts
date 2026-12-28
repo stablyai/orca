@@ -1,4 +1,7 @@
-import { readRasterImageDimensions } from '../../../../../../shared/file-preview/raster-image-dimensions'
+import {
+  readRasterImageDimensions,
+  type RasterImageDimensions
+} from '../../../../../../shared/file-preview/raster-image-dimensions'
 import {
   isKnownRasterImageMimeType,
   isRasterImagePreviewDimensions,
@@ -23,6 +26,32 @@ export type ThumbnailDrawPlan = {
 }
 
 const THUMBNAIL_WEBP_QUALITY = 0.92
+const MAX_COVER_ASPECT_MISMATCH = 2
+
+/** Thin strips (wider than 2:1 or taller than 1:2 relative to the tile) fall back to contain so cover cropping never hides their content. */
+export function shouldContainCoverThumbnail(
+  imageWidth: number,
+  imageHeight: number,
+  targetWidth = 1,
+  targetHeight = 1
+): boolean {
+  if (imageWidth <= 0 || imageHeight <= 0 || targetWidth <= 0 || targetHeight <= 0) {
+    return false
+  }
+  const ratio = imageWidth / imageHeight / (targetWidth / targetHeight)
+  return ratio > MAX_COVER_ASPECT_MISMATCH || ratio < 1 / MAX_COVER_ASPECT_MISMATCH
+}
+
+export function resolveThumbnailImageClassName(imageClassName: string, contain: boolean): string {
+  if (!contain) {
+    return imageClassName
+  }
+  return imageClassName
+    .replace(/\bobject-cover\b/g, 'object-contain')
+    .replace(/\bobject-left-top\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
 
 function readAscii(bytes: Uint8Array, start: number, length: number): string {
   let out = ''
@@ -125,12 +154,19 @@ export function isConfirmedStaticPng(bytes: Uint8Array): boolean {
 
 export type RasterBlobInspection = 'static' | 'skip' | 'blocked'
 
+export type RasterBlobInspectionDetails = {
+  status: RasterBlobInspection
+  dimensions?: RasterImageDimensions
+}
+
 async function readBlobHead(blob: Blob, limit: number): Promise<Uint8Array> {
   return new Uint8Array(await blob.slice(0, Math.min(blob.size, limit)).arrayBuffer())
 }
 
 /** Animation changes thumbnail eligibility only. Every known raster needs safe dimensions. */
-export async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterBlobInspection> {
+export async function inspectRasterBlobForThumbnailDetails(
+  blob: Blob
+): Promise<RasterBlobInspectionDetails> {
   const mime = blob.type.split(';', 1)[0]?.trim().toLowerCase() ?? ''
   let bytes = await readBlobHead(blob, 65_536)
   let dimensions = readRasterImageDimensions(bytes)
@@ -141,10 +177,10 @@ export async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterB
     dimensions = readRasterImageDimensions(bytes)
   }
   if (!dimensions) {
-    return known ? 'blocked' : 'skip'
+    return { status: known ? 'blocked' : 'skip' }
   }
   if (!isRasterImagePreviewDimensions(dimensions)) {
-    return 'blocked'
+    return { status: 'blocked' }
   }
   const isStatic =
     mime === 'image/jpeg' || mime === 'image/jpg'
@@ -156,7 +192,11 @@ export async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterB
           : mime === 'image/png'
             ? isConfirmedStaticPng(bytes)
             : false
-  return isStatic ? 'static' : 'skip'
+  return { status: isStatic ? 'static' : 'skip', dimensions }
+}
+
+export async function inspectRasterBlobForThumbnail(blob: Blob): Promise<RasterBlobInspection> {
+  return (await inspectRasterBlobForThumbnailDetails(blob)).status
 }
 
 export async function isConfirmedStaticRasterBlob(blob: Blob): Promise<boolean> {
@@ -203,6 +243,10 @@ export function resolveNativeChatTileGeometry(
     }
   }
   // Fixed DPR-scaled bounds for contain tiles so auto-sized images never oscillate on ResizeObserver.
+  if (isSmallSquare) {
+    const edge = quantizeDimension(Math.ceil(80 * dpr), 64, 192, 1024)
+    return { targetWidth: edge, targetHeight: edge, crop: 'contain' }
+  }
   return {
     targetWidth: quantizeDimension(Math.ceil(640 * dpr), 128, 768, 1280),
     targetHeight: quantizeDimension(Math.ceil(320 * dpr), 128, 512, 1024),
@@ -219,7 +263,15 @@ export function computeThumbnailDrawPlan(
   if (bitmapWidth <= 0 || bitmapHeight <= 0) {
     return null
   }
-  if (geometry.crop === 'contain') {
+  if (
+    geometry.crop === 'contain' ||
+    shouldContainCoverThumbnail(
+      bitmapWidth,
+      bitmapHeight,
+      geometry.targetWidth,
+      geometry.targetHeight
+    )
+  ) {
     if (bitmapWidth <= geometry.targetWidth && bitmapHeight <= geometry.targetHeight) {
       return null
     }
