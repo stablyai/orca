@@ -13,12 +13,12 @@ import type {
   ConnectorAccessRequest
 } from '../connector-bot-access-contract'
 import type { ConnectorDiscordState } from '../connector-bot-discord-contract'
+import type { ConnectorLarkResult, LarkOwnerDmSettings } from '../connector-bot-lark-contract'
 import type {
   BotSlackResult,
   ConnectorBotSlackViaOrcaResponse
 } from '../connector-bot-slack-contract'
 import type { SkillCloudOperation } from '../skills/sharing/skill-cloud-contract'
-import type { ConnectorLarkResult, LarkOwnerDmSettings } from '../connector-bot-lark-contract'
 
 // Read loosely: a paired host of another version may send anything.
 type BotAgentChoicesAnswer = {
