@@ -204,6 +204,9 @@ export async function resolveFolder(
       page.incompleteSearch ||
       (token && (tokens.has(token) || tokens.size + 1 >= MAX_FOLDER_LIST_PAGES))
     ) {
+      if (purpose === 'search') {
+        break
+      }
       throw new GoogleToolError(
         `Drive returned an incomplete folder search for "${inlineName(trimmed)}". Pass the folder id or link.`
       )

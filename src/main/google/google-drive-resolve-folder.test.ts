@@ -35,12 +35,12 @@ it('searches past an empty page and stops at the first page with a match', async
   })
 })
 
-it('reports an incomplete search when empty pages repeat a token', async () => {
+it('finds no folder when empty search pages repeat a token', async () => {
   const api = folderPages([
     { files: [], nextPageToken: 'second' },
     { files: [], nextPageToken: 'second' }
   ])
-  await expect(resolveFolder(api, 'Reports', 'search')).rejects.toThrow(/incomplete folder search/)
+  await expect(resolveFolder(api, 'Reports', 'search')).rejects.toThrow(/No folder named/)
 })
 
 it('refuses a destination when a partial result hides another folder with the same name', async () => {
