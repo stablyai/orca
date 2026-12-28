@@ -49,6 +49,7 @@ import {
 } from './msp-session-dispatch'
 import {
   buildMuseSessionOpenResult,
+  buildMuseStartWarningRows,
   createMuseMspTimelineLane,
   fillMuseViewGap,
   finalizeMuseMspExit,
@@ -187,6 +188,7 @@ export class MuseMspSession {
       session: sessionSnapshot,
       viewCursor,
       newConversation,
+      resumeNotFound,
       catalog
     } = await initializeAndOpenMuseSession({
       connection: this.connection,
@@ -231,11 +233,16 @@ export class MuseMspSession {
       }).catch(() => undefined)
     }
 
+    const unsaved =
+      newConversation && resumeNotFound && this.launch.previous
+        ? (await this.launch.mayBeUnsaved?.()) === true
+        : false
     const { link, result } = buildMuseSessionOpenResult({
       sessionId: sessionSnapshot.sessionId,
       viewCursor,
       newConversation,
       previous: this.launch.previous,
+      unsaved,
       resumeSessionId: this.launch.resumeSessionId,
       fence: this.input.fence,
       model: this.currentModel,
@@ -244,6 +251,14 @@ export class MuseMspSession {
       linkId: `muse-msp-${randomUUID()}`,
       transport: MUSE_MSP_HANDLE_TRANSPORT
     })
+    const warnings = buildMuseStartWarningRows({
+      providerSessionId: sessionSnapshot.sessionId,
+      priorLosses: this.launch.lossKeys,
+      replaced: link.replaces
+    })
+    if (warnings.length > 0 && !this.connection.closed) {
+      this.lane.apply(warnings)
+    }
     this._openedLink = link
     return result
   }
