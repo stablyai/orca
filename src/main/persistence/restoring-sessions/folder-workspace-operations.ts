@@ -165,13 +165,13 @@ export class FolderWorkspacePersistenceOperations {
     > &
       WorkspaceAttachmentMutation &
       DiffCommentBaseMutation,
-    options?: {
+    options: {
       statusOwner?: FolderWorkspaceStatusOwner
       operationId?: string
       requireUniqueId?: boolean
-    }
+    } = {}
   ): FolderWorkspace | null {
-    const owner = options?.statusOwner
+    const owner = options.statusOwner
     const workspace = owner
       ? this.getFolderWorkspace(id, owner)
       : findFolderWorkspace(this.state.folderWorkspaces ?? [], id, true)
@@ -181,7 +181,7 @@ export class FolderWorkspacePersistenceOperations {
     const statusOnly = updates.workspaceStatus !== undefined && Object.keys(updates).length === 1
     if (
       owner &&
-      (!statusOnly || options?.requireUniqueId) &&
+      (!statusOnly || options.requireUniqueId) &&
       !findFolderWorkspace(this.state.folderWorkspaces ?? [], id, true)
     ) {
       return null
@@ -247,7 +247,7 @@ export class FolderWorkspacePersistenceOperations {
       updates.workspaceStatus !== workspace.workspaceStatus
     ) {
       workspace.workspaceStatusRevision = (workspace.workspaceStatusRevision ?? 0) + 1
-      workspace.workspaceStatusMoveId = options?.operationId
+      workspace.workspaceStatusMoveId = options.operationId
     }
     for (const key of [
       'comment',
