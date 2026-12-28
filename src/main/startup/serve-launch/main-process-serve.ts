@@ -18,15 +18,15 @@ export async function printServeReady(options: ServeOptions): Promise<void> {
   const output = servePublishMode(options)
   await state.core.serveReadinessPublisher.publish(
     {
-      runtimeId: runtime.getRuntimeId(),
+      runtimeId: runtime.parts.host.getRuntimeId(),
       ...(await buildServePairingReadiness(options, runtimeRpc)),
       // WSL barrier fails open; pending warns clients PTY launch may still race repair.
       managedWslCliReconciliation: state.managedWslCliReconciliationStatus,
-      notices: serveNotices(runtime.getStatus())
+      notices: serveNotices(runtime.parts.host.getStatus())
     },
     output
   )
-  notifyServeSupervisorReady(runtime.getRuntimeId())
+  notifyServeSupervisorReady(runtime.parts.host.getRuntimeId())
   // Successful readiness disproves the previous serve-abort park.
   clearServeAbortPark(app.getPath('userData'))
   // The server's browser helper starts this way too, on a throwaway profile.

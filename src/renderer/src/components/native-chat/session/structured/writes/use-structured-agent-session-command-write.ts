@@ -90,7 +90,7 @@ export function useStructuredAgentSessionCommandWrite(
   return useCallback(
     async (command, delivery, instructions) => {
       const send = () =>
-        write<AgentSessionConversationCommandResult>(
+        write(
           'agentSession.conversationCommand',
           'agentSession.conversationCommand',
           agentSessionConversationCommandFields(command, { instructions, delivery })

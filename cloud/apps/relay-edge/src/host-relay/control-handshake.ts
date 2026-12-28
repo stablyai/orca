@@ -8,7 +8,11 @@ import {
   RELAY_HOST_CAPABILITY_CLIENT_KEEPALIVE,
   RELAY_HOST_CAPABILITY_PENDING_CONN_DETAILS
 } from '../../../../packages/relay-contract/src/control-messages'
-import { buildHostChallengePlaintext, buildHostProofMacInput, buildHostProofTranscript } from '../../../../packages/relay-contract/src/host-proof-transcript'
+import {
+  buildHostChallengePlaintext,
+  buildHostProofMacInput,
+  buildHostProofTranscript
+} from '../../../../packages/relay-contract/src/host-proof-transcript'
 import { b64, b64url, fromB64, hmacSha256, sha256B64url, timingSafeEqualStr } from '../bytes'
 import { edgeConfig, type EdgeClaims, type Env } from '../env'
 import { metric } from '../metrics'
@@ -27,21 +31,45 @@ const LEASE_BASE_MS = 6 * 60 * 60 * 1000
 const LEASE_JITTER_MS = 30 * 60 * 1000
 
 type HandshakeNeeds = {
-  sockets: Pick<ControlSockets, 'attachment' | 'attach' | 'send' | 'close' | 'retire' | 'active' | 'otherActive'>
+  sockets: Pick<
+    ControlSockets,
+    'attachment' | 'attach' | 'send' | 'close' | 'retire' | 'active' | 'otherActive'
+  >
   database: Pick<HostDatabase, 'backend'>
-  session: Pick<HostSession, 'read' | 'save' | 'withinOrphanGrace' | 'lastControlClose' | 'forgetControlClose'>
+  session: Pick<
+    HostSession,
+    'read' | 'save' | 'withinOrphanGrace' | 'lastControlClose' | 'forgetControlClose'
+  >
   connections: Pick<HostConnections, 'read' | 'closeAllSplices'>
   alarm: Pick<ObjectAlarm, 'reschedule'>
 }
 
-type ProvenHello = { assignmentEpoch: number; previousGeneration?: number; controlResumeSecret?: string }
+type ProvenHello = {
+  assignmentEpoch: number
+  previousGeneration?: number
+  controlResumeSecret?: string
+}
 // `heldBefore`: a session was stored; `replaced`: another control was still seated.
-type Seat = { generation: number; resumeSecret: string; rebind: boolean; heldBefore: boolean; replaced: boolean }
+type Seat = {
+  generation: number
+  resumeSecret: string
+  rebind: boolean
+  heldBefore: boolean
+  replaced: boolean
+}
 
 export class ControlHandshake {
-  constructor(private readonly env: Env, private readonly needs: HandshakeNeeds) {}
+  constructor(
+    private readonly env: Env,
+    private readonly needs: HandshakeNeeds
+  ) {}
 
-  async onHello(ws: WebSocket, a: ControlAttachment, type: unknown, body: Record<string, unknown>): Promise<void> {
+  async onHello(
+    ws: WebSocket,
+    a: ControlAttachment,
+    type: unknown,
+    body: Record<string, unknown>
+  ): Promise<void> {
     const { sockets } = this.needs
     const hello = HostHelloSchema.safeParse(body)
     if (type !== 'host-hello' || !hello.success) {
@@ -66,7 +94,12 @@ export class ControlHandshake {
     }
   }
 
-  async onProof(ws: WebSocket, a: ControlAttachment, type: unknown, body: Record<string, unknown>): Promise<void> {
+  async onProof(
+    ws: WebSocket,
+    a: ControlAttachment,
+    type: unknown,
+    body: Record<string, unknown>
+  ): Promise<void> {
     const { sockets, session, connections, alarm } = this.needs
     const ack = HostChallengeAckSchema.safeParse(body)
     if (
@@ -95,14 +128,32 @@ export class ControlHandshake {
     this.activate(ws, a, generation, now)
     // A concurrent proof that failed may have orphaned the session while this one was seating.
     const stored = await session.read().catch(() => undefined)
-    if (stored?.generation === generation && stored.orphanedAt !== null) { await session.save({ ...stored, orphanedAt: null }).catch(() => {}) }
+    if (stored?.generation === generation && stored.orphanedAt !== null) {
+      await session.save({ ...stored, orphanedAt: null }).catch(() => {})
+    }
     this.acknowledge(ws, a, seat, conns)
     const keepalive = a.clientKeepalive ? 'keepalive' : 'legacy'
-    metric(this.env, 'control_active', 1, rebind ? 'rebind' : 'new', [a.openedAt === undefined ? -1 : now - a.openedAt], keepalive, a.place)
+    metric(
+      this.env,
+      'control_active',
+      1,
+      rebind ? 'rebind' : 'new',
+      [a.openedAt === undefined ? -1 : now - a.openedAt],
+      keepalive,
+      a.place
+    )
     const last = await session.lastControlClose()
     if (last) {
       await session.forgetControlClose()
-      metric(this.env, 'reconnect_gap', Math.round((now - last.goneAt) / 1000), String(last.code), [Math.round((last.closedAt - last.goneAt) / 1000)], keepalive, a.place)
+      metric(
+        this.env,
+        'reconnect_gap',
+        Math.round((now - last.goneAt) / 1000),
+        String(last.code),
+        [Math.round((last.closedAt - last.goneAt) / 1000)],
+        keepalive,
+        a.place
+      )
     } else if (seat.heldBefore && !seat.replaced) {
       metric(this.env, 'control_lost', 1, rebind ? 'rebind' : 'new', [], keepalive, a.place)
     }
@@ -112,17 +163,33 @@ export class ControlHandshake {
   // The alarm found a handshake past its phase's deadline.
   closeOverdue(ws: WebSocket, a: ControlAttachment): void {
     const { sockets } = this.needs
-    if (a.phase === 'checking') { sockets.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay temporarily unavailable') }
-    else { sockets.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, a.phase === 'proof' ? 'host proof timeout' : 'first frame timeout') }
+    if (a.phase === 'checking') {
+      sockets.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay temporarily unavailable')
+    } else {
+      sockets.close(
+        ws,
+        RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL,
+        a.phase === 'proof' ? 'host proof timeout' : 'first frame timeout'
+      )
+    }
   }
 
-  private async challenge(ws: WebSocket, a: ControlAttachment, hello: ProvenHello, hostPublicKey: Uint8Array): Promise<void> {
+  private async challenge(
+    ws: WebSocket,
+    a: ControlAttachment,
+    hello: ProvenHello,
+    hostPublicKey: Uint8Array
+  ): Promise<void> {
     const { sockets, database, alarm } = this.needs
     // The director's assignment row must place this host on the edge at the epoch the desktop was
     // given, as a cell checks its own id. A database failure is transient (4429), never a 4409.
     let assignmentValid: boolean
     try {
-      assignmentValid = await database.backend.verifyAssignment(a.claims.userId, a.claims.relayHostId, hello.assignmentEpoch)
+      assignmentValid = await database.backend.verifyAssignment(
+        a.claims.userId,
+        a.claims.relayHostId,
+        hello.assignmentEpoch
+      )
     } catch {
       sockets.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay temporarily unavailable')
       return
@@ -132,8 +199,15 @@ export class ControlHandshake {
       return
     }
     const current = sockets.attachment(ws)
-    if (!current || current.k !== 'control' || current.phase !== 'checking') { return }
-    const rebind = await this.canRebind(ws, current.claims, hello.previousGeneration, hello.controlResumeSecret)
+    if (!current || current.k !== 'control' || current.phase !== 'checking') {
+      return
+    }
+    const rebind = await this.canRebind(
+      ws,
+      current.claims,
+      hello.previousGeneration,
+      hello.controlResumeSecret
+    )
     const issuedAt = Date.now()
     const expiresAt = issuedAt + 10_000
     const ephemeral = nacl.box.keyPair()
@@ -156,7 +230,12 @@ export class ControlHandshake {
       previousGeneration: hello.previousGeneration,
       resumeRequested: rebind
     })
-    const ciphertext = nacl.box(buildHostChallengePlaintext(transcript, secret), nonce, hostPublicKey, ephemeral.secretKey)
+    const ciphertext = nacl.box(
+      buildHostChallengePlaintext(transcript, secret),
+      nonce,
+      hostPublicKey,
+      ephemeral.secretKey
+    )
     current.phase = 'proof'
     current.deadline = expiresAt
     current.challengeId = challengeId
@@ -180,19 +259,32 @@ export class ControlHandshake {
 
   // Rebind keeps the generation (and the host's splices): the secret matches, the stored session is
   // active or orphaned within its grace, and the identity is unchanged.
-  private async canRebind(ws: WebSocket, claims: EdgeClaims, previousGeneration: number | undefined, secret: string | undefined): Promise<boolean> {
+  private async canRebind(
+    ws: WebSocket,
+    claims: EdgeClaims,
+    previousGeneration: number | undefined,
+    secret: string | undefined
+  ): Promise<boolean> {
     const { sockets, session } = this.needs
-    if (secret === undefined) { return false }
+    if (secret === undefined) {
+      return false
+    }
     const stored = await session.read()
-    if (!stored) { return false }
+    if (!stored) {
+      return false
+    }
     const now = Date.now()
     return (
-      (sockets.otherActive(ws).length > 0 || session.withinOrphanGrace(stored, now, edgeConfig(this.env).orphanGraceMs)) &&
+      (sockets.otherActive(ws).length > 0 ||
+        session.withinOrphanGrace(stored, now, edgeConfig(this.env).orphanGraceMs)) &&
       stored.userId === claims.userId &&
       stored.profileId === claims.profileId &&
       stored.organizationId === claims.organizationId &&
       previousGeneration === stored.generation &&
-      timingSafeEqualStr(await sha256B64url(new TextEncoder().encode(secret)), stored.resumeSecretHash)
+      timingSafeEqualStr(
+        await sha256B64url(new TextEncoder().encode(secret)),
+        stored.resumeSecretHash
+      )
     )
   }
 
@@ -205,7 +297,12 @@ export class ControlHandshake {
     const rebind =
       a.rebind === true &&
       stored !== undefined &&
-      (await this.canRebind(ws, a.claims, a.hello?.previousGeneration, a.hello?.controlResumeSecret))
+      (await this.canRebind(
+        ws,
+        a.claims,
+        a.hello?.previousGeneration,
+        a.hello?.controlResumeSecret
+      ))
     const generation = rebind ? stored!.generation : (stored?.generation ?? 0) + 1
     const resumeSecret = rebind ? a.hello!.controlResumeSecret! : b64url(nacl.randomBytes(32))
     // A new control replaces whatever the last one said on its way out.
@@ -218,9 +315,19 @@ export class ControlHandshake {
       orphanedAt: null
     })
     const reason = rebind ? 'control rebound' : 'replaced by a newer generation'
-    for (const old of otherControls) { sockets.retire(old, RELAY_CLOSE_CODE.PEER_DROPPED, reason) }
-    if (!rebind) { await connections.closeAllSplices(RELAY_CLOSE_CODE.PEER_DROPPED, 'host control replaced') }
-    return { generation, resumeSecret, rebind, heldBefore: stored !== undefined, replaced: otherControls.length > 0 }
+    for (const old of otherControls) {
+      sockets.retire(old, RELAY_CLOSE_CODE.PEER_DROPPED, reason)
+    }
+    if (!rebind) {
+      await connections.closeAllSplices(RELAY_CLOSE_CODE.PEER_DROPPED, 'host control replaced')
+    }
+    return {
+      generation,
+      resumeSecret,
+      rebind,
+      heldBefore: stored !== undefined,
+      replaced: otherControls.length > 0
+    }
   }
 
   private activate(ws: WebSocket, a: ControlAttachment, generation: number, now: number): void {
@@ -231,25 +338,36 @@ export class ControlHandshake {
     a.lastPingAt = now
     a.leaseExpiresAt = now + LEASE_BASE_MS + Math.round((Math.random() * 2 - 1) * LEASE_JITTER_MS)
     a.deadline = NO_DEADLINE
-    a.clientKeepalive = edgeConfig(this.env).clientKeepalive && a.caps.includes(RELAY_HOST_CAPABILITY_CLIENT_KEEPALIVE)
+    a.clientKeepalive =
+      edgeConfig(this.env).clientKeepalive &&
+      a.caps.includes(RELAY_HOST_CAPABILITY_CLIENT_KEEPALIVE)
     delete a.expectedProof
     delete a.hello
     delete a.rebind
     this.needs.sockets.attach(ws, a)
   }
 
-  private acknowledge(ws: WebSocket, a: ControlAttachment, { generation, resumeSecret }: Seat, conns: Conns): void {
+  private acknowledge(
+    ws: WebSocket,
+    a: ControlAttachment,
+    { generation, resumeSecret }: Seat,
+    conns: Conns
+  ): void {
     const { sockets } = this.needs
     const details = a.caps.includes(RELAY_HOST_CAPABILITY_PENDING_CONN_DETAILS)
     const activeConnIds: string[] = []
     const pendingConns: Record<string, unknown>[] = []
     for (const [connId, c] of Object.entries(conns)) {
-      if (c.phase === 'active') { activeConnIds.push(connId) }
+      if (c.phase === 'active') {
+        activeConnIds.push(connId)
+      }
       if (c.phase === 'pending' && c.connTicket && c.generation === generation) {
         pendingConns.push({
           connId,
           connTicket: c.connTicket,
-          ...(details ? { kind: c.reservation.credentialKind, relayDeviceId: c.reservation.relayDeviceId } : {})
+          ...(details
+            ? { kind: c.reservation.credentialKind, relayDeviceId: c.reservation.relayDeviceId }
+            : {})
         })
       }
     }
@@ -263,15 +381,31 @@ export class ControlHandshake {
       pendingConns: pendingConns.slice(0, 8)
     })
     // After the ack, which strict shipped parsers must see unchanged; only hosts that asked get it.
-    if (a.clientKeepalive) { sockets.send(ws, { type: 'keepalive-offer', v: 1, intervalMs: edgeConfig(this.env).pingIntervalMs }) }
+    if (a.clientKeepalive) {
+      sockets.send(ws, {
+        type: 'keepalive-offer',
+        v: 1,
+        intervalMs: edgeConfig(this.env).pingIntervalMs
+      })
+    }
   }
 
   // Only a socket still mid-handshake: an active or already-gone control is left alone.
   private fail(ws: WebSocket, phase: 'checking' | 'proof', error: unknown): void {
     const { sockets } = this.needs
     const current = sockets.attachment(ws)
-    if (!current || current.k !== 'control' || current.phase === 'active') { return }
-    metric(this.env, 'control_handshake_error', 1, phase, [], error instanceof Error ? error.name : 'unknown', current.place)
+    if (!current || current.k !== 'control' || current.phase === 'active') {
+      return
+    }
+    metric(
+      this.env,
+      'control_handshake_error',
+      1,
+      phase,
+      [],
+      error instanceof Error ? error.name : 'unknown',
+      current.place
+    )
     sockets.close(ws, RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'relay temporarily unavailable')
   }
 
@@ -280,7 +414,9 @@ export class ControlHandshake {
   private async orphanUnseatedSession(): Promise<void> {
     const { sockets, session, alarm } = this.needs
     const stored = await session.read().catch(() => undefined)
-    if (!stored || stored.orphanedAt !== null || sockets.active()) { return }
+    if (!stored || stored.orphanedAt !== null || sockets.active()) {
+      return
+    }
     await session.save({ ...stored, orphanedAt: Date.now() })
     await alarm.reschedule()
   }

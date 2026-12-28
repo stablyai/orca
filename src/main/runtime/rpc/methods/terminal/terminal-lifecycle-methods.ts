@@ -184,6 +184,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         return {
           split: await runtime.parts.launches.splitTerminalPane(params.pane, {
             direction: params.direction ?? 'horizontal',
+            equalize: params.equalize,
             newLeafId: params.newLeafId,
             cwd: params.cwd,
             ...(params.inheritCwd ? { inheritCwd: params.inheritCwd } : {}),
@@ -203,8 +204,12 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         command: params.command,
         env: params.env,
         ...viewer,
+        equalize: params.equalize,
         telemetrySource: params.telemetrySource,
         retrySplit: params.retrySplit,
+        ...(caller?.kind === 'local-cli' && !params.retrySplit
+          ? { notifyEqualizedSplit: true }
+          : {}),
         ...(caller?.kind === 'local-cli' ||
         !splitFocuses(runtime.parts.tabs.callerTabLists, context.callerScope, params)
           ? { activate: false }

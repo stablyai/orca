@@ -53,7 +53,8 @@ function stripTags(value: string): string {
     stripMobileMarkdownMarkupTags(protectedText.replace(/<!--[\s\S]*?-->/g, '')),
     true
   )
-    .replace(/[ \t]+\n/g, '\n')
+    // The lookbehind keeps a long run of spaces linear.
+    .replace(/(?<![ \t])[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 
