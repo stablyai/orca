@@ -12,8 +12,20 @@ import { requestIdsOfMail } from '../../messaging/bot-request-record'
 import { parentRequestOf } from '../../messaging/bot-turn-requests'
 import { readNewestTurn } from '../../messaging/bot-turn-origin'
 
-/** The chats (/clear roots) that handed over the work the calling chat starts a worker for. */
+/** The chats (/clear roots) that handed over the work the calling chat starts a worker for. The count
+ *  is a display fact, so a failed read leaves the link out and never refuses the start. */
 export async function readHandedOverBy(
+  ...args: Parameters<typeof resolveHandedOverBy>
+): Promise<string[]> {
+  try {
+    return await resolveHandedOverBy(...args)
+  } catch (error) {
+    console.warn('[orchestration] could not read whose handoff a worker is for', error)
+    return []
+  }
+}
+
+async function resolveHandedOverBy(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string | undefined,
@@ -30,26 +42,11 @@ export async function readHandedOverBy(
   if (maker && maker !== chat) {
     return [maker]
   }
-  const ofTurn = await handedOverByTurn(runtime, db, sessionId, chat)
+  const botId = botOfSession(runtime.bots, sessionId)?.id
+  const { newestWindow } = await readNewestTurn(runtime, db, sessionId, null, 'always')
+  const mail = newestWindow.flatMap((message) => mailIdsOf(message.body))
+  const ofTurn = [...new Set(mail.flatMap((id) => handedOverByMail(db, id, chat, botId)))]
   return ofTurn.length > 0 || !item ? ofTurn : handedOverByItem(db, item.origin, chat)
-}
-
-async function handedOverByTurn(
-  runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  sessionId: string,
-  chat: string
-): Promise<string[]> {
-  try {
-    const botId = botOfSession(runtime.bots, sessionId)?.id
-    const { newestWindow } = await readNewestTurn(runtime, db, sessionId, null, 'always')
-    const mail = newestWindow.flatMap((message) => mailIdsOf(message.body))
-    return [...new Set(mail.flatMap((id) => handedOverByMail(db, id, chat, botId)))]
-  } catch (error) {
-    // The count is a display fact: never refuse a start for it.
-    console.warn('[orchestration] could not read whose handoff a worker is for', error)
-    return []
-  }
 }
 
 /** A handoff (or a notice listing some) names its sender; an answer to this chat's own request, the
