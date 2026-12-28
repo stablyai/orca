@@ -47,11 +47,16 @@ type ActivityPaneProps = PRCommentsListProps &
 
 /** Stays focusable while off, so the keyboard can reach the reason in its tooltip. */
 function PaneButton({
-  tip,
+  label,
+  offReason,
   off = false,
   onClick,
   ...button
-}: React.ComponentProps<typeof Button> & { tip: string; off?: boolean }): React.JSX.Element {
+}: React.ComponentProps<typeof Button> & {
+  label: string
+  offReason?: string
+  off?: boolean
+}): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -59,14 +64,15 @@ function PaneButton({
           type="button"
           variant="ghost-muted-strong"
           size="icon-xs"
-          aria-label={tip}
+          aria-label={label}
+          aria-description={offReason}
           {...button}
           aria-disabled={off || undefined}
           onClick={off ? undefined : onClick}
         />
       </TooltipTrigger>
       <TooltipContent side="bottom" className="max-w-72">
-        {tip}
+        {offReason ?? label}
       </TooltipContent>
     </Tooltip>
   )
@@ -86,7 +92,7 @@ function ViewMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <PaneButton
-          tip={t(
+          label={t(
             'auto.components.right.sidebar.checks.panel.content.f5cf324efa',
             'Comment display options'
           )}
@@ -107,10 +113,10 @@ function ViewMenu({
           value={mode}
           onValueChange={(value) => onChange(value === 'timeline' ? value : 'triage')}
         >
-          <DropdownMenuRadioItem value="triage" indicator="check">
+          <DropdownMenuRadioItem value="triage" indicator="trailing-check">
             {t('pullRequestSidebar.unresolvedFirst', 'Unresolved first')}
           </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="timeline" indicator="check">
+          <DropdownMenuRadioItem value="timeline" indicator="trailing-check">
             {t('auto.components.right.sidebar.checks.panel.content.b13f85d75c', 'Timeline')}
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
@@ -232,14 +238,12 @@ export function ActivityPane({
           <div className="ml-auto flex">
             {list.canShowResolveWithAI ? (
               <PaneButton
-                tip={
-                  sendOffReason ??
-                  t(
-                    'auto.components.right.sidebar.checks.panel.content.d7a2f9c401',
-                    'Send unresolved {{value0}} comments',
-                    { value0: props.reviewKind ?? 'PR' }
-                  )
-                }
+                label={t(
+                  'auto.components.right.sidebar.checks.panel.content.d7a2f9c401',
+                  'Send unresolved {{value0}} comments',
+                  { value0: props.reviewKind ?? 'PR' }
+                )}
+                offReason={sendOffReason}
                 off={sendOff || list.sendAllGroups.length === 0}
                 onClick={() => onSend?.(list.sendAllGroups)}
               >
@@ -249,10 +253,11 @@ export function ActivityPane({
             <ViewMenu mode={displayMode} boundary={pane} onChange={list.setDisplayMode} />
             {onAddComment ? (
               <PaneButton
-                tip={
-                  replyDisabledReason ??
-                  t('auto.components.right.sidebar.checks.panel.content.2b2be92919', 'Add comment')
-                }
+                label={t(
+                  'auto.components.right.sidebar.checks.panel.content.2b2be92919',
+                  'Add comment'
+                )}
+                offReason={replyDisabledReason}
                 off={props.commentsDisabled}
                 aria-expanded={list.isAddingComment}
                 onClick={list.startAddComment}
@@ -267,7 +272,8 @@ export function ActivityPane({
             <PaneButton
               variant="default"
               size="sidebar-form"
-              tip={sendOffReason ?? sendNotesAccessibleName(t, selectedGroups.length, 'comments')}
+              label={sendNotesAccessibleName(t, selectedGroups.length, 'comments')}
+              offReason={sendOffReason}
               off={sendOff}
               onClick={() => onSend(selectedGroups)}
             >

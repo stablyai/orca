@@ -3674,6 +3674,11 @@
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
     }
   },
+  "pullRequestSidebar": {
+    "checksRunning": "CI running {{count}} checks",
+    "checksRunning_one": "CI running {{count}} check",
+    "checksRunning_other": "CI running {{count}} checks"
+  },
   "resourceManager": {
     "cleanup": {
       "orphanCount_one": "{{count}} orphan terminal",
