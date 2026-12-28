@@ -48,6 +48,7 @@ export function useHostViewSettings(args: {
   const { clientRef, setActionError, setShowPinnedInGroups, setView, viewRef, rememberView } = state
 
   const localEditsRef = useRef(0)
+  const pendingLayout = useRef<{ client: RpcClient; compact: boolean } | null>(null)
   const legacyTrackerRef = useRef<ReturnType<typeof createLegacyLineageTracker> | null>(null)
   const pendingViewChanges = useSwitchedHostPendingViewChanges(client)
   const pendingChanges = pendingViewChanges?.controls ?? null
@@ -227,27 +228,42 @@ export function useHostViewSettings(args: {
   // Layout presets also reset shown properties; write settings first so refusal cannot leave the other layout’s preset.
   const setCardLayout = useCallback(
     (layout: 'detailed' | 'compact') => {
-      const compact = layout === 'compact'
-      if (!client || compact === viewRef.current.compactWorktreeCards) {
+      if (!client) {
         return
       }
-      const updates = getWorktreeCardModeUpdates(compact ? 'Compact' : 'Default')
+      const compact = layout === 'compact'
+      const pending = pendingLayout.current
+      if (pending?.client === client) {
+        pending.compact = compact
+        return
+      }
+      const choice = { client, compact }
+      pendingLayout.current = choice
       void (async () => {
         try {
-          const reply = await hostCardLayoutWrite.request(client, updates.settings)
-          if (!hostCardLayoutWrite.interpret(reply).accepted || clientRef.current !== client) {
-            return
+          while (choice.compact !== viewRef.current.compactWorktreeCards) {
+            const mode = choice.compact ? 'Compact' : 'Default'
+            const { settings, ui } = getWorktreeCardModeUpdates(mode)
+            const reply = await hostCardLayoutWrite.request(client, settings)
+            if (
+              clientRef.current !== client ||
+              pendingLayout.current !== choice ||
+              !hostCardLayoutWrite.interpret(reply).accepted
+            ) {
+              return
+            }
+            persistViewSettings(
+              { ...settings, worktreeCardProperties: ui.worktreeCardProperties },
+              { cardLayoutPreset: true }
+            )
           }
         } catch {
           return
+        } finally {
+          if (pendingLayout.current === choice) {
+            pendingLayout.current = null
+          }
         }
-        persistViewSettings(
-          {
-            worktreeCardProperties: updates.ui.worktreeCardProperties,
-            compactWorktreeCards: updates.settings.compactWorktreeCards
-          },
-          { cardLayoutPreset: true }
-        )
       })()
     },
     [client, persistViewSettings]
