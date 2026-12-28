@@ -50,8 +50,8 @@ function mapGhosttyBackgroundBlur(v: string): FieldAssignment | null {
   return radius === 0 ? { key: 'windowMaterial', value: 'translucent' } : null
 }
 
-// Repeated font-family is a fallback list whose first entry is primary; `""` resets the list.
-function activeGhosttyFontFamilies(rawValue: string | string[]): string[] {
+// Repeated keys (`font-family`, `palette`) reset when assigned an empty value (`""`).
+function activeGhosttyEntries(rawValue: string | string[]): string[] {
   const entries = Array.isArray(rawValue) ? rawValue : [rawValue]
   return entries.slice(entries.findLastIndex((entry) => entry.trim().length === 0) + 1)
 }
@@ -166,7 +166,7 @@ export function mapGhosttyToOrca(
     },
 
     palette: (_v, rawValue) => {
-      const entries = Array.isArray(rawValue) ? rawValue : [rawValue]
+      const entries = activeGhosttyEntries(rawValue)
       const overrides: Partial<TerminalColorOverrides> = {}
       for (const entry of entries) {
         const eqIdx = entry.indexOf('=')
@@ -259,7 +259,7 @@ export function mapGhosttyToOrca(
     },
 
     'font-family': (_v, rawValue) => {
-      const primary = activeGhosttyFontFamilies(rawValue)[0]
+      const primary = activeGhosttyEntries(rawValue)[0]
       return primary ? { key: 'terminalFontFamily', value: primary } : null
     },
 
@@ -336,7 +336,7 @@ export function mapGhosttyToOrca(
     }
 
     // Orca stores one terminal font, so Ghostty's fallback fonts are dropped.
-    if (key === 'font-family' && activeGhosttyFontFamilies(rawValue).length > 1) {
+    if (key === 'font-family' && activeGhosttyEntries(rawValue).length > 1) {
       unsupportedKeys.push(`${key} (fallback fonts not preserved)`)
     }
 
