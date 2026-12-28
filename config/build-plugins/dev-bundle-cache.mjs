@@ -54,12 +54,33 @@ function visit(directory, consume, since, sourceKey) {
   }
 }
 
+// Vite stays alive after the build. Reuse scratch space across all file checks.
+let buffer
 function content(file, since) {
   const info = fs.lstatSync(file)
   if (!info.isFile() || info.ctimeMs >= since) {
     throw new Error('Input changed during build')
   }
-  return hash('sha256', fs.readFileSync(file))
+  buffer ??= Buffer.allocUnsafe(128 * 1024)
+  const fd = fs.openSync(file, 'r')
+  try {
+    const digest = createHash('sha256')
+    let read = 0
+    while (read < info.size) {
+      const n = fs.readSync(fd, buffer)
+      if (!n || read + n > info.size) {
+        throw new Error('Unexpected file size')
+      }
+      digest.update(buffer.subarray(0, n))
+      read += n
+    }
+    if (fs.fstatSync(fd).ctimeMs !== info.ctimeMs) {
+      throw new Error('File changed while reading')
+    }
+    return digest.digest('hex')
+  } finally {
+    fs.closeSync(fd)
+  }
 }
 
 function fingerprint(entries) {
@@ -251,6 +272,10 @@ export function withDevBundleRecorder(config, env) {
           publish(record, modules, entries)
         } catch {
           // Recording is optional.
+        } finally {
+          modules.clear()
+          entries.length = 0
+          ready.clear()
         }
       }
     }
