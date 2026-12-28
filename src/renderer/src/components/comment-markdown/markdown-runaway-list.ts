@@ -38,7 +38,7 @@ function hasRunawayMarkdownList(markdown: string): boolean {
   const fences = createMarkdownFenceTracker()
   items = 0
   return markdown
-    .split('\n')
+    .split(/\r\n?|\n/)
     .some(
       (line) =>
         !fences.consume(line) &&
