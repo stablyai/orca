@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { defineMethod } from '../../core'
 import {
   PluginDevEmitParams,
@@ -15,7 +16,7 @@ export const PLUGIN_DEV_EMIT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevEmitParams,
-    handler: async (params) => {
+    handler: async (params): Promise<RpcResultByMethod['plugins.devEmit']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       return emitPluginDevEvent({
@@ -35,7 +36,7 @@ export const PLUGIN_DEV_EMIT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevHookParams,
-    handler: async (params) => {
+    handler: async (params): Promise<RpcResultByMethod['plugins.devHook']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       return firePluginDevHook({

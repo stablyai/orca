@@ -108,7 +108,7 @@ export function draftExtraAgentArgsNeedFreshSession(
     | 'launchPreferences'
     | 'agentArgs'
   >
-): boolean {
+): boolean | undefined {
   if (!isTuiAgent(draft.agentId)) {
     return false
   }

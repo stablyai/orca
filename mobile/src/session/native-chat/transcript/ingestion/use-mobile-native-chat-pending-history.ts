@@ -35,6 +35,6 @@ export function useMobileNativeChatPendingHistory(
     for (const { id } of missing) {
       pagesBySend.current.set(id, (pagesBySend.current.get(id) ?? 0) + 1)
     }
-    session.loadEarlier()
+    session.loadEarlier(1)
   }, [session, pending])
 }

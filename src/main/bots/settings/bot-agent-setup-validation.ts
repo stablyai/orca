@@ -121,7 +121,7 @@ async function loadCatalogContext(
   }
 ): Promise<CatalogContext> {
   const catalogAgent = optionCatalogAgent(agent)
-  const service = await runtime.structuredAgentModelCatalog()
+  const service = await runtime.parts.chatHost.structuredAgentModelCatalog()
   const raw: AgentSessionModelCatalogResult = service
     ? await service.read({
         agent: catalogAgent,
