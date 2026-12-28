@@ -70,14 +70,18 @@ export async function getSubmoduleStatus(
         ...(rangeReadError === undefined ? {} : { readError: rangeReadError })
       }
     }
-    const rangePaths = new Set(rangeEntries.map((entry) => entry.path))
+    const rangeIndex = new Map(rangeEntries.map((entry, index) => [entry.path, index]))
     // A range row already compares against disk. The submodule's index is a separate comparison.
-    const entries = [
-      ...rangeEntries,
-      ...workingResult.entries.filter(
-        (entry) => entry.area === 'staged' || !rangePaths.has(entry.path)
-      )
-    ]
+    const entries = [...rangeEntries]
+    for (const entry of workingResult.entries) {
+      const index = rangeIndex.get(entry.path)
+      if (entry.area === 'staged' || index === undefined) {
+        entries.push(entry)
+      } else if (entry.conflictStatus === 'unresolved') {
+        const { oldPath } = rangeEntries[index]
+        entries[index] = oldPath === undefined ? entry : { ...entry, oldPath }
+      }
+    }
     return {
       ...workingResult,
       ...capGitStatusEntries(entries, limit, workingResult),
