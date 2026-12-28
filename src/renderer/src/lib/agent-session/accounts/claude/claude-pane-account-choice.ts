@@ -1,12 +1,12 @@
 /** One Claude terminal's account, and the move of that terminal alone to another account. */
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '@/store/types'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   ClaudeSessionAccount,
   ClaudeSessionMoveResult,
   ClaudeSessionTerminal
-} from '../../../../../../shared/agent-accounts/claude/claude-session-move'
+} from '#shared/agent-accounts/claude/claude-session-move'
 import { isWslLane, localClaudePanes, type LocalClaudePane } from './claude-pane-inventory'
 
 export type ClaudeAccountMovePane = {
@@ -49,7 +49,7 @@ export function findClaudeAccountMovePane(
 /** Where the terminal's conversation runs, as main reads it: a move shows there at once, in every
  *  window, while Claude's row still names the old transcript until its next hook. */
 export function readClaudePaneAccount(paneKey: string): Promise<ClaudeSessionAccount> {
-  return callRuntimeRpc<ClaudeSessionAccount>({ kind: 'local' }, 'accounts.claudeSessionAccount', {
+  return callRuntimeRpc({ kind: 'local' }, 'accounts.claudeSessionAccount', {
     paneKey
   })
 }
@@ -61,7 +61,7 @@ export function moveClaudePaneToAccount(args: {
   sessionId: string
   terminal: ClaudeSessionTerminal
 }): Promise<ClaudeSessionMoveResult> {
-  return callRuntimeRpc<ClaudeSessionMoveResult>(
+  return callRuntimeRpc(
     { kind: 'local' },
     'accounts.moveClaudeSession',
     {

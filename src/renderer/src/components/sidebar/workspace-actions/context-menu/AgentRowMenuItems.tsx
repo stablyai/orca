@@ -16,7 +16,7 @@ import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activit
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
 import { ClaudeAccountMoveSubmenu } from '@/components/agent-session-account-move/ClaudeAccountMoveSubmenu'
 import { agentRowTerminalPaneKey } from '@/components/dashboard/rows/agent-row-pane-key'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
 
 export function AgentRowAwareMenuContent({
