@@ -81,8 +81,15 @@ export function AutoRenameBranchFromWorkSetting({
   const [branchNameTemplateDraft, setBranchNameTemplateDraft] = useState(
     persistedBranchNameTemplate
   )
+  const persistedBranchNameTemplateRef = useRef(persistedBranchNameTemplate)
   const [isSavingPrompt, setIsSavingPrompt] = useState(false)
   const branchNamePromptDirty = branchNameTemplateDraft !== persistedBranchNameTemplate
+  useEffect(() => {
+    if (branchNameTemplateDraft === persistedBranchNameTemplateRef.current) {
+      setBranchNameTemplateDraft(persistedBranchNameTemplate)
+    }
+    persistedBranchNameTemplateRef.current = persistedBranchNameTemplate
+  }, [branchNameTemplateDraft, persistedBranchNameTemplate])
 
   // Settings owns discard confirmation; keep the draft here for row-specific save/discard controls.
   const [seenDiscardSignal, setSeenDiscardSignal] = useState(branchPromptDiscardSignal)
