@@ -30,6 +30,7 @@ type LegacyTranscriptCollectorFactory = (
 ) => {
   record(line: string, fallbackId: string, lineIndex: number): void
   project(keep: (item: JournalReplacementItem) => void): Promise<void>
+  conversationName(): string | undefined
   close(): void
 }
 
@@ -45,7 +46,12 @@ export async function decodeJsonlReplacementItems(input: {
   signal?: AbortSignal
   limits: JournalPayloadLimits
   createCollector?: LegacyTranscriptCollectorFactory
-}): Promise<{ items: JournalReplacementItem[]; sourceEmpty: boolean; forkTipItemIds: string[] }> {
+}): Promise<{
+  items: JournalReplacementItem[]
+  sourceEmpty: boolean
+  forkTipItemIds: string[]
+  conversationName?: string
+}> {
   const source = input.source
     ? adoptedTranscriptSourceObserver({
         agent: input.agent,
@@ -137,7 +143,12 @@ export async function decodeJsonlReplacementItems(input: {
       await collector.project(retained.push)
     }
     const sourceEmpty = consumedBytes === 0 || !conversation
-    return { items: retained.items(), sourceEmpty, forkTipItemIds: forkTip.settledItems() }
+    return {
+      items: retained.items(),
+      sourceEmpty,
+      forkTipItemIds: forkTip.settledItems(),
+      conversationName: collector?.conversationName()
+    }
   } finally {
     collector?.close()
   }

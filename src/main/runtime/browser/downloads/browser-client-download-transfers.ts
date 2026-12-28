@@ -3,8 +3,8 @@ import {
   BROWSER_CLIENT_FILE_CHANNEL_MAX_ACTIVE_DOWNLOADS,
   BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES,
   decodeBrowserClientFileChannelChunk
-} from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
-import { MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS } from '../../../../shared/browser/downloads/browser-download-filename'
+} from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
+import { MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS } from '#shared/browser/downloads/browser-download-filename'
 import type { RuntimeFileMutationExpectation } from '../../files/file-mutation-expectation'
 import { workspaceDownloadCandidateNamer } from './workspace-download-filename'
 

@@ -1,4 +1,4 @@
-import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { isOrchestrationMutation } from '#shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../../orchestration-error'
 
 /** Off, asleep or off the network: the server gave no answer at all. */
