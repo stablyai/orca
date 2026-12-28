@@ -116,6 +116,11 @@ export function getA2uiProcessor(sessionId: string): MessageProcessor<LooseCatal
   // The create op keeps applying its own payload after this event, so the replay waits a microtask.
   processor.onSurfaceCreated((surface) => {
     queueMicrotask(() => {
+      // A release between the scheduling and the run hands the session ID to a fresh
+      // processor: the retired callback must not drain its queue.
+      if (processors.get(sessionId) !== processor) {
+        return
+      }
       const queue = pendingMessages.get(sessionId)
       if (queue === undefined || queue.length === 0) {
         return

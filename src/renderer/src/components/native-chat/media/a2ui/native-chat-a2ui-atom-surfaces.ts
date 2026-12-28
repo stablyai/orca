@@ -141,8 +141,13 @@ export function subscribeA2uiAtomsSelection(sessionId: string, listener: () => v
 
 /** The live model an unmounting frame handed over, before its generation or session goes. The
  *  rank is the delivered watermark at save time: agent writes recorded after it replay over the
- *  restore instead of under it. */
-type ClientModel = { model: unknown; rank: A2uiTranscriptRank | undefined }
+ *  restore instead of under it. The seq is the log counter at save time: entries discovered
+ *  after it carry model values the snapshot never saw, and the restore yields their paths. */
+type ClientModel = {
+  model: unknown
+  rank: A2uiTranscriptRank | undefined
+  seq: number
+}
 
 const clientModels = new Map<string, Map<string, ClientModel>>()
 // Bumped when a session retires: a delayed snapshot from a retired generation must not
@@ -164,7 +169,7 @@ export function saveA2uiClientModel(
     models = new Map()
     clientModels.set(sessionId, models)
   }
-  models.set(surfaceId, { model, rank })
+  models.set(surfaceId, { model, rank, seq: appendSeq })
 }
 
 export function a2uiClientModel(sessionId: string, surfaceId: string): ClientModel | undefined {
@@ -223,11 +228,52 @@ function splicedFeed(sessionId: string, surfaceId: string, entries: Entry[]): A2
       before.push(entry.message)
     }
   }
+  // Out-of-order mounting can discover entries the snapshot never saw, ranked below it: their
+  // paths leave the restore's model so the restore cannot overwrite the values they carry.
+  const discovered = ordered.filter(
+    (entry) => entry.seq >= saved.seq && a2uiModelPaths(entry.message).length > 0
+  )
   const restore: A2uiWireMessage = {
     version: '1.0',
-    updateDataModel: { surfaceId, path: '/', value: saved.model }
+    updateDataModel: {
+      surfaceId,
+      path: '/',
+      value: discovered.length > 0 ? prunePaths(saved.model, discovered) : saved.model
+    }
   }
   return [...before, restore, ...after]
+}
+
+/** The saved model with each discovered write's path removed, nested walks included. */
+function prunePaths(model: unknown, discovered: readonly Entry[]): unknown {
+  if (typeof model !== 'object' || model === null || Array.isArray(model)) {
+    return model
+  }
+  const pruned: Record<string, unknown> = { ...(model as Record<string, unknown>) }
+  for (const entry of discovered) {
+    for (const path of a2uiModelPaths(entry.message)) {
+      const segments = path
+        .split('/')
+        .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'))
+        .filter((segment) => segment !== '')
+      if (segments.length === 0) {
+        return {}
+      }
+      let current: Record<string, unknown> = pruned
+      let landed = true
+      for (const segment of segments.slice(0, -1)) {
+        if (typeof current[segment] !== 'object' || current[segment] === null) {
+          landed = false
+          break
+        }
+        current = current[segment] as Record<string, unknown>
+      }
+      if (landed) {
+        delete current[segments.at(-1) as string]
+      }
+    }
+  }
+  return pruned
 }
 
 /**

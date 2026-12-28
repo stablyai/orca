@@ -182,17 +182,19 @@ function isStrictAncestor(candidate: string, path: string): boolean {
   return candidate !== path && path.startsWith(candidate === '/' ? '/' : `${candidate}/`)
 }
 
-/** The value at a path's segments, when the walk lands. */
+/** The value at a path's segments, when the walk lands. The pointer segments decode before the
+ *  property read: ~1 is `/` and ~0 is `~`, the order the renderer's own decoder uses. */
 function subtreeAt(value: unknown, path: string): unknown {
   let current = value
   for (const segment of path.split('/')) {
-    if (segment === '') {
+    const decoded = segment.replace(/~1/g, '/').replace(/~0/g, '~')
+    if (decoded === '') {
       continue
     }
-    if (typeof current !== 'object' || current === null || !(segment in current)) {
+    if (typeof current !== 'object' || current === null || !(decoded in current)) {
       return undefined
     }
-    current = (current as Record<string, unknown>)[segment]
+    current = (current as Record<string, unknown>)[decoded]
   }
   return current
 }
@@ -213,6 +215,12 @@ export function narrowAncestorReplayWrites<T>(
   const batchPaths = batch.flatMap((entry) => a2uiModelPaths(accessors.valueOf(entry)))
   const out: T[] = []
   for (const entry of replay) {
+    // The batch's own writes stay intact: narrowing exists for retained historical writes, and
+    // the batch's root write initializes fields a later batch message never carries.
+    if (batch.includes(entry)) {
+      out.push(entry)
+      continue
+    }
     const write = a2uiModelWrite(accessors.valueOf(entry))
     if (write === undefined) {
       out.push(entry)

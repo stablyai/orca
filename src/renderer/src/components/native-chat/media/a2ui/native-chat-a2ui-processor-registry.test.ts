@@ -421,6 +421,36 @@ describe('a2ui replay narrowing', () => {
       narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
     ).toEqual([lateX, { updateDataModel: { surfaceId: 's', path: '/x', value: 'new' } }])
   })
+
+  it('keeps the batch own writes intact through narrowing', () => {
+    // The batch's root write initializes /draft, which the batch's later /x message never
+    // carries: narrowing exists for retained historical writes, not the batch itself.
+    const rootWrite = {
+      updateDataModel: { surfaceId: 's', path: '/', value: { x: 'old', draft: 'required' } }
+    }
+    const finalX = { updateDataModel: { surfaceId: 's', path: '/x', value: 'final' } }
+    const batch = [entry(rootWrite, 1, 2), entry(finalX, 1, 3)]
+    const entries = [entry(create, 0, 0), ...batch]
+    const sliced = a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors)
+    expect(
+      narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
+    ).toEqual([rootWrite, finalX])
+  })
+
+  it('decodes pointer segments when reading the subtree', () => {
+    // The renderer decodes ~1 and ~0; the walk must, or the narrowed write reads the encoded
+    // segment as a property name and the subtree comes back undefined.
+    const rootWrite = {
+      updateDataModel: { surfaceId: 's', path: '/', value: { 'a/b': 'new' } }
+    }
+    const late = { updateDataModel: { surfaceId: 's', path: '/a~1b', value: 'old' } }
+    const batch = [entry(late, 1, 2)]
+    const entries = [entry(create, 0, 0), entry(rootWrite, 2, 1), ...batch]
+    const sliced = a2uiReplaySlice(entries, rank(1), rank(2), batch, accessors)
+    expect(
+      narrowAncestorReplayWrites(sliced, batch, narrowAccessors).map((held) => held.value)
+    ).toEqual([late, { updateDataModel: { surfaceId: 's', path: '/a~1b', value: 'new' } }])
+  })
 })
 
 describe('a2ui client model splice', () => {
@@ -455,10 +485,57 @@ describe('a2ui client model splice', () => {
 
     // A retired session's delayed snapshot: the save carries a generation nobody holds.
     saveA2uiClientModel('splice-session', 'order_summary', { draft: 'stale' }, rank(2), 99)
-    // A retired generation's snapshot never lands, so the splice is unchanged.
-    saveA2uiClientModel('splice-session', 'order_summary', { draft: 'stale' }, rank(2), 99)
     const second = { feed: vi.fn(), post: vi.fn() }
     registerA2uiAtomFrame('splice-session', 'order_summary', second)
     expect(second.feed.mock.calls[0]![0]).toEqual([CREATE, draftUpdate, restore, xUpdate])
+  })
+
+  it('prunes the paths entries discovered after the save write', () => {
+    // Out-of-order mounting: the snapshot at rank 2 never saw the rank-1 write that mounts
+    // later, so the restore yields /x and the discovered write keeps its value.
+    const lateX: A2uiWireMessage = {
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path: '/x', value: 'late' }
+    }
+    const components: A2uiWireMessage = {
+      version: '1.0',
+      updateComponents: { surfaceId: 'order_summary', components: [] }
+    }
+    recordA2uiAtomFence('prune-session', [CREATE], rank(0))
+    recordA2uiAtomFence('prune-session', [components], rank(2))
+    saveA2uiClientModel(
+      'prune-session',
+      'order_summary',
+      { x: 'original', draft: 'edited' },
+      rank(2),
+      a2uiSessionGeneration('prune-session')
+    )
+    recordA2uiAtomFence('prune-session', [lateX], rank(1))
+
+    const handle = { feed: vi.fn(), post: vi.fn() }
+    registerA2uiAtomFrame('prune-session', 'order_summary', handle)
+    const restore: A2uiWireMessage = {
+      version: '1.0',
+      updateDataModel: { surfaceId: 'order_summary', path: '/', value: { draft: 'edited' } }
+    }
+    expect(handle.feed.mock.calls[0]![0]).toEqual([CREATE, lateX, components, restore])
+  })
+})
+
+describe('a2ui retired processor callback', () => {
+  it('rejects a replay callback owned by a released processor', async () => {
+    // The create schedules the replay microtask; the session releases and a fresh processor
+    // takes the ID with an update queued. The retired callback must not drain its queue.
+    const retired = getA2uiProcessor('retired-session')
+    feedA2uiMessages('retired-session', [CREATE], rank(0))
+    releaseA2uiSession('retired-session')
+    const fresh = getA2uiProcessor('retired-session')
+    expect(fresh).not.toBe(retired)
+    feedA2uiMessages('retired-session', [UPDATE_DATA_MODEL], rank(1))
+    feedA2uiMessages('retired-session', [CREATE], rank(0))
+    await Promise.resolve()
+    expect(fresh.getSurfaces().get('order_summary')?.dataModel.get('/')).toEqual({
+      orderId: 'ORD-9'
+    })
   })
 })

@@ -179,3 +179,36 @@ describe('a2ui catalog controls on web', () => {
     expect(valueAt('date-session', '/when')).toBe(new Date(2026, 4, 6).toISOString())
   })
 })
+
+describe('the web selection controls keyboard', () => {
+  it('toggles the check box with Space', () => {
+    const tree = controlTree(
+      'space-session',
+      [{ component: 'CheckBox', value: { '@path': '/checked' }, label: 'Ready' }],
+      { checked: false }
+    )
+    const pressable = tree.root.findAll((node) => node.props.accessibilityRole === 'checkbox')[0]
+    act(() => pressable!.props.onKeyDown({ key: ' ', preventDefault: () => {} }))
+    expect(valueAt('space-session', '/checked')).toBe(true)
+  })
+
+  it('moves and selects the picker with arrows', () => {
+    const tree = controlTree(
+      'picker-keys-session',
+      [
+        {
+          component: 'ChoicePicker',
+          options: [
+            { label: 'Red', value: 'red' },
+            { label: 'Blue', value: 'blue' }
+          ],
+          value: { '@path': '/choice' }
+        }
+      ],
+      { choice: [] }
+    )
+    const group = tree.root.findAll((node) => node.props.role === 'radiogroup')[0]
+    act(() => group!.props.onKeyDown({ key: 'ArrowDown', preventDefault: () => {} }))
+    expect(valueAt('picker-keys-session', '/choice')).toEqual(['blue'])
+  })
+})

@@ -288,15 +288,23 @@ export function A2uiAtomSurfaceFrame({
         }
         const submit = data.orcaSubmit
         if (isRecord(submit) && submit.proof === built.proof && typeof submit.url === 'string') {
-          // The mediated no-cors submission: the parent fetches it, cors and redirect manual,
-          // so the approval still stops the redirect chain and the word still reaches the wire.
-          void fetch(submit.url, {
-            method: typeof submit.method === 'string' ? submit.method : 'GET',
-            body: submit.body as BodyInit | undefined,
-            redirect: 'manual'
-          }).catch((error: unknown) => {
-            console.error('a2ui mediated submission failed', submit.url, error)
-          })
+          // The parent's fetch is not under the frame's HTTPS-only connection policy: an
+          // agent-provided http write_url would carry the word over cleartext.
+          let secure = false
+          try {
+            secure = new URL(submit.url).protocol === 'https:'
+          } catch {
+            secure = false
+          }
+          if (secure) {
+            void fetch(submit.url, {
+              method: typeof submit.method === 'string' ? submit.method : 'GET',
+              body: submit.body as BodyInit | undefined,
+              redirect: 'manual'
+            }).catch((error: unknown) => {
+              console.error('a2ui mediated submission failed', submit.url, error)
+            })
+          }
         }
       }
       window.addEventListener('message', onWindowMessage)

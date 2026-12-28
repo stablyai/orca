@@ -2,7 +2,13 @@
 // which draws the label and no switch. This one is a pressable track over the same chrome.
 import { CheckBoxApi } from "@a2ui/web_core/v0_9/basic_catalog";
 import React from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import {
+  Pressable,
+  Text,
+  useColorScheme,
+  View,
+  type PressableProps
+} from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { createReactComponent } from "../../adapter";
@@ -23,6 +29,15 @@ export const CheckBox = createReactComponent(CheckBoxApi, ({ props }) => {
     colorScheme === "dark" ? darkControlAccent : lightControlAccent,
   );
 
+  // RN-web handles Space activation only for button roles, so the control owns it.
+  const onToggleKeyDown = (event: { key?: string; preventDefault: () => void }): void => {
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      props.setValue(!isChecked);
+    }
+  };
+  const controlA11y = { onKeyDown: onToggleKeyDown } as unknown as PressableProps;
+
   return (
     <View className="w-full gap-1">
       <Pressable
@@ -30,6 +45,7 @@ export const CheckBox = createReactComponent(CheckBoxApi, ({ props }) => {
         accessibilityRole="checkbox"
         accessibilityState={{ checked: isChecked }}
         aria-checked={isChecked}
+        {...controlA11y}
         className="min-h-11 w-full flex-row items-center justify-between"
       >
         {props.label ? (

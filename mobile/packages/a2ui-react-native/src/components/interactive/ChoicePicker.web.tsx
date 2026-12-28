@@ -2,8 +2,8 @@
 // which draws the options and no menu. This one is a list of pressable rows over the same
 // selection logic — single choice replaces, multiple toggles in and out.
 import { ChoicePickerApi } from "@a2ui/web_core/v0_9/basic_catalog";
-import React from "react";
-import { Pressable, Text, useColorScheme, View } from "react-native";
+import React, { useRef, useState } from "react";
+import { Pressable, Text, useColorScheme, View, type ViewProps } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { createReactComponent } from "../../adapter";
@@ -65,6 +65,46 @@ export const ChoicePicker = createReactComponent(
       }
     };
 
+    // Radio-group keyboard: roving focus, arrows move and select, Space or Enter acts on the
+    // focused row. RN-web handles Space activation only for button roles, so the group owns it.
+    const [focusIndex, setFocusIndex] = useState(0);
+    const rowRefs = useRef<Array<{ focus?: () => void } | null>>([]);
+    const onGroupKeyDown = (event: { key?: string; preventDefault: () => void }): void => {
+      if (options.length === 0) return;
+      let next: number;
+      switch (event.key) {
+        case "ArrowDown":
+        case "ArrowRight":
+          next = (focusIndex + 1) % options.length;
+          break;
+        case "ArrowUp":
+        case "ArrowLeft":
+          next = (focusIndex - 1 + options.length) % options.length;
+          break;
+        case "Home":
+          next = 0;
+          break;
+        case "End":
+          next = options.length - 1;
+          break;
+        case " ":
+        case "Enter":
+          next = focusIndex;
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      setFocusIndex(next);
+      handleSelectionChange(options[next]!.value);
+      rowRefs.current[next]?.focus?.();
+    };
+    const groupA11y = {
+      onKeyDown: onGroupKeyDown,
+      role: multiple ? "group" : "radiogroup",
+      "aria-label": props.label
+    } as unknown as ViewProps;
+
     return (
       <View className="m-a2ui-leaf w-full gap-1">
         {props.label ? (
@@ -72,8 +112,8 @@ export const ChoicePicker = createReactComponent(
             {props.label}
           </Text>
         ) : null}
-        <View className="gap-1">
-          {options.map((option) => {
+        <View className="gap-1" {...groupA11y}>
+          {options.map((option, index) => {
             const selected = selection.includes(option.value);
             return (
               <Pressable
@@ -82,6 +122,11 @@ export const ChoicePicker = createReactComponent(
                 accessibilityRole={multiple ? "checkbox" : "radio"}
                 accessibilityState={{ selected }}
                 aria-selected={selected}
+                tabIndex={index === focusIndex ? 0 : -1}
+                ref={(node) => {
+                  rowRefs.current[index] = node as { focus?: () => void } | null;
+                }}
+                onFocus={() => setFocusIndex(index)}
                 className="flex-row items-center gap-2 rounded-lg border px-3 py-2"
                 style={{ borderColor: selected ? accentColor : borderColor }}
               >
