@@ -34,7 +34,7 @@ export async function replyOverPeerMail(args: {
   orchestrationCaller: OrchestrationEntryCaller | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
-}): Promise<unknown> {
+}) {
   const { runtime, original, route, params } = args
   const db = runtime.getOrchestrationDb()
   const conversation = db.peerMail.getPeerMailConversation(route.conversation_id)

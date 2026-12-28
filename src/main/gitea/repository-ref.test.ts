@@ -132,3 +132,17 @@ it('scopes Gitea auth headers to the configured base-path prefix on the same ori
     Authorization: 'token root-token'
   })
 })
+
+it('rejects mirror-proxy remotes but keeps a Gitea served under a subpath', () => {
+  for (const path of [
+    'https://github.com',
+    'https%3A%2F%2Fgithub.com',
+    'github.com',
+    'https://internal.example'
+  ]) {
+    expect(parseGiteaRepoRef(`https://proxy.example/${path}/org/repo.git`), path).toBeNull()
+  }
+  expect(parseGiteaRepoRef('https://gitea.example/gitea/team/repo.git')?.apiBaseUrl).toBe(
+    'https://gitea.example/gitea/api/v1'
+  )
+})

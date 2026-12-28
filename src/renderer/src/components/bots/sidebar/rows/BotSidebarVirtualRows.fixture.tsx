@@ -83,7 +83,7 @@ function Rows({
                   className="border-b border-border"
                   style={{ height: heights[entry.id] ?? ROW_HEIGHT }}
                 >
-                  <button type="button" data-worktree-title-inline-rename="">
+                  <button type="button" tabIndex={0} data-worktree-title-inline-rename="">
                     {entry.name}
                   </button>
                 </div>
