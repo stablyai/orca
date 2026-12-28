@@ -116,8 +116,9 @@ export function useAiReview(worktreeId: string | null, hostId?: ExecutionHostId)
   const [run, setRun] = useState<AiReviewRunStatus | null>(null)
   const [reviewers, setReviewers] = useState<AiReviewReviewer[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // Kept apart from action errors so a recovered subscription can clear only its own.
+  // Kept apart from action errors so a recovered subscription or reload can clear only its own.
   const [streamError, setStreamError] = useState<string | null>(null)
+  const [reviewersError, setReviewersError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const seenRunning = useRef(new Set<string>())
   // Replies for a workspace this hook no longer shows are dropped.
@@ -132,6 +133,7 @@ export function useAiReview(worktreeId: string | null, hostId?: ExecutionHostId)
     setReviewers(null)
     setError(null)
     setStreamError(null)
+    setReviewersError(null)
     setStarting(false)
     if (!target || !worktreeId) {
       return
@@ -193,11 +195,12 @@ export function useAiReview(worktreeId: string | null, hostId?: ExecutionHostId)
       (next) => {
         if (current()) {
           setReviewers(next)
+          setReviewersError(null)
         }
       },
       (failure: unknown) => {
         if (current()) {
-          setError(aiReviewErrorMessage(failure))
+          setReviewersError(aiReviewErrorMessage(failure))
         }
       }
     )
@@ -247,7 +250,7 @@ export function useAiReview(worktreeId: string | null, hostId?: ExecutionHostId)
     target,
     run,
     reviewers,
-    error: error ?? streamError,
+    error: error ?? reviewersError ?? streamError,
     starting,
     loadReviewers,
     start,
