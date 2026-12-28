@@ -24,24 +24,13 @@ import {
   createFakeMuseHarness,
   createFakeMuseSessionRecord,
   FAKE_MUSE_SERVER_SCRIPT,
+  IDENTITY,
+  serializedTransitions,
   waitUntil
 } from './muse-msp-test-harness'
 import { StdioMspConnection } from './msp-connection'
 import { MuseMspSessionAdapter } from './msp-session-adapter'
-import { buildMuseSessionOptionsSnapshot } from './msp-session-dispatch'
-import { buildMspTurnInputParts } from './msp-session-lifecycle'
-
-const IDENTITY = {
-  hostId: 'local',
-  sessionId: 'orca-muse-1',
-  workspaceId: 'ws-1',
-  agent: 'muse' as const,
-  providerHandle: null
-}
-
-function serializedTransitions(transitions: readonly unknown[]): string {
-  return JSON.stringify(transitions)
-}
+import { buildMspTurnInputParts, buildMuseSessionOptionsSnapshot } from './msp-session-dispatch'
 
 function findRequestRowItemId(
   transitions: readonly StructuredAgentSessionTransition[],

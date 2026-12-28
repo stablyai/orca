@@ -1,5 +1,6 @@
 // Real stdio fake `muse serve` NDJSON process harness for wire-boundary tests.
 
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
@@ -15,7 +16,14 @@ import { MuseMspSessionAdapter } from './msp-session-adapter'
 export { FAKE_MUSE_SERVER_SCRIPT }
 
 export function createFakeMuseHarness(
-  scenario: 'core' | 'questions' | 'approvals' | 'subagents' | 'controls',
+  scenario:
+    | 'core'
+    | 'questions'
+    | 'approvals'
+    | 'subagents'
+    | 'controls'
+    | 'refuses-mode-changes'
+    | `resumed-${string}`,
   overrides: Partial<MuseMspResolvedLaunch> = {}
 ) {
   const transitions: StructuredAgentSessionTransition[] = []
@@ -81,6 +89,48 @@ export function createFakeMuseHarness(
   })
 
   return { adapter, events, transitions, activities, lifecycle, childWork, resumePoints, launch }
+}
+
+export const IDENTITY = {
+  hostId: 'local',
+  sessionId: 'orca-muse-1',
+  workspaceId: 'ws-1',
+  agent: 'muse' as const,
+  providerHandle: null
+}
+
+export function serializedTransitions(transitions: readonly unknown[]): string {
+  return JSON.stringify(transitions)
+}
+
+export const FULL_ACCESS_LAUNCH = {
+  permissionMode: 'full-access',
+  approvalMode: 'allowAll',
+  disableApprovalJudge: false
+} as const
+
+export function approvalModesSet(transitions: readonly unknown[]): string[] {
+  const sent = serializedTransitions(transitions).matchAll(/approval-mode:(\w+)/g)
+  return [...new Set([...sent].map((match) => match[1]))]
+}
+
+export async function acquireAndOpen(
+  h: ReturnType<typeof createFakeMuseHarness>,
+  permissionMode?: () => AgentChatPermissionChoice
+): Promise<void> {
+  const acq = await h.adapter.acquire({
+    identity: IDENTITY,
+    fence: 1,
+    spawnToken: 'spawn-permission',
+    events: h.events
+  })
+  await h.adapter.open({
+    sessionId: IDENTITY.sessionId,
+    fence: 1,
+    acquisitionGeneration: acq.acquisitionGeneration,
+    signal: AbortSignal.timeout(5_000),
+    ...(permissionMode ? { permissionMode } : {})
+  })
 }
 
 export function createFakeMuseSessionRecord(sessionId: string): AgentSessionRecord {

@@ -273,7 +273,8 @@ export function appendToNativeChatComposerDraft(
     scopeKey,
     placed,
     after.savedAt,
-    independent ? current.text : undefined
+    independent ? current.text : undefined,
+    placed.launchSource ? undefined : after.owner
   )
 }
 
