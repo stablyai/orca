@@ -64,7 +64,9 @@ export function createMobileBrowserTunnelMethods(
         ) {
           throw new Error('authenticated_phone_browser_tunnel_required')
         }
-        const resolution = await runtime.browserRpcRouting.executionHostKeyOf(params.workspaceId)
+        const resolution = await runtime.parts.browser.browserRpcRouting.executionHostKeyOf(
+          params.workspaceId
+        )
         if (resolution.status !== 'resolved') {
           throw new Error('browser_tunnel_execution_host_unavailable')
         }
