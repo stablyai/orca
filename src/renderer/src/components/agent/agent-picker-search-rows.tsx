@@ -6,6 +6,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
+import { piModelProviderDetail } from './agent-launch-model-label'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
@@ -179,11 +180,16 @@ export function AgentPickerSearchResults({
     const effort = setup.model.efforts.find(
       (choice) => choice.value === setup.choices.options?.effort
     )
+    const label = [setup.model.label, effort?.label].filter(Boolean).join(' · ')
     const other = paneAgent !== undefined && setup.entry.agent !== paneAgent
     const slash = setup.model.id.lastIndexOf('/')
-    const provider = slash > 0 ? setup.model.id.slice(0, slash) : undefined
+    const providerPath = slash > 0 ? setup.model.id.slice(0, slash) : undefined
+    const piProvider = piModelProviderDetail(setup.entry, setup.model)
     const detail = details.get(setup)
-    const source = [other ? setup.entry.label : undefined, detail ? undefined : provider]
+    const source = [
+      other ? setup.entry.label : undefined,
+      detail || piProvider ? undefined : providerPath
+    ]
       .filter(Boolean)
       .join(' · ')
     return (
@@ -192,7 +198,11 @@ export function AgentPickerSearchResults({
         title={
           source
             ? [setup.entry.label, setup.model.id, effort?.label].filter(Boolean).join(' · ')
-            : undefined
+            : piProvider
+              ? `${label} ${piProvider}`
+              : detail
+                ? `${label} ${detail}`
+                : label
         }
         value={setupRowKey(setup)}
         selection="palette"
@@ -203,10 +213,24 @@ export function AgentPickerSearchResults({
         onSelect={() => onPick(setup)}
       >
         <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">
-          {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
-          {detail ? <span className="ml-2 text-xs text-muted-foreground">{detail}</span> : null}
-        </span>
+        {piProvider ? (
+          <span className="flex min-w-0 flex-1 items-baseline" title={`${label} ${piProvider}`}>
+            <span className="min-w-0 truncate">{highlight(setup.model.label)}</span>
+            {effort ? (
+              <span className="shrink-0 whitespace-pre">{highlight(` · ${effort.label}`)}</span>
+            ) : null}
+            <span className="ml-2 max-w-1/2 shrink-0 truncate text-xs text-muted-foreground">
+              {piProvider}
+            </span>
+          </span>
+        ) : (
+          <span className="min-w-0 flex-1 truncate" title={detail ? `${label} ${detail}` : label}>
+            {highlight(label)}
+            {detail ? (
+              <span className="ml-2 text-xs text-muted-foreground">{detail}</span>
+            ) : null}
+          </span>
+        )}
         {source ? (
           <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">
             {source}

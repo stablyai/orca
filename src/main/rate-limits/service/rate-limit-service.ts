@@ -19,6 +19,7 @@ import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settin
 import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retry'
 import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import { createRateLimitServiceParts } from './rate-limit-service-parts'
+import { isWithinRefetchLimit } from './failure-backoff'
 import type * as config from './service-types'
 import type { AccountStreamUsage } from './usage-state-publisher'
 
@@ -85,8 +86,8 @@ export class RateLimitService {
     return this.parts.publisher.revision
   }
 
-  getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
-    return [this.parts.claude.generation, this.parts.codex.generation]
+  getAccountRefreshGenerations(): readonly [claude: number, codex: number, muse: number] {
+    return [this.parts.claude.generation, this.parts.codex.generation, this.parts.muse.generation]
   }
 
   async refresh(
@@ -190,6 +191,17 @@ export class RateLimitService {
     return this.parts.selectedAccounts.changeCodexAccount(...args)
   }
 
+  refreshForMuseAccountChange(...args: Args<Parts['selectedAccounts'], 'changeMuseAccount'>) {
+    return this.parts.selectedAccounts.changeMuseAccount(...args)
+  }
+
+  syncMuseAccountSelection(
+    activeAccountId: string | null,
+    options?: { skipFetch?: boolean }
+  ): void {
+    this.parts.selectedAccounts.syncMuseAccountSelection(activeAccountId, options)
+  }
+
   refreshCodexForTarget(...args: Args<Parts['selectedAccounts'], 'refreshCodexForTarget'>) {
     return this.parts.selectedAccounts.refreshCodexForTarget(...args)
   }
@@ -200,14 +212,6 @@ export class RateLimitService {
 
   consumeCodexRateLimitResetCredit(...args: Args<Parts['codexReset'], 'consume'>) {
     return this.parts.codexReset.consume(...args)
-  }
-
-  setSelectedHostClaudeAccountIdResolver(resolver: () => string | null): void {
-    this.parts.claudeReset.selectedAccountId = resolver
-  }
-
-  useClaudeResetGrant(...args: Args<Parts['claudeReset'], 'use'>) {
-    return this.parts.claudeReset.use(...args)
   }
 
   usageReading(provider: 'claude' | 'codex'): ProviderRateLimits | null {
@@ -252,6 +256,23 @@ export class RateLimitService {
 
   setInactiveCodexAccountsResolver(resolver: () => config.InactiveCodexAccountInfo[]): void {
     this.parts.inactiveCodex.setAccountsResolver(resolver)
+  }
+
+  private readonly switchReadAt = { claude: 0, codex: 0 }
+
+  readOtherAccounts(provider: 'claude' | 'codex', only: ReadonlySet<string>) {
+    if (isWithinRefetchLimit(this.switchReadAt[provider])) {
+      return undefined
+    }
+    this.switchReadAt[provider] = Date.now()
+    const pass =
+      provider === 'claude'
+        ? this.parts.inactiveClaude.fetch(false, false, only)
+        : this.parts.inactiveCodex.fetch(false, only)
+    // The last account can be read much later than the first, even on a cancelled pass.
+    return pass.finally(() => {
+      this.switchReadAt[provider] = Date.now()
+    })
   }
 
   fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {

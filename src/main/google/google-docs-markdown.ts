@@ -143,11 +143,23 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
 
 const TABLE_DELIMITER = /^[\s:|-][\s:-]*\|[\s:|-]*$/
 
-/** Whether a line under a list item starts a quote, an empty item or a table instead of wrapping it. */
-function endsListItem(trimmed: string, next = ''): boolean {
+function startsTable(header = '', next = ''): boolean {
+  return header.includes('|') && TABLE_DELIMITER.test(next.trim())
+}
+
+// A blank line, quote, heading, list item or rule.
+const TABLE_END = /^(?:$|>|#{1,6}\s|(?:[-*+]|\d+[.)])(?:\s|$)|([-*_])[ \t]*(?:\1[ \t]*){2,}$)/
+
+function isInTable(wasInTable: boolean, trimmed: string, above?: string): boolean {
+  return startsTable(above, trimmed) || (wasInTable && !TABLE_END.test(trimmed))
+}
+
+/** Whether a `===` or `---` line may make this line a heading: not a quote or a short table row. */
+function isUnderlinable(trimmed: string, inTable: boolean, above = ''): boolean {
   return (
-    /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed) ||
-    (trimmed.includes('|') && TABLE_DELIMITER.test(next.trim()))
+    !trimmed.startsWith('>') &&
+    !TABLE_DELIMITER.test(above) &&
+    !(inTable && !above.trim().startsWith('|'))
   )
 }
 
@@ -189,6 +201,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   let pending: { line: string; style: ParagraphStyle } | undefined
   // Only a paragraph outside a quote or table takes a `===` or `---` line under it as its heading mark.
   let underlinable = false
+  let inTable = false
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? { text: line, spans: [] } : inline(line, start)
@@ -218,6 +231,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       fence.consume(trimmed.startsWith('```') ? trimmed : line.trimEnd())
     }
     if (inCode !== fence.insideFence) {
+      inTable = false
       fenceIndent = indentation(line).column
       open = false
       continue
@@ -231,6 +245,8 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
+    inTable = isInTable(inTable, trimmed, lines[index - 1])
+    const tableRow = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
     const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
       underline &&
@@ -268,8 +284,10 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     } else if (
       open &&
       pending &&
-      !trimmed.startsWith('|') &&
-      !(open === 'item' && endsListItem(trimmed, lines[index + 1]))
+      !tableRow &&
+      !startsTable(trimmed, lines[index + 1]) &&
+      // A quote or an empty item under a list item doesn't wrap it.
+      !(open === 'item' && /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed))
     ) {
       // A vertical tab is Docs' line break inside the same paragraph.
       const above = hardBreak === 'backslash' ? pending.line.slice(0, -1) : pending.line
@@ -279,8 +297,8 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       continue
     } else {
       push(trimmed.replace(/^>\s?/, ''))
-      open = trimmed.startsWith('|') ? false : 'paragraph'
-      underlinable = !trimmed.startsWith('>') && !TABLE_DELIMITER.test(lines[index - 1] ?? '')
+      open = tableRow ? false : 'paragraph'
+      underlinable = isUnderlinable(trimmed, inTable, lines[index - 1])
     }
     // An unindented block that is no list item ends the list.
     if (!item && /^\S/.test(line)) {

@@ -40,8 +40,8 @@ async function postReconnectCard(
     await Promise.all([
       import('./bots-composio'),
       import('../../../../../composio/composio-api-events'),
-      import('../../../../../../shared/composio/composio-apps'),
-      import('../../../../../../shared/composio/composio-curated-apps')
+      import('#shared/composio/composio-apps'),
+      import('#shared/composio/composio-curated-apps')
     ])
   const { bots, setup } = instanceOf(runtime)
   const user = await bots.withKey((api) => composioUserOfAccount(api, accountId))

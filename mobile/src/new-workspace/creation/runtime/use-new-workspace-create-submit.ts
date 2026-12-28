@@ -246,7 +246,7 @@ export function useNewWorkspaceCreateSubmit(args: {
             ...common,
             hostId: args.hostId,
             selection,
-            targetRepoId: selectedRepo.id,
+            targetRepo: setupRepo,
             agent: { choice: normalizeWorkspaceAgent(args.selectedAgent.id) ?? 'blank' },
             workspaceName: trimmedName || undefined,
             note: args.note.trim() || undefined,

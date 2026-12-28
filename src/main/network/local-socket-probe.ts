@@ -1,5 +1,5 @@
 import { createConnection } from 'node:net'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 
 /** `absent` only on proof; anything the probe cannot settle is `unknown`. */
 export type LocalSocketState = 'live' | 'absent' | 'unknown'

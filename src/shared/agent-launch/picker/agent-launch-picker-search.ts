@@ -55,6 +55,9 @@ export function filterAgentPickerEntries(
   })
 }
 
+const EXTRA_HIGH_RE = /extra[\s-]*high/g
+const XHIGH_HIGHLIGHT_LENGTH = 'extra high'.length
+
 const score = (word: string, values: readonly string[]): number =>
   values.includes(word)
     ? 2
@@ -71,11 +74,18 @@ const modelWordScore = (word: string, values: readonly string[]): number => {
   return alias && values.includes(alias) ? 2 : 0
 }
 
+const patternWeight = (word: string): number =>
+  word === 'xhigh' ? XHIGH_HIGHLIGHT_LENGTH : word.length
+
 /** Finds the words search scores in a label, so highlights agree with what matched. */
 export function agentPickerSearchPattern(query: string): RegExp | null {
-  const words = tokens(query)
-    .sort((a, b) => b.length - a.length)
-    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const words = [...new Set(tokens(query))]
+    .sort((a, b) => patternWeight(b) - patternWeight(a))
+    .map((word) =>
+      word === 'xhigh'
+        ? `(?:xhigh|${EXTRA_HIGH_RE.source})`
+        : word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    )
   return words.length ? new RegExp(words.join('|'), 'gi') : null
 }
 

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
-import { keepKnownReviewThreads } from '../../../../shared/github/comments/keep-known-review-threads'
+import { keepKnownReviewThreads } from '#shared/github/comments/keep-known-review-threads'
 import { getPRComments, PartialPRCommentsError } from './get-pr-comments'
 
 vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', async (original) => ({

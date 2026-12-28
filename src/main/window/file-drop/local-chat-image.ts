@@ -1,14 +1,14 @@
 import type { Stats } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { basename } from 'node:path'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   DRAG_TEMP_COPY_TIMEOUT_MS,
   type LocalChatImageRefusalReason,
   type StoreLocalChatImageResult
-} from '../../../shared/file-import/native-file-drop-preparation'
-import { isAgentInlineImagePath } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/file-import/native-file-drop-preparation'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import {
   lstatWithoutArchiveLock,
   realpathWithoutArchiveLock,
@@ -24,6 +24,7 @@ import { parseAgentSessionAttachmentStorePath } from '../../native-chat/agent-se
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { WslBridgeOfflineError } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { errorCode, isSameSnapshot, streamCheckedDragTempSource } from './checked-drag-temp-source'
 import { MAX_PENDING_DRAG_TEMP_COPIES, rejectOnDropAbort } from './dropped-path-preparation'
@@ -176,6 +177,9 @@ export async function storeLocalChatImage(
     .catch((error): StoreLocalChatImageResult => {
       if (renderer.aborted) {
         throw error
+      }
+      if (error instanceof WslBridgeOfflineError) {
+        return { ok: false, reason: 'wsl-offline', distro: error.distro }
       }
       return { ok: false, reason: timeout.signal.aborted ? 'failed' : 'permission-denied' }
     })

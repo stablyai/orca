@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import { selectLatestAgentStatusRow } from '../../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import type { AgentWorkersPart } from '../agent-workers-part'
@@ -8,11 +9,13 @@ const TURN_END_WAIT_MS = 10_000
 
 type HermesTurnRuntime = Pick<
   OrcaRuntimeService,
-  | 'getTerminalPaneKey'
-  | 'readAgentStatusOfPanes'
-  | 'sendTerminal'
-  | 'subscribeAgentStatusRowChanges'
-> & { parts: { workers: Pick<AgentWorkersPart, 'workerStopInput'> } }
+  'getTerminalPaneKey' | 'readAgentStatusOfPanes' | 'subscribeAgentStatusRowChanges'
+> & {
+  parts: {
+    input: Pick<TerminalInputPart, 'sendTerminal'>
+    workers: Pick<AgentWorkersPart, 'workerStopInput'>
+  }
+}
 
 export type HermesWorkerTurn = {
   /** Presses Ctrl+C in a running turn; true once it is reported over with no input queued behind it. */
@@ -79,7 +82,7 @@ async function interruptTurn(
     }
   })
   const timer = setTimeout(settle, TURN_END_WAIT_MS)
-  runtime
+  runtime.parts.input
     .sendTerminal(
       handle,
       { interrupt: true },

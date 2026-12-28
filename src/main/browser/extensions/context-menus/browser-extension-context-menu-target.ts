@@ -2,11 +2,11 @@
 import type {
   BrowserExtensionContextMenuGroup,
   BrowserExtensionContextMenuItem
-} from '../../../../shared/browser/extensions/browser-extension-context-menu-types'
+} from '#shared/browser/extensions/browser-extension-context-menu-types'
 import { sameId } from './browser-extension-context-menu-model'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
-import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
-import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { matchesExtensionMatchPattern } from '#shared/browser/extensions/browser-extension-match-pattern'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import type { StoredContextMenuItem } from '../profile-storage/browser-extension-profile-state-store'
 
 /** Which extension menu items a right-click (or the toolbar menu) shows, and what a click reports. */
