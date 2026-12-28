@@ -187,9 +187,10 @@ export class SshConnectionManager {
     )
   }
 
+  /** Background redial after a wake; like `connect`, it leaves a declined sign-in to the user. */
   async reconnect(targetId: string): Promise<void> {
     const conn = this.connections.get(targetId)
-    if (!conn) {
+    if (!conn || isSshCredentialDeclined(targetId)) {
       return
     }
     await conn.reconnect()
