@@ -65,10 +65,14 @@ export class PtyEndingPart implements PtyEnding {
     return retirement
   }
 
-  private settleLaunchAuthority({ ptyId, isUnconfirmedSshExit }: PtyExit): void {
+  private settleLaunchAuthority({
+    ptyId,
+    isUnconfirmedSshExit,
+    processDeathCertified
+  }: PtyExit): void {
     const { orchestration, ptyHost } = this.deps
     if (!isUnconfirmedSshExit) {
-      orchestration.retirePtyAgentLaunchAuthority(ptyId)
+      orchestration.retirePtyAgentLaunchAuthority(ptyId, undefined, processDeathCertified)
       return
     }
     const known = ptyHost.getPtyLivenessVerdict(ptyId)

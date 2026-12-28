@@ -1272,7 +1272,7 @@
 3 src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery.ts
 2 src/main/runtime/orchestration/mailbox/terminal-pointer/mailbox-pointer-eligibility.ts
 1 src/main/runtime/orchestration/mailbox/terminal-pointer/pointer-terminal-access.ts
-3 src/main/runtime/orchestration/owner-answers/ended-process-askers-lazy.ts # owner answers of hand-typed agents that ended: one indexed read per finished command, and at most once a minute after a terminal listing
+4 src/main/runtime/orchestration/owner-answers/ended-process-askers-lazy.ts # owner answers of hand-typed agents that ended: one indexed read per finished command, and at most once a minute after a terminal listing
 2 src/main/runtime/orchestration/owner-answers/owner-answer-askers.ts # answers of askers that ended: indexed reads after a terminal listing; never on a timer
 1 src/main/runtime/orchestration/restored-worker-mail-startup.ts
 4 src/main/runtime/orchestration/runtime-orchestration-part.ts # answers of askers that ended: indexed reads after a terminal listing; never on a timer

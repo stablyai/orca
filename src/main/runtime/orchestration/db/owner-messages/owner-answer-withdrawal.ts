@@ -3,7 +3,6 @@
 // its question for the owner.
 import { createHash } from 'node:crypto'
 import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_UNBOUND_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import { QUESTION_MAIL_SENDER } from '#shared/owner-messages/owner-message'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
@@ -154,8 +153,7 @@ export function withdrawRunAnswersFromOthers(
 }
 
 /** Inside a settlement: a Dispatch's mailbox is finished, so its worker's unread answers move to the
- *  worker's own address, never on to the coordinator or a follow-up. They leave the Run too, or a later
- *  check would route them to the Run's mailbox when the worker once coordinated it. */
+ *  worker's own address, never on to the coordinator or a follow-up. */
 export function keepAnswerMailWithAsker(db: OrchestrationDb, dispatchId: string): void {
   const mailbox = `dispatch:${dispatchId}`
   const asker = db.db
@@ -167,7 +165,7 @@ export function keepAnswerMailWithAsker(db: OrchestrationDb, dispatchId: string)
   const moved = db.db
     .prepare(
       `UPDATE messages
-       SET to_handle = ?, run_id = '${ORCHESTRATION_UNBOUND_RUN_ID}', delivered_at = NULL, pointer_enter_pending = 0,
+       SET to_handle = ?, delivered_at = NULL, pointer_enter_pending = 0,
            pointer_pty_id = NULL, pointer_process_incarnation = NULL
        WHERE to_handle = ? AND read = 0 AND delivery_contract = 'current_delivery'
          AND from_handle = '${QUESTION_MAIL_SENDER}'

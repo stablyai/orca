@@ -1,4 +1,5 @@
 import { OrchestrationStore } from '../orchestration-store'
+import { QUESTION_MAIL_SENDER } from '#shared/owner-messages/owner-message'
 import type Database from '../../../../sqlite/sync-database'
 import { currentRunCoordinatorSessionAddressSql } from './run-coordinator-orca-session'
 import { orcaSessionAddressSql, orcaSessionIdOfAddressSql } from '../orca-session-address-sql'
@@ -48,12 +49,23 @@ function coordinatorAliasSql(runIdSql: string, addressSql: string): string {
   )`
 }
 
+/** An owner's answer to an agent that no longer coordinates the Run it is filed under: the Run's mailbox has
+ *  another reader now, so it stays at the asker's own address. */
+export function answerStaysWithAskerSql(messageSql: string): string {
+  return `(${messageSql}.from_handle = '${QUESTION_MAIL_SENDER}' AND NOT EXISTS (
+    SELECT 1 FROM runs AS seat
+    WHERE seat.id = ${messageSql}.run_id
+      AND (seat.coordinator_handle = ${messageSql}.to_handle
+        OR ${currentRunCoordinatorSessionAddressSql('seat')} = ${messageSql}.to_handle)
+  ))`
+}
+
 /** Whether routing would move direct row `messageSql`: alias OR active Dispatch, unlike the insert trigger's alias AND NOT Dispatch. */
 export function runOwnsDirectMessageSql(messageSql: string): string {
   const runIdSql = `${messageSql}.run_id`
   const addressSql = `${messageSql}.to_handle`
   return `(EXISTS (SELECT 1 FROM runs WHERE runs.id = ${runIdSql} AND runs.legacy = 0)
-    AND (${coordinatorAliasSql(runIdSql, addressSql)}
+    AND ((${coordinatorAliasSql(runIdSql, addressSql)} AND NOT ${answerStaysWithAskerSql(messageSql)})
       OR ${activeDispatchOwnsAddressSql(runIdSql, addressSql)}))`
 }
 

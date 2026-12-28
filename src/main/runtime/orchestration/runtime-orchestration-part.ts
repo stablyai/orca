@@ -237,13 +237,17 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     return readTerminalDispatchAuthority(this.deps, this.openedDb, terminalHandle, context)
   }
 
-  retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
+  retirePtyAgentLaunchAuthority(
+    ptyId: string,
+    confirmedExit?: boolean,
+    processDeathCertified = false
+  ): void {
     retireTerminalLaunchAuthority(this.deps, this, ptyId, confirmedExit)
     takeBackAnswersOfFinishedTerminal(
       this.deps.host.service,
       this.openedDb,
       ptyId,
-      confirmedExit === undefined
+      processDeathCertified
     )
   }
 

@@ -21,7 +21,10 @@ const askedFrom =
 
 /** A phone lists terminals every few seconds, and each recheck reads the whole process table. */
 const LISTING_RECHECK_GAP_MS = 60_000
-const lastListingRecheck = new WeakMap<OrchestrationDb, number>()
+const lastListingRecheck = new WeakMap<
+  OrchestrationDb,
+  { at: number; timer?: ReturnType<typeof setTimeout> }
+>()
 
 function recheck(
   runtime: OrcaRuntimeService,
@@ -35,7 +38,7 @@ function recheck(
     .catch((error) => console.warn('[orchestration] failed to recheck asking agents', error))
 }
 
-/** A command in the terminal finished, or (`exited`) the terminal itself, and every agent in it with it. */
+/** A command in the terminal finished; `exited`: the terminal's process is proven gone, with every agent in it. */
 export function takeBackAnswersOfFinishedTerminal(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb | null,
@@ -57,17 +60,28 @@ export function takeBackAnswersOfFinishedTerminal(
   }
 }
 
-/** The terminals were listed: agents whose end no command mark told of are looked for, at most once a minute. */
+/** The terminals were listed: agents whose end no command mark told of are looked for, at most once a
+ *  minute; a listing within that minute is answered at its end. */
 export function takeBackAnswersOfEndedProcessAskersAfterListing(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb | null
 ): void {
-  if (!db || Date.now() - (lastListingRecheck.get(db) ?? 0) < LISTING_RECHECK_GAP_MS) {
+  if (!db || db.isClosed) {
     return
   }
+  const last = lastListingRecheck.get(db)
+  const wait = last ? last.at + LISTING_RECHECK_GAP_MS - performance.now() : 0
+  if (last && wait > 0) {
+    last.timer ??= setTimeout(() => {
+      last.timer = undefined
+      takeBackAnswersOfEndedProcessAskersAfterListing(runtime, db)
+    }, wait).unref()
+    return
+  }
+  clearTimeout(last?.timer)
   try {
     if (readUnreadAnswerAskers(db).some(isProcessAsker)) {
-      lastListingRecheck.set(db, Date.now())
+      lastListingRecheck.set(db, { at: performance.now() })
       recheck(runtime, db, isProcessAsker)
     }
   } catch (error) {

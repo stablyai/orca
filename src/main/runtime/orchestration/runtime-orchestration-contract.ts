@@ -97,7 +97,12 @@ export type RuntimeOrchestration = {
     terminalHandle: string,
     context?: TerminalIdentityReadContext
   ): OrchestrationCompatibilityTerminalAuthority | null
-  retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void
+  /** `processDeathCertified`: the terminal's own process is proven gone, and every agent in it with it. */
+  retirePtyAgentLaunchAuthority(
+    ptyId: string,
+    confirmedExit?: boolean,
+    processDeathCertified?: boolean
+  ): void
   getOrchestrationFleetAgentStatusSnapshot(
     context?: TerminalIdentityReadContext,
     rows?: AgentStatusIpcPayload[]
