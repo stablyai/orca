@@ -7,10 +7,16 @@ import {
   readPairingKeychainItem,
   writePairingKeychainItem
 } from './pairing-keychain'
-import { markHostCredentialWrite } from './host-credential-write-revision'
+import {
+  getHostCredentialWriteRevision,
+  markHostCredentialWrite
+} from './host-credential-write-revision'
 
 // Serialize bundle writes/deletes/scrubs per host so post-auth token scrubbing cannot overwrite a concurrent resume rotation.
 const bundleMutationQueues = new Map<string, Promise<void>>()
+// Cache keychain lookups per host so startup warm-ups overlap with catalog loading instead of stalling supervisor start.
+const bundleCache = new Map<string, MobileRelayCredentialBundle | null>()
+const pendingBundleLoads = new Map<string, Promise<MobileRelayCredentialBundle | null>>()
 
 function enqueueBundleMutation<T>(hostId: string, action: () => Promise<T>): Promise<T> {
   const previous = bundleMutationQueues.get(hostId) ?? Promise.resolve()
@@ -90,21 +96,76 @@ export function promotePairingJournalCredential(args: {
   })
 }
 
+function waitWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T | null> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return Promise.resolve(null)
+  }
+  return new Promise<T | null>((resolve, reject) => {
+    const onAbort = (): void => {
+      resolve(null)
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(signal.aborted ? null : value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        if (signal.aborted) {
+          resolve(null)
+          return
+        }
+        reject(error)
+      }
+    )
+  })
+}
+
+async function readMobileRelayCredentialBundleUncached(
+  hostId: string
+): Promise<MobileRelayCredentialBundle | null> {
+  const revisionBefore = getHostCredentialWriteRevision(hostId)
+  const raw = await readPairingKeychainItem(credentialKey(hostId))
+  let parsed: MobileRelayCredentialBundle | null = null
+  if (raw !== null) {
+    try {
+      const result = MobileRelayCredentialBundleSchema.safeParse(JSON.parse(raw))
+      parsed = result.success && result.data.hostId === hostId ? result.data : null
+    } catch {
+      parsed = null
+    }
+  }
+  if (revisionBefore === getHostCredentialWriteRevision(hostId)) {
+    bundleCache.set(hostId, parsed)
+  }
+  return parsed
+}
+
 export async function readMobileRelayCredentialBundle(
   hostId: string,
   signal?: AbortSignal
 ): Promise<MobileRelayCredentialBundle | null> {
   requireNativeSecretStore()
-  const raw = await readPairingKeychainItem(credentialKey(hostId), signal)
-  if (raw === null) {
+  if (signal?.aborted) {
     return null
   }
-  try {
-    const result = MobileRelayCredentialBundleSchema.safeParse(JSON.parse(raw))
-    return result.success && result.data.hostId === hostId ? result.data : null
-  } catch {
-    return null
+  if (bundleCache.has(hostId)) {
+    return bundleCache.get(hostId) ?? null
   }
+  let inFlight = pendingBundleLoads.get(hostId)
+  if (!inFlight) {
+    inFlight = readMobileRelayCredentialBundleUncached(hostId).finally(() => {
+      if (pendingBundleLoads.get(hostId) === inFlight) {
+        pendingBundleLoads.delete(hostId)
+      }
+    })
+    pendingBundleLoads.set(hostId, inFlight)
+  }
+  return waitWithAbort(inFlight, signal)
 }
 
 export async function writeMobileRelayCredentialBundle(
@@ -115,6 +176,7 @@ export async function writeMobileRelayCredentialBundle(
   await enqueueBundleMutation(validated.hostId, async () => {
     markHostCredentialWrite(validated.hostId)
     await writePairingKeychainItem(credentialKey(validated.hostId), JSON.stringify(validated))
+    bundleCache.set(validated.hostId, validated)
   })
 }
 
@@ -128,13 +190,14 @@ export async function scrubMobileRelayBundleDeviceToken(
     return
   }
   await enqueueBundleMutation(hostId, async () => {
-    const latest = await readMobileRelayCredentialBundle(hostId)
+    const latest = await readMobileRelayCredentialBundleUncached(hostId)
     if (!latest || !shouldReplace(latest.deviceToken)) {
       return
     }
     const updated = MobileRelayCredentialBundleSchema.parse({ ...latest, deviceToken: sentinel })
     markHostCredentialWrite(hostId)
     await writePairingKeychainItem(credentialKey(hostId), JSON.stringify(updated))
+    bundleCache.set(hostId, updated)
   })
 }
 
@@ -143,8 +206,19 @@ export async function deleteMobileRelayCredentialBundle(hostId: string): Promise
     return
   }
   await enqueueBundleMutation(hostId, async () => {
+    markHostCredentialWrite(hostId)
+    bundleCache.delete(hostId)
     await deletePairingKeychainItem(credentialKey(hostId))
+    bundleCache.set(hostId, null)
   })
+}
+
+export function evictMobileRelayCredentialBundleCache(hostId?: string): void {
+  if (hostId === undefined) {
+    bundleCache.clear()
+  } else {
+    bundleCache.delete(hostId)
+  }
 }
 
 function requireNativeSecretStore(): void {
