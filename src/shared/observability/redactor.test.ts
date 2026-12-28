@@ -305,6 +305,21 @@ describe('redactor — server-mode path redaction', () => {
     const prose = 'bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
     expect(redactString(prose, 'server')).toBe(prose)
   })
+
+  it('redacts quoted and escaped-space file:// URLs whole without touching bare prose', () => {
+    const input =
+      'open "file:///Users/alice/My Projects/secret-repo/a.log", \'FILE:///C:/Users/alice/My Docs/b.log\', `file:///Users/alice/My Notes/c.log` and file:///Users/alice/My\\ Docs/d.log'
+    const once = redactString(input, 'server')
+    expect(once).toBe('open [redacted:path], [redacted:path], [redacted:path] and [redacted:path]')
+    expect(redactString(once, 'server')).toBe(once)
+
+    const prose = 'use the file:// scheme for local paths'
+    expect(redactString(prose, 'server')).toBe(prose)
+
+    const multiline = redactString('"file:///Users/alice/a.log\nkeep this line"', 'server')
+    expect(multiline).toContain('keep this line')
+    expect(multiline).not.toContain('alice')
+  })
 })
 
 describe('redactor — environment lines', () => {
