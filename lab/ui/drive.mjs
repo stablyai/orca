@@ -1191,7 +1191,7 @@ if (MODE.endsWith('-ab')) {
     n.queries = []
     const count = (r) => r.repeats + r.missing + r.changed
     if (FORCED) execFileSync('docker', ['cp', 'ask.py', 'h1:/usr/local/bin/ask.py'])
-    if (FORCED) {
+    {
       // The checks themselves: a host program repeats eleven numbers, then leaves nine out.
       n.checks = {}
       for (const [k, from] of [['repeats', 999490], ['missing', 999510]]) {

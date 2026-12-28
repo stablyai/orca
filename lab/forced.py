@@ -1,10 +1,12 @@
 """Judges the forced case of pairs-rule-drop.txt: python3 -I forced.py <dir with the jobs> [--trial]"""
-import collections, glob, json, os, sys
+import collections, glob, json, math, os, statistics as st, sys
 DIR, TRIAL = sys.argv[1], '--trial' in sys.argv
 ARMS, FIXED = ('main', 'fix', 'oldapp', 'oldserver'), ('fix', 'oldapp')
 t = collections.Counter()
 seen = collections.Counter()
 events = collections.defaultdict(list)
+asks, back = (collections.defaultdict(lambda: collections.defaultdict(list)) for _ in range(2))
+worse = {}
 for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
     jobs = sorted(glob.glob(f'{DIR}/*forced-{mode}-*'))
     assert TRIAL or len(jobs) == 4, f'{mode}: {len(jobs)} jobs'
@@ -31,14 +33,14 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
                 t[arm, mode, 'pictures'] += w[0]
                 t[arm, mode, 'across'] += w[1]
             for q in n['queries']:
-                for k, v in zip(('reached the app: status', 'attributes', 'answered by its terminal: status', 'attributes ', 'held and already in a picture: status', 'attributes  '), q):
-                    t[arm, k] += v
+                asks[os.path.basename(job)][arm].append(q)
             t[arm, 'unfinished'] += sum(b['froze'] for b in n['bad'])
             for a in n['asked']:
                 w = a.split(' ', 4)
                 t[arm, 'queries'] += 11
                 t[arm, 'answers'] += int(w[1]) if len(w) > 1 else 0
                 t[arm, 'answers: status'] += int(w[3]) if len(w) > 3 else 0
+                back[os.path.basename(job)][arm].append((int(w[3]), int(w[1]) - int(w[3])) if len(w) > 4 else (0, 0))
                 bad = len(w) < 5 or w[0] != '11' or w[1] != '11' or w[4] != "b''"
                 t[arm, 'floods with a wrong count of answers'] += bad
                 if bad: print('  ANSWERS', os.path.basename(job), os.path.basename(d), a)
@@ -50,13 +52,35 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
             for x in ev:
                 events[arm, x['step'].split(': ')[1]].append(x['ok'])
                 if not x['ok']: print('  EVENT', os.path.basename(job), os.path.basename(d), x['step'], json.dumps(x['notes'])[:900], x.get('error'))
+# Six status and five attributes queries in each such flood. Where was an answer lost?
+for a in ARMS:
+    for i, kind in enumerate(('ESC[5n', 'ESC[c')):
+        c = collections.Counter()
+        for job in asks:
+            for q, g in zip(asks[job][a], back[job][a]):
+                want, got, sent, held = 6 - i, q[i], q[i + 2], q[i + 4]
+                c['asked'] += want; c['answered'] += g[i]
+                c['lost before the app'] += max(0, want - got); c['reached the app twice'] += max(0, got - want)
+                c['lost in the app'] += max(0, got - sent); c['held there and already in a picture'] += held
+                c['answered twice by the app'] += max(0, sent - got); c['lost after the app'] += max(0, sent - g[i])
+        t[a, 'not exactly once at the app'] += c['lost before the app'] + c['reached the app twice']
+        t[a, 'too many answers'] += c['answered twice by the app'] + max(0, c['answered'] - c['asked'])
+        print('QUERIES', a, kind, dict(c))
+share = lambda job, a: sum(map(sum, back[job][a])) / (11 * len(back[job][a]))
+for a in FIXED:
+    d = [share(job, 'main') - share(job, a) for job in back]
+    m, df = st.mean(d), len(d) - 1
+    x = 1.644854 + (1.644854**3 + 1.644854) / (4 * df)
+    worse[a] = m + x * st.stdev(d) / math.sqrt(len(d))
+    print(f'{a}: share of queries without an answer, against main in the same job: {m:+.1%}, upper end {worse[a]:+.1%}')
 for a in ARMS:
     for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'): print(a, mode, {k[2]: v for k, v in t.items() if k[:2] == (a, mode) and len(k) == 3})
     print(a, {k[1]: v for k, v in t.items() if k[0] == a and len(k) == 2}, {e: f'{sum(v)}/{len(v)}' for (x, e), v in events.items() if x == a})
 checks = {'repeats are common on main (at least 20 floods)': t['main', 'repeats'] >= 20}
 for a in FIXED:
-    for k in ('repeats', 'missing', 'changed', 'across', 'floods with a wrong count of answers', 'unfinished'):
+    for k in ('repeats', 'missing', 'changed', 'across', 'not exactly once at the app', 'too many answers', 'unfinished'):
         checks[f'{a}: no {k}'] = t[a, k] == 0
+    checks[f'{a}: answers no worse than main (upper end at most 5 points)'] = worse[a] <= 0.05
     checks[f'{a}: new output shown after every event'] = all(all(v) for (x, e), v in events.items() if x == a)
 for k, v in checks.items(): print('pass' if v else 'MISS', k)
 print('PASS' if all(checks.values()) else 'MISSED')

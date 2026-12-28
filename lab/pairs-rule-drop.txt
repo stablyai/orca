@@ -49,3 +49,11 @@ CORRECTED AFTER THE SECOND TRIAL (52393482064). All servers were set up and ever
    that leaves nine out; a session whose check does not report exactly that is void.
 Answers to queries were missing in every arm, main and v1.4.324 included. That is no fault of the lab, so the limit of part 1 is NOT changed. To show where
 they are lost, the program now asks two kinds in turn, ESC[5n and ESC[c, and the app side counts what reached it and what its terminal answered.
+
+LIMIT FOR QUERIES CHANGED BEFORE THE THIRD TRIAL AND THE COUNTED RUN, by decision of the coordinator. Reason: main itself loses answers (7 of 99 in the second trial,
+v1.4.324's server 27 of 99), and that trial was not counted; so "exactly 11 answers" would judge the app of today and not the fix. In place of it, for fix and oldapp:
+1. Every one of the 11 queries reaches the app exactly once, in every such flood. This is the work of the server code that the fix changes.
+2. Answers are no worse than main. In each of the 12 jobs, the share of queries without an answer is compared with main's; the upper end of the one-sided
+   95% interval of the mean difference is at most 5 points. No query is answered twice.
+Each loss is counted by kind (ESC[5n, ESC[c) and place: before the app; in the app (and how many were held there and already in a picture); after the app.
+If any loss comes from the fix's own code, the fix fails, whatever the totals are. All other limits stand.

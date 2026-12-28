@@ -391,18 +391,28 @@ const METER = `function () {
     write.call(this, d.slice(0, 1200), joint)
     return write.call(this, d.slice(1200) || new Uint8Array(0), done)
   }
-  t.onData((d) => { w.statusOut += d.split('\\x1b[0n').length - 1; w.attributesOut += (d.match(/\\x1b\\[\\?[\\d;]*c/g) ?? []).length })
-  const asks = (d, to) => { w['status' + to] += d.split('\\x1b[5n').length - 1; w['attributes' + to] += d.split('\\x1b[c').length - 1 }
+  // Every answer of the app goes through here, whether its terminal or its own code made it.
+  const send = s.transport.sendInputImmediate
+  s.transport.sendInputImmediate = function (d, ...a) { w.statusOut += d.split('\\x1b[0n').length - 1; w.attributesOut += (d.match(/\\x1b\\[\\?[\\d;]*c/g) ?? []).length; return send.call(this, d, ...a) }
+  // A query can be split between two blocks, or between a picture and the block after it.
+  let tail = null
+  const asks = (d, to, next) => {
+    const joined = next && !to && tail !== null ? tail + d : d
+    const cut = next && !to && tail === null
+    w['status' + to] += joined.split('\\x1b[5n').length - 1 + (cut && /^(\\[5|5)?n/.test(d))
+    w['attributes' + to] += joined.split('\\x1b[c').length - 1 + (cut && /^\\[?c/.test(d))
+    if (!to) tail = d.match(/\\x1b(\\[5?)?$/)?.[0] ?? ''
+  }
   let at = null, again = false
   const note = (...a) => { w.log.push([Math.round(performance.now()), ...a]); if (w.log.length > 400) w.log.splice(0, 200) }
   const over = (o, k, f) => { const was = o[k]; o[k] = function (...a) { f(...a); return was.apply(this, a) } }
   const hold = s.reattachDeferral, finish = hold.finish
   hold.finish = function (...a) { after = 3; const was = again; again = true; try { return finish.apply(this, a) } finally { again = was } }
-  over(s, 'replayDataCallback', (d, x) => { w.pictures++; note('picture', x?.snapshotSeq ?? null, d.length); if (typeof x?.snapshotSeq === 'number') at = x.snapshotSeq })
+  over(s, 'replayDataCallback', (d, x) => { w.pictures++; note('picture', x?.snapshotSeq ?? null, d.length); tail = null; if (typeof x?.snapshotSeq === 'number') at = x.snapshotSeq })
   over(s, 'applyMainBufferSnapshot', (x) => note('asked picture', x?.seq ?? null))
   over(s, 'dataCallback', (d, x) => {
-    if (again) { note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); if (x?.seq <= x?.coveredThroughSeq) asks(d, 'Covered'); return }
-    asks(d, '')
+    if (again) { note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); if (x?.seq <= x?.coveredThroughSeq) asks(d, 'Covered', false); return }
+    asks(d, '', typeof x?.seq === 'number' && x.seq - (x.rawLength ?? d.length) === at)
     w.blocks++
     if (typeof x?.seq !== 'number') { note('no position', d.length, d.slice(0, 20)); return }
     const from = x.seq - (x.rawLength ?? d.length)

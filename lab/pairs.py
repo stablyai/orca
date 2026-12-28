@@ -35,11 +35,13 @@ for mode, want in SERVERS.items():
                     print('  LASTING', os.path.basename(p), os.path.basename(d), json.dumps(b)[:600])
             if KIND == 'drop':
                 assert size == len(n['lines']) == len(n['pos']), f'void: {d} has floods without a line check'
-                for q in n['lines']:
-                    for k, v in zip(('floods with repeats', 'floods with missing lines', 'floods with changed lines'), q[1:4]):
+                assert n['checks']['repeats']['repeats'] == n['checks']['missing']['missing'] == 1, f'void: {d}'
+                for q, w in zip(n['lines'], n['pos']):
+                    for k, v in zip(('floods with repeats', 'floods with missing lines', 'floods with changed lines'), (q[1] + w[6], q[2] + w[7], q[3])):
                         c[k] += v > 0
+                    c['floods with odd lines at the end'] += sum(q[1:4]) > 0
                 for q in n['pos']:
-                    for k, v in zip(('pictures', 'blocks across a picture', 'blocks shown already', 'gaps in positions'), q):
+                    for k, v in zip(('pictures', 'blocks across a picture', 'blocks shown already', 'gaps in positions', 'blocks', 'joints read'), q):
                         c[k] += v
                 for o in n['odd']:
                     print('  ODD', os.path.basename(p), os.path.basename(d), json.dumps(o)[:500])
