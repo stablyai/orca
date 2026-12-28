@@ -50,6 +50,8 @@ export function countActiveHostAgents(
   for (const row of rows) {
     if (
       !row.providerSessionOnly &&
+      // A held chat has no agent process; terminal rows leave this unset.
+      row.structuredHost !== 'held' &&
       isLocalHookConnectionId(row.connectionId) &&
       isFreshNonDoneAgentStatus(
         {

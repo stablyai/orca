@@ -80,7 +80,8 @@ describe('countActiveHostAgents', () => {
           row('silent', { receivedAt: NOW - HOUR }),
           row('restored', { restoredUnconfirmed: true }),
           row('resume-only', { providerSessionOnly: true }),
-          row('ssh', { connectionId: 'ssh-build-box' })
+          row('ssh', { connectionId: 'ssh-build-box' }),
+          row('chat-without-a-process', { structuredHost: 'held' })
         ],
         NOW
       )
