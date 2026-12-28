@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -32,7 +32,7 @@ type UseFileExplorerDragDropResult = {
   isRootDragOver: boolean
   isNativeDragOver: boolean
   nativeDropTargetDir: string | null
-  setNativeDropTargetDir: (dir: string | null) => void
+  setNativeDropTargetDir: Dispatch<SetStateAction<string | null>>
   handleNativeDragExpandDir: (dirPath: string) => void
   // Stops the drag edge auto-scroll loop (call on drag end / unmount)
   stopDragEdgeScroll: () => void
