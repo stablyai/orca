@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import type { AddRepoDialogHostedController } from '@/components/sidebar/project-admission/host-selection/use-add-repo-hosted-controller'
-import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { settleEvictedModalData } from '@/store/slices/ui/modal-slot-dismissal'
@@ -8,7 +7,7 @@ import AddRepoDialog from '@/components/sidebar/project-admission/dialog/AddRepo
 import NonGitFolderDialog from '@/components/sidebar/project-admission/dialog/NonGitFolderDialog'
 
 /** One menu request owns the scan and its confirmation, including while closing. */
-export default function ComposerAddProjectDialog({
+export default memo(function ComposerAddProjectDialog({
   hosted,
   folder,
   onFolderChange
@@ -31,7 +30,6 @@ export default function ComposerAddProjectDialog({
     <AddRepoDialog
       hosted={{
         ...hosted,
-        renderPending: (label) => <DelayedLoadingStatus label={label} />,
         folderHandoff: {
           openConfirmation: onFolderChange,
           onCloseAutoFocus: hosted.onCloseAutoFocus,
@@ -47,4 +45,4 @@ export default function ComposerAddProjectDialog({
       }}
     />
   )
-}
+})

@@ -19,7 +19,6 @@ import { markOnboardingProjectAdded } from '@/store/onboarding/onboarding-projec
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { addRepoBusyLabels } from './add-repo-busy-labels'
 import { reportNonGitFolderAdd } from './non-git-folder-confirmation'
 import { upsertAddedRepoWithProjectHostSetup } from '../completion/add-repo-store-upsert'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
@@ -244,9 +243,7 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog({
             {t('auto.components.sidebar.NonGitFolderDialog.05b33a17a9', 'Cancel')}
           </Button>
           <Button disabled={hosted?.pending} onClick={handleConfirm}>
-            {hosted?.pending
-              ? addRepoBusyLabels.openingFolder()
-              : t('auto.components.sidebar.NonGitFolderDialog.e52454b7f6', 'Open as Folder')}
+            {t('auto.components.sidebar.NonGitFolderDialog.e52454b7f6', 'Open as Folder')}
           </Button>
         </DialogFooter>
       </DialogContent>
