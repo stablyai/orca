@@ -33109,7 +33109,7 @@
       "agentAsked": "{{bot}} a demandé {{agent}}.",
       "agentAskedUnavailable": "{{bot}} a demandé {{agent}}, que cet ordinateur ne peut pas exécuter.",
       "offerUnavailable": "Impossible d’accepter l’offre sur {{host}}. Vérifiez son nom, son agent et son compte sur cet hôte.",
-      "staysBehind": "Rester sur l’hôte proposant",
+      "staysBehind": "Restent sur l’hôte à l’origine de la proposition",
       "noProjectsOnHost": "Aucun projet sur cet hôte",
       "addOrStandalone": "Ajoutez un projet ou laissez ce bot autonome.",
       "templateBack": "Retour",
@@ -34273,7 +34273,7 @@
         "exists": "est présent",
         "missing": "est absent",
         "text": "le corps contient « {{text}} »",
-        "subject": "concerne {{subject}}",
+        "subject": "cela concerne {{subject}}",
         "and": ", et "
       },
       "copy": "Copier",
@@ -34287,7 +34287,7 @@
         "title": "Webhook",
         "starts": "Webhook · lance « {{automation}} »"
       },
-      "theBot": "le bot",
+      "theBot": "ce bot",
       "fallbackNamed": "Le webhook « {{automation}} » est actif. Copiez son URL depuis Orca sur un ordinateur : Paramètres › Bots › {{bot}} › Webhooks. Pour le mettre en pause ou le supprimer, demandez-le à {{bot}} ici.",
       "fallback": "Ce webhook est actif. Copiez son URL depuis Orca sur un ordinateur, dans les paramètres du bot, sous Webhooks. Pour le mettre en pause ou le supprimer, demandez au bot ici.",
       "copiedNoClear": "Videz votre presse-papiers quand vous avez terminé ; ce navigateur ne peut pas garantir de le faire pour vous.",
@@ -34654,13 +34654,13 @@
         "newerSchema": "Mettez à jour Orca pour ouvrir ce bot partagé.",
         "packageInvalid": "Impossible d’ouvrir ce bot partagé. Demandez un nouveau lien à la personne qui l’a partagé."
       },
-      "duplicateSkill": "Même nom, dans {{folder}} · non partagée",
+      "duplicateSkill": "Même nom, dans {{folder}} · non partagé",
       "fileLinkNotShared": "Contient un lien symbolique ou physique · non partagé",
       "outsideSkill": "Hors de {{project}}",
       "outsideSkillWith": "Hors de {{project}} · {{description}}",
       "tooLargeNotShared": "Trop volumineux · non partagé",
       "unreadableNotShared": "Illisible · non partagé",
-      "overLimitNotShared": "Dépasse la limite du skill · non partagé",
+      "overLimitNotShared": "Limite de skills dépassée · non partagé",
       "invite": {
         "invitedYou": "{{owner}} vous a invité",
         "view": "Voir l’invitation",
@@ -35493,7 +35493,7 @@
         "signedOut": "Connectez-vous à Orca Cloud pour connecter Slack.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
         "handOffExpired": "Ce transfert a expiré ou a déjà été utilisé. Réessayez.",
-        "tripExpired": "Slack n’a pas terminé. Une connexion plus récente l’a peut-être remplacée. Recommencez.",
+        "tripExpired": "La connexion à Slack n’a pas abouti. Une connexion plus récente l’a peut-être remplacée. Recommencez.",
         "wrongAccount": "Cette connexion a été lancée depuis un autre compte Orca. Reconnectez-vous avec Slack depuis celui-ci.",
         "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."
       },
@@ -35561,10 +35561,10 @@
         "reconnectFailed": "Orca ne parvient toujours pas à joindre {{host}}."
       },
       "approve": {
-        "noteUntil": "Valable une fois, jusqu’à {{time}}. Connectez-vous à Slack avec votre propre compte sur cet appareil ; Orca Cloud transmet l’approbation à {{host}}.",
-        "note": "Valable une fois. Connectez-vous à Slack avec votre propre compte sur cet appareil ; Orca Cloud transmet l’approbation à {{host}}.",
-        "noteUntilHere": "Valable une fois, jusqu’à {{time}}. Connectez-vous à Slack avec votre propre compte sur cet appareil.",
-        "noteHere": "Valable une fois. Connectez-vous à Slack avec votre propre compte sur cet appareil.",
+        "noteUntil": "Valable une fois, jusqu’à {{time}}. Connectez-vous à Slack avec votre propre compte là où vous ouvrez le lien ; Orca Cloud transmet l’approbation à {{host}}.",
+        "note": "Valable une fois. Connectez-vous à Slack avec votre propre compte là où vous ouvrez le lien ; Orca Cloud transmet l’approbation à {{host}}.",
+        "noteUntilHere": "Valable une fois, jusqu’à {{time}}. Connectez-vous à Slack avec votre propre compte là où vous ouvrez le lien.",
+        "noteHere": "Valable une fois. Connectez-vous à Slack avec votre propre compte là où vous ouvrez le lien.",
         "linkLabel": "Lien d’approbation Slack",
         "copied": "Copié",
         "copyFailed": "Impossible de copier le lien. Copiez-le plutôt depuis le champ."
@@ -35851,7 +35851,7 @@
         "titleOne": "Donner à {{person}} accès à {{name}} sur votre ordinateur ?",
         "titleMany": "Donner à {{count}} personnes accès à {{name}} sur votre ordinateur ?",
         "confirm": "Donner accès",
-        "warning": "Elles auront le même accès que vous sur cet ordinateur."
+        "warning": "Cet accès sera identique au vôtre sur cet ordinateur."
       },
       "teammate": "Coéquipier"
     },
@@ -35939,7 +35939,7 @@
       "whoCanAsk": {
         "deletedRole": "Rôle supprimé",
         "roleTag": "Rôle Discord",
-        "roleNote": "Toute personne disposant de {{roles}} sur {{server}} peut solliciter {{name}} et utiliser ses outils. Les approbations nécessitent toujours {{owner}}.",
+        "roleNote": "Toute personne disposant de {{roles}} sur {{server}} peut solliciter {{name}} et utiliser ses outils. Les approbations passent toujours par {{owner}}.",
         "addOneRole": "Ajouter 1 rôle",
         "addSelected": "Ajouter {{count}}",
         "searchIn": "Rechercher des rôles Discord ou des personnes sur {{server}}",
