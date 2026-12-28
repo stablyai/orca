@@ -44,7 +44,7 @@ export function createProjectGroupMutationActions(
   | 'updateProjectGroup'
   | 'deleteProjectGroup'
   | 'deleteProjectGroupWithContainedProjects'
-  | 'changeRootPlacementOrder'
+  | 'changeSidebarPlacementOrder'
   | 'moveProjectToGroup'
 > {
   const writeMemberships = createMembershipWriter(set, get)
@@ -255,8 +255,11 @@ export function createProjectGroupMutationActions(
     },
 
     moveProjectToGroup: createProjectMove(set, get, writeMemberships),
-    changeRootPlacementOrder: async (repo, expected, order) => {
-      if (expected.groupId !== null || !matchesMembership(expected, repo)) {
+    changeSidebarPlacementOrder: async (repo, expected, order) => {
+      if (
+        expected.groupId !== (repo.projectGroupId ?? null) ||
+        !matchesMembership(expected, repo)
+      ) {
         return false
       }
       const next = { ...expected, order }

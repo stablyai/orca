@@ -17,6 +17,28 @@ import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { planRootInsertion, type RootProjectHeaderDrag } from './root-project-header-drop'
 import { mapSidebarDropIndexToSiblingInsertIndex } from './sibling-insert-index'
 
+export function planGroupedInsertion(
+  siblings: readonly Repo[],
+  dropIndex: number,
+  repoOrderRankById: ReadonlyMap<string, number>,
+  dragged: Repo,
+  groupId: string | null
+) {
+  const order = getProjectGroupOrderForSidebarDrop({ siblings, dropIndex, repoOrderRankById })
+  if (order !== null || !groupId) {
+    return { order: order ?? dropIndex }
+  }
+  return {
+    order: dropIndex,
+    rebalance: {
+      destinationGroupId: groupId,
+      visibleKeys: siblings.map((repo) => repo.id),
+      draggedKey: dragged.id,
+      dropIndex
+    }
+  }
+}
+
 export function commitProjectHeaderDragDrop(
   args: RootProjectHeaderDrag & {
     session: ProjectHeaderDragSession
@@ -69,12 +91,14 @@ export function commitProjectHeaderDragDrop(
               getEffectiveProjectGroupManualRank(left, repoOrderRankById) -
               getEffectiveProjectGroupManualRank(right, repoOrderRankById)
           )
-    const order = getProjectGroupOrderForSidebarDrop({
+    const plan = planGroupedInsertion(
       siblings,
-      dropIndex: Math.max(0, Math.min(args.sidebarDropIndex, siblings.length)),
-      repoOrderRankById
-    })
-    args.onCommitProjectGroupOrder(draggedRepo, targetGroupId, order)
+      Math.max(0, Math.min(args.sidebarDropIndex, siblings.length)),
+      repoOrderRankById,
+      draggedRepo,
+      targetGroupId
+    )
+    args.onCommitProjectGroupOrder(draggedRepo, targetGroupId, plan.order, plan.rebalance)
     return
   }
   if (args.session.rootProjectHeaderKeys) {
@@ -118,12 +142,19 @@ export function commitProjectHeaderDragDrop(
       return
     }
     const repoOrderRankById = getLogicalRepoOrderRankById(args.orderedRepoIds)
-    const order = getProjectGroupOrderForSidebarDrop({
+    const plan = planGroupedInsertion(
       siblings,
-      dropIndex: siblingDropIndex,
-      repoOrderRankById
-    })
-    args.onCommitProjectGroupOrder(draggedRepo, draggedRepo.projectGroupId ?? null, order)
+      siblingDropIndex,
+      repoOrderRankById,
+      draggedRepo,
+      draggedRepo.projectGroupId ?? null
+    )
+    args.onCommitProjectGroupOrder(
+      draggedRepo,
+      draggedRepo.projectGroupId ?? null,
+      plan.order,
+      plan.rebalance
+    )
     return
   }
 

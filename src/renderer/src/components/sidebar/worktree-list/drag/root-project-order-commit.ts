@@ -12,6 +12,7 @@ import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { getRootProjectOrderUpdatesForSidebarDrop } from './root-project-header-drop'
 
 export type RootProjectDrop = {
+  destinationGroupId?: string
   visibleKeys: readonly string[]
   draggedKey: string
   dropIndex: number
@@ -21,6 +22,21 @@ export function planRootProjectDrop(
   state: Pick<RepoSlice, 'repos' | 'projectGroups'>,
   args: RootProjectDrop
 ) {
+  if (args.destinationGroupId) {
+    const ranks = new Map(
+      args.visibleKeys.map((id, index) => [id, index < args.dropIndex ? index : index + 1])
+    )
+    ranks.set(args.draggedKey, args.dropIndex)
+    const repoUpdates = state.repos.flatMap((repo) => {
+      const order = ranks.get(repo.id)
+      return repo.projectGroupId === args.destinationGroupId &&
+        order !== undefined &&
+        order !== repo.projectGroupOrder
+        ? [{ repo, order }]
+        : []
+    })
+    return { groupUpdates: [], repoUpdates }
+  }
   const updates = getRootProjectOrderUpdatesForSidebarDrop({
     ...args,
     repos: state.repos,
@@ -59,14 +75,24 @@ export async function saveRootProjectOrderForSidebarDrop(
       | 'updateRepo'
       | 'updateProjectGroups'
       | 'projectGroupMembershipOverrides'
-      | 'changeRootPlacementOrder'
+      | 'changeSidebarPlacementOrder'
     >
     onCommit: () => void
   }
 ): Promise<boolean> {
   const state = args.getState()
+  const repos = sidebarRepos(state)
+  if (args.destinationGroupId) {
+    // A queued move may have left this group before its rank repair runs.
+    const members = new Set(
+      repos.filter((repo) => repo.projectGroupId === args.destinationGroupId).map((repo) => repo.id)
+    )
+    if (!members.has(args.draggedKey) || args.visibleKeys.some((id) => !members.has(id))) {
+      return false
+    }
+  }
   const { groupUpdates, repoUpdates } = planRootProjectDrop(
-    { repos: sidebarRepos(state), projectGroups: state.projectGroups },
+    { repos, projectGroups: state.projectGroups },
     args
   )
   if (!groupUpdates.length && !repoUpdates.length) {
@@ -82,7 +108,8 @@ export async function saveRootProjectOrderForSidebarDrop(
     ...repoUpdates.flatMap(({ repo }) => {
       const target = ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(repo))
       const local = state.projectGroupMembershipOverrides?.some(
-        (entry) => entry.groupId === null && matchesMembership(entry, repo)
+        (entry) =>
+          entry.groupId === (args.destinationGroupId ?? null) && matchesMembership(entry, repo)
       )
       return !local && repo.projectGroupOrder === undefined && target?.kind === 'environment'
         ? [target.environmentId]
@@ -142,18 +169,19 @@ export async function saveRootProjectOrderForSidebarDrop(
   }
   for (const { repo, order } of repoUpdates) {
     const placement = state.projectGroupMembershipOverrides?.find(
-      (entry) => entry.groupId === null && matchesMembership(entry, repo)
+      (entry) =>
+        entry.groupId === (args.destinationGroupId ?? null) && matchesMembership(entry, repo)
     )
     if (placement) {
       let applied = false
       mutations.push({
         save: async () => {
-          applied = await state.changeRootPlacementOrder(repo, placement, order)
+          applied = await state.changeSidebarPlacementOrder(repo, placement, order)
           return applied
         },
         restore: () =>
           applied
-            ? state.changeRootPlacementOrder(repo, { ...placement, order }, placement.order)
+            ? state.changeSidebarPlacementOrder(repo, { ...placement, order }, placement.order)
             : Promise.resolve(true)
       })
       continue

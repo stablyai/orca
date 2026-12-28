@@ -300,7 +300,7 @@ export type RepoSlice = {
     groupId: string,
     options: DeleteProjectGroupWithContainedProjectsOptions
   ) => Promise<DeleteProjectGroupWithContainedProjectsResult>
-  changeRootPlacementOrder: (
+  changeSidebarPlacementOrder: (
     repo: Repo,
     expected: ProjectGroupMembershipOverride,
     order?: number

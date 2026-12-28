@@ -40,7 +40,19 @@ export function getRenderRowSidebarKey(row: RenderRow): string | null {
   return null
 }
 
+// Cmd+J identifies a logical project. A split project has one rendered key per placement.
+export function matchesProjectHeaderKey(key: string, target: string): boolean {
+  return (
+    key === target ||
+    ((target.startsWith('repo:') || target.startsWith('project:')) &&
+      key.startsWith(`${target}::placement:[`))
+  )
+}
+
 export function rowKeyMatchesRenderRow(row: RenderRow, rowKey: string): boolean {
+  if (row.type === 'header') {
+    return matchesProjectHeaderKey(row.key, rowKey)
+  }
   if (row.type === 'folder-workspace' && rowKey === folderWorkspaceKey(row.folderWorkspace.id)) {
     return true
   }

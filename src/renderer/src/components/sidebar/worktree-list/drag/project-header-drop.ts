@@ -54,7 +54,7 @@ export function getProjectGroupOrderForSidebarDrop(args: {
   siblings: readonly Repo[]
   dropIndex: number
   repoOrderRankById?: ReadonlyMap<string, number>
-}): number {
+}): number | null {
   const ordered = args.siblings.slice()
   if (ordered.length === 0) {
     return 0
@@ -76,11 +76,8 @@ export function getProjectGroupOrderForSidebarDrop(args: {
   if (after === undefined) {
     return before + 1
   }
-  if (after > before) {
-    return before + (after - before) / 2
-  }
-  // Equal legacy ranks have no interior numeric slot; retain a finite deterministic anchor.
-  return before + 1
+  const middle = before / 2 + after / 2
+  return middle > before && middle < after ? middle : null
 }
 
 export function measureProjectHeaderDragRects(
