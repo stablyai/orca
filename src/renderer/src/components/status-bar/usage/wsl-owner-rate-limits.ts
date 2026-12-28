@@ -94,7 +94,11 @@ export function wslOwnerRateLimits(
     // Rows match these by account id, and a saved account belongs to one distro.
     inactiveClaudeAccounts: local.inactiveClaudeAccounts,
     inactiveCodexAccounts: local.inactiveCodexAccounts,
-    copilot: copilotReading,
+    // A failed probe alone does not establish a Copilot account on either side.
+    copilot:
+      copilotReading?.status === 'error' && !copilotAuthConfigured && !isSetUpHere(local, 'copilot')
+        ? null
+        : copilotReading,
     copilotAuthConfigured,
     grok: grokReading,
     grokAuthConfigured,
