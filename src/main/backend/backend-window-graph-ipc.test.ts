@@ -65,7 +65,11 @@ import {
   BACKEND_RUNTIME_RPC_LIMITS,
   BackendRuntimeCoreIpcInvokeParamsSchema
 } from '#shared/backend/backend-runtime-contract'
-import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
+import {
+  BackendPortRpc,
+  type BackendPort,
+  type BackendPortRpcCallOptions
+} from '#shared/backend/backend-port-rpc'
 import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from '#shared/backend/backend-window-host-contract'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
@@ -624,8 +628,12 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       { limits: BACKEND_RUNTIME_RPC_LIMITS }
     )
     const control = {
-      callRuntimeControl: (method: string, params: unknown, signal?: AbortSignal) =>
-        mainRpc.call(method, params, signal)
+      callRuntimeControl: (
+        method: string,
+        params: unknown,
+        signal?: AbortSignal,
+        options?: BackendPortRpcCallOptions
+      ) => mainRpc.call(method, params, signal, options)
     }
     const callHost = (params: unknown) =>
       backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params)
@@ -711,12 +719,12 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       }
       const drainMainFinish = await fillQueue()
 
-      // Finish reload while the queue is full: both loadFinished and window:visibility are refused.
+      // Finish reload while the queue is full: the final window table must survive.
       mainWin.webContents.emit('did-finish-load')
       await Promise.resolve()
       await Promise.resolve()
 
-      // Drain every queued call; reloaded renderer syncs its graph, but delivery is still suspended.
+      // Delivery resumes without another window event.
       await drainMainFinish()
       await syncMainGraph('gen-2')
       const handleA = (await runtime.parts.queries.listTerminals()).terminals.find(
@@ -724,12 +732,6 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       )!.handle
       await vi.waitFor(() => expect(backendRpc.pendingCount).toBe(0))
       mainWin.webContents.send.mockClear()
-      expect((await runtime.parts.queries.terminalFocus.focus(handleA)).navigated).toBe(false)
-      expect(mainWin.webContents.send).not.toHaveBeenCalled()
-
-      // Any later window event sends the row with loading=false; next command arrives once.
-      mainWin.win.emit('focus')
-      await vi.waitFor(() => expect(mainRpc.pendingCount).toBe(0))
       const res = await runtime.parts.queries.terminalFocus.focus(handleA)
       await vi.waitFor(() => expect(backendRpc.pendingCount).toBe(0))
       expect(res.navigated).toBe(true)
@@ -778,6 +780,13 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
         worktreeId: WORKTREE_B,
         leafId: LEAF_B
       })
+
+      const drainClose = await fillQueue()
+      secondWin.win.closeNow()
+      mainWin.win.closeNow()
+      await drainClose()
+      expect(windowSurface.current?.hasWindow?.(41)).toBe(false)
+      expect(windowSurface.current?.hasWindow?.(42)).toBe(false)
     } finally {
       visibility.dispose()
       lifecycle.dispose()

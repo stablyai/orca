@@ -14,7 +14,10 @@ import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-
 import { installBackendDesktopSync } from './backend-desktop-sync'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
-import { registerBackendLimitsIpcHandlers } from './backend-limits-ipc-registration'
+import {
+  createBackendLimitsWindowSync,
+  registerBackendLimitsIpcHandlers
+} from './backend-limits-ipc-registration'
 import { registerBackendNativeChatIpcHandlers } from './backend-native-chat-ipc-registration'
 import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
@@ -84,12 +87,7 @@ export async function registerBackendIpcRows(
   registerCleanup(installBackendPowerSignals(ipcOptions))
   registerCleanup(installBackendWslReask(ipcOptions))
   registerCleanup(registerBackendAccountsIpcHandlers({ ...ipcOptions, notifyHost }))
-  registerCleanup(
-    registerBackendLimitsIpcHandlers({
-      ...ipcOptions,
-      applyStatusBarVisibility
-    })
-  )
+  registerCleanup(registerBackendLimitsIpcHandlers(ipcOptions))
   registerCleanup(registerBackendLocalToolsIpcHandlers(ipcOptions))
   registerBackendCoreIpcHandlers({
     ...ipcOptions,
@@ -131,7 +129,11 @@ export async function registerBackendIpcRows(
     coreIpcHost,
     callHost,
     notifyHost,
-    setWindowSurface
+    setWindowSurface,
+    applyStatusBarVisibility,
+    syncLimitsWindows: services.accountServices
+      ? createBackendLimitsWindowSync(services.accountServices.rateLimits, hostSend)
+      : undefined
   })
   senderCleanups.push(relays.onSenderCleanup)
   registerCleanup(relays.dispose)
