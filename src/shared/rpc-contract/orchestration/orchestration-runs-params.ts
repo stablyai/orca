@@ -6,6 +6,7 @@ import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../orchestration/orchestration-
 export const RunCreateParams = lazyZodSchema(() =>
   z.object({
     objective: requiredString('Missing --objective'),
+    shared: OptionalBoolean,
     from: requiredString('Missing coordinator terminal')
   })
 )

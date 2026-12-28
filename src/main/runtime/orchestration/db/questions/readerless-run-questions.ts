@@ -4,11 +4,11 @@ import { stampQuestionTakes } from '../messages/mail-taker'
 import { noteRunQuestionTakers } from './run-question-takers'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 
-/** A Run no one reads mail for: no coordinator, or one that is the chat `retiredChat` names. */
-function readerless(run: RunRow, retiredChat?: string): boolean {
+/** A Run no one reads mail for: no coordinator, or one of the chats `retiredChats` names. */
+function readerless(run: RunRow, retiredChats: readonly string[]): boolean {
   const key = runCoordinatorKey(run)
   if (key.terminalHandle === null && key.paneKey === null) {
-    return key.orcaSessionId === null || key.orcaSessionId === retiredChat
+    return key.orcaSessionId === null || retiredChats.includes(key.orcaSessionId)
   }
   return false
 }
@@ -18,10 +18,22 @@ function readerless(run: RunRow, retiredChat?: string): boolean {
 export function dropReaderlessRunQuestions(
   db: OrchestrationDb,
   runId: string,
-  retiredChat?: string
+  retiredChats: readonly string[] = []
 ): void {
   const run = db.runs.getRun(runId)
-  if (!run || !readerless(run, retiredChat)) {
+  if (!run) {
+    return
+  }
+  const hasReader = run.shared
+    ? db.db
+        .prepare(
+          `SELECT 1 FROM shared_run_coordinators WHERE run_id = ?
+           AND (orca_session_id IS NULL OR orca_session_id NOT IN (SELECT value FROM json_each(?))
+             OR terminal_handle IS NOT NULL OR pane_key IS NOT NULL) LIMIT 1`
+        )
+        .get(runId, JSON.stringify(retiredChats))
+    : !readerless(run, retiredChats)
+  if (hasReader) {
     return
   }
   noteRunQuestionTakers(db, runId)

@@ -247,3 +247,13 @@ export function deleteExpiredOrchestrationRows(
   })
   return next
 }
+
+/** A Run used without a live pane (shared or headless) stays recent; at most one write an hour. */
+export function refreshPaneLessRunActivity(db: OrchestrationDb, runId: string): void {
+  db.db
+    .prepare(
+      `UPDATE runs SET updated_at = datetime('now')
+       WHERE id = ? AND julianday(updated_at) <= julianday('now', '-1 hour')`
+    )
+    .run(runId)
+}

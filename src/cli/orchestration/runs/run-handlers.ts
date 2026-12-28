@@ -13,8 +13,10 @@ import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { withReceiptNext } from '../receipt-next-text'
 import {
   findRunOlderRuntimeWillUnbind,
-  olderRuntimeUnboundRunNext
+  olderRuntimeUnboundRunNext,
+  requireSharedRunRuntime
 } from '../recovery/older-runtime-run-binding'
+import { ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
@@ -22,6 +24,9 @@ const RUN_LIST_DEFAULT_LIMIT = 10
 
 export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   'orchestration run-create': async ({ flags, client, json }) => {
+    if (flags.has('shared')) {
+      await requireSharedRunRuntime(client)
+    }
     const from = await resolveCoordinatorTerminalHandle(flags, client)
     const unboundRunId = await findRunOlderRuntimeWillUnbind(client, from).catch(() => null)
     // The CLI adds `next` itself for an older host.
@@ -33,8 +38,12 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
       'orchestration.runCreate',
       {
         objective: getRequiredStringFlag(flags, 'objective'),
+        ...(flags.has('shared') ? { shared: true } : {}),
         from
-      }
+      },
+      flags.has('shared')
+        ? { orchestrationCapability: ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY }
+        : undefined
     )
     if (unboundRunId && unboundRunId !== result.result.run.id) {
       result.result.next = olderRuntimeUnboundRunNext(unboundRunId)
@@ -174,6 +183,11 @@ function formatDisplacedCoordinator(previous: DisplacedCoordinator): string {
   return warning ? `${line}\nWarning: ${warning}` : line
 }
 
-function runFields(run: { id: string; objective: string; legacy?: number }) {
-  return { runId: run.id, objective: run.objective, legacy: run.legacy ? true : undefined }
+function runFields(run: { id: string; objective: string; legacy?: number; shared?: number }) {
+  return {
+    runId: run.id,
+    objective: run.objective,
+    legacy: run.legacy ? true : undefined,
+    shared: run.shared ? true : undefined
+  }
 }

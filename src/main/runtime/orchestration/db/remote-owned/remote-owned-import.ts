@@ -59,7 +59,7 @@ export function importRemoteOwnedItem(
     name: string
     notify?: (handle: string, messageType: string) => void
     /** The Run's coordinating chat when it was deleted, so a new question there is told at once. */
-    deletedChat?: (run: RunRow) => string | undefined
+    deletedChats?: (db: OrchestrationDb, run: RunRow) => string[]
   } = { name: server.environment_id }
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
@@ -101,7 +101,7 @@ export function importRemoteOwnedItem(
         parsed.value.taskId &&
         !getRemoteDispatch(db, parsed.value.dispatchId)
       )
-      return importWorkerMail(db, link, parsed.value, options.deletedChat)
+      return importWorkerMail(db, link, parsed.value, options.deletedChats)
     }
     crewChanged = !parsed.value.progress
     return importWorkerState(db, link, parsed.value)
@@ -176,7 +176,7 @@ function importWorkerMail(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
   mail: RemoteOwnedWorkerMail,
-  deletedChat: ((run: RunRow) => string | undefined) | undefined
+  deletedChats: ((db: OrchestrationDb, run: RunRow) => string[]) | undefined
 ): ImportedRemoteOwnedMail | undefined {
   if (mail.dispatchId && mail.taskId) {
     adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
@@ -227,7 +227,7 @@ function importWorkerMail(
   if (mail.message.type === 'question') {
     // No one coordinates the Run here now, or its chat was deleted: its worker there is told at once.
     const run = db.runs.getRun(link.run_id)
-    dropReaderlessRunQuestions(db, link.run_id, run && deletedChat?.(run))
+    dropReaderlessRunQuestions(db, link.run_id, run ? deletedChats?.(db, run) : [])
   }
   return { to, type: mail.message.type }
 }

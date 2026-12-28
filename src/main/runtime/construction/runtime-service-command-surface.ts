@@ -105,6 +105,7 @@ export type RuntimeServiceCommandSurface = {
   waitForMessage: RuntimeMessageWaiters['wait']
   notifyMessageWaiters: RuntimeMessageWaiters['notify']
   cancelMessageWaiters: RuntimeMessageWaiters['cancel']
+  cancelDepartedMessageWaiters: RuntimeMessageWaiters['cancelDeparted']
 }
 
 type RuntimeServiceCommandOwners = {
@@ -250,6 +251,7 @@ export function installRuntimeServiceCommandSurface(
     reclaimBrowserForDesktop: browsers.reclaimForDesktop.bind(browsers),
     waitForMessage: waiters.wait.bind(waiters),
     notifyMessageWaiters: waiters.notify.bind(waiters),
-    cancelMessageWaiters: waiters.cancel.bind(waiters)
+    cancelMessageWaiters: waiters.cancel.bind(waiters),
+    cancelDepartedMessageWaiters: waiters.cancelDeparted.bind(waiters)
   } satisfies Partial<RuntimeServiceCommandSurface>)
 }

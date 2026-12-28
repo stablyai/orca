@@ -17,6 +17,7 @@ import {
   workerRunBindingRefusal
 } from '../../../../orchestration/db/runs/worker-run-binding'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { headlessCoordinatorKey } from '../../../../orchestration/addressing/headless-coordinator-key'
 
 export type RunScopeParams = {
   runId?: string
@@ -62,7 +63,10 @@ export function orchestrationCallerIdentity(
     return caller.session
   }
   const party = resolveDeclaredCallerParty(caller.handle, runtime.getOrchestrationDb())
-  return { ...party, paneKey: caller.paneKey ?? null }
+  return {
+    ...party,
+    paneKey: headlessCoordinatorKey(caller.handle) ?? caller.paneKey ?? null
+  }
 }
 
 export type OrchestrationCallerParams = {

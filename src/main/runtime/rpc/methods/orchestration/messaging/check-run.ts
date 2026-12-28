@@ -238,6 +238,14 @@ export async function checkRunMailbox(
 
   const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
   const runCheck = Promise.withResolvers<void>()
+  const stillReads = (): boolean => {
+    try {
+      revalidateConsumer()
+      return true
+    } catch {
+      return false
+    }
+  }
   const rearmRelays = setInterval(() => {
     try {
       runtime.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
@@ -256,6 +264,7 @@ export async function checkRunMailbox(
               typeFilter: typeFilter as string[] | undefined,
               timeoutMs: remainingMs,
               runCheck: runCheck.promise,
+              stillReads,
               signal
             })
       try {
