@@ -23,8 +23,10 @@ import {
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { pruneWorkspaceCleanupScanSnapshots } from '../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
 import { pruneWorkspaceSpaceAnalysisSnapshots } from '../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
-import { findExactRepoOwner } from '../../../workspaces/catalog/worktree-host-ownership'
-import { hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
+import {
+  findExactRepoOwner,
+  hasConflictingStoredWorktreeOwner
+} from '../../../workspaces/catalog/worktree-host-ownership'
 import {
   buildDisconnectedDetectedWorktrees,
   buildFolderDetectedWorktrees
