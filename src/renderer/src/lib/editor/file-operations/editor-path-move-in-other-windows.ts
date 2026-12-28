@@ -182,23 +182,28 @@ export function followEditorPathMovesOfOtherWindows(verify: VerifyDestinations):
       const files = openFilesOnMove(move, move.fromPath)
       const letGo = holdMovedPath(move, files)
       const timer = setTimeout(release, UNFINISHED_MOVE_MS)
+      // Holds autosaves for the old path and waits for one under way; the release schedules them again.
+      const quiesced = Promise.allSettled(
+        files.map(({ id }) => requestEditorSaveQuiesce({ fileId: id, hold: true }))
+      )
       releases.set(move.operationId, () => {
         clearTimeout(timer)
         releases.delete(move.operationId)
         letGo()
+        void quiesced.then((holds) =>
+          holds.forEach((hold) => hold.status === 'fulfilled' && hold.value())
+        )
       })
-      // Cancels autosaves already scheduled for the old path and waits for one under way.
-      void Promise.allSettled(files.map(({ id }) => requestEditorSaveQuiesce({ fileId: id }))).then(
-        () =>
-          post({
-            phase: 'held',
-            operationId: move.operationId,
-            windowKey: currentWindowKey(),
-            renames: placementsRenamedHere(
-              useAppStore.getState(),
-              openFilesOnMove(move, move.fromPath)
-            )
-          })
+      void quiesced.then(() =>
+        post({
+          phase: 'held',
+          operationId: move.operationId,
+          windowKey: currentWindowKey(),
+          renames: placementsRenamedHere(
+            useAppStore.getState(),
+            openFilesOnMove(move, move.fromPath)
+          )
+        })
       )
     } else if (phase === 'moved') {
       last = last

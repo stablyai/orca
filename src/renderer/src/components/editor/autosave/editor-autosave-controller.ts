@@ -162,8 +162,8 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       const discard = 'fileId' in detail && detail.discard === true
       if ('fileId' in detail) {
         matchingFiles = state.openFiles.filter((file) => file.id === detail.fileId)
-        // Views can republish discarded text while writes drain; keep autosave held until cleanup finishes.
-        if (discard) {
+        // Views can republish discarded text while writes drain, and a moving file must not be written at its old path; hold autosave until the caller is done.
+        if (discard || detail.hold) {
           release = holdAutoSave(new Set(matchingFiles.map((f) => editorFileHoldKey(state, f))))
         }
       } else {

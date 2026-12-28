@@ -8,6 +8,13 @@ import { remapOpenEditorTabsForPathChange } from '@/lib/editor/file-operations/r
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
+import { attachEditorAutosaveController } from '@/components/editor/autosave/editor-autosave-controller'
+import {
+  createFakeEditorDisk,
+  stubEditorWindowWithDisk,
+  withLoadedBaselines
+} from '@/components/editor/autosave/editor-autosave-controller-test-fixture'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { registerPendingEditorFlush } from '../buffers/editor-pending-flush'
 import {
@@ -64,6 +71,7 @@ beforeEach(async () => {
 afterEach(() => {
   unregister()
   main.close()
+  vi.useRealTimers()
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
   vi.unstubAllGlobals()
 })
@@ -220,6 +228,46 @@ it('a window answers a rename only after its own write of the file has landed', 
   stopFollowing()
 
   expect(events).toEqual(['write landed', 'held'])
+})
+
+// Data loss: text stayed off the disk for good after another window's rename failed, or was written to the old path during it.
+it('autosave waits for a rename in another window and resumes when it fails', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ [NOTE]: 'before' }))
+  useAppStore.setState({
+    settings: {
+      ...getDefaultSettings('/home/u'),
+      editorAutoSave: true,
+      editorAutoSaveDelayMs: 1000
+    }
+  })
+  const detach = attachEditorAutosaveController(withLoadedBaselines(useAppStore, disk))
+  const stopFollowing = followEditorPathMovesOfOtherWindows(() => {})
+  const otherWindow = new BroadcastChannel('orca:editor-path-moves')
+  const startMove = async (move: typeof MOVE): Promise<void> => {
+    const held = Promise.withResolvers<void>()
+    otherWindow.onmessage = () => held.resolve()
+    otherWindow.postMessage({ phase: 'started', move })
+    await held.promise
+  }
+  const { id } = note()!
+  state().setEditorDraft(id, 'typed')
+  state().markFileDirty(id, true)
+  await startMove(MOVE)
+  state().setEditorDraft(id, 'typed more')
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(disk.files.get(NOTE)).toBe('before')
+
+  otherWindow.postMessage({ phase: 'failed', move: MOVE })
+  // Messages arrive in order, so this answer means the failure was handled.
+  await startMove({ ...MOVE, operationId: 'move-2', fromPath: OTHER })
+  await vi.advanceTimersByTimeAsync(5000)
+  otherWindow.close()
+  stopFollowing()
+  detach()
+
+  expect(disk.files.get(NOTE)).toBe('typed more')
+  expect(note()?.isDirty).toBe(false)
 })
 
 it('a rename waits for the open window that shows the file, not for a closed one', async () => {
