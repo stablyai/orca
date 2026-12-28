@@ -41,9 +41,9 @@ it('compiles the simple and the full chat app plugin against the shipped types',
   vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
   expect(await typeErrors('simple')).toEqual([])
   expect(await typeErrors('full')).toEqual([])
-}, 60_000)
+})
 
 it('gives plugins no chat types while chat apps are switched off', async () => {
   vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
   expect((await typeErrors('simple')).join('\n')).toContain("Property 'chat' does not exist")
-}, 60_000)
+})
