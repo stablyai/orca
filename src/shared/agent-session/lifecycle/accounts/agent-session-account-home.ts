@@ -13,6 +13,13 @@ export type LegacyAgentSessionAccountHome = {
   path: string
 }
 
+export function offersOpenCodeProviders(
+  available: readonly string[],
+  required?: readonly string[]
+): boolean {
+  return required?.every((key) => available.includes(key)) ?? false
+}
+
 export type OpenCodeAccountLocator =
   | { kind: 'managed'; managedProfileId: string; requiredIntegrations?: string[] }
   // The user's own environment, read at every launch.

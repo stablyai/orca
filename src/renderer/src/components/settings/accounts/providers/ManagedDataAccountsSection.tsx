@@ -1,3 +1,4 @@
+import { offersOpenCodeProviders } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { useEffect, useState } from 'react'
 import { Copy, RefreshCw } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
@@ -308,7 +309,8 @@ export function ManagedDataAccountsSection({
                         (account) =>
                           account.id !== removeId &&
                           account.signedOutAt === undefined &&
-                          !pausedAccounts?.isPaused(provider, account.id)
+                          !pausedAccounts?.isPaused(provider, account.id) &&
+                          offersOpenCodeProviders(account.integrations, removing?.integrations)
                       ) && (
                         <>
                           {' '}

@@ -1,6 +1,9 @@
 import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
-import type { OpenCodeAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  offersOpenCodeProviders,
+  type OpenCodeAgentSessionAccountHome
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readPausedAccountIds } from '#shared/settings/paused-accounts'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
@@ -51,7 +54,7 @@ export function replacementOpenCodeHome(
   const now = Date.now()
   const eligible = accounts.filter(
     (account) =>
-      required?.every((key) => account.integrations.includes(key)) &&
+      offersOpenCodeProviders(account.integrations, required) &&
       !profileSkipReason(account, paused, settings.accountCooldowns?.opencode ?? {}, now)
   )
   const selected = eligible.find((account) => account.id === activeAccountId) ?? eligible[0]

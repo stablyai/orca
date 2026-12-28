@@ -1,3 +1,4 @@
+import { offersOpenCodeProviders } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
 import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
@@ -420,6 +421,19 @@ describe('OpenCode account removal', () => {
     expect(current.setOption.mock.calls.some(([pick]) => pick.key === 'model')).toBe(false)
     expect(await listDividers(current)).toHaveLength(0)
     expect(dispatchedText(current.dispatch.mock.calls[1]!)).toContain('Remember the blue folder')
+  })
+
+  it('needs one login covering all providers for a saved chat with no known model', async () => {
+    const { current, remove, accounts } = await openChat()
+    const required = ['fake', 'other']
+    expect(accounts.some((a) => offersOpenCodeProviders(a.integrations, required))).toBe(false)
+    accounts[1]!.integrations.push('other')
+    expect(offersOpenCodeProviders(accounts[1]!.integrations, required)).toBe(true)
+    await remove()
+    await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
+    expect(current.store.getRecord(SESSION)?.accountHome).toMatchObject({
+      locator: { managedProfileId: accounts[1]!.id }
+    })
   })
 
   it('keeps a chosen default agent when removal interrupts the previous agent', async () => {
