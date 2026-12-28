@@ -5,6 +5,7 @@ import { readFencedCodeBlock } from './telegram-markdown-code'
 import { holdMarkdownEscapes, releaseMarkdownEscapes } from './telegram-markdown-escapes'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
+import { decodeHtmlEntities } from '#shared/text/html-entities'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
@@ -69,13 +70,13 @@ function formatInlineMarkdown(raw: string): string {
         CODE_PLACEHOLDER,
         (_m, i: string) => codeSpans[Number(i)] ?? ''
       )
-      linkPlaceholders.push(`<a href="${escapeAttr(url)}">${plainLabel}</a>`)
+      linkPlaceholders.push(`<a href="${escapeAttr(decodeHtmlEntities(url))}">${plainLabel}</a>`)
       return `\uE000LINK${idx}\uE001`
     },
     { includeImages: true }
   )
   text = text.replace(AUTOLINK, (_link, address: string) => {
-    linkPlaceholders.push(escapeTelegramHtml(address))
+    linkPlaceholders.push(escapeTelegramHtml(decodeHtmlEntities(address)))
     return `\uE000LINK${linkPlaceholders.length - 1}\uE001`
   })
   text = formatInlineEmphasis(text)

@@ -3,18 +3,28 @@ import {
   MAX_WINDOWS_PATH_ROOT_LENGTH,
   windowsPathLength
 } from '#shared/markdown/windows-path-text'
+import { decodeMarkdownEntity } from '#shared/text/html-entities'
 
 // Backslash escapes (`snake\_case`) as placeholders, so that escaped characters never format text.
 const ESCAPE = /\\([!-/:-@[-`{-~])/g
 const PLACEHOLDER = /\uE000ESC(\d+)\uE001/g
+const ENTITY = /&(?:#x[\da-f]{1,6}|#\d{1,7}|[a-z][a-z\d]{0,31});/gi
 
 // Why: Markdown never escapes a letter or digit, so a word that does (`app\[slug]\page.tsx`) is a Windows path.
 const PATH_SEPARATOR = /\\[a-z0-9]/i
 
+const placeholder = (char: string): string => `\uE000ESC${char.charCodeAt(0)}\uE001`
+
 export function holdMarkdownEscapes(text: string): string {
-  if (!text.includes('\\')) {
-    return text
-  }
+  const held = text.includes('\\') ? holdBackslashEscapes(text) : text
+  // `&lt;` and `&nbsp;` read as their characters; like an escaped one, punctuation never formats text.
+  return held.replace(ENTITY, (entity) => {
+    const char = decodeMarkdownEntity(entity)
+    return /^[!-/:-@[-`{-~]$/.test(char) ? placeholder(char) : char
+  })
+}
+
+function holdBackslashEscapes(text: string): string {
   return text.replace(/\S+/g, (word) => {
     if (PATH_SEPARATOR.test(word)) {
       return word
@@ -25,7 +35,7 @@ export function holdMarkdownEscapes(text: string): string {
         const before = word.slice(Math.max(0, at - MAX_WINDOWS_PATH_ROOT_LENGTH), at)
         pathEnd = at + windowsPathLength(before, word.slice(at, at + MAX_WINDOWS_PATH_LENGTH))
       }
-      return at < pathEnd ? escape : `\uE000ESC${char.charCodeAt(0)}\uE001`
+      return at < pathEnd ? escape : placeholder(char)
     })
   })
 }

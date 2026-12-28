@@ -196,6 +196,16 @@ describe('telegram-format', () => {
     )
   })
 
+  it('shows a character reference as its character, but not in code or after a backslash', () => {
+    expect(
+      markdownToTelegramHtml(
+        'Tom &amp; Jerry &lt;br&gt;&nbsp;&#42;x&#42; `&lt;` \\&lt; [r](https://a.example/?a=1&amp;b=2)'
+      )
+    ).toBe(
+      'Tom &amp; Jerry &lt;br&gt;\u00a0*x* <code>&amp;lt;</code> &amp;lt; <a href="https://a.example/?a=1&amp;b=2">r</a>'
+    )
+  })
+
   it('never cuts a surrogate pair or an opening tag when chunking', () => {
     const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
     const emoji = chunkTelegramHtml(`x${'😀'.repeat(2050)}`)
