@@ -260,7 +260,7 @@ export class ProviderRelayChannel {
     const settle = !relayIds && instance ? captureProviderRelayInventory(instance) : null
     const reply = await this.client.request<ProviderRelayListResult>(
       'relayList',
-      loginSaves.track ? { relayIds, saves: true } : relayIds ? { relayIds } : undefined,
+      { relayIds, saves: loginSaves.track ? true : undefined },
       timeoutMs
     )
     if (

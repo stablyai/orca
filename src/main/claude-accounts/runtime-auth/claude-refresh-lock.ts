@@ -32,8 +32,8 @@ export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnS
 
 type Owner = { pid: number; parentPid?: number }
 type Stop = (owner: Owner | 'unknown' | 'free') => void
-const waiting = new Map<string, Set<Stop>>()
-let polling = false
+const waiting = new Map<string, Map<symbol, Stop>>()
+let reading = 0
 
 function waitForRelease(
   child: ProviderChild,
@@ -41,38 +41,39 @@ function waitForRelease(
   startingUntil: number,
   interrupt?: () => void
 ): Promise<void> {
-  const { env, cwd } = spec
+  const { env, cwd, lifetime } = spec
   const { configDir, home } = auth.claudeLoginPaths(env, cwd)
   const lock = resolve(configDir ?? resolve(home, '.claude'), '.oauth_refresh.lock')
   return new Promise((done) => {
-    let stops: Set<Stop> | undefined
+    const id = Symbol()
+    let stops: Map<symbol, Stop> | undefined
     const began = performance.now()
-    const login = () =>
-      withTimeout(auth.checkClaudeLogin(env, undefined, undefined, cwd), 1000, { due: false })
-    let record: (() => void) | undefined
+    const login = (fresh = false) => {
+      const check = auth.checkClaudeLogin(env, undefined, undefined, cwd, fresh)
+      return withTimeout(check, 1000, { due: false })
+    }
+    const starting = () => !child.stdout.readableDidRead && performance.now() < startingUntil
+    let before: ReturnType<typeof login> | undefined
+    let moment: LoginSaveResult['moment'] = 'renewing'
     let closed = false
+    let initial: NodeJS.Timeout | undefined
     const deadline = setTimeout(finish, interrupt ? RELAY_WAIT_MS : CLAUDE_REFRESH_WAIT_MS)
     function finish(): void {
       clearTimeout(deadline)
       child.off('exit', finish)
-      if (stops?.delete(check) && !stops.size) {
-        waiting.delete(lock)
-      }
-      record?.()
+      clearTimeout(initial)
+      stops?.delete(id)
       closed = true
       done()
-    }
-    function observeSave(moment: LoginSaveResult['moment']): void {
-      const before = login()
-      record = () => {
+      if (before) {
         const ms = performance.now() - began
         const exited = child.leaderExited || child.exitCode !== null || child.signalCode !== null
-        void Promise.all([before, login()]).then(([old, current]) => {
+        void Promise.all([before, login(true)]).then(([old, current]) => {
           let outcome: LoginSaveResult['outcome'] = exited ? 'exited' : 'unverified'
           if (ms >= RELAY_WAIT_MS) {
             outcome = 'limit'
-          } else if (!exited && old.expiresAt !== undefined && current.expiresAt !== undefined) {
-            outcome = current.expiresAt > old.expiresAt ? 'saved' : 'gave_up'
+          } else if (old.expiresAt && current.expiresAt) {
+            outcome = current.expiresAt > old.expiresAt ? 'saved' : exited ? 'exited' : 'gave_up'
           }
           const wait = ms < 1000 ? '<1s' : ms < 10000 ? '1-10s' : ms < 30000 ? '10-30s' : '30s+'
           if (loginSaveResults.length < 64) {
@@ -82,7 +83,8 @@ function waitForRelease(
       }
     }
     const check: Stop = (owner) => {
-      if (owner === 'free' && performance.now() >= startingUntil) {
+      clearTimeout(initial)
+      if (owner === 'free' && !starting()) {
         return finish()
       }
       if (typeof owner === 'object') {
@@ -93,7 +95,8 @@ function waitForRelease(
         startingUntil = 0
       }
       if (interrupt) {
-        observeSave(startingUntil ? 'starting' : 'renewing')
+        moment = startingUntil ? 'starting' : 'renewing'
+        before = login()
         interrupt()
         interrupt = undefined
       }
@@ -104,19 +107,15 @@ function waitForRelease(
         return
       }
       startingUntil = due ? startingUntil : 0
-      stops = waiting.get(lock) ?? new Set<Stop>()
-      waiting.set(lock, stops)
-      stops.add(check)
-      if (!polling) {
-        void poll()
+      initial = due ? undefined : setTimeout(finish, 250)
+      stops = waiting.get(lock) ?? new Map()
+      if (!waiting.has(lock)) {
+        waiting.set(lock, stops)
+        void poll(lock, stops)
       }
+      stops.set(id, check)
     }
-    if (
-      !child.stdout.readableDidRead &&
-      performance.now() < startingUntil &&
-      spec.lifetime !== 'one-shot' &&
-      auth.claudeRenewsStoredLogin(env)
-    ) {
+    if (starting() && lifetime !== 'one-shot' && auth.claudeRenewsStoredLogin(env)) {
       void login().then(({ due, expiresAt }) =>
         start(due && (!expiresAt || expiresAt <= Date.now() + 300_000))
       )
@@ -130,11 +129,8 @@ async function lockOwner(lock: string): Promise<Owner | 'unknown' | 'free'> {
   const stat = await fs
     .lstat(lock)
     .catch((error: unknown) => (isDefinitiveAbsence(error) ? null : undefined))
-  if (stat === undefined) {
-    return 'unknown'
-  }
   if (!stat || Date.now() - stat.mtimeMs >= 60_000) {
-    return 'free'
+    return stat === undefined ? 'unknown' : 'free'
   }
   const { handle } = await files.openLocalRegularFile(`${lock}.owner`)
   try {
@@ -145,22 +141,21 @@ async function lockOwner(lock: string): Promise<Owner | 'unknown' | 'free'> {
   }
 }
 
-async function poll(): Promise<void> {
-  polling = true
-  // Share one lookup per folder. A hung filesystem occupies only one worker. Each child times out independently.
+async function poll(lock: string, stops: Map<symbol, Stop>): Promise<void> {
   await Promise.resolve()
-  for (const [lock, stops] of waiting) {
-    const snapshot = [...stops]
+  // Leave workers available to the rest of the daemon even if two mounts stop responding.
+  if (reading < 2 && stops.size) {
+    reading++
+    const snapshot = [...stops.keys()]
     const owner = await lockOwner(lock).catch(() => 'unknown' as const)
-    for (const check of snapshot) {
-      if (stops.has(check)) {
-        check(owner)
-      }
+    reading--
+    for (const id of snapshot) {
+      stops.get(id)?.(owner)
     }
   }
-  if (waiting.size) {
-    setTimeout(() => void poll(), 100)
+  if (stops.size) {
+    setTimeout(() => void poll(lock, stops), 100)
   } else {
-    polling = false
+    waiting.delete(lock)
   }
 }

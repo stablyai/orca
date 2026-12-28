@@ -98,13 +98,14 @@ export async function checkClaudeLogin(
   env: NodeJS.ProcessEnv,
   now?: number,
   signal?: AbortSignal,
-  cwd?: string
+  cwd?: string,
+  fresh = false
 ): Promise<ClaudeLoginCheck> {
   throwIfSignalAborted(signal)
   const { configDir, home } = claudeLoginPaths(env, cwd)
   const key = `${configDir ?? ''}\0${home}`
   const cached = renewalChecks.get(key)
-  if (cached && (now ?? Date.now()) < cached.validUntil) {
+  if (cached && !fresh && (now ?? Date.now()) < cached.validUntil) {
     return waitForPromiseWithSignal(cached.check, signal)
   }
 
