@@ -243,6 +243,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)
 
+  readTaskOptions: NonNullable<Adapter['readTaskOptions']> = (input) =>
+    this.liveOwnerOrNull(input.sessionId)?.readTaskOptions?.(input)
+
   readOptions = (input: { sessionId: string; fence: number }) => {
     const reader = this.owner(input.sessionId).readOptions
     if (!reader) {

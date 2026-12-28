@@ -113,12 +113,13 @@ export function recordWorkerLaunchObservation(
   db: OrchestrationDb,
   dispatchId: string,
   observation: unknown
-): void {
+): boolean {
   try {
-    db.workerDispatches.mergeWorkerStartOptions(dispatchId, (json) =>
+    return db.workerDispatches.mergeWorkerStartOptions(dispatchId, (json) =>
       mergeWorkerLaunchObservation(json, observation)
     )
   } catch (error) {
     logWorkerLaunchObservationFailure(error)
+    return false
   }
 }

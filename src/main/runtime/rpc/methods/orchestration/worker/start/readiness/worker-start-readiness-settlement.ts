@@ -1,3 +1,7 @@
+import {
+  logWorkerLaunchObservationFailure,
+  recordWorkerLaunchObservation
+} from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { workerSelection } from '../../../../../../../../shared/orchestration/workers/worker-settings'
 import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
@@ -98,6 +102,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       }
     : await deliverWorkerDispatchPreamble({
         configured: workerSelection(args.launchReceipt.effective),
+        requested: args.launchReceipt.requested,
         runtime,
         db,
         structuredSession,
@@ -153,6 +158,16 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     setupReceipt: args.setupReceipt,
     effects
   })
+  const launch =
+    structuredSession && turnStart.acceptedMessageId
+      ? observedWorkerLaunch(
+          db,
+          args.dispatchId,
+          structuredSession,
+          turnStart.acceptedMessageId,
+          args.launchReceipt
+        )
+      : args.launchReceipt
   // A worker report can settle the dispatch while turn observation is outstanding.
   const currentWorker = db.workerDispatches.getWorkerDispatch(args.dispatchId)
   const alreadySettled = currentWorker && currentWorker.state !== 'starting'
@@ -161,6 +176,15 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     turnStart.queued === true &&
     db.workerTerminals.getWorkerTerminalResourceByOwner(args.dispatchId)?.ownership_state ===
       'owned'
+  if (structuredSession && turnStart.pendingMessageId) {
+    void confirmHeldBrief(
+      db,
+      args.dispatchId,
+      structuredSession,
+      turnStart.pendingMessageId,
+      args.launchReceipt
+    )
+  }
   if (turnStart.agentStarting && !alreadySettled) {
     // Its agent has not attached yet: the host hands the held brief over when it does.
     const worker = db.workerDispatches.markWorkerStartUnknown(
@@ -169,14 +193,6 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       turnStart.reason ?? describeUnobservedWorkerTurnStart(args.agent),
       effects
     )
-    if (structuredSession) {
-      void confirmHeldBrief(
-        db,
-        args.dispatchId,
-        structuredSession,
-        turnStart.agentStarting.clientMessageId
-      )
-    }
     return {
       runId: run.id,
       taskId: task.id,
@@ -259,7 +275,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     ...(reportedOutcome ? { workerOutcome: reportedOutcome } : {}),
     turnStart: queuedOnOwnWorker ? 'queued' : turnStart.verdict,
     setup: args.setupReceipt,
-    launch: args.launchReceipt,
+    launch,
     mode: args.mode,
     timeoutMs: args.timeoutMs,
     effects,
@@ -267,6 +283,42 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     residualResources: [],
     ...(warning ? { warning } : {})
   }
+}
+
+function observedWorkerLaunch(
+  db: OrchestrationDb,
+  dispatchId: string,
+  session: NonNullable<StructuredSession>,
+  clientMessageId: string,
+  receipt: OrchestrationWorkerLaunchReceipt
+): OrchestrationWorkerLaunchReceipt {
+  const { requested } = receipt
+  if (requested.agent !== 'hermes' || !requested.model) {
+    return receipt
+  }
+  let confirmed: Readonly<Record<string, string>> | undefined
+  try {
+    confirmed = session.host.deps.adapter.readTaskOptions?.({
+      sessionId: session.identity.sessionId,
+      dispatchId,
+      clientMessageId
+    })
+  } catch (error) {
+    logWorkerLaunchObservationFailure(error)
+    return receipt
+  }
+  if (!confirmed?.model || (requested.effort && confirmed.effort !== requested.effort)) {
+    return receipt
+  }
+  const launch = {
+    ...receipt,
+    effective: {
+      agent: requested.agent,
+      model: confirmed.model,
+      effort: confirmed.effort ?? null
+    }
+  }
+  return recordWorkerLaunchObservation(db, dispatchId, launch) ? launch : receipt
 }
 
 /** A worker whose agent turned its first-start Auto down on this account runs in Ask. */
@@ -289,9 +341,11 @@ async function workerPermissionWarning(session: StructuredSession): Promise<stri
 async function confirmHeldBrief(
   db: OrchestrationDb,
   dispatchId: string,
-  { host, identity }: NonNullable<StructuredSession>,
-  clientMessageId: string
+  session: NonNullable<StructuredSession>,
+  clientMessageId: string,
+  receipt: OrchestrationWorkerLaunchReceipt
 ): Promise<void> {
+  const { host, identity } = session
   try {
     const settled = await host.waitForSendSettlement(identity.sessionId, clientMessageId, {
       until: 'dispatched',
@@ -301,16 +355,32 @@ async function confirmHeldBrief(
     const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     if (
       submission?.dispatchState === 'accepted' &&
+      submission.clientMessageId === clientMessageId &&
       dispatch?.assignee_handle === identity.handle &&
-      !dispatch.capability_revoked_at &&
       db.workerStops.isDispatchProcessCurrent({
         dispatchId,
         paneKey: identity.paneKey,
         processIncarnation: identity.processIncarnation
-      }) &&
-      db.workerDispatches.getWorkerDispatch(dispatchId)?.stage === WORKER_AGENT_STARTING_STAGE
+      })
     ) {
-      confirmUnknownWorkerStart(db, dispatchId)
+      const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+      // A report revokes authority, but the accepted message still proves what ran.
+      if (reportedWorkerOutcome(worker)) {
+        observedWorkerLaunch(db, dispatchId, session, clientMessageId, receipt)
+        return
+      }
+      if (dispatch.capability_revoked_at || !worker) {
+        return
+      }
+      if (
+        worker.state === 'start_unknown' &&
+        (worker.stage === WORKER_AGENT_STARTING_STAGE || worker.stage === 'turn_start_unobserved')
+      ) {
+        confirmUnknownWorkerStart(db, dispatchId)
+      } else if (worker.state !== 'ready') {
+        return
+      }
+      observedWorkerLaunch(db, dispatchId, session, clientMessageId, receipt)
     }
   } catch (error) {
     console.warn('[orchestration] observing a held worker brief failed', dispatchId, error)

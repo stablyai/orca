@@ -12,6 +12,8 @@ import { admitAcpDispatch, rejectedAcpDispatch } from '../turns/acp-dispatch-rej
 import { compactAcpSession } from '../turns/acp-compact-dispatch'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
+import { modelConfirmationRejected } from '../turns/acp-model-confirmation'
+import { hermesWorkerSelection } from '../turns/hermes-worker-selection'
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
 import { acpSteerCommand, refuseLiveModelCommand } from '../turns/acp-pending-steers'
@@ -142,9 +144,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       const steersMail = mail && session.turns.steersMail
       const command =
         liveTurnId !== undefined && fallback.command ? refuseLiveModelCommand : fallback.command
+      const worker = hermesWorkerSelection(session, input)
       const prepared = await msgOptions.prepareAcpMessageOptions(
         session,
-        input.executionOptions,
+        worker?.selection ?? input.executionOptions,
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
         () => isCurrent() && !session.closeRequested,
         signal,
@@ -163,9 +166,26 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         await perm.flushDeferredAcpPermissionMode(session, this.writeBound(session, signal))
       }
       input.signal?.throwIfAborted()
+      if (worker?.seed) {
+        worker.assertConfirmed()
+        const { seed, selection } = worker
+        const bind = () => this.deps.bindWorkerModel?.(sessionId, fence, seed, selection.model)
+        // Retry a failed write before handing over the brief, while the same child owns the seed.
+        const bound = await bind()
+          ?.catch(() => isCurrent() && !signal?.aborted && bind())
+          .catch(() => false)
+        if (!bound) {
+          throw modelConfirmationRejected(
+            'Hermes could not save the worker model. Choose a listed model and try again'
+          )
+        }
+        signal?.throwIfAborted()
+      }
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
+      let ranOptions: Readonly<Record<string, string>> | undefined
       const commit = fallback.admitting(() => {
+        ranOptions = worker?.assertConfirmed()
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
         const fresh = !session.turns.running
@@ -176,16 +196,33 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
-            ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
+            ...(worker
+              ? { rejectBeforeStart: worker.rejectBeforeStart }
+              : msgOptions.acpTurnModelGuard(session, prepared.confirmedModel))
           },
           mail ? 'mail' : acpSteerMode(session, input.body)
         )
         if (fresh) {
           adoptSentAcpMode(session.options)
         }
+        const task = input.body.from?.orchestration
+        if (ranOptions && task?.message === 'task') {
+          session.admittedTask = {
+            dispatchId: task.dispatchId,
+            clientMessageId: input.clientMessageId,
+            options: ranOptions
+          }
+        }
         this.children.staleModels.admitted(sessionId, session.options)
       })
-      return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
+      const outcome = await admitAcpDispatch(
+        session,
+        input.admitFreshInput,
+        isCurrent,
+        commit,
+        signal
+      )
+      return outcome.state === 'admitted' && ranOptions ? { ...outcome, ranOptions } : outcome
     })
   }
 
@@ -271,6 +308,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   canSetOptionWhileIdle = (input: SetOptionInput): boolean =>
     childState.canSetAcpOptionWhileIdle(this.children.sessions.get(input.sessionId), input)
+
+  readTaskOptions: NonNullable<SessionAdapter['readTaskOptions']> = (input) => {
+    const session = this.session(input.sessionId)
+    const task = childState.isAcpReadySession(session) ? session.admittedTask : undefined
+    return task?.dispatchId === input.dispatchId && task.clientMessageId === input.clientMessageId
+      ? task.options
+      : undefined
+  }
 
   readOptions = async (input: { sessionId: string; fence: number }) =>
     readAcpLiveOptions(this.live(input.sessionId))

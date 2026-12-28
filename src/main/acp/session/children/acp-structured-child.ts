@@ -56,6 +56,8 @@ export type AcpStructuredChild = Pick<
   ) => Promise<StructuredAgentSessionProviderOpenResult>
   autoUnavailableByPolicy?: boolean
   resumed?: boolean
+  /** The chat had a provider session before this child, whether it loaded or replaced it. */
+  continuesChat?: boolean
   /** True once an unpooled child's login was retired (e.g. account switch or direct-login change). */
   loginInvalidated?: boolean
   /** True once an unpooled child's auth config was retired (`scope === 'auth'`). */

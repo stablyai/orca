@@ -73,14 +73,14 @@ export function updateWorkerObservation(
   db: OrchestrationDb,
   dispatchId: string,
   merge: (json: string) => string
-): void {
+): boolean {
   const worker = storedWorkerDispatch(db.db, dispatchId)
   if (!worker) {
-    return
+    return false
   }
   const options = merge(worker.start_options)
   if (options === worker.start_options) {
-    return
+    return true
   }
   const write = () => {
     const result = db.db
@@ -91,12 +91,9 @@ export function updateWorkerObservation(
     if (result.changes) {
       db.workerDockSources?.changedDispatch(dispatchId)
     }
+    return Boolean(result.changes)
   }
-  if (db.db.isTransaction) {
-    write()
-  } else {
-    runInImmediateTransaction(db, write)
-  }
+  return db.db.isTransaction ? write() : runInImmediateTransaction(db, write)
 }
 
 function storedWorkerDispatch(
@@ -112,10 +109,10 @@ function storedWorkerDispatch(
 }
 
 export class WorkerDispatchStore extends OrchestrationStore {
-  mergeWorkerStartOptions(dispatchId: string, merge: (json: string) => string): void {
-    return this.notifyCrewAfter('mergeWorkerStartOptions', dispatchId, () => {
+  mergeWorkerStartOptions(dispatchId: string, merge: (json: string) => string): boolean {
+    return this.notifyCrewAfter('mergeWorkerStartOptions', dispatchId, () =>
       updateWorkerObservation(this.orchestration, dispatchId, merge)
-    })
+    )
   }
 
   /** `from: 'start_unknown'` is a start whose turn was seen only later: it lifts the block that put on its Task. */

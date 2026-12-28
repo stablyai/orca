@@ -279,6 +279,7 @@ export async function initializeAcpStructuredSession(
   }
   assertStarting()
   child.resumed = started.kind !== 'new'
+  child.continuesChat = Boolean(resume)
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)

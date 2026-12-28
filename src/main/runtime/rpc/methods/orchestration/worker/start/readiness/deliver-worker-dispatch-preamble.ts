@@ -34,6 +34,7 @@ import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/
 import type { AgentMessageSource } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
+import type { OrchestrationWorkerLaunchSelection } from '../launch/worker-launch-preferences'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
@@ -47,6 +48,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   structuredSession: StructuredSession
   terminalHandle: string
   dispatchId: string
+  requested: OrchestrationWorkerLaunchSelection
   configured?: PreambleParams['configured']
   dispatchDepth: number
   runId: string
@@ -116,7 +118,13 @@ export async function deliverWorkerDispatchPreamble(args: {
     if (args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
       throw new Error('request_aborted')
     }
+    const { requested } = args
+    const selection =
+      requested.agent === 'hermes' && requested.model
+        ? { model: requested.model, ...(requested.effort ? { effort: requested.effort } : {}) }
+        : undefined
     const delivery = await sendStructuredWorkerPreamble({
+      selection,
       host: structuredSession.host,
       sessionId: structuredSession.identity.sessionId,
       dispatchId: args.dispatchId,
@@ -124,26 +132,31 @@ export async function deliverWorkerDispatchPreamble(args: {
       from: workerTaskSource(args),
       ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
     })
+    if (delivery.state === 'accepted') {
+      return {
+        structuredTurnStart: { verdict: 'observed', acceptedMessageId: delivery.clientMessageId }
+      }
+    }
     return {
       structuredTurnStart:
-        delivery === 'accepted'
-          ? { verdict: 'observed' }
-          : delivery !== 'pending'
-            ? {
-                verdict: 'unobserved',
-                agentStarting: delivery,
-                reason:
-                  "The worker's agent hasn't finished starting. Orca holds the task and hands it " +
-                  `over once the agent is up. If the start fails, or the agent isn't up within ${agentStartCeilingText()}, ` +
-                  'Orca sends an error report.'
-              }
-            : {
-                verdict: 'unobserved',
-                reason:
-                  'The dispatch preamble was accepted, but the agent had not started to take it. It ' +
-                  'is delivered when the agent starts; if the worker then reports, this Dispatch ' +
-                  'settles normally.'
-              }
+        delivery.state === 'starting'
+          ? {
+              verdict: 'unobserved',
+              pendingMessageId: delivery.clientMessageId,
+              agentStarting: true,
+              reason:
+                "The worker's agent hasn't finished starting. Orca holds the task and hands it " +
+                `over once the agent is up. If the start fails, or the agent isn't up within ${agentStartCeilingText()}, ` +
+                'Orca sends an error report.'
+            }
+          : {
+              verdict: 'unobserved',
+              pendingMessageId: delivery.clientMessageId,
+              reason:
+                'The dispatch preamble was accepted, but the agent had not started to take it. It ' +
+                'is delivered when the agent starts; if the worker then reports, this Dispatch ' +
+                'settles normally.'
+            }
     }
   }
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.

@@ -1,8 +1,7 @@
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   checkAgentLaunchModelPreferences,
-  isStructuredOnlyWorkerLaunchPreferences,
-  structuredOnlyModelLaunchRefusal
+  terminalModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
@@ -31,6 +30,9 @@ export function createWorkerLaunchReceipt(args: {
   model?: string
   effort?: string
 }): OrchestrationWorkerLaunchReceipt {
+  if (args.agent === 'hermes' && args.model) {
+    return createPendingWorkerLaunchReceipt(args)
+  }
   const selection = {
     agent: args.agent,
     model: args.model ?? null,
@@ -44,6 +46,9 @@ export function structuredWorkerLaunchReceipt(
   receipt: OrchestrationWorkerLaunchReceipt,
   options: Readonly<Record<string, string>> | undefined
 ): OrchestrationWorkerLaunchReceipt {
+  if (receipt.requested.agent === 'hermes' && receipt.requested.model) {
+    return receipt
+  }
   return {
     ...receipt,
     effective: {
@@ -124,12 +129,14 @@ export function settleWorkerLaunchPreferencesForMode(
   if (
     !agent ||
     mode === 'structured' ||
-    !isStructuredOnlyWorkerLaunchPreferences(agent) ||
     (!launch.preferences?.model && !launch.preferences?.effort)
   ) {
     return { launch, warning }
   }
-  const message = structuredOnlyModelLaunchRefusal(agent)
+  const message = terminalModelLaunchRefusal(agent, launch.preferences.effort)
+  if (!message) {
+    return { launch, warning }
+  }
   if (!inheritedLaunchPreferences) {
     throw new OrchestrationError('capability_unsupported', message)
   }
@@ -269,7 +276,7 @@ export function resolveFederatedWorkerLaunchReceipt(
   if (remote) {
     return remote
   }
-  return remoteReady
+  return remoteReady && requested.requested.agent !== 'hermes'
     ? { requested: requested.requested, effective: { ...requested.requested } }
     : requested
 }

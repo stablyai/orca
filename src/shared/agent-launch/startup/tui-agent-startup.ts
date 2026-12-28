@@ -70,7 +70,11 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const shell = resolveStartupShell(platform, args.shell)
   const trimmedPrompt = prompt.trim()
   const config = TUI_AGENT_CONFIG[agent]
-  const usesQuery = config.promptInjectionMode === 'hermes-query' && Boolean(trimmedPrompt)
+  // Let the launch resolver remove conflicting profile flags before splicing the Hermes query.
+  const spliceQueryArgs =
+    config.promptInjectionMode === 'hermes-query' &&
+    Boolean(trimmedPrompt) &&
+    !(args.sessionOptionsOverrideAgentArgs && args.sessionOptions?.model)
   const commandInputs = {
     agent,
     cmdOverrides,
@@ -83,7 +87,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   }
   const baseCommand = resolveAgentLaunchCommand({
     ...commandInputs,
-    agentArgs: usesQuery ? null : args.agentArgs,
+    agentArgs: spliceQueryArgs ? null : args.agentArgs,
     suppressStartupUpdatePrompt: args.suppressStartupUpdatePrompt,
     // Agent View on Start takes whatever Orca types or pastes after start; an argv prompt reaches the composer.
     suppressAntigravityAgentView:
@@ -96,7 +100,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const launchCommand =
     agent === 'omp' ? withFreshOmpLaunch(baseCommand.command, shell) : baseCommand.command
   // Hermes query launches splice agentArgs themselves; record them anyway so a resume keeps them.
-  const recordedCommand = usesQuery
+  const recordedCommand = spliceQueryArgs
     ? resolveAgentLaunchCommand({ ...commandInputs, agentArgs: args.agentArgs })
     : baseCommand
   const launchConfig = buildSleepingAgentLaunchConfig({
@@ -166,7 +170,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   if (config.promptInjectionMode === 'hermes-query') {
     const queryPlan = planHermesStartupQuery({
       baseCommand: baseCommand.command,
-      agentArgs: args.agentArgs,
+      agentArgs: spliceQueryArgs ? args.agentArgs : null,
       prompt: trimmedPrompt,
       agentEnv,
       platform,

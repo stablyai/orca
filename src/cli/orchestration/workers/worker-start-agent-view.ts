@@ -19,7 +19,7 @@ export type WorkerStartAgentReceipt = WorkerStartReceipt & {
   blockedReason?: string
   screen?: string
   mode?: { mode?: string; preferred?: string; detail: string }
-  launch?: { requested?: LaunchChoice; effective?: LaunchChoice }
+  launch?: { requested?: LaunchChoice; effective?: LaunchChoice | null }
   recovery?: string
   stage?: string
   turnStart?: string
@@ -85,6 +85,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
     fields: (value) => {
       const effective = value.launch?.effective
       const requested = value.launch?.requested
+      const fallback = requested?.agent === 'hermes' ? undefined : requested
       const fellBack = value.mode?.mode !== undefined && value.mode.mode !== value.mode.preferred
       const residual = (value.residualResources ?? []).map(describeEffect)
       const unobserved = isUnobservedTurnStart(value)
@@ -95,9 +96,9 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         runCreated: value.run?.created ? true : undefined,
         state: value.state,
         agent: effective?.agent ?? requested?.agent ?? undefined,
-        // Null unless requested or chosen by a fallback.
-        model: effective?.model ?? requested?.model ?? undefined,
-        effort: effective?.effort ?? requested?.effort ?? undefined,
+        // Hermes confirms its selection after launch.
+        model: effective?.model ?? fallback?.model ?? undefined,
+        effort: effective?.effort ?? fallback?.effort ?? undefined,
         mode: value.mode?.mode,
         modeDetail: fellBack ? value.mode?.detail : undefined,
         // Derived from effects so older runtimes show the handle a reuse needs.

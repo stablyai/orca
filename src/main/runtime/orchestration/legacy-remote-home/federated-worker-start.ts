@@ -226,12 +226,18 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       )
     }
     warning = joinWorkerStartWarnings(warning, remote.warning)
-    recordWorkerLaunchObservation(db, started.dispatch.id, remote.launch)
-    launch = resolveFederatedWorkerLaunchReceipt(
-      remote.launch,
-      called.requestedLaunch,
-      remote.state === 'ready'
-    )
+    const retained = recordWorkerLaunchObservation(db, started.dispatch.id, remote.launch)
+    const { requested } = called.requestedLaunch
+    launch =
+      !retained &&
+      requested.model &&
+      (requested.agent ?? workerLaunchAgent(remote.launch)) === 'hermes'
+        ? called.requestedLaunch
+        : resolveFederatedWorkerLaunchReceipt(
+            remote.launch,
+            called.requestedLaunch,
+            remote.state === 'ready'
+          )
     if (isReadyRemoteFederatedWorkerStartReceipt(remote)) {
       recordReadyFederatedDispatch(db, started.dispatch.id, remote)
       const readyWorker = workerDispatches.markWorkerDispatchReady(started.dispatch.id)
