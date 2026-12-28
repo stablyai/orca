@@ -23,6 +23,8 @@ import {
 const projectDir = fileURLToPath(new URL('../../../..', import.meta.url))
 const SCENARIO_TIMEOUT_MS = 60_000
 const ACTION_TIMEOUT_MS = 15_000
+// A full-screen scenario waits seven round trips plus setup and three gestures.
+const MAX_SCROLL_RTT_MS = 5_000
 
 function parseCliArgs(argv) {
   const options = {
@@ -35,10 +37,13 @@ function parseCliArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--measure-scroll') {
-      options.scrollRttMs = Number(argv[++i])
-      if (!Number.isSafeInteger(options.scrollRttMs) || options.scrollRttMs < 0) {
-        throw new Error('--measure-scroll requires a non-negative round trip in milliseconds')
+      const value = argv[++i]?.trim() ?? ''
+      if (!/^\d+$/.test(value) || Number(value) > MAX_SCROLL_RTT_MS) {
+        throw new Error(
+          `--measure-scroll requires a whole number from 0 to ${MAX_SCROLL_RTT_MS} ms`
+        )
       }
+      options.scrollRttMs = Number(value)
     } else if (arg === '--scenarios' && argv[i + 1]) {
       options.scenarios = argv[++i]
         .split(',')

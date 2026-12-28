@@ -333,6 +333,12 @@ pnpm build:mobile-web
 
 Run both pages from the checkout containing the benchmark. Point `BEFORE` to the earlier checkout. Use the same browser binary for both. The example uses a local Chromium. For the installed Playwright WebKit, use `--browser webkit` and omit `--executable-path`.
 
+`--measure-scroll` takes a whole number of milliseconds from 0 to 5000. Use an explicit `0` for the control. Each full-screen scenario waits seven round trips and has a 60-second limit. Increase the outer timeout in this example if you try longer delays.
+
+I ran the six Chromium scenarios once at each endpoint on the build from 8ea95bc. With no added delay, both full-screen 24-row drags first moved at 3 ms. At 5,000 ms the first changes took 5,004 ms for Claude Code and 5,003 ms for OpenCode. Both delivered 24 reports at each delay. Local scrollback moved at 1 ms in both runs and sent no wheel input.
+
+At 5,000 ms a first Chat open took 5,186–5,202 ms. Once the rows were loaded, all three 288 px peeks moved on the phone. The first scroll events took 2–15 ms. The five-screen gesture reached the edge of the loaded history and moved only 2,802 of the requested 3,610 px. It spent 233–250 ms blocked during the one-second gesture. These are simulated extremes. The loaded rows and the next page have different latency limits.
+
 ```sh
 runner=config/scripts/mobile-web-app/session/check-mobile-web-session.mjs
 for page in "$BEFORE/out/mobile-web" "$PWD/out/mobile-web"; do
