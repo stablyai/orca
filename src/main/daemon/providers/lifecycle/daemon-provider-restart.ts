@@ -72,10 +72,14 @@ async function runRestartDaemon(
       ? new adoption.DaemonEndpointOwnershipError('Terminal service unavailable for restart')
       : new Error('restartDaemon called before initDaemonPtyProvider')
   }
-  // A confirmed daemon stopped during preparation: whatever runs now was started after it.
-  const confirmedDaemon = started ? undefined : options.confirmedDaemon
-
   const currentOnly = routing.getCurrentDaemonAdapter(currentAdapter)
+  const startedOwner = started ? currentOnly.getLastAuthenticatedDaemonIdentity() : null
+  // Preparation replaces the confirmed daemon, unless that daemon recovered and was adopted.
+  const confirmedDaemon =
+    options.confirmedDaemon &&
+    (!started || (startedOwner && sameEndpointIdentity(startedOwner, options.confirmedDaemon)))
+      ? options.confirmedDaemon
+      : undefined
   // Refresh a disconnected adapter for the next confirmation, never for an already approved stop.
   if (!targeted && !confirmedDaemon && !currentOnly.getDaemonIdentity()) {
     try {
@@ -166,22 +170,16 @@ async function runRestartDaemon(
     ? await recoverConfirmedMacPrimaries(runtimeDir, confirmed, isRestartCanceled, expectedOwner)
     : undefined
   assertActive()
-  // Check for a concurrent fresh owner before resetting throttle state or stopping fallback PTYs.
+  // Check for a concurrent fresh owner before resetting throttle state.
   await restartState.assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
   const isDegraded = currentAdapter instanceof DegradedDaemonPtyProvider
-  const fallbackKilledCount = isDegraded
-    ? await currentAdapter.shutdownFallbackSessions(isRestartCanceled)
-    : 0
-  assertActive()
   const currentDaemonSessionIds = isDegraded
     ? currentAdapter.getSessionIdsRoutedTo('current-daemon')
     : []
   const killedCount =
-    new Set([...currentOnly.getActiveSessionIds(), ...currentDaemonSessionIds]).size +
-    fallbackKilledCount +
-    deferredKills
+    new Set([...currentOnly.getActiveSessionIds(), ...currentDaemonSessionIds]).size + deferredKills
   let notified = false
   const primaryRelayHost = daemonState.getProviderRelayHostClient()
   const noteStopped = (): void =>
@@ -280,6 +278,11 @@ async function runRestartDaemon(
     }
     await newCurrent.assertRestartHealth(launchNonce)
     assertActive()
+    // Local terminals end only once the new daemon can take over.
+    const fallbackKilledCount = isDegraded
+      ? await currentAdapter.shutdownFallbackSessions(isRestartCanceled)
+      : 0
+    assertActive()
     // Keep the original provider and its listeners intact through every vetoable await.
     endPrimaryStoppedHost()
     localProviderListeners.unbindLocalProviderListeners()
@@ -294,7 +297,11 @@ async function runRestartDaemon(
     }
     return {
       status: relayCleanup.failure ?? 'restarted',
-      killedCount: killedCount + (primaryCleanup.killedRelayCount ?? 0) + relayCleanup.killedCount
+      killedCount:
+        killedCount +
+        fallbackKilledCount +
+        (primaryCleanup.killedRelayCount ?? 0) +
+        relayCleanup.killedCount
     }
   } finally {
     if (!committed) {

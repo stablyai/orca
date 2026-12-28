@@ -12,7 +12,6 @@ import {
   type RestartOptions
 } from './daemon-restart-state'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
-import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fallback-shutdown'
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
@@ -313,14 +312,12 @@ export async function prepareDaemonRestart(
       })
     : null
   const local = getLocalPtyProvider()
-  const fallbackKilledCount =
-    local instanceof LocalPtyProvider
-      ? await shutdownDegradedFallbackSessions(new Map(), local, isRestartCanceled)
-      : 0
+  const countLocalTerminals = async (): Promise<number> =>
+    local instanceof LocalPtyProvider ? (await local.listProcesses()).length : 0
+  const localTerminalCount = await countLocalTerminals()
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
-  const deferredKills = fallbackKilledCount + (stopped?.killedCount ?? 0)
   let provider: Awaited<ReturnType<typeof startDeferredDaemonForManualRestart>>
   try {
     // Without an endpoint cleanup stops nothing, so the start replaces the confirmed daemon itself.
@@ -328,11 +325,15 @@ export async function prepareDaemonRestart(
       stopped?.cleaned ? undefined : options.confirmedDaemon
     )
   } catch (error) {
-    const adopted = isRestartCanceled() ? null : await findUnansweringDaemon(runtimeDir)
+    // One confirmation is enough: a confirmed restart that fails reports the failure.
+    const adopted =
+      options.confirmedDaemon || isRestartCanceled()
+        ? null
+        : await findUnansweringDaemon(runtimeDir)
     if (!adopted) {
       throw error
     }
-    return { status: 'confirmation-required', killedCount: deferredKills, adopted, retired }
+    return { status: 'confirmation-required', killedCount: 0, adopted, retired }
   }
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
@@ -347,5 +348,7 @@ export async function prepareDaemonRestart(
     }
     requireFreshDaemonLaunch(handle)
   }
+  const deferredKills =
+    (stopped?.killedCount ?? 0) + localTerminalCount - (await countLocalTerminals())
   return { started: true, deferredKills, retired }
 }

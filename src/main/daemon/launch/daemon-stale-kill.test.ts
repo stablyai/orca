@@ -32,10 +32,13 @@ import { killStaleDaemon } from './daemon-stale-kill'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import './daemon-protocol-cleanup'
 
-vi.mock('../endpoint/identity/daemon-pid-identity', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  inspectDaemonProcessIdentity: vi.fn()
-}))
+vi.mock('../endpoint/identity/daemon-pid-identity', async (importOriginal) => {
+  const actual = await importOriginal<typeof pidIdentity>()
+  return {
+    ...actual,
+    inspectDaemonProcessIdentity: vi.fn(actual.inspectDaemonProcessIdentity)
+  }
+})
 
 // A daemon creates its pid file before writing it, so an empty record may belong to a live daemon.
 describe.skipIf(process.platform === 'win32')('killStaleDaemon over an empty pid record', () => {
@@ -238,11 +241,8 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
     })
   const isRunning = (child: ChildProcess) => child.exitCode === null && child.signalCode === null
 
-  beforeEach(async () => {
-    const actual = await vi.importActual<typeof pidIdentity>(
-      '../endpoint/identity/daemon-pid-identity'
-    )
-    vi.mocked(inspectDaemonProcessIdentity).mockImplementation(actual.inspectDaemonProcessIdentity)
+  beforeEach(() => {
+    vi.mocked(inspectDaemonProcessIdentity).mockReset()
     dir = mkdtempSync(join(tmpdir(), 'orca-silent-daemon-'))
     children = []
   })
@@ -254,7 +254,6 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
         // Already gone.
       }
     }
-    vi.mocked(inspectDaemonProcessIdentity).mockReset()
     clearDaemonExitRecords()
     rmSync(getDaemonSocketPath(dir), { force: true })
     rmSync(dir, { recursive: true, force: true })
@@ -273,11 +272,18 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
       hostRuns: NO_TERMINAL,
       daemonRuns: 'orca-process-query',
       survives: false
+    },
+    {
+      running: 'a shell nobody can reach, its endpoint being gone',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      endpointGone: true,
+      survives: false
     }
   ])(
     'keeps it: $survives, when it runs $running',
     { timeout: 60_000 },
-    async ({ hostRuns, daemonRuns, survives }) => {
+    async ({ hostRuns, daemonRuns, endpointGone, survives }) => {
       const socketPath = getDaemonSocketPath(dir)
       const tokenPath = getDaemonTokenPath(dir)
       const at = (name: string) => join(dir, name)
@@ -298,6 +304,9 @@ describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped a
       await Promise.all([ready(host), ready(daemon)])
       writeFileSync(at('pty-host-v2.pid'), JSON.stringify({ pid: host.pid }))
       publishDaemonPidFile(getDaemonPidPath(dir), { pid: daemon.pid!, startedAtMs })
+      if (endpointGone) {
+        rmSync(socketPath)
+      }
       const kept = { shutdown: async () => {} }
 
       const result = await prepareDaemonReplacement({

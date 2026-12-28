@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import * as inProcessSessions from '../../../providers/pty/kill-all'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { listLocalProcessesForExitProofFromRuntimeController } from '../../../ipc/pty/runtime/inventory-operations'
@@ -324,8 +326,18 @@ it('requires confirmation when a restart joins startup after a live session impo
 })
 
 it.each(['failed', 'timed out'])(
-  'restarts into a daemon after the startup launch %s, and survives a second failure',
+  'restarts into a daemon after the startup launch %s, and a second failure ends no local terminal',
   async (startup) => {
+    const localTerminals = new Set(['local-terminal'])
+    using _list = vi
+      .spyOn(LocalPtyProvider.prototype, 'listProcesses')
+      .mockImplementation(async () => [...localTerminals].map((id) => ({ id, cwd: '', title: '' })))
+    using _stop = vi
+      .spyOn(LocalPtyProvider.prototype, 'shutdown')
+      .mockImplementation(async (id) => void localTerminals.delete(id))
+    using _inProcess = vi
+      .spyOn(inProcessSessions, 'hasInProcessTerminalSessions')
+      .mockImplementation(() => localTerminals.size > 0)
     const fallback = getLocalPtyProvider()
     const servers: DaemonServer[] = []
     const held = Promise.withResolvers<void>()
@@ -367,12 +379,14 @@ it.each(['failed', 'timed out'])(
       held.resolve()
       await startFailed
       await expect(restartDaemon()).rejects.toThrow('daemon did not start')
+      expect(localTerminals.size).toBe(1)
       expect(await listSessions()).toMatchObject({ degraded: true })
       // New terminals open in the app at once instead of waiting for another launch.
       expect(createLocalPtyStartupPromises().getLocalPtyStartupPromise()).toBeUndefined()
 
       failing = false
-      await expect(restartDaemon()).resolves.toMatchObject({ status: 'restarted' })
+      await expect(restartDaemon()).resolves.toEqual({ status: 'restarted', killedCount: 1 })
+      expect(localTerminals.size).toBe(0)
       expect(await listSessions()).toMatchObject({ degraded: false })
       expect(getLocalPtyProvider()).toBe(getDaemonProvider())
     } finally {
@@ -434,6 +448,7 @@ it.each([
     const servers: DaemonServer[] = []
     const launchNonce = 'silent'
     await rm(getDaemonSocketPath(dir), { force: true })
+    // ast-grep-ignore: test-no-wall-clock -- must match the real start time of the process below
     const startedAtMs = Date.now()
     const silent = spawn(
       process.execPath,
