@@ -130,9 +130,10 @@ function plainText(rows: readonly CopiedCell[][], rowBreak = '\n'): string {
 }
 
 const FULL_DATE = /^\d{4}([-/])\d{1,2}\1\d{1,2}$|^\d{1,2}\/\d{1,2}\/\d{4}$/
-// Leading zeros, 12 or more digits, `12E5`, `3/4`, `(12)`, and anything read as a formula.
+// Leading zeros, 12 or more digits, `12E5`, `12E-5`, `3/4`, `(12)`, and anything read as a formula.
+// `1.2E+5` stays a number: it is more likely a measurement than a code.
 const EXCEL_CHANGES =
-  /^[+-]?0\d[\d.]*$|^[+-]?\d{12,}$|^\d+e\d+$|^\d+(?:[-/]\d+)+$|^\([\d.,]+\)$|^=|^[@+-](?![\d.,]+%?$)/i
+  /^[+-]?0\d[\d.]*$|^[+-]?\d{12,}$|^\d+e[+-]?\d+$|^\d+(?:[-/]\d+)+$|^\([\d.,]+\)$|^=|^[@+-](?![\d.,]+%?$)/i
 
 // `SEP2`, `DEC-12` and `1-MAR` are dates to Excel; a word such as `Mark 2` was text anyway.
 const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*'

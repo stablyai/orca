@@ -86,10 +86,16 @@ function readDocumentSelection(): string | null {
   if (!selection || selection.isCollapsed) {
     return null
   }
-  if (selectionTextLengthExceeds(selection, PRIMARY_SELECTION_MAX_LENGTH)) {
+  // Unselected cells between the selected ones do not count towards the limit.
+  const cells = selectedTableCellsText(selection)
+  if (
+    cells === null
+      ? selectionTextLengthExceeds(selection, PRIMARY_SELECTION_MAX_LENGTH)
+      : cells.length > PRIMARY_SELECTION_MAX_LENGTH
+  ) {
     return null
   }
-  const text = selectedTableCellsText(selection) ?? selection.toString()
+  const text = cells ?? selection.toString()
   return text.length > 0 ? text : null
 }
 

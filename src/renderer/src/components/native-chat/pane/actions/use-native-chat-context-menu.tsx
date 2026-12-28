@@ -165,7 +165,7 @@ export function useNativeChatContextMenu({
   const keybindings = useAppStoreKey('keybindings')
   const shortcutLabel = formatOptionalPrimaryShortcutLabel('terminal.toggleNativeChat', keybindings)
   const { image, target } = state
-  const hasSelection = state.selectedText.trim().length > 0
+  const hasSelection = state.selectedText !== ''
   const hasEditItems =
     image !== undefined ||
     hasSelection ||
@@ -200,6 +200,9 @@ export function useNativeChatContextMenu({
       const selectedText = getNativeChatSelectedText(root)
       const missesSelection =
         selectedText !== '' && menuPointMissesSelection(event.clientX, event.clientY)
+      // Empty table cells are worth copying; other blank text is not.
+      const canCopy =
+        selectedText.trim() !== '' || selectedTableCells(window.getSelection()) !== null
       // Native menus drop a selection the press missed; editors own theirs, so only a reply's goes.
       if (missesSelection && root && readNativeChatTranscriptSelection(root)) {
         window.getSelection()?.removeAllRanges()
@@ -208,7 +211,7 @@ export function useNativeChatContextMenu({
         open: true,
         shownChat,
         point: { x: event.clientX, y: event.clientY },
-        selectedText: missesSelection ? '' : selectedText,
+        selectedText: canCopy && !missesSelection ? selectedText : '',
         canPaste: isEditableTarget(event.target),
         returnFocusTo: rootRef.current?.ownerDocument.activeElement ?? null,
         image: readNativeChatCopyImage(event.target),
