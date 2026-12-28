@@ -295,7 +295,7 @@ export function inServer(container) {
 
 // Two counters over the same frames. The first ones read xterm's rows, as in the two judged runs before; `seen` reads
 // the layer that the user sees (lab/frames-rule.txt).
-const METER = `function (stream) {
+const METER = `function () {
   const s = this, t = s.pane.terminal, screen = t.element.querySelector('.xterm-screen'), rows = screen.querySelector('.xterm-rows')
   const m = (globalThis.__meter = { on: false })
   m.start = () => Object.assign(m, { on: true, images: 0, pushed: 0, asked: 0, back: 0, blank: 0, gap: 0, gapFed: 0, last: performance.now(), fed: 0, top: 0, seen: false, held: 0, seenBack: 0, seenBlank: 0, seenGap: 0, seenTop: 0, seenText: null, seenAt: 0, max: 0, setback: null, setbacks: [], ready: false, stale: undefined, first: null })
@@ -366,23 +366,25 @@ const METER = `function (stream) {
     if (same > 1) odd('repeats', end)
     return { ...r, top }
   }
-  // Positions of all that the app is about to draw, in the order it gets it.
-  const w = (m.at = { on: Boolean(stream), pictures: 0, across: 0, shown: 0, gaps: 0, log: [] })
-  if (stream) {
-    let at = stream.expectedSeq ?? null
-    const c = stream.callbacks, note = (...a) => { w.log.push([Math.round(performance.now()), ...a]); if (w.log.length > 400) w.log.splice(0, 200) }
-    const over = (k, f) => { const was = c[k]; c[k] = function (...a) { f(...a); return was.apply(this, a) } }
-    over('onSnapshot', (d, x) => { w.pictures++; note('picture', x?.seq ?? null, d.length); if (typeof x?.seq === 'number') at = x.seq })
-    over('onData', (d, x) => {
-      if (typeof x?.seq !== 'number') { note('no position', d.length, d.slice(0, 20)); return }
-      const from = x.seq - (x.rawLength ?? d.length)
-      const kind = at === null || from === at ? '' : from > at ? 'gaps' : x.seq > at ? 'across' : 'shown'
-      if (kind) w[kind]++
-      note(kind || 'output', from, x.seq)
-      at = kind === 'shown' ? at : x.seq
-    })
-    wrap(s, 'applyMainBufferSnapshot', (x) => note('asked picture', x?.seq ?? null))
-  }
+  // Positions of all that reaches the pane, in the order it gets it. Output held back during a repaint comes a second time from finish().
+  const w = (m.at = { blocks: 0, pictures: 0, across: 0, shown: 0, gaps: 0, log: [] })
+  let at = null, again = false
+  const note = (...a) => { w.log.push([Math.round(performance.now()), ...a]); if (w.log.length > 400) w.log.splice(0, 200) }
+  const over = (o, k, f) => { const was = o[k]; o[k] = function (...a) { f(...a); return was.apply(this, a) } }
+  const hold = s.reattachDeferral, finish = hold.finish
+  hold.finish = function (...a) { const was = again; again = true; try { return finish.apply(this, a) } finally { again = was } }
+  over(s, 'replayDataCallback', (d, x) => { w.pictures++; note('picture', x?.snapshotSeq ?? null, d.length); if (typeof x?.snapshotSeq === 'number') at = x.snapshotSeq })
+  over(s, 'applyMainBufferSnapshot', (x) => note('asked picture', x?.seq ?? null))
+  over(s, 'dataCallback', (d, x) => {
+    if (again) { note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); return }
+    w.blocks++
+    if (typeof x?.seq !== 'number') { note('no position', d.length, d.slice(0, 20)); return }
+    const from = x.seq - (x.rawLength ?? d.length)
+    const kind = at === null || from === at ? '' : from > at ? 'gaps' : x.seq > at ? 'across' : 'shown'
+    if (kind) w[kind]++
+    note(kind || 'output', from, x.seq)
+    if (kind !== 'shown') at = x.seq
+  })
   return 'measuring'
 }`
 /** Counts painted images and still periods in the visible terminal. */
@@ -396,7 +398,7 @@ export async function meter(page) {
     ).result.filter((x) => /^\d+$/.test(x.name))
     const got = await follow(send, list.at(-1).value.objectId)
     if (!got.session) throw new Error('no session to measure')
-    const r = await send('Runtime.callFunctionOn', { objectId: got.session, functionDeclaration: METER, arguments: [got.stream ? { objectId: got.stream } : { value: null }] })
+    const r = await send('Runtime.callFunctionOn', { objectId: got.session, functionDeclaration: METER })
     if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400))
     return r.result.value
   } finally {

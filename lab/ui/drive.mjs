@@ -133,7 +133,12 @@ await step(
     await sw.evaluate((e) => e.scrollIntoView({ block: 'center' }))
     await sleep(500)
     n.before = await sw.getAttribute('aria-checked')
-    await sw.click()
+    // Cards such as "Update Available" can lie over the switch; a user closes them.
+    for (let i = 0; i < 5; i++) {
+      await ui.cards()
+      if (await sw.click({ timeout: 3000 }).then(() => true, () => false)) break
+      must(i < 4, 'the switch stays covered')
+    }
     await until(
       'saved',
       async () => (await api('window.api.settings.get()')).experimentalBunAotRuntime === true
@@ -1192,8 +1197,7 @@ if (MODE.endsWith('-ab')) {
       n.starts.push(t)
       await p().evaluate(() => globalThis.__meter.start())
       const ask = FORCED && i % 3 === 2
-      const at0 = await p().evaluate(() => { const { pictures, across, shown, gaps, on } = __meter.at; return { pictures, across, shown, gaps, on } })
-      must(at0.on, 'positions are not recorded')
+      const at0 = await p().evaluate(() => { const { log, ...now } = __meter.at; return now })
       await ui.type(`${ask ? `python3 /usr/local/bin/ask.py /tmp/${id}.ask` : 'seq 1 1000000'}; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
       let froze = false
       try {
@@ -1207,7 +1211,8 @@ if (MODE.endsWith('-ab')) {
       const wrong = await look(id)
       const r = await p().evaluate((id) => __meter.lines(id), id)
       n.lines.push([r.rows, r.repeats, r.missing, r.changed, r.top])
-      n.pos.push(await p().evaluate((a) => ['pictures', 'across', 'shown', 'gaps'].map((k) => __meter.at[k] - a[k]), at0))
+      n.pos.push(await p().evaluate((a) => ['pictures', 'across', 'shown', 'gaps', 'blocks'].map((k) => __meter.at[k] - a[k]), at0))
+      must(n.pos.at(-1)[4] > 0, 'positions are not recorded')
       if (ask) n.asked.push(hx('h1', `cat /tmp/${id}.ask`, { ok: false }))
       if (count(r) || wrong) {
         const log = await p().evaluate(() => __meter.at.log)

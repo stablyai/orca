@@ -5,7 +5,7 @@ const p = () => app.page
 export const env = {}
 export const id = (h) => env[h]
 export async function cards() {
-  for (const n of ['Got it', 'Skip']) {
+  for (const n of ['Dismiss update', 'Dismiss tip', 'Got it', 'Skip']) {
     const b = p().getByRole('button', { name: n, exact: true }).first()
     if (await b.isVisible().catch(() => false)) {
       await b.click({ timeout: 2000 }).catch(() => {})

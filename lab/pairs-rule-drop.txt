@@ -34,3 +34,7 @@ with the reason, before the run.
 
 NOT IN THIS RUN: several windows or a phone on one terminal, and a daemon connection that drops and comes back. Those are in the tests and the made-up
 floods on the real server code. Left for a separate PR: a terminal opened during a flood, and an older picture that arrives after a newer one.
+
+CORRECTED AFTER THE FIRST TRIAL (52391099917), in which no flood was measured. Two faults of the lab, none of the builds: v1.4.326 came out today, so
+the app's "Update Available" card lay over the Bun switch (the driver now closes the cards, as a user would), and the position recorder looked
+for an object that it can't always find (it now reads the pane's own entry points). Limits and sizes are unchanged. The trial runs again.
