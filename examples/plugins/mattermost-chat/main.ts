@@ -1,4 +1,4 @@
-import type { Chat, Incoming, Outgoing, Person, Result, Seen, Sent } from 'orca/chat'
+import type { Chat, Incoming, Outgoing, Person, Result, Seen, Sent, Tag } from 'orca/chat'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { ApiError, MattermostApi, neverSent } from './mattermost-api'
 import type { Channel, Post, User } from './mattermost-api'
@@ -33,13 +33,13 @@ export default function activate(orca: OrcaWorkerApi) {
         },
         send: (post, sending) =>
           answer(chat, async () =>
-            send(api, me, { ...post, text: await reader.withTags(post.text) }, sending)
+            send(api, me, { ...post, text: await reader.withTags(post) }, sending)
           ),
-        edit: (at, { text }, signal) =>
-          answer(chat, async () =>
+        edit: (at, change, signal) =>
+          answer(chat, () =>
             api.call(`/posts/${at.message}/patch`, {
               method: 'PUT',
-              body: { message: await reader.withTags(text) },
+              body: { message: change.text },
               signal
             })
           ),
@@ -52,6 +52,8 @@ export default function activate(orca: OrcaWorkerApi) {
           })
           return result.kind === 'done' && !isWhole ? { kind: 'never', why: 'too-long' } : result
         },
+        history: (from, limit, signal) =>
+          answer(chat, async () => ({ messages: await reader.before(from, limit, signal) })),
         busy: (at, on, signal) =>
           answer(chat, () =>
             on
@@ -193,6 +195,7 @@ class Reader {
     const names = namesIn(post.message)
     const isForMe = names.includes(this.me.username)
     const isDirect = channel.type === 'D'
+    const text = this.withoutMention(post.message)
     return {
       id: post.id,
       chat: {
@@ -204,7 +207,8 @@ class Reader {
       threadStart,
       sender: this.person(author),
       sentAt: post.create_at,
-      text: await this.readTags(this.withoutMention(post.message)),
+      text,
+      tags: await this.readTags(text),
       files: post.metadata?.files,
       addressed: isForMe ? 'me' : names.length > 0 ? 'others' : 'nobody'
     }
@@ -215,7 +219,7 @@ class Reader {
     try {
       const post = await this.api.call<Post>(`/posts/${id}`)
       const sender = this.person(await this.user(post.user_id))
-      return { id, text: await this.readTags(post.message), files: post.metadata?.files, sender }
+      return { id, text: post.message, files: post.metadata?.files, sender }
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) {
         return { id }
@@ -224,30 +228,53 @@ class Reader {
     }
   }
 
-  /** `[@Maya](person:id)` as Mattermost writes it. */
-  async withTags(text: string): Promise<string> {
-    const parts = text.split(/\[@[^\]\n]*\]\(person:([^)\s]+)\)/)
-    const names = parts.map(async (part, index) =>
-      index % 2 ? `@${(await this.user(decodeURIComponent(part))).username}` : part
-    )
-    return (await Promise.all(names)).join('')
+  /** Mattermost knows a tag by the username in the text. */
+  async withTags({ text, tags = [] }: Outgoing): Promise<string> {
+    let tagged = ''
+    let end = 0
+    for (const { offset, length, person } of tags) {
+      tagged += `${text.slice(end, offset)}@${(await this.user(person)).username}`
+      end = offset + length
+    }
+    return tagged + text.slice(end)
   }
 
-  /** The other way round; a name that nobody has stays as it is. */
-  private async readTags(text: string): Promise<string> {
-    // Typed by somebody, it is no tag.
-    const typed = text.replaceAll('](person:', '] (person:')
-    const names = [...new Set(namesIn(typed))]
-    if (names.length === 0) {
-      return typed
-    }
-    const users = await this.api.call<User[]>('/users/usernames', { body: names })
-    return typed.replace(NAME, (written, name: string) => {
+  /** The other way round; a name that nobody has is no tag. */
+  private async readTags(text: string): Promise<Tag[]> {
+    const names = [...new Set(namesIn(text))]
+    const users =
+      names.length > 0 ? await this.api.call<User[]>('/users/usernames', { body: names }) : []
+    return [...text.matchAll(NAME)].flatMap(({ 1: name = '', index }) => {
       const user = users.find(({ username }) => username === plainName(name))
-      return user
-        ? `[@${nameOf(user)}](person:${user.id})${name.slice(user.username.length)}`
-        : written
+      return user ? [{ offset: index, length: user.username.length + 1, person: user.id }] : []
     })
+  }
+
+  /** What was said before a message, in its thread or outside of all. */
+  async before(
+    { chat, thread, before }: { chat: string; thread?: string; before?: string },
+    limit: number,
+    signal: AbortSignal
+  ): Promise<Incoming[]> {
+    const path = thread
+      ? `/posts/${thread}/thread?direction=up&perPage=${limit}&fromPost=${before ?? ''}`
+      : `/channels/${chat}/posts?per_page=${limit * 2}&before=${before ?? ''}`
+    const { posts } = await this.api.call<{ posts: Record<string, Post> }>(path, { signal })
+    const said = Object.values(posts)
+      .filter((post) => post.id !== before && !post.type && !post.delete_at)
+      .filter((post) => thread || !post.root_id)
+      .sort((a, b) => a.create_at - b.create_at)
+      .slice(-limit)
+    return Promise.all(
+      said.map(async (post) => ({
+        id: post.id,
+        chat: { id: chat, kind: 'group' as const },
+        sender: this.person(await this.user(post.user_id)),
+        sentAt: post.create_at,
+        text: post.message,
+        addressed: 'nobody' as const
+      }))
+    )
   }
 
   private withoutMention(text: string): string {
