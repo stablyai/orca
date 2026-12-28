@@ -16,6 +16,7 @@ import {
   claudeLaunchExternalAuth,
   claudeRoutesElsewhere
 } from '../structured/startup/claude-external-auth'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { knownCliVersion } from '../../agent-cli-update/agent-cli-installed-version'
 import {
@@ -207,7 +208,7 @@ export function createClaudeModelCatalogProbe(
     )
     const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
-    const settings: Record<string, unknown>[] = []
+    const settings: (Record<string, unknown> | null)[] = []
     let file: string | null = null
     const inputStamp = await claudeModelCatalogInputStamp({
       command,
@@ -216,16 +217,16 @@ export function createClaudeModelCatalogProbe(
       env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
       configDir,
       settings: configuredArgs.extraArgs.settings,
-      onSettings: (text) => settings.push(parseJsonObject(text) ?? {}),
+      onSettings: (text) => settings.push(parseJsonObject(withoutByteOrderMark(text))),
       onExecutable: (identity) => (file = identity && JSON.stringify(identity))
     })
-    // Without a stamp, --settings names a file, which may limit the models or the route.
+    // Settings Orca can't read, or a --settings file (no stamp), may limit the models or the route.
     const ownModels =
       inputStamp === undefined ||
-      settings.some((own) => NAMES_MODELS.some((key) => own[key] !== undefined)) ||
+      settings.some((own) => !own || NAMES_MODELS.some((key) => own[key] !== undefined)) ||
       claudeRoutesElsewhere({
         launch: claudeLaunchExternalAuth(env),
-        settings: { effective: { env: Object.assign({}, ...settings.map(({ env }) => env)) } }
+        settings: { effective: { env: Object.assign({}, ...settings.map((own) => own?.env)) } }
       })
     return {
       inputStamp,

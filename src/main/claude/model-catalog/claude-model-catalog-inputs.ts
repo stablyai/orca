@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 
@@ -8,7 +9,7 @@ export async function claudeModelCatalogInputStamp(
   > & {
     configDir: string
     settings: string | null | undefined
-    /** Each settings text it reads, the account's file before the launch's own. */
+    /** Each settings text, the account's file before the launch's own; empty for a file it can't read. */
     onSettings?: (text: string) => void
   }
 ): Promise<string | undefined> {
@@ -31,10 +32,15 @@ export async function claudeModelCatalogInputStamp(
     return undefined
   }
   const userSettings = join(input.configDir, 'settings.json')
+  let read = false
   const stamp = await agentModelCatalogInputStamp({
     ...input,
-    onConfigFileRead: (file, bytes) =>
-      file === userSettings && input.onSettings?.(bytes.toString('utf8')),
+    onConfigFileRead: (file, bytes) => {
+      if (file === userSettings) {
+        read = true
+        input.onSettings?.(bytes.toString('utf8'))
+      }
+    },
     configFiles: [
       userSettings,
       // Gateway model discovery lists from this cache, which Claude Code rewrites on its own.
@@ -42,6 +48,9 @@ export async function claudeModelCatalogInputStamp(
     ],
     credentialFiles: [join(input.configDir, '.credentials.json')]
   })
+  if (!read && (await stat(userSettings).catch((error) => error.code !== 'ENOENT'))) {
+    input.onSettings?.('')
+  }
   settings.forEach((text) => input.onSettings?.(text ?? ''))
   return stamp
 }
