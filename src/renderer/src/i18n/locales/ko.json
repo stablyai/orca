@@ -7854,6 +7854,7 @@
         },
         "managedRemoval": {
           "hostOwns": "이제 {{distro}} 호스트가 이 스킬을 관리합니다. 해당 호스트에서 제거하세요.",
+          "recordUnreadable": "Orca가 이 설치 기록을 읽을 수 없습니다: {{path}}. 해당 기록을 사용 중인 프로그램을 닫거나 권한을 복구하세요. 그래도 해결되지 않으면 이 파일을 삭제하세요. 그러면 Orca는 해당 파일이 속한 스킬을 더 이상 목록에 표시하지 않지만 스킬 파일은 유지합니다.",
           "removed": "{{removed}}개 제거됨.",
           "removedPreserved_one": "{{removed}}개 제거됨 · 수정된 스킬 {{count}}개는 보존됨.",
           "removedPreserved_other": "{{removed}}개 제거됨 · 수정된 스킬 {{count}}개 보존됨."
@@ -15287,6 +15288,10 @@
           "noServers": "서버 없음",
           "makeLocalDefault": "새 프로젝트를 이 컴퓨터에서 열기",
           "updateArrow": "→ {{version}}",
+          "wslProjectsMoved": "일부 WSL 프로젝트는 해당 컴퓨터의 Orca 앱에서만 열립니다.",
+          "wslProjectsMovedHelp": "해당 컴퓨터의 Orca 앱이 일부 프로젝트를 WSL 호스트로 이동했지만 orca serve에서는 열 수 없습니다. 거기서 orca serve를 중지하고 Orca 앱을 열어 사용하세요.",
+          "wslProjectsNeedApp": "해당 WSL 프로젝트에는 Orca 앱이 필요합니다.",
+          "wslProjectsNeedAppHelp": "이 서버에는 WSL 배포판 내부에 프로젝트가 있습니다. WSL 호스트는 Orca 앱에서만 실행되므로 이 프로젝트에는 orca serve 대신 해당 컴퓨터의 Orca 앱을 서버로 사용하세요.",
           "sharedLinks_other": "공유됨 · 링크 {{count}}개",
           "sharedLinks_one": "공유됨 · 링크 {{count}}개"
         },
@@ -22545,6 +22550,9 @@
         "uploadingLabel": "업로드 중",
         "waitingForUpload": "업로드 완료 대기 중…",
         "pasteSaving": "붙여넣은 텍스트 저장 중…",
+        "preparingDrop": "끌어다 놓은 파일을 준비하는 중…",
+        "imageReorderHint": "드래그하여 순서를 바꾸거나 Shift 키와 왼쪽 또는 오른쪽 화살표 키를 누르세요.",
+        "imageMoved": "이미지를 {{total}}개 중 {{position}}번 위치로 이동했습니다.",
         "mentionUnavailable": "이 채팅에 보낼 수 없음",
         "mentionChecking": "봇의 채팅 확인 중…",
         "clearingHold": "이 채팅 지우는 중…",
