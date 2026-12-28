@@ -60,6 +60,18 @@ it.each([
   expect(text.endsWith(shown)).toBe(true)
 })
 
+it.each([
+  ['1.   Step', '   Outside', 'New', 'numbered'],
+  ['10. Step', '   Outside', 'New', 'numbered'],
+  ['1.\tStep', '   Outside', 'New', 'numbered'],
+  ['10. Step', '    Inside', '11. New', undefined]
+])('numbers the item after %j and %j as Markdown does', async (step, block, shown, list) => {
+  const { text, paragraphs } = await markdownToDocText([step, '', block, '', '1. New'].join('\n'))
+
+  expect(text.split('\n').at(-1)).toBe(shown)
+  expect(paragraphs.at(-1)?.list).toBe(list)
+})
+
 it('joins wrapped lines to the nested item they follow and keeps their styles and line breaks', async () => {
   const { text, spans } = await markdownToDocText(
     ['- Plan', '  - Book the room\\', '    for **Friday**', '- Send invites'].join('\n')

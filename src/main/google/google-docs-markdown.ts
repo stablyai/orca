@@ -181,6 +181,13 @@ function indentation(line: string, limit = Infinity): { at: number; column: numb
   return { at, column }
 }
 
+/** Where a list item's text starts, given the column its marker ends at and the gap after it. */
+function itemContentColumn(markerEnd: number, gap: string, text: string): number {
+  const { column } = indentation(' '.repeat(markerEnd) + gap)
+  // CommonMark: an empty item or a gap over four columns (indented code) counts one space.
+  return text && column <= markerEnd + 4 ? column : markerEnd + 1
+}
+
 /** The line that closes a leading `---` block, or -1. */
 function frontMatterEndLine(lines: string[]): number {
   return lines[0]?.trim() === '---'
@@ -245,7 +252,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     if (inCode !== fence.insideFence) {
       inTable = false
       fenceIndent = indentation(line).column
-      listNumbers.endListsAt(fenceIndent, listColumns)
+      listNumbers.endListsAt(fenceIndent)
       open = false
       continue
     }
@@ -259,7 +266,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const divider = /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed)
-    const item = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(line)
+    const item = /^\s*([-*+]|\d{1,9}[.)])(\s+)(.*)$/.exec(line)
     inTable = isInTable(inTable, trimmed, lines[index - 1])
     const tableRow = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
     const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
@@ -287,18 +294,20 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
         listColumns.pop()
       }
       const level = listColumns.length
-      const { number, countedByDocs } = listNumbers.next(item[2] ?? '', level)
+      const [, marker = '', gap = '', text = ''] = item
+      const contentColumn = itemContentColumn(column + marker.length, gap, text)
+      const { number, countedByDocs } = listNumbers.next(marker, level, contentColumn)
       listColumns.push(column)
       if (countedByDocs) {
         // Nesting goes in as leading tabs, which Docs turns into list levels.
-        push(`${'\t'.repeat(level)}${item[3] ?? ''}`, {
+        push(`${'\t'.repeat(level)}${text}`, {
           list: number === undefined ? 'bullet' : 'numbered'
         })
       } else {
         // The Docs API starts every list at 1, so any other number goes in as text.
-        push(`${number}. ${item[3] ?? ''}`, { indentLevel: level })
+        push(`${number}. ${text}`, { indentLevel: level })
       }
-      open = item[3] ? 'item' : false
+      open = text ? 'item' : false
     } else if (
       open &&
       pending &&
@@ -319,7 +328,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       underlinable = isUnderlinable(trimmed, inTable, lines[index - 1])
     }
     if (divider || (trimmed && !item)) {
-      listNumbers.endListsAt(indentation(line).column, listColumns)
+      listNumbers.endListsAt(indentation(line).column)
     }
     // An unindented block that is no list item ends the list.
     if (!item && /^\S/.test(line)) {
