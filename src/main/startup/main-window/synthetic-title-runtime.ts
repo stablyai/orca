@@ -210,7 +210,7 @@ export function driveSyntheticTitleFromHook(
 // as at rest for the whole next turn, to tui-idle, mailbox delivery and the tab alike.
 function retractSyntheticRestTitle(paneKey: string, profile: SyntheticAgentTitleProfile): void {
   const ptyId = getPtyIdForPaneKey(paneKey)
-  const title = ptyId ? state.core.runtime?.getTrackedPtyTitle(ptyId) : null
+  const title = ptyId ? state.core.runtime?.parts.output.getTrackedPtyTitle(ptyId) : null
   if (
     !ptyId ||
     !title ||

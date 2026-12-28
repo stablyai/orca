@@ -3,9 +3,9 @@
 import {
   BOT_OFFER_DISMISS_ANSWER,
   BotOfferAnswerParams
-} from '../../../../../../shared/bots/requests/bot-offer-answers'
+} from '#shared/bots/requests/bot-offer-answers'
 import { CONNECTOR_OFFER_NAMES } from '#shared/bots/connectors/bot-connector-offer-sources'
-import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'

@@ -1,7 +1,7 @@
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { readAllWorktreeMetaForRepo } from '../../persistence/host-qualified-worktree-meta'
 import { withWorkspacesRemovedInOrca } from './workspaces-removed-in-orca'
 

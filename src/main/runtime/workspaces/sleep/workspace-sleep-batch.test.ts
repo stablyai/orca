@@ -51,21 +51,29 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
     resumeVm: async () => null
   }
   const runtime: WorkspaceSleepRuntime = {
-    workspaceLifecycle: lifecycle,
-    workspaceSleepPlatform: platform,
-    listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
-    showManagedWorktree: async (selector) => {
-      await lookup.promise
-      return { id: selector.slice(3), repoId: 'repo-1' }
-    },
-    listTerminals: async () => {
-      if (opts.silentHost?.()) {
-        throw new Error('terminal_liveness_unavailable')
+    parts: {
+      catalog: {
+        listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
+        showManagedWorktree: async (selector) => {
+          await lookup.promise
+          return { id: selector.slice(3), repoId: 'repo-1' }
+        }
+      },
+      queries: {
+        listTerminals: async () => {
+          if (opts.silentHost?.()) {
+            throw new Error('terminal_liveness_unavailable')
+          }
+          return []
+        }
+      },
+      workspaces: {
+        notifyWorkspaceSleep: () => {},
+        workspaceLifecycle: lifecycle,
+        workspaceSleepPlatform: platform
       }
-      return []
     },
-    ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host')),
-    notifyWorkspaceSleep: () => {}
+    ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host'))
   }
   const sleeps = new WorkspaceSleepCoordinator(runtime, {
     restoredPanes: { ensureRestoredPaneStarted: async () => null },

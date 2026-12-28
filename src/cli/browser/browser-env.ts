@@ -1,6 +1,6 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { printResult } from '../output/command-result-output'
+import { printBrowserResult } from './browser-result-output'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
@@ -35,7 +35,7 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
           }
           throw error
         })
-      printResult(result, json, () => 'Viewport reset')
+      printBrowserResult(result, json, () => 'Viewport reset')
       return
     }
     const width = getRequiredPositiveNumber(flags, 'width')
@@ -57,7 +57,7 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<
       Exclude<RpcResultByMethod['browser.viewport'], { reset: true }>
     >('browser.viewport', params)
-    printResult(
+    printBrowserResult(
       result,
       json,
       (v) => `Viewport set to ${v.width}×${v.height}${v.mobile ? ' (mobile)' : ''}`
@@ -80,25 +80,25 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
       'browser.geolocation',
       params
     )
-    printResult(result, json, (v) => `Geolocation set to ${v.latitude}, ${v.longitude}`)
+    printBrowserResult(result, json, (v) => `Geolocation set to ${v.latitude}, ${v.longitude}`)
   },
   'set device': async ({ flags, client, cwd, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.setDevice', { name, ...target })
-    printResult(result, json, () => `Device emulation set to ${name}`)
+    printBrowserResult(result, json, () => `Device emulation set to ${name}`)
   },
   'set offline': async ({ flags, client, cwd, json }) => {
     const state = getPresentStringFlag(flags, 'state')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.setOffline', { state, ...target })
-    printResult(result, json, () => `Offline mode ${state ?? 'toggled'}`)
+    printBrowserResult(result, json, () => `Offline mode ${state ?? 'toggled'}`)
   },
   'set headers': async ({ flags, client, cwd, json }) => {
     const headers = getRequiredStringFlag(flags, 'headers')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.setHeaders', { headers, ...target })
-    printResult(result, json, () => 'Extra HTTP headers set')
+    printBrowserResult(result, json, () => 'Extra HTTP headers set')
   },
   'set credentials': async ({ flags, client, cwd, json }) => {
     const user = getRequiredStringFlag(flags, 'user')
@@ -110,7 +110,7 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
       pass,
       ...target
     })
-    printResult(result, json, () => `HTTP auth credentials set for ${user}`)
+    printBrowserResult(result, json, () => `HTTP auth credentials set for ${user}`)
   },
   'set media': async ({ flags, client, cwd, json }) => {
     const colorScheme = getOptionalStringFlag(flags, 'color-scheme')
@@ -121,28 +121,28 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
       reducedMotion,
       ...target
     })
-    printResult(result, json, () => 'Media preferences set')
+    printBrowserResult(result, json, () => 'Media preferences set')
   },
   'clipboard read': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.clipboardRead', target)
-    printResult(result, json, (v) => JSON.stringify(v, null, 2))
+    printBrowserResult(result, json, (v) => JSON.stringify(v, null, 2))
   },
   'clipboard write': async ({ flags, client, cwd, json }) => {
     const text = getRequiredStringFlag(flags, 'text')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.clipboardWrite', { text, ...target })
-    printResult(result, json, () => 'Clipboard updated')
+    printBrowserResult(result, json, () => 'Clipboard updated')
   },
   'dialog accept': async ({ flags, client, cwd, json }) => {
     const text = getOptionalStringFlagAllowingEmpty(flags, 'text')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.dialogAccept', { text, ...target })
-    printResult(result, json, () => 'Dialog accepted')
+    printBrowserResult(result, json, () => 'Dialog accepted')
   },
   'dialog dismiss': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.dialogDismiss', target)
-    printResult(result, json, () => 'Dialog dismissed')
+    printBrowserResult(result, json, () => 'Dialog dismissed')
   }
 }

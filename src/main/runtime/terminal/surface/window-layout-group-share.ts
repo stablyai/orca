@@ -1,8 +1,8 @@
 // Per-window projection of workspaces the window draws only some groups of.
 
-import { projectLayoutGroups } from '../../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
-import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { projectLayoutGroups } from '#shared/workspace-layout/client-views/workspace-layout-group-projection'
+import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   diffPublishedLayouts,
   indexPublishedLayout,
@@ -10,8 +10,8 @@ import {
   type LayoutRecordChanges,
   type WorkspaceLayoutRecordChange,
   type WorkspaceLayoutRecordChanges
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import type { WorkspaceBrowserHydration } from './workspace-layout-stream-hydration'
 
 function sameGroups(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
