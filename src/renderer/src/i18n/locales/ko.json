@@ -29201,7 +29201,7 @@
       "batchRow": "<branch/>: <reason/>",
       "moreCount_one": "+{{count}}개 더 보기"
     },
-    "reviewKeptBranches": "유지된 브랜치 검토",
+    "reviewKeptBranches": "보존된 브랜치 검토",
     "reviewKeptBranchesWarning": "브랜치를 삭제하면 병합되지 않은 커밋이 사라질 수 있습니다.",
     "protectedBranchLabel": "보호됨",
     "unverifiedBranchLabel": "기본 브랜치 알 수 없음",
