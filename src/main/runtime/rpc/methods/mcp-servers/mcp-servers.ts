@@ -1,7 +1,7 @@
 // mcpServers.*: the host's own MCP server list, for any of the user's clients. Every change tells
 // the other clients to re-read.
 import { join } from 'node:path'
-import type { McpServer } from '../../../../../shared/mcp-servers/mcp-servers'
+import type { McpHostList, McpServer } from '../../../../../shared/mcp-servers/mcp-servers'
 import {
   McpServerAdd,
   McpServerConnect,
@@ -44,7 +44,6 @@ import { MCP_STALE_SESSIONS_METHOD } from './mcp-stale-sessions'
 import { toolsHomeFor } from '../bots/tools/bots-tools'
 import { problemsClient } from '../problems-client'
 import { mcpServersOfPaste } from '../../../../mcp-servers/mcp-server-paste'
-import type { McpHostList } from '#shared/mcp-servers/mcp-servers'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
