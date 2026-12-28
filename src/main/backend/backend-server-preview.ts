@@ -26,21 +26,21 @@ export class BackendServerPreview {
       if (frame.streamId !== this.streamId) {
         return null
       }
-      switch (frame.opcode) {
-        case TerminalStreamOpcode.Unsubscribe:
-          // Detach releases the viewport. No later frame can reuse this slot.
-          this.streamId = null
-          return encodeTerminalStreamFrame(frame)
-        case TerminalStreamOpcode.Input:
-          return frame.seq === 0 && !frame.flags ? encodeTerminalStreamFrame(frame) : null
-        case TerminalStreamOpcode.ClaimViewport:
-        case TerminalStreamOpcode.Resize:
-        case TerminalStreamOpcode.Ack:
-        case TerminalStreamOpcode.SnapshotRequest:
-          return encodeTerminalStreamFrame(frame)
-        default:
-          return null
+      const { opcode } = frame
+      if (opcode === TerminalStreamOpcode.Unsubscribe) {
+        // Detach releases the viewport. No later frame can reuse this slot.
+        this.streamId = null
+        return encodeTerminalStreamFrame(frame)
       }
+      if (opcode === TerminalStreamOpcode.Input) {
+        return frame.seq === 0 && !frame.flags ? encodeTerminalStreamFrame(frame) : null
+      }
+      return opcode === TerminalStreamOpcode.ClaimViewport ||
+        opcode === TerminalStreamOpcode.Resize ||
+        opcode === TerminalStreamOpcode.Ack ||
+        opcode === TerminalStreamOpcode.SnapshotRequest
+        ? encodeTerminalStreamFrame(frame)
+        : null
     }
     if (frame.streamId !== 0 || frame.opcode !== TerminalStreamOpcode.Subscribe) {
       return null
