@@ -143,7 +143,7 @@ it('clears another spelling usage on error and still retries a reset once across
     lastAuthenticatedAt: 1
   })
   const fixedNow = 1_800_000_000_000
-  const makeReading = (usedPercent: number): ProviderRateLimits => ({
+  const makeReading = (usedPercent: number, availableCount = 1): ProviderRateLimits => ({
     provider: 'codex',
     session: {
       usedPercent,
@@ -155,7 +155,7 @@ it('clears another spelling usage on error and still retries a reset once across
     updatedAt: fixedNow,
     error: null,
     status: 'ok',
-    rateLimitResetCredits: { availableCount: 1, credits: [] }
+    rateLimitResetCredits: { availableCount, credits: [] }
   })
   type CoordinatorDeps = ConstructorParameters<typeof CodexResetCreditCoordinator>[0]
   type ResetLedger = ReturnType<
@@ -247,7 +247,8 @@ it('clears another spelling usage on error and still retries a reset once across
   ).toBeNull()
 
   vi.mocked(consumeCodexRateLimitResetCredit).mockClear()
-  vi.mocked(fetchCodexRateLimits).mockResolvedValue(makeReading(90))
+  let retryReading = makeReading(97, 2)
+  vi.mocked(fetchCodexRateLimits).mockImplementation(async () => retryReading)
   const retryRig = makeRig({ Ubuntu: 'a' }, [makeAccount('a', 'Ubuntu')])
   await retryRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' }, true)
   const scopeAt = async () =>
@@ -265,11 +266,36 @@ it('clears another spelling usage on error and still retries a reset once across
   await retryRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'ubuntu' }, true)
   const retryScope = await scopeAt()
   expect(retryScope).not.toBeNull()
+  retryReading = makeReading(0, 1)
   const retryResult = await retryRig.coordinator().consume('second', retryScope!)
   expect('outcome' in retryResult ? retryResult.outcome : null).toBe('reset')
+  const liveAfterRetry = await retryRig.limits.getState()
+  expect(liveAfterRetry.codex?.session?.usedPercent).toBe(0)
+  expect(liveAfterRetry.codex?.rateLimitResetCredits?.availableCount).toBe(1)
   expect(
     vi
       .mocked(consumeCodexRateLimitResetCredit)
       .mock.calls.map(([options]) => options.idempotencyKey)
   ).toEqual(['first', 'first'])
+
+  vi.mocked(consumeCodexRateLimitResetCredit).mockClear()
+  vi.mocked(fetchCodexRateLimits).mockResolvedValue(makeReading(97, 2))
+  await conflictRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' }, true)
+  const conflictScopeForA = buildActiveCodexResetCreditExpectedScope({
+    codex: {
+      accounts: conflictRig.accounts,
+      activeAccountIdsByRuntime: { host: null, wsl: conflictRig.wsl }
+    },
+    rateLimits: await conflictRig.limits.getState()
+  })
+  expect(conflictScopeForA).not.toBeNull()
+  vi.mocked(consumeCodexRateLimitResetCredit).mockRejectedValueOnce(new Error('timeout'))
+  await expect(conflictRig.coordinator().consume('conflict-1', conflictScopeForA!)).rejects.toThrow(
+    'timeout'
+  )
+  await conflictRig.limits.refreshCodexForTarget({ runtime: 'wsl', wslDistro: 'ubuntu' }, true)
+  await expect(
+    conflictRig.coordinator().consume('conflict-1', conflictScopeForA!)
+  ).rejects.toMatchObject({ reason: 'accountChanged' })
+  expect(consumeCodexRateLimitResetCredit).toHaveBeenCalledTimes(1)
 })

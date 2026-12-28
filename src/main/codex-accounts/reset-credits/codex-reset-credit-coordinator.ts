@@ -209,7 +209,7 @@ export class CodexResetCreditCoordinator {
         const { outcome, state } =
           await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
             idempotencyKey,
-            target: expectedScope.target,
+            target: validation.rateLimits.codexTarget,
             codexHomePath: validation.managedHomePath
           })
         // Capture selection and usage before releasing the queue to the next account mutation.

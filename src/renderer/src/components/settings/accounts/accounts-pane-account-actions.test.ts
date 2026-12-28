@@ -388,6 +388,17 @@ describe('stale sign-in retry toasts', () => {
     ).find((group) => group.key === 'wsl:ubuntu')
     expect(unnamedTarget?.label).toBe('WSL Ubuntu')
     expect(unnamedTarget?.runtimeTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+
+    const defaultKey = buildCodexStatusSwitchGroups(
+      {
+        accounts: [],
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl: { __default__: null } }
+      },
+      hostTarget
+    ).find((group) => group.key === 'wsl:__default__')
+    expect(defaultKey?.label).toBe('WSL default')
+    expect(defaultKey?.runtimeTarget).toEqual({ runtime: 'wsl', wslDistro: null })
   })
 
   it('prompts for restart when clearing a WSL distro conflict to System default', async () => {
