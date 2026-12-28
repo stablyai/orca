@@ -1,5 +1,5 @@
 diff --git i/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts w/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
-index a32fbeefc28..eeb450735c1 100644
+index a32fbeefc28..7e0e37191a5 100644
 --- i/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
 +++ w/src/main/daemon/providers/checkpointing/daemon-checkpoint-admission.ts
 @@ -1,11 +1,14 @@
@@ -50,12 +50,12 @@ index a32fbeefc28..eeb450735c1 100644
 +
 +  // Slots pass on synchronously, so a periodic checkpoint cannot take one that a waiting restore needs.
 +  private admitWaiting(): void {
-+    for (const waiter of [...this.waiting]) {
-+      if (this.canAdmit(waiter.sessionId)) {
-+        this.waiting.splice(this.waiting.indexOf(waiter), 1)
-+        this.admitted.add(waiter.sessionId)
-+        waiter.grant()
-+      }
++    const nextIndex = (): number =>
++      this.waiting.findIndex((waiter) => this.canAdmit(waiter.sessionId))
++    for (let index = nextIndex(); index !== -1; index = nextIndex()) {
++      const [waiter] = this.waiting.splice(index, 1)
++      this.admitted.add(waiter.sessionId)
++      waiter.grant()
 +    }
 +  }
 +
