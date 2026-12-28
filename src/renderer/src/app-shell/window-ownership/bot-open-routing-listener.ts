@@ -152,9 +152,10 @@ export async function applyBotOpenRequest(
     ) {
       return
     }
+    const openKind = target.followChat ? 'owner-activity-item' : 'owner-item'
     // Session restore skips paired folders. A later selection must win while the owner loads one.
     return runBotItemLinkOpen(
-      ['owner-item', request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
+      [openKind, request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
         await openRequestedBotTarget(request, signal, openPage)
       },
