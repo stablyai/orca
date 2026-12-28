@@ -1,10 +1,10 @@
 {
   "agentLaunch": {
     "connectSsh": "Bu çalışma alanının SSH ana bilgisayarına bağlanıp tekrar deneyin.",
-    "sshUnavailable": "Bu SSH ana bilgisayarında aracıyı terminalde başlatma seçeneği kullanılamıyor. Çalışma alanında bir terminal açıp aracıyı orada başlatın.",
+    "sshUnavailable": "Bu SSH sunucusunda ajanı terminalde başlatma seçeneği kullanılamıyor. Çalışma alanında bir terminal açıp ajanı orada başlatın.",
     "reconnectServer": "Bu çalışma alanının Orca sunucusuna yeniden bağlanıp tekrar deneyin.",
     "updateServer": "Bu çalışma alanının sunucusunda Orca’yı güncelleyip tekrar deneyin.",
-    "checkSettings": "Aracının başlatma ayarlarını kontrol edip tekrar deneyin.",
+    "checkSettings": "Ajanın başlatma ayarlarını kontrol edip yeniden deneyin.",
     "invalidArgs": "{{value0}} için CLI bağımsız değişkenlerinde kapatılmamış bir tırnak var. Düzeltip yeniden deneyin.",
     "opencode": {
       "updateRequired": "OpenCode bu sürümde seçilen modelle güvenli biçimde başlatılamıyor. OpenCode'u desteklenen bir sürüme güncelleyin veya model seçimini kaldırın.",
@@ -13,7 +13,7 @@
       "notFound": "OpenCode bulunamadı. OpenCode'u yükleyin veya Ayarlar bölümünde OpenCode komutu olarak tam yolunu belirtin ya da model seçimini kaldırın.",
       "versionUnreadable": "Orca, OpenCode sürümünü okuyamadı. Çıktısını kontrol etmek için yapılandırılmış OpenCode komutunu --version ile çalıştırın veya model seçimini boş bırakın."
     },
-    "terminalPreparationFailed": "{{value0}} için terminal açılamadı. Çalışma alanı bağlantısını ve aracı ayarlarını kontrol edip yeniden deneyin.",
+    "terminalPreparationFailed": "{{value0}} için terminal açılamadı. Çalışma alanı bağlantısını ve ajan ayarlarını kontrol edip yeniden deneyin.",
     "terminalPromptFailed": "Orca {{value0}} için bir terminal açtı ancak isteminizi iletemedi. İstemi bu terminalde gönderin.",
     "wakeHost": "Bu WSL ana bilgisayarını uyandırıp tekrar deneyin."
   },
@@ -292,7 +292,7 @@
       "showIdleChildren": "Boştaki {{count}} alt ajanı göster"
     },
     "cardProperties": {
-      "agentModel": "Aracı modeli",
+      "agentModel": "Ajan modeli",
       "projectName": "Proje adı"
     },
     "cardDisplay": {
@@ -737,8 +737,8 @@
         "googleCookiesSkipped": "Google çerezleri içe aktarılmadı. {{host}} üzerinden gezinen bir sayfa açın, ardından Google'da oturum açın."
       },
       "agentPrompt": {
-        "titleSingle": "Bir aracı {{site}} oturumunuzu istiyor",
-        "titleMany": "Bir aracı {{count}} site için oturum istiyor",
+        "titleSingle": "Bir ajan {{site}} oturumunuzu istiyor",
+        "titleMany": "Bir ajan {{count}} site için oturum istiyor",
         "importSingle": "{{source}} kaynağından {{site}} çerezlerini bu profile içe aktarın. Diğer sitelere dokunulmaz.",
         "importMany": "{{source}} kaynağından {{sites}} çerezlerini bu profile içe aktarın. Diğer sitelere dokunulmaz.",
         "refreshSingle": "{{source}} kaynağından bu profildeki {{site}} çerezlerini yenileyin. Diğer sitelere dokunulmaz.",
@@ -1864,7 +1864,7 @@
       "modelListFallback": "Yerleşik liste. Orca bu ana makineden model listesi alamadı.",
       "chatUnavailableOnWindows": "{{value0}} Chat henüz Windows'ta kullanılamıyor, bu nedenle {{value0}} bu ana makinede bir terminalde açılır. macOS veya Linux ana makinesindeki sohbetler çalışmaya devam eder.",
       "undetectedCommandHint": "{{agent}} PATH içinde değilse bu ana makinedeki yürütülebilir dosyanın tam yolunu girin.",
-      "chatCommandTerminalOnly": "Komut yalnızca CLI'daki {{agent}} için geçerlidir. Sohbetler {{agent}} aracını {{command}} ile başlatır.",
+      "chatCommandTerminalOnly": "Komut yalnızca CLI'daki {{agent}} için geçerlidir. Sohbetlerde {{agent}}, {{command}} ile başlatılır.",
       "permissionModeSurfaceDifference": "Terminaller {{terminal}} modunu, yeni sohbetler {{mode}} modunu kullanır.",
       "choiceChipRemove": "{{flag}} seçeneğini kaldır",
       "choiceChipTooltip": "{{choice}} tarafından eklendi. Varsayılana dönmek için kaldırın.",
@@ -4243,7 +4243,7 @@
             "direct": {
               "3de6371df3": "Ajan başlatma komutu oluşturulamadı.",
               "67e103dd60": "Çalışma alanı oluşturuldu ancak etkinleştirilemedi.",
-              "19c7683acf": "Seçilen aracı kullanılamıyor. Çalışma alanının aracı ayarlarını kontrol edin ve tekrar deneyin.",
+              "19c7683acf": "Seçilen ajan kullanılamıyor. Çalışma alanının ajan ayarlarını kontrol edin ve yeniden deneyin.",
               "8bc45efdbc": "Çekme isteği okunamadı. Açabildiğinizden emin olun ve tekrar deneyin.",
               "agent": {
                 "ceeeb509b5": "Ajanın başlaması çok uzun sürdü. Çalışma alanı hazır; ajan boşta olduğunda {{value0}} öğesini yapıştırın."
@@ -21920,7 +21920,7 @@
           "remoteServerNotReady": "Seçilen uzak sunucu henüz otomasyonları çalıştırmaya hazır değil."
         },
         "launchSettings": {
-          "needsFreshSession": "Aracı başlatma ayarları her çalıştırmada yeni bir oturum gerektirir."
+          "needsFreshSession": "Ajan başlatma ayarları her çalıştırmada yeni bir oturum gerektirir."
         },
         "runNotFound": {
           "crumbRun": "Çalıştırma kaydı bulunamadı",
@@ -23633,7 +23633,7 @@
         "autoReviewApproveFailed": "Onayınız kaydedilemedi. Yeniden deneyin.",
         "autoReviewApproveHint": "{{agent}} yalnızca bu işlemi bir kez daha deneyebilir. Bu deneme de incelemeden geçer.",
         "modelFallback": "Claude model değiştirdi: {{from}} → {{to}}.",
-        "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt aracı durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
+        "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt ajan durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
         "dshSandboxKept": "Bu sohbet DeepSeek Harness korumalı alanı açıkken kaydedildi, bu nedenle komutlar ve dosya değişiklikleri korumalı alanda başlar. Tam erişim ile Orca, dışında çalışma isteklerini otomatik olarak onaylar. Korumalı alan olmadan çalışmak için yeni bir sohbet başlatın.",
         "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
         "orcaStopReboot": "Bu yanıt sürerken {{machine}} yeniden başlatıldı.",
@@ -27888,7 +27888,7 @@
         "claudeCliCannotRunToolFree": "Claude Code'un güncellenmesi gerekiyor.",
         "dictationCleanupAgentUnsupported": "Yapay zekâ ile düzeltme için Ayarlar -> Ses -> Düzeltme bölümünde desteklenen bir ajan seçin. Desteklenen ajanlar: {{agents}} veya Özel komut.",
         "agentCannotGenerateDictationCleanup": "“{{agent}}” ajanı dikte düzeltmesini desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
-        "agentAccountPrepareFailed": "Commit mesajı oluşturmak için seçilen aracı hesabı hazırlanamadı.",
+        "agentAccountPrepareFailed": "Commit mesajı oluşturmak için seçilen ajan hesabı hazırlanamadı.",
         "branchNameEmptyAfterSanitization": "Oluşturulan dal adı temizlendikten sonra boş kaldı.",
         "dictationReturnedNoText": "{{agent}} hiç metin döndürmedi."
       },
@@ -30882,7 +30882,7 @@
       "agentDidNotComplete": "{{agent}} bu çalıştırmayı tamamlamadı. Sohbeti açın ve tekrar deneyin.",
       "agentDidNotStartSlept": "{{agent}} başlamadı (bilgisayar uyku moduna geçmiş veya başlatma zaman aşımına uğramış olabilir), bu nedenle bu çalıştırmanın istemini hiç almadı. Otomasyonu tekrar çalıştırın.",
       "agentResultNotRecorded": "Bu çalıştırmanın sonucu kaydedilmeden önce Orca yeniden başlatıldı. Nasıl bittiğini görmek için {{agent}} sohbetini açın.",
-      "agentCommandMissing": "Otomasyon aracısı başlamadı; bu ana bilgisayar komutunu çalıştıramadı ({{missingCommandLine}}).",
+      "agentCommandMissing": "Otomasyon ajanı başlamadı; bu ana bilgisayar komutunu çalıştıramadı ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} 6 saat içinde bir sonuç bildirmedi. Tekrar çalıştırmadan önce sohbeti açın.",
       "agentUnconfirmedAfterRestart": "Orca yeniden başlatıldıktan sonra {{agent}} bu çalıştırmayı onaylayamadı. Tekrar çalıştırmadan önce çalışma alanını açın.",
       "agentStoppedOnError": "{{agent}}, bu çalıştırmayı tamamlamadan bir hata nedeniyle durdu.",
@@ -35699,7 +35699,7 @@
     "argumentsHint": "Yalnızca CLI başlatmaları için geçerlidir.",
     "launchChat": "Sohbet başlat",
     "launchTerminal": "Terminal başlat",
-    "select": "Aracı seç",
+    "select": "Ajan seç",
     "launchPromptPlaceholder": "{{agent}} ne yapsın? Beceriler için /, dosyalar için @",
     "launchPromptPlaceholderFilesOnly": "{{agent}} ne yapsın? Dosyalar için @",
     "workspaceStartupFailed": "{{agent}} başlatılamadı. Bu kurulumdaki Argümanlar'ı kontrol edip tekrar deneyin.",
@@ -36844,7 +36844,7 @@
     "delete": "İleti dizisini sil",
     "deleteTitle": "“{{title}}” ileti dizisi silinsin mi?",
     "deleteClosed": "İleti dizisi kenar çubuğundan kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
-    "deleteOpen": "Bölme kapatılır, çalışan aracılar durdurulur ve ileti dizisi kenar çubuğundan kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
+    "deleteOpen": "Bölme kapatılır, çalışan ajanlar durdurulur ve ileti dizisi kenar çubuğundan kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
     "changed": "İleti dizisi değişti. Tekrar deneyin.",
     "stopUnconfirmed": "Ajanın durduğu doğrulanamadı. Konuyu silmeyi tekrar deneyin.",
     "closeError": "İleti dizisi kapatılamadı.",
