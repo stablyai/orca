@@ -202,3 +202,17 @@ it('separates table rows without outer pipes and resumes wrapping after the tabl
   expect(text).toBe('Items\nItem | Qty\nA | 1\nB | 2\nshort\nX | Y continues')
   expect(paragraphs.some((paragraph) => paragraph.heading)).toBe(false)
 })
+
+it('skips only the header separator and keeps dash-only table body rows', async () => {
+  const { text } = await markdownToDocText(
+    [
+      '| A | B | C |',
+      '| --- | --- | --- |',
+      '| - | - | - |',
+      '| 1 | 2 | 3 |',
+      '| --- | --- | --- |'
+    ].join('\n')
+  )
+
+  expect(text).toBe('| A | B | C |\n| - | - | - |\n| 1 | 2 | 3 |\n| --- | --- | --- |')
+})

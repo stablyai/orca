@@ -158,10 +158,6 @@ function startsTable(header = '', next = ''): boolean {
 // A blank line, quote, heading, list item or rule.
 const TABLE_END = /^(?:$|>|#{1,6}\s|(?:[-*+]|\d+[.)])(?:\s|$)|([-*_])[ \t]*(?:\1[ \t]*){2,}$)/
 
-function isInTable(wasInTable: boolean, trimmed: string, above?: string): boolean {
-  return startsTable(above, trimmed) || (wasInTable && !TABLE_END.test(trimmed))
-}
-
 /** Whether a `===` or `---` line may make this line a heading: not a quote or a short table row. */
 function isUnderlinable(trimmed: string, inTable: boolean, above = ''): boolean {
   return (
@@ -267,7 +263,8 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const divider = /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed)
     const item = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(line)
-    inTable = isInTable(inTable, trimmed, lines[index - 1])
+    const tableDelimiter: boolean = !inTable && startsTable(lines[index - 1], trimmed)
+    inTable = tableDelimiter || (inTable && !TABLE_END.test(trimmed))
     const tableRow = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
     const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
@@ -280,7 +277,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     ) {
       pending.style = { heading: underline[1] ? 1 : 2 }
       open = false
-    } else if (!trimmed || divider || TABLE_DELIMITER.test(trimmed)) {
+    } else if (!trimmed || divider || tableDelimiter) {
       open = false
     } else if (heading) {
       // The optional closing run of #s is syntax; `C#` and `\#` stay text.
