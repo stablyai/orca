@@ -31,6 +31,8 @@ export class HiddenOutputRestoreProgress {
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private foregroundDeadlineTimer: ReturnType<typeof setTimeout> | null = null
   private currentGeneration = 0
+  private request = 0
+  private paintedImageSeq: number | null = null
 
   constructor(terminal: Terminal) {
     this.terminal = terminal
@@ -107,6 +109,25 @@ export class HiddenOutputRestoreProgress {
 
   beginSnapshot(): void {
     this.owed = false
+    this.request += 1
+    this.paintedImageSeq = null
+  }
+
+  /** Numbers the snapshot requests, so an image can tell which one it arrived during. */
+  get snapshotRequest(): number {
+    return this.request
+  }
+
+  /** The host pushed an image during `request` and the pane now shows it. */
+  notePaintedImage(seq: number | undefined, request: number): void {
+    this.paintedImageSeq = seq !== undefined && request === this.request ? seq : null
+  }
+
+  /** The seq the pane already shows when a snapshot at `seq` would take it back. */
+  paintedPast(seq: number | undefined): number | undefined {
+    return seq !== undefined && this.paintedImageSeq !== null && seq < this.paintedImageSeq
+      ? this.paintedImageSeq
+      : undefined
   }
 
   oweAfterMissedSnapshot(): void {

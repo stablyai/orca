@@ -15,7 +15,7 @@ import {
 } from '../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import {
   isSchemelessGitHubUrl,
-  parseGitHubIssueOrPRLink
+  parseSavedGitHubItemLink
 } from '../../../../../shared/github/repositories/links'
 import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
 import { parseLinearIssueInput } from '../../../../../shared/linear/links'
@@ -88,7 +88,7 @@ export function parseWorkspaceAttachmentInput(
   if (!value || isWorkItemLinkQueryTooLarge(value)) {
     return null
   }
-  const github = parseGitHubIssueOrPRLink(value)
+  const github = parseSavedGitHubItemLink(value)
   const gitlab = parseGitLabIssueOrMRLink(value)
   const jira = parseJiraIssueUrl(value)
   const linear = parseLinearIssueInput(value)

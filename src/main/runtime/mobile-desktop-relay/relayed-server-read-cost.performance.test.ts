@@ -9,9 +9,9 @@ vi.mock('../hosts/platform-probe/host-descriptor', () => ({
 }))
 
 import { WORKTREE_CATALOG_METHODS } from '../rpc/methods/workspaces/worktree-catalog-methods'
-import { WorktreePsParams } from '../../../shared/rpc-contract/workspaces/worktree-params'
+import { WorktreePsParams } from '#shared/rpc-contract/workspaces/worktree-params'
 import type { RpcContext } from '../rpc/core'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { relayedServer } from './relayed-row-delta-server.test-fixture'
 
 const worktreePs = WORKTREE_CATALOG_METHODS.find((method) => method.name === 'worktree.ps')!

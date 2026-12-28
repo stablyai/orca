@@ -3,7 +3,8 @@ import { WslMoveStop } from './wsl-move-driver-exit-recheck'
 import type { WslMovePrepared } from './wsl-move-driver-plan'
 import { refusal } from './wsl-move-driver-plan-export'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
-import { unsavedTextRefusal, WSL_MOVE_TEXT_NOT_KEPT_DETAIL } from './wsl-move-driver-unkept-text'
+import { WSL_MOVE_TEXT_NOT_KEPT_DETAIL } from '#shared/wsl-move/wsl-move-driver-types'
+import { unsavedTextRefusal } from './wsl-move-driver-unkept-text'
 
 /**
  * Last stop before the commit: the windows take no more input and save, so nothing typed is lost to

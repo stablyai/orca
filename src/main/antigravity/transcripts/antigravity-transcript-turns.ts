@@ -1,6 +1,6 @@
 // Streams agy's transcript files into digest-backed turns with post-read stability validation.
 
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { legacyItemBody } from '../../native-chat/agent-session-journal/history-import/journal-replacement-items'
 import { MAX_LEGACY_IMPORT_RECORD_BYTES } from '../../native-chat/agent-session-journal/history-import/journal-legacy-transcript-stream'

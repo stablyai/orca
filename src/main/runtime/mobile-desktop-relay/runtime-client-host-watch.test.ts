@@ -1,7 +1,7 @@
 // A paired desktop/web client's live relay link is cut once its WSL host is hidden or removed, so
 // the per-call ownership shortcut never outlives the host it vouches for.
 import { describe, expect, it, vi } from 'vitest'
-import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import type { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { linkKey, type RelayLink } from './mobile-desktop-relay-link'
 import { RelayedAccessRefusal, relayRefusalCode } from './relayed-access-refusal'

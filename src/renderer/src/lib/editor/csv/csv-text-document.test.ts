@@ -37,16 +37,32 @@ describe('CSV text mutations', () => {
       ['Coffee', '2,75']
     ])
   })
-  it('keeps untouched decimal commas in their cells when a data edit would change the detected delimiter', () => {
-    const document = parseCsvTextDocument('\ufeffPrice, EUR;Item\r\n1,50;Tea\r\n2;Coffee\r\n', ';')
+  it.each([
+    [0, 'Price, EUR;Item\r\n1,50;Tea\r\n2;Coffee\r\n', '"2,75";Coffee', ['1,50', 'Tea']],
+    [1, 'Item;Price, EUR\r\nTea;1,50\r\nCoffee;2\r\n', 'Coffee;"2,75"', ['Tea', '1,50']]
+  ])(
+    'keeps untouched decimal commas in column %i when a data edit would change the detected delimiter',
+    (column, source, edited, untouched) => {
+      const document = parseCsvTextDocument(`\ufeff${source}`, ';')
+      const result = mutateCsvTextDocument(document, {
+        kind: 'cells',
+        edits: [{ row: 2, column, value: '2,75' }]
+      })
+      expect(result.split('\r\n')[2]).toBe(edited)
+      expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows[1]).toEqual(untouched)
+    }
+  )
+  it('keeps an untouched route together when an edit makes semicolons consistent', () => {
+    const source = 'Route,Start;Via;End\r\nA,London\r\nB,Paris;Lyon;Nice\r\n'
+    const document = parseCsvTextDocument(source, detectCsvDelimiter('routes.csv', source))
     const result = mutateCsvTextDocument(document, {
       kind: 'cells',
-      edits: [{ row: 2, column: 0, value: '2,75' }]
+      edits: [{ row: 1, column: 1, value: 'London;Leeds;York' }]
     })
-    expect(result).toBe('\ufeffPrice, EUR;Item\r\n1,50;Tea\r\n"2,75";Coffee\r\n')
-    expect(parseCsv(result, detectCsvDelimiter('prices.csv', result)).rows.slice(1)).toEqual([
-      ['1,50', 'Tea'],
-      ['2,75', 'Coffee']
+    expect(result).toBe('Route,Start;Via;End\r\nA,"London;Leeds;York"\r\nB,Paris;Lyon;Nice\r\n')
+    expect(parseCsv(result, detectCsvDelimiter('routes.csv', result)).rows[2]).toEqual([
+      'B',
+      'Paris;Lyon;Nice'
     ])
   })
   it('quotes a remaining ambiguous column so reopening Auto does not split its values', () => {

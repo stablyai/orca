@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { normalizeTagToVersion } from '../../../../shared/updater/release-channel'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
 import { rm } from '../../../filesystem/asar-transparent-fs'
 import { inspectAndExtractTar } from '../../../orcad/updates/orcad-release-tar'
 import { BunAotDownloadError } from '../../../bun-runtime/bun-aot-runtime-stream'

@@ -104,6 +104,7 @@ export function createStatusRowParts({ apply, restate, normalize, ownerLoaded }:
     exits: exitEvidence,
     document: new LastStatusDocument({
       rows: state.lastStatusByPaneKey,
+      claudeRosters: state.claudeSubagentRosterByPaneKey,
       authority: launchAuthority,
       exits: exitEvidence,
       placementKeepsRow: (row) => terminals.keepsRow(row),

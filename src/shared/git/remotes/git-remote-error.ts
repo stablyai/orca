@@ -8,8 +8,9 @@ import {
 import { iterateLinesFromEnd } from '../../text/line-iteration'
 
 // Why: strip `user:password@` on any scheme, but a lone `user@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
-const URL_USERPASS_PATTERN = /[^\s/@:?#]+:[^\s/?#]+@/y
-const HTTPS_TOKEN_URL_PATTERN = /(https?:\/\/)[^\s/@:?#]+@/gi
+// Empty sides and email usernames stop at quotes and angle brackets so a match cannot run into neighbouring text.
+const URL_USERPASS_PATTERN = /(?:[^\s/@:?#]+:[^\s/?#]+|[^\s/?#:"<>]*:[^\s/?#"<>]*)@/y
+const HTTPS_TOKEN_URL_PATTERN = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#]+)@/gi
 const SUBMODULE_PUSH_FAILURE_PATTERN = /Unable to push submodule ['"](.+?)['"]/i
 const SUBMODULE_PUSH_FAILURE_SENTINEL_PATTERN =
   /failed to push all needed submodules|Unable to push submodule/i
@@ -132,12 +133,27 @@ const DIAGNOSTIC_LINE_MAX_CHARS = 500
 function extractDiagnosticLine(message: string): string {
   // Why: one line only; the full blob risks leaking local paths/env to the UI.
   const stderr = stderrTail(message)
-  const line = (findDiagnosticLine(stderr) ?? lastNonEmptyLine(stderr) ?? '')
-    .replace(WRAPPED_CLAUSE_TAIL_PATTERN, '')
-    .trimEnd()
+  return boundDiagnosticLine(findDiagnosticLine(stderr) ?? lastNonEmptyLine(stderr) ?? '')
+}
+
+function boundDiagnosticLine(diagnostic: string): string {
+  const line = diagnostic.replace(WRAPPED_CLAUSE_TAIL_PATTERN, '').trimEnd()
   return line.length > DIAGNOSTIC_LINE_MAX_CHARS
     ? `${sliceAtCodeUnitLimit(line, DIAGNOSTIC_LINE_MAX_CHARS).trimEnd()}...`
     : line
+}
+
+// Why: over HTTPS Git's closing fatal: line gives only a status; the server's refusal is on remote: lines.
+const SERVER_MESSAGE_LINE_PATTERN = /^remote:[ \t=]*[^\s=].*/m
+
+/** The one line of a failed fetch's output that says why, in Git's or the server's own words. */
+export function gitFetchFailureReason(message: string): string {
+  const output = stderrTail(stripCredentialsFromMessage(stripAnsiEscapeSequences(message)))
+  return boundDiagnosticLine(
+    output.match(SERVER_MESSAGE_LINE_PATTERN)?.[0] ??
+      findDiagnosticLine(output) ??
+      output.split('\n', 1)[0]
+  )
 }
 
 // Why: a window that starts mid-line would offer a fragment as the cause.

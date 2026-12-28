@@ -1,5 +1,5 @@
 import type { Nodes } from 'mdast'
-import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { codeSpanEnds } from './google-docs-markdown-scan'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 

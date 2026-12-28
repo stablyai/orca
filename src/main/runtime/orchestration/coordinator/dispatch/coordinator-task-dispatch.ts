@@ -1,3 +1,4 @@
+import { isOrcaDevProfile } from '#shared/cli/orca-dev-profile'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
@@ -40,7 +41,7 @@ export async function listAvailableWorkerTerminals(
   worktree: string | undefined
 ): Promise<string[] | null> {
   try {
-    const result = await runtime.listTerminals(worktree, undefined, {
+    const result = await runtime.parts.queries.listTerminals(worktree, undefined, {
       includeVisualLayouts: false
     })
     // The dispatch lock enforces correctness; filtering skips busy, disconnected or still-held terminals.
@@ -102,7 +103,7 @@ export async function dispatchTaskToWorker(params: {
   })
 
   // Dev workers need orca-dev to reach the dev socket.
-  const devMode = process.env.ORCA_USER_DATA_PATH?.includes('orca-dev')
+  const devMode = isOrcaDevProfile(process.env)
   const cliTarget = runtime.getTerminalOrchestrationCliTarget?.(targetHandle)
   const preamble = buildDispatchPreamble({
     taskId: task.id,
@@ -141,7 +142,7 @@ export async function dispatchTaskToWorker(params: {
   try {
     await sendAgentTurn({
       kind: 'terminal',
-      runtime,
+      input: runtime.parts.input,
       handle: targetHandle,
       turn: usesBriefPointer
         ? {

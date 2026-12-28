@@ -138,6 +138,10 @@ export class ProfilePreferences {
     return this.runtime.state.ui?.activityBarPosition
   }
 
+  getBrowserDefaultUrl(): PersistedState['ui']['browserDefaultUrl'] {
+    return this.runtime.state.ui?.browserDefaultUrl
+  }
+
   getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
     return this.runtime.state.ui?.releaseChannelOverride
   }

@@ -1,7 +1,4 @@
-import type {
-  GitLabAssignableUser,
-  GitLabMRApprovalState
-} from '../../../shared/gitlab/gitlab-types'
+import type { GitLabAssignableUser, GitLabMRApprovalState } from '#shared/gitlab/gitlab-types'
 import { mapGitLabUser, type GitLabRawUser } from '../projects/gitlab-assignable-user-mapping'
 import { encodedProject } from '../projects/project-path-encoding'
 import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
@@ -41,7 +38,7 @@ export async function fetchMRApprovalState(
     glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/approvals`
       ],
       glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
@@ -49,7 +46,7 @@ export async function fetchMRApprovalState(
     glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/approval_state`
       ],
       glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)

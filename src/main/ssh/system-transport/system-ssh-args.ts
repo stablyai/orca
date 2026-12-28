@@ -97,7 +97,11 @@ export function appendSshTargetDestinationArgs(
     appendUnclaimedAliasEndpoint(args, target)
   }
 
-  if (!useConfigHost && !loopbackRoute && target.port !== 22) {
+  if (!useConfigHost && !loopbackRoute && target.hostPinned) {
+    appendStoredHostname(args, target)
+  }
+
+  if (!useConfigHost && !loopbackRoute && (target.port !== 22 || target.portPinned)) {
     args.push('-p', String(target.port))
   }
 
@@ -108,7 +112,10 @@ export function appendSshTargetDestinationArgs(
   }
 
   if (!useConfigHost && target.identityAgent) {
-    args.push('-o', `IdentityAgent=${target.identityAgent}`)
+    const agent = target.identityAgent
+    // OpenSSH before 8.7 does not unescape backslashes, so a Windows pipe path stays unquoted.
+    const value = /^#|[\s"']/.test(agent) ? `"${agent.replace(/["\\]/g, '\\$&')}"` : agent
+    args.push('-o', `IdentityAgent=${value}`)
   }
 
   if (!useConfigHost && target.identitiesOnly) {
@@ -275,17 +282,21 @@ function hasEnabledControlPersist(value: string | undefined): boolean {
   )
 }
 
+function appendStoredHostname(args: string[], target: SshTarget): void {
+  const storedHost = target.host.trim()
+  if (!storedHost || !target.configHost || storedHost === target.configHost) {
+    return
+  }
+  // ssh percent-expands Hostname: an IPv6 zone's % is literal, but keep %h/%% that older imports stored unexpanded.
+  const hostname = storedHost.includes(':')
+    ? storedHost.replaceAll('%', '%%')
+    : storedHost.replace(/%[h%]?/g, (token) => (token === '%' ? '%%' : token))
+  args.push('-o', `Hostname=${hostname}`)
+}
+
 /** Restore only Hostname/Port/User; matching still uses the original alias, preserving wildcard proxies and identities. */
 function appendUnclaimedAliasEndpoint(args: string[], target: SshTarget): void {
-  const alias = target.configHost
-  const storedHost = target.host.trim()
-  if (storedHost && alias && storedHost !== alias) {
-    // ssh percent-expands Hostname; escape a literal % (IPv6 zone) but keep %h/%% that older imports stored unexpanded.
-    args.push(
-      '-o',
-      `Hostname=${storedHost.replace(/%[h%]?/g, (token) => (token === '%' ? '%%' : token))}`
-    )
-  }
+  appendStoredHostname(args, target)
   if (target.port && target.port !== 22) {
     args.push('-p', String(target.port))
   }
@@ -324,4 +335,9 @@ export function isOpenSshConfigBackedTarget(
   }
   // Legacy aliases differ from host; manual configHost=host still needs explicit port/identity args.
   return Boolean(target.configHost && target.configHost !== target.host)
+}
+
+/** The username `ssh -G` must be given; a config-backed host takes it from its config entry. */
+export function explicitSshUsername(target: SshTarget): string | undefined {
+  return isOpenSshConfigBackedTarget(target) ? undefined : target.username
 }

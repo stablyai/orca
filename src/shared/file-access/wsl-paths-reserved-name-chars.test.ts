@@ -4,6 +4,7 @@ import {
   parseWslUncPath,
   toLinuxPath,
   toWindowsWslDrivePath,
+  toWindowsWslPath,
   toWindowsWslUncPath
 } from './wsl-paths'
 
@@ -25,6 +26,13 @@ describe('Linux names with characters a Windows path cannot hold', () => {
     const windowsPath = toWindowsWslDrivePath('/mnt/c/work/a\\b c:d')
     expect(windowsPath).toBe('C:\\work\\a\uF05Cb c\uF03Ad')
     expect(toLinuxPath(windowsPath!)).toBe('/mnt/c/work/a\\b c:d')
+  })
+
+  it('keeps paths outside a drvfs mount in the WSL namespace', () => {
+    expect(toWindowsWslDrivePath('/mnt/c/../home')).toBeNull()
+    expect(toWindowsWslPath('/mnt/c/../home', 'Ubuntu')).toBe(
+      '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\..\\home'
+    )
   })
 })
 

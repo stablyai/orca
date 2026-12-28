@@ -4,7 +4,7 @@
  * - Sessions with no active-tab subscribers must skip reading active tab ids during tab switches.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BROWSER_EXTENSION_API_EVENTS_URL } from '../../../../shared/browser/extensions/browser-extension-worker-api'
+import { BROWSER_EXTENSION_API_EVENTS_URL } from '#shared/browser/extensions/browser-extension-worker-api'
 
 vi.mock('electron', () => ({
   MessageChannelMain: class {

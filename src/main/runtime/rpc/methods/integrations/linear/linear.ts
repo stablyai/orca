@@ -139,8 +139,14 @@ export const LINEAR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: IssueComment,
-    handler: async (params, { runtime }) =>
-      runtime.linearAddIssueComment(params.issueId.trim(), params.body.trim(), params.workspaceId)
+    handler: (params, context) =>
+      rememberClientWrite('linear.addIssueComment', params.clientWriteId, context, async () =>
+        context.runtime.linearAddIssueComment(
+          params.issueId.trim(),
+          params.body.trim(),
+          params.workspaceId
+        )
+      )
   }),
   defineMethod({
     name: 'linear.issueComments',

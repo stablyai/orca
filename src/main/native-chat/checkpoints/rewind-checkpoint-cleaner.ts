@@ -1,6 +1,7 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
+import { wslBridgeOfflineDistroOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import {
   isAbsentLocalCleanupWorkspace,
@@ -22,6 +23,7 @@ import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-chec
 const EMPTY_CHECKPOINT_ROWS: RewindCheckpointRow[] = []
 const RETRY_BACKOFF_MS = 60_000
 const MAX_RETRY_BACKOFF_ENTRIES = 1_024
+const DRAIN_ROW_LIMIT = 64
 
 /** Coalesced, durable ref/metadata cleanup that keeps cleanup debt in SQLite whenever Git deletion fails. */
 export class RewindCheckpointCleaner {
@@ -121,13 +123,19 @@ export class RewindCheckpointCleaner {
     this.drainingDeleting = true
     try {
       const pending = await this.storage
-        .read({ kind: 'list-deleting', limit: 64 })
+        .read({ kind: 'list-deleting', limit: DRAIN_ROW_LIMIT })
         .catch(() => EMPTY_CHECKPOINT_ROWS)
       if (pending.length === 0) {
         return
       }
       const bySession = new Map<string, RewindCheckpointRow[]>()
+      const offline: RewindCheckpointRow[] = []
       for (const row of pending) {
+        // Offline for the chat this runs for, but maybe not for the row's own: no backoff, or its delete waits.
+        if (wslBridgeOfflineDistroOfPath(row.cwd)) {
+          offline.push(row)
+          continue
+        }
         const wsKey = workspaceLockKey(row.cwd, row.wslDistro)
         if (this.isBackedOff(row.sessionId) || this.isBackedOff(wsKey)) {
           continue
@@ -140,8 +148,26 @@ export class RewindCheckpointCleaner {
       for (const [sessionId, rows] of bySession) {
         await this.deleteGroupedRefsAndRows(sessionId, rows, { onlyDeleting: true })
       }
+      if (pending.length === DRAIN_ROW_LIMIT) {
+        await this.requeueDeleting(offline)
+      }
     } finally {
       this.drainingDeleting = false
+    }
+  }
+
+  /** Behind newer debt, so skipped rows never fill every drain. */
+  private async requeueDeleting(rows: readonly RewindCheckpointRow[]): Promise<void> {
+    for (const [sessionId, own] of Map.groupBy(rows, (row) => row.sessionId)) {
+      await this.storage
+        .write({
+          kind: 'mark-deleting',
+          sessionId,
+          itemIds: own.map((row) => row.itemId),
+          capturedAt: this.now(),
+          onlyDeleting: true
+        })
+        .catch(() => {})
     }
   }
 

@@ -17,7 +17,7 @@ export type Rig = Awaited<ReturnType<typeof rig>>
  *  registers); a kill its exit. */
 export function startTerminalsOnTheHost(r: Rig, onSpawn?: (shellOverride?: string) => void) {
   r.runtime.graphAuthority.status = 'ready'
-  r.runtime.setPtyController({
+  r.runtime.parts.ptyHost.setPtyController({
     spawn: committingSpawn(r.runtime, async ({ sessionId, worktreeId, shellOverride }) => {
       onSpawn?.(shellOverride)
       const id = sessionId ?? `${worktreeId}@@${randomUUID()}`
@@ -26,7 +26,7 @@ export function startTerminalsOnTheHost(r: Rig, onSpawn?: (shellOverride?: strin
     }),
     write: () => true,
     kill: (ptyId) => {
-      void r.runtime.onPtyExit(ptyId, 0)
+      void r.runtime.parts.exits.onPtyExit(ptyId, 0)
       return true
     },
     getForegroundProcess: async () => null

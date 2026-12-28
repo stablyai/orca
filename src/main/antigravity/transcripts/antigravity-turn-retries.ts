@@ -16,7 +16,7 @@ import {
   parseAntigravityTranscriptRetryBatch,
   toAntigravityRetryTurnActivity
 } from './antigravity-turn-retry-parser'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const CHANGE_DEBOUNCE_MS = 150
 const MISSING_POLL_INITIAL_MS = 1_000

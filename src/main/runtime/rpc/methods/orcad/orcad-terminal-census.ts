@@ -32,7 +32,7 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
         )
       }
       // Before counting: a terminal admitted after the count would die with the stop, uncounted.
-      const drained = await runtime.terminalUpdateAdmission.closeAndCount(
+      const drained = await runtime.parts.ptyHost.terminalUpdateAdmission.closeAndCount(
         {
           durationMs: params.closeAdmissionForMs,
           fenceId: params.admissionFenceId,

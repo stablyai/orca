@@ -12,7 +12,7 @@ import {
 
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
-vi.mock('../../../shared/agent-status/process/agent-process-presence-probe', () => ({
+vi.mock('#shared/agent-status/process/agent-process-presence-probe', () => ({
   probeAgentProcessPresence: async () => 'exited'
 }))
 
@@ -40,7 +40,7 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     getPaneAgentIdentity: status?.getPaneAgentIdentity,
     checkHookAgentPresence: status?.checkHookAgentPresence ?? (async () => other.presence ?? null)
   })
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     getForegroundProcess: async () => null,
     write: () => true,
     kill: () => true,
@@ -73,10 +73,13 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
       null
     )
     expect(decision?.verdict).toBe('admitted')
-    runtime.rememberSavedTerminalLaunchResult('pty-other', savedResumeResult(decision))
+    runtime.parts.launches.rememberSavedTerminalLaunchResult(
+      'pty-other',
+      savedResumeResult(decision)
+    )
   }
   if (other.movedFrom) {
-    runtime.rememberSavedTerminalLaunchResult('pty-other', {
+    runtime.parts.launches.rememberSavedTerminalLaunchResult('pty-other', {
       savedResumeDecision: {
         agent: 'claude',
         providerSession: { key: 'session_id', id: other.movedFrom },

@@ -9,6 +9,8 @@ import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-i
 import * as provider from '../session-lifecycle/codex-provider-session-rename'
 import { createCodexAtRestHistory } from '../session-lifecycle/codex-session-history-refresh'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { rebuildKeptCodexHelpers } from './codex-kept-helper-rebuild'
+import type { KeptCodexHelperLeads } from './codex-kept-reopen'
 import { catchUpCodexThread } from './codex-structured-thread-catch-up'
 import {
   chat,
@@ -93,6 +95,106 @@ it('gives up cleanly after bounded stale-history retries under continuous concur
   expect(committed).toBe(false)
   expect(attempts).toBe(3)
   expect(warnings.filter((entry) => entry.meta?.reason === 'stale-history')).toHaveLength(1)
+})
+
+it('keeps rebuilt helper leads accurate across a concurrent cut and concurrent writes', async () => {
+  const clock = { now: 1_700_000_000_000 }
+  const c = await chat(clock)
+  const addCard = (id: string) =>
+    c.journal.appendItem(
+      { provider: 'orca', clientMessageId: `saved-${id}` },
+      {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'subagent', id, groupId: 'group', label: id, state: 'working' }]
+      },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  const runRebuilt = async (
+    turns: Record<string, unknown>[],
+    onRead: (readNumber: number) => Promise<unknown> | void
+  ) => {
+    const realRead = c.journal.reads.codexHistory
+    const realInOrder = c.journal.readInOrder.bind(c.journal)
+    const history = codexWith(turns)
+    const pending: Promise<unknown>[] = []
+    let reads = 0
+    let inOrder = 0
+    c.journal.readInOrder = (read) => {
+      inOrder += 1
+      return realInOrder(read).finally(() => {
+        inOrder -= 1
+      })
+    }
+    c.journal.reads.codexHistory = async (query, signal) => {
+      const view = await realRead(query, signal)
+      const op = Promise.resolve(onRead(++reads))
+      pending.push(op)
+      if (inOrder === 0) {
+        await op
+      }
+      return view
+    }
+    const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
+    try {
+      const committed = await catchUpCodexThread({
+        connection: {
+          request: async (method, params) => {
+            await Promise.all(pending)
+            return history.request(method, params)
+          }
+        },
+        threadId: THREAD,
+        liveTurns: true,
+        onSpawn: (child, turnId, item) =>
+          leads.spawned.set(child, { threadId: THREAD, turnId, item }),
+        onHelperCards: (cards) => Object.assign(leads, cards),
+        onTurnIds: (turnIds, turnStarts) => Object.assign(leads, { turnIds, turnStarts }),
+        sessionId: SESSION,
+        sink: c.deferred.sink
+      })
+      await Promise.all(pending)
+      await c.deferred.drained()
+      return { committed, leads }
+    } finally {
+      c.journal.reads.codexHistory = realRead
+      c.journal.readInOrder = realInOrder
+    }
+  }
+
+  await addCard('cut-child')
+  const cut = await runRebuilt([turn(1)], (n) =>
+    n === 1 ? c.replaceEpoch('legacy_import', []) : undefined
+  )
+  expect(cut.committed).toBe(true)
+  expect([...cut.leads.working.keys()]).toEqual([])
+
+  await addCard('kept-child')
+  const writes = await runRebuilt([turn(1), turn(2)], (n) =>
+    c.journal.appendItem(
+      { provider: 'orca', clientMessageId: `concurrent-note-${n}` },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: `note ${n}` }] },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  )
+  expect(writes.committed).toBe(false)
+  expect([...writes.leads.working.keys()]).toEqual(['kept-child'])
+  expect(writes.leads.turnIds).toEqual(['turn-1', 'turn-2'])
+  const rebuilt = await rebuildKeptCodexHelpers({
+    connection: codexWith([]),
+    sessionId: SESSION,
+    primaryThreadId: THREAD,
+    spawned: writes.leads.spawned,
+    followed: [],
+    working: writes.leads.working,
+    queued: writes.leads.queued,
+    hadHelpers: writes.leads.hadHelpers === true,
+    primaryTurnIds: writes.leads.turnIds,
+    primaryTurnStarts: writes.leads.turnStarts,
+    catchUp: async () => true,
+    onError: () => {}
+  })
+  expect(rebuilt.helpers).toEqual(['kept-child'])
 })
 
 it('discards a torn Codex Desktop read and retries the stable rollout without duplicating turns', async ({

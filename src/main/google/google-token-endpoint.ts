@@ -1,7 +1,7 @@
 // Google's token endpoint, called from this host only: the code exchange (with the PKCE verifier
 // that never left the host) and revoke; refresh goes through the shared host login refresh. Fixed URLs; a client file's own URIs are ignored.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { MainHttpClient } from '../network/http-client'
 import { mainSessionFetch } from '../network/main-session-fetch'
 
