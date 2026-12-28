@@ -67,6 +67,7 @@ export function NativeChatQuestionCard({
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<{ escape: () => boolean; returnToDraft: () => void } | null>(null)
+  const clickedStepRef = useRef(0)
   const [showBack, setShowBack] = useState(false)
   const blocked = isSubmitting || isCancelling
   // An upload still on its way holds the answer, as it holds a message.
@@ -244,6 +245,15 @@ export function NativeChatQuestionCard({
     }
   }
 
+  // The rest of a double-click must not answer the question its first click advanced to.
+  const clickOption = (optionIndex: number, repeatClick: boolean): void => {
+    if (repeatClick && clickedStepRef.current !== index) {
+      return
+    }
+    clickedStepRef.current = index
+    pickOption(optionIndex)
+  }
+
   const confirm = (fromKeyboard = false): void => {
     autoAdvance.cancel()
     if (blocked) {
@@ -388,7 +398,7 @@ export function NativeChatQuestionCard({
                           preview={opt.preview}
                           selected={(selections[index] ?? []).includes(i)}
                           disabled={isSubmitting}
-                          onSelect={() => pickOption(i)}
+                          onSelect={(repeatClick) => clickOption(i, repeatClick)}
                           onEnter={() => pickOption(i, 'enter')}
                         />
                       ))}
