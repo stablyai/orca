@@ -151,7 +151,7 @@ export type OrchestrationFleetWorker = {
   autoReleaseAt?: string
   nextAction: FleetNextAction
   attention: OrchestrationFleetAttention
-  /** The question behind `input` attention, answered with `reply --id`. Absent from older hosts. */
+  /** The newest open question `reply --id` accepts. Absent for legacy questions and from older hosts. */
   pendingQuestionId?: string
 }
 
