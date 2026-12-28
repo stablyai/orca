@@ -8,6 +8,7 @@ import { applyTerminalGitCredentialPromptGuard } from '#shared/git/commands/term
 import { ensureOpenCodeStartupPromptForLaunch } from '../../opencode/startup-prompts/opencode-startup-prompt-installer'
 import { mimoCodeHookService } from '../../mimo/hook-service'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { ensureMuseManagedHooksForConfigHome } from '../../agent-hooks/installation/managed-agent-hook-registry'
 import { getLoadedWslHookRelayManager } from '../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { wslInteropHealthMonitor } from '../../wsl/execution/wsl-interop-health'
 import { piTitlebarExtensionService } from '../../pi/managed-extensions/titlebar-extension-service'
@@ -42,6 +43,30 @@ import { applyManagedDataAccountEnvironment } from '../../managed-data-accounts/
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
+function ensureMuseManagedHooksForPty(
+  baseEnv: Readonly<Record<string, string>>,
+  opts: Pick<
+    BuildPtyHostEnvOptions & PtyHookSelection,
+    'isWsl' | 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'allowLocalHook'
+  >
+): void {
+  if (
+    opts.isWsl ||
+    baseEnv.ORCA_DATA_ACCOUNT_PROVIDER !== 'muse' ||
+    !baseEnv.ORCA_DATA_ACCOUNT_CONFIG_HOME ||
+    !opts.agentStatusHooksEnabled ||
+    !isTuiAgentEnabled('muse', opts.disabledTuiAgents) ||
+    opts.allowLocalHook?.('muse') === false
+  ) {
+    return
+  }
+  try {
+    ensureMuseManagedHooksForConfigHome(baseEnv.ORCA_DATA_ACCOUNT_CONFIG_HOME)
+  } catch (error) {
+    console.warn('[muse] Failed to install managed hooks for Muse account:', error)
+  }
+}
+
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
 export function buildPtyHostEnv(
   id: string,
@@ -55,6 +80,7 @@ export function buildPtyHostEnv(
   const openCode = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath, allowLocalHook)
   const command = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
   applyManagedDataAccountEnvironment(baseEnv, { ...opts, launchCommand: command })
+  ensureMuseManagedHooksForPty(baseEnv, opts)
   const claudeAllowed = allowLocalHook?.('claude') !== false || opts.awaitingHookDecision
   const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }
   claude.applyClaudeAgentViewEnv(baseEnv, viewOptions)
