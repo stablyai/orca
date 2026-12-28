@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 const branchLineTotalMergeBaseByWorktree = new Map<string, string>()
 const statusSignalByWorktree = new Map<string, () => void>()
 const requestedMergeBasesByWorktree = new Map<string, Set<string>>()
+const signaledMergeBaseByWorktree = new Map<string, string>()
 const pendingWorktrees = new Set<string>()
 
 function requestedMergeBases(worktreeId: string): Set<string> {
@@ -37,6 +38,11 @@ function flushBranchLineTotalStatus(worktreeId: string): void {
     pendingWorktrees.delete(worktreeId)
     return
   }
+  // Keep debounce from resetting on every store update until a status carries this merge base.
+  if (signaledMergeBaseByWorktree.get(worktreeId) === mergeBase) {
+    pendingWorktrees.delete(worktreeId)
+    return
+  }
   if (!canSignalBranchLineTotalStatus(worktreeId, mergeBase)) {
     if (
       !Object.hasOwn(useAppStore.getState().gitStatusByWorktree, worktreeId) &&
@@ -54,7 +60,7 @@ function flushBranchLineTotalStatus(worktreeId: string): void {
     return
   }
   pendingWorktrees.delete(worktreeId)
-  requestedMergeBases(worktreeId).add(mergeBase)
+  signaledMergeBaseByWorktree.set(worktreeId, mergeBase)
   signal()
 }
 
@@ -63,13 +69,25 @@ export function setBranchLineTotalMergeBase(worktreeId: string, mergeBase: strin
   if (!mergeBase) {
     branchLineTotalMergeBaseByWorktree.delete(worktreeId)
     pendingWorktrees.delete(worktreeId)
+    signaledMergeBaseByWorktree.delete(worktreeId)
     return
   }
   branchLineTotalMergeBaseByWorktree.set(worktreeId, mergeBase)
 }
 
 export function getBranchLineTotalMergeBase(worktreeId: string): string | undefined {
-  return branchLineTotalMergeBaseByWorktree.get(worktreeId)
+  const mergeBase = branchLineTotalMergeBaseByWorktree.get(worktreeId)
+  if (mergeBase) {
+    // A status request is about to carry this merge base, so a later hide must not ask again.
+    requestedMergeBases(worktreeId).add(mergeBase)
+    if (signaledMergeBaseByWorktree.get(worktreeId) === mergeBase) {
+      signaledMergeBaseByWorktree.delete(worktreeId)
+    }
+    return mergeBase
+  }
+  // This status omitted the merge base; a reopen can ask again unless a prior status already carried it.
+  signaledMergeBaseByWorktree.delete(worktreeId)
+  return undefined
 }
 
 /** The observer owns debounce and the 3s activity gap; the panel only asks it to signal. */
