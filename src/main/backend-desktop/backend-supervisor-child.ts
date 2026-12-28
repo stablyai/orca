@@ -1,3 +1,4 @@
+import { hostedBrowserDisconnected, hostedBrowserReady } from './backend-hosted-browser-control'
 import { spawnProcess } from '@orca/process-host'
 import { dirname } from 'node:path'
 import { MessageChannelMain, session, utilityProcess, type UtilityProcess } from 'electron'
@@ -145,7 +146,7 @@ export function spawnBackendChild(args: {
         : undefined,
       () => control
     ),
-    undefined,
+    () => hostedBrowserDisconnected(control),
     undefined,
     {
       limits:
@@ -244,6 +245,7 @@ export function spawnBackendChild(args: {
       return
     }
     exitHandled = true
+    hostedBrowserDisconnected(control)
     heavyWorkers?.dispose()
     clearAll()
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
@@ -296,6 +298,9 @@ export function spawnBackendChild(args: {
         startupTimer.clear()
         healthProbe.markReady(childPid ?? child.pid, () => !exitHandled)
         control.notePeerActivity()
+        if (args.role === 'runtime') {
+          hostedBrowserReady(control)
+        }
         args.onReady(child, incarnation)
         resolve()
       } else if (message.type === 'failed') {

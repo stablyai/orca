@@ -1,3 +1,5 @@
+import { HOSTED_BROWSER } from '#shared/backend/backend-hosted-browser'
+import { createHostedBrowserSockets } from './backend-hosted-browser'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import * as desktopPairing from './backend-desktop-pairing'
@@ -344,12 +346,17 @@ export async function startDesktopBackendRuntimeHost(args: {
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   setTeammateViewHost({ runtime, dispatcher })
   registerCleanup(() => setTeammateViewHost(null))
+  const hostedBrowser = createHostedBrowserSockets(config.paths.userData, control)
+  registerCleanup(hostedBrowser.dispose)
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
   registerCleanup(() => documentLifecycle.dispose())
 
   return {
     terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store),
     async invokeControl(method, params, signal) {
+      if (method === HOSTED_BROWSER) {
+        return hostedBrowser.invoke(params, signal)
+      }
       if (method === BACKEND_BROWSER_VIEWER) {
         return receiveBrowserViewerMessage(params)
       }

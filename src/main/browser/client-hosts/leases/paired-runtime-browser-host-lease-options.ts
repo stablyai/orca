@@ -7,7 +7,9 @@ import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } 
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import type { RemoteRuntimeSubscriptionOptions } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
 
+import type { PairedRuntimeTunnelSubscribe } from '../../network/execution-routes/paired-runtime-browser-network-transport'
 export type PairedRuntimeBrowserHostLeaseOptions = {
+  subscribe?: PairedRuntimeTunnelSubscribe
   environmentId?: string
   connection: PairedRuntimeConnection
   authorityRuntimeId: string

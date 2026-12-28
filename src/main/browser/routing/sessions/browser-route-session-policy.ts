@@ -25,11 +25,16 @@ export type BrowserRouteElectronSession = {
   resolveProxy(url: string): Promise<string>
 }
 
-export type BrowserRouteProxyEndpoint = Readonly<{ host: '127.0.0.1'; port: number }>
+export type BrowserRouteProxyEndpoint = Readonly<{
+  host: '127.0.0.1'
+  port: number
+  bindSession?: (session: Electron.Session) => () => void
+}>
 
 type BrowserRouteSessionPolicyDependencies = {
   getSession(partition: string): BrowserRouteElectronSession
   setupPolicies(input: {
+    bindSession?: BrowserRouteProxyEndpoint['bindSession']
     profileMetadata?: BrowserClientProfileMetadata
     partition: string
     browserProfileId: string
@@ -58,6 +63,7 @@ export async function prepareBrowserRouteSessionPolicy(input: {
       proxyBypassRules: browserRouteProxyBypassRules(viewer)
     })
     await input.dependencies.setupPolicies({
+      ...(input.proxyEndpoint.bindSession && { bindSession: input.proxyEndpoint.bindSession }),
       ...(input.profileMetadata ? { profileMetadata: input.profileMetadata } : {}),
       partition: input.partition,
       browserProfileId: input.browserProfileId,

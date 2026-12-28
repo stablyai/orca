@@ -24,6 +24,7 @@ export type RemoteBrowserNetworkTarget = {
 }
 
 type RemoteBrowserSocksServerOptions = {
+  ownsProcess?: (pid: number) => Promise<boolean>
   open: (target: RemoteBrowserNetworkTarget) => Promise<Duplex>
 }
 
@@ -36,15 +37,16 @@ export class RemoteBrowserSocksServer {
   private state: 'idle' | 'starting' | 'listening' | 'closing' | 'closed' = 'idle'
   private releaseTunnelReservation = (): void => {}
   private releaseOwnerLookup = (): void => {}
-  private readonly admitClient = createSocksClientAdmission()
+  private readonly admitClient: ReturnType<typeof createSocksClientAdmission>
 
   constructor(options: RemoteBrowserSocksServerOptions) {
     this.open = options.open
+    this.admitClient = createSocksClientAdmission(undefined, options.ownsProcess)
     this.server = createServer((socket) => this.accept(socket))
     this.server.maxConnections = BROWSER_NETWORK_TUNNEL_MAX_STREAMS
   }
 
-  listen(): Promise<{ host: string; port: number }> {
+  listen(port = 0): Promise<{ host: string; port: number }> {
     if (this.state === 'closing' || this.state === 'closed') {
       return Promise.reject(new Error('Browser SOCKS server is closed'))
     }
@@ -56,7 +58,7 @@ export class RemoteBrowserSocksServer {
       // A close() during the check must not leave a listener behind.
       () =>
         this.state === 'starting'
-          ? this.bind()
+          ? this.bind(port)
           : Promise.reject(new Error('Browser SOCKS server is closed')),
       (error: unknown) => {
         this.state = 'closed'
@@ -66,7 +68,7 @@ export class RemoteBrowserSocksServer {
     return this.listenPromise
   }
 
-  private bind(): Promise<{ host: string; port: number }> {
+  private bind(port: number): Promise<{ host: string; port: number }> {
     return new Promise((resolve, reject) => {
       const onError = (error: Error): void => {
         this.state = 'closed'
@@ -76,7 +78,7 @@ export class RemoteBrowserSocksServer {
       this.server.once('error', onError)
       // Held before the first connection can arrive; closeServer releases it.
       this.releaseOwnerLookup = holdSocksClientOwnerLookup()
-      this.server.listen(0, '127.0.0.1', () => {
+      this.server.listen(port, '127.0.0.1', () => {
         this.server.off('error', onError)
         const address = this.server.address()
         if (!address || typeof address === 'string') {

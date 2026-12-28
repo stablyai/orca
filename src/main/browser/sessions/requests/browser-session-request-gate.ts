@@ -147,8 +147,22 @@ export function setBrowserSessionRedirectUnspecifiedToLoopback(
   refresh(session)
 }
 
+const blocked = new WeakSet<Session>()
+
+export function cutBrowserSession(session: Session): () => void {
+  blocked.add(session)
+  const release = holdBrowserSessionRequestGate(session)
+  return () => {
+    blocked.delete(session)
+    release()
+  }
+}
+
 function listen(session: Session): () => void {
   return holdBrowserSessionWebRequest(session, 'onBeforeRequest', (details, callback) => {
+    if (blocked.has(session)) {
+      return callback({ cancel: true })
+    }
     reportBrowserSessionWebRequest(session, 'onBeforeRequest', details)
     const redirected = redirectUnspecifiedSessions.has(session)
       ? redirectUnspecifiedToLoopback(details.url)
@@ -159,9 +173,14 @@ function listen(session: Session): () => void {
     }
     // Rechecked after every wait: a newer policy can start applying before the held request leaves.
     const proceed = (): void => {
+      if (blocked.has(session)) {
+        return callback({ cancel: true })
+      }
       const readiness = getProxySessionApplicationReadiness(session)
       if (readiness === true) {
-        answerBrowserSessionBeforeRequest(session, details, callback)
+        answerBrowserSessionBeforeRequest(session, details, (response) =>
+          callback(blocked.has(session) ? { cancel: true } : response)
+        )
       } else if (readiness === false) {
         callback({ cancel: true })
       } else {

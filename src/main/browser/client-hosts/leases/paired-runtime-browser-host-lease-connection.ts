@@ -73,11 +73,17 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       return await ready
     }
     try {
-      let subscription: RemoteRuntimeTransportSubscription
+      let subscription: RemoteRuntimeTransportSubscription & { activate?: () => void }
       try {
-        subscription = await subscribePreparedRemoteRuntimeTransport(
-          this.options.lease.environmentId ?? '',
-          this.options.lease.connection,
+        const subscribe =
+          this.options.lease.subscribe ??
+          ((...args) =>
+            subscribePreparedRemoteRuntimeTransport(
+              environmentId,
+              this.options.lease.connection,
+              ...args
+            ))
+        subscription = await subscribe(
           'browser.clientHost.attach',
           request.params,
           this.options.timeoutMs,
@@ -110,6 +116,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
           ),
         this.options.timeoutMs
       )
+      subscription.activate?.()
       return await ready
     } finally {
       this.clearReadyTimeout()
