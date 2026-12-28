@@ -226,6 +226,7 @@ describe('backend-native-ui-writes', () => {
       }
     })
     const desktopCore = createBackendDesktopCoreCalls({
+      readRuntimeControl: async () => null,
       callRuntimeControl: async (_method, params, signal) => {
         if (
           typeof params === 'object' &&

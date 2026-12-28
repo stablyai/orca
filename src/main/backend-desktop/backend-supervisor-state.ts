@@ -33,6 +33,19 @@ export function backendRoleMessages(role: BackendSupervisorRole) {
   }
 }
 
+export function isBackendUnavailable(error: unknown): error is Error {
+  if (!(error instanceof Error)) {
+    return false
+  }
+  const { disconnected, startFailed, unavailableTimeout } = backendRoleMessages('runtime')
+  return [
+    disconnected,
+    startFailed,
+    unavailableTimeout,
+    'Orca disconnected. Try again after it reconnects.'
+  ].includes(error.message)
+}
+
 export function createResettableTimer(delayMs: number, onTimeout: () => void, unref = false) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const clear = (): void => (clearTimeout(timer), (timer = undefined))

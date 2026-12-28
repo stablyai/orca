@@ -161,7 +161,7 @@ describe('backend core IPC forwarding and host', () => {
     const callRuntimeControl = vi.fn()
     const trackSender = vi.fn()
     const forwarder = createBackendCoreIpcForwarder(
-      { callRuntimeControl },
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
       { trackSender, getBackendIncarnation: () => 'runtime' }
     )
     forwarder.register()
@@ -207,7 +207,7 @@ describe('backend core IPC forwarding and host', () => {
       }
     )
     const forwarder = createBackendCoreIpcForwarder(
-      { callRuntimeControl },
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
       { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
     )
     forwarder.register()
@@ -247,7 +247,7 @@ describe('backend core IPC forwarding and host', () => {
       }
     )
     const forwarder = createBackendCoreIpcForwarder(
-      { callRuntimeControl },
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
       { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
     )
     forwarder.register()
@@ -275,7 +275,7 @@ describe('backend core IPC forwarding and host', () => {
   it('refuses workspacePorts:kill targeting Electron main without forwarding to the backend', async () => {
     const callRuntimeControl = vi.fn(async () => ({ ok: true }))
     const forwarder = createBackendCoreIpcForwarder(
-      { callRuntimeControl },
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
       { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
     )
     forwarder.register()

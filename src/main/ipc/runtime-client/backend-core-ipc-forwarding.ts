@@ -16,7 +16,8 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { isBackendUnavailable } from './backend-core-calls'
+import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
+import { isRepeatableRead } from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
@@ -127,7 +128,10 @@ export function createBackendCoreIpcForwarder(
     const abortCall = (): void => controller.abort()
     lifetime?.signal.addEventListener('abort', abortCall, { once: true })
     try {
-      const result = await backend.callRuntimeControl(
+      const send = isRepeatableRead(channel, args)
+        ? backend.readRuntimeControl
+        : backend.callRuntimeControl
+      const result = await send(
         isBackendRuntimeControlInvokeChannel(channel)
           ? BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
           : BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,

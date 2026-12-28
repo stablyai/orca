@@ -181,6 +181,9 @@ function createHarness(initialRuntime = createRealRuntime()) {
     runtime
   })
   const control = {
+    readRuntimeControl(method: string, params: unknown, signal: AbortSignal) {
+      return this.callRuntimeControl(method, params, signal)
+    },
     callRuntimeControl: async (method: string, params: unknown, signal?: AbortSignal) => {
       if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
         coreHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
@@ -409,6 +412,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const terminalHost = createBackendTerminalIpcHost()
     terminalHost.attachRuntime(runtime)
     const runtimeForwarder = createBackendRuntimeForwarder({
+      readRuntimeControl: async () => null,
       callRuntimeControl: async () => null
     })
     const callHost = (params: unknown) =>
@@ -602,6 +606,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const terminalHost = createBackendTerminalIpcHost()
     terminalHost.attachRuntime(runtime)
     const runtimeForwarder = createBackendRuntimeForwarder({
+      readRuntimeControl: async () => null,
       callRuntimeControl: async () => null
     })
     const nodePort = (p: MessageChannel['port1']): BackendPort => ({
@@ -637,6 +642,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       { limits: BACKEND_RUNTIME_RPC_LIMITS }
     )
     const control = {
+      readRuntimeControl: mainRpc.call.bind(mainRpc),
       callRuntimeControl: (method: string, params: unknown, signal?: AbortSignal) =>
         mainRpc.call(method, params, signal)
     }
