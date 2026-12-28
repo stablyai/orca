@@ -65,16 +65,18 @@ export function useComposerAsyncState(
   }, [])
   const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
 
-  const lastAutoNameRef = useRef<string>(undefined!)
-  lastAutoNameRef.current ??= initialChoices
-    ? initialChoices.autoName
-      ? initialName
-      : ''
-    : getInitialAutoManagedWorkspaceName({
-        initialName,
-        initialLinkedWorkItem: initialLinkedWorkItemSeed,
-        ...getJiraIssueKeyCasingSeedOptions()
-      })
+  const [initialAutoName] = useState(() =>
+    initialChoices
+      ? initialChoices.autoName
+        ? initialName
+        : ''
+      : getInitialAutoManagedWorkspaceName({
+          initialName,
+          initialLinkedWorkItem: initialLinkedWorkItemSeed,
+          ...getJiraIssueKeyCasingSeedOptions()
+        })
+  )
+  const lastAutoNameRef = useRef<string>(initialAutoName)
 
   const nameRef = useRef<string>(name)
 

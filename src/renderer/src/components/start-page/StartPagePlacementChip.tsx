@@ -78,7 +78,9 @@ export function StartPagePlacementChip({
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       popover.animate(
         [
+          // react-doctor-disable-next-line react-doctor/no-layout-property-animation -- one 200ms resize per click, on a small popover.
           { width: `${before.width}px`, height: `${before.height}px` },
+          // react-doctor-disable-next-line react-doctor/no-layout-property-animation -- one 200ms resize per click, on a small popover.
           { width: `${popover.offsetWidth}px`, height: `${popover.offsetHeight}px` }
         ],
         { duration: 200, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
