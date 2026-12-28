@@ -183,7 +183,8 @@ export function accountSignedOut(
       target: snapshot.rateLimits.codexTarget,
       runtime: { runtime: account.managedHomeRuntime ?? 'host', wslDistro: account.wslDistro },
       activeAccountId,
-      accountId: account.id
+      accountId: account.id,
+      includeUsageRejection: true
     }) !== null
   )
 }

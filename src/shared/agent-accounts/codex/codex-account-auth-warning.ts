@@ -41,6 +41,8 @@ export function getCodexAccountAuthWarning(args: {
   activeAccountId: string | null
   accountId: string | null
   authKind?: CodexSystemDefaultIdentity['authKind']
+  /** Also count a 401 from the usage endpoint, which Codex may still renew by itself. */
+  includeUsageRejection?: boolean
 }): CodexAccountAuthWarning | null {
   // A saved account's warning follows its own failed attempt, even after another window switches away.
   if (args.accountId === null && args.activeAccountId !== null) {
@@ -53,16 +55,16 @@ export function getCodexAccountAuthWarning(args: {
   if (args.accountId === null && args.authKind === 'none') {
     return 'missing-sign-in'
   }
-  // Revoked-token 401s match only isCodexUsageSignInRequired; API-key homes match isCodexAuthError.
   if (
     args.limits?.status !== 'error' ||
     !(
       isCodexAuthError(args.limits.error) ||
-      isCodexUsageSignInRequired({
-        provider: 'codex',
-        error: args.limits.error,
-        usageMetadata: args.limits.usageMetadata ?? undefined
-      })
+      (args.includeUsageRejection &&
+        isCodexUsageSignInRequired({
+          provider: 'codex',
+          error: args.limits.error,
+          usageMetadata: args.limits.usageMetadata ?? undefined
+        }))
     )
   ) {
     return null
