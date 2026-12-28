@@ -30,7 +30,7 @@ export function createLocalReplyBinding(
     if (
       expected !== undefined &&
       (active?.bindingId ?? null) !== expected &&
-      !(allowUnbound && !active)
+      !(allowUnbound && (!active || active.bindingId.startsWith('disconnected:')))
     ) {
       return Promise.resolve()
     }

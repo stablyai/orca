@@ -308,6 +308,40 @@ describe('PR #86252 Review 4 Group 2 (5066715827): discard with absent activeBin
     }
   )
 
+  it('cleans a failed reinstallation even when the same host retains its previous removal tombstone', async () => {
+    const s = await setupEnv('tombstone_reinstall')
+    const svc = s.makeSvc()
+    let current = s.saved
+    for (const prefix of ['first', 'second']) {
+      const fail = vi
+        .spyOn(s.credStore, 'getApp')
+        .mockRejectedValueOnce(new Error('synthetic initial read failure'))
+      expect(await svc.connectAppWithRetry(current)).toBe(false)
+      fail.mockRestore()
+      await s.enqueueBoth({
+        prefix,
+        bindingId: undefined,
+        installationId: current.installationId!,
+        pairingId: current.ownerDmBindingId!
+      })
+      await svc.disconnectApp(LARK_APP_ID, { deleteCredentials: true })
+      const rows = await s.sqlOutbox.snapshot(LARK_APP_ID)
+      expect(rows.totalOrdinary).toEqual([])
+      expect(rows.totalOwner).toEqual([])
+      if (prefix === 'first') {
+        current = await s.credStore.saveApp({
+          appId: LARK_APP_ID,
+          appSecret: s.saved.appSecret,
+          region: 'lark',
+          botId: s.botA.id,
+          ownerOpenId: OWNER_OPEN_ID
+        })
+        expect(current.installationId).not.toBe(s.saved.installationId)
+      }
+    }
+    expect(s.server.ops.filter((op) => op.kind === 'send')).toHaveLength(0)
+  })
+
   it('2B: control — normal removal WITH activeBindings discards both SQLite queues, deletes primary+sidecar, and sends 0 messages', async () => {
     const s = await setupEnv('2b_normal')
     const svc = s.makeSvc()
