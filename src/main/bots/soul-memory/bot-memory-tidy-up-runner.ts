@@ -272,12 +272,7 @@ export class BotTidyUpRunner {
       gate.attach(start)
       const reply = await tidyUpReply(watch, this.deps, sessionId, start)
       if ('error' in reply) {
-        ended = reply.alerted
-          ? {
-              ...reply,
-              usageLimited: (await this.deps.usageLimitOf(sessionId).catch(() => null)) ?? undefined
-            }
-          : reply
+        ended = reply
       } else {
         const { outcome, pending } = await applyTidyUpReply(this.deps, format.apply, {
           botId: bot.id,
