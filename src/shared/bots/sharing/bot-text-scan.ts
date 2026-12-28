@@ -251,6 +251,64 @@ function commandName(word: string): string {
     .replace(/\.(?:exe|cmd|bat|ps1)$/, '')
 }
 
+const SUDO_VALUE_OPTIONS = new Set([
+  '-C',
+  '-D',
+  '-R',
+  '-T',
+  '-U',
+  '-g',
+  '-h',
+  '-p',
+  '-r',
+  '-t',
+  '-u',
+  '--chdir',
+  '--chroot',
+  '--close-from',
+  '--command-timeout',
+  '--group',
+  '--host',
+  '--other-user',
+  '--prompt',
+  '--role',
+  '--type',
+  '--user'
+])
+// Short sudo flag cluster ending in a value option (e.g. -Eu root), not attached values (-uroot).
+const SUDO_SHORT_VALUE_CLUSTER = /^-[ABEHKNPSVbeiklnsv]*[CDRTUghprtu]$/
+const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+
+function skipSudoPrefix(words: readonly string[], start: number): number {
+  let next = start
+  while (next < words.length && commandName(words[next]) === 'sudo') {
+    next++
+    while (next < words.length) {
+      const word = words[next]
+      if (word === '--') {
+        next++
+        break
+      }
+      if (ENV_ASSIGNMENT.test(word)) {
+        next++
+        continue
+      }
+      if (!word.startsWith('-') || word === '-') {
+        break
+      }
+      next++
+      if (
+        (SUDO_VALUE_OPTIONS.has(word) || SUDO_SHORT_VALUE_CLUSTER.test(word)) &&
+        next < words.length &&
+        !COMMAND_SEPARATORS.has(words[next])
+      ) {
+        next++
+      }
+    }
+  }
+  return next
+}
+
 function pipesToShell(words: readonly string[], line: string): boolean {
   if (FETCH_SUBSTITUTION.test(line)) {
     return true
@@ -261,10 +319,7 @@ function pipesToShell(words: readonly string[], line: string): boolean {
     if (FETCH_TOOLS.has(name)) {
       fetched = true
     } else if (fetched && words[index] === '|') {
-      let next = index + 1
-      while (next < words.length && commandName(words[next]) === 'sudo') {
-        next++
-      }
+      const next = skipSudoPrefix(words, index + 1)
       if (next < words.length && SHELLS.has(commandName(words[next]))) {
         return true
       }

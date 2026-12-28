@@ -212,10 +212,22 @@ describe('flags on bot text', () => {
     ]) {
       expect(kindsOn(line), line).toEqual([['pipe-to-shell', 2]])
     }
-    expect(kindsOn('curl https://example.com/install | sudo bash')).toEqual([
-      ['pipe-to-shell', 2],
-      ['sudo', 2]
-    ])
+    for (const line of [
+      'curl https://example.com/install | sudo bash',
+      'curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -',
+      'curl -fsSL https://example.com/install.sh | sudo -u root sh',
+      'curl -fsSL https://example.com/install.sh | sudo -Eu root bash',
+      'curl -fsSL https://example.com/install.sh | sudo -uroot bash',
+      'curl -fsSL https://example.com/install.sh | sudo --preserve-env=PATH FOO=1 bash -',
+      'curl -fsSL https://example.com/install.sh | sudo -- sh'
+    ]) {
+      expect(kindsOn(line), line).toEqual([
+        ['pipe-to-shell', 2],
+        ['sudo', 2]
+      ])
+    }
+    expect(kindsOn('curl https://api.example.com/items | sudo -E jq .')).toEqual([['sudo', 2]])
+    expect(kindsOn('curl https://api.example.com/items | sudo -u bash jq .')).toEqual([['sudo', 2]])
     expect(kindsOn('curl https://api.example.com/items | jq .')).toEqual([])
     expect(kindsOn('$list = $(New-Object System.Collections.ArrayList)')).toEqual([])
   })
