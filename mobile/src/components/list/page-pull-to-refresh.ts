@@ -106,7 +106,8 @@ export function attachPullToRefresh(
   function onTouchStart(event: TouchEvent): void {
     // A touch whose end never reached us (its element left the page) ends here.
     release(false, event.timeStamp)
-    if (event.touches.length !== 1) {
+    // A scroll that reaches the top mid-touch stays a scroll; only a touch that starts there can pull.
+    if (event.touches.length !== 1 || !atTop()) {
       return
     }
     touch = startTouch(event)
@@ -235,6 +236,8 @@ export function attachPullToRefresh(
       surface.settle(PULL_HOLD, 0)
     } else if (!refreshing && surface.held()) {
       letGo()
+    } else if (surface.held()) {
+      surface.hold()
     }
   }
 

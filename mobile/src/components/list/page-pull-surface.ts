@@ -74,7 +74,10 @@ export function createPullSurface(
   function hold(): void {
     held = true
     indicator.style.opacity = '1'
+    // Called again on each render while held, so turning Reduce Motion on mid-refresh stills the hourglass.
     if (readReduceMotion()) {
+      spin?.cancel()
+      spin = null
       glyph.style.transform = ''
     } else if (spin === null) {
       spin = spinGlyph(glyph)
