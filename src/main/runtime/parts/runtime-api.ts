@@ -5,13 +5,9 @@ import { TERMINAL_RECORDS_API } from '../terminal/records/terminal-records-contr
 import { WORKSPACE_LOOKUPS_API } from '../workspaces/catalog/workspace-lookups-contract'
 import { PTY_HOST_API } from '../terminal/lifecycle/pty-host-contract'
 import { PANE_AGENTS_API } from '../agent-session/status/pane-agents-contract'
-import { TERMINAL_VIEWS_API } from '../terminal/view/terminal-views-contract'
 import { RUNTIME_BOTS_API } from '../agent-session/runtime-bots-contract'
 import { AGENT_MAIL_API } from '../orchestration/mailbox/agent-mail-contract'
-import { RUNTIME_BROWSER_API } from '../browser/runtime-browser-contract'
-import { SESSION_TAB_LISTS_API } from '../session-tabs/publication/session-tab-lists-contract'
 import { STRUCTURED_CHAT_HOST_API } from '../session-tabs/chat/structured-chat-host-contract'
-import { CHAT_TABS_API } from '../session-tabs/chat/chat-tabs-contract'
 import { RUNTIME_WORKSPACES_API } from '../workspaces/runtime-workspaces-contract'
 import type { RuntimeParts } from './runtime-part-list'
 
@@ -24,13 +20,9 @@ export const RUNTIME_API = {
   catalog: WORKSPACE_LOOKUPS_API,
   ptyHost: PTY_HOST_API,
   agents: PANE_AGENTS_API,
-  views: TERMINAL_VIEWS_API,
   bots: RUNTIME_BOTS_API,
   mail: AGENT_MAIL_API,
-  browser: RUNTIME_BROWSER_API,
-  tabs: SESSION_TAB_LISTS_API,
   chatHost: STRUCTURED_CHAT_HOST_API,
-  chats: CHAT_TABS_API,
   workspaces: RUNTIME_WORKSPACES_API
 } as const satisfies { [Name in keyof RuntimeParts]?: readonly (keyof RuntimeParts[Name])[] }
 

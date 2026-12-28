@@ -1250,7 +1250,6 @@
       "recentProjectOrderDescription": "Most recent workspace activity",
       "detailed": "Detailed",
       "compact": "Compact",
-      "fullList": "Full list",
       "githubTicket": "GitHub ticket",
       "linearIssue": "Linear issue",
       "jiraIssue": "Jira issue",
@@ -1270,9 +1269,7 @@
       "allHosts": "All hosts",
       "allProjects": "All projects",
       "searchProjectsPlaceholder": "Search projects…",
-      "searchProjects": "Search projects",
-      "hover": "Hover",
-      "agentActivityLayout": "Agent activity layout"
+      "searchProjects": "Search projects"
     },
     "workspaceOptionsSheet": {
       "projects": "Projects",
@@ -1513,7 +1510,8 @@
       "tapPlusToStart": "Tap + to start one",
       "reopen": "Reopen to update",
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
-      "loading": "Loading workspaces…"
+      "loading": "Loading workspaces…",
+      "computerOffline": "This computer is offline"
     },
     "serverHostHealth": {
       "startOnComputer": "Start on computer",
@@ -3525,6 +3523,7 @@
     "useCloseActions": {
       "closeFailed": "Couldn't close the tab. Try again.",
       "closeFailedDesktopNotReady": "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment.",
+      "closeFailedPinned": "Unpin this tab on your computer before closing it here.",
       "chatNameEmpty": "A chat name can't be empty",
       "chatRenameChangedElsewhere": "The chat was renamed elsewhere.",
       "chatRenameNotConfirmed": "Try again."
@@ -8611,6 +8610,11 @@
         "namesRepeat": "Each header or environment name must be unique.",
         "rowInvalid": "Enter a valid name and value for every row, or remove the row."
       },
+      "paste": {
+        "notConfig": "Paste a server URL or start command, or enter the configuration in Edit details.",
+        "badUrl": "Use an HTTP or HTTPS URL without embedded credentials.",
+        "badCommand": "Use a single start command with balanced quotes, or enter the details manually. Shell expressions are not supported."
+      },
       "signInFailure": {
         "unsupported": "This app isn’t supported yet.",
         "unavailable": "Can’t reach this app. Check the address, then try again.",
@@ -8620,7 +8624,8 @@
         "noKeyring": "This computer has no system keyring, so Orca can’t save a sign-in here.",
         "denied": "Access wasn’t allowed.",
         "expired": "The sign-in expired. Try again.",
-        "couldNotSignIn": "Couldn’t sign in. Try again."
+        "couldNotSignIn": "Couldn’t sign in. Try again.",
+        "forServer": "{{server}}: {{message}}"
       },
       "trust": "Only add software you trust.",
       "argument": "Argument",
@@ -9482,6 +9487,10 @@
       "toolCodexNoSignInPage": "Codex gave no sign-in page for {{name}}.",
       "toolClaudeSignInFailed": "Claude couldn't start signing in to {{name}}.",
       "toolClaudeNoSignInPage": "Claude didn't open a sign-in page for {{name}}.",
+      "toolsChanged": "Tools changed since this editor opened. Close and reopen it before saving.",
+      "mcpServerGone": "This server is no longer on this host.",
+      "mcpServerNameTaken": "This host already has a server named {{name}}.",
+      "mcpServerStale": "This server changed since the editor opened. Reopen it before saving.",
       "groupMessageIdReused": "Message identity was already used.",
       "groupChangedBeforeSend": "The group changed. Review the current members before sending.",
       "groupEmptyBeforeSend": "Every bot has left this group. Add a bot before sending.",
@@ -10402,7 +10411,14 @@
     "restarted_other": "Restarted {{count}} sessions",
     "workspacesCount_one": "{{count}} workspace",
     "workspacesCount_other": "{{count}} workspaces",
-    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below."
+    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below.",
+    "paste": {
+      "badCommand": "Put the values themselves in the mcp add command: Orca can’t fill in $VARIABLES or other shell expressions.",
+      "unsupported": "Orca can’t add this server as written: it uses SSE, its own OAuth client, or a value read from the environment.",
+      "badAddCommand": "Check the mcp add command: a name and a URL or command.",
+      "badJson": "Check the pasted JSON: it doesn’t parse.",
+      "none": "Orca found no server it can add. SSE servers, servers with their own OAuth client or tool filters, and values read from the environment (${VAR}) aren’t supported."
+    }
   },
   "hostFolders": {
     "chooseFolderTitle": "Choose a folder",
@@ -10494,6 +10510,22 @@
     "claudeLoginAlreadyUsed": "You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.",
     "claudeLoginMismatch": "You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.",
     "claudeAccountAlreadyAdded": "This Claude account is already added.",
+    "codexCliNotFound": "Codex CLI not found.",
+    "codexCliCannotRun": "Codex CLI found but could not run — Node.js may not be in your PATH.",
+    "codexLoginExited": "Codex login exited with code {{code}}.",
+    "codexLoginExitedWithoutCode": "Codex login exited with code unknown.",
+    "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
+    "codexSignInClosedEarly": "Codex sign-in didn't finish",
+    "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `claude` is on your PATH (restart Orca if you just installed it), then try again.",
+    "claudeCommandExited": "Claude command exited with code {{code}}.",
+    "claudeCommandExitedWithoutCode": "Claude command exited with code unknown.",
+    "claudeSignInDenied": "Claude sign-in was denied. Please try again.",
+    "claudeSignInTimedOut": "Claude sign-in took too long to finish.",
+    "claudePastedCodeRejected": "Claude did not accept that code. Start the sign-in again.",
+    "claudeLoginWithoutEmail": "Claude login completed, but Orca could not resolve the account email.",
+    "claudeSignInFailed": "Claude sign-in failed. Please try again.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
     "noMergeInProgress": "There is no merge in progress.",
     "googleSignInNetwork": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
@@ -10707,6 +10739,20 @@
       "placeholder": "Email",
       "title": "Enter your work email",
       "unknownCompany": "This email isn’t set up for company sign-in."
+    },
+    "signedOut": {
+      "title": "You are signed out",
+      "message": "Sign in again to see your computers.",
+      "line": "You were signed out of Orca.",
+      "signIn": "Sign in"
+    },
+    "computers": {
+      "unreachable": "Can’t reach Orca",
+      "unreachableDetail": "Check your internet connection.",
+      "tryAgain": "Try again",
+      "companyRule": "Can’t open {{name}}",
+      "companyRuleDetail": "Your company doesn’t allow opening it from a phone.",
+      "online": "Online"
     }
   },
   "github": {

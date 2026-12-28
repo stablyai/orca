@@ -19,15 +19,23 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 export function acpChatModel(
   dialect: Pick<AcpDialect, 'chatModelIds' | 'chatModelSplitsVariant'>,
   value: string,
-  modelOption: SelectOption | null
+  modelOption: SelectOption | null,
+  listed?: readonly { id: string }[]
 ): string {
   const model = dialect.chatModelIds?.get(value) ?? value
   const hash = dialect.chatModelSplitsVariant ? model.indexOf('#') : -1
-  // A listed id that contains `#` is that model, not a selector.
-  if (hash <= 0 || (modelOption && acpSelectChoices(modelOption).some((c) => c.value === model))) {
+  if (hash <= 0) {
     return model
   }
-  return `${model.slice(0, hash)}/${model.slice(hash + 1)}`
+  // A config update only needs to recognize a literal id, without rebuilding the model catalog.
+  const literal =
+    listed?.some(({ id }) => id === model) ??
+    modelOption?.options.some((row) =>
+      typeof row.group === 'string' && Array.isArray(row.options)
+        ? row.options.some((option: SessionConfigSelectOption | null) => option?.value === model)
+        : row.value === model
+    )
+  return literal ? model : `${model.slice(0, hash)}/${model.slice(hash + 1)}`
 }
 
 export type AcpOptionWrite =
@@ -56,7 +64,7 @@ export function resolveAcpOptionWrite(
       (families && option && models && !rawModels.some(({ id }) => id === value)
         ? groupedFamilySelector(families, value, option, models)
         : null)
-    const model = resolved ?? acpChatModel(dialect, value, option)
+    const model = resolved ?? acpChatModel(dialect, value, option, rawModels)
     return option
       ? { method: 'config', configId: option.id, value: model }
       : models

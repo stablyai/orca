@@ -169,6 +169,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     // uv's tool bin is %USERPROFILE%\.local\bin, which installDirectories already searches on win32.
     windowsInstallCommand:
       'irm https://astral.sh/uv/install.ps1 | iex; & "$env:USERPROFILE/.local/bin/uv.exe" tool install --python 3.12 mistral-vibe'
+  },
+  {
+    agent: 'zcode',
+    loginCommand: ['zcode', 'login'],
+    installCommand: 'npm install -g zcode-app-cli'
   }
 ] as const
 

@@ -23,7 +23,7 @@ export async function assertRestartKeptConversation(
 ): Promise<void> {
   const [lost, head] = record(sessionId)?.providerHandleChain.slice(-2) ?? []
   if (
-    reason === 'replaced' &&
+    (reason === 'replaced' || reason === 'permission' || reason === 'auto') &&
     lost &&
     child &&
     head?.mintedAtFence === child.fence &&
