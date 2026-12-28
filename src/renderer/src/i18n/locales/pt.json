@@ -17974,7 +17974,7 @@
           "titleMore": "{{name}} +{{count}}",
           "scopeWorkspace": "Este espaço de trabalho",
           "scopeGlobal": "Em todos os lugares",
-          "installedOn": "Instalação em {{date}}",
+          "installedOn": "Instalado em {{date}}",
           "stateEdited": "Editada após a instalação",
           "stateMissing": "Arquivos estão faltando",
           "skillEdited": "Editada",
