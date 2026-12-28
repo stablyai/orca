@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import * as appServer from '../../../../codex/app-server/codex-app-server-session'
+import { copyCodexConversation } from '../../../../codex/codex-conversation-copy'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -157,20 +162,52 @@ describe('forking a reply across an in-chat provider switch', () => {
 })
 
 it('opens a native Codex fork in the home that holds the latest reply after an account switch', async () => {
-  const original = { variable: 'CODEX_HOME', path: '/private-fixture/original' }
+  const root = await mkdtemp(join(tmpdir(), 'orca-codex-fork-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const original = { variable: 'CODEX_HOME', path: join(root, 'original') }
+  const launched = { variable: 'CODEX_HOME', path: join(root, 'launched') }
+  const childId = randomUUID()
+  const rollout = (home: string, id: string) =>
+    join(home, 'sessions', '2026', '12', '08', `rollout-2026-12-08T10-00-00-${id}.jsonl`)
+  await mkdir(dirname(rollout(launched.path, THREAD)), { recursive: true })
+  await writeFile(
+    rollout(launched.path, THREAD),
+    '{"type":"event_msg","payload":{"type":"task_started","turn_id":"latest"}}\n' +
+      '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"latest"}}\n'
+  )
+  // The simulated app server can only copy the rollout inside the home it was given.
+  vi.spyOn(appServer, 'runCodexAppServerSession').mockImplementation(async ({ env }, run) => {
+    const home = env?.CODEX_HOME
+    if (!home) {
+      throw new Error('Missing fork home')
+    }
+    return run({
+      notify: () => {},
+      request: async (method) => {
+        if (method === 'thread/read') {
+          return { thread: { id: THREAD, historyMode: 'legacy' } }
+        }
+        if (method !== 'thread/fork') {
+          throw new Error(method)
+        }
+        await copyFile(rollout(home, THREAD), rollout(home, childId))
+        return { thread: { id: childId } }
+      }
+    })
+  })
   rig = await createQueuedMessageTestRig({
-    hostDeps: { resolveWorkspacePath: async () => '/tmp' },
+    hostDeps: { resolveWorkspacePath: async () => root },
     attach: { accountHome: original },
     restartable: true,
-    acquiredAccountHome: () => codexHome,
+    acquiredAccountHome: () => launched,
     wrapAdapter: (adapter) => ({
       ...adapter,
-      copyConversation: async ({ accountHome }) => {
-        if (!('path' in accountHome) || accountHome.path !== codexHome.path) {
-          throw new Error('This home has no copy of the latest turn')
-        }
-        return { sessionId: 'fixture-codex-fork' }
-      }
+      copyConversation: (input) =>
+        copyCodexConversation(input, {
+          resolveWorkspacePath: async () => root,
+          resolveCommand: () => ({ command: process.execPath, prefixArgs: [] }),
+          resolveLaunchArgs: () => []
+        })
     })
   })
   const turn = await rig.workingSend()
@@ -180,6 +217,6 @@ it('opens a native Codex fork in the home that holds the latest reply after an a
   const intent = await forkIntent(rig, SESSION, agentJournalItemKey(reply))
   const child = await openFork(rig, intent)
   expect(child).toContain('After switching accounts')
-  expect(rig.store.requireWritableRecord(intent.envelope.sessionId).accountHome).toEqual(codexHome)
+  expect(rig.store.requireWritableRecord(intent.envelope.sessionId).accountHome).toEqual(launched)
   expect(rig.store.requireWritableRecord(SESSION).accountHome).toEqual(original)
 })
