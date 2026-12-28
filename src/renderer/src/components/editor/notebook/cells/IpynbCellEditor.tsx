@@ -10,7 +10,10 @@ import {
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { cn } from '@/lib/class-names'
 import { useEditorAutoFocusOwnerRef } from '../../commands/editor-command-owner-context'
-import { installMonacoEditorFindShortcut } from '../../commands/editor-shortcuts'
+import {
+  installMonacoEditorCommandPaletteShortcut,
+  installMonacoEditorFindShortcut
+} from '../../commands/editor-shortcuts'
 import { syncContentUpdate } from '../../model-lifetime/buffer-text/monaco-content-sync'
 import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 import {
@@ -351,9 +354,11 @@ function IpynbSourceEditor({
       '!suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible'
     )
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
+    const cleanupCommandPaletteShortcut = installMonacoEditorCommandPaletteShortcut(editorInstance)
     return () => {
       window.removeEventListener('focus', deactivateUnlessFocusReturned)
       cleanupFindShortcut()
+      cleanupCommandPaletteShortcut()
       editorInstance.dispose()
       model.dispose()
       editorRef.current = null

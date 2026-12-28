@@ -20,6 +20,7 @@ import {
   installMonacoEditorFindShortcut,
   registerDiffNavigationContexts
 } from '../../commands/editor-shortcuts'
+import { installMonacoDiffCommandPaletteShortcuts } from '../../commands/monaco-diff-command-palette-shortcuts'
 import { LargeDiffFallback } from '../large-files/LargeDiffFallback'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import { useDiffViewerLargeDiffLifecycle } from '../large-files/useDiffViewerLargeDiffLifecycle'
@@ -307,6 +308,7 @@ export default function DiffViewer({
       setupCopy(modifiedEditor, monaco, filePath, propsRef)
       diffHistoryCleanupRef.current?.()
       diffHistoryCleanupRef.current = installMonacoDiffHistoryBindings(diffEditor)
+      diffEditor.onDidDispose(installMonacoDiffCommandPaletteShortcuts(diffEditor))
       setModifiedEditor(modifiedEditor)
 
       if (editable) {
