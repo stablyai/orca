@@ -8,7 +8,8 @@ export type PluginNameCandidate = {
 }
 
 function nameKey(name: string): string {
-  return name.trim().toLocaleLowerCase()
+  // Locale-independent folding so ASCII `I` matches `i` on Turkish/Azeri hosts.
+  return name.trim().toLowerCase()
 }
 
 /**
