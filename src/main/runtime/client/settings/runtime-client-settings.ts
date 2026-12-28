@@ -254,9 +254,13 @@ export class RuntimeClientSettingsController {
     }
     const settings = this.store.getSettings()
     const record =
-      mutation.type === 'apply-picks' && mutation.agent === 'claude' && mutation.sessionId
+      mutation.type === 'apply-picks' && mutation.sessionId
         ? getStructuredAgentSessionHost()?.deps?.store.getConversation(mutation.sessionId)
         : undefined
+    // The client may not have received the session's first status yet.
+    if (record?.agentCopy) {
+      return
+    }
     // A live chat can still be running on the previous account after an automatic switch.
     const owner = record?.provider === 'claude' ? provenAccountId(record) : undefined
     const next = applyNativeChatSessionOptionSettingsMutation(

@@ -254,8 +254,9 @@ export function usePendingNativeChatOptions(
               chatSessionOptions: { [id]: encoded }
             })
           }
-          if (agent && target && (id === 'model' || id === 'effort')) {
-            const model = picks?.model ?? launchSeed?.model
+          const options = pendingCreationChatOptions(current)
+          if (agent && target && !options?.agentCopy && (id === 'model' || id === 'effort')) {
+            const model = options?.model ?? launchSeed?.model
             rememberChosenModel(
               target,
               agent,
@@ -269,7 +270,7 @@ export function usePendingNativeChatOptions(
       invokeAction: async () => ({ snapshot }),
       subscribe: () => () => {}
     }),
-    [agent, creating, creationId, launchSeed, picks, snapshot, target]
+    [agent, creating, creationId, launchSeed, snapshot, target]
   )
   const harnessSwitch = usePendingNativeChatHarnessSwitch(entry, target, worktreeId)
   return { surface, snapshot, harnessSwitch }

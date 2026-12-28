@@ -14,6 +14,8 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { enqueueSessionOptionSettingsWrite } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
+import { getStructuredLaunchStateBySessionId } from '../launch/structured-agent-session-launch-state-store'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 
 type SelectionCatalogState = { runtimeEnvironmentCatalogHydrated: boolean }
 type SelectionCatalogStore = {
@@ -106,6 +108,15 @@ export function structuredSessionSelectionController(
   const isCurrent = () => controllers.get(key)?.controller === controller
   const controller: SessionSelectionController = {
     ...createStructuredSessionSelectionController((picks) => {
+      const session = getStructuredAgentSessionStatusFeed(target).getSnapshot().get(sessionId)
+      // Bot home chats send their choices to the bot. A launch can settle before its first status.
+      if (
+        !session?.keepRunningOnClose &&
+        (session?.agentCopy ||
+          getStructuredLaunchStateBySessionId(sessionId)?.intent.params.agentCopy)
+      ) {
+        return
+      }
       void controller
         .request((options) => {
           const mutation = { type: 'apply-picks', agent, picks, sessionId } as const
