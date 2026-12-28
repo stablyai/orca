@@ -54,6 +54,20 @@
       "placeholder": "Correo electrónico",
       "title": "Introduce tu correo electrónico del trabajo",
       "unknownCompany": "Este correo electrónico no está configurado para iniciar sesión con la empresa."
+    },
+    "signedOut": {
+      "title": "Has cerrado sesión",
+      "message": "Vuelve a iniciar sesión para ver tus equipos.",
+      "line": "Se cerró tu sesión de Orca.",
+      "signIn": "Iniciar sesión"
+    },
+    "computers": {
+      "unreachable": "No se puede conectar con Orca",
+      "unreachableDetail": "Comprueba tu conexión a internet.",
+      "tryAgain": "Intentar de nuevo",
+      "companyRule": "No se puede abrir {{name}}",
+      "companyRuleDetail": "Tu empresa no permite abrirlo desde un teléfono.",
+      "online": "En línea"
     }
   },
   "accounts": {

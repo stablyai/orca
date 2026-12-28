@@ -193,6 +193,19 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     })
   }
 
+  it.each([
+    ['normal screen', '', '\x1b[0m'],
+    ['alternate screen', '\x1b[?1049h', '\x1b[0m'],
+    ['alternate screen with a colored pen', '\x1b[?1049h', '']
+  ])('keeps rows painted below a full last line on the %s', async (_name, enter, pen) => {
+    const { terminal, addon } = createTerminal(10, 5)
+    await write(terminal, `${enter}\x1b[44m\x1b[2J\x1b[H0123456789${pen}`)
+    const restored = await replay(addon.serialize())
+    expect([1, 2, 3, 4].map((row) => cellAt(restored, row, 9).getBgColor())).toEqual([4, 4, 4, 4])
+    await write(restored, 'X')
+    expect(visibleText(restored).slice(0, 2)).toEqual(['0123456789', 'X'])
+  })
+
   it('keeps a style saved at home separate from the live style', async () => {
     const restored = await replayWithSavedCursor('\x1b[1;32m\x1b7\x1b[0m\x1b[3;1H\x1b[31mLOG')
     await write(restored, '!\x1b8PASS')

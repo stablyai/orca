@@ -10713,6 +10713,20 @@
       "placeholder": "E-posta",
       "title": "İş e-postanızı girin",
       "unknownCompany": "Bu e-posta şirketle oturum açma için ayarlanmamış."
+    },
+    "signedOut": {
+      "title": "Oturumunuz kapalı",
+      "message": "Bilgisayarlarınızı görmek için yeniden oturum açın.",
+      "line": "Orca oturumunuz kapatıldı.",
+      "signIn": "Oturum aç"
+    },
+    "computers": {
+      "unreachable": "Orca’ya ulaşılamıyor",
+      "unreachableDetail": "İnternet bağlantınızı kontrol edin.",
+      "tryAgain": "Tekrar dene",
+      "companyRule": "{{name}} açılamıyor",
+      "companyRuleDetail": "Şirketiniz telefondan açılmasına izin vermiyor.",
+      "online": "Çevrimiçi"
     }
   },
   "github": {
