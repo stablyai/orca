@@ -59,10 +59,12 @@ function call(options: Call = {}): Promise<unknown> {
     hostScope: { kind: 'local', hostId: 'local' }
   }
   const runtime = {
-    verifyOrchestrationCompatibilityCaller: () => null,
-    getOrchestrationDispatchAuthority: () => authority,
     getTerminalWorktreeIdForPaneKey: () => 'wt_1',
     parts: {
+      orchestration: {
+        verifyOrchestrationCompatibilityCaller: () => null,
+        getOrchestrationDispatchAuthority: () => authority
+      },
       ptyHost: {
         ptyController: {
           listProcesses: async () => [{ id: 'pty_a', rootProcessId: 100, cwd: '', title: '' }]
