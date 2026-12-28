@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
 import { useAppStore } from '@/store/index'
+import { openUncommittedEntry } from './open-uncommitted-entry'
+import { buildSubmoduleChildEntry } from './submodule-expansion'
 import { useSourceControlSubmoduleStatus } from './use-submodule-status'
 
 const { readSubmodule } = vi.hoisted(() => ({
@@ -58,6 +61,39 @@ afterEach(() => {
   vi.useRealTimers()
   readSubmodule.mockReset()
   useAppStore.setState({ gitStatusByWorktree: {} })
+})
+
+it('keeps a deleted or restored submodule conflict out of the parent conflict session', ({
+  onTestFinished
+}) => {
+  const state = useAppStore.getState()
+  onTestFinished(() => {
+    useAppStore.setState(state)
+    toast.dismiss()
+  })
+  const conflict = buildSubmoduleChildEntry('vendor', {
+    path: 'moved.txt',
+    oldPath: 'range.txt',
+    area: 'unstaged',
+    status: 'modified',
+    conflictKind: 'both_modified',
+    conflictStatus: 'unresolved',
+    conflictStatusSource: 'git'
+  })
+  openUncommittedEntry(state, 'wt', '/repo', { ...conflict, status: 'deleted' })
+  expect(useAppStore.getState().openFiles).toEqual([])
+  expect(toast.getToasts()).toMatchObject([{ type: 'info' }])
+
+  openUncommittedEntry(state, 'wt', '/repo', conflict)
+  expect(useAppStore.getState().openFiles).toMatchObject([
+    {
+      mode: 'diff',
+      diffSource: 'unstaged',
+      relativePath: 'vendor/moved.txt',
+      branchOldPath: 'vendor/range.txt'
+    }
+  ])
+  expect(useAppStore.getState().trackedConflictPathsByWorktree).toEqual({})
 })
 
 it('ends on the inner files read after the last equal parent status', async () => {

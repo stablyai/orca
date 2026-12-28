@@ -1,7 +1,9 @@
+import { toast } from 'sonner'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
 import type { AppState } from '@/store/types'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { translate } from '@/i18n/i18n'
 import { joinGitFilePath } from '@/lib/path'
 
 export function openUncommittedEntry(
@@ -12,6 +14,28 @@ export function openUncommittedEntry(
   options: Parameters<AppState['openDiff']>[5] = {}
 ): void {
   const language = detectLanguage(entry.path)
+  const filePath = joinGitFilePath(worktreePath, entry.path)
+  const openDiff = (oldPath?: string) =>
+    state.openDiff(worktreeId, filePath, entry.path, language, entry.area === 'staged', {
+      ...options,
+      stagedInSubmodule: entry.stagedInSubmodule,
+      ...(oldPath === undefined ? {} : { oldPath })
+    })
+
+  // Parent conflict tracking cannot resolve files inside a submodule.
+  if (entry.submoduleRoot) {
+    if (entry.conflictStatus && entry.status === 'deleted') {
+      toast.info(
+        translate(
+          'auto.components.editor.ConflictComponents.da539359b6',
+          'No working-tree file is available to edit for this conflict.'
+        )
+      )
+    } else {
+      openDiff(entry.oldPath)
+    }
+    return
+  }
   if (entry.conflictKind && entry.conflictStatus) {
     if (entry.conflictStatus === 'unresolved') {
       state.trackConflictPath(worktreeId, entry.path, entry.conflictKind)
@@ -19,7 +43,6 @@ export function openUncommittedEntry(
     state.openConflictFile(worktreeId, worktreePath, entry, language, options)
     return
   }
-  const filePath = joinGitFilePath(worktreePath, entry.path)
   if (
     language === 'markdown' &&
     entry.area !== 'staged' &&
@@ -38,12 +61,5 @@ export function openUncommittedEntry(
     )
     return
   }
-  // An expanded submodule can show a committed rename under an unstaged gitlink.
-  const oldPath =
-    entry.submoduleRoot && entry.status === 'renamed' ? entry.oldPath : stagedRenameSource(entry)
-  state.openDiff(worktreeId, filePath, entry.path, language, entry.area === 'staged', {
-    ...options,
-    stagedInSubmodule: entry.stagedInSubmodule,
-    ...(oldPath === undefined ? {} : { oldPath })
-  })
+  openDiff(stagedRenameSource(entry))
 }
