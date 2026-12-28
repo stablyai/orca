@@ -4,7 +4,6 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 import {
-  clampUsedPercent,
   getDisplayedUsagePercentage,
   getUsageHealthTone,
   type UsagePercentageDisplay
@@ -20,11 +19,9 @@ export function usageBarFill(
   display: UsagePercentageDisplay,
   colors: MobilePalette
 ): { shown: number | null; color: string } {
-  // Why: round then clamp so bar width, color, and label share one value (desktop parity).
-  const used = usedPercent == null ? null : clampUsedPercent(usedPercent)
-  const tone = used == null ? null : getUsageHealthTone(used)
+  const tone = unavailable || usedPercent == null ? null : getUsageHealthTone(usedPercent)
   const color =
-    unavailable || tone == null
+    tone == null
       ? colors.textMuted
       : tone === 'urgent'
         ? colors.statusRed
