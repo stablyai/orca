@@ -9545,7 +9545,7 @@
       "toolNameTakenByCodexStdio": "Codex ya tiene una herramienta llamada {{name}}. Cambia el nombre de la herramienta {{name}} de este bot.",
       "toolNotUpdated": "La herramienta no se actualizó.",
       "toolSignInAddressIncomplete": "Pega la dirección completa en la que terminó la página de inicio de sesión.",
-      "toolSignInAddressWrong": "Esa no es la dirección en la que termina este inicio de sesión. Vuelve a empezar con Conectar, inicia sesión y pega la dirección que muestra tu navegador.",
+      "toolSignInAddressWrong": "Esa dirección no corresponde a este inicio de sesión. Pega la última dirección que mostró el navegador después de iniciar sesión o vuelve a iniciar sesión.",
       "toolSignInEnded": "El inicio de sesión ya había terminado o caducado. Vuelve a empezar con Conectar.",
       "toolNotFound": "Este bot no tiene ninguna herramienta llamada {{name}}.",
       "toolNeedsNoSignIn": "{{name}} usa sus valores guardados y no necesita iniciar sesión.",

@@ -9462,7 +9462,7 @@
       "toolNameTakenByCodexStdio": "Codex 已经有名为 {{name}} 的工具。请重命名这个机器人的 {{name}} 工具。",
       "toolNotUpdated": "工具没有更新",
       "toolSignInAddressIncomplete": "请粘贴登录页面最后停留的完整地址",
-      "toolSignInAddressWrong": "这不是本次登录结束时的地址。请用“连接”重新开始，登录后粘贴浏览器显示的地址",
+      "toolSignInAddressWrong": "该地址与本次登录不匹配。请粘贴登录后浏览器最后显示的地址，或重新登录。",
       "toolSignInEnded": "登录已经结束或超时。请用“连接”重新开始",
       "toolNotFound": "这个机器人没有名为 {{name}} 的工具",
       "toolNeedsNoSignIn": "{{name}} 使用已保存的值，无需登录",
