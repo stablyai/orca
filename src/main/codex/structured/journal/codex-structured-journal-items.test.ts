@@ -221,7 +221,7 @@ it('says the context is full only once compacting has failed too', () => {
 })
 
 it('saves the end of a thought whose words all came on its start', () => {
-  const bodies: AgentJournalMessageItem[] = []
+  const bodies: unknown[] = []
   const translator = createCodexJournalTranslator({
     sink: {
       appendItem: (_identity, body) => body.kind === 'message' && bodies.push(body),
