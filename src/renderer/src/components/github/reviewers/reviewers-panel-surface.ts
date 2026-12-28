@@ -31,6 +31,7 @@ export type ReviewersPanelSurface = {
   rowAvatar: 'api-only' | 'github-user'
   /** Exposes the input as a combobox that owns the reviewer list. */
   comboboxSemantics: boolean
+  disableRowsWhileSubmitting: boolean
   /** Guards with a ref, so two submits before a re-render can't both pass. */
   guardSubmitsBeforeRender: boolean
   recordFeatureInteraction: boolean

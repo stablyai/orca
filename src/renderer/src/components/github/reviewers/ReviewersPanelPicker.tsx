@@ -109,7 +109,7 @@ export function ReviewersPanelPicker({
               id={surface.comboboxSemantics ? rowId(index) : undefined}
               type="button"
               {...highlightProps}
-              disabled={disabled}
+              disabled={surface.disableRowsWhileSubmitting && disabled}
               aria-label={
                 selected
                   ? copy.unrequestReviewer(reviewer.login)

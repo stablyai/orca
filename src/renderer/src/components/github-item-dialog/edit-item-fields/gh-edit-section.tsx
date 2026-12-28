@@ -67,7 +67,7 @@ function GHEditSectionItem({
   sourceContext,
   projectOrigin,
   localState,
-  localLabels,
+  localLabels: syncedLabels,
   onStateChange,
   onLabelsChange,
   onMutated,
@@ -100,6 +100,8 @@ function GHEditSectionItem({
   const { isPending, run } = useImmediateMutation()
   const { pick: pickLabel, shown: pickedLabels } = useQueuedPicks<string[]>()
   const { pick: pickAssignee, shown: pickedAssignees } = useQueuedPicks<string[]>()
+  // A reread between two picks must not hide the ones still waiting.
+  const localLabels = pickedLabels ?? syncedLabels
   // The origin Project row shows this edit even where no task record projects it (untracked, another host's view).
   const patchProjectRowIfNeeded = useCallback(
     (patch: Parameters<typeof patchProjectRowContent>[2]) => {
