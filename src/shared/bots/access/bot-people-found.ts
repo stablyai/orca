@@ -75,7 +75,13 @@ export function discordPeopleFound(
 const larkName = (id: string, name: string, shared = false): string =>
   name && shared ? `${name.trim()} (${id.slice(0, 3)}…${id.slice(-6)})` : name || id
 
-const nameKey = (name: string): string => name.trim().normalize('NFKC').toLowerCase()
+// Someone saved with the ends of their id still has the same name.
+const nameKey = (name: string): string =>
+  name
+    .replace(/ \(ou_…\w{6}\)$/, '')
+    .trim()
+    .normalize('NFKC')
+    .toLowerCase()
 
 /** `listed`: who can already ask, so a found namesake of theirs is told apart too. */
 export const larkPeopleFound = (

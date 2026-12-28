@@ -521,6 +521,8 @@ describe('Feishu / Lark local actions', () => {
     const found = { people: [{ openId: 'ou_new_222222', name: 'Priya' }] }
     const listed = [{ id: 'ou_old_111111', name: 'priya ', source: 'lark' as const }]
     expect(larkPeopleFound(found, listed).members[0]?.name).toBe('Priya (ou_…222222)')
+    const suffixed = [{ ...listed[0]!, name: 'Priya (ou_…111111)' }]
+    expect(larkPeopleFound(found, suffixed).members[0]?.name).toBe('Priya (ou_…222222)')
     expect(larkPeopleFound(found, []).members[0]?.name).toBe('Priya')
   })
 

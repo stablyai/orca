@@ -28,7 +28,10 @@ export type ConnectorNoAccessView = {
 
 export function connectorAskerInitials(name: string): string {
   // Not a note after the name, like "(guest)".
-  const words = name.split(/\s+/).filter((word) => /^[^(]/.test(word))
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((word, at) => at === 0 || !word.startsWith('('))
   const letters = words.length > 1 ? [words[0], words.at(-1) ?? ''] : [name.trim()]
   return letters
     .map((word) => Array.from(word)[0] ?? '')
