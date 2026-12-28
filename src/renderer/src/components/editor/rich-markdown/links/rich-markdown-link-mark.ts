@@ -30,7 +30,7 @@ const GFM_AUTOLINK_START = /^(?:[a-z][a-z0-9+-]*:|www\.)/i
 const EMAIL_ADDRESS = /^[^\s@/]+@[^\s@/]+$/
 
 // Linkify links any name ending in a TLD (README.md, lib.rs); GFM needs a scheme, www. or an email.
-function isGfmAutolinkText(text: string): boolean {
+export function isGfmAutolinkText(text: string): boolean {
   return GFM_AUTOLINK_START.test(text) || EMAIL_ADDRESS.test(text)
 }
 
@@ -215,7 +215,7 @@ function typedLinkRule(editor: Editor, type: MarkType, rule: InputRule): InputRu
         return null
       }
       tr.setStoredMarks(marks)
-      tr.setMeta('typedMarkdownLink', true)
+      tr.setMeta('mayReplaceLink', true)
       return undefined
     }
   })
@@ -259,7 +259,7 @@ export const RichMarkdownLink = Link.extend({
       new Plugin({
         // Tiptap has already inserted the key. Reject only shortcuts that consume linked text.
         filterTransaction(tr, state) {
-          if (!tr.getMeta('inputRule') || tr.getMeta('typedMarkdownLink')) {
+          if (!tr.getMeta('inputRule') || tr.getMeta('mayReplaceLink')) {
             return true
           }
           const { $from } = state.selection

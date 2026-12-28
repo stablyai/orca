@@ -1,6 +1,6 @@
 import Image from '@tiptap/extension-image'
-import type { Editor, JSONContent } from '@tiptap/core'
-import { renderRichMarkdownLink } from './rich-markdown-link-mark'
+import { InputRule, type Editor, type JSONContent } from '@tiptap/core'
+import { isGfmAutolinkText, renderRichMarkdownLink } from './rich-markdown-link-mark'
 
 const isLinkedImage = (node: JSONContent): boolean =>
   node.type === 'image' && !!node.marks?.some((mark) => mark.type === 'link')
@@ -9,8 +9,26 @@ export const RichMarkdownImage = Image.extend({
   addInputRules() {
     // An earlier incomplete image must not consume a link or another image as its alt text.
     const [rule] = this.parent!()
-    rule.find = /(?:^|\s)(!\[((?:(?!\]\(|!\[).)*)\]\((\S+)(?:\s+["'](\S+)["'])?\))$/
-    return [rule]
+    return [
+      new InputRule({
+        find: /(?:^|\s)(!\[((?:(?!\]\(|!\[).)*)\]\((\S+)(?:\s+["'](\S+)["'])?\))$/,
+        handler: (props) => {
+          const { state, range, match } = props
+          const altStart = range.from + match[0].indexOf('![') + 2
+          const alt = state.doc.slice(altStart, altStart + match[2].length).content.content
+          // Pasted URLs are linked automatically; only a link with its own label must survive.
+          if (
+            alt.every(
+              ({ marks, text = '' }) =>
+                !state.schema.marks.link.isInSet(marks) || isGfmAutolinkText(text)
+            )
+          ) {
+            state.tr.setMeta('mayReplaceLink', true)
+          }
+          return rule.handler(props)
+        }
+      })
+    ]
   },
   renderMarkdown(node, helpers, context) {
     const image = Image.config.renderMarkdown?.call(this, node, helpers, context) ?? ''

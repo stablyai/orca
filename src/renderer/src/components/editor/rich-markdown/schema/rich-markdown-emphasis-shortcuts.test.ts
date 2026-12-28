@@ -126,6 +126,15 @@ it('does not fold a link into the alt text of a later image', () => {
   expect(markdown).toBe(line)
 })
 
+it('makes an image from a typed `![alt](` and a pasted address', () => {
+  const markdown = savedAfter((view) => {
+    typeText(view, '![alt](')
+    view.pasteText('https://e.com/x.png')
+    typeText(view, ')')
+  })
+  expect(markdown).toBe('![alt](https://e.com/x.png)')
+})
+
 it('keeps syntax typed inside a link literal when its label is parsed again', () => {
   const markdown = savedAfter((view) => {
     typeText(view, '[label](original)')
